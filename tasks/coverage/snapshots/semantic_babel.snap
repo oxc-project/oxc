@@ -1,8 +1,8 @@
-commit: a6c5ca39
+commit: 3b0ad9e9
 
 semantic_babel Summary:
-AST Parsed     : 2370/2370 (100.00%)
-Positive Passed: 2275/2370 (95.99%)
+AST Parsed     : 2386/2386 (100.00%)
+Positive Passed: 2284/2386 (95.73%)
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 Cannot use export statement outside a module
 
@@ -10,8 +10,17 @@ semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b
 Identifier `f` has already been declared
 Identifier `g` has already been declared
 
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in/input.js
-Unexpected token
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-await-after-async-do/input.js
+Expected a semicolon or an implicit semicolon after a statement, but found none
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-import-meta-in-async-do/input.js
+Expected a semicolon or an implicit semicolon after a statement, but found none
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-using/input.js
+'using' declarations are not allowed at the top level of a script
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/script-await-in-async-do/input.js
+Expected a semicolon or an implicit semicolon after a statement, but found none
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/es2015/let/export-default-let-with-linebreak-and-keyword/input.js
 Cannot use export statement outside a module
@@ -57,6 +66,9 @@ rebuilt        : ["arguments", "of", "require"]
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/class-private-method/typescript-invalid-abstract/input.ts
 'abstract' modifier cannot be used with a private identifier.
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/class-private-property/typescript/input.js
+'declare' modifier cannot be used with a private identifier.
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/typescript/loc-index-property/input.js
 Bindings mismatch:
@@ -280,6 +292,10 @@ Bindings mismatch:
 after transform: ScopeId(0): ["B", "b"]
 rebuilt        : ScopeId(0): []
 
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/interface/eval-arguments/input.ts
+Cannot assign to 'eval' in strict mode
+Cannot assign to 'arguments' in strict mode
+
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/body-declare/input.ts
 Bindings mismatch:
 after transform: ScopeId(0): ["N"]
@@ -386,6 +402,11 @@ rebuilt        : SymbolId(0): Span { start: 32, end: 33 }
 Symbol redeclarations mismatch for "f":
 after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 32, end: 33 }]
 rebuilt        : SymbolId(0): []
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-import-aliases/input.ts
+Unresolved references mismatch:
+after transform: ["PublicFoo", "Types"]
+rebuilt        : ["PublicFoo"]
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/namespace-declaration-var/input.js
 Bindings mismatch:
@@ -620,6 +641,10 @@ rebuilt        : SymbolId(0): SymbolFlags(FunctionScopedVariable)
 Symbol redeclarations mismatch for "X":
 after transform: SymbolId(0): [Span { start: 4, end: 5 }, Span { start: 17, end: 18 }]
 rebuilt        : SymbolId(0): []
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/type-alias/eval-arguments/input.ts
+Cannot assign to 'eval' in strict mode
+Cannot assign to 'arguments' in strict mode
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/types/const-type-parameters/input.ts
 'const' modifier can only appear on a type parameter of a function, method or class

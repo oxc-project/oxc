@@ -1082,7 +1082,7 @@ The `on` triggers print as Angular's compiler splits them (`OnTriggerParser`): `
 (as written inside: `timer(500 ms)` is no time), the keywords one space apart; a parameter it does not split so prints as written (`hydrate never`).
 Prettier prints `@defer`'s parameters as written.
 Under `embeddedLanguageFormatting: off`, or where an expression in them does not format, the parameters print as written
-(`oxc_formatter_htmlish`'s DIVERGENCES.md#angular-multiline-as-written-width).
+(crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-multiline-as-written-width).
 
 ## js-in-angular-unread-code-as-written
 
@@ -1253,6 +1253,32 @@ Prettier prints the comment after the `;`, outside the declaration, where Angula
 `bind-class` is Angular's other spelling of `[class]` and sorts as it does, as `bind-x` does for a listed `[x]`.
 prettier-plugin-tailwindcss reads the names in `[…]` only.
 
+## tailwind-preserve-whitespace-class
+
+- Why: uniform-rule (a user option governs everywhere)
+- Pin: `conformance/fixtures/sort-tailwindcss/preserve-whitespace/class-attribute.html`
+
+```html
+<!-- input (sortTailwindcss: { preserveWhitespace: true }) -->
+<div class="  p-4   flex
+    m-2 "></div>
+
+<!-- ours -->
+<div
+  class="  m-2   flex
+    p-4 "
+></div>
+
+<!-- prettier (prettier-plugin-tailwindcss) -->
+<div class="m-2 flex p-4"></div>
+```
+
+`sortTailwindcss.preserveWhitespace` keeps a sorted class list's whitespace in every language, a `class` in HTML, Vue, Angular and Astro markup too,
+as it does in a JSX `className` and a JS string or template literal (`conformance/fixtures/sort-tailwindcss/preserve-whitespace/`).
+A line break it keeps breaks the tag, as one in any attribute's value does.
+Prettier's HTML printer collapses a `class` after the plugin sorts it, whatever the option.
+Without the option a class list prints its names one space apart, as HTML's rule does (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-class-on-one-line).
+
 ## styled-extend-tag
 
 - Why: cost
@@ -1345,10 +1371,10 @@ Prettier falls back to the source shape when the content fails to format, while 
 The verbatim content cannot be re-indented, so its source indentation stays and may look misaligned once hugged (as with any verbatim template Prettier hugs).
 Under `embeddedLanguageFormatting: off`, the source shape still decides, like Prettier.
 
-## md-in-js-text-newline-column
+## embedded-markdown-text-newline-column
 
 - Why: invariant
-- Pin: `conformance/fixtures/md-in-js/ignored-block-in-list.js`, `conformance/fixtures/xxx-in-md/multiline-text-in-nested-root.md`
+- Pin: `conformance/fixtures/md-in-js/ignored-block-in-list.js`, `conformance/fixtures/xxx-in-md/multiline-text-in-nested-root.md`, `conformance/fixtures/html/markdown-script-multiline-text.html`
 
 ```js
 /* input */
@@ -1379,8 +1405,42 @@ const doc = markdown`
 `;
 ```
 
-A newline inside a text of the embedded markdown (a `prettier-ignore`d block) resumes at the markdown's column 0, as in a Markdown code block.
-Prettier resumes it at the JS column 0 while the text keeps its own indentation, so every pass moves the line left by the template's indentation: it is not a fixpoint.
+```html
+<!-- input -->
+<div>
+  <script type="text/markdown">
+    <!-- prettier-ignore-start -->
+    | a | b |
+    |--|--|
+    <!-- prettier-ignore-end -->
+  </script>
+</div>
+
+<!-- ours -->
+<div>
+  <script type="text/markdown">
+    <!-- prettier-ignore-start -->
+    | a | b |
+    |--|--|
+    <!-- prettier-ignore-end -->
+  </script>
+</div>
+
+<!-- prettier -->
+<div>
+  <script type="text/markdown">
+    <!-- prettier-ignore-start -->
+| a | b |
+|--|--|
+<!-- prettier-ignore-end -->
+  </script>
+</div>
+```
+
+A newline inside a text of the embedded markdown (a `prettier-ignore`d block or range) resumes at the markdown's column 0, as in a Markdown code block:
+in a `markdown` template, and in a `<script type="text/markdown">` body.
+Prettier resumes it at the host's column 0 while the text keeps its own indentation, so every pass moves the line left by the markdown's indentation: it is not a fixpoint.
+In a `<script>`, the next pass reads the body with no common indentation left, so its other lines are indented code blocks there.
 
 ## line-ranged-code-block
 
@@ -1473,6 +1533,69 @@ Prettier looks it up in linguist, where `lwc` is an alias of its Lightning Web C
 A blank `.json` file formats to an empty one, and so does a code block of blank lines, an empty block like `jsonc` / `css` / `js` in Prettier too.
 Prettier keeps `json` / `json5` blocks as written: their parser rejects a blank document inside Markdown.
 
+## blank-line-in-text-in-container
+
+- Why: uniform-rule (an empty line takes no indention; `oxc_formatter_core`'s FORMATTER_POLICY.md "Blank lines")
+- Pin: `conformance/fixtures/xxx-in-md/blank-line-in-text-in-container.md`
+- Conformance:
+  - `externals/prettier/markdown/code/0-indent-js.md`
+
+`````markdown
+<!-- input -->
+- item
+
+  ```js
+  const s = `a
+
+  b`;
+  ```
+
+<!-- ours -->
+- item
+
+  ```js
+  const s = `a
+
+  b`;
+  ```
+
+<!-- prettier: the blank line is `  ` -->
+- item
+
+  ```js
+  const s = `a
+  
+  b`;
+  ```
+`````
+
+`````markdown
+<!-- input -->
+> ```js
+> const s = `a
+>
+> b`;
+> ```
+
+<!-- ours -->
+> ```js
+> const s = `a
+>
+> b`;
+> ```
+
+<!-- prettier: the blank line is `> ` -->
+> ```js
+> const s = `a
+> 
+> b`;
+> ```
+`````
+
+A blank line inside a multi-line text of a code block in a list item or a blockquote takes no indentation, and the blockquote's `>` no trailing space,
+as Prettier prints a blank line of a code block whose language it does not format (` ```text `).
+Prettier's `replaceEndOfLine()` turns the child's strings into literal lines, which write the container's indentation without trimming it.
+
 ## multiline-text-in-code-block-fits
 
 - Why: uniform-rule (embedded code formats like its standalone file)
@@ -1528,6 +1651,34 @@ article {
 A multi-line text in a code block measures as in its standalone file, which Prettier also prints as ours.
 Prettier's `replaceEndOfLine()` turns the child's strings into literal lines, and a line fits where a multi-line string does not.
 
+## astro-sequence-in-call-arguments-as-written
+
+- Why: semantics (Astro's compiler puts an HTML element's attribute value and a spread's argument in a call's arguments)
+- Pin: `conformance/fixtures/astro/sequence.astro`
+
+```astro
+<!-- input -->
+<p>{a, b}</p>
+<C x={a, b} />
+<i x={a, b} {...a, b}></i>
+
+<!-- ours -->
+<p>{(a, b)}</p>
+<C x={(a, b)} />
+<i x={a, b} {...a, b}></i>
+
+<!-- prettier -->
+<p>{(a, b)}</p>
+<C x={(a, b)} />
+<i x={(a, b)} {...(a, b)}></i>
+```
+
+Astro's compiler writes an HTML element's attribute value and a spread's argument into a call's arguments as written
+(`$$addAttribute(a, b, "x")`, `$$spreadAttributes(a, b)`), where `a, b` is two arguments; in parens it is one (`$$addAttribute((a, b), "x")`).
+A child's and a prop's code is one value either way (`${a, b}`, `{ "x": (a, b) }`), so it prints in parens there, as Prettier's JSX printer prints it.
+The editor's type check (`astro check`, the TSX `@astrojs/compiler` converts to) rejects a sequence with no parens in a child, a prop and an attribute value (TypeScript's 18007):
+the parens clear it in a child and a prop; in an attribute value, where they would change the build, it stays as the source has it.
+
 ## astro-style-lang-sass
 
 - Why: cost
@@ -1561,6 +1712,644 @@ Prettier's `replaceEndOfLine()` turns the child's strings into literal lines, an
 `prettier-plugin-astro` formats it with bundled `sass-formatter`, which we do not bundle (patched out).
 Rare in Astro projects (GitHub code search, 2026-10: about 350 files in 72 repos, vs 29k for `lang="scss"`).
 Not tested but `oxc-css-parser` already parses it, so we can add Sass support for `oxc_formatter_css` in the future.
+
+## astro-style-comment-as-written
+
+- Why: uniform-rule (same construct, same output: a block comment in a `.css` file, and in a `<style>` body of a `.vue` or `.html` file)
+- Pin: `conformance/fixtures/astro/style-comment-as-written.astro`
+
+```astro
+<!-- input, indented with tabs -->
+<style>
+	.a {
+		/* one
+		two */
+		color: red;
+	}
+</style>
+
+<!-- ours -->
+<style>
+  .a {
+    /* one
+		two */
+    color: red;
+  }
+</style>
+
+<!-- prettier -->
+<style>
+  .a {
+    /* one
+  	two */
+    color: red;
+  }
+</style>
+```
+
+A block comment's lines after its first print as written, as Prettier prints them in a `.css` file and in a `<style>` body of a `.vue` or `.html` file.
+`prettier-plugin-astro` takes the body's common indentation off before the CSS formats it (its `manualDedent`, by character count) and indents the output again,
+which moves those lines by the difference: the tab-indented body above gets a line of two spaces and a tab.
+
+## astro-jsx-style-between-inline-whitespace
+
+- Why: semantics (the whitespace around a `<style>` Astro's compiler extracts renders between its siblings)
+- Pin: `conformance/fixtures/astro/jsx/style-between-inline.astro`
+
+```astro
+<!-- input -->
+<span>a</span> <style>p{color:red}</style> <span>b</span>
+
+<!-- ours -->
+<span>a</span>{" "}
+<style>
+  p {
+    color: red;
+  }
+</style>{" "}
+<span>b</span>
+
+<!-- prettier -->
+<span>a</span>
+<style>
+  p {
+    color: red;
+  }
+</style>
+<span>b</span>
+```
+
+Astro's compiler extracts a `<style>` and joins the whitespace around it (`<span>a</span>  <span>b</span>`), so a `<style>` is transparent to the whitespace rules:
+under `astro.compressHTML: "jsx"`, where a line break's whitespace renders nothing, a same-line space around it stays, written `{" "}` where the line breaks.
+`prettier-plugin-astro` lays a `<style>` out as a block, dropping that whitespace (`<span>a</span><span>b</span>`).
+
+Whitespace with only what the compiler leaves out up to its parent's edge renders nothing (`DialectRules::left_out`):
+an extracted `<style>`, and a hoisted `<script>` and a comment but under `"none"`.
+`<b><i>x</i> <style>…</style></b>` renders `<b><i>x</i></b>`, so no space goes before `</b>`, as in `prettier-plugin-astro`'s output.
+
+## astro-jsx-whitespace-sensitivity-ignore
+
+- Why: semantics (Astro's compiler keeps a same-line space under `astro.compressHTML: "jsx"`; withastro/prettier-plugin-astro#500)
+- Pin: `conformance/fixtures/astro/jsx/whitespace-sensitivity-ignore/expression-spaces.astro`
+
+```astro
+<!-- input, `htmlWhitespaceSensitivity: "ignore"` -->
+<p>Get {credits} credits</p>
+<p>Hi {name}, welcome</p>
+
+<!-- ours -->
+<p>Get {credits} credits</p>
+<p>Hi {name}, welcome</p>
+
+<!-- prettier -->
+<p>Get{credits}credits</p>
+<p>Hi{name}, welcome</p>
+```
+
+Under `"jsx"` a same-line space next to an expression is content its compiler keeps, which `"ignore"` does not drop there.
+`prettier-plugin-astro` drops one around an expression under `"ignore"`, which renders "Get2500credits".
+Next to an element `"ignore"` still applies under `"jsx"`, as in `prettier-plugin-astro` (`<p>a <i>x</i> b</p>` prints `a<i>x</i>b`).
+
+## astro-jsx-multiple-roots
+
+- Why: semantics
+- Pin: `conformance/fixtures/astro/jsx/multiple-roots.astro`, `conformance/fixtures/astro/compress-html/multiple-roots.astro`
+- Conformance:
+  - `externals/plugin-astro/other/expression-multiple-roots-stress/input.astro`
+  - `externals/plugin-astro/other/expression-multiple-roots/input.astro`
+
+```astro
+<!-- input -->
+{list.map((x) => <li>{x}</li><li>{x}</li>)}
+
+<!-- ours -->
+{list.map((x) => (
+  <li>{x}</li>
+  <li>{x}</li>
+))}
+
+<!-- prettier -->
+{list.map((x) => (
+  <>
+    <li>{x}</li>
+    <li>{x}</li>
+  </>
+))}
+```
+
+`prettier-plugin-astro` wraps the roots of markup in a `{}` in `<>`, as Prettier's JSX printer needs one root (in `astro.compressHTML: "html"` too), a comment's alone too (`{<!-- c -->}` prints `{<><!-- c --></>}`),
+but Astro's compiler reads `<>` as its `Fragment` component, which the roots then render through, in every mode:
+under `"html"` its slot keeps the whitespace at its edges, so each item renders with a space before and after it (`<b>${x}</b> <i>${x}</i>` becomes ` <b>${x}</b> <i>${x}</i> `).
+JS lays them out as the children of an element printing no tags (`JsxMarkup::children`), the template's own as well.
+
+## astro-jsx-component-text-edges
+
+- Why: semantics (withastro/compiler-rs#216, withastro/compiler-rs#222)
+- Pin: `conformance/fixtures/astro/jsx/component-text-edges.astro`
+- Conformance:
+  - `externals/plugin-astro/options/option-html-whitespace-sensitivity-ignore-component/input.astro`
+  - `externals/plugin-astro/other/dotted-component-name/input.astro`
+
+```astro
+<!-- input -->
+<Button>
+  Code
+</Button>
+<Comp> a <b>x</b></Comp>
+<AnchorHeading level="2" id="a">A heading</AnchorHeading>
+
+<!-- ours -->
+<Button>
+  Code
+</Button>
+<Comp> a <b>x</b></Comp>
+<AnchorHeading level="2" id="a">A heading</AnchorHeading>
+
+<!-- prettier -->
+<Button>Code</Button>
+<Comp>
+  {" "}
+  a <b>x</b>
+</Comp>
+<AnchorHeading level="2" id="a">
+  A heading
+</AnchorHeading>
+```
+
+In `astro.compressHTML: "jsx"`, Astro's compiler passes a component's direct text to its slot as written, whitespace with a line break included,
+where JSX drops it: `<Button>` gets `⏎  Code⏎`, not `Code`, and a component reading its slot as a string sees the difference.
+Prettier's JSX printer breaks the children of an element of two attributes or more onto lines of their own, which gives `<AnchorHeading>` edges it had none of (`⏎  A heading⏎`).
+JS keeps a text's edges as written by the element's name (`JsxMarkup::reads_raw_text`): none stays none, a line break stays one, a space stays one where the children fit on one line.
+It keeps whether an edge has whitespace, not always its kind: a space may print as a line break where the children break, as between its words.
+That is the rule for a text in every dialect and mode: whether whitespace is there renders, its kind does not under CSS's default `white-space`,
+so a text wraps between its words but in an element known by its name to keep it (`pre`, `textarea`).
+Astro's compiler passes a text as written in an element too under `"html"` and `"none"`, and so does HTML (Angular under `preserveWhitespaces`);
+Vue, Angular by default and JSX collapse it. A slot a component puts in a `<pre>`, as an element styled `white-space: pre`, is one no formatter sees.
+`prettier-plugin-astro`'s draft withastro/prettier-plugin-astro#499 (for withastro/prettier-plugin-astro#498) keeps a component's text as written where its children are text only,
+the one place of these it would keep the kind in.
+
+## astro-expression-shorthand-as-written
+
+- Why: semantics (Astro's compiler makes the shorthand's source its attribute's name)
+- Pin: `conformance/fixtures/astro/shorthand-expression.astro`
+
+```astro
+<!-- input -->
+<div {{a:1}}></div>
+<Comp {{ a:1 }} />
+
+<!-- ours -->
+<div {{a:1}}></div>
+<Comp {{ a:1 }} />
+
+<!-- prettier -->
+<div {{ a: 1 }}></div>
+<Comp {{ a: 1 }} />
+```
+
+A shorthand whose code is no identifier reads as an attribute named by its source, trimmed (`$$addAttribute({ a: 1 }, "{a:1}")`), which Astro's compilers accept:
+formatting the code renames the attribute, so it prints as written, as a shorthand of an identifier does (but `astro.allowShorthand`).
+On an HTML element, Astro's runtime renders no attribute whose name holds whitespace, so the formatted `<div>` loses its `{a:1}` attribute;
+a component gets the prop under the other key (`"{ a: 1 }"`).
+`prettier-plugin-astro` formats the code.
+The editor's TSX (`convertToTSX`) reads no such shorthand (`<div {...{"{a:1}}} ></div>`, a syntax error).
+
+## astro-script-unknown-type-as-written
+
+- Why: semantics (Astro's compiler writes the body of a `<script>` of an unknown `type` into the page as written, a data block a script reads)
+- Pin: `conformance/fixtures/astro/script-unknown-type.astro`
+
+```astro
+<!-- input -->
+<script type="text/x-template">a  =  1</script>
+
+<!-- ours -->
+<script type="text/x-template">a  =  1</script>
+
+<!-- prettier -->
+<script type="text/x-template">
+  a = 1;
+</script>
+```
+
+A `<script>` of a `type` no language names is raw text to Astro's compiler and to the browser, which runs nothing of it: its text is the value a script reads (`textContent`),
+so it is no code to format, and its body prints as written as any that does not format (crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body).
+`prettier-plugin-astro` formats it as JS.
+
+## astro-rejected-frontmatter-as-written
+
+- Why: uniform-rule (a part whose boundary is the host's prints as written where its compiler rejects it, in every dialect and mode: crates/oxc_formatter_core/FORMATTER_POLICY.md "Error semantics")
+- Pin: `conformance/fixtures/astro/rejected-frontmatter.astro`
+
+```astro
+<!-- input -->
+---
+const a =
+---
+<p>{  x  }</p>
+
+<!-- ours -->
+---
+const a =
+---
+
+<p>{x}</p>
+
+<!-- prettier: the file fails, `SyntaxError: Unexpected token` -->
+```
+
+A frontmatter JS cannot parse prints as written and the rest formats: its fences bound it, as Astro's compiler reads them,
+so it bounds its failure, as a Vue `{{ a + }}` or an Angular `(click)="// c"` prints as written in Prettier's output and ours, and a Markdown fence's code.
+A `{}`'s code JS cannot parse fails the file, as in Prettier's output: its `}` is where JS's grammar ends the code, which no reader can tell where JS rejects it (crates/oxc_formatter_htmlish/AGENTS.md "Embedded languages").
+Astro's compiler reports the code, and `astro build` fails; `prettier-plugin-astro` fails the whole file.
+
+## astro-jsx-mode-decides-layout-only
+
+- Why: uniform-rule (`astro.compressHTML` decides how whitespace reads and the markup's layout only: an option and a comment's directive as in `"html"` and `"none"`)
+- Pin: `conformance/fixtures/astro/jsx/allow-shorthand/shorthand.astro`, `conformance/fixtures/astro/jsx/prettier-ignore.astro`
+
+```astro
+<!-- input, `astro.allowShorthand: true` -->
+<div a={a} c={d} />
+<!-- prettier-ignore-attribute class -->
+<div class="a   b"   id="x" />
+
+<!-- ours -->
+<div {a} c={d} />
+<!-- prettier-ignore-attribute class -->
+<div class="a   b" id="x" />
+
+<!-- prettier -->
+<div a={a} c={d} />
+<!-- prettier-ignore-attribute class -->
+<div class="a b" id="x" />
+```
+
+The file is Astro's in every mode (crates/oxc_formatter_htmlish/AGENTS.md "What Astro reads"): under `"jsx"`, as under `"html"` and `"none"`,
+`astro.allowShorthand` decides a shorthand both ways and `<!-- prettier-ignore-attribute -->` keeps the attributes it names as written,
+as `<!-- prettier-ignore -->` keeps a node in every mode in both outputs. What JSX cannot express of them is a hole the host writes (`print/astro/jsx.rs`).
+`prettier-plugin-astro` lays out `"jsx"` by Prettier's JSX printer, which reads neither: it keeps `a={a}` and `{a}` as written there, and formats an ignored attribute.
+
+## astro-html-mode-jsx-single-quote
+
+- Why: uniform-rule (markup lays out in its mode's language: HTML's attribute quotes under `astro.compressHTML: "html"` / `"none"`, which Prettier picks with no regard to `jsxSingleQuote` in a `.html` or `.vue` file)
+- Pin: `conformance/fixtures/astro/compress-html/jsx-single-quote/attribute-quotes.astro`, `conformance/fixtures/astro/compress-html/jsx-single-quote/htmlish-written.astro`, `conformance/fixtures/astro/jsx/jsx-single-quote/htmlish-written.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"`, `jsxSingleQuote: true` -->
+<div a="x">t</div>
+<Card b="y" />
+
+<!-- ours -->
+<div a="x">t</div>
+<Card b="y" />
+
+<!-- prettier -->
+<div a='x'>t</div>
+<Card b='y' />
+```
+
+Under `"html"` and `"none"` an attribute's quote is HTML's rule's, `"` unless the value holds more of it, a component's prop's too (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-component-prop-as-written);
+`jsxSingleQuote` applies under `"jsx"`, where the template lays out as JSX (`oxc_formatter_htmlish`'s AGENTS.md "What Astro reads" rule 3),
+to the attributes htmlish writes there too (a `<pre>`'s, a `<textarea>`'s, an `is:raw` element's, a `style` value), by one rule:
+`'` unless the value as printed holds more `'` than `"`, the chosen quote escaped, and the strings of an `on*` value in `"` (`onclick='f("a")'`).
+`prettier-plugin-astro` follows `jsxSingleQuote` in every mode.
+
+## astro-expression-markup-in-parens
+
+- Why: uniform-rule (a `{}`'s code lays out as JS wherever it is, in every mode)
+- Pin: `conformance/fixtures/astro/compress-html/markup-parens.astro`, `conformance/fixtures/astro/jsx/script-in-expression.astro`
+- Conformance:
+  - `externals/astro-examples/blog/src/pages/blog/index.astro`
+  - `externals/astro-examples/hackernews/src/components/Nav.astro`
+  - `externals/astro-examples/portfolio/src/components/Icon.astro`
+  - `externals/astro-examples/portfolio/src/components/Nav.astro`
+  - `externals/astro-examples/portfolio/src/pages/index.astro`
+  - `externals/astro-examples/portfolio/src/pages/work.astro`
+  - `externals/astro-examples/portfolio/src/pages/work/*`
+  - `externals/astro-examples/ssr/src/components/ProductListing.astro`
+  - `externals/astro-examples/ssr/src/components/TextDecorationSkip.astro`
+  - `externals/astro-examples/ssr/src/pages/cart.astro`
+  - `externals/astro-examples/starlog/src/pages/index.astro`
+  - `externals/astro-starlight/src/components-internals/TableOfContents/TableOfContentsList.astro`
+  - `externals/astro-starlight/src/components/EditLink.astro`
+  - `externals/astro-starlight/src/components/Footer.astro`
+  - `externals/astro-starlight/src/components/Hero.astro`
+  - `externals/astro-starlight/src/components/LanguageSelect.astro`
+  - `externals/astro-starlight/src/components/LastUpdated.astro`
+  - `externals/astro-starlight/src/components/MobileTableOfContents.astro`
+  - `externals/astro-starlight/src/components/PageFrame.astro`
+  - `externals/astro-starlight/src/components/Pagination.astro`
+  - `externals/astro-starlight/src/components/SidebarSublist.astro`
+  - `externals/astro-starlight/src/components/SocialIcons.astro`
+  - `externals/astro-starlight/src/components/TableOfContents.astro`
+  - `externals/astro-starlight/src/components/TwoColumnContent.astro`
+  - `externals/astro-starlight/src/user-components/Tabs.astro`
+  - `externals/astrowind/components/blog/List.astro`
+  - `externals/astrowind/components/blog/Pagination.astro`
+  - `externals/astrowind/components/blog/Tags.astro`
+  - `externals/astrowind/components/common/ToggleTheme.astro`
+  - `externals/astrowind/components/ui/Form.astro`
+  - `externals/astrowind/components/ui/Headline.astro`
+  - `externals/astrowind/components/ui/Timeline.astro`
+  - `externals/astrowind/components/widgets/BlogHighlightedPosts.astro`
+  - `externals/astrowind/components/widgets/BlogLatestPosts.astro`
+  - `externals/astrowind/components/widgets/Brands.astro`
+  - `externals/astrowind/components/widgets/CallToAction.astro`
+  - `externals/astrowind/components/widgets/Contact.astro`
+  - `externals/astrowind/components/widgets/Content.astro`
+  - `externals/astrowind/components/widgets/FAQs.astro`
+  - `externals/astrowind/components/widgets/Features.astro`
+  - `externals/astrowind/components/widgets/Features2.astro`
+  - `externals/astrowind/components/widgets/Features3.astro`
+  - `externals/astrowind/components/widgets/Footer.astro`
+  - `externals/astrowind/components/widgets/Header.astro`
+  - `externals/astrowind/components/widgets/Hero.astro`
+  - `externals/astrowind/components/widgets/Hero2.astro`
+  - `externals/astrowind/components/widgets/HeroText.astro`
+  - `externals/astrowind/components/widgets/Pricing.astro`
+  - `externals/astrowind/components/widgets/Stats.astro`
+  - `externals/astrowind/components/widgets/Steps.astro`
+  - `externals/astrowind/components/widgets/Steps2.astro`
+  - `externals/astrowind/components/widgets/Testimonials.astro`
+  - `externals/fulldev-ui/components/blocks/articles-1.astro`
+  - `externals/fulldev-ui/components/blocks/articles-2.astro`
+  - `externals/fulldev-ui/components/blocks/articles-3.astro`
+  - `externals/fulldev-ui/components/blocks/articles-4.astro`
+  - `externals/fulldev-ui/components/blocks/banner-2.astro`
+  - `externals/fulldev-ui/components/blocks/blocks-1.astro`
+  - `externals/fulldev-ui/components/blocks/contact-1.astro`
+  - `externals/fulldev-ui/components/blocks/contact-2.astro`
+  - `externals/fulldev-ui/components/blocks/contact-3.astro`
+  - `externals/fulldev-ui/components/blocks/content-1.astro`
+  - `externals/fulldev-ui/components/blocks/content-2.astro`
+  - `externals/fulldev-ui/components/blocks/content-3.astro`
+  - `externals/fulldev-ui/components/blocks/content-4.astro`
+  - `externals/fulldev-ui/components/blocks/cta-1.astro`
+  - `externals/fulldev-ui/components/blocks/cta-2.astro`
+  - `externals/fulldev-ui/components/blocks/cta-3.astro`
+  - `externals/fulldev-ui/components/blocks/cta-4.astro`
+  - `externals/fulldev-ui/components/blocks/cta-5.astro`
+  - `externals/fulldev-ui/components/blocks/cta-6.astro`
+  - `externals/fulldev-ui/components/blocks/cta-7.astro`
+  - `externals/fulldev-ui/components/blocks/cta-8.astro`
+  - `externals/fulldev-ui/components/blocks/doc-1.astro`
+  - `externals/fulldev-ui/components/blocks/faqs-1.astro`
+  - `externals/fulldev-ui/components/blocks/faqs-2.astro`
+  - `externals/fulldev-ui/components/blocks/faqs-3.astro`
+  - `externals/fulldev-ui/components/blocks/faqs-4.astro`
+  - `externals/fulldev-ui/components/blocks/features-1.astro`
+  - `externals/fulldev-ui/components/blocks/features-2.astro`
+  - `externals/fulldev-ui/components/blocks/features-3.astro`
+  - `externals/fulldev-ui/components/blocks/features-4.astro`
+  - `externals/fulldev-ui/components/blocks/features-5.astro`
+  - `externals/fulldev-ui/components/blocks/features-6.astro`
+  - `externals/fulldev-ui/components/blocks/footer-1.astro`
+  - `externals/fulldev-ui/components/blocks/footer-2.astro`
+  - `externals/fulldev-ui/components/blocks/footer-3.astro`
+  - `externals/fulldev-ui/components/blocks/header-1.astro`
+  - `externals/fulldev-ui/components/blocks/header-2.astro`
+  - `externals/fulldev-ui/components/blocks/header-3.astro`
+  - `externals/fulldev-ui/components/blocks/header-4.astro`
+  - `externals/fulldev-ui/components/blocks/header-5.astro`
+  - `externals/fulldev-ui/components/blocks/hero-1.astro`
+  - `externals/fulldev-ui/components/blocks/hero-10.astro`
+  - `externals/fulldev-ui/components/blocks/hero-11.astro`
+  - `externals/fulldev-ui/components/blocks/hero-12.astro`
+  - `externals/fulldev-ui/components/blocks/hero-13.astro`
+  - `externals/fulldev-ui/components/blocks/hero-2.astro`
+  - `externals/fulldev-ui/components/blocks/hero-3.astro`
+  - `externals/fulldev-ui/components/blocks/hero-4.astro`
+  - `externals/fulldev-ui/components/blocks/hero-5.astro`
+  - `externals/fulldev-ui/components/blocks/hero-6.astro`
+  - `externals/fulldev-ui/components/blocks/hero-7.astro`
+  - `externals/fulldev-ui/components/blocks/hero-8.astro`
+  - `externals/fulldev-ui/components/blocks/hero-9.astro`
+  - `externals/fulldev-ui/components/blocks/links-2.astro`
+  - `externals/fulldev-ui/components/blocks/logos-1.astro`
+  - `externals/fulldev-ui/components/blocks/logos-2.astro`
+  - `externals/fulldev-ui/components/blocks/logos-3.astro`
+  - `externals/fulldev-ui/components/blocks/pricing-1.astro`
+  - `externals/fulldev-ui/components/blocks/pricing-2.astro`
+  - `externals/fulldev-ui/components/blocks/pricing-3.astro`
+  - `externals/fulldev-ui/components/blocks/product-1.astro`
+  - `externals/fulldev-ui/components/blocks/products-1.astro`
+  - `externals/fulldev-ui/components/blocks/products-2.astro`
+  - `externals/fulldev-ui/components/blocks/products-3.astro`
+  - `externals/fulldev-ui/components/blocks/products-4.astro`
+  - `externals/fulldev-ui/components/blocks/products-5.astro`
+  - `externals/fulldev-ui/components/blocks/reviews-1.astro`
+  - `externals/fulldev-ui/components/blocks/reviews-2.astro`
+  - `externals/fulldev-ui/components/blocks/reviews-3.astro`
+  - `externals/fulldev-ui/components/blocks/reviews-4.astro`
+  - `externals/fulldev-ui/components/blocks/reviews-5.astro`
+  - `externals/fulldev-ui/components/blocks/services-1.astro`
+  - `externals/fulldev-ui/components/blocks/services-2.astro`
+  - `externals/fulldev-ui/components/blocks/services-3.astro`
+  - `externals/fulldev-ui/components/blocks/services-4.astro`
+  - `externals/fulldev-ui/components/blocks/services-5.astro`
+  - `externals/fulldev-ui/components/blocks/services-6.astro`
+  - `externals/fulldev-ui/components/blocks/services-7.astro`
+  - `externals/fulldev-ui/components/blocks/sidebar-1.astro`
+  - `externals/fulldev-ui/components/create.astro`
+  - `externals/fulldev-ui/components/live-code.astro`
+  - `externals/fulldev-ui/components/style-select.astro`
+  - `externals/fulldev-ui/components/ui/banner/banner-container.astro`
+  - `externals/fulldev-ui/components/ui/combobox/combobox-input.astro`
+  - `externals/fulldev-ui/components/ui/combobox/combobox-item.astro`
+  - `externals/fulldev-ui/components/ui/dialog/dialog-content.astro`
+  - `externals/fulldev-ui/components/ui/field/field-error.astro`
+  - `externals/fulldev-ui/components/ui/field/field-separator.astro`
+  - `externals/fulldev-ui/components/ui/price/price-value.astro`
+  - `externals/fulldev-ui/components/ui/rating/rating.astro`
+  - `externals/fulldev-ui/components/ui/sheet/sheet-content.astro`
+  - `externals/fulldev-ui/layouts/overview.astro`
+  - `externals/plugin-astro/options/option-jsx-single-quote-false/input.astro`
+  - `externals/plugin-astro/options/option-jsx-single-quote-true/input.astro`
+  - `externals/plugin-astro/other/doctype-with-embedded-expr/input.astro`
+  - `externals/plugin-astro/other/doctype-with-extra-attributes/input.astro`
+  - `externals/plugin-astro/other/embedded-expr/input.astro`
+  - `externals/plugin-astro/other/expression-with-inline-comments/input.astro`
+  - `externals/plugin-astro/other/typescript-expression/input.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+{list.map((item) => <li>{item}</li>)}
+{editUrl && <a href={editUrl} class="sl-flex print:hidden"><Icon name="pencil" />{label}</a>}
+
+<!-- ours -->
+{list.map((item) => (
+  <li>{item}</li>
+))}
+{editUrl && (
+  <a href={editUrl} class="sl-flex print:hidden"
+    ><Icon name="pencil" />{label}</a
+  >
+)}
+
+<!-- prettier -->
+{list.map((item) => <li>{item}</li>)}
+{editUrl && <a href={editUrl} class="sl-flex print:hidden"
+  ><Icon name="pencil" />{label}</a
+>}
+```
+
+```astro
+<!-- input, `astro.compressHTML: "jsx"` -->
+{c && <script is:inline>foo()</script>}
+
+<!-- ours -->
+{c && (
+  <script is:inline>
+    foo();
+  </script>
+)}
+
+<!-- prettier -->
+{c && <script is:inline>
+  foo();
+</script>}
+```
+
+Markup in a `{}`'s code lays out as JSX's in every mode, every element alike, as the rest of the code does (DIVERGENCES.md#astro-expression-code-as-js):
+in parens when it breaks (`&& (⏎  <a>…</a>⏎)`, `return (⏎  <div>…</div>⏎)`),
+and in parens on lines of its own where it fits too as an arrow's body in a call that is the `{}`'s code (`{list.map((x) => (⏎  <li>{x}</li>⏎))}`, as JSX's in a container).
+The parens are code, which Astro's compiler reads alike in every mode and renders nothing of, so where they go does not change with `astro.compressHTML`.
+The mode decides only what is inside the markup (`oxc_formatter_htmlish`'s AGENTS.md "What Astro reads" rule 3):
+under `"html"` / `"none"`, markup glued at an edge that does not fit on a line of its own still breaks inside a tag (`<a⏎  href…>`), where a line break renders nothing.
+`prettier-plugin-astro` picks a printer by node instead: under `"html"` / `"none"`, an element with children by Prettier's HTML printer, in no parens,
+and only an element of no children or a fragment `<>` by its JSX printer, which puts it in parens as ours puts every element;
+under `"jsx"`, a `<script>` or `<style>` by its embedding path, in no parens.
+Migrating from it under `"html"` / `"none"`, an element with children gains parens once: in every `{list.map((x) => <el>…</el>)}`, and in a `{cond && <el>…</el>}` that breaks.
+
+## astro-jsx-attribute-values-formatted
+
+- Why: uniform-rule (an attribute value formats by the language it holds, in every mode and dialect)
+- Pin: `conformance/fixtures/astro/jsx/attribute-values.astro`, `conformance/fixtures/astro/compress-html/attribute-values.astro`
+- Conformance:
+  - `externals/fulldev-ui/components/ui/sheet/sheet-content.astro`
+  - `externals/plugin-astro/basic/html-class-attribute-with-line-breaks/input.astro`
+  - `externals/plugin-astro/basic/html-srcset-attribute/input.astro`
+  - `externals/plugin-astro/basic/html-style-attribute/input.astro`
+  - `externals/plugin-astro/options/option-astro-compress-html-html/input.astro`
+  - `externals/plugin-astro/options/option-astro-compress-html-none/input.astro`
+  - `externals/plugin-astro/other/srcset-commas/input.astro`
+  - `externals/plugin-astro/other/style-attribute-quotes/input.astro`
+
+```astro
+<!-- input -->
+<div style="color:red" onclick="f( )" class="  a   b
+		c  ">x</div>
+
+<!-- ours -->
+<div style="color: red" onclick="f()" class="a b c">
+  x
+</div>
+
+<!-- prettier -->
+<div
+  style="color:red"
+  onclick="f( )"
+  class="a b
+		c"
+>
+  x
+</div>
+```
+
+The mode decides how markup lays out (`oxc_formatter_htmlish`'s AGENTS.md "What Astro reads" rule 3), not what a value holds: Astro's compiler writes an HTML element's attribute as HTML in every mode.
+So an HTML element's attribute values format in every mode, as in every dialect and as Prettier formats a `.html` file's (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-class-on-one-line):
+`style` as CSS, `on*` as JS, `srcset` and `allow` by their rules; in `astro.compressHTML: "jsx"` each an attribute hole JS writes the HTML printer's output at.
+`prettier-plugin-astro` prints them as written in `jsx` (JSX strings), and in `html` / `none` formats `style` and `srcset` but not `on*` and `allow`.
+A string in a `style` value prints in `"`, as `&quot;` in the attribute (`style="font-family: &quot;Foo Bar&quot;"`), as Prettier prints a `.html` file's.
+A prop prints as written in every mode (`<Card style="color:red" />`, crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-component-prop-as-written).
+
+## astro-expression-code-as-js
+
+- Why: uniform-rule (a `{}`'s code lays out as JS wherever it is, in every mode)
+- Pin: `conformance/fixtures/astro/jsx/pre-expression.astro`
+- Conformance:
+  - `externals/astro-examples/framework-alpine/src/components/Counter.astro`
+
+```astro
+<!-- input -->
+<pre x-text="count">{ initialCount }</pre>
+
+<!-- ours -->
+<pre x-text="count">{initialCount}</pre>
+
+<!-- prettier -->
+<pre x-text="count">{ initialCount }</pre>
+```
+
+A `{}`'s code is JS, which JS lays out in every mode (`oxc_formatter_htmlish`'s AGENTS.md "What Astro reads"),
+in `pre`-like content (`pre`, `textarea`) too, whose text, not code, it keeps (Astro's compiler outputs `${initialCount}` either way):
+by JSX's container rule, its braces hugging the code, but in a hug (DIVERGENCES.md#astro-hug-breaks-at-braces), as a Svelte `{}`'s code does (DIVERGENCES.md#svelte-expression-code-as-js).
+`prettier-plugin-astro` prints the code in `pre`-like content as written.
+
+## astro-jsx-space-expression
+
+- Why: invariant
+- Pin: `conformance/fixtures/astro/jsx/space-expression.astro`
+
+```astro
+<!-- input -->
+<div>{" "}</div>
+<p>a{" "}b</p>
+<span>{" "}</span>
+<Comp>{" "}</Comp>
+
+<!-- ours -->
+<div></div>
+<p>a b</p>
+<span> </span>
+<Comp>
+  {" "}
+</Comp>
+
+<!-- prettier -->
+<div> </div>
+<p>a b</p>
+<span> </span>
+<Comp> </Comp>
+```
+
+Under `astro.compressHTML: "jsx"`, `{" "}` is JSX's spelling of a space, which an HTML element renders as it renders a space (`<p>a{" "}b</p>` prints `<p>a b</p>`):
+it prints as that space, which a block's edge drops as any (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-empty-slot-whitespace).
+Prettier's output is not a fixpoint: `<div> </div>` prints `<div></div>` on the next pass, and `<Comp> </Comp>` `<Comp />`.
+A component's slot keeps it as written, where the compiler passes `{" "}` (`{ default: () => " " }`) and drops a whitespace text (no slot), which the plugin's first pass already loses.
+Only a one-space string is JSX's whitespace: `{"  "}` and `` {` `} `` stay as written.
+
+## astro-hug-breaks-at-braces
+
+- Why: uniform-rule (a hug breaks at its delimiters)
+- Pin: `conformance/fixtures/astro/compress-html/hugged-expression.astro`, `conformance/fixtures/astro/compress-html/markup-parens.astro`, `conformance/fixtures/astro/jsx/pre-expression.astro`
+- Conformance:
+  - `externals/plugin-astro/other/expression-in-inline-tag/input.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<span class="class">{someVeryLongIdentifierName + anotherVeryLongIdentifierName + third}</span>
+
+<!-- ours -->
+<span class="class">{
+  someVeryLongIdentifierName + anotherVeryLongIdentifierName + third
+}</span>
+
+<!-- prettier -->
+<span class="class"
+  >{someVeryLongIdentifierName + anotherVeryLongIdentifierName + third}</span
+>
+```
+
+A hug, an element whose only child is a `{}` of code or of leading markup glued to both its tags (`oxc_formatter_htmlish`'s AGENTS.md "Interpolations"), breaks at its delimiters before its code breaks,
+the code on lines of its own, as every dialect's hug does (Vue's and Angular's as Prettier prints them, `<span>{{⏎  code⏎}}</span>`, and Svelte's), in `pre` and `textarea` too, under `"jsx"` as well.
+So a hug's code lays out as in any dialect's hug, not as in a JSX container: a binary chain's continuation is not indented, a template literal's first line moves with it (`{⏎  `a⏎b`⏎}`).
+A text a hug's markup ends in runs to the `}`, which Astro reads as that text's: no line break goes before that `}` (`{⏎  <a …>link</a⏎  >text}`).
+A JSX container's rule there would break the code first, its shape by its kind (`{a +⏎  b}`, `{t(⏎  "x",⏎)}`, `{⏎  a.b⏎}`);
+a `{}` glued to a sibling (`x{code}`) is no hug and keeps it (DIVERGENCES.md#astro-expression-code-as-js).
+`prettier-plugin-astro` under `"html"` / `"none"` places a `{}` in an inline element as an inline word, borrowing the tag's `>`
+(as `prettier-plugin-svelte` does under `htmlWhitespaceSensitivity: "strict"`); under `"jsx"` it lays such code out by JSX's container rule.
 
 ## front-matter-indented-delimiter
 
@@ -1627,6 +2416,109 @@ On the next parse (Prettier's and ours), the block closes there and the rest of 
 
 An HTML `<script>` body never prints `</script`: one the formatting produces (an embedded template part printed from its cooked value, html-in-js or gql-in-js) prints as `<\/script`.
 Prettier keeps it in html-in-js, css-in-js and markdown-in-js, but a gql-in-js part prints the cooked `</script`, which closes the `<script>` there.
+
+## escaped-dollar-before-attribute-interpolation
+
+- Why: semantics
+- Pin: `conformance/fixtures/angular-in-js/escaped-dollar-before-attribute-interpolation.ts`
+
+```ts
+// input
+@Component({ template: `<span title="\${{ price }}">x</span>` })
+class Attribute {}
+
+// ours
+@Component({ template: `<span title="\${{ price }}">x</span>` })
+class Attribute {}
+
+// prettier
+@Component({ template: `<span title="${{ price }}">x</span>` })
+class Attribute {}
+```
+
+A `$` right before an attribute's `{{ }}` keeps its `\`: the child prints the `$` and the `{{` as two texts, and the template's escape reads the next text, so the two still make a `${` to escape.
+Prettier drops the `\` there: the template then holds a `${{ price }}` expression, an object where the text was (a syntax error for a member access, `${{ item.price }}`).
+
+## host-part-in-child-root
+
+- Why: semantics
+- Pin: `conformance/fixtures/html-in-js/host-part-in-child-root.js`, `conformance/fixtures/xxx-in-md/host-part-in-code-block.md`
+
+````js
+// input
+const t = html`<div>
+  <script type="text/markdown">
+\`\`\`js
+foo(${`first
+last`});
+\`\`\`
+  </script>
+</div>`;
+
+// ours
+const t = html`<div>
+  <script type="text/markdown">
+    \`\`\`js
+    foo(
+      ${`first
+last`},
+    );
+    \`\`\`
+  </script>
+</div>`;
+
+// prettier
+const t = html`<div>
+  <script type="text/markdown">
+    \`\`\`js
+    foo(
+      ${`first
+    last`},
+    );
+    \`\`\`
+  </script>
+</div>`;
+````
+
+A `${}` keeps its own columns inside a root of the child (here the Markdown code block's), so its template literal's value stays `first⏎last`.
+Prettier substitutes the expression's doc into the child's, where its literal lines return to the child's root: the value gains the code block's indentation.
+
+## host-part-in-blockquote
+
+- Why: semantics
+- Pin: `conformance/fixtures/html-in-js/host-part-in-blockquote.js`
+
+```js
+// input
+const t = html`<div>
+  <script type="text/markdown">
+> quote ${() => { a(); b(); }}
+  </script>
+</div>`;
+
+// ours
+const t = html`<div>
+  <script type="text/markdown">
+    > quote ${() => {
+        a();
+        b();
+      }}
+  </script>
+</div>`;
+
+// prettier
+const t = html`<div>
+  <script type="text/markdown">
+    > quote ${() => {
+    >   a();
+    >   b();
+    > }}
+  </script>
+</div>`;
+```
+
+The lines of a `${}` that breaks inside a blockquote of the child are JS code, which takes the blockquote's `>` as spaces of its width.
+Prettier prints the `>` on them, and the output does not parse.
 
 ## style-attribute-last-semicolon-comment
 
@@ -1812,3 +2704,243 @@ An element whose tag name is a `${}` expression (lit's static `html`, Solid, htm
 Prettier gives each `${}` its own placeholder, so the end tag names another element than the start tag: its parser stops ("Unexpected closing tag") and the template stays as written.
 The parser is told the placeholders, not the expressions (`oxc-htmlish-parser`'s `ParserOptions::template_placeholder`):
 an end tag named by one closes the innermost element named by one, and such an element written `/>` closes there.
+
+## svelte-expression-code-as-js
+
+- Why: uniform-rule (a `{}`'s code lays out as JS wherever it is, a hug breaking at its delimiters as in every dialect)
+- Pin: `conformance/fixtures/svelte/expression-code.svelte`, `conformance/fixtures/svelte/hugged-expression.svelte`
+- Conformance:
+  - `externals/appwrite-console/backupDatabaseAlert.svelte`
+  - `externals/appwrite-console/billing/planComparisonBox.svelte`
+  - `externals/appwrite-console/billing/usageRates.svelte`
+  - `externals/appwrite-console/bottomModalAlert.svelte`
+  - `externals/appwrite-console/columnSelector.svelte`
+  - `externals/appwrite-console/filePicker.svelte`
+  - `externals/appwrite-console/git/DirectoryItem.svelte`
+  - `externals/appwrite-console/git/deploymentSource.svelte`
+  - `externals/appwrite-console/modalSideCol.svelte`
+  - `externals/appwrite-console/organizationUsageLimits.svelte`
+  - `externals/appwrite-console/permissions/row.svelte`
+  - `externals/appwrite-console/sidebar.svelte`
+  - `externals/appwrite-console/sortButton.svelte`
+  - `externals/appwrite-console/variables/createVariableModal.svelte`
+  - `externals/plugin-svelte/long-attribute-value.svelte`
+  - `externals/plugin-svelte/long-mustache-value.svelte`
+  - `externals/shadcn-svelte/calendar/calendar-month-select.svelte`
+  - `externals/shadcn-svelte/calendar/calendar-year-select.svelte`
+  - `externals/shadcn-svelte/range-calendar/range-calendar-month-select.svelte`
+  - `externals/shadcn-svelte/range-calendar/range-calendar-year-select.svelte`
+  - `externals/plugin-svelte-printer/event-handler-comments.svelte`
+
+```svelte
+<!-- input -->
+<input class:breaks={"some really long condition check happening here, longer than the line" ? true : false} />
+
+<!-- ours -->
+<input
+  class:breaks={
+    "some really long condition check happening here, longer than the line" ? true : false
+  }
+/>
+
+<!-- prettier -->
+<input
+  class:breaks={"some really long condition check happening here, longer than the line"
+    ? true
+    : false}
+/>
+```
+
+A `{}`'s code is JS, which JS lays out by JSX's container rule, as Astro's (DIVERGENCES.md#astro-expression-code-as-js): an attribute's value on its own lines when it breaks.
+A hug, an element whose only child is a `{}` glued to both its tags (`oxc_formatter_htmlish`'s AGENTS.md "Interpolations"), `{@html}` and `{@render}` too,
+breaks at its delimiters first, the code on lines of its own (`{@html⏎  code⏎}`), as in every dialect: Astro's (DIVERGENCES.md#astro-hug-breaks-at-braces), Vue's and Angular's `{{ }}`.
+A `{}` is glued to its element's tags only where Svelte keeps the whitespace at their edges
+(`pre`, `textarea`, `<svelte:options preserveWhitespace />`, `htmlWhitespaceSensitivity: "strict"`: `oxc_formatter_htmlish`'s AGENTS.md "What Svelte reads");
+elsewhere it goes on a line of its own where the element breaks (`<a …>⏎  {linkText}⏎</a>`), as `prettier-plugin-svelte` prints it,
+and its code lays out by JSX's container rule, as a `{}` that is no hug does anywhere.
+`prettier-plugin-svelte` breaks the code where its own printer does.
+
+## svelte-regex-start-in-parens
+
+- Why: semantics (`prettier-plugin-svelte`'s `{/` reads as a block's closing tag)
+- Pin: `conformance/fixtures/svelte/regex-start.svelte`, `conformance/fixtures/svelte/regex-start-ts.svelte`
+
+```svelte
+<!-- input -->
+<p>{(/a/).source}</p>
+
+<!-- ours -->
+<p>{(/a/).source}</p>
+
+<!-- prettier -->
+<p>{/a/.source}</p>
+```
+
+A `{}` among children whose code starts with a regular expression keeps it in parens (`ExpressionRoot::regex_start_in_parens`), its code laid out as JS:
+Svelte reads a `/` after the `{` as a block's closing tag (`{/if}`), whitespace between too, as JS reads a statement's leading `{` as a block, which keeps its parens too (`({}).a;`, Vue's `@click="({ a } = b)"`).
+After a comment (`{/* c */ /a/.source}`), a marker (`{@html /a/.source}`), in a block's head or an attribute's `{}`, a `/` closes nothing, and the parens go as JS drops them.
+`prettier-plugin-svelte` drops them: its output fails to compile (`Unexpected block closing tag`).
+
+## svelte-pattern-quotes
+
+- Why: uniform-rule (same construct, same output: a destructuring default in a `<script>`)
+- Pin: `conformance/fixtures/svelte/pattern-quotes.svelte`
+- Conformance:
+  - `externals/plugin-svelte/each-await-block-destructuring.svelte`
+
+```svelte
+<!-- input -->
+{#each arr as {  a,b =''}}
+  {a}
+{/each}
+{#snippet row({  d =''})}
+  {d}
+{/snippet}
+
+<!-- ours -->
+{#each arr as { a, b = "" }}
+  {a}
+{/each}
+{#snippet row({ d = "" })}
+  {d}
+{/snippet}
+
+<!-- prettier -->
+{#each arr as { a, b = '' }}
+  {a}
+{/each}
+{#snippet row({ d = "" })}
+  {d}
+{/snippet}
+```
+
+A block's pattern is JS, its strings in the quote `singleQuote` picks, as in a `<script>`.
+`prettier-plugin-svelte` keeps the quote written in an `{#each}`'s and an `{:then}` / `{:catch}`'s pattern,
+where a snippet's parameters, `{@const}` and a `<script>` take `singleQuote`'s.
+
+## svelte-script-generics-formatted
+
+- Why: uniform-rule (same construct, same output: Vue's `<script generic>`)
+- Pin: `conformance/fixtures/svelte/script-generics.svelte`
+
+```svelte
+<!-- input -->
+<script lang="ts" generics="T extends   Record<string, 'a'>,K extends keyof T">
+  let a = 1;
+</script>
+
+<!-- ours -->
+<script lang="ts" generics="T extends Record<string, 'a'>, K extends keyof T">
+  let a = 1;
+</script>
+
+<!-- prettier -->
+<script lang="ts" generics="T extends   Record<string, 'a'>,K extends keyof T">
+  let a = 1;
+</script>
+```
+
+A root `<script generics>`'s value is TS type parameters, formatted as Vue's `<script generic>` is: its strings in `'`, as written under `embeddedLanguageFormatting: "off"`.
+`prettier-plugin-svelte` prints it as written.
+
+## svelte-attribute-code-quotes
+
+- Why: uniform-rule (same construct, same output: Vue's and Angular's code in an attribute value)
+- Pin: `conformance/fixtures/svelte/attribute-quotes.svelte`
+
+```svelte
+<!-- input -->
+<p title="x {a ? "it's" : 'b'}">x</p>
+
+<!-- ours -->
+<p title="x {a ? 'it\'s' : 'b'}">x</p>
+
+<!-- prettier -->
+<p title="x {a ? "it's" : 'b'}">x</p>
+```
+
+The code of a `{}` in a quoted value, which the value's `"` quotes (crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-attribute-quotes), takes `'` for its strings, whatever `singleQuote` says,
+escaping a `'` in one (`'it\'s'`), as Prettier prints a Vue directive's or an Angular binding's code: a `"` would end the value for an HTML reader.
+`prettier-plugin-svelte` takes the quote with fewer escapes there, which Svelte reads, as it reads the `{}` unescaped.
+
+## svelte-component-class-sorted
+
+- Why: uniform-rule (a user option governs everywhere)
+- Pin: `conformance/fixtures/svelte/sort-tailwindcss/component-class.svelte`
+
+```svelte
+<!-- input (sortTailwindcss: {}) -->
+<Button class="p-4 flex  bg-red-500">x</Button>
+
+<!-- ours -->
+<Button class="flex bg-red-500 p-4">x</Button>
+
+<!-- prettier (prettier-plugin-tailwindcss) -->
+<Button class="flex bg-red-500  p-4">x</Button>
+```
+
+A component's `class` is a prop Svelte passes on as written, which prints so, as Astro's (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-component-prop-as-written);
+`sortTailwindcss` asks for its classes sorted, which changes the string, and `preserveWhitespace` decides its whitespace, as in every sorted class list (DIVERGENCES.md#tailwind-preserve-whitespace-class).
+prettier-plugin-tailwindcss keeps a Svelte component's whitespace and collapses an element's, whatever `preserveWhitespace` says,
+where it collapses a Vue component's by default.
+
+## svelte-block-head-breaks
+
+- Why: uniform-rule (a delimiter breaks before the code it holds: a hug's in every dialect, Angular's block parameters)
+- Pin: `conformance/fixtures/svelte/block-head.svelte`
+- Conformance:
+  - `externals/appwrite-console/backupDatabaseAlert.svelte`
+  - `externals/appwrite-console/billing/alerts/limitReached.svelte`
+  - `externals/appwrite-console/billing/alerts/markedForDeletion.svelte`
+  - `externals/appwrite-console/billing/alerts/newDevUpgradePro.svelte`
+  - `externals/appwrite-console/billing/alerts/paymentAuthRequired.svelte`
+  - `externals/appwrite-console/billing/alerts/paymentFailed.svelte`
+  - `externals/appwrite-console/billing/alerts/paymentProcessing.svelte`
+  - `externals/appwrite-console/csvExportBox.svelte`
+  - `externals/appwrite-console/filters/content.svelte`
+  - `externals/appwrite-console/filters/parsedTagList.svelte`
+  - `externals/appwrite-console/filters/quickFilters.svelte`
+  - `externals/appwrite-console/filters/quickfiltersSubMenu.svelte`
+  - `externals/appwrite-console/git/DirectoryItem.svelte`
+  - `externals/appwrite-console/git/deploymentSource.svelte`
+  - `externals/appwrite-console/git/repositories.svelte`
+  - `externals/appwrite-console/impersonation/picker.svelte`
+  - `externals/appwrite-console/mfaChallengeFormList.svelte`
+  - `externals/appwrite-console/navbar.svelte`
+  - `externals/appwrite-console/progressBarBig.svelte`
+  - `externals/plugin-svelte-printer/each-block-destructured-default-value.svelte`
+  - `externals/plugin-svelte-printer/long-control-blocks-dont-break.svelte`
+  - `externals/plugin-svelte-printer/nested-destructuring.svelte`
+
+```svelte
+<!-- input -->
+{#if $organization?.$id && !$organization?.billingPlanDetails.usage && $readOnly && !hideRoutes.includes(page.url.pathname)}
+  <p>x</p>
+{/if}
+
+<!-- ours -->
+{#if
+  $organization?.$id &&
+  !$organization?.billingPlanDetails.usage &&
+  $readOnly &&
+  !hideRoutes.includes(page.url.pathname)
+}
+  <p>x</p>
+{/if}
+
+<!-- prettier -->
+{#if $organization?.$id && !$organization?.billingPlanDetails.usage && $readOnly && !hideRoutes.includes(page.url.pathname)}
+  <p>x</p>
+{/if}
+```
+
+A block's head is JS laid out by the print width. It breaks at its delimiters first, as a hug does (`oxc_formatter_htmlish`'s AGENTS.md "Interpolations"),
+the whole head on lines of its own, an `{#each}`'s pattern and key and a `{:then}`'s pattern too (`{#each⏎  xs as { a, b } (a)⏎}`);
+its code breaks there only if it still does not fit, or where it must (a line comment, a block body, an object written expanded,
+a pattern JS breaks as a parameter's: `{#each xs as {a: {b = 2, c}}}`, as `function f({a: {b = 2, c}}) {}`).
+So its `}` parts the head from the branch's content, as Prettier's `) {` does for Angular's block parameters (`@if (⏎  a &&⏎  b⏎) {`).
+`prettier-plugin-svelte` keeps a block's head on one line, however long: sveltejs/prettier-plugin-svelte#175 kept blocks out of breaking code,
+after #170's thread found a head broken in its code (`{#await Promise.resolve(⏎  "asd"⏎) then b}`) and a destructuring broken up in it clunky.
+Breaking at the delimiters first avoids both, and follows the print width, which sveltejs/prettier-plugin-svelte#490 asks for.
+A block glued to an element before it takes no line break between them (it borrows no `>`), so where the line is long, its head breaks
+(`</span>{#if⏎  !isLast⏎}<span>`), as a hug's opening tag fits up to the content's first break opportunity.

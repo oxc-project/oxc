@@ -582,6 +582,12 @@ fn test_fold_logical_op() {
     fold("x = 3n || x", "x = 3n");
     fold("x = false || 0", "x = 0");
 
+    // A boolean left operand returns itself with the identity value.
+    fold("a = (x === y) && true", "a = x === y");
+    fold("a = (x === y) || false", "a = x === y");
+    fold_same("x = (a === b) && function() {}");
+    fold_same("x = (a === b) || 0");
+
     // unfoldable, because the right-side may be the result
     fold("a = x && true", "a=x && !0");
     fold("a = x && false", "a=x && !1");
@@ -644,7 +650,7 @@ fn test_fold_logical_op() {
 fn test_fold_logical_op2() {
     fold("x = function(){} && x", "x=x");
     fold("x = true && function(){}", "x=function(){}");
-    fold("x = [(function(){alert(x)})()] && x", "x=((function(){alert(x)})(),x)");
+    fold("x = [(function(){alert(x)})()] && x", "x=(alert(x),x)");
 }
 
 // `cjs-module-lexer` scans `module.exports = { ... }` syntactically. esbuild
@@ -692,12 +698,21 @@ fn test_fold_nullish_coalesce() {
     fold("a = x ?? false ? b : c", "a = x ?? !1 ? b : c");
     fold("a = x ?? true ? b : c", "a = x ?? !0 ? b : c");
 
-    fold("x = foo() ?? true ?? bar()", "x = foo() ?? !0 ?? bar()");
+    fold("a ?? null ?? b", "a ?? b");
+    fold("a ?? undefined ?? b", "a ?? b");
+    fold("(o.f ?? null ?? b)()", "(o.f ?? b)()");
+    fold("a ?? 1 ?? b()", "a ?? 1");
+    fold("a ?? null ?? 0 ?? b()", "a ?? 0");
+    fold("a ?? (f(), 1) ?? b()", "a ?? (f(), 1)");
+    fold_same("a ?? void f() ?? b");
+    fold_same("a ?? f() ?? b");
+    fold_same("(a && 1) ?? b()");
+    fold("x = foo() ?? true ?? bar()", "x = foo() ?? !0");
     fold("x = foo() ?? (true && bar())", "x = foo() ?? bar()");
     fold("x = (foo() || false) ?? bar()", "x = (foo() || !1) ?? bar()");
 
     fold("a() ?? (1 ?? b())", "a() ?? 1");
-    fold("(a() ?? 1) ?? b()", "a() ?? 1 ?? b()");
+    fold("(a() ?? 1) ?? b()", "a() ?? 1");
 
     test_same("v = function(y) { x = (y ?? 1)() }");
     test_same("var y; x = (y.z ?? 1)()"); // "var y; x = (0, y.z)()" if y is not null or undefined
@@ -966,6 +981,9 @@ fn test_string_add() {
     fold("x = (foo() + 'a') + 'b'", "x = foo()+'ab'"); // believe it!
     fold("x = foo() + 'a' + 'b' + 'cd' + bar()", "x = foo()+'abcd'+bar()");
     fold("x = foo() + 2 + 'b'", "x = foo()+2+\"b\""); // don't fold!
+    fold("x = 1 + 2 + 'a' + 3 + 4 + 'b'", "x = '3a34b'");
+    fold("x = 1 + 2 + 3 + 'a'", "x = '6a'");
+    fold(r"x = 'a' + '\uD800' + '' + '\uDC00' + 'b'", r"x = 'a\u{10000}b'");
 
     // Don't merge string literals across a non-`+` inner operator: the inner string operand
     // is coerced numerically, so `(x - 'b') + 'c'` is `(x - NaN) + 'c'`, not `x + 'bc'`.
@@ -1027,6 +1045,10 @@ fn test_fold_arithmetic() {
 fn test_fold_arithmetic_infinity() {
     fold("x=-Infinity-2", "x=-1e400");
     fold("x=Infinity-2", "x=1e400");
+    fold("x = Infinity - Infinity", "x = NaN");
+    fold("x = Infinity - -Infinity", "x = 1e400");
+    fold("x = -Infinity - Infinity", "x = -1e400");
+    fold("x = -Infinity - -Infinity", "x = NaN");
     fold("x=Infinity*5", "x=1e400");
     fold("x = Infinity ** 2", "x = 1e400");
     fold("x = Infinity ** -2", "x = 0");
@@ -1363,7 +1385,7 @@ fn test_instance_of_preserves_left_side_effects() {
     }
     test(
         "function main() { var log = []; return [(log.push(1) > 0) instanceof Object, log]; } console.log(JSON.stringify(main()));",
-        "function main() { var log = []; return [log.push(1) > 0 instanceof Object, log]; } console.log(JSON.stringify(main()));",
+        "console.log(JSON.stringify(function() { var log = []; return [log.push(1) > 0 instanceof Object, log]; }()));",
     );
 }
 
@@ -1411,11 +1433,11 @@ fn test_associative_fold_constants_with_variables() {
 #[test]
 fn test_does_not_duplicate_large_tracked_strings_when_folding_addition() {
     test_same(
-        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p); export const b = 'y' + p;",
+        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p), b = 'y' + p;",
     );
     test(
         "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p); export const b = 'x' + ('y' + p);",
-        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p); export const b = 'xy' + p;",
+        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p), b = 'xy' + p;",
     );
 
     // A large string with one read is still inlineable and foldable.
@@ -1424,11 +1446,32 @@ fn test_does_not_duplicate_large_tracked_strings_when_folding_addition() {
         "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const b = 'yPAYLOADpayload0123456789PAYLOADpayload0123456789';",
     );
 
-    // Small tracked strings remain cheap enough to inline and fold.
     test(
-        "const p = 'abc'; export const a = atob(p); export const b = 'y' + p;",
-        "const p = 'abc'; export const a = atob('abc'); export const b = 'yabc';",
+        "const p = 'abc'; export const a = atob(p), b = 'y' + p;",
+        "const p = 'abc'; export const a = atob('abc'), b = 'yabc';",
     );
+}
+
+#[test]
+fn test_long_mixed_string_addition_chain_does_not_blow_up_arena() {
+    let chunk = "x".repeat(256);
+    // `'xxx...' + part + 'xxx...' + ...` (255 terms)
+    let expr = format!("'{chunk}'{}", format!(" + part + '{chunk}'").repeat(127));
+    // `export const part = 'xxx...'; export const result = 'xxx...' + part + ...;`
+    let source = format!("export const part = '{chunk}'; export const result = {expr};");
+
+    for dce_only in [true, false] {
+        let allocator = Allocator::default();
+        let ret = Source::from_str(&source, SourceType::mjs(), &allocator).parse();
+        let mut program = ret.program;
+        if dce_only {
+            Compressor::new(&allocator).dead_code_elimination(&mut program, default_options());
+        } else {
+            Compressor::new(&allocator).build(&mut program, default_options());
+        }
+        assert!(allocator.used_bytes() < 1024 * 1024);
+        assert!(Codegen::new().build(&program).code.contains("part"));
+    }
 }
 
 #[test]
@@ -1467,7 +1510,7 @@ fn test_fold_useless_string_addition() {
     fold("typeof foo + []", "typeof foo");
     fold("[] + typeof foo", "typeof foo");
     fold("(foo ? 'a' : 'b') + ''", "foo ? 'a' : 'b'");
-    fold_same("typeof foo - ''");
+    fold("typeof foo - ''", "+typeof foo");
 }
 
 #[test]
@@ -1600,7 +1643,7 @@ fn test_inline_nested_template_literals() {
     fold_same("tag`a${`b${c}d`}e`");
     fold(r"`$${`{${a}`}`", r"`$\{${a}`");
     fold(r"`${`${a}$`}{b`", r"`${a}$\{b`");
-    fold(r"`\0${`1${a}`}`", "`\x001${a}`");
+    fold(r"`\0${`1${a}`}`", r"`\x001${a}`");
     fold(r"`a${`b${c}$`}${`{${d}e`}f`", r"`ab${c}$\{${d}ef`");
     test(
         r"function f() { let y; y = 'Q'; return `\u0061${`b${y}c`}\u0064` }",
@@ -1647,12 +1690,12 @@ fn template_joins_preserve_raw_boundaries() {
     fold(r#"x = `$${"{a}\uD800"}${z}`"#, r"x = `$\{a}\ud800${z}`");
     fold(r#"x = `$${""}{a}${z}`"#, r"x = `$\{a}${z}`");
     fold(r"x = `${z}$` + `{a}${w}`", r"x = `${z}$\{a}${w}`");
-    fold(r#"x = `${z}\0` + "1\uD800""#, "x = `${z}\x001\\ud800`");
-    fold(r"x = `${z}\0` + `1${w}`", "x = `${z}\x001${w}`");
-    fold(r#"x = `${z}\0${""}1${w}`"#, "x = `${z}\x001${w}`");
+    fold(r#"x = `${z}\0` + "1\uD800""#, r"x = `${z}\x001\ud800`");
+    fold(r"x = `${z}\0` + `1${w}`", r"x = `${z}\x001${w}`");
+    fold(r#"x = `${z}\0${""}1${w}`"#, r"x = `${z}\x001${w}`");
     // An escaped backslash followed by zero is not a null escape.
     fold(r#"x = `${z}\\0` + "1\uD800""#, r"x = `${z}\\01\ud800`");
-    fold(r#"x = `${z}\\\0` + "1\uD800""#, "x = `${z}\\\\\x001\\ud800`");
+    fold(r#"x = `${z}\\\0` + "1\uD800""#, r"x = `${z}\\\x001\ud800`");
     // Removing an unnecessary dollar escape before the join must still preserve the boundary.
     fold(r#"x = `${z}\$` + "{a}\uD800""#, r"x = `${z}$\{a}\ud800`");
 }
@@ -1749,10 +1792,18 @@ fn test_unescape_dynamic_template_literals() {
     fold(r"`${x}\uD83D\uDE80`", "`${x}🚀`");
     fold(r"`${x}\u0024\u007By\u007D\u0060\u005C`", r"`${x}\${y}\`\\`");
     fold(r"`${f()}\$\u0024`", "`${f()}$$`");
-    // NUL is written raw, so a following digit cannot form a legacy octal escape.
-    fold(r"`${x}\u000D\u0000`", "`${x}\\r\0`");
-    fold(r"`${x}\u00000`", "`${x}\x000`");
-    fold(r"`${x}\0${y}`", "`${x}\0${y}`");
+    // NUL is escaped, as `\x00` before a digit so that no legacy octal escape forms.
+    fold(r"`${x}\u000D\u0000`", r"`${x}\r\0`");
+    fold(r"`${x}\u00000`", r"`${x}\x000`");
+    fold(r"`${x}\u0000${y}`", r"`${x}\0${y}`");
+    fold_same(r"`${x}\0${y}`");
+    fold_same(r"`${x}\x001${y}`");
+    // Other characters that codegen escapes in a string literal are escaped too.
+    fold(r"`${x}\u0007\u0008\u000B\u000C\u001B${y}`", r"`${x}\x07\b\v\f\x1B${y}`");
+    fold(r"`${x}\u{A0}\u{2028}\u{2029}${y}`", r"`${x}\xA0\u2028\u2029${y}`");
+    fold_same(r"`${x}\xA0\u2028\u2029${y}`");
+    // A newline and a tab stay raw.
+    fold(r"`${x}\u000A\u0009${y}`", "`${x}\n\t${y}`");
     fold(r"`${x}\uD800\u0061\uDC00`", r"`${x}\ud800a\udc00`");
     fold_same(r"`${x}\uD800`");
     fold_same(r"`${x}\uDC00`");
@@ -1802,6 +1853,7 @@ fn test_fold_object_spread_drop_walks_argument_refs() {
 mod bigint {
     use super::{
         MAX_SAFE_FLOAT, MAX_SAFE_INT, NEG_MAX_SAFE_FLOAT, NEG_MAX_SAFE_INT, fold, fold_same,
+        test_smallest,
     };
 
     #[test]
@@ -1968,6 +2020,11 @@ mod bigint {
         fold("({ a: 0, ...{ a: 1 } })", "({ a: 0, a: 1 })"); // can be fold to `({ a: 1 })`
         fold("({ a: foo(), ...{ a: bar() } })", "({ a: foo(), a: bar() })"); // can be fold to `({ a: (foo(), bar()) })`
         fold_same("({ ...{ get a() { return 0 } } })");
+        test_smallest(
+            "const __proto__ = 'foo'; const foo = { ...{ __proto__ } }; console.log(foo)",
+            "console.log({ ['__proto__']: 'foo' })",
+        );
+        fold("({ ...{ __proto__: null, __proto__ } })", "({ __proto__ })");
         fold("({ ...{ __proto__: null } })", "({})");
         fold("({ ...{ '__proto__': null } })", "({})");
         fold_same("({ a: foo(), ...{ __proto__: bar() }, b: baz() })"); // can be folded to `({ a: foo(), b: (bar(), baz()) })`
@@ -2020,7 +2077,7 @@ fn test_fold_left_child_op_keeps_side_effects() {
 fn test_fold_int32_add_sub() {
     test_smallest(
         "const SIZE = 4; const SIZE_SHIFT = 2; const START_OFFSET = 0; const TYPE_OFFSET = 1; export let start = buffer[(index << SIZE_SHIFT) + START_OFFSET]; export let previousType = buffer[(index << SIZE_SHIFT) - SIZE + TYPE_OFFSET];",
-        "export let start = buffer[index << 2]; export let previousType = buffer[(index << 2) - 3];",
+        "export let start = buffer[index << 2], previousType = buffer[(index << 2) - 3];",
     );
 
     fold("(a << 2) + 0", "a << 2");
@@ -2075,6 +2132,11 @@ fn test_fold_numeric_identity() {
     fold("a * 1", "+a");
     fold("1 * a", "+a");
     fold("a / 1", "+a");
+    fold("a * '1'", "+a");
+    fold("'1' * f()", "+f()");
+    fold("(a << 2) * '1.0'", "a << 2");
+    fold("a / '1'", "+a");
+    fold("a - '0'", "+a");
     fold("a.b - 0", "+a.b");
     fold("f() * 1", "+f()");
     fold("-a - 0", "+-a");
@@ -2108,11 +2170,13 @@ fn test_fold_numeric_identity() {
     fold("x = delete (Number.MAX_VALUE - 0)", "x = !0");
     // `n - -0` is `+0` for `n === -0`, and `+` may concatenate.
     fold_same("a - -0");
+    fold_same("a - '-0'");
     fold_same("(a * 2) - -0");
     fold_same("a + 0");
     fold_same("(a * 2) + 0");
     // Not the identity element.
     fold_same("a * -1");
+    fold_same("a * '0.9999999999999999'");
     fold_same("1 / a");
     fold_same("0 - a");
     // `BigInt` operands throw; leave them alone.

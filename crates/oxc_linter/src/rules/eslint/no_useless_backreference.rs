@@ -7,7 +7,12 @@ use oxc_regular_expression::{
 };
 use oxc_span::Span;
 
-use crate::{AstNode, context::LintContext, rule::Rule, utils::run_on_regex_node};
+use crate::{
+    AstNode,
+    context::{ContextHost, LintContext},
+    rule::Rule,
+    utils::run_on_regex_node,
+};
 
 fn no_useless_backreference_diagnostic(
     span: Span,
@@ -89,6 +94,10 @@ declare_oxc_lint!(
 );
 
 impl Rule for NoUselessBackreference {
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        crate::utils::has_regex_nodes(ctx)
+    }
+
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         run_on_regex_node(node, ctx, |pattern, _span| {
             let mut collector = RegexCollector::new();

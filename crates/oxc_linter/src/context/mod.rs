@@ -488,15 +488,7 @@ impl<'a> LintContext<'a> {
     {
         let fixer = RuleFixer::new(fix_kind, self);
         let rule_fix: RuleFix = fix(fixer).into();
-        #[cfg(debug_assertions)]
-        debug_assert!(
-            self.current_rule_fix_capabilities.supports_fix(fix_kind),
-            "Rule `{}` does not support safe fixes. Did you forget to update fix capabilities in declare_oxc_lint?.\n\tSupported fix kinds: {:?}\n\tAttempted fix kind: {:?}",
-            self.current_rule_name,
-            FixKind::from(self.current_rule_fix_capabilities),
-            rule_fix.kind()
-        );
-        self.finish_create_fix(rule_fix, diagnostic)
+        self.finish_create_fix(fix_kind, rule_fix, diagnostic)
     }
 
     /// Non-generic tail of [`LintContext::create_fix`].
@@ -508,9 +500,20 @@ impl<'a> LintContext<'a> {
     /// compiled once instead of duplicated per instantiation.
     fn finish_create_fix(
         &self,
+        #[cfg_attr(not(debug_assertions), expect(unused_variables))] fix_kind: FixKind,
         rule_fix: RuleFix,
         diagnostic: OxcDiagnostic,
     ) -> (OxcDiagnostic, Option<Fix>) {
+        // Kept here rather than in the generic `create_fix` so the formatting machinery for
+        // this message is compiled once, not once per rule call site.
+        #[cfg(debug_assertions)]
+        debug_assert!(
+            self.current_rule_fix_capabilities.supports_fix(fix_kind),
+            "Rule `{}` does not support safe fixes. Did you forget to update fix capabilities in declare_oxc_lint?.\n\tSupported fix kinds: {:?}\n\tAttempted fix kind: {:?}",
+            self.current_rule_name,
+            FixKind::from(self.current_rule_fix_capabilities),
+            rule_fix.kind()
+        );
         let diagnostic = match (rule_fix.message(), &diagnostic.help) {
             (Some(message), None) => diagnostic.with_help(message.to_owned()),
             _ => diagnostic,

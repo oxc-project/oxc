@@ -4,6 +4,141 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 4c3aa93 parser: [**BREAKING**] Skip module records by default (#31819) (Dunqing)
+- 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
+- 0f5195f ast,parser: [**BREAKING**] Change `Comment::node_id` to `Cell<Option<NodeId>>` (#31020) (Cameron)
+
+### 🚀 Features
+
+- df042a8 parser: Recognize `@__NOINLINE__` annotations on call expressions (#31678) (Cameron)
+- dd5bd52 parser: Check in debug builds that AST pointers are in arena or source text (#31457) (overlookmotel)
+- db6d556 parser: Populate `Program::next_node_id` from parser (#31022) (Cameron)
+- 7c79849 parser: Assign comments to AST nodes (#30596) (Cameron)
+- 560afe3 parser: Align `Source`'s contents on 64 (#31369) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- be7e541 parser: Keep comments on nested parenthesized assignment targets (#31906) (Cameron)
+- 58a65e2 parser: Keep comments before assignment operators with the target (#31889) (Cameron)
+- e068cac parser: Reject line breaks before definite assignment assertions in class fields (#31485) (Cameron)
+- 3a94375 parser,semantic: Respect await and strict mode in interface signatures (#31497) (Cameron)
+- 4b6ce9c parser: Reject misplaced import and export declarations in TypeScript (#31649) (Cameron)
+- d77b5bf parser: Treat default-exported function signatures as value exports (#31650) (Cameron)
+- ae820fe parser: Reject parameter initializers in TypeScript signatures without bodies (#31494) (Cameron)
+- a3e3ce1 parser: Reject canonical numeric strings as enum member names (#31493) (Cameron)
+- 025dbb6 parser: Require `in` before `out` in TypeScript variance annotations (#31502) (Cameron)
+- 0893376 parser: Reject trailing commas in TypeScript type argument lists (#31491) (Cameron)
+- 8c1a442 parser: Reject invalid TypeScript heritage, index and namespace export names (#31489) (Cameron)
+- b43b62a parser: Validate abstract and ambient auto-accessors and private fields (#31488) (Cameron)
+- 04728ce parser: Reject unparenthesized TypeScript assertions as assignment targets (#31486) (Cameron)
+- c2db912 parser: Reject escaped `as` keywords after `type` in import and export specifiers (#31484) (Cameron)
+- 44fa279 parser: Reject reserved words as TypeScript type predicate parameters (#31483) (Cameron)
+- e91010b parser: Reject a comma after `import source from` (#31482) (Cameron)
+- 9a62485 parser: Parse bare `yield` in `for-in` initializers (#31481) (Cameron)
+- f9c739d parser: Avoid stack overflow when checking pointers in long operator chains (#31479) (Cameron)
+- 736135c parser: Parse `typeof is` as a return type (#31478) (Cameron)
+- cd18027 parser: Allocate `yield` identifier name in arena (#31454) (overlookmotel)
+- 0a58240 parser: Only apply `PURE` comments before parentheses to a lone call (#30585) (Dunqing)
+
+### ⚡ Performance
+
+- 48cee68 parser: Group token kinds used in expression hot paths (#31580) (Cameron)
+- a2a63e3 parser: Keep current and previous tokens at small offsets (#31579) (Cameron)
+- caf858b parser: Parse member accesses and calls in one loop (#31576) (Cameron)
+- 6a556d4 parser: Scan string literals and indentation in 16-byte chunks (#31569) (Cameron)
+- 2f5453d parser: Parse TypeScript type references directly after an identifier (#31565) (Cameron)
+- 6e4fcde parser: Shrink the keyword table from 8 KiB to 4 KiB (#31560) (Cameron)
+- fdb3a8b parser: Scan ASCII letters in identifiers 16 bytes at a time (#31561) (Cameron)
+- 4ec3419 parser: Assign leading comments after delimiters and separators while parsing (#30598) (Cameron)
+- d611c67 parser: Assign comments in statement, class and switch lists while parsing (#30597) (Cameron)
+
+### 📚 Documentation
+
+- 95e947e agents: Scope parser testing guidance to the parser (#31744) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+### 🐛 Bug Fixes
+
+- 43f1bc2 parser: Allow type arguments on a new line in class `implements` clauses (#30981) (Yuji Sugiura)
+- 6d02d2a parser: Report errors for `readonly` on getters and setters (#30980) (Yuji Sugiura)
+- 52ef403 parser: Parse `keyof.`, `unique.`, `readonly.`, and `infer.` as qualified type names (#30931) (Cameron)
+- c11b890 parser: Promote top-level `for await` to module in unambiguous mode (#30930) (Cameron)
+- 7c7cc47 parser: Reject `U+0085` and `U+200B` as whitespace in TypeScript (#30927) (Cameron)
+
+### ⚡ Performance
+
+- efa3947 parser: Fast-path `interface`, `type`, and `enum` statements (#30818) (Cameron)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+- fd6251a parser: Add `Source::parse_section` (#30650) (overlookmotel)
+- b5922d4 parser: Introduce `Source` type (#29763) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 6c89ecc parser: Reset decorator context in nested bodies (#30749) (Cameron)
+- b339a13 parser: Treat private identifiers as expression starts (#30732) (Cameron)
+- edab088 parser: Require `[` and binding identifier in mapped type lookahead (#30729) (Cameron)
+- b693040 parser: Allow `in` inside JSX braces in a `for` initializer (#30591) (Cameron)
+- 41b1397 parser: Reject reserved words in import-equals module references (#30590) (Cameron)
+- a870896 parser: Reject `U+0085` and `U+200B` as whitespace in JavaScript (#30581) (Cameron)
+- 501c015 parser: Report non-ASCII regex flags as invalid flags (#30580) (Cameron)
+- 58eac77 parser: Reject Unicode escapes in JSX identifiers (#30578) (Cameron)
+- d67c54d parser: Reject parenthesized nested destructuring targets with `preserve_parens: false` (#30576) (Cameron)
+
+### ⚡ Performance
+
+- d6a88f3 parser: Avoid `export type` lookahead in `parse_export_declaration` (#30817) (Cameron)
+- 10f2cd6 parser: Avoid intermediate identifier nodes in TS type names (#30815) (Cameron)
+- 8b07cbc parser: Avoid intermediate `JSXIdentifier` in `parse_jsx_element_name` (#30816) (Cameron)
+- 47d1d60 parser: Avoid `const` lookahead in `eat_modifiers_before_declaration` (#30813) (Cameron)
+- 9822b07 parser: Check token `Kind` in `check_reserved_type_name` (#30812) (Cameron)
+- f3f76d7 parser: Avoid recursive self-call in `parse_ts_type` (#30811) (Cameron)
+- 89b8c62 parser: Guard `parse_type_arguments_in_expression` after `?.` (#30809) (Cameron)
+- fc3f7b6 parser: Check `Kind::Bang` first in `parse_variable_declarator` (#30808) (Cameron)
+- bdebc96 parser: Skip binary rest for non-binding operators (#30750) (Cameron)
+- 1da970f parser: Use lexer-only lookahead in cover parameter checks (#30795) (Cameron)
+- 84e286d parser: Use lexer-only lookahead for `for (using ...)` (#30794) (Cameron)
+- 1838727 parser: Use lexer-only lookahead for mapped types and tuple labels (#30793) (Cameron)
+- 7032287 parser: Use lexer-only lookahead in `is_index_signature` (#30792) (Cameron)
+- e44b14c parser: Use lexer-only lookahead in `at_start_of_ts_declaration` (#30791) (Cameron)
+- f41dfb2 parser: Fast-path keyword return types in `parse_type_or_type_predicate` (#30790) (Cameron)
+- d85a93b parser: Fast-path empty `()` in `parse_formal_parameters` (#30789) (Cameron)
+- 376c352 parser: Skip `parse_modifiers_impl` for non-modifier tokens (#30787) (Cameron)
+- 3414696 parser: Use `eat_if_next` for single-token lookaheads (#30736) (Cameron)
+- afe608e parser: Fast-path array types in `parse_postfix_type_rest` (#30783) (Cameron)
+- 56b9f1f parser: Use `advance` instead of `bump_any` for known non-keyword tokens (#30757) (Cameron)
+- 8925d9e parser: Avoid throwaway `IdentifierName` in `parse_keyword_type` (#30745) (Cameron)
+- 351763e parser: Construct `TSInstantiationExpression` only when it is kept (#30748) (Cameron)
+- fa56414 parser: Shrink `ParserAstBuilder::node_id` codegen (#30751) (Cameron)
+- 592a901 parser: Guard TS-only postfix tokens in `parse_primary_expression_rest` (#30739) (Cameron)
+- f4eddda parser: Store `Kind` instead of `&str` in `expect_*` diagnostics (#30735) (Cameron)
+
+### 📚 Documentation
+
+- e3bc6ca parser: Improve docs for `Source` (#30803) (overlookmotel)
+- e573b7c parser: Fix `async` typo in `parse_async_statement` doc comment (#30782) (Cameron)
+- 6d6be73 parser: Update stale `OxcDiagnostic` comment in `asi` (#30740) (Cameron)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

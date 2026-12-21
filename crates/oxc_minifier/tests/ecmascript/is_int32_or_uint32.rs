@@ -1,7 +1,7 @@
 use oxc_allocator::Allocator;
 use oxc_ast::{
     ast::{Expression, Statement},
-    builder::AstBuilder,
+    builder::DummyAstBuilder,
 };
 use oxc_ecmascript::{WithoutGlobalReferenceInformation, constant_evaluation::IsInt32OrUint32};
 use oxc_parser::Source;
@@ -118,7 +118,7 @@ fn undetermined_tests() {
 #[test]
 fn negative_zero_numeric_literal() {
     let allocator = Allocator::default();
-    let ast = AstBuilder::new(&allocator);
+    let ast = DummyAstBuilder::new(&allocator);
     let pos_zero = Expression::new_numeric_literal(SPAN, 0.0, None, &ast);
     let neg_zero = Expression::new_numeric_literal(SPAN, -0.0, None, &ast);
     assert!(pos_zero.is_int32_or_uint32(&WithoutGlobalReferenceInformation {}));

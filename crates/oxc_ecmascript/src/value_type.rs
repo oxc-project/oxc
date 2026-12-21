@@ -127,7 +127,7 @@ pub fn string_method_value_type(name: &str) -> ValueType {
         "toLowerCase" | "toUpperCase" | "trim" | "trimStart" | "trimEnd" | "substring"
         | "slice" | "charAt" | "replace" | "replaceAll" => ValueType::String,
         "indexOf" | "lastIndexOf" | "charCodeAt" => ValueType::Number,
-        "startsWith" => ValueType::Boolean,
+        "includes" | "startsWith" | "endsWith" => ValueType::Boolean,
         _ => ValueType::Undetermined,
     }
 }
@@ -136,9 +136,12 @@ impl<'a> DetermineValueType<'a> for BinaryExpression<'a> {
     fn value_type(&self, ctx: &impl GlobalContext<'a>) -> ValueType {
         match self.operator {
             BinaryOperator::Addition => {
-                let left = self.left.to_primitive(ctx);
                 let right = self.right.to_primitive(ctx);
-                if left.is_string() == Some(true) || right.is_string() == Some(true) {
+                if right.is_string() == Some(true) {
+                    return ValueType::String;
+                }
+                let left = self.left.to_primitive(ctx);
+                if left.is_string() == Some(true) {
                     return ValueType::String;
                 }
                 let left_to_numeric_type = left.to_numeric(ctx);

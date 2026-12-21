@@ -1,112 +1,240 @@
 use crate::generated::ancestor::Ancestor;
 use oxc_ast::ast::*;
-use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, ConstantValue};
-use oxc_span::GetSpan;
-use oxc_syntax::symbol::SymbolId;
+use oxc_ecmascript::{
+    constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType},
+    side_effects::MayHaveSideEffects,
+};
+use oxc_syntax::{
+    keyword::is_reserved_keyword,
+    symbol::{SymbolFlags, SymbolId},
+};
 
 use crate::TraverseCtx;
-use crate::symbol_value::FreshValueKind;
+use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOrigin};
 
 use super::PeepholeOptimizations;
 
 impl<'a> PeepholeOptimizations {
-    /// Seed parameter constants before traversing an immediately invoked function.
-    /// The arguments stay at the call site, preserving their evaluation order.
-    pub fn init_iife_parameter_values(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let params = match &call.callee {
-            Expression::ArrowFunctionExpression(arrow) => &arrow.params,
-            Expression::FunctionExpression(function) => {
-                // Sloppy functions expose mapped arguments and caller introspection.
-                // A referenced function name can escape or recurse with other arguments.
-                if !ctx.scoping().scope_flags(function.scope_id()).is_strict_mode()
-                    || function
-                        .id
-                        .as_ref()
-                        .is_some_and(|id| !ctx.scoping().symbol_is_unused(id.symbol_id()))
-                {
-                    return;
-                }
-                &function.params
-            }
-            _ => return,
-        };
-        if params.items.is_empty()
-            || params.rest.is_some()
-            || params
-                .items
-                .iter()
-                .any(|param| !param.pattern.is_binding_identifier() || param.initializer.is_some())
-            || call.arguments.iter().any(Argument::is_spread)
-        {
-            return;
-        }
-        for (param, argument) in params.items.iter().zip(&call.arguments) {
-            let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
-            let symbol_id = id.symbol_id();
-            // A body declaration can replace a parameter before its first read.
-            if !ctx.scoping().symbol_redeclarations(symbol_id).is_empty() {
-                continue;
-            }
-            if let Some(value) = argument.to_expression().evaluate_value(ctx) {
-                // `init_value` and its consumers reject direct eval and writes,
-                // including writes from nested closures.
-                ctx.init_value(symbol_id, Some(value), FreshValueKind::None, false, false)
-                    .allow_constant_inlining = false;
-            }
-        }
-    }
-
-    pub fn init_symbol_value(decl: &VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn init_symbol_value(decl: &mut VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
         let Ancestor::VariableDeclarationDeclarations(declaration) = ctx.parent() else {
             unreachable!();
         };
         let declaration_kind = *declaration.kind();
         let BindingPattern::BindingIdentifier(ident) = &decl.id else { return };
-        let Some(symbol_id) = ident.symbol_id.get() else { return };
-        // Evaluate the initializer's constant once; reuse it for the value-context
-        // constant and the boolean-falsy fact below. `None` for a non-constant or
-        // absent initializer.
-        let init_constant = decl.init.as_ref().and_then(|e| e.evaluate_value(ctx));
-        // Whether the initializer is an explicit falsy constant (not the implicit
-        // `undefined` of `var x;`, which `init_constant` leaves `None`). Fed to
-        // `init_value`, which turns it into the `boolean_falsy` fact (see
-        // `SymbolValue::boolean_falsy`).
+        if let Some(Expression::ObjectExpression(object)) = &mut decl.init {
+            Self::init_object_properties(ident, object, ctx);
+        }
+        let symbol_id = ident.symbol_id();
+        // An absent initializer can imply `undefined`, but only explicit
+        // constants establish the falsy fact.
+        let init = decl.init.as_ref();
+        let init_constant = init.and_then(|e| e.evaluate_value(ctx));
         let falsy_init = init_constant.as_ref().is_some_and(Self::is_falsy_constant);
-        let declaration_in_body_statement_list =
-            !declaration_kind.is_var() || Self::is_declaration_in_body_statement_list(ctx);
-        let value = if Self::is_for_statement_init(ctx) {
-            // for-statement initializers have their value set by the for statement itself.
+        let parent = ctx.ancestor(1);
+        // Exporting a declaration doesn't change whether it executes unconditionally.
+        // A brace-less conditional, however, need not introduce its own scope.
+        let is_body_statement = matches!(
+            parent,
+            Ancestor::ExportDeclarationDeclaration(_)
+                | Ancestor::ProgramBody(_)
+                | Ancestor::FunctionBodyStatements(_)
+                | Ancestor::StaticBlockBody(_)
+        );
+        let is_var = declaration_kind.is_var();
+        let is_straight_line = !declaration_kind.is_using()
+            && (is_body_statement
+                || (!is_var && matches!(parent, Ancestor::BlockStatementBody(_))));
+        let value = if parent.is_parent_of_for_statement_left() {
+            // Each iteration supplies the value for a for-in or for-of binding.
             None
-        } else if declaration_kind.is_var()
-            && decl.init.is_some()
-            && !Self::is_hoisted_var_inlineable(symbol_id, declaration_in_body_statement_list, ctx)
+        } else if let Some(Expression::Identifier(ident)) = init
+            && init_constant.is_none()
+            && is_straight_line
         {
-            // `var` is hoisted: reads before the initializer line see `undefined`.
-            // Skip unless the safety predicate proves no such read exists.
-            None
-        } else if declaration_kind.is_var()
-            && decl.init.is_none()
-            && !Self::is_module_scope_symbol(symbol_id, ctx)
-        {
-            // Keep the new fact module-scoped. Script globals alias the global
-            // object, and function-scoped vars have additional runtime cases.
-            None
+            Self::local_alias(ident, symbol_id, ctx)
+        } else if let Some(init) = init {
+            if !is_var {
+                init_constant.map(InitializedValue::Constant)
+            } else if is_body_statement {
+                Self::hoisted_var_value(symbol_id, ident.name, init, init_constant, ctx)
+            } else {
+                None
+            }
+        } else if !is_var || Self::is_module_scope_symbol(symbol_id, ctx) {
+            Some(InitializedValue::Constant(ConstantValue::Undefined))
         } else {
-            // No initializer hoists to `undefined`; otherwise reuse the constant.
-            decl.init.as_ref().map_or(Some(ConstantValue::Undefined), |_| init_constant)
+            // Script globals alias the global object and local vars can be redeclared.
+            None
         };
         // A conditional `var` may still hold its previous value or hoisted
         // `undefined`, so its initializer alone cannot prove the binding fresh.
-        let kind = if declaration_in_body_statement_list {
-            decl.init.as_ref().map_or(FreshValueKind::None, Self::fresh_value_kind)
+        let kind = if !is_var || is_body_statement {
+            init.map_or(FreshValueKind::None, Self::fresh_value_kind)
         } else {
             FreshValueKind::None
         };
-        let implicit_undefined = decl
-            .init
-            .as_ref()
-            .is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
-        ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined);
+        let implicit_undefined =
+            init.is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
+        let origin =
+            Self::declarator_origin(decl, declaration_kind, is_straight_line, symbol_id, ctx);
+        ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined, origin);
+    }
+
+    fn declarator_origin(
+        decl: &VariableDeclarator<'a>,
+        declaration_kind: VariableDeclarationKind,
+        is_straight_line: bool,
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a>,
+    ) -> ValueOrigin {
+        // Save this before later references are visited. By the time we join
+        // declarations the whole statement list has already been traversed.
+        if declaration_kind == VariableDeclarationKind::Let
+            && decl.init.as_ref().is_none_or(|init| ctx.is_expression_undefined(init))
+            && !ctx.state.symbols.seen_references.has_bit(symbol_id.index())
+        {
+            return ValueOrigin::BareLet;
+        }
+
+        if !is_straight_line || decl.init.is_none() {
+            return ValueOrigin::Other;
+        }
+        let body_scope = ctx.state.body_frames.last().scope_id;
+        // Check heritage at the initializer, while only earlier facts are available.
+        // This builds the proof one superclass at a time, so a cycle cannot seed a fact.
+        if let Some(Expression::ClassExpression(class)) = &decl.init
+            && ctx.current_scope_id() == body_scope
+            && ctx.scoping().symbol_scope_id(symbol_id) == body_scope
+            && !Self::is_script_root_scope(ctx)
+            && ctx.scoping().symbol_redeclarations(symbol_id).is_empty()
+            && Self::class_construction_is_inert(class, ctx)
+        {
+            return ValueOrigin::InertClass { derived: class.heritage.is_some() };
+        }
+        ValueOrigin::InitializedLocal
+    }
+
+    pub(super) fn is_stable_primitive(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        match expr {
+            Expression::NumericLiteral(_)
+            | Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::StringLiteral(_) => true,
+            Expression::Identifier(id) => {
+                let Some(source) = ctx.scoping().get_reference(id.reference_id()).symbol_id()
+                else {
+                    return false;
+                };
+                ctx.scoping().symbol_scope_id(source) == ctx.current_scope_id()
+                    && !ctx.state.symbols.references(source).has_writes()
+                    && ctx
+                        .state
+                        .symbols
+                        .value(source)
+                        .and_then(SymbolValue::stable_primitive_type)
+                        .is_some()
+                    && id.name != "arguments"
+                    && !is_reserved_keyword(id.name.as_str())
+            }
+            Expression::UnaryExpression(unary) => {
+                !unary.operator.is_delete() && Self::is_stable_primitive(&unary.argument, ctx)
+            }
+            Expression::BinaryExpression(binary) => {
+                !binary.operator.is_in()
+                    && !binary.operator.is_instance_of()
+                    && Self::is_stable_primitive(&binary.left, ctx)
+                    && Self::is_stable_primitive(&binary.right, ctx)
+            }
+            Expression::LogicalExpression(logical) => {
+                Self::is_stable_primitive(&logical.left, ctx)
+                    && Self::is_stable_primitive(&logical.right, ctx)
+            }
+            Expression::ConditionalExpression(cond) => {
+                Self::is_stable_primitive(&cond.test, ctx)
+                    && Self::is_stable_primitive(&cond.consequent, ctx)
+                    && Self::is_stable_primitive(&cond.alternate, ctx)
+            }
+            _ => false,
+        }
+    }
+
+    fn local_alias(
+        ident: &IdentifierReference<'a>,
+        alias: SymbolId,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<InitializedValue<'a>> {
+        let symbols = &ctx.state.symbols;
+        let references = symbols.usage(alias);
+        if references.has_writes()
+            || references.has_only_member_write_target_reads()
+            || symbols.seen_references.has_bit(alias.index())
+            || symbols.is_implicitly_observable(alias)
+            || ctx.is_tree_shake_only()
+            || !Self::can_remove_unused_declarators(ctx)
+            || !ctx.options().treeshake.manual_pure_functions.is_empty()
+        {
+            return None;
+        }
+        let scoping = ctx.scoping();
+        let source = scoping.get_reference(ident.reference_id()).symbol_id()?;
+        if !scoping.symbol_redeclarations(alias).is_empty()
+            || symbols.references(source).has_writes()
+            || !scoping.symbol_redeclarations(source).is_empty()
+            || !Self::is_initialized_local(source, ctx)
+        {
+            return None;
+        }
+        let alias_scope = ctx.current_scope_id();
+        if scoping.get_resolved_references(alias).any(|read| {
+            let scope = read.scope_id();
+            scope != alias_scope
+                && (Self::read_crosses_function_boundary(scope, alias_scope, ctx)
+                    || scoping.find_binding(scope, ident.name) != Some(source))
+        }) {
+            return None;
+        }
+        let effect = symbols.member_write_effect(alias);
+        if effect.is_hazardous() {
+            ctx.state.symbols.record_member_write_effect(source, effect);
+        }
+        Some(InitializedValue::LocalAlias(ident.name, source))
+    }
+
+    fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
+        let body = ctx.current_hoist_scope_id();
+        let flags = scoping.scope_flags(body);
+        let scope = scoping.symbol_scope_id(source);
+        if !flags.is_strict_mode()
+            || !(flags.is_function() || (flags.is_top() && ctx.source_type().is_module()))
+            || (scope != body && !scoping.scope_is_descendant_of(scope, body))
+        {
+            return false;
+        }
+        let binding = scoping.symbol_flags(source);
+        if binding.is_function() {
+            return !binding.contains(SymbolFlags::FunctionExpression);
+        }
+        if matches!(
+            ctx.state.symbols.value(source).map(|value| value.origin),
+            Some(ValueOrigin::InitializedLocal | ValueOrigin::InertClass { .. })
+        ) {
+            return true;
+        }
+        if !binding.is_function_scoped_declaration() || scope != body || !flags.is_function() {
+            return false;
+        }
+        ctx.ancestors()
+            .find_map(|ancestor| match ancestor {
+                Ancestor::FunctionBody(function) => Some(function.params()),
+                Ancestor::ArrowFunctionExpressionBody(arrow) => Some(arrow.params()),
+                _ => None,
+            })
+            .is_some_and(|params| {
+                params.iter_bindings().any(|pattern| {
+                    pattern.any_binding_identifiers(&mut |id| id.symbol_id() == source)
+                })
+            })
     }
 
     /// Preserve the provenance of an implicit `undefined` through direct
@@ -131,69 +259,105 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    /// Whether a declaration is a direct item in the current body rather than
-    /// nested in another statement position. Other positions are rejected
-    /// conservatively: in particular, brace-less conditional bodies carry no
-    /// scope that could reveal that the initializer is optional (#24531).
-    fn is_declaration_in_body_statement_list(ctx: &TraverseCtx<'a>) -> bool {
-        for ancestor in ctx.ancestors() {
-            match ancestor {
-                Ancestor::VariableDeclarationDeclarations(_)
-                | Ancestor::ExportDeclarationDeclaration(_) => {}
-                Ancestor::ProgramBody(_) | Ancestor::FunctionBodyStatements(_) => return true,
-                _ => return false,
-            }
+    /// A direct body declaration dominates later reads in the same activation.
+    /// Reject earlier references because statement-list rewrites can revisit them.
+    /// After a potentially observable statement, nested readers must themselves
+    /// be unreachable before assignment, including through other hoisted functions.
+    fn hoisted_var_value(
+        symbol_id: SymbolId,
+        name: Ident<'a>,
+        init: &Expression<'a>,
+        constant: Option<ConstantValue<'a>>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<InitializedValue<'a>> {
+        let frame = ctx.state.body_frames.last();
+        if constant.is_none()
+            && (frame.hoisted_var_inlining_unsafe || !Self::is_stable_primitive(init, ctx))
+        {
+            return None;
         }
-        false
+        let references = ctx.state.symbols.usage(symbol_id);
+        if Self::is_script_root_scope(ctx)
+            || ctx.current_scope_id() != frame.scope_id
+            || !references.has_reads()
+            || references.has_writes()
+        {
+            return None;
+        }
+        if !ctx.current_scope_flags().is_strict_mode() && frame.annex_b_functions.contains(&name) {
+            return None;
+        }
+        let allow_local = !ctx.state.symbols.seen_references.has_bit(symbol_id.index())
+            && !ctx.state.symbols.is_implicitly_observable(symbol_id)
+            && Self::can_remove_unused_declarators(ctx);
+        let allow_closure = !frame.hoisted_var_inlining_unsafe && !init.may_have_side_effects(ctx);
+        let Some(constant) = constant else {
+            return (allow_local && allow_closure)
+                .then(|| InitializedValue::StablePrimitive(init.value_type(ctx)));
+        };
+        if allow_local && SymbolValue::can_inline_constant(&constant, references, None) {
+            return (allow_closure || Self::only_reachable_after_init(symbol_id, ctx))
+                .then_some(InitializedValue::Constant(constant));
+        }
+        if !allow_closure {
+            return None;
+        }
+        if allow_local && Self::is_stable_primitive(init, ctx) {
+            return Some(InitializedValue::StablePrimitive(init.value_type(ctx)));
+        }
+        ctx.scoping()
+            .get_resolved_references(symbol_id)
+            .filter(|read| read.is_read())
+            .all(|read| Self::read_crosses_function_boundary(read.scope_id(), frame.scope_id, ctx))
+            .then_some(InitializedValue::Constant(constant))
     }
 
-    /// Predicate for inlining a hoisted `var x = <literal>;`. True when no read
-    /// can observe `x` as its hoisted `undefined`:
-    /// - the declarator sits at the current body's top scope and that body is
-    ///   still in its declarative prelude;
-    /// - the declaration is a direct body statement-list item rather than a
-    ///   conditional, loop, or other nested statement position;
-    /// - it has an initializer (initializer-less vars use the simpler predicate
-    ///   below because they are `undefined` both before and after the declaration);
-    /// - script-mode top-level vars are excluded (they alias the global object);
-    /// - at program scope, if the module loads any other module (`import`,
-    ///   `export … from`, `export * from`), skip: a cyclic importer can call
-    ///   into our exports and observe any var our exported functions/classes
-    ///   close over, regardless of export status;
-    /// - every read sits inside a nested function/arrow body (the gap
-    ///   `substitute_single_use_symbol` can't reach). Multiple such reads are
-    ///   fine: the prelude check proves none observes the hoisted `undefined`,
-    ///   so the value is constant at every read, and the small-value rule /
-    ///   write-count guard in `inline_identifier_reference` decide whether each
-    ///   read actually folds (e.g. a write-once falsy flag read by `if (flag)`
-    ///   throughout — the Svelte/Vue `hydrating` shape, #14001).
-    ///
-    /// Limitation: the constant is recorded here at the declarator's exit, so a
-    /// reader in a function declared *before* the var in source order has
-    /// already been visited and won't be inlined. Safe but suboptimal; the
-    /// common "flag declared at the top" pattern is unaffected.
-    fn is_hoisted_var_inlineable(
-        symbol_id: SymbolId,
-        declaration_in_body_statement_list: bool,
-        ctx: &TraverseCtx<'a>,
-    ) -> bool {
-        if !declaration_in_body_statement_list || Self::is_script_root_scope(ctx) {
-            return false;
+    pub(super) fn only_reachable_after_init(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        const MAX_SYMBOLS: usize = 32;
+        const MAX_CALLER_REFERENCES: usize = 128;
+
+        let scoping = ctx.scoping();
+        let body = ctx.current_scope_id();
+        let symbols = &ctx.state.symbols;
+        let mut pending = [symbol_id; MAX_SYMBOLS];
+        let mut caller_references = 0;
+        let mut len = 1;
+        let mut index = 0;
+        while index < len {
+            let target = pending[index];
+            index += 1;
+            for read in scoping.get_resolved_references(target).filter(|read| read.is_read()) {
+                let Some(scope) = scoping
+                    .scope_ancestors(read.scope_id())
+                    .take_while(|&scope| scope != body)
+                    .filter(|&scope| scoping.scope_flags(scope).is_function())
+                    .last()
+                else {
+                    continue;
+                };
+                let Some(owner) =
+                    symbols.liveness().and_then(|live| live.function_declaration(scope))
+                else {
+                    return false;
+                };
+                if pending[..len].contains(&owner) {
+                    continue;
+                }
+                caller_references += scoping.get_resolved_reference_ids(owner).len();
+                if caller_references > MAX_CALLER_REFERENCES
+                    || len == pending.len()
+                    || symbols.seen_references.has_bit(owner.index())
+                    || symbols.is_implicitly_observable(owner)
+                    || scoping.symbol_scope_id(owner) != body
+                    || !scoping.symbol_redeclarations(owner).is_empty()
+                {
+                    return false;
+                }
+                pending[len] = owner;
+                len += 1;
+            }
         }
-        // `hoisted_var_inlining_unsafe` is set by a preceding non-declarative
-        // statement. The program root additionally starts unsafe when the module
-        // has loaders (see `enter_program`), covering the cyclic-import gate.
-        let frame = ctx.state.body_frames.last();
-        if frame.hoisted_var_inlining_unsafe || ctx.current_scope_id() != frame.scope_id {
-            return false;
-        }
-        // At least one read, and every read crosses a function boundary.
-        let mut reads = ctx.scoping().get_resolved_references(symbol_id).filter(|r| r.is_read());
-        let Some(first) = reads.next() else { return false };
-        if !Self::read_crosses_function_boundary(first.scope_id(), frame.scope_id, ctx) {
-            return false;
-        }
-        reads.all(|read| Self::read_crosses_function_boundary(read.scope_id(), frame.scope_id, ctx))
+        true
     }
 
     /// Whether a symbol is declared in the root scope of a module.
@@ -211,89 +375,50 @@ impl<'a> PeepholeOptimizations {
             Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_) => {
                 FreshValueKind::Function
             }
-            Expression::ObjectExpression(obj) => {
-                // Object literals with setter/getter properties are not safe to treat as fresh.
-                // Setters trigger side effects on property writes.
-                // Getter-only properties throw TypeError in strict mode on write.
-                // Also check property values for nested setters/getters.
-                let has_side_effects = obj.properties.iter().any(|prop| match prop {
-                    ObjectPropertyKind::ObjectProperty(p) => {
-                        Self::expression_has_setter_or_getter(&p.value)
-                            // `{ __proto__: ... }` sets the prototype chain and could
-                            // install setters that make property writes side-effectful.
-                            || p.key.is_specific_literal_name("__proto__")
-                    }
-                    ObjectPropertyKind::MethodProperty(p) => p.kind.is_accessor(),
-                    ObjectPropertyKind::SpreadProperty(_) => false,
-                });
-                if has_side_effects { FreshValueKind::None } else { FreshValueKind::Object }
+            Expression::ObjectExpression(obj) if !Self::object_has_accessors(obj, true) => {
+                FreshValueKind::Object
             }
-            Expression::ClassExpression(class) => {
-                if Self::class_may_have_property_side_effects(class) {
-                    FreshValueKind::None
-                } else {
-                    FreshValueKind::Class
-                }
+            Expression::ClassExpression(class) if Self::class_is_fresh(class) => {
+                FreshValueKind::Class
             }
             _ => FreshValueKind::None,
         }
     }
 
-    /// Check if a class may have side effects on property writes.
-    /// Returns `true` if the class has static setters, static accessor properties,
-    /// static property definitions with values, or an `extends` clause.
-    /// Following SWC's approach: any class with static property definitions
-    /// is not considered fresh, because the static initializer runs during
-    /// class creation and defines the property via `[[DefineOwnProperty]]`.
-    fn class_may_have_property_side_effects(class: &Class<'a>) -> bool {
-        // Classes with `extends` may inherit static setters from the parent.
-        // We can't statically determine the parent's static setters,
-        // so conservatively mark as non-fresh.
-        if class.heritage.is_some() {
-            return true;
-        }
-        // Class-level decorators run arbitrary code during class creation and can
-        // replace the constructor or install setters — never fresh.
-        if !class.decorators.is_empty() {
-            return true;
-        }
-        class.body.body.iter().any(|element| match element {
-            ClassElement::MethodDefinition(method) => {
-                // Any decorator can install a setter or replace the member.
-                !method.decorators.is_empty()
-                    // A static getter OR setter makes a write to that key throw in
-                    // strict mode (a get-only accessor has no [[Set]]; a setter runs
-                    // on write), so neither is a droppable fresh-value write.
-                    || (method.r#static && method.kind.is_accessor())
+    /// A setter can run code and a getter-only property can throw on strict writes.
+    /// Only the outer literal's `__proto__` changes the prototype of the binding.
+    fn object_has_accessors(obj: &ObjectExpression<'a>, check_prototype: bool) -> bool {
+        obj.properties.iter().any(|prop| match prop {
+            ObjectPropertyKind::ObjectProperty(p) => {
+                (check_prototype && p.key.is_specific_literal_name("__proto__"))
+                    || match &p.value {
+                        Expression::ObjectExpression(nested) => {
+                            Self::object_has_accessors(nested, false)
+                        }
+                        Expression::ClassExpression(class) => !Self::class_is_fresh(class),
+                        _ => false,
+                    }
             }
-            // `static accessor foo` auto-generates a getter+setter pair.
-            ClassElement::AccessorProperty(prop) => prop.r#static || !prop.decorators.is_empty(),
-            // Any static property definition with a value prevents fresh marking.
-            // The value is evaluated during class creation and could interact with
-            // property writes in unexpected ways (e.g. nested setters, proxies).
-            ClassElement::PropertyDefinition(prop) => {
-                !prop.decorators.is_empty() || (prop.r#static && prop.value.is_some())
-            }
-            // A static block runs arbitrary code during class creation and can
-            // install setters or define static properties.
-            ClassElement::StaticBlock(_) => true,
-            ClassElement::TSIndexSignature(_) => false,
+            ObjectPropertyKind::MethodProperty(p) => p.kind.is_accessor(),
+            ObjectPropertyKind::SpreadProperty(_) => false,
         })
     }
 
-    /// Check if an expression contains setter or getter definitions (recursively).
-    fn expression_has_setter_or_getter(expr: &Expression<'a>) -> bool {
-        match expr {
-            Expression::ObjectExpression(obj) => obj.properties.iter().any(|prop| match prop {
-                ObjectPropertyKind::ObjectProperty(p) => {
-                    Self::expression_has_setter_or_getter(&p.value)
+    /// Inheritance, decorators and static initialization can install accessors
+    /// or replace the constructor, making later property writes observable.
+    fn class_is_fresh(class: &Class<'a>) -> bool {
+        class.heritage.is_none()
+            && class.decorators.is_empty()
+            && !class.body.body.iter().any(|element| match element {
+                _ if element.has_decorator() => true,
+                ClassElement::MethodDefinition(method) => {
+                    method.r#static && method.kind.is_accessor()
                 }
-                ObjectPropertyKind::MethodProperty(p) => p.kind.is_accessor(),
-                ObjectPropertyKind::SpreadProperty(_) => false,
-            }),
-            Expression::ClassExpression(class) => Self::class_may_have_property_side_effects(class),
-            _ => false,
-        }
+                ClassElement::AccessorProperty(prop) => prop.r#static,
+                ClassElement::PropertyDefinition(prop) => prop.r#static && prop.value.is_some(),
+                ClassElement::StaticBlock(_) => true,
+                ClassElement::TSIndexSignature(_) => false,
+            })
     }
 
     /// Initialize symbol value for function declarations.
@@ -303,8 +428,14 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Some(id) = id else { return };
-        let Some(symbol_id) = id.symbol_id.get() else { return };
-        ctx.init_value(symbol_id, None, FreshValueKind::Function, false, false);
+        ctx.init_value(
+            id.symbol_id(),
+            None,
+            FreshValueKind::Function,
+            false,
+            false,
+            ValueOrigin::Other,
+        );
     }
 
     /// Initialize symbol value for class declarations.
@@ -312,17 +443,15 @@ impl<'a> PeepholeOptimizations {
     /// are not considered fresh because property writes trigger setter side effects.
     pub fn init_class_declaration_symbol_value(class: &Class<'a>, ctx: &mut TraverseCtx<'a>) {
         let Some(id) = &class.id else { return };
-        let Some(symbol_id) = id.symbol_id.get() else { return };
-        let kind = if Self::class_may_have_property_side_effects(class) {
-            FreshValueKind::None
-        } else {
-            FreshValueKind::Class
+        let kind =
+            if Self::class_is_fresh(class) { FreshValueKind::Class } else { FreshValueKind::None };
+        let origin = match ctx.parent() {
+            Ancestor::FunctionBodyStatements(_)
+            | Ancestor::ProgramBody(_)
+            | Ancestor::BlockStatementBody(_) => ValueOrigin::InitializedLocal,
+            _ => ValueOrigin::Other,
         };
-        ctx.init_value(symbol_id, None, kind, false, false);
-    }
-
-    fn is_for_statement_init(ctx: &TraverseCtx<'a>) -> bool {
-        ctx.ancestor(1).is_parent_of_for_statement_left()
+        ctx.init_value(id.symbol_id(), None, kind, false, false, origin);
     }
 
     pub fn inline_identifier_reference(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -332,11 +461,64 @@ impl<'a> PeepholeOptimizations {
         let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {
             return;
         };
-        if !symbol_value.can_inline_initialized_constant() {
+        let shorthand =
+            matches!(ctx.parent(), Ancestor::ObjectPropertyValue(prop) if *prop.shorthand());
+        if ident.name == "__proto__" && shorthand {
             return;
         }
-        let constant = symbol_value.initialized_constant.as_ref().unwrap();
-        let new_expr = ctx.value_to_expr(expr.span(), constant.clone());
-        ctx.replace_expression(expr, new_expr);
+        match &symbol_value.initialized_value {
+            Some(InitializedValue::LocalAlias(name, source)) => {
+                ctx.replace_identifier_read(ident, *name, *source);
+            }
+            Some(InitializedValue::Constant(constant))
+                if symbol_value.can_inline_initialized_constant(
+                    ctx.state.symbols.references(symbol_id),
+                    // A shorthand property keeps printing the name as its key.
+                    Self::retained_name_len(symbol_id, ident.name, ctx).map(|len| {
+                        if shorthand {
+                            0
+                        } else {
+                            let needs_parens = matches!(
+                                ctx.parent(),
+                                Ancestor::BinaryExpressionLeft(parent)
+                                    if *parent.operator()
+                                        == oxc_syntax::operator::BinaryOperator::Exponential
+                            );
+                            len.saturating_sub(usize::from(needs_parens))
+                        }
+                    }),
+                ) =>
+            {
+                let new_expr = ctx.value_to_expr(ident.span, constant.clone());
+                new_expr.set_node_id(ident.node_id());
+                ctx.replace_expression(expr, new_expr);
+            }
+            _ => {}
+        }
+    }
+
+    /// For a binding whose declaration stays in the output whatever its
+    /// references, the length its name is expected to print with; `None` when
+    /// the declaration can be removed. Export declarations and Script globals
+    /// keep their names unless top-level mangling is forced on a Script, while
+    /// other bindings, such as an exported local (`export { a as name }`), can
+    /// be renamed, so count them as one byte.
+    pub(super) fn retained_name_len(
+        symbol_id: SymbolId,
+        name: Ident<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<usize> {
+        let symbols = &ctx.state.symbols;
+        if !symbols.is_implicitly_observable(symbol_id) {
+            return None;
+        }
+        // Exported declaration names and Script-root names cannot be changed by
+        // the mangler. Other retained bindings may be shortened after
+        // compression, so use one byte as the conservative name length.
+        let scoping = ctx.scoping();
+        let keeps_name = symbols.is_exported_declaration(symbol_id)
+            || (ctx.source_type().is_script()
+                && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id());
+        Some(if keeps_name { name.len() } else { 1 })
     }
 }

@@ -224,6 +224,20 @@ export interface ParserOptions {
   showSemanticErrors?: boolean
 }
 
+export interface ParserOptions {
+  /**
+   * Transfer the AST from Rust to JS via raw transfer, instead of via JSON.
+   *
+   * Raw transfer is much faster.
+   *
+   * A few platforms lack support. Use `rawTransferSupported()` to check if it's supported
+   * on current machine before enabling this option.
+   *
+   * @default false
+   */
+  rawTransfer?: boolean
+}
+
 /**
  * Parse JS/TS source, synchronously on current thread.
  *

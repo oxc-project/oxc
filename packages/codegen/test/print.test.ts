@@ -23,15 +23,8 @@ import type * as ESTree from "../../../npm/oxc-types/types.d.ts";
 // The printer does support `ParenthesizedExpression` nodes - hand-built ASTs below test them,
 // and the fixture and conformance suites check both `preserveParens` modes against Rust.
 //
-// `experimentalRawTransfer` is how the printer is meant to be used, so the ASTs are the shape it really sees.
-//
-// `experimentalRawTransfer` is not in the published `ParserOptions` type - it is experimental and
-// untyped. Declaring the object here rather than inline at the call site keeps TypeScript's excess
-// property check (which only applies to object literals) from rejecting it, without a cast.
-const PARSE_OPTIONS = {
-  preserveParens: false,
-  experimentalRawTransfer: true,
-};
+// `rawTransfer` is how the printer is meant to be used, so the ASTs are the shape it really sees.
+const PARSE_OPTIONS = { preserveParens: false, rawTransfer: true };
 
 // --- AST builders ---------------------------------------------------------------------------
 

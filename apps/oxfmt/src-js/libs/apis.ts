@@ -20,7 +20,6 @@ const CACHES = {
   astroPlugin: null as Plugin | null,
   tailwindPlugin: null as typeof import("prettier-plugin-tailwindcss") | null,
   tailwindSorter: null as typeof import("prettier-plugin-tailwindcss/sorter") | null,
-  oxfmtPlugin: null as Plugin | null,
 };
 
 async function loadCached<K extends keyof typeof CACHES>(
@@ -78,14 +77,12 @@ export async function formatFile({ code, options }: FormatFileParam): Promise<st
   const prettier = CACHES.prettier ?? (await loadPrettier());
 
   // NOTE: Plugins order matters here!
-  // This plugin add `svelte` parser to support for `.svelte` files, and is also needed for `svelte-in-mdx` to work
+  // This plugin adds the `svelte` parser for `svelte-in-mdx` (`.svelte` files format natively)
   if ("_useSveltePlugin" in options) await setupSveltePlugin(options);
-  // Same as above, for `.astro` files and `astro-in-mdx`
+  // Same as above, for `astro-in-mdx`
   if ("_useAstroPlugin" in options) await setupAstroPlugin(options);
   // Enable Tailwind CSS plugin, this plugin transforms `parsers` already installed by prior plugins
   if ("_useTailwindPlugin" in options) await setupTailwindPlugin(options);
-  // This plugin overrides `babel(-ts)` and `typescript` parsers to use `oxc_formatter` instead of built-in parsers
-  if ("_oxfmtPluginOptionsJson" in options) await setupOxfmtPlugin(options);
 
   return prettier.format(code, options);
 }
@@ -101,9 +98,9 @@ export type FormatEmbeddedDocParam = {
  * Format a part of another file into a Prettier `Doc` JSON string,
  * which the Rust side converts into its IR, so the part is laid out at its place in the host (`printWidth`, indentation).
  *
- * Only for the languages without a Rust formatter (Svelte, Astro, Handlebars, MDX: `PrettierLanguage` on the Rust side),
+ * Only for the languages without a Rust formatter (Handlebars, MDX: `PrettierLanguage` on the Rust side),
  * when another file holds them:
- * - a Markdown code block (` ```svelte `, ` ```hbs `), Markdown in JS included
+ * - a Markdown code block (` ```hbs `, ` ```mdx `), Markdown in JS included
  * - a `<script type="text/x-handlebars-template">` in HTML / Vue, or a Vue block whose `lang` names one
  *
  * @returns `Doc` JSON string
@@ -115,11 +112,11 @@ export async function formatEmbeddedDoc({
   const prettier = CACHES.prettier ?? (await loadPrettier());
 
   // NOTE: Plugins order matters here, same as `formatFile()`
-  // Add `svelte` parser for ` ```svelte ` code blocks in Markdown
+  // Add `svelte` parser for ` ```svelte ` code blocks in MDX (e.g. mdx-in-md)
   if ("_useSveltePlugin" in options) await setupSveltePlugin(options);
-  // Add `astro` parser for ` ```astro ` code blocks in Markdown
+  // Add `astro` parser for ` ```astro ` code blocks in MDX (e.g. mdx-in-md)
   if ("_useAstroPlugin" in options) await setupAstroPlugin(options);
-  // Enable Tailwind CSS plugin for embedded code (e.g., a ` ```svelte ` code block in Markdown) if needed
+  // Enable Tailwind CSS plugin for embedded code (e.g., a ` ```hbs ` code block in Markdown) if needed
   if ("_useTailwindPlugin" in options) await setupTailwindPlugin(options);
 
   // Every caller is an embedding parent (Markdown, HTML, Vue), as Prettier's `textToDoc()` sets it:
@@ -234,20 +231,4 @@ async function setupAstroPlugin(options: Options): Promise<void> {
   );
   options.plugins ??= [];
   options.plugins.push(CACHES.astroPlugin);
-}
-
-// ---
-// Oxfmt plugin support for (j|t)-in-xxx files
-// ---
-
-/**
- * Load oxfmt plugin for js-in-xxx parsers.
- */
-async function setupOxfmtPlugin(options: Options): Promise<void> {
-  CACHES.oxfmtPlugin ??= await loadCached(
-    "oxfmtPlugin",
-    async () => (await import("./prettier-plugin-oxfmt/index")) as Plugin,
-  );
-  options.plugins ??= [];
-  options.plugins.push(CACHES.oxfmtPlugin);
 }

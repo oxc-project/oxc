@@ -1,6 +1,6 @@
-commit: a6c5ca39
+commit: 3b0ad9e9
 
-Passed: 374/494
+Passed: 390/510
 
 # All Passed:
 * babel-plugin-transform-class-static-block
@@ -18,6 +18,7 @@ Passed: 374/494
 * babel-preset-typescript
 * babel-plugin-transform-react-jsx-self
 * babel-plugin-transform-react-jsx-source
+* babel-plugin-proposal-decorators
 * regexp
 * plugin-tagged-template-transform
 
@@ -211,7 +212,7 @@ x Output mismatch
 x Output mismatch
 
 
-# legacy-decorators (43/123)
+# legacy-decorators (46/126)
 * oxc/accessor/input.ts
 x Output mismatch
 

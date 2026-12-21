@@ -14,7 +14,10 @@ use oxc_semantic::{AstNode, SymbolId};
 use oxc_span::Span;
 use oxc_str::JSStr;
 
-use crate::{context::LintContext, rule::Rule};
+use crate::{
+    context::{ContextHost, LintContext},
+    rule::Rule,
+};
 
 const GLOBAL_THIS: &str = "globalThis";
 
@@ -75,8 +78,10 @@ declare_oxc_lint!(
     short_description = "Disallow calling some global objects as functions.",
 );
 
+const GLOBAL_OBJECTS: [&str; 5] = ["Atomics", "Intl", "JSON", "Math", "Reflect"];
+
 fn is_global_obj(s: &str) -> bool {
-    matches!(s, "Atomics" | "Intl" | "JSON" | "Math" | "Reflect")
+    GLOBAL_OBJECTS.contains(&s)
 }
 
 fn is_global_this(expr: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
@@ -151,6 +156,12 @@ fn resolve_global_binding<'a>(
 }
 
 impl Rule for NoObjCalls {
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        let globals = ctx.semantic().scoping().root_unresolved_references();
+        globals.contains_key(GLOBAL_THIS)
+            || GLOBAL_OBJECTS.iter().any(|name| globals.contains_key(*name))
+    }
+
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::NewExpression(expr) => check_callee(&expr.callee, expr.span, ctx),

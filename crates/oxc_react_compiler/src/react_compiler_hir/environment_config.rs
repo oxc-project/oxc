@@ -7,12 +7,16 @@
 //!
 //! Contains feature flags and custom hook definitions that control compiler behavior.
 
-use crate::react_compiler_utils::FxIndexMap;
 use lazy_regex::Regex;
 use rustc_hash::FxHashMap;
 
-use crate::react_compiler_hir::Effect;
-use crate::react_compiler_hir::type_config::{TypeConfig, ValueKind};
+use crate::{
+    react_compiler_hir::{
+        Effect,
+        type_config::{TypeConfig, ValueKind},
+    },
+    react_compiler_utils::FxIndexMap,
+};
 
 /// External function reference (source module + import name).
 /// Corresponds to TS `ExternalFunction`.

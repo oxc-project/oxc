@@ -75,54 +75,48 @@ fn try_fold_chain_at_element<'a>(
     elem: &mut ChainElement<'a>,
     ctx: &TraverseCtx<'a>,
 ) -> ChainFold<'a> {
-    match elem {
-        ChainElement::CallExpression(c) => try_fold_call_expression(c, ctx),
-        match_member_expression!(ChainElement) => {
-            try_fold_member_expression(elem.to_member_expression_mut(), ctx)
+    let (optional, base) = match elem {
+        ChainElement::CallExpression(c) => {
+            let c = &mut **c;
+            (&mut c.optional, &mut c.callee)
         }
-        ChainElement::TSNonNullExpression(t) => try_fold_chain_at_expr(&mut t.expression, ctx),
-    }
+        match_member_expression!(ChainElement) => {
+            member_expression_optional_and_object_mut(elem.to_member_expression_mut())
+        }
+        ChainElement::TSNonNullExpression(t) => {
+            return try_fold_chain_at_expr(&mut t.expression, ctx);
+        }
+    };
+    try_fold_chain_step(optional, base, ctx)
 }
 
 fn try_fold_chain_at_expr<'a>(expr: &mut Expression<'a>, ctx: &TraverseCtx<'a>) -> ChainFold<'a> {
-    match expr {
-        Expression::CallExpression(c) => try_fold_call_expression(c, ctx),
+    let (optional, base) = match expr {
+        Expression::CallExpression(c) => {
+            let c = &mut **c;
+            (&mut c.optional, &mut c.callee)
+        }
         match_member_expression!(Expression) => {
-            try_fold_member_expression(expr.to_member_expression_mut(), ctx)
+            member_expression_optional_and_object_mut(expr.to_member_expression_mut())
         }
-        _ => ChainFold::Unfolded { has_optional: false },
-    }
+        _ => return ChainFold::Unfolded { has_optional: false },
+    };
+    try_fold_chain_step(optional, base, ctx)
 }
 
-fn try_fold_call_expression<'a>(
-    call: &mut CallExpression<'a>,
+fn try_fold_chain_step<'a>(
+    optional_mut: &mut bool,
+    base: &mut Expression<'a>,
     ctx: &TraverseCtx<'a>,
 ) -> ChainFold<'a> {
-    match try_fold_chain_at_expr(&mut call.callee, ctx) {
-        ChainFold::Flipped { has_optional } => {
-            ChainFold::Flipped { has_optional: has_optional || call.optional }
-        }
-        collapse @ ChainFold::Collapse { .. } => collapse,
-        ChainFold::Unfolded { has_optional } => {
-            try_fold_at_optional(&mut call.optional, &mut call.callee, has_optional, ctx)
-                .unwrap_or(ChainFold::Unfolded { has_optional: has_optional || call.optional })
-        }
-    }
-}
-
-fn try_fold_member_expression<'a>(
-    member: &mut MemberExpression<'a>,
-    ctx: &TraverseCtx<'a>,
-) -> ChainFold<'a> {
-    let (optional_mut, object) = member_expression_optional_and_object_mut(member);
     let optional = *optional_mut;
-    match try_fold_chain_at_expr(object, ctx) {
+    match try_fold_chain_at_expr(base, ctx) {
         ChainFold::Flipped { has_optional } => {
             ChainFold::Flipped { has_optional: has_optional || optional }
         }
         collapse @ ChainFold::Collapse { .. } => collapse,
         ChainFold::Unfolded { has_optional } => {
-            try_fold_at_optional(optional_mut, object, has_optional, ctx)
+            try_fold_at_optional(optional_mut, base, has_optional, ctx)
                 .unwrap_or(ChainFold::Unfolded { has_optional: has_optional || optional })
         }
     }

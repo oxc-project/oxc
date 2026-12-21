@@ -1,0 +1,5 @@
+/* A comment before a closer stays inside it: SCSS names parsed as CSS print their params as tokens */
+@include m(/* c */);
+@include m(a /* c */);
+@if f(a /* c */) {}
+@each $x in (a /* c */) {}

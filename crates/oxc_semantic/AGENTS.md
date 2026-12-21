@@ -2,6 +2,8 @@
 
 ## Testing semantic behavior
 
+Run `cargo test -p oxc_semantic` from the repository root for the full crate suite. Use the focused commands below while debugging.
+
 Choose the test location based on the behavior being protected. Do not add duplicate coverage if the case is already covered by `just coverage`, an existing semantic fixture, or an upstream-derived fixture.
 
 For OXC-specific scope, symbol, binding, or reference regressions, add a snapshot fixture under:
@@ -18,11 +20,7 @@ Run semantic snapshot tests with:
 cargo test -p oxc_semantic --test main
 ```
 
-Review intentional snapshot changes with:
-
-```sh
-cargo insta review -p oxc_semantic
-```
+Review intentional snapshot changes with the [Insta workflow](../../.agents/skills/insta-snapshots/SKILL.md).
 
 ## Integration tests
 
@@ -48,12 +46,13 @@ Do not add one-off bug regressions there unless the check is intentionally gener
 
 ## Coverage fixtures
 
-Use `tasks/coverage/misc/pass/` or `tasks/coverage/misc/fail/` only when the bug is best represented as a parser/semantic coverage case, especially for diagnostics surfaced by `cargo coverage semantic`.
+Follow the [coverage setup](../../tasks/coverage/README.md) first. The semantic runner skips `misc/fail/` fixtures. Use `misc/pass/` for valid input and the [parser runner](../oxc_parser/AGENTS.md) for expected diagnostics.
 
-Run a focused coverage case with:
+For this pair, check that `semantic_misc` reports one positive case passing and `parser_misc` reports one negative case passing:
 
 ```sh
-cargo coverage semantic --filter misc/fail/<case>.<ext>
+cargo coverage semantic --filter misc/pass/oxc-10159.js
+cargo coverage parser --filter misc/fail/oxc-10159.js
 ```
 
 Run all semantic coverage with:

@@ -2,6 +2,44 @@
 
 Admission reasons and rules: see `crates/oxc_formatter_core/FORMATTER_POLICY.md` "Known divergences".
 
+## blank-line-in-html-block-in-container
+
+- Why: uniform-rule (an empty line takes no indention; `oxc_formatter_core`'s FORMATTER_POLICY.md "Blank lines")
+- Pin: `tests/fixtures/markdown/html-block-blank-line-in-container.md`
+
+````markdown
+<!-- input -->
+- item
+
+  <pre>
+  a
+
+  b
+  </pre>
+
+<!-- ours -->
+- item
+
+  <pre>
+  a
+
+  b
+  </pre>
+
+<!-- prettier: the blank line is `  ` (`> ` in a blockquote) -->
+- item
+
+  <pre>
+  a
+  
+  b
+  </pre>
+````
+
+A blank line of an HTML block in a list item or a blockquote takes no indentation, and the blockquote's `>` no trailing space,
+as Prettier prints a blank line of an HTML comment block there.
+Prettier prints an HTML block's lines with literal lines, which write the container's indentation without trimming it.
+
 ## indented-code-tab
 
 - Why: uniform-rule (same construct, same output: space-indented code block)
@@ -499,7 +537,7 @@ Next to one only, every browser renders a space, so a break there is whitespace 
 ```
 
 Under `proseWrap: always`, a space next to one Chinese / Japanese character only may wrap, as between Latin words (DIVERGENCES.md#cj-line-break).
-The rule applies in HTML too (`oxc_formatter_htmlish`'s DIVERGENCES.md#cj-whitespace), and Prettier itself wraps a space between a Korean and a CJ letter.
+The rule applies in HTML too (crates/oxc_formatter_htmlish/DIVERGENCES.md#cj-whitespace), and Prettier itself wraps a space between a Korean and a CJ letter.
 
 ## wiki-link-risk-link-text
 
@@ -547,6 +585,33 @@ end
 A setext heading's content wraps like a paragraph's, which Prettier breaks before the link.
 Prettier makes setext headings breakable but prints their children without the paragraph's `flattenFill`:
 each sentence is its own fill, so the whitespace before a link, emphasis or code span ends a fill and never breaks.
+
+## hard-break-next-line-width
+
+- Why: uniform-rule (same construct, same output: a setext heading; prettier/prettier#20723, prettier/prettier#20724)
+- Pin: `tests/fixtures/markdown/prose-wrap/hard-break-next-line.md`
+- Conformance:
+  - `externals/prettier/markdown/break/wrap.md`
+
+```markdown
+<!-- input, proseWrap always, printWidth 80 -->
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path?name=foo)\
+This is the new line.
+
+<!-- ours -->
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path?name=foo)\
+This is the new line.
+
+<!-- prettier -->
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path?name=foo)\
+This
+is the new line.
+```
+
+The line after a hard break (two spaces or `\`) is measured from its own start, as Prettier does in a setext heading.
+In a paragraph, Prettier measures the break's line and the first word after it as one fill item,
+so it breaks after that word when the line before the break overflows, and keeps two words that do not fit when it does not.
+Prettier `main` fixed it (#20724).
 
 ## nul-character
 
@@ -654,4 +719,4 @@ Prettier measures the title as one string, the widths of all its lines summed, s
 Layout-only, and only for a multi-line definition title under `always`.
 Matching it fully needs a core `TextWidth` mode for a whole-string measure, as markdown does not know the definition's start column when building the IR.
 Summing the widths from column 0 and expanding the group where they overflow would match a top-level definition, not yet done here:
-`oxc_formatter_htmlish` does so for Angular's block parameters (its DIVERGENCES.md#angular-multiline-as-written-width).
+`oxc_formatter_htmlish` does so for Angular's block parameters (crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-multiline-as-written-width).

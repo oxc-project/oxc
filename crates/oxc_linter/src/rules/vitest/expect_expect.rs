@@ -58,6 +58,32 @@ fn test() {
         ("it(\"should pass\", myTest); function myTest() { expect(true).toBeDefined() }", None),
         (
             "
+                const myArrow = (n) => {
+                    expect(n).toBeGreaterThan(0);
+                };
+
+                test.for([1, 2])(\"should pass\", myArrow);
+                test.each([1, 2])(\"should pass\", myArrow);
+                test(\"should pass\", myArrow);
+            ",
+            None,
+        ),
+        (
+            "
+                const myFn = function (n: number) {
+                    expect(n).toBeGreaterThan(0);
+                };
+                const myTypedArrow = ((n: number) => {
+                    expect(n).toBeGreaterThan(0);
+                }) as (n: number) => void;
+
+                test.for([1, 2])(\"should pass\", myFn);
+                test.for([1, 2])(\"should pass\", myTypedArrow);
+            ",
+            None,
+        ),
+        (
+            "
                 test('should pass', () => {
                     expect(true).toBeDefined();
                     foo(true).toBe(true);
@@ -276,6 +302,8 @@ fn test() {
         ("test('compare', ({ bench }) => bench.compare(...cases));", None),
         ("test('computed', (ctx) => ctx['bench']('sum', () => {}));", None),
         ("test('named', benchmark); function benchmark({ bench }) { bench('sum', () => {}); }", None),
+        ("const benchmark = ({ bench }) => { bench('sum', () => {}); }; test('named', benchmark);", None),
+        ("const benchmark = function ({ bench }) { bench('sum', () => {}); }; test('named', benchmark);", None),
     ];
 
     let fail = vec![
@@ -292,6 +320,8 @@ fn test() {
         ),
         ("it(\"should fail\", () => {});", None),
         ("it(\"should fail\", myTest); function myTest() {}", None),
+        ("const myArrow = () => {}; test(\"should fail\", myArrow);", None),
+        ("const myFn = function () {}; test(\"should fail\", myFn);", None),
         ("test(\"should fail\", () => {});", None),
         (
             "afterEach(() => {});",

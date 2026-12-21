@@ -1,0 +1,52 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+items.reduce(((sum, item) => { return sum + item; }), 0);
+setTimeout((function () { run(); }), 500);
+// A comment in dropped parens stays with its argument, before the comma
+setTimeout((function () { run(); } /* inside */), 500);
+foo((a /* c */), () => { x(); });
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+items.reduce((sum, item) => {
+  return sum + item;
+}, 0);
+setTimeout(function () {
+  run();
+}, 500);
+// A comment in dropped parens stays with its argument, before the comma
+setTimeout(
+  function () {
+    run();
+  } /* inside */,
+  500,
+);
+foo(a /* c */, () => {
+  x();
+});
+
+-------------------
+{ printWidth: 100 }
+-------------------
+items.reduce((sum, item) => {
+  return sum + item;
+}, 0);
+setTimeout(function () {
+  run();
+}, 500);
+// A comment in dropped parens stays with its argument, before the comma
+setTimeout(
+  function () {
+    run();
+  } /* inside */,
+  500,
+);
+foo(a /* c */, () => {
+  x();
+});
+
+===================== End =====================

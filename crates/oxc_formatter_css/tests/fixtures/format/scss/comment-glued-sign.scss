@@ -1,0 +1,22 @@
+// A sign glued after a comment is an operator to dart-sass (a comment is no whitespace):
+// it takes a space after it, as the comment takes its spaces (AGENTS.md "Comment gaps")
+a {
+  glued: 1/* c */-2;
+  dimension: 1 /* c */-2px;
+  plus: 1/* c */+2;
+  paren: 1/* c */-(2);
+  variable: $a/* c */-$b;
+  both-sides: 1/* a */-/* b */2;
+  chain: 1/* c */-2/* d */-3;
+  argument: fn(1/* c */-2);
+  over-width: $a-very-long-variable-name-number-one/* c */-$a-very-long-variable-name-number-two;
+  // After whitespace, a sign
+  sign: 1/* c */ -2;
+  line: 1 // c
+    -2;
+}
+@if 1/* c */-2 == 0 {
+  a {
+    b: c;
+  }
+}
