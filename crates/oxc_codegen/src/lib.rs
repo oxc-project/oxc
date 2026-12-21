@@ -35,7 +35,7 @@ mod sourcemap_builder;
 mod str;
 
 use binary_expr_visitor::BinaryExpressionVisitor;
-use comment::{CommentsMap, Slot};
+use comment::{Comments, Slot};
 use operator::Operator;
 #[cfg(feature = "sourcemap")]
 use sourcemap_builder::SourcemapBuilder;
@@ -165,12 +165,7 @@ pub struct Codegen<'a> {
     quote: Quote,
 
     // Builders
-    comments: CommentsMap,
-    comment_slots: Vec<u8>,
-    available_slots: u8,
-    has_property_key_annotations: bool,
-    /// Kept separately because a call can also carry a pure annotation.
-    no_inline_comments: FxHashMap<u32, Comment>,
+    comments: Comments,
 
     #[cfg(feature = "sourcemap")]
     sourcemap_builder: Option<SourcemapBuilder<'a>>,
@@ -241,11 +236,7 @@ impl<'a> Codegen<'a> {
             is_jsx: false,
             indent: 0,
             quote: Quote::Double,
-            comments: CommentsMap::default(),
-            comment_slots: Vec::new(),
-            available_slots: 0,
-            has_property_key_annotations: false,
-            no_inline_comments: FxHashMap::default(),
+            comments: Comments::default(),
             #[cfg(feature = "sourcemap")]
             sourcemap_builder: None,
         }
@@ -305,8 +296,8 @@ impl<'a> Codegen<'a> {
         self.quote = if self.options.single_quote { Quote::Single } else { Quote::Double };
         self.source_text = Some(program.source_text);
         self.indent = self.options.initial_indent;
-        self.build_comments(program);
-        let comment_spacing = self.comments.len() * 2;
+        self.comments.build(program, &self.options);
+        let comment_spacing = self.comments.group_count() * 2;
         self.code.reserve(program.source_text.len() + comment_spacing);
         #[cfg(feature = "sourcemap")]
         if let Some(path) = &self.options.source_map_path {
@@ -925,7 +916,7 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_empty_body(&mut self, empty: &EmptyStatement, map_semicolon: bool) {
-        if self.has_comment(empty.node_id()) {
+        if self.comments.has_leading(empty.node_id()) {
             self.print_soft_space_before_comments(empty.node_id());
         }
         self.print_inline_leading_comments(empty.node_id());
@@ -958,7 +949,7 @@ impl<'a> Codegen<'a> {
 
     fn print_block_statement(&mut self, stmt: &BlockStatement<'_>, ctx: Context) {
         self.print_inline_leading_comments(stmt.node_id());
-        let dangling = self.take_comments(stmt.node_id(), Slot::Dangling);
+        let dangling = self.comments.take(stmt.node_id(), Slot::Dangling);
         let single_line = stmt.body.is_empty() && dangling.is_none();
         self.print_curly_braces(stmt.span, single_line, |p| {
             p.print_stmts(&stmt.body, ctx);
@@ -1017,7 +1008,7 @@ impl<'a> Codegen<'a> {
                 self.add_source_mapping(stmt.span);
             }
             self.print_non_directive_string(stmt, string);
-            if let Some(comments) = self.take_comments(stmt.node_id(), Slot::Dangling) {
+            if let Some(comments) = self.comments.take(stmt.node_id(), Slot::Dangling) {
                 self.print_after_token(&comments);
             }
             self.print_semicolon_after_statement();
@@ -1039,8 +1030,8 @@ impl<'a> Codegen<'a> {
         let mut expr = &stmt.expression;
         while let Expression::ParenthesizedExpression(paren) = expr {
             if !self.comments.is_empty()
-                && (self.has_argument_comments(expr.node_id())
-                    || self.has_comment_in_slot(paren.expression.node_id(), Slot::Trailing))
+                && (self.comments.has_leading_or_trailing(expr.node_id())
+                    || self.comments.has(paren.expression.node_id(), Slot::Trailing))
             {
                 self.print_commented_string(expr, string);
                 return;
@@ -1048,8 +1039,8 @@ impl<'a> Codegen<'a> {
             expr = &paren.expression;
         }
         if self.options.minify
-            && !self.has_comment_in_slot(string.node_id(), Slot::Trailing)
-            && !self.has_comment_in_slot(stmt.node_id(), Slot::Dangling)
+            && !self.comments.has(string.node_id(), Slot::Trailing)
+            && !self.comments.has(stmt.node_id(), Slot::Dangling)
         {
             self.print_inline_leading_comments(string.node_id());
             self.print_string_literal_as_template(string);
@@ -1106,7 +1097,7 @@ impl<'a> Codegen<'a> {
                 _ => false,
             };
             if self.has_expression_leading_comment(expr)
-                || (needs_parens && self.has_comment_in_slot(expr.node_id(), Slot::Trailing))
+                || (needs_parens && self.comments.has(expr.node_id(), Slot::Trailing))
             {
                 self.print_ascii_byte(b'(');
                 self.print_leading_comments_before_expression(expr);
@@ -1134,10 +1125,12 @@ impl<'a> Codegen<'a> {
     ) {
         self.print_ascii_byte(b'(');
 
-        let dangling = self.take_comments(id, Slot::Dangling);
+        let dangling = self.comments.take(id, Slot::Dangling);
         let multiline = dangling.is_some()
             || (!self.comments.is_empty()
-                && arguments.iter().any(|item| self.has_argument_comments(item.node_id())));
+                && arguments
+                    .iter()
+                    .any(|item| self.comments.has_leading_or_trailing(item.node_id())));
         if !multiline && quoted_argument.is_none() {
             self.print_list(arguments, ctx);
         } else {
@@ -1193,7 +1186,7 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_argument_start(&mut self, id: NodeId) {
-        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+        if let Some(comments) = self.comments.take(id, Slot::Leading) {
             self.print_standalone_comments(&comments);
         }
         self.print_argument_indent();

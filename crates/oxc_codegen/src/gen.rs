@@ -194,7 +194,7 @@ impl Gen for Statement<'_> {
                 p.print_semicolon_after_statement();
             }
         }
-        if p.has_slot(Slot::Trailing) {
+        if p.comments.has_slot(Slot::Trailing) {
             p.print_trailing_comments(self.node_id());
         }
     }
@@ -207,7 +207,7 @@ impl Gen for ExpressionStatement<'_> {
             p.add_source_mapping(self.span);
         }
         p.start_of_stmt = p.code_len();
-        if p.has_comment(self.expression.node_id()) {
+        if p.comments.has_leading(self.expression.node_id()) {
             p.print_parenthesized_expression(&self.expression, Context::empty());
         } else {
             p.print_expression(&self.expression);
@@ -580,7 +580,7 @@ impl Gen for SwitchStatement<'_> {
         p.print_control_flow_expression(&self.discriminant, Precedence::Lowest);
         p.print_ascii_byte(b')');
         p.print_soft_space();
-        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
+        let dangling = p.comments.take(self.node_id(), Slot::Dangling);
         p.print_curly_braces(self.span, self.cases.is_empty() && dangling.is_none(), |p| {
             for case in &self.cases {
                 case.print(p, ctx);
@@ -617,7 +617,7 @@ impl Gen for SwitchCase<'_> {
             let trailing = self
                 .consequent
                 .last()
-                .and_then(|stmt| p.take_comments(stmt.node_id(), Slot::Trailing));
+                .and_then(|stmt| p.comments.take(stmt.node_id(), Slot::Trailing));
             p.print_soft_newline();
             p.indent();
             p.print_stmts(&self.consequent, ctx);
@@ -813,7 +813,7 @@ impl Gen for Function<'_> {
                 p.print_str("async ");
                 // A generator can have a line comment before `*`. It cannot go after `async`.
                 if !self.generator
-                    && let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling)
+                    && let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling)
                 {
                     p.print_before_token(&comments);
                 }
@@ -853,7 +853,7 @@ impl Gen for Function<'_> {
 impl Gen for FunctionBody<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_inline_leading_comments(self.node_id());
-        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
+        let dangling = p.comments.take(self.node_id(), Slot::Dangling);
         let single_line = self.is_empty()
             && dangling.as_ref().is_none_or(|comments| {
                 comments.iter().all(|comment| !comment.has_newlines_around() && !comment.is_line())
@@ -890,7 +890,7 @@ impl Gen for FormalParameter<'_> {
             p.print_str("override");
             p.print_soft_space();
         }
-        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+        if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
             p.print_before_token(&comments);
         }
         if self.readonly {
@@ -959,7 +959,7 @@ impl Gen for FormalParameters<'_> {
         }
         if self.is_empty() {
             p.print_dangling_comments(self.node_id());
-        } else if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+        } else if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
             p.print_after_token(&comments);
         }
     }
@@ -974,7 +974,7 @@ impl Codegen<'_> {
 
     fn print_empty_braces_with_comments(&mut self, id: NodeId) {
         self.print_ascii_byte(b'{');
-        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+        if let Some(comments) = self.comments.take(id, Slot::Dangling) {
             self.print_after_token(&comments);
             self.print_soft_space_after_comments();
         }
@@ -983,14 +983,14 @@ impl Codegen<'_> {
 
     // Shortening `x as x` or `x: x` would lose comments on either side of the separator.
     fn has_comments_between(&self, left: NodeId, right: NodeId) -> bool {
-        self.has_comment_in_slot(left, Slot::Trailing) || self.has_comment(right)
+        self.comments.has(left, Slot::Trailing) || self.comments.has_leading(right)
     }
 
     fn print_export_expression(&mut self, expr: &Expression<'_>, ctx: Context) {
         // A sequence needs parentheses here even when the parser stripped them.
         // Keep the comment inside so it stays on the sequence when reparsed.
         if matches!(expr, Expression::SequenceExpression(_))
-            && let Some(comments) = self.take_comments(expr.node_id(), Slot::Trailing)
+            && let Some(comments) = self.comments.take(expr.node_id(), Slot::Trailing)
         {
             self.print_ascii_byte(b'(');
             expr.print_expr(self, Precedence::Lowest, ctx);
@@ -1066,7 +1066,7 @@ impl Gen for ImportDeclaration<'_> {
                         }
                         p.print_inline_leading_comments(spec.node_id());
                         p.print_ascii_byte(b'*');
-                        if let Some(comments) = p.take_comments(spec.node_id(), Slot::Dangling) {
+                        if let Some(comments) = p.comments.take(spec.node_id(), Slot::Dangling) {
                             p.print_after_token(&comments);
                         }
                         p.print_soft_space_after_comments();
@@ -1140,7 +1140,7 @@ impl Gen for WithClause<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
         p.print_str(self.keyword.as_str());
-        if let Some(comments) = p.take_comments(self.node_id(), Slot::Leading) {
+        if let Some(comments) = p.comments.take(self.node_id(), Slot::Leading) {
             p.print_after_token(&comments);
         }
         p.print_soft_space_after_comments();
@@ -1375,7 +1375,7 @@ impl Gen for ExportAllDeclaration<'_> {
         p.print_ascii_byte(b'*');
 
         if let Some(exported) = &self.exported {
-            if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
                 p.print_after_token(&comments);
             }
             p.print_soft_space_after_comments();
@@ -1534,7 +1534,7 @@ impl GenExpr for Expression<'_> {
 
 impl GenExpr for ParenthesizedExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        if !p.comments.is_empty() && p.has_argument_comments(self.expression.node_id()) {
+        if !p.comments.is_empty() && p.comments.has_leading_or_trailing(self.expression.node_id()) {
             p.print_parenthesized_expression(&self.expression, ctx);
         } else {
             self.expression.print_expr(p, precedence, ctx);
@@ -1566,12 +1566,12 @@ impl Codegen<'_> {
         if self.comments.is_empty() {
             return false;
         }
-        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+        if let Some(comments) = self.comments.take(id, Slot::Dangling) {
             self.print_inline_comment_group(&comments);
-        } else if !self.has_comment_in_slot(expr.node_id(), Slot::Trailing) {
+        } else if !self.comments.has(expr.node_id(), Slot::Trailing) {
             if let Expression::ParenthesizedExpression(paren) = expr
-                && (self.has_comment(paren.expression.node_id())
-                    || (self.has_comment(expr.node_id())
+                && (self.comments.has_leading(paren.expression.node_id())
+                    || (self.comments.has_leading(expr.node_id())
                         && matches!(
                             paren.expression.without_parentheses(),
                             Expression::ObjectExpression(_)
@@ -1768,7 +1768,7 @@ impl GenExpr for ComputedMemberExpression<'_> {
         if self.optional {
             p.print_str("?.");
         }
-        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+        if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
             p.print_after_token(&comments);
         }
         p.print_ascii_byte(b'[');
@@ -1781,14 +1781,14 @@ impl GenExpr for ComputedMemberExpression<'_> {
 
 impl Codegen<'_> {
     fn print_member_dot(&mut self, id: NodeId, optional: bool, property: NodeId) {
-        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+        if let Some(comments) = self.comments.take(id, Slot::Dangling) {
             self.print_after_token(&comments);
         }
         if optional {
             self.print_ascii_byte(b'?');
         }
         self.print_ascii_byte(b'.');
-        if let Some(comments) = self.take_comments(property, Slot::Leading) {
+        if let Some(comments) = self.comments.take(property, Slot::Leading) {
             self.print_inline_comment_group(&comments);
         }
     }
@@ -1836,7 +1836,8 @@ impl GenExpr for CallExpression<'_> {
         let pure = self.pure && p.options.print_annotation_comment();
         if !wrap
             && pure
-            && (precedence >= Precedence::Postfix || p.annotation_breaks_line(self.node_id()))
+            && (precedence >= Precedence::Postfix
+                || p.comments.breaks_line(self.node_id(), Slot::Annotation))
         {
             wrap = true;
         }
@@ -1865,11 +1866,11 @@ impl GenExpr for CallExpression<'_> {
             if self.optional {
                 p.print_str("?.");
                 if !self.arguments.is_empty()
-                    && p.has_slot(Slot::Dangling)
+                    && p.comments.has_slot(Slot::Dangling)
                     && p.comments
-                        .get(&(self.node_id(), Slot::Dangling))
+                        .get(self.node_id(), Slot::Dangling)
                         .is_some_and(|group| !group[0].preceded_by_newline())
-                    && let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling)
+                    && let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling)
                 {
                     p.print_after_token(&comments);
                 }
@@ -1926,7 +1927,7 @@ impl Gen for ArrayExpressionElement<'_> {
         if matches!(self, Self::Elision(_)) {
             if !p.comments.is_empty() {
                 p.print_inline_leading_comments(self.node_id());
-                if let Some(comments) = p.take_comments(self.node_id(), Slot::Trailing) {
+                if let Some(comments) = p.comments.take(self.node_id(), Slot::Trailing) {
                     p.print_inline_comment_group(&comments);
                 }
             }
@@ -2021,7 +2022,7 @@ impl GenExpr for ObjectExpression<'_> {
         let n = p.code_len();
         let len = self.properties.len();
         let is_multi_line = len > 1;
-        let has_comment = p.has_comment(self.node_id());
+        let has_comment = p.comments.has_leading(self.node_id());
         let wrap = has_comment || p.start_of_stmt == n || p.start_of_arrow_expr == n;
         p.wrap(wrap, |p| {
             // Print comments for lingui https://lingui.dev/ref/macro#definemessage
@@ -2045,7 +2046,7 @@ impl GenExpr for ObjectExpression<'_> {
                     p.print_indent();
                 } else {
                     p.print_soft_space();
-                    if let Some(comments) = p.take_comments(item.node_id(), Slot::Leading) {
+                    if let Some(comments) = p.comments.take(item.node_id(), Slot::Leading) {
                         p.print_comments(&comments);
                         p.consume_pending_indent_space();
                     }
@@ -2106,7 +2107,7 @@ impl Gen for ObjectProperty<'_> {
             }
         }
 
-        if !shorthand || p.has_comment_in_slot(self.key.node_id(), Slot::Trailing) {
+        if !shorthand || p.comments.has(self.key.node_id(), Slot::Trailing) {
             if computed_proto_key {
                 p.print_ascii_byte(b'[');
                 p.add_source_mapping(self.key.span());
@@ -2220,7 +2221,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             let remove_params_wrap = p.options.minify
                 && self.params.items.len() == 1
                 && (p.comments.is_empty()
-                    || !p.has_argument_comments(self.params.items[0].node_id()))
+                    || !p.comments.has_leading_or_trailing(self.params.items[0].node_id()))
                 && self.params.rest.is_none()
                 && self.type_parameters.is_none()
                 && self.return_type.is_none()
@@ -2276,7 +2277,7 @@ impl GenExpr for YieldExpression<'_> {
             }
             if let Some(argument) = self.argument.as_ref() {
                 p.print_soft_space();
-                if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+                if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
                     // A line break before the star or the operand would end the yield.
                     p.print_ascii_byte(b'(');
                     p.print_inline_comment_group(&comments);
@@ -2422,13 +2423,13 @@ impl GenExpr for ConditionalExpression<'_> {
             p.print_expression_comments(&self.consequent, true);
             self.consequent.print_expr(p, Precedence::Yield, Context::empty());
             p.print_inline_trailing_comments(self.consequent.node_id());
-            if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
                 p.print_after_token(&comments);
             }
             p.print_soft_space_after_comments();
             p.print_colon();
             p.print_soft_space();
-            if p.has_comment_in_slot(self.alternate.node_id(), Slot::Trailing) {
+            if p.comments.has(self.alternate.node_id(), Slot::Trailing) {
                 p.print_parenthesized_expression(&self.alternate, ctx & Context::FORBID_IN);
             } else {
                 p.print_leading_comments_before_expression(&self.alternate);
@@ -2550,7 +2551,7 @@ impl Gen for ObjectAssignmentTarget<'_> {
             }
             target.print(p, ctx);
         }
-        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+        if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
             p.print_after_token(&comments);
         }
         p.print_ascii_byte(b'}');
@@ -2646,15 +2647,15 @@ impl GenExpr for SequenceExpression<'_> {
         p.wrap(precedence >= self.precedence(), |p| {
             let ctx = ctx.and_forbid_call(false);
             for (index, item) in self.expressions.iter().enumerate() {
-                if index == 0 && p.has_comment(item.node_id()) {
+                if index == 0 && p.comments.has_leading(item.node_id()) {
                     p.print_parenthesized_expression(item, ctx);
                 } else {
                     item.print_expr(p, Precedence::Lowest, ctx);
                 }
                 let Some(next) = self.expressions.get(index + 1) else { break };
-                let mut trailing = p.take_comments(item.node_id(), Slot::Trailing);
+                let mut trailing = p.comments.take(item.node_id(), Slot::Trailing);
                 if index + 2 == self.expressions.len()
-                    && let Some(dangling) = p.take_comments(self.node_id(), Slot::Dangling)
+                    && let Some(dangling) = p.comments.take(self.node_id(), Slot::Dangling)
                 {
                     trailing.get_or_insert_default().extend(dangling);
                 }
@@ -2680,14 +2681,13 @@ impl GenExpr for ImportExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         let wrap = precedence >= Precedence::New || ctx.intersects(Context::FORBID_CALL);
 
-        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
+        let dangling = p.comments.take(self.node_id(), Slot::Dangling);
         let has_comment = dangling.is_some()
             || (!p.comments.is_empty()
-                && (p.has_argument_comments(self.source.node_id())
-                    || self
-                        .options
-                        .as_ref()
-                        .is_some_and(|options| p.has_argument_comments(options.node_id()))));
+                && (p.comments.has_leading_or_trailing(self.source.node_id())
+                    || self.options.as_ref().is_some_and(|options| {
+                        p.comments.has_leading_or_trailing(options.node_id())
+                    })));
 
         p.wrap(wrap, |p| {
             p.print_space_before_identifier();
@@ -2812,7 +2812,10 @@ impl GenExpr for NewExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         let mut wrap = precedence >= self.precedence();
         let pure = self.pure && p.options.print_annotation_comment();
-        if pure && (precedence >= Precedence::Postfix || p.annotation_breaks_line(self.node_id())) {
+        if pure
+            && (precedence >= Precedence::Postfix
+                || p.comments.breaks_line(self.node_id(), Slot::Annotation))
+        {
             wrap = true;
         }
         p.wrap(wrap, |p| {
@@ -2837,7 +2840,7 @@ impl GenExpr for NewExpression<'_> {
                 p.print_expression_comments(&self.callee, true);
                 self.callee.print_expr(p, Precedence::New, Context::FORBID_CALL);
             }
-            let trailing = p.has_comment_in_slot(self.callee.node_id(), Slot::Trailing);
+            let trailing = p.comments.has(self.callee.node_id(), Slot::Trailing);
             if trailing {
                 p.print_inline_trailing_comments(self.callee.node_id());
             }
@@ -2851,7 +2854,7 @@ impl GenExpr for NewExpression<'_> {
                 || self.type_arguments.is_some()
                 || precedence >= Precedence::Postfix
                 || trailing
-                || p.has_comment_in_slot(self.node_id(), Slot::Dangling)
+                || p.comments.has(self.node_id(), Slot::Dangling)
             {
                 p.print_arguments(self.node_id(), self.span, &self.arguments, None, ctx);
             }
@@ -2866,8 +2869,8 @@ fn print_postfix_operand(
     ctx: Context,
 ) {
     // A line break separates a postfix operator or type arguments from their operand.
-    if p.trailing_comment_breaks_line(expr.node_id())
-        && let Some(comments) = p.take_comments(expr.node_id(), Slot::Trailing)
+    if p.comments.breaks_line(expr.node_id(), Slot::Trailing)
+        && let Some(comments) = p.comments.take(expr.node_id(), Slot::Trailing)
     {
         p.print_ascii_byte(b'(');
         expr.print_expr(p, Precedence::Lowest, ctx);
@@ -2978,7 +2981,7 @@ impl GenExpr for TSTypeAssertion<'_> {
             p.print_ascii_byte(b'>');
             // The operand is a `UnaryExpression`, so print it like a unary argument
             // (`<T>-x`, not `<T>(-x)`) while still wrapping looser operands.
-            if p.has_comment(self.expression.node_id()) {
+            if p.comments.has_leading(self.expression.node_id()) {
                 p.print_parenthesized_expression(&self.expression, ctx);
             } else {
                 self.expression.print_expr(p, Precedence::Exponentiation, ctx);
@@ -3076,7 +3079,7 @@ impl Gen for ClassBody<'_> {
             }
             if self.body.is_empty() {
                 p.print_dangling_comments(self.node_id());
-            } else if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            } else if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
                 p.print_semicolon_if_needed();
                 p.print_standalone_comments(&comments);
             }
@@ -3199,8 +3202,8 @@ fn print_jsx_expression(
 ) {
     // When the parser strips parentheses, keep a trailing comment inside the operand
     // of a postfix operation, including `as` and `satisfies`.
-    let wrap = precedence >= Precedence::Exponentiation
-        && p.has_comment_in_slot(expr.node_id(), Slot::Trailing);
+    let wrap =
+        precedence >= Precedence::Exponentiation && p.comments.has(expr.node_id(), Slot::Trailing);
     p.wrap(wrap, |p| {
         expr.print(p, ctx);
         p.print_inline_trailing_comments(expr.node_id());
@@ -3264,7 +3267,7 @@ impl Gen for JSXSpreadAttribute<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'{');
-        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+        if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
             p.print_inline_comment_group(&comments);
         }
         print_jsx_spread(&self.argument, p);
@@ -3397,7 +3400,7 @@ impl Gen for StaticBlock<'_> {
         p.add_source_mapping(self.span);
         p.print_str("static");
         p.print_soft_space();
-        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
+        let dangling = p.comments.take(self.node_id(), Slot::Dangling);
         let single_line = self.body.is_empty() && dangling.is_none();
         p.print_curly_braces(self.span, single_line, |p| {
             p.print_stmts(&self.body, ctx);
@@ -3423,7 +3426,7 @@ impl Gen for MethodDefinition<'_> {
             p.print_str("abstract");
             p.print_soft_space();
         }
-        let comments = p.take_comments(self.node_id(), Slot::Dangling);
+        let comments = p.comments.take(self.node_id(), Slot::Dangling);
         let (before, after) = p.print_class_member_modifiers(
             self.r#static,
             self.r#override,
@@ -3451,7 +3454,7 @@ impl Gen for MethodDefinition<'_> {
         p.print_before_token(before);
         if self.value.generator {
             p.print_ascii_byte(b'*');
-            if !self.key.is_computed() && p.has_comment(self.key.node_id()) {
+            if !self.key.is_computed() && p.comments.has_leading(self.key.node_id()) {
                 p.print_soft_space_before_comments(self.key.node_id());
             }
         }
@@ -3492,7 +3495,7 @@ impl Gen for PropertyDefinition<'_> {
             p.print_str("abstract");
             p.print_soft_space();
         }
-        let comments = p.take_comments(self.node_id(), Slot::Dangling);
+        let comments = p.comments.take(self.node_id(), Slot::Dangling);
         let (before, after) = p.print_class_member_modifiers(
             self.r#static,
             self.r#override,
@@ -3532,7 +3535,7 @@ impl Gen for AccessorProperty<'_> {
             p.print_str("abstract");
             p.print_soft_space();
         }
-        let comments = p.take_comments(self.node_id(), Slot::Dangling);
+        let comments = p.comments.take(self.node_id(), Slot::Dangling);
         let (before, after) = p.print_class_member_modifiers(
             self.r#static,
             self.r#override,
@@ -3579,7 +3582,7 @@ impl Gen for PrivateIdentifier<'_> {
 
 impl Codegen<'_> {
     fn print_leading_comments_before_token(&mut self, id: NodeId) {
-        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+        if let Some(comments) = self.comments.take(id, Slot::Leading) {
             self.print_before_token(&comments);
         }
     }
@@ -3647,7 +3650,7 @@ impl Codegen<'_> {
             }
             rest.print(self, ctx);
         }
-        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+        if let Some(comments) = self.comments.take(id, Slot::Dangling) {
             self.print_after_token(&comments);
             if elements.is_empty() && rest.is_none() {
                 self.print_soft_space_after_comments();
@@ -3663,7 +3666,7 @@ impl Codegen<'_> {
             expr.print_expr(self, Precedence::Comma, Context::empty());
             self.print_inline_trailing_comments(expr.node_id());
             self.print_ascii_byte(b']');
-            if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            if let Some(comments) = self.comments.take(id, Slot::Dangling) {
                 self.print_after_token(&comments);
             }
         } else {
@@ -3705,7 +3708,7 @@ impl Gen for ObjectPattern<'_> {
             }
             rest.print(p, ctx);
         }
-        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+        if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
             p.print_after_token(&comments);
         }
         p.print_soft_space_after_comments();
@@ -3884,7 +3887,7 @@ impl Codegen<'_> {
         empty: bool,
         print: impl FnOnce(&mut Self),
     ) {
-        let dangling = self.take_comments(id, Slot::Dangling);
+        let dangling = self.comments.take(id, Slot::Dangling);
         self.print_curly_braces(span, empty && dangling.is_none(), |p| {
             print(p);
             if let Some(comments) = dangling {
@@ -3915,7 +3918,7 @@ impl Codegen<'_> {
 impl Gen for TSTypeAnnotation<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         // In `x: /* c */ (A | B)`, the annotation owns the comment when parentheses are stripped.
-        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+        if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
             p.print_inline_comment_group(&comments);
         }
         self.type_annotation.print(p, ctx);
@@ -4233,7 +4236,7 @@ impl Gen for TSIndexedAccessType<'_> {
 impl Gen for TSMappedType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         // The mapped type owns comments around the brackets and after the final semicolon.
-        let comments = p.take_comments(self.node_id(), Slot::Dangling);
+        let comments = p.comments.take(self.node_id(), Slot::Dangling);
         let comments = comments.as_deref().unwrap_or_default();
         let (before_key, rest) =
             comments.split_at(comments.partition_point(|c| c.span.end <= self.key.span.start));
@@ -4342,7 +4345,7 @@ impl Gen for TSTypePredicate<'_> {
         if let Some(type_annotation) = &self.type_annotation {
             p.print_str(" is");
             let id = type_annotation.node_id();
-            if p.has_comment(id) {
+            if p.comments.has_leading(id) {
                 p.print_soft_space_before_comments(id);
                 p.print_inline_leading_comments(id);
             } else {
@@ -4562,7 +4565,7 @@ fn print_signature_key(
     p: &mut Codegen,
     ctx: Context,
 ) {
-    let comments = p.take_comments(id, Slot::Dangling);
+    let comments = p.comments.take(id, Slot::Dangling);
     let (before, after) = split_member_comments(key, comments.as_deref());
     p.print_before_token(before);
     print_member_key(key, optional, after, p, ctx);
@@ -4701,7 +4704,7 @@ impl Gen for TSIndexSignature<'_> {
         if self.readonly {
             p.print_str("readonly ");
         }
-        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+        if let Some(comments) = p.comments.take(self.node_id(), Slot::Dangling) {
             p.print_before_token(&comments);
         }
         p.print_ascii_byte(b'[');
@@ -4783,7 +4786,7 @@ impl Gen for TSExternalModuleDeclaration<'_> {
 fn print_ts_module_attributes(attributes: &WithClause<'_>, p: &mut Codegen, ctx: Context) {
     let Some(first) = attributes.with_entries.first() else {
         p.print_ascii_byte(b'{');
-        if let Some(comments) = p.take_comments(attributes.node_id(), Slot::Dangling) {
+        if let Some(comments) = p.comments.take(attributes.node_id(), Slot::Dangling) {
             p.indent();
             p.print_standalone_comments(&comments);
             p.dedent();

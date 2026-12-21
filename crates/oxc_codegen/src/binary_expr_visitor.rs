@@ -260,7 +260,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
     }
 
     pub fn visit_right_and_finish(&self, p: &mut Codegen) {
-        if self.keep_left_parens || p.has_slot(Slot::Trailing) {
+        if self.keep_left_parens || p.comments.has_slot(Slot::Trailing) {
             let left = self.e.left_operand();
             close_commented_parens(p, left, self.keep_left_parens);
             p.print_inline_trailing_comments(left.node_id());
@@ -274,13 +274,13 @@ impl<'a> BinaryExpressionVisitor<'a> {
             Binaryish::Logical(expr) => &expr.right,
             Binaryish::Binary(expr) => &expr.right,
         };
-        if p.has_slot(Slot::Dangling) {
+        if p.comments.has_slot(Slot::Dangling) {
             p.print_dangling_operand_comments(self.e.node_id());
         }
-        if p.has_slot(Slot::Leading) {
+        if p.comments.has_slot(Slot::Leading) {
             p.print_leading_comments_before_expression(right);
         }
-        let wrap_right = p.has_comment_in_slot(right.node_id(), Slot::Trailing);
+        let wrap_right = p.comments.has(right.node_id(), Slot::Trailing);
         if wrap_right {
             p.print_ascii_byte(b'(');
         }
@@ -289,7 +289,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
         if !cjs_module_lexer::try_print_equality_string(p, self.operator, operand) {
             operand.gen_expr(p, precedence, self.ctx);
         }
-        if keep_right_parens || p.has_slot(Slot::Trailing) {
+        if keep_right_parens || p.comments.has_slot(Slot::Trailing) {
             close_commented_parens(p, right, keep_right_parens);
         }
         if wrap_right {
@@ -305,7 +305,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
 fn has_inner_leading_comments(p: &Codegen, mut expr: &Expression<'_>) -> bool {
     while let Expression::ParenthesizedExpression(paren) = expr {
         expr = &paren.expression;
-        if p.has_comment(expr.node_id()) {
+        if p.comments.has_leading(expr.node_id()) {
             return true;
         }
     }
@@ -323,10 +323,10 @@ fn prepare_operand<'a>(
         return (expr, false);
     }
     let inner = expr.without_parentheses();
-    if !p.has_slot(Slot::Trailing) && !p.has_slot(Slot::Leading) {
+    if !p.comments.has_slot(Slot::Trailing) && !p.comments.has_slot(Slot::Leading) {
         return (inner, false);
     }
-    let keep_all = p.has_slot(Slot::Leading)
+    let keep_all = p.comments.has_slot(Slot::Leading)
         && has_inner_leading_comments(p, expr)
         && !crate::comment::is_pife_function(inner);
     if !keep_all
@@ -341,7 +341,7 @@ fn prepare_operand<'a>(
     }
     while let Expression::ParenthesizedExpression(paren) = expr {
         expr = &paren.expression;
-        if keep_all || p.has_comment_in_slot(expr.node_id(), Slot::Trailing) {
+        if keep_all || p.comments.has(expr.node_id(), Slot::Trailing) {
             p.print_ascii_byte(b'(');
             *precedence = Precedence::Lowest;
             if keep_all {
@@ -356,7 +356,7 @@ fn prepare_operand<'a>(
 fn close_commented_parens(p: &mut Codegen, expr: &Expression<'_>, keep_all: bool) {
     if let Expression::ParenthesizedExpression(paren) = expr {
         close_commented_parens(p, &paren.expression, keep_all);
-        if let Some(comments) = p.take_comments(paren.expression.node_id(), Slot::Trailing) {
+        if let Some(comments) = p.comments.take(paren.expression.node_id(), Slot::Trailing) {
             p.print_after_token(&comments);
             p.print_ascii_byte(b')');
         } else if keep_all {
