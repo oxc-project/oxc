@@ -1139,6 +1139,25 @@ A `pre`, `listing`, `plaintext` or `xmp` holding markup without its end tag keep
 Prettier reads `<pre />` as self-closing and re-indents that content, adding whitespace to what `pre` renders;
 a `pre` left open at the end loses its content to a stray `>`.
 
+## xmp-markup-as-written
+
+- Why: semantics (a browser reads `<xmp>` / `<plaintext>` content as text)
+- Pin: `tests/fixtures/html/xmp-markup-as-written.html`
+
+```html
+<!-- input -->
+<xmp>a<b   >x</b>c</xmp>
+
+<!-- ours -->
+<xmp>a<b   >x</b>c</xmp>
+
+<!-- prettier -->
+<xmp>a<b>x</b>c</xmp>
+```
+
+An `<xmp>` or `<plaintext>` holding markup prints as written: a browser reads its content as text, which the parser reads as markup.
+Prettier rebuilds the tags in it, which then render otherwise.
+
 ## tag-name-case
 
 - Why: semantics (consumers other than an HTML parser tell names apart by case; prettier/prettier#16898)

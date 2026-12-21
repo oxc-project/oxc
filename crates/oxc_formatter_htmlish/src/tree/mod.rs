@@ -57,8 +57,8 @@ pub struct Facts {
     /// A `pre` / `textarea` or a node inside one, whose fragments' edges Svelte keeps the whitespace of
     /// ([`DialectRules::fragment_edges_trimmed`]).
     pub keeps_fragment_edges: bool,
-    /// Another element whose content the parser reads as no markup (Astro's `is:raw`, a Vue block that is no markup):
-    /// it prints as written.
+    /// Another element whose content the parser reads as no markup (Astro's `is:raw`, a Vue block that is no markup),
+    /// or reads as markup where a browser reads text (`<xmp>` / `<plaintext>` holding markup): it prints as written.
     pub raw: bool,
     /// The deepest last descendant is text-like, or the node itself is
     /// (an interpolation ends in its text).

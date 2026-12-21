@@ -1,0 +1,25 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<xmp>a<b   >x</b>c</xmp>
+<div><xmp><b   >y</b></xmp></div>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<xmp>a<b   >x</b>c</xmp>
+<div>
+  <xmp><b   >y</b></xmp>
+</div>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<xmp>a<b   >x</b>c</xmp>
+<div>
+  <xmp><b   >y</b></xmp>
+</div>
+
+===================== End =====================

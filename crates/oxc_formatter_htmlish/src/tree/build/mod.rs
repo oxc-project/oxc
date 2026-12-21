@@ -375,7 +375,15 @@ impl Builder<'_> {
                 self_closing = closes_at_start_tag(node);
                 pre_like = is_pre_like(el) || self.preserves_svg_text(id, el);
                 script_like = matches!(el.key, "script" | "style");
-                raw = el.content == Content::Raw && !script_like;
+                // `<xmp>` / `<plaintext>` holding markup, which a browser reads as text (raw text there) and the parser as markup
+                raw = (el.content == Content::Raw && !script_like)
+                    || (el.namespace == Namespace::Html
+                        && matches!(el.key, "xmp" | "plaintext")
+                        && self
+                            .tree
+                            .root
+                            .children(id)
+                            .any(|(_, child)| !matches!(child.kind, NodeKind::Text(_))));
             }
             _ => {}
         }
