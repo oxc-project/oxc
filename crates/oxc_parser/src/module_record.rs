@@ -1,4 +1,4 @@
-use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec};
+use oxc_allocator::{Allocator, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
 use oxc_diagnostics::OxcDiagnostic;
@@ -8,6 +8,12 @@ use oxc_syntax::module_record::*;
 
 use crate::diagnostics;
 
+struct DuplicateExport<'a> {
+    name: Str<'a>,
+    old_span: Span,
+    new_span: Span,
+}
+
 pub struct ModuleRecordBuilder<'a> {
     allocator: &'a Allocator,
     source_type: SourceType,
@@ -16,14 +22,8 @@ pub struct ModuleRecordBuilder<'a> {
     dynamic_imports: BufferedVec<ArenaVec<'a, DynamicImport>, 4>,
     import_metas: BufferedVec<ArenaVec<'a, Span>, 4>,
     export_entries: BufferedVec<ArenaVec<'a, ExportEntry<'a>>, 4>,
-    /// Exported bindings retained independently for parser diagnostics.
-    exported_bindings: ArenaHashMap<'a, Str<'a>, Span>,
-    exported_bindings_duplicated: ArenaVec<'a, NameSpan<'a>>,
-    /// `default` exports of declarations skipped because their module request is not UTF-8.
-    /// They still count towards the duplicate default export check.
-    skipped_default_exports: ArenaVec<'a, Span>,
-    /// All default export spans retained independently for parser diagnostics.
-    default_export_spans: ArenaVec<'a, Span>,
+    exported_bindings_duplicated: ArenaVec<'a, DuplicateExport<'a>>,
+    default_export_spans: Option<ArenaVec<'a, Span>>,
 }
 
 impl<'a> ModuleRecordBuilder<'a> {
@@ -36,10 +36,8 @@ impl<'a> ModuleRecordBuilder<'a> {
             dynamic_imports: BufferedVec::new(ArenaVec::new_in(&allocator)),
             import_metas: BufferedVec::new(ArenaVec::new_in(&allocator)),
             export_entries: BufferedVec::new(ArenaVec::new_in(&allocator)),
-            exported_bindings: ArenaHashMap::new_in(allocator),
             exported_bindings_duplicated: ArenaVec::new_in(&allocator),
-            skipped_default_exports: ArenaVec::new_in(&allocator),
-            default_export_spans: ArenaVec::new_in(&allocator),
+            default_export_spans: None,
         }
     }
 
@@ -52,9 +50,7 @@ impl<'a> ModuleRecordBuilder<'a> {
             dynamic_imports,
             import_metas,
             export_entries,
-            exported_bindings,
             exported_bindings_duplicated,
-            skipped_default_exports: _,
             default_export_spans,
         } = self;
 
@@ -64,9 +60,9 @@ impl<'a> ModuleRecordBuilder<'a> {
         Self::resolve_export_entries(allocator, &mut module_record, export_entries.into_vec());
         let errors = Self::errors(
             source_type,
-            &exported_bindings,
             &exported_bindings_duplicated,
-            &default_export_spans,
+            &module_record,
+            default_export_spans.as_deref().map_or(&[][..], |v| v),
         );
         module_record.dynamic_imports = dynamic_imports.into_vec();
         module_record.import_metas = import_metas.into_vec();
@@ -128,9 +124,7 @@ impl<'a> ModuleRecordBuilder<'a> {
             dynamic_imports,
             import_metas,
             export_entries,
-            exported_bindings,
             exported_bindings_duplicated,
-            skipped_default_exports,
             default_export_spans,
             ..
         } = other;
@@ -155,52 +149,66 @@ impl<'a> ModuleRecordBuilder<'a> {
             self.export_entries.push(entry);
         }
         // Add the bindings again in source order, the order they were first added in.
-        let mut bindings = exported_bindings
-            .into_iter()
-            .chain(
-                exported_bindings_duplicated
-                    .into_iter()
-                    .map(|binding| (binding.name, binding.span)),
-            )
-            .collect::<Vec<_>>();
+        let mut bindings = module_record.exported_bindings.into_iter().collect::<Vec<_>>();
+        bindings.extend(
+            exported_bindings_duplicated.iter().map(|binding| (binding.name, binding.old_span)),
+        );
         bindings.sort_unstable_by_key(|(_, span)| span.start);
         for (name, span) in bindings {
             self.add_export_binding(name, span);
         }
-        self.skipped_default_exports.extend(skipped_default_exports);
-        self.default_export_spans.extend(default_export_spans);
+        if let Some(default_export_spans) = default_export_spans {
+            self.default_export_spans
+                .get_or_insert_with(|| ArenaVec::new_in(&self.allocator))
+                .extend(default_export_spans);
+        }
     }
 
     fn errors(
         source_type: SourceType,
-        exported_bindings: &ArenaHashMap<'a, Str<'a>, Span>,
-        exported_bindings_duplicated: &[NameSpan<'a>],
-        default_export_spans: &[Span],
+        exported_bindings_duplicated: &[DuplicateExport<'a>],
+        module_record: &ModuleRecord<'a>,
+        skipped_default_exports: &[Span],
     ) -> Vec<OxcDiagnostic> {
         let mut errors = vec![];
 
         // Skip checking for exports in TypeScript
         if !source_type.is_typescript() {
             // It is a Syntax Error if the ExportedNames of ModuleItemList contains any duplicate entries.
-            for name_span in exported_bindings_duplicated {
-                let old_span = exported_bindings[&name_span.name];
+            for duplicate in exported_bindings_duplicated {
                 errors.push(diagnostics::duplicate_export(
-                    &name_span.name,
-                    name_span.span,
-                    old_span,
+                    &duplicate.name,
+                    duplicate.new_span,
+                    duplicate.old_span,
                 ));
             }
 
             // Multiple default exports
             // `export default foo`
             // `export { default }`
-            let default_exports = default_export_spans.iter().copied();
+            let default_exports = module_record
+                .local_export_entries
+                .iter()
+                .filter_map(|entry| entry.export_name.default_export_span())
+                .chain(
+                    module_record
+                        .indirect_export_entries
+                        .iter()
+                        .filter_map(|entry| entry.export_name.default_export_span()),
+                )
+                .chain(skipped_default_exports.iter().copied());
             if default_exports.clone().count() > 1 {
                 errors.push(diagnostics::duplicate_default_export(default_exports.collect()));
             }
         }
 
         errors
+    }
+
+    fn add_default_export_span(&mut self, span: Span) {
+        self.default_export_spans
+            .get_or_insert_with(|| ArenaVec::new_in(&self.allocator))
+            .push(span);
     }
 
     fn add_module_request(&mut self, name: Str<'a>, requested_module: RequestedModule) {
@@ -220,13 +228,13 @@ impl<'a> ModuleRecordBuilder<'a> {
     }
 
     fn add_export_binding(&mut self, name: Str<'a>, span: Span) {
-        if name == "default" {
-            self.default_export_spans.push(span);
+        if let Some(old_span) = self.module_record.exported_bindings.insert(name, span) {
+            self.exported_bindings_duplicated.push(DuplicateExport {
+                name,
+                old_span,
+                new_span: span,
+            });
         }
-        if let Some(old_node) = self.exported_bindings.insert(name, span) {
-            self.exported_bindings_duplicated.push(NameSpan::new(name, old_node));
-        }
-        self.module_record.exported_bindings.insert(name, span);
     }
 
     /// [ParseModule](https://tc39.es/ecma262/#sec-parsemodule)
@@ -377,8 +385,8 @@ impl<'a> ModuleRecordBuilder<'a> {
         }
         // Module records still require UTF-8 module specifiers. Keep other values in the AST only.
         let Some(source) = decl.source.value.as_str() else {
-            if let Some(exported) = exported.filter(|exported| exported.name == "default") {
-                self.skipped_default_exports.push(exported.span);
+            if exported.as_ref().is_some_and(|exported| exported.name == "default") {
+                self.add_default_export_span(exported.unwrap().span);
             }
             return;
         };
@@ -446,7 +454,6 @@ impl<'a> ModuleRecordBuilder<'a> {
             },
         };
         self.add_export_entry(export_entry);
-        self.default_export_spans.push(default_keyword_span);
         self.module_record.has_module_syntax = true;
     }
 
@@ -505,12 +512,11 @@ impl<'a> ModuleRecordBuilder<'a> {
         }
         // Module records still require UTF-8 module specifiers. Keep other values in the AST only.
         let Some(source) = decl.source.value.as_str() else {
-            self.skipped_default_exports.extend(
-                decl.specifiers
-                    .iter()
-                    .filter(|specifier| specifier.exported.name() == "default")
-                    .map(|specifier| specifier.exported.span()),
-            );
+            for specifier in &decl.specifiers {
+                if specifier.exported.name() == "default" {
+                    self.add_default_export_span(specifier.exported.span());
+                }
+            }
             return;
         };
         let module_request = NameSpan::new(source.into(), decl.source.span);
