@@ -4174,7 +4174,7 @@ impl Gen for TSSignature<'_> {
                     TSMethodSignatureKind::Get => p.print_str("get "),
                     TSMethodSignatureKind::Set => p.print_str("set "),
                 }
-                print_ts_signature_key(&signature.key, p, ctx);
+                print_ts_signature_key(signature.node_id(), &signature.key, p, ctx);
                 if signature.optional {
                     p.print_ascii_byte(b'?');
                 }
@@ -4200,13 +4200,20 @@ impl Gen for TSSignature<'_> {
     }
 }
 
-fn print_ts_signature_key(key: &PropertyKey<'_>, p: &mut Codegen, ctx: Context) {
+fn print_ts_signature_key(id: NodeId, key: &PropertyKey<'_>, p: &mut Codegen, ctx: Context) {
     if let Some(expr) = key.as_expression() {
+        // The signature owns comments outside the brackets on either side of the key.
+        let comments = p.take_comments(id, Slot::Dangling);
+        let comments = comments.as_deref().unwrap_or_default();
+        let (before, after) =
+            comments.split_at(comments.partition_point(|c| c.span.end <= expr.span().start));
+        p.print_before_token(before);
         p.print_ascii_byte(b'[');
         p.print_ts_leading_comments(expr.node_id());
         expr.print_expr(p, Precedence::Comma, Context::empty());
         p.print_ts_trailing_comments(expr.node_id());
         p.print_ascii_byte(b']');
+        p.print_after_token(after);
     } else {
         p.print_ts_leading_comments(key.node_id());
         key.print(p, ctx);
@@ -4219,12 +4226,14 @@ impl Gen for TSPropertySignature<'_> {
         if self.readonly {
             p.print_str("readonly ");
         }
-        print_ts_signature_key(&self.key, p, ctx);
+        print_ts_signature_key(self.node_id(), &self.key, p, ctx);
         if self.optional {
             p.print_ascii_byte(b'?');
         }
         if let Some(type_annotation) = &self.type_annotation {
             p.print_type_annotation(type_annotation, ctx);
+        } else {
+            p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
         }
     }
 }
@@ -4319,6 +4328,9 @@ impl Gen for TSIndexSignature<'_> {
         if self.readonly {
             p.print_str("readonly ");
         }
+        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            p.print_before_token(&comments);
+        }
         p.print_ascii_byte(b'[');
         p.print_ts_leading_comments(self.parameter.node_id());
         p.print_name(self.parameter.name.as_str());
@@ -4357,6 +4369,7 @@ impl Gen for TSNamedTupleMember<'_> {
         p.print_ts_trailing_comments(self.label.node_id());
         if self.optional {
             p.print_ascii_byte(b'?');
+            p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
         }
         p.print_colon();
         p.print_soft_space();

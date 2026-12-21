@@ -486,6 +486,18 @@ impl Codegen<'_> {
         }
     }
 
+    pub(crate) fn print_before_token(&mut self, comments: &[Comment]) {
+        for comment in comments {
+            self.print_comment(comment);
+            if comment.is_line() {
+                self.print_hard_newline();
+                self.print_indent();
+            } else {
+                self.print_soft_space();
+            }
+        }
+    }
+
     pub(crate) fn print_after_token(&mut self, comments: &[Comment]) {
         for comment in comments {
             self.print_soft_space();
