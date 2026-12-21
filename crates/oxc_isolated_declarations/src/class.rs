@@ -250,7 +250,7 @@ impl<'a> IsolatedDeclarations<'a> {
             return None;
         };
         let key = PropertyKey::new_static_identifier(SPAN, ident_name, self);
-        Some(ClassElement::new_property_definition(
+        let property = ClassElement::new_property_definition(
             param.span,
             PropertyDefinitionType::PropertyDefinition,
             [],
@@ -265,7 +265,9 @@ impl<'a> IsolatedDeclarations<'a> {
             param.readonly,
             Self::transform_accessibility(param.accessibility),
             self,
-        ))
+        );
+        self.extra_jsdoc_owners.borrow_mut().insert(param.node_id(), property.node_id());
+        Some(property)
     }
 
     fn transform_private_modifier_method(&self, method: &MethodDefinition<'a>) -> ClassElement<'a> {
