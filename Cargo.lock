@@ -2277,6 +2277,7 @@ dependencies = [
  "markdown",
  "memchr",
  "nodejs-built-in-modules",
+ "oxc-schemars",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
@@ -2288,7 +2289,6 @@ dependencies = [
  "oxc_ecmascript",
  "oxc_estree_tokens",
  "oxc_index",
- "oxc_linter_schemars",
  "oxc_macros",
  "oxc_parser",
  "oxc_react_compiler",
@@ -2322,14 +2322,6 @@ dependencies = [
  "quote",
  "rustc-hash",
  "syn 3.0.5",
-]
-
-[[package]]
-name = "oxc_linter_schemars"
-version = "0.0.0"
-dependencies = [
- "oxc-schemars",
- "oxc_macros",
 ]
 
 [[package]]
