@@ -845,6 +845,15 @@ fn preserve_annotation_comments_when_inlining_single_use_variable() {
         "import(/* @vite-ignore */ /* webpackIgnore: true */ 'some-url');",
         CompressOptions::dce(),
     );
+    test(
+        "const path = /*#__PURE__*/ resolve(x); import(/* @vite-ignore */ path);",
+        "import(/* @vite-ignore */ /*#__PURE__*/ resolve(x));",
+    );
+    test_with_options(
+        "const path = config.path; import(/* turbopackOptional: true */ (path));",
+        "import(/* turbopackOptional: true */ config.path);",
+        CompressOptions::dce(),
+    );
 }
 
 #[test]
