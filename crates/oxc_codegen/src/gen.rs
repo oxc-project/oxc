@@ -4074,23 +4074,48 @@ fn parenthesize_check_type_of_postfix_type(ty: &TSType<'_>) -> bool {
     )
 }
 
+impl Codegen<'_> {
+    fn print_union_or_intersection(
+        &mut self,
+        id: NodeId,
+        types: &[TSType<'_>],
+        operator: u8,
+        needs_parens: impl Fn(&TSType<'_>) -> bool,
+        ctx: Context,
+    ) {
+        for (index, ty) in types.iter().enumerate() {
+            if index != 0 {
+                self.print_soft_space();
+                self.print_ascii_byte(operator);
+                self.print_soft_space();
+                self.print_dangling_operand_comments(id);
+            }
+            self.wrap(needs_parens(ty), |p| ty.print(p, ctx));
+        }
+    }
+}
+
 impl Gen for TSUnionType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        let Some((first, rest)) = self.types.split_first() else {
-            return;
-        };
-        p.wrap(parenthesize_check_type_of_union_type(first), |p| {
-            first.print(p, ctx);
-        });
-        for item in rest {
-            p.print_soft_space();
-            p.print_ascii_byte(b'|');
-            p.print_soft_space();
-            p.print_dangling_operand_comments(self.node_id());
-            p.wrap(parenthesize_check_type_of_union_type(item), |p| {
-                item.print(p, ctx);
-            });
-        }
+        p.print_union_or_intersection(
+            self.node_id(),
+            &self.types,
+            b'|',
+            parenthesize_check_type_of_union_type,
+            ctx,
+        );
+    }
+}
+
+impl Gen for TSIntersectionType<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_union_or_intersection(
+            self.node_id(),
+            &self.types,
+            b'&',
+            parenthesize_check_type_of_intersection_type,
+            ctx,
+        );
     }
 }
 
@@ -4099,26 +4124,6 @@ impl Gen for TSParenthesizedType<'_> {
         p.print_ascii_byte(b'(');
         self.type_annotation.print(p, ctx);
         p.print_ascii_byte(b')');
-    }
-}
-
-impl Gen for TSIntersectionType<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        let Some((first, rest)) = self.types.split_first() else {
-            return;
-        };
-        p.wrap(parenthesize_check_type_of_intersection_type(first), |p| {
-            first.print(p, ctx);
-        });
-        for item in rest {
-            p.print_soft_space();
-            p.print_ascii_byte(b'&');
-            p.print_soft_space();
-            p.print_dangling_operand_comments(self.node_id());
-            p.wrap(parenthesize_check_type_of_intersection_type(item), |p| {
-                item.print(p, ctx);
-            });
-        }
     }
 }
 
