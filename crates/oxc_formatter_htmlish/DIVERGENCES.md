@@ -2324,7 +2324,7 @@ Where none follows the parts, the whitespace before them is the gap: the plugin 
 
 ## svelte-pre-with-markup-as-written
 
-- Why: uniform-rule (same construct, same output: Vue's and Angular's `{{ }}` in a `pre` holding markup)
+- Why: semantics (whitespace at a block's edge renders in a `pre`)
 - Pin: `tests/fixtures/svelte/pre-with-markup.svelte`
 - Conformance:
   - `externals/plugin-svelte/pre-mustache.svelte`
@@ -2332,37 +2332,76 @@ Where none follows the parts, the whitespace before them is the gap: the plugin 
 ```svelte
 <!-- input -->
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
-<pre><code><span class="keyword">{token.keyword}</span> <span class="name">{highlight(token.source, {
-  language: token.language,
-  lineNumbers: true,
-})}</span><span class="punctuation">{token.punctuation}</span></code></pre>
+<pre>
+	<code>
+		{#if ast}
+			<ul>
+				<AstNode
+					value={ast}
+					onhover={(node) => {
+						cursor = node;
+					}}
+				/>
+			</ul>
+		{/if}
+	</code>
+</pre>
 
 <!-- ours -->
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
-<pre><code><span class="keyword">{token.keyword}</span> <span class="name">{highlight(token.source, {
-  language: token.language,
-  lineNumbers: true,
-})}</span><span class="punctuation">{token.punctuation}</span></code></pre>
+<pre>
+	<code>
+		{#if ast}
+			<ul>
+				<AstNode
+					value={ast}
+					onhover={(node) => {
+						cursor = node;
+					}}
+				/>
+			</ul>
+		{/if}
+	</code>
+</pre>
 
 <!-- prettier -->
 <pre>a {JSON.stringify({ foo: 1 }, null, 2)} <code>{c}</code></pre>
-<pre><code
-    ><span class="keyword">{token.keyword}</span> <span class="name"
-      >{highlight(token.source, {
-        language: token.language,
-        lineNumbers: true,
-      })}</span
-    ><span class="punctuation">{token.punctuation}</span></code
-  ></pre>
+<pre>
+	<code>
+		{#if ast}
+      <ul>
+				<AstNode
+          value={ast}
+          onhover={(node) => {
+            cursor = node;
+          }}
+        />
+			</ul>
+    {/if}
+	</code>
+</pre>
 ```
 
-A `pre` holding markup prints as written between its tags, its `{}` too, as Prettier prints a Vue or Angular `pre` with its `{{ }}`
-(`shouldPreserveContent`: laid out, its markup would take whitespace that is content); one holding text and `{}` only formats the `{}`' code, as there and in Astro.
-`prettier-plugin-svelte` (and rsvelte, which prints the same code) formats the `{}`' code there, and lays out the tags around them, which renders the same:
-a printer keeping a `pre`'s markup as written but its interpolations would do so in every dialect, leaving Prettier's Vue and Angular (13 of the 10k corpus components have such a `pre`).
-Such a `pre` is laid out by hand (highlighted code, a template of `<span>`s), its `{}` included: formatting only their code there mostly breaks that layout,
-as a long line keeps going past the print width, so the code of each `{}` on it breaks at its delimiters and the line fits no better
-(on a wide corpus, most of the files it changed); formatting the code only where it fits its line would be a rule no other `pre` has.
+A `pre` holding markup prints as written between its tags, its `{}` too; one holding text and `{}` only formats the `{}`' code.
+`prettier-plugin-svelte` lays out all but its text as outside a `pre`: the `{}`' code, the tags and the blocks.
+The whitespace at a block's edge, which Svelte renders in a `pre`, changes with them (`\t\t\t<ul>` prints `      <ul>`),
+and a layout written by hand, as such a `pre` usually is, is left half in tabs, half in spaces.
+It is a uniform rule too: Prettier prints a Vue or Angular `pre` holding markup as written, its `{{ }}` included.
+
+Formatting such a `pre` without changing what renders would format only the `{}`' code, in every dialect, leaving Prettier's Vue and Angular.
+Measured, that mostly adds noise: its long lines stay as written, so the code of each `{}` on one breaks at its delimiters, and the line fits no better:
+
+```svelte
+<pre><code><span class="read">{source.slice(
+  0,
+  read,
+)}</span><span class="held" title="fed, and held until the parser can decide">{source.slice(
+  read,
+  fed,
+)}</span></code></pre>
+```
+
+Formatting the code only where it fits its line would be a rule no other `pre` has.
 
 ## svelte-whitespace-ignore-as-html
 
