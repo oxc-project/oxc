@@ -69,7 +69,7 @@ impl<'a> ModuleRecordBuilder<'a> {
             dynamic_imports,
             import_metas,
             export_entries,
-            exported_bindings,
+            exported_bindings: _,
             exported_bindings_duplicated,
             default_export_spans,
         } = self;
@@ -79,7 +79,6 @@ impl<'a> ModuleRecordBuilder<'a> {
             empty_record.has_module_syntax = has_module_syntax;
             let errors = Self::errors(
                 source_type,
-                exported_bindings.as_ref().unwrap(),
                 &exported_bindings_duplicated,
                 &empty_record,
                 default_export_spans.as_deref().map_or(&[][..], |v| v),
@@ -102,7 +101,6 @@ impl<'a> ModuleRecordBuilder<'a> {
         module_record.import_metas = import_metas.unwrap().into_vec();
         let errors = Self::errors(
             source_type,
-            &module_record.exported_bindings,
             &exported_bindings_duplicated,
             &module_record,
             default_export_spans.as_deref().map_or(&[][..], |v| v),
@@ -243,7 +241,6 @@ impl<'a> ModuleRecordBuilder<'a> {
 
     fn errors(
         source_type: SourceType,
-        _exported_bindings: &ArenaHashMap<'a, Str<'a>, Span>,
         exported_bindings_duplicated: &[DuplicateExport<'a>],
         module_record: &ModuleRecord<'a>,
         default_export_spans: &[Span],
