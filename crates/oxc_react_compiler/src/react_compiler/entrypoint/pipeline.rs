@@ -283,7 +283,7 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
     if !EMIT
         && env.output_mode == OutputMode::Lint
         && context.opts.lint_skip_reactive_scope_passes
-        && !hir_has_start_memoize(&hir)
+        && !has_start_memoize(&hir)
     {
         if env.enable_validations() {
             if env.config.validate_static_components {
@@ -482,7 +482,7 @@ fn log_errors_as_events(errors: &Diagnostics, context: &mut ProgramContext) {
     context.diagnostics.extend(errors.iter().cloned());
 }
 
-fn hir_has_start_memoize(hir: &HirFunction<'_>) -> bool {
+fn has_start_memoize(hir: &HirFunction<'_>) -> bool {
     hir.instructions
         .iter()
         .any(|instruction| matches!(instruction.value, InstructionValue::StartMemoize { .. }))
