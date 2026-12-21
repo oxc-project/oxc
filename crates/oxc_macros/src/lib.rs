@@ -3,6 +3,7 @@ use proc_macro::TokenStream;
 use syn::parse_macro_input;
 
 mod declare_oxc_lint;
+mod json_schema_noop;
 
 /// Macro used to declare an oxc lint rule
 ///
@@ -147,4 +148,14 @@ pub fn declare_oxc_lint_test(input: TokenStream) -> TokenStream {
     let mut metadata = parse_macro_input!(input as declare_oxc_lint::LintRuleMeta);
     metadata.used_in_test = true;
     declare_oxc_lint::declare_oxc_lint(metadata)
+}
+
+/// No-op replacement for `#[derive(schemars::JsonSchema)]`, used by `oxc_linter` when
+/// the `ruledocs` feature is disabled so that rule config schemas are not compiled.
+///
+/// Accepts (and ignores) the same helper attributes as the real derive.
+#[proc_macro_derive(JsonSchemaNoop, attributes(schemars, serde, validate))]
+pub fn json_schema_noop(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as syn::DeriveInput);
+    json_schema_noop::derive(&input).into()
 }
