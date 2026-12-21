@@ -179,8 +179,8 @@ impl<'a> ModuleRecordBuilder<'a> {
                 }
                 errors.push(diagnostics::duplicate_export(
                     &duplicate.name,
-                    duplicate.new_span,
                     duplicate.old_span,
+                    duplicate.new_span,
                 ));
             }
 
