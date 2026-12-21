@@ -39,7 +39,7 @@ pub struct JsInAstroExpression {
     pub markup_as_html: bool,
     /// Its strings are Tailwind classes (`class={…}`, `class:list={…}`; `TailwindAttributes::binds`).
     pub tailwind_classes: bool,
-    /// A child its element hugs (`<b>{a}</b>`; `Tree::hugged_child`): its code laid out by this host, which breaks it at its braces first, as Vue's `{{ }}` there.
+    /// A child its element hugs (`<b>{a}</b>`; `Tree::hugged_child`): its code laid out by this host, which breaks it at its braces first, as every dialect's hug does.
     pub hugs_tags: bool,
 }
 

@@ -84,6 +84,7 @@ The mode decides which whitespace Astro's compiler keeps; what it drops renders 
 an element's only child, a whitespace-only text, under `"html"` (a slot's fallback, a custom element's children too),
 and a component's in every mode (`<Card> </Card>` passes it no slot), but a custom element's (`<my-el>`), which keeps it as an HTML element does under `"jsx"` and `"none"`;
 under `"jsx"`, whitespace with a line break renders nothing either (`<slot>⏎</slot>` prints `<slot></slot>`, which the plugin prints `<slot> </slot>`, a space its fallback).
+Svelte prints the whitespace its compiler trims at a fragment's edge as none by the same rule (`DialectRules::fragment_edges_trimmed`).
 `prettier-plugin-astro` drops it in an HTML element only. The tag keeps its form (DIVERGENCES.md#astro-tag-form-as-written).
 
 ## astro-empty-slot-whitespace
@@ -239,7 +240,7 @@ A `<caption>` lays out as Prettier's HTML printer lays it out in a `.html` file,
 
 ## astro-plugin-html-printer
 
-- Why: uniform-rule (markup lays out in its mode's language: HTML's under `astro.compressHTML: "html"` / `"none"`, as Prettier prints a `.html` file; a `{}` as Vue's `{{ }}`)
+- Why: uniform-rule (markup lays out in its mode's language: HTML's under `astro.compressHTML: "html"` / `"none"`, as Prettier prints a `.html` file; a `{}` as any dialect's interpolation, Vue's and Angular's `{{ }}`, Svelte's `{}`)
 - Pin: `tests/fixtures/astro/compress-html/html-printer.astro`
 - Conformance:
   - `externals/astro-starlight/src/components/AnchorHeading.astro`
@@ -284,7 +285,7 @@ A `<caption>` lays out as Prettier's HTML printer lays it out in a `.html` file,
 
 In `astro.compressHTML: "html"` and `"none"`, the markup lays out as HTML (apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode), which this crate prints as for a `.html` file.
 `prettier-plugin-astro` lays it out by a printer of its own, older than Prettier's HTML printer:
-a line break after a `<br />` that whitespace follows, one before a lone child after a line break (an element, or a `{}` as Vue's `{{ }}`), line breaks kept between inline siblings,
+a line break after a `<br />` that whitespace follows, one before a lone child after a line break (an element, or a `{}`, which ours places as any interpolation), line breaks kept between inline siblings,
 an end tag's `>` borrowed onto the next line after an inline child glued to its end (`c.</span⏎>`), an element of comments only glued to them (DIVERGENCES.md#comment-only-element-edges),
 a self-closing element's attributes kept on one line past the width, its `/>` moved to the next line (`<svg … ⏎/>`, where ours breaks the attributes),
 the content of `title`, `iframe`, `noembed`, `noframes` and `math` as written (the plugin's raw text elements, which Prettier's HTML printer and ours lay out, in every mode),
@@ -324,10 +325,13 @@ A component's or a custom element's attribute is a prop, whose string Astro's co
 Its value prints as written in every mode, only its quote the mode's (HTML's rule in `html` / `none`, JSX's in `jsx`), which the value holds none of, as written where it holds both.
 `prettier-plugin-astro` changes the value: it collapses a prop's class list as an HTML element's, and reads `&quot;` and `&apos;` as quotes.
 Under `sortTailwindcss`, its Tailwind classes sort as JSX's do, the classes kept, their order and whitespace the sorter's (`preserveWhitespace`), except in one holding a `\`, an escape the sort could move.
+A custom element's `class` collapses as an element's (DIVERGENCES.md#class-ascii-whitespace), but where it holds a `\` (`a\⏎b` continues the string):
+Astro's runtime writes a custom element's props as its attributes, and a renderer passes `class` to its host's, so its class names reach the DOM's `class`.
+Only `class`: its whitespace separates names wherever it goes, where a `style` or `on*` value, a JS string to the element, is no CSS or JS to format.
 
 ## astro-text-before-frontmatter
 
-- Why: uniform-rule (same construct, same output: text after `</html>` in a `.html` file, which Prettier keeps)
+- Why: uniform-rule (a formatter drops no text: text after `</html>` in a `.html` file, which Prettier keeps, and a `---` front matter in a Svelte file, which its compiler reads as text)
 - Pin: `tests/fixtures/astro/basic.astro`
 
 ```astro
@@ -1991,8 +1995,7 @@ as Angular's holding a `{{ }}` and a template literal in Vue's `:class` or Astro
 `prettier-plugin-svelte` keeps the whitespace before the first name, and collapses some of a value holding a `{}` (`"  a b {c}  d"`).
 `prettier-plugin-svelte` keeps a `class`'s line breaks, and all of a `<svelte:element>`'s whitespace, which ours collapses as an element's.
 A component's (`<svelte:component>` and `<svelte:self>` too) is a prop, which prints as written;
-a custom element's (`<my-el>`) is an element's, which its compiler writes into the markup (its `class` collapsed too), unlike Astro's, which passes it as a prop
-(DIVERGENCES.md#astro-component-prop-as-written).
+a custom element's (`<my-el>`) is an element's, which its compiler writes into the markup (its `class` collapsed too, as Astro's: DIVERGENCES.md#astro-component-prop-as-written).
 
 ## svelte-attribute-quotes
 

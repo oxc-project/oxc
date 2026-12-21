@@ -112,7 +112,7 @@ How a Vue / Angular `{{ }}`, an Astro `{}` and a Svelte `{}` among children lay 
   - A, placement: a hug keeps its delimiters glued to its tags; its opening tag's `>` stays glued to them unless the opening tag breaks
     (when it does not fit up to the content's first break opportunity), and then its end tag's `>` takes a line of its own, as Prettier prints `{{ }}`,
     but where it lends that `>` (C) or in a `pre`, which keeps its end tag whole.
-    Any other interpolation is placed as a word of text is (DIVERGENCES.md#interpolation-element-as-text), an Astro `{}` as Vue's `{{ }}` (DIVERGENCES.md#astro-plugin-html-printer),
+    Any other interpolation is placed as a word of text is (DIVERGENCES.md#interpolation-element-as-text), an Astro `{}` as any other (DIVERGENCES.md#astro-plugin-html-printer),
     but that a `{{ }}` lends its `}}` to an element glued after it (`{{ a⏎}}<i`), and an Astro or Svelte `{}` lends nothing.
   - B, code: a `{{ }}`'s code is laid out bare by its language, on the delimiters' line when it fits, else on lines of its own, in its own group
     (as Prettier prints it, but apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent, #interpolation-own-group, #js-in-angular-root-chain-not-indented).
@@ -201,7 +201,7 @@ JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroEx
 1. Semantics: the output compiles to the input's static HTML, under the file's `compressHTML`, and renders the same.
    The oracle is `@astrojs/compiler-rs`'s `transform` (`compact`: `"jsx"`, `true` for `html`, `false` for `none`);
    a plugin output that compiles otherwise is not followed (`semantics`), however the plugin prints it:
-   no `<>` around several roots (a `Fragment` to Astro), a prop as written (a component's, a custom element's: its compiler passes the string on),
+   no `<>` around several roots (a `Fragment` to Astro), a prop as written (a component's, a custom element's but its `class`: its compiler passes the string on),
    `is:raw` content as written, the line break HTML drops after `<pre>` before a `{}` as written (its compiler puts it in the HTML); in `jsx`, a component's text edges as written
 2. The invariants (FORMATTER_POLICY.md "Known divergences" (2)), whatever the plugin prints
 3. The whitespace between nodes, and so the markup's layout, by how `compressHTML` reads it, the one part that differs by mode:
