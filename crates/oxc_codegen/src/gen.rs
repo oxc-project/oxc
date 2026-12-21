@@ -3457,6 +3457,41 @@ impl Codegen<'_> {
         self.print_soft_space();
         annotation.print(self, ctx);
     }
+
+    fn print_ts_body(
+        &mut self,
+        id: NodeId,
+        span: Span,
+        empty: bool,
+        print: impl FnOnce(&mut Self),
+    ) {
+        let dangling =
+            if self.options.minify { None } else { self.take_comments(id, Slot::Dangling) };
+        self.print_curly_braces(span, empty && dangling.is_none(), |p| {
+            print(p);
+            if let Some(comments) = dangling {
+                p.print_standalone_comments(&comments);
+            }
+        });
+    }
+
+    fn print_ts_members(
+        &mut self,
+        id: NodeId,
+        span: Span,
+        members: &[TSSignature<'_>],
+        ctx: Context,
+    ) {
+        self.print_ts_body(id, span, members.is_empty(), |p| {
+            for member in members {
+                p.print_leading_comments(member.node_id());
+                p.print_indent();
+                member.print(p, ctx);
+                p.print_semicolon();
+                p.print_ts_member_end(member.node_id());
+            }
+        });
+    }
 }
 
 impl Gen for TSTypeAnnotation<'_> {
@@ -3923,15 +3958,7 @@ impl Gen for TSTemplateLiteralType<'_> {
 
 impl Gen for TSTypeLiteral<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_curly_braces(self.span, self.members.is_empty(), |p| {
-            for item in &self.members {
-                p.print_leading_comments(item.node_id());
-                p.print_indent();
-                item.print(p, ctx);
-                p.print_semicolon();
-                p.print_soft_newline();
-            }
-        });
+        p.print_ts_members(self.node_id(), self.span, &self.members, ctx);
     }
 }
 
@@ -4040,6 +4067,7 @@ impl Gen for TSSignature<'_> {
                 if let Some(type_parameters) = signature.type_parameters.as_ref() {
                     type_parameters.print(p, ctx);
                 }
+                p.print_ts_comments_before_punctuation(signature.params.node_id());
                 p.print_ascii_byte(b'(');
                 if let Some(this_param) = &signature.this_param {
                     this_param.print(p, ctx);
@@ -4059,6 +4087,7 @@ impl Gen for TSSignature<'_> {
                 if let Some(type_parameters) = signature.type_parameters.as_ref() {
                     type_parameters.print(p, ctx);
                 }
+                p.print_ts_comments_before_punctuation(signature.params.node_id());
                 p.print_ascii_byte(b'(');
                 signature.params.print(p, ctx);
                 p.print_ascii_byte(b')');
@@ -4072,13 +4101,16 @@ impl Gen for TSSignature<'_> {
                     TSMethodSignatureKind::Get => p.print_str("get "),
                     TSMethodSignatureKind::Set => p.print_str("set "),
                 }
+                p.print_ts_leading_comments(signature.key.node_id());
                 signature.key.print(p, ctx);
+                p.print_ts_trailing_comments(signature.key.node_id());
                 if signature.optional {
                     p.print_ascii_byte(b'?');
                 }
                 if let Some(type_parameters) = &signature.type_parameters {
                     type_parameters.print(p, ctx);
                 }
+                p.print_ts_comments_before_punctuation(signature.params.node_id());
                 p.print_ascii_byte(b'(');
                 if let Some(this_param) = &signature.this_param {
                     this_param.print(p, ctx);
@@ -4102,7 +4134,9 @@ impl Gen for TSPropertySignature<'_> {
         if self.readonly {
             p.print_str("readonly ");
         }
+        p.print_ts_leading_comments(self.key.node_id());
         self.key.print(p, ctx);
+        p.print_ts_trailing_comments(self.key.node_id());
         if self.optional {
             p.print_ascii_byte(b'?');
         }
@@ -4197,8 +4231,10 @@ impl Gen for TSIndexSignature<'_> {
             p.print_str("readonly ");
         }
         p.print_ascii_byte(b'[');
+        p.print_ts_leading_comments(self.parameter.node_id());
         p.print_name(self.parameter.name.as_str());
         p.print_type_annotation(&self.parameter.type_annotation, ctx);
+        p.print_ts_trailing_comments(self.parameter.node_id());
         p.print_ascii_byte(b']');
         p.print_type_annotation(&self.type_annotation, ctx);
     }
@@ -4246,7 +4282,9 @@ impl Gen for TSExternalModuleDeclaration<'_> {
         }
         p.print_str("module");
         p.print_space_before_identifier();
+        p.print_ts_leading_comments(self.id.node_id());
         p.print_string_literal(&self.id, false);
+        p.print_ts_trailing_comments(self.id.node_id());
 
         if let Some(attributes) = &self.attributes {
             p.print_soft_space();
@@ -4267,7 +4305,16 @@ impl Gen for TSExternalModuleDeclaration<'_> {
 
 fn print_ts_module_attributes(attributes: &WithClause<'_>, p: &mut Codegen, ctx: Context) {
     let Some(first) = attributes.with_entries.first() else {
-        p.print_str("{}");
+        p.print_ascii_byte(b'{');
+        if !p.options.minify
+            && let Some(comments) = p.take_comments(attributes.node_id(), Slot::Dangling)
+        {
+            p.indent();
+            p.print_standalone_comments(&comments);
+            p.dedent();
+            p.print_indent();
+        }
+        p.print_ascii_byte(b'}');
         return;
     };
     // ESTree exposes only the entries. Anchor braces to the first and last entries
@@ -4292,6 +4339,7 @@ impl Gen for TSNamespaceDeclaration<'_> {
         p.print_str(self.kind.as_str());
         p.print_space_before_identifier();
         self.id.print(p, ctx);
+        p.print_ts_trailing_comments(self.id.node_id());
 
         let mut body = &self.body;
         loop {
@@ -4326,8 +4374,9 @@ impl Gen for TSGlobalDeclaration<'_> {
 
 impl Gen for TSModuleBlock<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         let is_empty = self.directives.is_empty() && self.body.is_empty();
-        p.print_curly_braces(self.span, is_empty, |p| {
+        p.print_ts_body(self.node_id(), self.span, is_empty, |p| {
             p.print_directives_and_statements(&self.directives, &self.body, ctx);
         });
         p.needs_semicolon = false;
@@ -4413,15 +4462,7 @@ impl Gen for TSInterfaceDeclaration<'_> {
         }
         p.print_soft_space();
         p.print_ts_leading_comments(self.body.node_id());
-        p.print_curly_braces(self.body.span, self.body.body.is_empty(), |p| {
-            for item in &self.body.body {
-                p.print_leading_comments(item.node_id());
-                p.print_indent();
-                item.print(p, ctx);
-                p.print_semicolon();
-                p.print_soft_newline();
-            }
-        });
+        p.print_ts_members(self.body.node_id(), self.body.span, &self.body.body, ctx);
     }
 }
 
@@ -4454,7 +4495,8 @@ impl Gen for TSEnumDeclaration<'_> {
 
 impl Gen for TSEnumBody<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_curly_braces(self.span, self.members.is_empty(), |p| {
+        p.print_ts_leading_comments(self.node_id());
+        p.print_ts_body(self.node_id(), self.span, self.members.is_empty(), |p| {
             for (index, member) in self.members.iter().enumerate() {
                 p.print_leading_comments(member.node_id());
                 p.print_indent();
@@ -4462,7 +4504,7 @@ impl Gen for TSEnumBody<'_> {
                 if index != self.members.len() - 1 {
                     p.print_comma();
                 }
-                p.print_soft_newline();
+                p.print_ts_member_end(member.node_id());
             }
         });
     }
@@ -4470,28 +4512,40 @@ impl Gen for TSEnumBody<'_> {
 
 impl Gen for TSEnumMember<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        let computed = self.id.is_computed();
+        if let TSEnumMemberName::ComputedTemplateString(decl) = &self.id {
+            p.add_source_mapping(decl.quasis.first().unwrap().span);
+        }
+        if computed {
+            p.print_ascii_byte(b'[');
+        }
+        p.print_ts_leading_comments(self.id.node_id());
         match &self.id {
             TSEnumMemberName::Identifier(decl) => decl.print(p, ctx),
-            TSEnumMemberName::String(decl) => p.print_string_literal(decl, false),
-            TSEnumMemberName::ComputedString(decl) => {
-                p.print_ascii_byte(b'[');
+            TSEnumMemberName::String(decl) | TSEnumMemberName::ComputedString(decl) => {
                 p.print_string_literal(decl, false);
-                p.print_ascii_byte(b']');
             }
             TSEnumMemberName::ComputedTemplateString(decl) => {
                 let quasi = decl.quasis.first().unwrap();
-                p.add_source_mapping(quasi.span);
-
-                p.print_str("[`");
+                p.print_ascii_byte(b'`');
                 p.print_template_quasi_raw(quasi.value.raw.as_str(), false);
-                p.print_str("`]");
+                p.print_ascii_byte(b'`');
             }
         }
-
+        p.print_ts_trailing_comments(self.id.node_id());
+        if computed {
+            p.print_ascii_byte(b']');
+        }
+        p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
         if let Some(init) = &self.initializer {
-            p.print_soft_space();
+            if !matches!(p.last_byte(), Some(b'\n' | b'\t' | b' ')) {
+                p.print_soft_space();
+            }
             p.print_equal();
             p.print_soft_space();
+            if !p.options.minify {
+                p.print_leading_comments_before_expression(init);
+            }
             init.print_expr(p, Precedence::Comma, ctx);
         }
     }

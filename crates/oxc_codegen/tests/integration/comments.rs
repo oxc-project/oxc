@@ -82,6 +82,24 @@ fn typescript_inline_type_comments() {
 }
 
 #[test]
+fn typescript_declaration_comments() {
+    test_same("enum F {\n\tA /* live */ = 1\n}\n");
+    test(
+        r#"enum E { A /* a */ = 1, "B" /* b */ = 2, [/* c */ "C" /* d */] = 3, [/* e */ `D` /* f */] = 4 }"#,
+        "enum E {\n\tA /* a */ = 1,\n\t\"B\" /* b */ = 2,\n\t[/* c */ \"C\" /* d */] = 3,\n\t[/* e */ `D` /* f */] = 4\n}\n",
+    );
+    test_same("enum E {\n\tA, // first\n\tB = /* value */ 2\n}\n");
+    test_same("enum E {\n\tA // key\n\t= 1\n}\n");
+    test_same(
+        "interface I {\n\treadonly /* key */ x /* optional */?: number; // first\n\tf /* call */(): void;\n}\n",
+    );
+    test_same("interface I {\n\t/* empty */\n}\n");
+    test_same("namespace N {\n\t/* empty */\n}\n");
+    test_same("type T = {\n\t[/* key */ key: string /* end */]: number;\n};\n");
+    test_same("declare module \"m\" with {\n\t/* b */\n} {}\n");
+}
+
+#[test]
 fn only_drop_comments_on_removed_nodes() {
     use oxc_allocator::Allocator;
     use oxc_codegen::Codegen;
