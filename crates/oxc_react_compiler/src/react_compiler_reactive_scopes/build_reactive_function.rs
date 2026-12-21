@@ -10,6 +10,7 @@
 use std::mem::discriminant;
 
 use oxc_allocator::{ArenaBox, ArenaVec, CloneIn};
+use smallvec::SmallVec;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 use rustc_hash::FxHashSet;
@@ -305,11 +306,10 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
         // Each terminal that would tail-call visit_block(fallthrough, block_value)
         // instead sets next_block and continues the loop.
         loop {
-            // Extract data from block before any mutable operations
             let block = &self.hir.body.blocks[&block_id];
             let block_id_val = block.id;
-            let instructions: Vec<_> = block.instructions.iter().copied().collect();
-            let terminal = block.terminal.clone_in(self.env.allocator);
+            let instructions = &block.instructions[..];
+            let terminal = &block.terminal;
             let terminal_source_span = terminal.span().copied().unwrap_or_default();
 
             if !self.cx.emitted.insert(block_id_val) {
@@ -317,7 +317,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
             }
 
             // Emit instructions
-            for instr_id in &instructions {
+            for instr_id in instructions {
                 let instr = &self.hir.instructions[instr_id.index()];
                 block_value.push(ReactiveStatement::Instruction(ReactiveInstruction {
                     id: instr.id,
@@ -328,10 +328,10 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
             }
 
             // Process terminal
-            let mut schedule_ids: Vec<u32> = Vec::new();
+            let mut schedule_ids: SmallVec<[u32; 2]> = SmallVec::new();
             let mut next_block: Option<BlockId> = None;
 
-            match &terminal {
+            match terminal {
                 Terminal::If {
                     test,
                     consequent,
@@ -773,13 +773,13 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                         schedule_ids.push(self.cx.schedule(ft, "if")?);
                     }
 
-                    let result = self.visit_value_block_terminal(&terminal)?;
+                    let result = self.visit_value_block_terminal(terminal)?;
                     self.cx.unschedule_all(&schedule_ids)?;
                     block_value.push(ReactiveStatement::Instruction(ReactiveInstruction {
                         id: result.id,
                         lvalue: Some(result.place),
                         value: result.value,
-                        span: *terminal_span(&terminal),
+                        span: *terminal_span(terminal),
                     }));
 
                     next_block = fallthrough_id;
