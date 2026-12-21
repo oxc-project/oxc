@@ -178,7 +178,8 @@ fn hole(source: &str, root: &Root<'_>, run: &[NodeId]) -> Hole {
 
 impl Builder<'_> {
     /// Svelte's `<pre>⏎a {x}` (`Builder::keeps_first_lf`): its compiler sets the line break the parser drops after the start tag in the value of the text a `{}` joins
-    /// (`` `⏎a ${x}` ``), where nothing drops it. It drops the line break itself where it is all the text before the first node (`<pre>⏎{x}`) and in a `<textarea>`;
+    /// (`` `⏎a ${x}` ``), where nothing drops it once the client renders it (the server's HTML alone goes through the browser's parser, which drops it, and as written is safe either way).
+    /// It drops the line break itself where it is all the text before the first node (`<pre>⏎{x}`) and in a `<textarea>`;
     /// a static text goes in the HTML, where the browser drops it.
     pub(super) fn svelte_keeps_first_lf(&self, parent: NodeId, first: NodeId) -> bool {
         let t = &self.tree;
@@ -192,6 +193,7 @@ impl Builder<'_> {
                         || is_expression(id)
                         || t.is_svelte_hidden_tag(id)
                         || matches!(t.kind(id), NodeKind::Comment(_))
+                        || matches!(t.kind(id), NodeKind::SvelteBlock(block) if block.kind == SvelteBlockKind::Snippet)
                 })
                 .any(is_expression)
     }

@@ -13,3 +13,5 @@
 {/if}</div>
 <section> {#if a}<b>y</b>{/if} </section>
 <section>{#if a}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa{/if}</section>
+<p>a{#if ok} {:else}<div>z</div>{/if}b</p>
+<p>a{#if ok} {:else}{#snippet s()}x{/snippet}<div>{@render s()}</div>z{/if}b</p>

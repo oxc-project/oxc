@@ -25,6 +25,10 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <span>a</span>{#each items as item}<p>{item}</p>{:else}<div>none</div>{/each}<span>b</span>
 
 <span>a</span> {#if c}<p>x</p>{/if} <span>b</span>
+<div><span>a</span>{#if c}<p>x</p>{:else if d}<p>y</p>{/if}<span>b</span></div>
+<div><span>a</span>{#await p}<p>w</p>{:then v}<p>{v}</p>{:catch e}<p>{e}</p>{/await}<span>b</span></div>
+<div><span>a</span>{#if c}{#if d}<p>x</p>{/if}{/if}<span>b</span></div>
+<div><span>a</span>{#if c}{#snippet s()}<p>x</p>{/snippet}{/if}<span>b</span></div>
 
 ==================== Output ====================
 ------------------
@@ -65,6 +69,24 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <span>b</span>
 
 <span>a</span> {#if c}<p>x</p>{/if} <span>b</span>
+<div>
+  <span>a</span>{#if c}<p>x</p>{:else if d}<p>y</p>{/if}<span>b</span>
+</div>
+<div>
+  <span>a</span>
+  {#await p}<p>w</p>{:then v}<p>{v}</p>{:catch e}<p>{e}</p>{/await}
+  <span>b</span>
+</div>
+<div>
+  <span>a</span>{#if c}
+    {#if d}<p>x</p>{/if}
+  {/if}<span>b</span>
+</div>
+<div>
+  <span>a</span>{#if c}
+    {#snippet s()}<p>x</p>{/snippet}
+  {/if}<span>b</span>
+</div>
 
 -------------------
 { printWidth: 100 }
@@ -102,5 +124,23 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <span>b</span>
 
 <span>a</span> {#if c}<p>x</p>{/if} <span>b</span>
+<div>
+  <span>a</span>{#if c}<p>x</p>{:else if d}<p>y</p>{/if}<span>b</span>
+</div>
+<div>
+  <span>a</span>
+  {#await p}<p>w</p>{:then v}<p>{v}</p>{:catch e}<p>{e}</p>{/await}
+  <span>b</span>
+</div>
+<div>
+  <span>a</span>{#if c}
+    {#if d}<p>x</p>{/if}
+  {/if}<span>b</span>
+</div>
+<div>
+  <span>a</span>{#if c}
+    {#snippet s()}<p>x</p>{/snippet}
+  {/if}<span>b</span>
+</div>
 
 ===================== End =====================

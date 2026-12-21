@@ -1,6 +1,7 @@
 //! Whitespace sensitivity: which gaps between nodes render, from CSS display and the options,
 //! past hidden elements and Angular blocks.
 
+use oxc_allocator::ArenaVec;
 use oxc_htmlish_parser::ast::{
     Element, ElementKind, Namespace, NodeId, NodeKind, SvelteBlockKind, SvelteBranchKind,
 };
@@ -117,9 +118,18 @@ impl Builder<'_> {
             .filter(|all| all.left_out > 0)
             .map(|all| (EdgeCounts::default(), all));
 
+        // Across blocks, the run meets the content at the near edge, past those that may render nothing:
+        // each child's flow item each way, read in one pass each way, as a run of such blocks would be read again for every gap
+        let flows = if self.tree.rules.has_blocks && !look_past {
+            self.flows(parent)
+        } else {
+            ArenaVec::new_in(&self.tree.allocator)
+        };
+
         // A side is sensitive when both nodes facing each other say so
         let mut prev_trailing = false;
         let mut next = self.tree[parent].first_child;
+        let mut index = 0;
         while let Some(id) = next {
             let (prev, after) = (self.tree[id].prev, self.tree[id].next);
             let (mut leading, mut trailing) = if look_past {
@@ -133,12 +143,22 @@ impl Builder<'_> {
                 );
                 before = own.or(before);
                 sides
+            } else if let Some(&Flows { forward, backward, branches }) = flows.get(index) {
+                // A Svelte block's branches are alternatives: the run on a branch's side reaches no other branch
+                let before =
+                    index.checked_sub(1).and_then(|i| flows[i].backward).filter(|_| !branches);
+                let ahead = flows.get(index + 1).and_then(|f| f.forward).filter(|_| !branches);
+                (
+                    self.side_sensitive_through(id, parent, forward, before, true),
+                    self.side_sensitive_through(id, parent, backward, ahead, false),
+                )
             } else {
                 (
-                    self.side_sensitive(id, parent, prev, true),
-                    self.side_sensitive(id, parent, after, false),
+                    self.side_sensitive_with(id, id, parent, prev, true),
+                    self.side_sensitive_with(id, id, parent, after, false),
                 )
             };
+            index += 1;
             if let Some((seen, all)) = &mut left_out {
                 // Whitespace between nodes but texts, a text of its own, not a text's (`a <style>`)
                 let own_text = |spaces: bool, other: Option<NodeId>| {
@@ -166,30 +186,6 @@ impl Builder<'_> {
         if past_hidden {
             self.spread_spaces_past_hidden(parent);
         }
-    }
-
-    /// Whether whitespace on one side of the node is significant, before the neighbor's side is combined in:
-    /// the leading side looks at the previous sibling as `neighbor`, the trailing side at the next one.
-    /// Blocks are transparent: a whitespace run continues past their markers, and past hidden elements.
-    fn side_sensitive(
-        &self,
-        id: NodeId,
-        parent_id: NodeId,
-        neighbor: Option<NodeId>,
-        leading: bool,
-    ) -> bool {
-        if !self.tree.rules.has_blocks {
-            return self.side_sensitive_with(id, id, parent_id, neighbor, leading);
-        }
-        // Across a block, the run meets the content at its near edge, past empty blocks
-        let neighbor = self.flow_past(neighbor, !leading);
-        self.side_sensitive_through(
-            id,
-            parent_id,
-            self.flow_past(Some(id), leading),
-            neighbor,
-            leading,
-        )
     }
 
     /// `flow_item` is the node the run meets on `id`'s side (`None` past the parent's edge), `neighbor` the one across it.
@@ -250,9 +246,12 @@ impl Builder<'_> {
         } else if let Some(neighbor) = neighbor {
             self.display_of(neighbor).sides_sensitive()
         } else if (parent_id == NodeId::DOCUMENT
-            // The file's own edge; a Svelte component's root renders past an empty block or a hidden element as any fragment
-            && (!t.rules.root_is_fragment
-                || if leading { t[flow_item].prev } else { t[flow_item].next }.is_none()))
+            // The file's own edge; a Svelte component's root renders past an empty block or a hidden element as any fragment,
+            // the root's child holding `flow_item` deciding, which a block's content is in
+            && (!t.rules.root_is_fragment || {
+                let child = self.root_child(flow_item);
+                if leading { t[child].prev } else { t[child].next }.is_none()
+            }))
             || self.trims_edge(id, flow_item, parent_id, leading)
         {
             false
@@ -317,6 +316,7 @@ impl Builder<'_> {
             for (branch, _) in children {
                 match self.flow_edge(branch, start) {
                     Some(edge) if self.renders_space_beside(edge) => return Some(edge),
+                    // A quiet edge stands for every quiet one: whitespace there renders by the other side alone
                     Some(edge) => quiet = quiet.or(Some(edge)),
                     None => passes = true,
                 }
@@ -348,6 +348,13 @@ impl Builder<'_> {
             SvelteBlockKind::Await => branches.count() < 3,
             SvelteBlockKind::Key | SvelteBlockKind::Snippet => false,
         }
+    }
+
+    /// The document's child holding `id`, `id` itself at the root: a block's content is read before it is linked.
+    fn root_child(&self, id: NodeId) -> NodeId {
+        std::iter::successors(Some(id), |&n| self.tree.root[n].parent)
+            .find(|&n| self.tree.root[n].parent == Some(NodeId::DOCUMENT))
+            .unwrap_or(id)
     }
 
     /// The node a whitespace run meets from `sibling` on, going forward (`forward`) or back, past empty blocks.
@@ -394,4 +401,40 @@ impl Builder<'_> {
             }
         }
     }
+}
+
+impl<'a> Builder<'a> {
+    /// For each of `parent`'s children, in order, the node a whitespace run meets from it on each way (`flow_past` of it), where blocks are transparent:
+    /// a whitespace run continues past their markers, and past what renders nothing (an empty block, a hidden element, a block that may render no branch).
+    /// One pass each way, each child's `flow_edge` read once, where `flow_past` per gap would read a run of such blocks again for every gap.
+    fn flows(&self, parent: NodeId) -> ArenaVec<'a, Flows> {
+        let t = &self.tree;
+        let branches = matches!(t.kind(parent), NodeKind::SvelteBlock(_));
+        let mut flows = ArenaVec::new_in(&t.allocator);
+        // Last to first, then turned
+        let (mut forward, mut backward) = (None, None);
+        let mut child = t[parent].last_child;
+        while let Some(id) = child {
+            let edge = self.flow_edge(id, true);
+            // A branch's run stays in it
+            forward = if branches { edge } else { edge.or(forward) };
+            flows.push(Flows { forward, backward: None, branches });
+            child = t[id].prev;
+        }
+        flows.reverse();
+        for (flow, id) in flows.iter_mut().zip(t.children(parent)) {
+            let edge = self.flow_edge(id, false);
+            backward = if branches { edge } else { edge.or(backward) };
+            flow.backward = backward;
+        }
+        flows
+    }
+}
+
+/// A child's flow items each way (`Builder::flows`); `branches`: it is a Svelte block's branch, whose run reaches no other branch.
+#[derive(Clone, Copy)]
+struct Flows {
+    forward: Option<NodeId>,
+    backward: Option<NodeId>,
+    branches: bool,
 }

@@ -17,6 +17,8 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 {/if}</div>
 <section> {#if a}<b>y</b>{/if} </section>
 <section>{#if a}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa{/if}</section>
+<p>a{#if ok} {:else}<div>z</div>{/if}b</p>
+<p>a{#if ok} {:else}{#snippet s()}x{/snippet}<div>{@render s()}</div>z{/if}b</p>
 
 ==================== Output ====================
 ------------------
@@ -62,6 +64,15 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
     a
   }aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa{/if}
 </section>
+<p>
+  a{#if ok} {:else}<div>z</div>{/if}b
+</p>
+<p>
+  a{#if ok} {:else}
+    {#snippet s()}x{/snippet}
+    <div>{@render s()}</div>
+    z{/if}b
+</p>
 
 -------------------
 { printWidth: 100 }
@@ -104,5 +115,14 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <section>
   {#if a}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa{/if}
 </section>
+<p>
+  a{#if ok} {:else}<div>z</div>{/if}b
+</p>
+<p>
+  a{#if ok} {:else}
+    {#snippet s()}x{/snippet}
+    <div>{@render s()}</div>
+    z{/if}b
+</p>
 
 ===================== End =====================
