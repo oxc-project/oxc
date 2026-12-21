@@ -724,29 +724,30 @@ mod module_record_tests {
         ret.module_record
     }
 
+    fn assert_empty_module_record(module_record: &ModuleRecord<'_>) {
+        assert!(module_record.import_entries.is_empty());
+        assert!(module_record.requested_modules.is_empty());
+        assert!(module_record.local_export_entries.is_empty());
+        assert!(module_record.indirect_export_entries.is_empty());
+        assert!(module_record.star_export_entries.is_empty());
+        assert!(module_record.exported_bindings.is_empty());
+        assert!(module_record.dynamic_imports.is_empty());
+        assert!(module_record.import_metas.is_empty());
+    }
+
     #[test]
     fn disabled_module_record_keeps_module_syntax_only() {
         let allocator = Allocator::default();
-        let source = Source::from_str(
+        let ret = Source::from_str(
             "import value from 'dep'; export { value };",
             SourceType::mjs(),
             &allocator,
-        );
-        let ret = source.parse_with_options(ParseOptions {
-            build_module_record: false,
-            ..ParseOptions::default()
-        });
+        )
+        .parse();
 
         assert!(ret.diagnostics.is_empty());
         assert!(ret.module_record.has_module_syntax);
-        assert!(ret.module_record.import_entries.is_empty());
-        assert!(ret.module_record.requested_modules.is_empty());
-        assert!(ret.module_record.local_export_entries.is_empty());
-        assert!(ret.module_record.indirect_export_entries.is_empty());
-        assert!(ret.module_record.star_export_entries.is_empty());
-        assert!(ret.module_record.exported_bindings.is_empty());
-        assert!(ret.module_record.dynamic_imports.is_empty());
-        assert!(ret.module_record.import_metas.is_empty());
+        assert_empty_module_record(&ret.module_record);
     }
 
     #[test]
@@ -754,10 +755,10 @@ mod module_record_tests {
         for source in ["const value = 1;", "export const value = 1;"] {
             let allocator = Allocator::default();
             let source_type = SourceType::unambiguous();
-            let full = Source::from_str(source, source_type, &allocator).parse();
-            let disabled = Source::from_str(source, source_type, &allocator).parse_with_options(
-                ParseOptions { build_module_record: false, ..ParseOptions::default() },
+            let full = Source::from_str(source, source_type, &allocator).parse_with_options(
+                ParseOptions { build_module_record: true, ..ParseOptions::default() },
             );
+            let disabled = Source::from_str(source, source_type, &allocator).parse();
 
             assert_eq!(disabled.program.source_type, full.program.source_type, "{source}");
             assert_eq!(
@@ -769,20 +770,35 @@ mod module_record_tests {
 
     fn disabled_diagnostic_message(source_text: &str) -> String {
         let allocator = Allocator::default();
-        let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse_with_options(
-            ParseOptions { build_module_record: false, ..ParseOptions::default() },
-        );
+        let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
         assert!(ret.module_record.has_module_syntax);
-        assert!(ret.module_record.import_entries.is_empty());
-        assert!(ret.module_record.requested_modules.is_empty());
-        assert!(ret.module_record.local_export_entries.is_empty());
-        assert!(ret.module_record.indirect_export_entries.is_empty());
-        assert!(ret.module_record.star_export_entries.is_empty());
-        assert!(ret.module_record.exported_bindings.is_empty());
-        assert!(ret.module_record.dynamic_imports.is_empty());
-        assert!(ret.module_record.import_metas.is_empty());
+        assert_empty_module_record(&ret.module_record);
         assert_eq!(ret.diagnostics.len(), 1);
         ret.diagnostics[0].message.to_string()
+    }
+
+    #[test]
+    fn disabled_module_record_preserves_diagnostics() {
+        for (source, expected) in [
+            (
+                "export const value = 1; export { value };",
+                "Duplicated export 'value'",
+            ),
+            (
+                "export default 1; export default 2;",
+                "A module cannot have multiple default exports.",
+            ),
+            (
+                "export default 1; export { default } from \"x\";",
+                "A module cannot have multiple default exports.",
+            ),
+            (
+                "export { default } from \"x\"; export { default } from \"y\";",
+                "A module cannot have multiple default exports.",
+            ),
+        ] {
+            assert_eq!(disabled_diagnostic_message(source), expected, "{source}");
+        }
     }
 
     #[test]
@@ -802,40 +818,6 @@ mod module_record_tests {
                 "{source}"
             );
         }
-    }
-
-    #[test]
-    fn disabled_module_record_keeps_duplicate_export_diagnostic() {
-        assert_eq!(
-            disabled_diagnostic_message("export const value = 1; export { value };"),
-            "Duplicated export 'value'"
-        );
-    }
-
-    #[test]
-    fn disabled_module_record_keeps_duplicate_default_declaration_diagnostic() {
-        assert_eq!(
-            disabled_diagnostic_message("export default 1; export default 2;"),
-            "A module cannot have multiple default exports."
-        );
-    }
-
-    #[test]
-    fn disabled_module_record_keeps_default_declaration_reexport_diagnostic() {
-        assert_eq!(
-            disabled_diagnostic_message("export default 1; export { default } from \"x\";"),
-            "A module cannot have multiple default exports."
-        );
-    }
-
-    #[test]
-    fn disabled_module_record_keeps_duplicate_default_reexport_diagnostic() {
-        assert_eq!(
-            disabled_diagnostic_message(
-                "export { default } from \"x\"; export { default } from \"y\";"
-            ),
-            "A module cannot have multiple default exports."
-        );
     }
 
     // Table 55 gives examples of ImportEntry records fields used to represent the syntactic import forms:
