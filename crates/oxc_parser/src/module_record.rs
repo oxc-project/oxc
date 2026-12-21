@@ -61,7 +61,6 @@ impl<'a> ModuleRecordBuilder<'a> {
         let errors = Self::errors(
             source_type,
             &exported_bindings_duplicated,
-            &module_record,
             default_export_spans.as_deref().map_or(&[][..], |v| v),
         );
         module_record.dynamic_imports = dynamic_imports.into_vec();
@@ -167,8 +166,7 @@ impl<'a> ModuleRecordBuilder<'a> {
     fn errors(
         source_type: SourceType,
         exported_bindings_duplicated: &[DuplicateExport<'a>],
-        module_record: &ModuleRecord<'a>,
-        skipped_default_exports: &[Span],
+        default_export_spans: &[Span],
     ) -> Vec<OxcDiagnostic> {
         let mut errors = vec![];
 
@@ -186,17 +184,7 @@ impl<'a> ModuleRecordBuilder<'a> {
             // Multiple default exports
             // `export default foo`
             // `export { default }`
-            let default_exports = module_record
-                .local_export_entries
-                .iter()
-                .filter_map(|entry| entry.export_name.default_export_span())
-                .chain(
-                    module_record
-                        .indirect_export_entries
-                        .iter()
-                        .filter_map(|entry| entry.export_name.default_export_span()),
-                )
-                .chain(skipped_default_exports.iter().copied());
+            let default_exports = default_export_spans.iter().copied();
             if default_exports.clone().count() > 1 {
                 errors.push(diagnostics::duplicate_default_export(default_exports.collect()));
             }
@@ -228,6 +216,11 @@ impl<'a> ModuleRecordBuilder<'a> {
     }
 
     fn add_export_binding(&mut self, name: Str<'a>, span: Span) {
+        if name == "default" {
+            self.default_export_spans
+                .get_or_insert_with(|| ArenaVec::new_in(&self.allocator))
+                .push(span);
+        }
         if let Some(old_span) = self.module_record.exported_bindings.insert(name, span) {
             self.exported_bindings_duplicated.push(DuplicateExport {
                 name,
@@ -454,6 +447,11 @@ impl<'a> ModuleRecordBuilder<'a> {
             },
         };
         self.add_export_entry(export_entry);
+        if !self.source_type.is_typescript() {
+            self.default_export_spans
+                .get_or_insert_with(|| ArenaVec::new_in(&self.allocator))
+                .push(default_keyword_span);
+        }
         self.module_record.has_module_syntax = true;
     }
 
