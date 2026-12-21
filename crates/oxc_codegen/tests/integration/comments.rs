@@ -107,6 +107,7 @@ fn test_comments_preserved_once_and_idempotent() {
         "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
         "const n /* count */: number /* units */ = 1;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
+        "type Ctor = abstract /* a */ // b\nnew () => object;",
         r#"declare module "m" with /* attrs */ { type: "css"; /* inside */ } /* end */;"#,
         "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
         "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
@@ -437,6 +438,8 @@ fn typescript_type_annotation_comments() {
     test_same("const n /* count */: number /* units */ = 1;\n");
     test_same("type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;\n");
     test_same("type Ctor = new () /* result */ => C;\n");
+    test_same("type Ctor = abstract /* keep */ new () => object;\n");
+    test_same("type Ctor = abstract // keep\nnew () => object;\n");
     test_same("function f(x\n// input\n: number) /* result */: void {}\n");
     test_same("interface I {\n\t[key /* key */: string] /* value */: number /* units */;\n}\n");
 }
