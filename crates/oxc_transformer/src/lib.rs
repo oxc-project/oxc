@@ -703,6 +703,8 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
                 | Statement::TSExportAssignment(_)
         ) {
             self.enter_statement_impl(stmt, ctx);
+        } else if self.x2_es2022.needs_all_statement_entry() {
+            self.x2_es2022.enter_statement(stmt, ctx);
         }
     }
 
@@ -831,6 +833,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         self.decorator.enter_decorator(node, ctx);
+        self.x2_es2022.enter_decorator(node, ctx);
     }
 
     fn enter_formal_parameter_rest(
@@ -867,6 +870,7 @@ impl<'a> TransformerImpl<'a> {
             typescript.exit_statement(stmt, ctx);
         }
         self.decorator.exit_statement(stmt, ctx);
+        self.x2_es2022.exit_statement(stmt, ctx);
         self.x2_es2018.exit_statement(stmt, ctx);
         self.x2_es2017.exit_statement(stmt, ctx);
     }
