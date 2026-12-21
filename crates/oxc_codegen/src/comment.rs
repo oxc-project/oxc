@@ -405,7 +405,12 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn print_inline_comments(&mut self, id: NodeId, slot: Slot) {
+    pub(crate) fn print_inline_dangling_comments(&mut self, id: NodeId) {
+        self.print_inline_comments(id, Slot::Dangling);
+    }
+
+    #[inline]
+    fn print_inline_comments(&mut self, id: NodeId, slot: Slot) {
         if let Some(comments) = self.take_comments(id, slot) {
             self.print_after_token(&comments);
             self.inline_comment_end = self.code_len();
