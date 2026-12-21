@@ -404,7 +404,10 @@ impl Codegen<'_> {
             }
         }
         let prints_dangling = match stmt {
-            Statement::BlockStatement(_) | Statement::ExpressionStatement(_) => true,
+            Statement::BlockStatement(_)
+            | Statement::ExpressionStatement(_)
+            | Statement::ReturnStatement(_)
+            | Statement::ThrowStatement(_) => true,
             Statement::SwitchStatement(s) => s.cases.is_empty(),
             Statement::ImportDeclaration(s) => {
                 s.specifiers.as_ref().is_some_and(|specs| specs.is_empty())

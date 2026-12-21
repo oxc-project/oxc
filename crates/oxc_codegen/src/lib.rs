@@ -796,12 +796,17 @@ impl<'a> Codegen<'a> {
             return;
         }
         let previous = self.restricted_start.replace(self.code_len());
-        self.print_leading_comments_before_expression(expr);
+        if matches!(expr, Expression::ParenthesizedExpression(_)) {
+            self.print_leading_comments_anchored_to_self(expr.node_id());
+        } else {
+            self.print_leading_comments_before_expression(expr);
+        }
         expr.print_expr(self, precedence, ctx);
         if self.restricted_start.is_none() {
             self.print_ascii_byte(b')');
         }
         self.restricted_start = previous;
+        self.print_inline_trailing_comments(expr.node_id());
     }
 
     fn wrap_restricted_argument(&mut self) {
