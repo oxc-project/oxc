@@ -9,6 +9,28 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Rename or remove the duplicate export so each name is exported only once.
 
+  ⚠ import(export): Multiple exports of name 'FOO'.
+   ╭─[index.ts:2:17]
+ 1 │ 
+ 2 │                 export * from './named-export-collision/a';
+   ·                 ───────────────────────────────────────────
+ 3 │                 export * from './named-export-collision/b';
+   ·                 ───────────────────────────────────────────
+ 4 │             
+   ╰────
+  help: Rename or remove the duplicate export so each name is exported only once.
+
+  ⚠ import(export): Multiple exports of name 'FOO'.
+   ╭─[index.ts:2:17]
+ 1 │ 
+ 2 │                 export * from './named-export-collision/a';
+   ·                 ───────────────────────────────────────────
+ 3 │                 export * from './re-export-collision-star';
+   ·                 ───────────────────────────────────────────
+ 4 │             
+   ╰────
+  help: Rename or remove the duplicate export so each name is exported only once.
+
   ⚠ import(export): Multiple exports of name 'foo'.
    ╭─[index.ts:1:26]
  1 │ let foo; export { foo as "foo" }; export * from "./export-all"
