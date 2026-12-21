@@ -1080,19 +1080,6 @@ impl<'a> Codegen<'a> {
         }
     }
 
-    #[inline]
-    fn print_expressions<T: GenExpr>(&mut self, items: &[T], precedence: Precedence, ctx: Context) {
-        let Some((first, rest)) = items.split_first() else {
-            return;
-        };
-        first.print_expr(self, precedence, ctx);
-        for item in rest {
-            self.print_comma();
-            self.print_soft_space();
-            item.print_expr(self, precedence, ctx);
-        }
-    }
-
     fn print_member_object(&mut self, object: &Expression<'_>, ctx: Context) {
         self.print_call_operand(
             object,

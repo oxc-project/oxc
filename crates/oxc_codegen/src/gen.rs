@@ -2267,6 +2267,7 @@ impl GenExpr for BinaryExpression<'_> {
             left_precedence: Precedence::Lowest,
             operator: BinaryishOperator::Binary(self.operator),
             wrap: false,
+            keep_left_parens: false,
             right_precedence: Precedence::Lowest,
         };
         BinaryExpressionVisitor::gen_expr(v, p);
@@ -2278,7 +2279,12 @@ impl GenExpr for PrivateInExpression<'_> {
         p.wrap(precedence >= Precedence::Compare || ctx.intersects(Context::FORBID_IN), |p| {
             p.add_source_mapping(self.span);
             self.left.print(p, ctx);
-            p.print_str(" in ");
+            p.print_inline_trailing_comments(self.left.node_id());
+            p.print_soft_space_after_comments();
+            p.print_space_before_identifier();
+            p.print_str("in ");
+            p.print_dangling_operand_comments(self.node_id());
+            p.print_leading_comments_before_expression(&self.right);
             self.right.print_expr(p, Precedence::Compare, Context::FORBID_IN);
         });
     }
@@ -2297,6 +2303,7 @@ impl GenExpr for LogicalExpression<'_> {
             left_precedence: Precedence::Lowest,
             operator: BinaryishOperator::Logical(self.operator),
             wrap: false,
+            keep_left_parens: false,
             right_precedence: Precedence::Lowest,
         };
         BinaryExpressionVisitor::gen_expr(v, p);
@@ -2323,11 +2330,16 @@ impl GenExpr for ConditionalExpression<'_> {
                 Precedence::Conditional
             };
             self.test.print_expr(p, test_precedence, ctx & Context::FORBID_IN);
-            p.print_soft_space();
+            p.print_inline_trailing_comments(self.test.node_id());
+            p.print_soft_space_after_comments();
             p.print_ascii_byte(b'?');
             p.print_expression_comments(&self.consequent, true);
             self.consequent.print_expr(p, Precedence::Yield, Context::empty());
-            p.print_soft_space();
+            p.print_inline_trailing_comments(self.consequent.node_id());
+            if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+                p.print_after_token(&comments);
+            }
+            p.print_soft_space_after_comments();
             p.print_colon();
             p.print_soft_space();
             p.print_leading_comments_before_expression(&self.alternate);
@@ -2546,7 +2558,30 @@ impl Gen for AssignmentTargetRest<'_> {
 impl GenExpr for SequenceExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         p.wrap(precedence >= self.precedence(), |p| {
-            p.print_expressions(&self.expressions, Precedence::Lowest, ctx.and_forbid_call(false));
+            let ctx = ctx.and_forbid_call(false);
+            for (index, item) in self.expressions.iter().enumerate() {
+                item.print_expr(p, Precedence::Lowest, ctx);
+                let Some(next) = self.expressions.get(index + 1) else { break };
+                let mut trailing = p.take_comments(item.node_id(), Slot::Trailing);
+                if index + 2 == self.expressions.len()
+                    && let Some(dangling) = p.take_comments(self.node_id(), Slot::Dangling)
+                {
+                    trailing.get_or_insert_default().extend(dangling);
+                }
+                if let Some(comments) = &trailing
+                    && comments.last().is_some_and(Comment::is_line)
+                {
+                    p.print_comma();
+                    p.print_after_token(comments);
+                    p.print_leading_comments_before_expression(next);
+                } else {
+                    if let Some(comments) = trailing {
+                        p.print_after_token(&comments);
+                    }
+                    p.print_comma();
+                    p.print_expression_comments(next, true);
+                }
+            }
         });
     }
 }
