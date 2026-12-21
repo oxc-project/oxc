@@ -2444,8 +2444,12 @@ impl GenExpr for ConditionalExpression<'_> {
             } else {
                 Precedence::Conditional
             };
-            self.test.print_expr(p, test_precedence, ctx & Context::FORBID_IN);
-            p.print_inline_trailing_comments(self.test.node_id());
+            if p.has_comment(self.test.node_id()) {
+                p.print_parenthesized_expression(&self.test, ctx & Context::FORBID_IN);
+            } else {
+                self.test.print_expr(p, test_precedence, ctx & Context::FORBID_IN);
+                p.print_inline_trailing_comments(self.test.node_id());
+            }
             p.print_soft_space_after_comments();
             p.print_ascii_byte(b'?');
             p.print_expression_comments(&self.consequent, true);
@@ -2897,23 +2901,25 @@ impl GenExpr for NewExpression<'_> {
 }
 
 fn print_postfix_operand(
-    expr: &(impl GenExpr + GetNodeId),
+    id: NodeId,
+    expr: &Expression<'_>,
     p: &mut Codegen,
     precedence: Precedence,
     ctx: Context,
 ) {
-    // A line break separates a postfix operator or type arguments from their operand.
-    if p.trailing_comment_breaks_line(expr.node_id())
-        && let Some(comments) = p.take_comments(expr.node_id(), Slot::Trailing)
-    {
-        p.print_ascii_byte(b'(');
-        expr.print_expr(p, Precedence::Lowest, ctx);
-        p.print_after_token(&comments);
-        p.print_ascii_byte(b')');
-    } else {
-        expr.print_expr(p, precedence, ctx);
+    // Stripping parentheses can leave a comment on the enclosing expression.
+    // Keep line breaks inside the operand so the postfix operator stays attached.
+    let wrap = p.comments_break_line(id, Slot::Dangling)
+        || ((p.has_comment(expr.node_id()) || p.trailing_comment_breaks_line(expr.node_id()))
+            && !crate::comment::is_pife_function(expr));
+    p.wrap(wrap, |p| {
+        if wrap {
+            p.print_inline_leading_comments(expr.node_id());
+        }
+        expr.print_expr(p, if wrap { Precedence::Lowest } else { precedence }, ctx);
         p.print_inline_trailing_comments(expr.node_id());
-    }
+        p.print_inline_comments(id, Slot::Dangling);
+    });
 }
 
 impl GenExpr for TSAsExpression<'_> {
@@ -2922,7 +2928,13 @@ impl GenExpr for TSAsExpression<'_> {
 
         p.wrap(wrap, |p| {
             p.print_inline_leading_comments(self.node_id());
-            print_postfix_operand(&self.expression, p, Precedence::Exponentiation, ctx);
+            print_postfix_operand(
+                self.node_id(),
+                &self.expression,
+                p,
+                Precedence::Exponentiation,
+                ctx,
+            );
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("as");
@@ -2946,8 +2958,13 @@ impl GenExpr for TSSatisfiesExpression<'_> {
 
         p.wrap(wrap, |p| {
             p.print_inline_leading_comments(self.node_id());
-            print_postfix_operand(&self.expression, p, Precedence::Exponentiation, ctx);
-            p.print_inline_comments(self.node_id(), Slot::Dangling);
+            print_postfix_operand(
+                self.node_id(),
+                &self.expression,
+                p,
+                Precedence::Exponentiation,
+                ctx,
+            );
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("satisfies");
@@ -2968,8 +2985,7 @@ impl GenExpr for TSSatisfiesExpression<'_> {
 impl GenExpr for TSNonNullExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, _precedence: Precedence, ctx: Context) {
         p.print_inline_leading_comments(self.node_id());
-        print_postfix_operand(&self.expression, p, Precedence::Postfix, ctx);
-        p.print_inline_comments(self.node_id(), Slot::Dangling);
+        print_postfix_operand(self.node_id(), &self.expression, p, Precedence::Postfix, ctx);
         p.print_ascii_byte(b'!');
         // Remember the `!` so a following `=` doesn't retokenize as `!=`/`!==`.
         p.prev_op = Some(Operator::Unary(UnaryOperator::LogicalNot));
@@ -2986,7 +3002,7 @@ impl GenExpr for TSInstantiationExpression<'_> {
         p.wrap(wrap, |p| {
             p.print_inline_leading_comments(self.node_id());
             // Wrap a lower-precedence operand so `(a ?? b)<T>` isn't emitted as `a ?? b<T>`.
-            print_postfix_operand(&self.expression, p, Precedence::Postfix, ctx);
+            print_postfix_operand(self.node_id(), &self.expression, p, Precedence::Postfix, ctx);
             self.type_arguments.print(p, ctx);
             p.print_inline_trailing_comments(self.node_id());
         });

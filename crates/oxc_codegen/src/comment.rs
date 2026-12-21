@@ -202,7 +202,7 @@ impl Codegen<'_> {
         self.comments_break_line(id, Slot::Annotation)
     }
 
-    fn comments_break_line(&self, id: NodeId, slot: Slot) -> bool {
+    pub(crate) fn comments_break_line(&self, id: NodeId, slot: Slot) -> bool {
         self.has_slot(slot)
             && self.comments.get(&(id, slot)).is_some_and(|comments| {
                 comments.iter().any(|comment| comment.is_line() || comment.is_multiline_block())

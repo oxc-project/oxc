@@ -597,6 +597,36 @@ fn assignment_and_expression_comments() {
 }
 
 #[test]
+fn operand_comments_with_stripped_parentheses() {
+    let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
+    for source in [
+        "const x = (/* keep */ a + b) * c;\n",
+        "const x = (/* keep */ a && b) ?? c;\n",
+        "const x = (/* before */ a /* after */) + b;\n",
+        "const x = (/* keep */ a ? b : c) ? x : y;\n",
+        "const x = (/* keep */ value) as T;\n",
+        "const x = (/* keep */ value) satisfies T;\n",
+        "const x = (/* keep */ value)!;\n",
+        "const x = (/* keep */ f)<T>;\n",
+        "const x = (/* keep */ (x: T) => x) satisfies F;\n",
+        "function f() {\n\treturn (\n\t// keep\n\ta) + b;\n}\n",
+    ] {
+        test_with_parse_options(source, source, options);
+    }
+    test_with_parse_options(
+        "const x = (a) /* keep */ as T;",
+        "const x = a /* keep */ as T;\n",
+        options,
+    );
+    test_with_parse_options("const x = ((a) // keep\n)!;", "const x = (a // keep\n)!;\n", options);
+    test_with_parse_options(
+        "const x = ((f) /* keep */)<T>;",
+        "const x = f /* keep */<T>;\n",
+        options,
+    );
+}
+
+#[test]
 fn parenthesized_expression_trailing_comments() {
     test_same("const f = () => (1 /* keep */);\n");
     test_same("const f = () => ((1 /* inner */) /* outer */);\n");
