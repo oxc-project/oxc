@@ -3077,7 +3077,7 @@ impl Gen for ClassBody<'_> {
         p.print_curly_braces(self.span, self.body.is_empty(), |p| {
             for item in &self.body {
                 p.print_semicolon_if_needed();
-                p.print_leading_comments(item.node_id());
+                p.print_class_member_comments(item);
                 p.print_indent();
                 item.print(p, ctx);
                 p.print_trailing_comments(item.node_id());
@@ -3431,13 +3431,7 @@ impl Gen for MethodDefinition<'_> {
             p.print_str("abstract");
             p.print_soft_space();
         }
-        let comments = p.take_comments(self.node_id(), Slot::Dangling);
-        let (before, after) = p.print_class_member_modifiers(
-            self.r#static,
-            self.r#override,
-            &self.key,
-            comments.as_deref(),
-        );
+        p.print_class_member_modifiers(self.r#static, self.r#override);
         match &self.kind {
             MethodDefinitionKind::Constructor | MethodDefinitionKind::Method => {}
             MethodDefinitionKind::Get => {
@@ -3456,6 +3450,8 @@ impl Gen for MethodDefinition<'_> {
             p.print_str("async");
             p.print_soft_space();
         }
+        let comments = p.take_comments(self.node_id(), Slot::Dangling);
+        let (before, after) = split_member_comments(&self.key, comments.as_deref());
         p.print_before_token(before);
         if self.value.generator {
             p.print_ascii_byte(b'*');
@@ -3500,20 +3496,13 @@ impl Gen for PropertyDefinition<'_> {
             p.print_str("abstract");
             p.print_soft_space();
         }
-        let comments = p.take_comments(self.node_id(), Slot::Dangling);
-        let (before, after) = p.print_class_member_modifiers(
-            self.r#static,
-            self.r#override,
-            &self.key,
-            comments.as_deref(),
-        );
+        p.print_class_member_modifiers(self.r#static, self.r#override);
         if self.readonly {
             p.print_space_before_identifier();
             p.print_str("readonly");
             p.print_soft_space();
         }
-        p.print_before_token(before);
-        print_member_key(&self.key, self.optional, after, p, ctx);
+        print_signature_key(self.node_id(), &self.key, self.optional, p, ctx);
         if self.definite {
             p.print_ascii_byte(b'!');
         }
@@ -3540,13 +3529,7 @@ impl Gen for AccessorProperty<'_> {
             p.print_str("abstract");
             p.print_soft_space();
         }
-        let comments = p.take_comments(self.node_id(), Slot::Dangling);
-        let (before, after) = p.print_class_member_modifiers(
-            self.r#static,
-            self.r#override,
-            &self.key,
-            comments.as_deref(),
-        );
+        p.print_class_member_modifiers(self.r#static, self.r#override);
         p.print_space_before_identifier();
         p.print_str("accessor");
         if self.key.is_computed() || matches!(self.key, PropertyKey::PrivateIdentifier(_)) {
@@ -3554,8 +3537,7 @@ impl Gen for AccessorProperty<'_> {
         } else {
             p.print_hard_space();
         }
-        p.print_before_token(before);
-        print_member_key(&self.key, false, after, p, ctx);
+        print_signature_key(self.node_id(), &self.key, false, p, ctx);
         if self.definite {
             p.print_ascii_byte(b'!');
         }
@@ -3592,30 +3574,44 @@ impl Codegen<'_> {
         }
     }
 
-    fn print_class_member_modifiers<'a>(
-        &mut self,
-        is_static: bool,
-        is_override: bool,
-        key: &PropertyKey<'_>,
-        comments: Option<&'a [Comment]>,
-    ) -> (&'a [Comment], &'a [Comment]) {
-        let (mut before, after) = split_member_comments(key, comments);
+    fn print_class_member_comments(&mut self, item: &ClassElement<'_>) {
+        let id = item.node_id();
+        if self.has_comment_in_slot(id, Slot::Dangling)
+            && !matches!(item, ClassElement::StaticBlock(_))
+            && let Some(group) = self.comments.get_mut(&(id, Slot::Dangling))
+        {
+            let before = match item.property_key() {
+                Some(key) => split_member_comments(key, Some(group)).0,
+                None => group.as_slice(),
+            };
+            // A line break after `async` or `readonly` can turn the modifier into a field.
+            if let Some(last) = before.iter().rposition(|c| c.is_line() || c.is_multiline_block()) {
+                let moved = if last + 1 == group.len() {
+                    self.take_comments(id, Slot::Dangling).unwrap()
+                } else {
+                    group.drain(..=last).collect()
+                };
+                if let Some(leading) = self.take_comments(id, Slot::Leading) {
+                    self.print_standalone_comments(&leading);
+                }
+                self.print_standalone_comments(&moved);
+                return;
+            }
+        }
+        self.print_leading_comments(id);
+    }
+
+    fn print_class_member_modifiers(&mut self, is_static: bool, is_override: bool) {
         if is_static {
             self.print_space_before_identifier();
             self.print_str("static");
             self.print_soft_space();
-            // Moving a line break past `async` or `readonly` can turn the modifier into a field.
-            if before.iter().any(|c| c.is_line() || c.is_multiline_block()) {
-                self.print_before_token(before);
-                before = &[];
-            }
         }
         if is_override {
             self.print_space_before_identifier();
             self.print_str("override");
             self.print_soft_space();
         }
-        (before, after)
     }
 
     fn print_initializer(&mut self, value: &Expression<'_>, ctx: Context) {
