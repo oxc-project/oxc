@@ -471,8 +471,37 @@ impl<'a> PeepholeOptimizations {
                 Self::handle_for_of_statement(for_of_stmt, result, ctx);
             }
             Statement::BlockStatement(block_stmt) => Self::handle_block(result, block_stmt, ctx),
+            Statement::ExportDeclaration(export) => {
+                Self::handle_export_declaration(export, result, ctx);
+            }
             stmt => result.push(stmt),
         }
+    }
+
+    /// `export const a = 1; export const b = 2` => `export const a = 1, b = 2`
+    fn handle_export_declaration(
+        mut export: ArenaBox<'a, ExportDeclaration<'a>>,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let export_id = export.node_id();
+        if ctx.options().join_vars
+            && let Declaration::VariableDeclaration(var_decl) = &mut export.declaration
+            && !var_decl.declare
+            && let Some(Statement::ExportDeclaration(prev_export)) = result.last_mut()
+            && let Declaration::VariableDeclaration(prev_var_decl) = &mut prev_export.declaration
+            && !prev_var_decl.declare
+            && prev_var_decl.kind == var_decl.kind
+            && let Some(first) = var_decl.declarations.first()
+        {
+            let first = first.node_id();
+            ctx.state.move_comments(export_id, first);
+            ctx.state.move_comments(var_decl.node_id(), first);
+            prev_var_decl.declarations.append(&mut var_decl.declarations);
+            ctx.notice_change();
+            return;
+        }
+        result.push(Statement::ExportDeclaration(export));
     }
 
     /// Merge `expr` expression with the previous expression statement or emit as a new one.

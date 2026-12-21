@@ -1250,7 +1250,7 @@ fn keep_reads_of_retained_constant_declarations() {
     );
     test_options(
         "export const secondsInHour = 3600; export const secondsInDay = secondsInHour * 24;",
-        "export const secondsInHour = 3600; export const secondsInDay = 86400;",
+        "export const secondsInHour = 3600, secondsInDay = 86400;",
         &options,
     );
     // A removable declaration still pays for the single copy.
