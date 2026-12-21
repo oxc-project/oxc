@@ -1,8 +1,8 @@
-commit: 9cb19ed1
+commit: fa381208
 
 semantic_typescript Summary:
-AST Parsed     : 5889/5889 (100.00%)
-Positive Passed: 4245/5889 (72.08%)
+AST Parsed     : 5891/5891 (100.00%)
+Positive Passed: 4245/5891 (72.06%)
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/acceptableAlias1.ts
 Bindings mismatch:
 after transform: ScopeId(1): ["N", "X", "_M"]
@@ -1452,6 +1452,20 @@ rebuilt        : <None>
 Unresolved references mismatch:
 after transform: ["require"]
 rebuilt        : ["callme", "require"]
+
+semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/classVarianceResolveCircularity2.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["Bar", "Foo", "_defineProperty", "callme"]
+rebuilt        : ScopeId(0): ["Bar", "Foo", "_defineProperty"]
+Reference symbol mismatch for "callme":
+after transform: SymbolId(2) "callme"
+rebuilt        : <None>
+Reference symbol mismatch for "callme":
+after transform: SymbolId(2) "callme"
+rebuilt        : <None>
+Unresolved references mismatch:
+after transform: []
+rebuilt        : ["callme"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/classdecl.ts
 Bindings mismatch:
@@ -24414,6 +24428,155 @@ semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/vari
 Bindings mismatch:
 after transform: ScopeId(0): ["Chart", "Element", "p"]
 rebuilt        : ScopeId(0): ["p"]
+
+semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/varianceCycleCheckOrder.ts
+Bindings mismatch:
+after transform: ScopeId(1): ["_CovariantProperty", "check", "cond", "trigger", "u", "x0", "x1", "y1"]
+rebuilt        : ScopeId(1): ["_CovariantProperty", "check", "trigger", "u"]
+Bindings mismatch:
+after transform: ScopeId(5): ["_ContravariantFunction", "check", "cond", "trigger", "u", "x0", "x1", "y1"]
+rebuilt        : ScopeId(2): ["_ContravariantFunction", "check", "trigger", "u"]
+Bindings mismatch:
+after transform: ScopeId(11): ["_CallbackMethod", "check", "cond", "trigger", "u", "x0", "x1", "y1"]
+rebuilt        : ScopeId(3): ["_CallbackMethod", "check", "trigger", "u"]
+Bindings mismatch:
+after transform: ScopeId(17): ["_ExplicitIn", "check", "cond", "trigger", "u", "x0", "x1", "y1"]
+rebuilt        : ScopeId(4): ["_ExplicitIn", "check", "trigger", "u"]
+Bindings mismatch:
+after transform: ScopeId(23): ["_SwappedSelfReference", "check", "cond", "trigger", "u", "x0", "x1", "y1"]
+rebuilt        : ScopeId(5): ["_SwappedSelfReference", "check", "trigger", "u"]
+Bindings mismatch:
+after transform: ScopeId(28): ["_UnionProperty", "check", "cond", "trigger", "u", "x0", "x1", "y1"]
+rebuilt        : ScopeId(6): ["_UnionProperty", "check", "trigger", "u"]
+Bindings mismatch:
+after transform: ScopeId(32): ["_ThreeTypes", "check", "cond", "trigger", "u", "x0", "x1", "y1"]
+rebuilt        : ScopeId(7): ["_ThreeTypes", "check", "trigger", "u"]
+Bindings mismatch:
+after transform: ScopeId(41): ["_TypeAliases", "check", "cond", "trigger", "u", "x0", "x1", "y1"]
+rebuilt        : ScopeId(8): ["_TypeAliases", "check", "trigger", "u"]
+Reference symbol mismatch for "x0":
+after transform: SymbolId(6) "x0"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(9) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "cond":
+after transform: SymbolId(8) "cond"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(9) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "y1":
+after transform: SymbolId(10) "y1"
+rebuilt        : <None>
+Reference symbol mismatch for "x0":
+after transform: SymbolId(20) "x0"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(23) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "cond":
+after transform: SymbolId(22) "cond"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(23) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "y1":
+after transform: SymbolId(24) "y1"
+rebuilt        : <None>
+Reference symbol mismatch for "x0":
+after transform: SymbolId(35) "x0"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(38) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "cond":
+after transform: SymbolId(37) "cond"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(38) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "y1":
+after transform: SymbolId(39) "y1"
+rebuilt        : <None>
+Reference symbol mismatch for "x0":
+after transform: SymbolId(49) "x0"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(52) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "cond":
+after transform: SymbolId(51) "cond"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(52) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "y1":
+after transform: SymbolId(53) "y1"
+rebuilt        : <None>
+Reference symbol mismatch for "x0":
+after transform: SymbolId(63) "x0"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(66) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "cond":
+after transform: SymbolId(65) "cond"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(66) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "y1":
+after transform: SymbolId(67) "y1"
+rebuilt        : <None>
+Reference symbol mismatch for "x0":
+after transform: SymbolId(76) "x0"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(79) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "cond":
+after transform: SymbolId(78) "cond"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(79) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "y1":
+after transform: SymbolId(80) "y1"
+rebuilt        : <None>
+Reference symbol mismatch for "x0":
+after transform: SymbolId(92) "x0"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(95) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "cond":
+after transform: SymbolId(94) "cond"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(95) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "y1":
+after transform: SymbolId(96) "y1"
+rebuilt        : <None>
+Reference symbol mismatch for "x0":
+after transform: SymbolId(106) "x0"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(109) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "cond":
+after transform: SymbolId(108) "cond"
+rebuilt        : <None>
+Reference symbol mismatch for "x1":
+after transform: SymbolId(109) "x1"
+rebuilt        : <None>
+Reference symbol mismatch for "y1":
+after transform: SymbolId(110) "y1"
+rebuilt        : <None>
+Unresolved references mismatch:
+after transform: []
+rebuilt        : ["cond", "x0", "x1", "y1"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/varianceCycleEnteredAfterCanonicalEntry.ts
 Bindings mismatch:
