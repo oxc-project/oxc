@@ -369,19 +369,19 @@ impl ESTree for CatchParameterConverter<'_, '_> {
             var start, end,
                 previousParent = parent,
                 rest = parent = {
-                type: 'RestElement',
-                ...(IS_TS && { decorators: [] }),
-                argument: null,
-                ...(IS_TS && {
-                    optional: false,
-                    typeAnnotation: null,
-                    value: null,
-                }),
-                start: start = DESER[i32]( POS_OFFSET<FormalParameterRest>.rest.span.start ),
-                end: end = DESER[i32]( POS_OFFSET<FormalParameterRest>.rest.span.end ),
-                ...(RANGE && { range: [start, end] }),
-                ...(PARENT && { parent: previousParent }),
-            };
+                    type: 'RestElement',
+                    ...(IS_TS && { decorators: [] }),
+                    argument: null,
+                    ...(IS_TS && {
+                        optional: false,
+                        typeAnnotation: null,
+                        value: null,
+                    }),
+                    start: start = DESER[i32]( POS_OFFSET<FormalParameterRest>.rest.span.start ),
+                    end: end = DESER[i32]( POS_OFFSET<FormalParameterRest>.rest.span.end ),
+                    ...(RANGE && { range: [start, end] }),
+                    ...(PARENT && { parent: previousParent }),
+                };
             rest.argument = DESER[BindingPattern]( POS_OFFSET<FormalParameterRest>.rest.argument );
             if (IS_TS) {
                 rest.decorators = DESER[Vec<Decorator>](POS_OFFSET<FormalParameterRest>.decorators);
