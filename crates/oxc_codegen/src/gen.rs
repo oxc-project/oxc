@@ -4287,14 +4287,16 @@ impl Gen for TSExternalModuleDeclaration<'_> {
         p.print_ts_trailing_comments(self.id.node_id());
 
         if let Some(attributes) = &self.attributes {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             p.print_str("with");
-            p.print_soft_space();
+            p.print_ts_comments_after_token(attributes.node_id(), Slot::Leading);
+            p.print_soft_space_after_comments();
             print_ts_module_attributes(attributes, p, ctx);
+            p.print_ts_trailing_comments(attributes.node_id());
         }
 
         if let Some(body) = &self.body {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             body.print(p, ctx);
         } else {
             p.print_semicolon();
@@ -4320,11 +4322,12 @@ fn print_ts_module_attributes(attributes: &WithClause<'_>, p: &mut Codegen, ctx:
     // ESTree exposes only the entries. Anchor braces to the first and last entries
     // so native and ESTree codegen produce the same source maps.
     let span = Span::new(first.span.start, attributes.with_entries.last().unwrap().span.end);
-    p.print_curly_braces(span, false, |p| {
+    p.print_ts_body(attributes.node_id(), span, false, |p| {
         for attribute in &attributes.with_entries {
             p.print_leading_comments(attribute.node_id());
             p.print_indent();
             attribute.print(p, ctx);
+            p.print_ts_trailing_comments(attribute.node_id());
             p.print_semicolon();
             p.print_soft_newline();
         }
@@ -4538,9 +4541,7 @@ impl Gen for TSEnumMember<'_> {
         }
         p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
         if let Some(init) = &self.initializer {
-            if !matches!(p.last_byte(), Some(b'\n' | b'\t' | b' ')) {
-                p.print_soft_space();
-            }
+            p.print_soft_space_after_comments();
             p.print_equal();
             p.print_soft_space();
             if !p.options.minify {

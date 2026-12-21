@@ -45,6 +45,7 @@ fn test_comments_preserved_once_and_idempotent() {
         "type T = Box</* arg */ A | /* union */ B /* end */>;",
         "const n /* count */: number /* units */ = 1;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
+        r#"declare module "m" with /* attrs */ { type: "css"; /* inside */ } /* end */;"#,
         "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
         "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
     ] {
@@ -97,6 +98,17 @@ fn typescript_declaration_comments() {
     test_same("namespace N {\n\t/* empty */\n}\n");
     test_same("type T = {\n\t[/* key */ key: string /* end */]: number;\n};\n");
     test_same("declare module \"m\" with {\n\t/* b */\n} {}\n");
+}
+
+#[test]
+fn typescript_module_attribute_comments() {
+    test_same("declare module \"m\" with /* attrs */ {} /* end */;\n");
+    test_same("declare module \"m\" // name\nwith // attrs\n{\n\ttype: \"css\";\n} // end\n{}\n");
+    test_same("declare module \"m\" with\n// attrs\n{};\n");
+    test(
+        r#"declare module "m" with { type: "css" /* entry */; /* inside */ } {}"#,
+        "declare module \"m\" with {\n\ttype: \"css\" /* entry */;\n\t/* inside */\n} {}\n",
+    );
 }
 
 #[test]

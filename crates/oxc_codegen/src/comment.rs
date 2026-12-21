@@ -211,6 +211,12 @@ impl Codegen<'_> {
         }
     }
 
+    pub(crate) fn print_soft_space_after_comments(&mut self) {
+        if !matches!(self.last_byte(), Some(b'\n' | b'\t' | b' ')) {
+            self.print_soft_space();
+        }
+    }
+
     pub(crate) fn annotation_breaks_line(&self, id: NodeId) -> bool {
         self.comments.get(&(id, Slot::Annotation)).is_some_and(|comments| {
             comments.iter().any(|comment| comment.is_line() || comment.is_multiline_block())
@@ -274,7 +280,11 @@ impl Codegen<'_> {
         if !self.options.minify
             && let Some(comments) = self.take_comments(id, slot)
         {
-            self.print_after_token(&comments);
+            if slot == Slot::Leading && comments[0].preceded_by_newline() {
+                self.print_comments_anchored_to_self(&comments);
+            } else {
+                self.print_after_token(&comments);
+            }
         }
     }
 
