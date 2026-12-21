@@ -74,11 +74,12 @@ impl Builder<'_> {
                 .take_while(|&i| is_comment(children[i]))
                 .take(room)
                 .collect();
-            for i in ends {
+            for &i in &ends {
                 taken[i] = true;
-                part.nodes.insert(0, children[i]);
-                part.moved += 1;
             }
+            part.moved += ends.len();
+            // One splice, not an insert per comment, which a long run makes quadratic; `ends` is last to first, so reversed here
+            part.nodes.splice(0..0, ends.iter().rev().map(|&i| children[i]));
         }
 
         // Each run of parts leaves a hole
