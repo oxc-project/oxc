@@ -1111,7 +1111,6 @@ impl<'a> Codegen<'a> {
                 self.print_ascii_byte(b'(');
                 self.print_leading_comments_before_expression(expr);
                 let inner = if let Expression::ParenthesizedExpression(paren) = expr {
-                    self.mark_comment_owner(paren.node_id());
                     &paren.expression
                 } else {
                     expr
