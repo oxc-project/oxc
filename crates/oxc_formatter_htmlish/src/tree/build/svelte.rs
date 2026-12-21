@@ -207,31 +207,15 @@ impl Builder<'_> {
         }
     }
 
-    /// Svelte's compiler trims the whitespace on that side of `id`, a child of `parent_id` (`DialectRules::fragment_edges_trimmed`):
-    /// it is at its fragment's edge, nothing but what the compiler takes out of the fragment between
-    /// (a comment, `{@const}`, `<svelte:head>`, a snippet, a root `<script>` / `<style>`; not a hidden element or an empty block, which stay in it).
-    /// Not where the run passes `id` to `flow_item` past it (an empty block, a hidden element): part of it is between them,
-    /// unless the compiler takes `id` out of the fragment too (`{@const}` at the edge).
-    pub(super) fn trims_edge(
-        &self,
-        id: NodeId,
-        flow_item: NodeId,
-        parent_id: NodeId,
-        leading: bool,
-    ) -> bool {
+    /// Svelte's compiler trims the whitespace on side `side` of `id` (leading where `true`, wherever the run reaches past `id`), in its nearest box `parent_id`
+    /// (`DialectRules::fragment_edges_trimmed`): it is at its fragment's edge, nothing but what the compiler takes out of the fragment between
+    /// (`Builder::taken_out_of_fragment`; not a hidden element or an empty block, which stay in it: `<span> {#if b}{/if} x` trims the first space only).
+    pub(super) fn trims_edge(&self, id: NodeId, parent_id: NodeId, side: bool) -> bool {
         let t = &self.tree;
-        let hoisted = |n: NodeId| self.taken_out_of_fragment(n);
-        if !t.rules.fragment_edges_trimmed
-            || t[parent_id].keeps_fragment_edges
-            // `flow_item` is past `id`, not `id` or in it (a block's content)
-            || (!hoisted(id)
-                && std::iter::successors(Some(flow_item), |&n| t.root[n].parent)
-                    .take_while(|&n| n != parent_id)
-                    .all(|n| n != id))
-        {
+        if !t.rules.fragment_edges_trimmed || t[parent_id].keeps_fragment_edges {
             return false;
         }
-        let step = |n: NodeId| if leading { t[n].prev } else { t[n].next };
-        std::iter::successors(step(id), |&n| step(n)).all(hoisted)
+        let step = |n: NodeId| if side { t[n].prev } else { t[n].next };
+        std::iter::successors(step(id), |&n| step(n)).all(|n| self.taken_out_of_fragment(n))
     }
 }

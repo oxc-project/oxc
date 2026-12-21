@@ -219,10 +219,9 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
 }
 
 /// A Svelte block at the content's edge borrows no tag marker for a line break to go in (`<b⏎  >x`), so glued where whitespace renders it stays glued.
-/// Not Angular's (DIVERGENCES.md#angular-glued-block-markers), nor in Svelte's trimming mode, where the tree reads a block that may render nothing at an edge as glued.
+/// Not Angular's, whose whitespace-only text there its compiler drops (DIVERGENCES.md#angular-glued-block-markers).
 fn borrows_no_marker(t: &Tree<'_>, edge: NodeId) -> bool {
-    let rules = t.rules();
-    rules.block_edges_are_fragment_edges && !rules.fragment_edges_trimmed && t.is_block(edge)
+    t.rules().block_edges_are_fragment_edges && t.is_block(edge)
 }
 
 /// The last child is a comment or `pre` text ending in a line break plus exactly the element's indentation,

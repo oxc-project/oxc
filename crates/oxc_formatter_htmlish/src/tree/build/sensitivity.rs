@@ -155,8 +155,8 @@ impl Builder<'_> {
                 )
             } else {
                 (
-                    self.side_sensitive_with(id, id, parent, prev, true),
-                    self.side_sensitive_with(id, id, parent, after, false),
+                    self.side_sensitive_with(id, id, parent, prev, true, true),
+                    self.side_sensitive_with(id, id, parent, after, false, false),
                 )
             };
             index += 1;
@@ -199,13 +199,14 @@ impl Builder<'_> {
         leading: bool,
     ) -> bool {
         let t = &self.tree;
-        // An empty block passes the run: its sides are those of the content around it
-        let (flow_item, neighbor, leading) = match (flow_item, neighbor) {
+        // An empty block passes the run: its sides are those of the content around it, `flow_item`'s side flipped where the run met nothing on `id`'s;
+        // `leading` stays the side of `id` the gap is on
+        let (flow_item, neighbor, flow_leading) = match (flow_item, neighbor) {
             (Some(flow_item), neighbor) => (flow_item, neighbor, leading),
             (None, Some(neighbor)) => (neighbor, None, !leading),
             (None, None) => (id, None, leading),
         };
-        // At the content's edge, the run is the one the block's own side faces, decided outside it
+        // Where nothing renders across in the block (its content's edge, or past what renders nothing to it), the run is the one the block's own side faces, decided outside it
         if neighbor.is_none() && t.is_block(parent_id) {
             // Svelte reads a block's content edge as its fragment's, wherever the block is, as an element's content edge:
             // none of its whitespace renders in a hidden box (`<svelte:head>`'s), all of it in a pre-like one,
@@ -215,17 +216,26 @@ impl Builder<'_> {
                 let parent = &t[flow_parent];
                 return parent.display != Display::None
                     && (parent.pre_like
-                        || (!self.trims_edge(id, flow_item, flow_parent, leading)
+                        || (!self.trims_edge(id, flow_parent, leading)
                             && self.display_of(flow_item).sides_sensitive()));
             }
             let block = &t[parent_id];
-            return if leading { block.leading_sensitive } else { block.trailing_sensitive };
+            return if flow_leading { block.leading_sensitive } else { block.trailing_sensitive };
         }
         // The rules are the nearest box's
-        self.side_sensitive_with(id, flow_item, self.flow_parent(parent_id), neighbor, leading)
+        self.side_sensitive_with(
+            id,
+            flow_item,
+            self.flow_parent(parent_id),
+            neighbor,
+            flow_leading,
+            leading,
+        )
     }
 
-    /// `flow_item` is the node the run meets on `id`'s side (`id` itself, unless it is a block).
+    /// - `flow_item`: the node the run meets on `id`'s side, `id` itself unless it renders nothing there (a block, a hidden element)
+    /// - `leading`: `flow_item`'s side of the gap, the other one where the run met nothing on `id`'s side
+    /// - `side`: the side of `id` the gap is on
     fn side_sensitive_with(
         &self,
         id: NodeId,
@@ -233,6 +243,7 @@ impl Builder<'_> {
         parent_id: NodeId,
         neighbor: Option<NodeId>,
         leading: bool,
+        side: bool,
     ) -> bool {
         let t = &self.tree;
         let parent = &t[parent_id];
@@ -253,7 +264,7 @@ impl Builder<'_> {
                 let child = self.root_child(flow_item);
                 if leading { t[child].prev } else { t[child].next }.is_none()
             }))
-            || self.trims_edge(id, flow_item, parent_id, leading)
+            || self.trims_edge(id, parent_id, side)
         {
             false
         } else {
