@@ -28,6 +28,11 @@ fn test_comments_preserved_once_and_idempotent() {
         "\"use strict\" /* a */; /* b */\n(\"use strict\"); // end\nfoo();",
         "function f() { \"use strict\" // note\n; // after\n return 1; }",
         "((\"text\" /* inner */) /* outer */); foo();",
+        "if (x) {} // a\nelse /* b */ if (y) {}",
+        "if (x) /* a */ ; /* b */ else /* c */ ;",
+        "do /* empty */ ; // next\nwhile (x);",
+        "try {} // a\ncatch (e // b\n) {} // c\nfinally {}",
+        "for (let i = 0; i // test\n; i++ // update\n) {}",
         "'use strict'; var _defer; /* istanbul ignore file */\nif (next) run();",
         "foo(); // v8 ignore file\nbar();",
         "switch (x) { case 1: a(); b(); // fall through\ndefault: c(); // last\n}",
@@ -80,6 +85,12 @@ fn minify_keeps_comments_in_place() {
             "((\"text\"/* inner */)/* outer */);foo();",
         ),
         ("{ const x = 1 /* end */; }", "{const x=1/* end */;}"),
+        ("if (x) {} /* a */ else {}", "if(x){}/* a */else{}"),
+        (
+            "try {} catch (e /* c */) {} /* d */ finally {}",
+            "try{}catch(e/* c */){}/* d */finally{}",
+        ),
+        ("for (const x /* a */ of /* b */ xs) /* c */ ;", "for(const x/* a */of/* b */xs)/* c */;"),
         ("new X(/* args */);", "new X(\n/* args */\n);"),
         ("type T = A /* end */ | B;", "type T=A/* end */|B;"),
         ("type T = number[/* inner */];", "type T=number[/* inner */];"),
@@ -117,6 +128,46 @@ fn minify_keeps_comments_in_place() {
     ] {
         test_options(source, expected, options.clone());
         test_options(expected, expected, options.clone());
+    }
+}
+
+#[test]
+fn control_flow_comments() {
+    test_same("if (x) {} /* a */ else if (y) {} /* b */ else {}\n");
+    test_same("try {} /* a */ catch (/* b */ e /* c */) /* d */ {} /* e */ finally {}\n");
+    test_same("try {} // a\ncatch (e // b\n) {} // c\nfinally {}\n");
+    test_same("do {} /* a */ while (/* b */ x /* c */);\n");
+    test_same("for (/* a */ i = 0 /* b */; /* c */ i < 3 /* d */; /* e */ i++ /* f */) {}\n");
+    test_same("for (/* a */ key /* b */ in /* c */ obj /* d */);\n");
+    test_same("for (const x /* a */ of /* b */ xs /* c */) /* d */ ;\n");
+    test_same("label /* a */: while (x) {\n\tbreak /* b */ label /* c */;\n}\n");
+    test_same("switch (x /* a */) {\n\tcase /* b */ y /* c */: break;\n}\n");
+    test_same("switch (x) {\n\t/* inside */\n}\n");
+}
+
+#[test]
+fn catch_comments_after_removing_finally() {
+    use oxc_allocator::Allocator;
+    use oxc_ast::ast::Statement;
+    use oxc_codegen::Codegen;
+    use oxc_parser::Source;
+    use oxc_span::SourceType;
+
+    let allocator = Allocator::default();
+    let source = "try {} catch {} /* keep */ finally {} /* end */";
+    let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+    let Statement::TryStatement(stmt) = &mut program.body[0] else { unreachable!() };
+    stmt.finalizer = None;
+
+    for (minify, expected) in [
+        (false, "try {} catch {}\n/* keep */\n/* end */\n"),
+        (true, "try{}catch{}\n/* keep */\n/* end */\n"),
+    ] {
+        let mut options = crate::default_options();
+        options.minify = minify;
+        let code = Codegen::new().with_options(options.clone()).build(&program).code;
+        assert_eq!(code, expected);
+        test_options(&code, expected, options);
     }
 }
 

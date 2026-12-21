@@ -919,6 +919,19 @@ impl<'a> Codegen<'a> {
         self.print_ascii_byte(b'}');
     }
 
+    fn print_empty_body(&mut self, empty: &EmptyStatement, map_semicolon: bool) {
+        if self.has_comment(empty.node_id()) {
+            self.print_soft_space_before_comments(empty.node_id());
+        }
+        self.print_leading_comments_anchored_to_self(empty.node_id());
+        if map_semicolon {
+            self.add_source_mapping(empty.span);
+        }
+        self.print_semicolon();
+        self.print_soft_newline();
+        self.print_trailing_comments(empty.node_id());
+    }
+
     fn print_body(&mut self, stmt: &Statement<'_>, ctx: Context) {
         match stmt {
             Statement::BlockStatement(stmt) => {
@@ -926,11 +939,7 @@ impl<'a> Codegen<'a> {
                 self.print_block_statement(stmt, ctx);
                 self.print_soft_newline();
             }
-            Statement::EmptyStatement(empty) => {
-                self.mark_comment_owner(empty.node_id());
-                self.print_semicolon();
-                self.print_soft_newline();
-            }
+            Statement::EmptyStatement(empty) => self.print_empty_body(empty, false),
             stmt => {
                 // The statement's first token inserts a hard space itself (via
                 // `print_space_before_identifier`) when it would merge with a preceding

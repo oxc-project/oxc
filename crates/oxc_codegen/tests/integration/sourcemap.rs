@@ -279,6 +279,13 @@ fn no_invalid_tokens_beyond_source() {
 }
 
 #[test]
+fn empty_body_semicolon_mappings() {
+    let tokens = sourcemap_tokens("for (;;);\ndo; while (x);", SourceType::mjs());
+    assert!(first_generated_position_for_source(&tokens, pos(0, 8)).is_none());
+    assert!(has_mapping(&tokens, pos(1, 2), pos(1, 2)));
+}
+
+#[test]
 fn indented_statement_mappings_start_after_generated_indent() {
     let tokens = sourcemap_tokens(
         r"if (foo) {
