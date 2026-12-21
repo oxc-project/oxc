@@ -6,6 +6,8 @@ pub mod esbuild;
 pub mod js;
 #[cfg(feature = "sourcemap")]
 pub mod sourcemap;
+#[cfg(feature = "sourcemap")]
+pub mod sourcemap_scopes;
 pub mod ts;
 
 mod tester;
