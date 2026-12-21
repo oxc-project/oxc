@@ -3579,6 +3579,8 @@ impl Codegen<'_> {
 
 impl Gen for TSTypeAnnotation<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        // In `x: /* c */ (A | B)`, the annotation owns the comment when parentheses are stripped.
+        p.mark_comment_owner(self.node_id());
         self.type_annotation.print(p, ctx);
         p.print_inline_trailing_comments(self.node_id());
     }
