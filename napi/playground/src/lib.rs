@@ -218,7 +218,7 @@ impl Oxc {
         let ParserReturn { program, diagnostics, module_record, .. } =
             source.parse_with_options(parser_options);
         self.diagnostics.extend(diagnostics);
-        (program, module_record)
+        (program, module_record.unwrap())
     }
 
     fn build_semantic<'a>(

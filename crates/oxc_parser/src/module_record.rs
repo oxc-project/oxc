@@ -56,7 +56,7 @@ impl<'a> ModuleRecordBuilder<'a> {
         }
     }
 
-    pub fn build(self) -> (ModuleRecord<'a>, Vec<OxcDiagnostic>) {
+    pub fn build(self) -> (Option<ModuleRecord<'a>>, Vec<OxcDiagnostic>) {
         let Self {
             allocator,
             source_type,
@@ -72,23 +72,28 @@ impl<'a> ModuleRecordBuilder<'a> {
             default_export_spans,
         } = self;
 
-        let mut module_record =
-            ModuleRecord { has_module_syntax, requested_modules, ..ModuleRecord::new(allocator) };
-        if build_module_record {
-            module_record.exported_bindings = exported_bindings;
-            // The `ParseModule` algorithm requires `importedBoundNames` (import entries) to be
-            // resolved before resolving export entries.
-            module_record.import_entries = import_entries.unwrap().into_vec();
-            Self::resolve_export_entries(
-                allocator,
-                &mut module_record,
-                export_entries.unwrap().into_vec(),
-            );
-            module_record.dynamic_imports = dynamic_imports.unwrap().into_vec();
-            module_record.import_metas = import_metas.unwrap().into_vec();
-        }
         let errors = Self::errors(source_type, &exported_bindings_duplicated, default_export_spans);
-        (module_record, errors)
+        if !build_module_record {
+            return (None, errors);
+        }
+
+        // The `ParseModule` algorithm requires `importedBoundNames` (import entries) to be
+        // resolved before resolving export entries.
+        let mut module_record = ModuleRecord {
+            has_module_syntax,
+            requested_modules,
+            exported_bindings,
+            import_entries: import_entries.unwrap().into_vec(),
+            dynamic_imports: dynamic_imports.unwrap().into_vec(),
+            import_metas: import_metas.unwrap().into_vec(),
+            ..ModuleRecord::new(allocator)
+        };
+        Self::resolve_export_entries(
+            allocator,
+            &mut module_record,
+            export_entries.unwrap().into_vec(),
+        );
+        (Some(module_record), errors)
     }
 
     /// Returns true if the file contains module syntax (import/export declarations or import.meta).
@@ -638,7 +643,7 @@ mod module_record_tests {
             ParseOptions { build_module_record: true, ..ParseOptions::default() },
         );
         assert!(ret.diagnostics.is_empty());
-        ret.module_record
+        ret.module_record.unwrap()
     }
 
     fn assert_empty_module_record(module_record: &ModuleRecord<'_>) {
@@ -653,23 +658,32 @@ mod module_record_tests {
     }
 
     #[test]
-    fn disabled_module_record_keeps_module_syntax_only() {
-        let allocator = Allocator::default();
-        let ret = Source::from_str(
-            "import value from 'dep'; export { value };",
-            SourceType::mjs(),
-            &allocator,
-        )
-        .parse();
+    fn module_record_is_opt_in() {
+        for (bytes, fatal_error) in [(b"".as_slice(), false), (b"\xff", true)] {
+            let allocator = Allocator::default();
+            let source = || Source::from_bytes(bytes, SourceType::mjs(), &allocator);
+            let disabled = source().parse();
+            assert_eq!(disabled.fatal_error, fatal_error);
+            assert!(disabled.module_record.is_none());
 
-        assert!(ret.diagnostics.is_empty());
-        assert!(ret.module_record.has_module_syntax);
-        assert_empty_module_record(&ret.module_record);
+            let full = source().parse_with_options(ParseOptions {
+                build_module_record: true,
+                ..ParseOptions::default()
+            });
+            assert_eq!(full.fatal_error, fatal_error);
+            assert_empty_module_record(&full.module_record.unwrap());
+        }
     }
 
     #[test]
     fn disabled_module_record_preserves_unambiguous_source_type() {
-        for source in ["const value = 1;", "export const value = 1;"] {
+        for (source, is_module) in [
+            ("const value = 1;", false),
+            ("export const value = 1;", true),
+            ("import('dep')", false),
+            ("import.meta", true),
+            ("await(0); export { default } from 'x';", true),
+        ] {
             let allocator = Allocator::default();
             let source_type = SourceType::unambiguous();
             let full = Source::from_str(source, source_type, &allocator).parse_with_options(
@@ -678,18 +692,16 @@ mod module_record_tests {
             let disabled = Source::from_str(source, source_type, &allocator).parse();
 
             assert_eq!(disabled.program.source_type, full.program.source_type, "{source}");
-            assert_eq!(
-                disabled.module_record.has_module_syntax,
-                full.module_record.has_module_syntax
-            );
+            assert_eq!(disabled.program.source_type.is_module(), is_module, "{source}");
+            assert!(disabled.module_record.is_none());
+            assert_eq!(full.module_record.unwrap().has_module_syntax, is_module, "{source}");
         }
     }
 
     fn disabled_diagnostic_message(source_text: &str) -> String {
         let allocator = Allocator::default();
         let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
-        assert!(ret.module_record.has_module_syntax);
-        assert_empty_module_record(&ret.module_record);
+        assert!(ret.module_record.is_none());
         assert_eq!(ret.diagnostics.len(), 1);
         ret.diagnostics[0].message.to_string()
     }
@@ -1010,9 +1022,10 @@ mod module_record_tests {
                 ParseOptions { build_module_record: true, ..ParseOptions::default() },
             );
             assert!(ret.diagnostics.is_empty());
-            assert!(ret.module_record.local_export_entries.is_empty());
-            assert_eq!(ret.module_record.indirect_export_entries.len(), 1);
-            let entry = &ret.module_record.indirect_export_entries[0];
+            let module_record = ret.module_record.unwrap();
+            assert!(module_record.local_export_entries.is_empty());
+            assert_eq!(module_record.indirect_export_entries.len(), 1);
+            let entry = &module_record.indirect_export_entries[0];
             let import_start = u32::try_from(source.find("import d").unwrap()).unwrap() + 7;
             assert_eq!(
                 entry.import_name,
@@ -1129,7 +1142,7 @@ mod module_record_tests {
             ParseOptions { build_module_record: true, ..ParseOptions::default() },
         );
         assert!(ret.diagnostics.is_empty());
-        let module_record = ret.module_record;
+        let module_record = ret.module_record.unwrap();
         assert_eq!(
             module_record
                 .local_export_entries
@@ -1210,8 +1223,9 @@ mod module_record_tests {
                 ParseOptions { build_module_record: true, ..ParseOptions::default() },
             );
         assert!(ret.diagnostics.is_empty());
-        assert_eq!(ret.module_record.dynamic_imports.len(), 1);
-        assert_eq!(ret.module_record.dynamic_imports[0].span, Span::new(28, 39));
+        let module_record = ret.module_record.unwrap();
+        assert_eq!(module_record.dynamic_imports.len(), 1);
+        assert_eq!(module_record.dynamic_imports[0].span, Span::new(28, 39));
 
         // Type arguments cannot be followed by `b` on the same line, so `<` is a comparison
         let module_record = build(&allocator, "a < {[import('m')]: 1} > b;");

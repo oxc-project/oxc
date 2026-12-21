@@ -183,7 +183,7 @@ fn parse_with_return(
 
     let mut program = ret.program;
     let source_text = program.source_text;
-    let mut module_record = ret.module_record;
+    let mut module_record = ret.module_record.unwrap();
     let mut diagnostics = ret.diagnostics;
 
     if options.show_semantic_errors == Some(true) {

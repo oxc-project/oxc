@@ -1507,7 +1507,8 @@ impl Runtime {
         let mut semantic = semantic_ret.semantic;
         semantic.set_irregular_whitespaces(ret.irregular_whitespaces);
 
-        let module_record = Arc::new(ModuleRecord::new(path, &ret.module_record, &semantic));
+        let module_record =
+            Arc::new(ModuleRecord::new(path, ret.module_record.as_ref().unwrap(), &semantic));
 
         let tokens = ret.tokens.into_boxed_slice();
 
