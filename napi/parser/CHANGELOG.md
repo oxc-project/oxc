@@ -4,6 +4,76 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
+- 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
+- 2390e12 syntax,ast: [**BREAKING**] Add arena-backed `NodeIdCounter` to Program (#31021) (Cameron)
+- 0f5195f ast,parser: [**BREAKING**] Change `Comment::node_id` to `Cell<Option<NodeId>>` (#31020) (Cameron)
+
+### 🚀 Features
+
+- 5a74bcf minifier: Merge consecutive exported declarations (#31708) (Dunqing)
+- df042a8 parser: Recognize `@__NOINLINE__` annotations on call expressions (#31678) (Cameron)
+- dd5bd52 parser: Check in debug builds that AST pointers are in arena or source text (#31457) (overlookmotel)
+- 9c7cc9e regular_expression: Add Unicode 18.0 script properties (#31466) (Dunqing)
+- e4bc240 allocator: Fixed-size allocators never allocate at very start of block (#31445) (overlookmotel)
+- cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
+- db6d556 parser: Populate `Program::next_node_id` from parser (#31022) (Cameron)
+- 7c79849 parser: Assign comments to AST nodes (#30596) (Cameron)
+- 560afe3 parser: Align `Source`'s contents on 64 (#31369) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- e068cac parser: Reject line breaks before definite assignment assertions in class fields (#31485) (Cameron)
+- 3a94375 parser,semantic: Respect await and strict mode in interface signatures (#31497) (Cameron)
+- 4b6ce9c parser: Reject misplaced import and export declarations in TypeScript (#31649) (Cameron)
+- d77b5bf parser: Treat default-exported function signatures as value exports (#31650) (Cameron)
+- ae820fe parser: Reject parameter initializers in TypeScript signatures without bodies (#31494) (Cameron)
+- a3e3ce1 parser: Reject canonical numeric strings as enum member names (#31493) (Cameron)
+- 025dbb6 parser: Require `in` before `out` in TypeScript variance annotations (#31502) (Cameron)
+- 0893376 parser: Reject trailing commas in TypeScript type argument lists (#31491) (Cameron)
+- 8c1a442 parser: Reject invalid TypeScript heritage, index and namespace export names (#31489) (Cameron)
+- b43b62a parser: Validate abstract and ambient auto-accessors and private fields (#31488) (Cameron)
+- 04728ce parser: Reject unparenthesized TypeScript assertions as assignment targets (#31486) (Cameron)
+- c2db912 parser: Reject escaped `as` keywords after `type` in import and export specifiers (#31484) (Cameron)
+- 44fa279 parser: Reject reserved words as TypeScript type predicate parameters (#31483) (Cameron)
+- e91010b parser: Reject a comma after `import source from` (#31482) (Cameron)
+- 9a62485 parser: Parse bare `yield` in `for-in` initializers (#31481) (Cameron)
+- f9c739d parser: Avoid stack overflow when checking pointers in long operator chains (#31479) (Cameron)
+- 736135c parser: Parse `typeof is` as a return type (#31478) (Cameron)
+- 3320ceb regular_expression: Allocate `General_Category` name in arena (#31455) (overlookmotel)
+- cd18027 parser: Allocate `yield` identifier name in arena (#31454) (overlookmotel)
+- 0a58240 parser: Only apply `PURE` comments before parentheses to a lone call (#30585) (Dunqing)
+
+### ⚡ Performance
+
+- 7231de5 napi/parser, linter/plugins: Remove error branches from enum raw transfer deserializers (#31636) (overlookmotel)
+- 48cee68 parser: Group token kinds used in expression hot paths (#31580) (Cameron)
+- a2a63e3 parser: Keep current and previous tokens at small offsets (#31579) (Cameron)
+- caf858b parser: Parse member accesses and calls in one loop (#31576) (Cameron)
+- 6a556d4 parser: Scan string literals and indentation in 16-byte chunks (#31569) (Cameron)
+- 2f5453d parser: Parse TypeScript type references directly after an identifier (#31565) (Cameron)
+- 6e4fcde parser: Shrink the keyword table from 8 KiB to 4 KiB (#31560) (Cameron)
+- fdb3a8b parser: Scan ASCII letters in identifiers 16 bytes at a time (#31561) (Cameron)
+- 6322873 str: `JSStr` store length and flags packed in a `u64` (#31451) (overlookmotel)
+- 97b1a79 regular_expression: Skip atom checks for plain pattern characters (#31439) (Gal Be)
+- 6423c09 napi/parser, linter/plugins: Inline fast path for string deserialization (#31302) (overlookmotel)
+- 420193a napi/parser, linter/plugins: Check 16 bytes at a time for non-ASCII when deserializing strings (#31370) (overlookmotel)
+- c36aac2 napi/parser, linter/plugins: Faster deserialization of `Option`s (#31446) (overlookmotel)
+- 4ec3419 parser: Assign leading comments after delimiters and separators while parsing (#30598) (Cameron)
+- d611c67 parser: Assign comments in statement, class and switch lists while parsing (#30597) (Cameron)
+- 8763d59 regular_expression: Preallocate and push regex literal units directly (#31342) (Gal Be)
+- 2af1f28 napi/parser, linter/plugins: Define raw transfer deserializers as `const` arrow functions (#31352) (overlookmotel)
+
+### 📚 Documentation
+
+- 95e947e agents: Scope parser testing guidance to the parser (#31744) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
 ## [0.163.0] - 2026-12-14
 
 ### 🚀 Features

@@ -4,6 +4,36 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
+
+### 🚀 Features
+
+- 7858c4c codegen: Preserve `@__NOINLINE__` annotations on call expressions (#31679) (Cameron)
+- cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
+
+### 🐛 Bug Fixes
+
+- eaa004a codegen: Parenthesize destructuring arguments in minified output (#31480) (Cameron)
+- 0f85391 codegen: Parenthesize destructuring assignments in argument lists (#31477) (Cameron)
+- a0c3962 codegen: Parenthesize `as` expressions before bitwise OR and AND (#31475) (Cameron)
+- 4eb3753 codegen: Cover generated lines which no mapping reaches (#31388) (Dunqing)
+
+### ⚡ Performance
+
+- fcb2cf6 codegen: Cache the last ASCII line range for source maps (#31696) (Cameron)
+- 2979324 codegen: Check short identifiers for ASCII in overlapping words (#31694) (Cameron)
+- 63147e1 codegen: Reserve one source map token per 8 source bytes (#31379) (Jerry Zhao)
+
+### 📚 Documentation
+
+- 6e69dd6 agents: Document codegen integration tests and fixture prerequisites (#31700) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
 ## [0.163.0] - 2026-12-14
 
 ### 🐛 Bug Fixes

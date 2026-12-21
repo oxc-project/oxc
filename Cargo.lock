@@ -1599,7 +1599,7 @@ checksum = "d211803b9b6b570f68772237e415a029d5a50c65d382910b879fb19d3271f94d"
 
 [[package]]
 name = "oxc"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "oxc_allocator",
  "oxc_ast",
@@ -1707,7 +1707,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_allocator"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "allocator-api2",
  "hashbrown 0.17.1",
@@ -1726,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_ast"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "bitflags",
  "oxc_allocator",
@@ -1743,7 +1743,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_ast_macros"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "phf",
  "proc-macro2",
@@ -1788,7 +1788,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_ast_visit"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "oxc_allocator",
  "oxc_ast",
@@ -1824,7 +1824,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_cfg"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "bitflags",
  "itertools",
@@ -1836,7 +1836,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_codegen"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "bitflags",
  "cow-utils",
@@ -1877,7 +1877,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_compat"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "cow-utils",
  "oxc-browserslist",
@@ -1945,14 +1945,14 @@ dependencies = [
 
 [[package]]
 name = "oxc_data_structures"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "ropey",
 ]
 
 [[package]]
 name = "oxc_diagnostics"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "bytecount",
  "cow-utils",
@@ -1969,7 +1969,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_ecmascript"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "cow-utils",
  "itoa",
@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_estree"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "itoa",
  "oxc_data_structures",
@@ -2000,7 +2000,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_estree_tokens"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "itoa",
  "oxc_ast",
@@ -2198,7 +2198,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_isolated_declarations"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "bitflags",
  "insta",
@@ -2217,7 +2217,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_jsdoc"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "oxc_ast",
  "oxc_span",
@@ -2243,7 +2243,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_lexer"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "constcat",
  "memchr",
@@ -2345,7 +2345,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_mangler"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "oxc_allocator",
  "oxc_ast",
@@ -2362,7 +2362,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_minifier"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "cow-utils",
  "insta",
@@ -2390,7 +2390,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_minify_napi"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "lazy-regex",
  "mimalloc-safe",
@@ -2429,7 +2429,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_napi"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "napi",
  "napi-build",
@@ -2446,7 +2446,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_parser"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "bitflags",
  "cow-utils",
@@ -2472,7 +2472,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_parser_napi"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "mimalloc-safe",
  "napi",
@@ -2510,7 +2510,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_react_compiler"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "bitflags",
  "convert_case",
@@ -2537,7 +2537,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_regular_expression"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "bitflags",
  "insta",
@@ -2607,7 +2607,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_semantic"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "insta",
  "itertools",
@@ -2634,7 +2634,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_simd"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "oxc_data_structures",
  "oxc_simd_macros",
@@ -2642,7 +2642,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_simd_macros"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2667,7 +2667,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_span"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "oxc-schemars",
  "oxc_allocator",
@@ -2693,7 +2693,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_str"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "compact_str",
  "hashbrown 0.17.1",
@@ -2708,7 +2708,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_syntax"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "bitflags",
  "cow-utils",
@@ -2796,7 +2796,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_transform_napi"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "mimalloc-safe",
  "napi",
@@ -2810,7 +2810,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_transform_react_napi"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "mimalloc-safe",
  "napi",
@@ -2838,7 +2838,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_transformer"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "base64",
  "compact_str",
@@ -2871,7 +2871,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_transformer_plugins"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "cow-utils",
  "insta",
@@ -2898,7 +2898,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_traverse"
-version = "0.163.0"
+version = "0.164.0"
 dependencies = [
  "itoa",
  "oxc_allocator",
@@ -4239,7 +4239,7 @@ dependencies = [
  "cc",
  "libc",
  "same-file",
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
