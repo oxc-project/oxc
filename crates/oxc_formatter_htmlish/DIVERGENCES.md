@@ -893,6 +893,32 @@ Where the line is long, a glued element after it breaks in its own tags instead 
 Prettier breaks before that `>` (`</a` then `>.`), but in Vue and Angular after an element holding only `{{ }}` and a space (prettier/prettier#20134), and the parent's in DIVERGENCES.md#ignored-closing-end-once.
 Where the node glued after it prints that `>`, Prettier drops the whitespace before it (`</b>y`), and keeps it where the parent does.
 
+## ignored-start-tag-as-written
+
+- Why: invariant (prettier/prettier#20798)
+- Pin: `tests/fixtures/html/ignored-start-tag-as-written.html`
+
+```html
+<!-- input -->
+<div><!-- prettier-ignore --><SPAN   >foo</SPAN></div>
+<div><!-- prettier-ignore --><IMG   src="a"></div>
+<div><!-- prettier-ignore --><SpAn class="a"   >foo</SpAn> bar</div>
+
+<!-- ours -->
+<div><!-- prettier-ignore --><SPAN   >foo</SPAN></div>
+<div><!-- prettier-ignore --><IMG   src="a"></div>
+<div><!-- prettier-ignore --><SpAn class="a"   >foo</SpAn> bar</div>
+
+<!-- prettier -->
+<div><!-- prettier-ignore --><span   >foo</SPAN></div>
+<div><!-- prettier-ignore --><img   src="a"></div>
+<div><!-- prettier-ignore --><span class="a"   >foo</SpAn> bar</div>
+```
+
+The `prettier-ignore` comment's target is altered: Prettier lets the comment glued before it borrow the marker it starts with, and prints that marker normalized,
+a known name lowercased; ours did so too, also for a doctype's `<!doctype` and a conditional comment's condition (`<!--[if   IE]>` printed `<!--[if IEIE]>`, the rest sliced by the shorter marker).
+A suppressed node lends no opening marker, and stays glued to text before it, so all of it prints as written (prettier/prettier#20798 proposes the same).
+
 ## line-break-before-borrowed-end
 
 - Why: invariant

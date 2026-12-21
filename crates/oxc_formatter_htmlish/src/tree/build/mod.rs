@@ -335,10 +335,10 @@ impl Builder<'_> {
                 && glued_after
                 && item.ends_in_text_like
                 && !parent_lends_none,
-            next_opening_start: item
-                .next
-                .is_some_and(|next| !t[next].text_like && !t.lends_no_marker(next))
-                && item.text_like
+            // A suppressed node prints as written, so it lends no `<tag`
+            next_opening_start: item.next.is_some_and(|next| {
+                !t[next].text_like && !t.lends_no_marker(next) && !t[next].suppressed
+            }) && item.text_like
                 && glued_after,
         }
     }

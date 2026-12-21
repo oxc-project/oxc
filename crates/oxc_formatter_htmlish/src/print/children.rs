@@ -60,11 +60,11 @@ fn between(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
     }
 
     if (p.borrows.next_opening_start
-        && (n.suppressed
+        && (
             // 123<a
             //      ~
             //   ><b>
-            || n.first_child.is_some()
+            n.first_child.is_some()
             // `{{ }}`, which holds its expression as an element holds its children
             || t.is_interpolation(next)
             // 123{n, plural, …}: printed as written, nothing breaks in it, even with no case (`{a, select,}`)
@@ -82,8 +82,10 @@ fn between(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
         //             ~
         // />123
         || (t.element(prev).is_some() && p.self_closing && n.borrows.prev_closing_end)
-        // A suppressed node prints as written, its end tag whole (`</a>.`), as its start tag is above
+        // A suppressed node prints as written: its end tag whole (`</a>.`),
+        // and its start tag, which lends no `<tag` to text glued before it (`x<!-- prettier-ignore --><A>`)
         || (p.suppressed && n.borrows.prev_closing_end)
+        || (p.text_like && n.suppressed && n.glued_before())
     {
         return Between::Nothing;
     }

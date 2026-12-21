@@ -98,10 +98,7 @@ fn write_child<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>
         write_node(t, id, f);
         return;
     }
-    let mut start = t[id].span.start as usize;
-    if opening_start_borrowed(t, id) {
-        start += opening_start_marker(t, id).len();
-    }
+    let start = t[id].span.start as usize;
     let end = end_with_content(t, id) as usize;
     // Whoever borrows the closing `>` prints it,
     // the parent included (DIVERGENCES.md#ignored-closing-end-once),
