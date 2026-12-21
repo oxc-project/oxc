@@ -294,10 +294,18 @@ impl<'a> MinifierState<'a> {
     /// Typed mutation helpers use this as their AST-change entry point.
     #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn record_ast_change(&mut self) {
-        self.pass_changes.ast_changes = self.pass_changes.ast_changes.wrapping_add(1);
-        #[cfg(debug_assertions)]
-        self.pass_changes.change_sites.record(std::panic::Location::caller());
+        if self.is_tree_shake_only() {
+            self.pass_changes.ast_changes = self.pass_changes.ast_changes.wrapping_add(1);
+            #[cfg(debug_assertions)]
+            self.pass_changes.change_sites.record(std::panic::Location::caller());
+        }
         self.request_revisit();
+    }
+
+    /// Request a follow-up pass for a statement-list rewrite that can change a
+    /// parent-sensitive decision without changing a tracked symbol fact.
+    pub(crate) fn request_late_statement_rewrite(&mut self) {
+        self.pass_changes.late_statement_rewrite = true;
     }
 
     /// Return whether the completed pass requested another traversal, then

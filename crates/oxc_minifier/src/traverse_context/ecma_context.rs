@@ -954,5 +954,10 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     pub fn drop_switch_case(&mut self, switch_case: &SwitchCase<'a>) {
         self.dropped_subtree_collector().visit_switch_case(switch_case);
         self.state.record_ast_change();
+        if self.is_tree_shake_only() {
+            // Removing a case can change the enclosing switch or function's
+            // shape without changing a tracked symbol fact.
+            self.state.request_late_statement_rewrite();
+        }
     }
 }

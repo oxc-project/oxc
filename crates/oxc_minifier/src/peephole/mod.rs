@@ -635,7 +635,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         {
             // These rewrites happen after the list's children have exited. Let the
             // next ordinary pass revisit them with the normal ancestor stack.
-            ctx.state.pass_changes.late_statement_rewrite = true;
+            ctx.state.request_late_statement_rewrite();
         }
         ctx.state.reprocessing_statements = was_reprocessing;
     }

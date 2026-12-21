@@ -132,10 +132,17 @@ impl<'a> FactReads<'a> {
     }
 
     #[inline]
+    fn is_enabled(&self) -> bool {
+        !self.changes.is_empty()
+    }
+
+    #[inline]
     fn query(&self, symbol_id: SymbolId, bits: u8) {
-        if let Some(cell) = self.queries.get(symbol_id.index()) {
-            cell.set(cell.get() | bits);
+        if self.queries.is_empty() {
+            return;
         }
+        let cell = &self.queries[symbol_id.index()];
+        cell.set(cell.get() | bits);
     }
 
     #[inline]
@@ -345,10 +352,14 @@ impl<'a> SymbolState<'a> {
     /// `TraverseCtx` helpers that mint or re-flag references call this.
     #[inline]
     pub(crate) fn record_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) {
-        let before = self.usage[symbol_id.index()];
-        self.usage[symbol_id.index()].record(flags);
-        let after = self.usage[symbol_id.index()];
-        self.fact_reads.counts_changed(symbol_id, before, after, change::MINTED);
+        if self.fact_reads.is_enabled() {
+            let before = self.usage[symbol_id.index()];
+            self.usage[symbol_id.index()].record(flags);
+            let after = self.usage[symbol_id.index()];
+            self.fact_reads.counts_changed(symbol_id, before, after, change::MINTED);
+        } else {
+            self.usage[symbol_id.index()].record(flags);
+        }
         if flags.is_write()
             && let Some(value) = self.values.get_mut(symbol_id).and_then(Option::as_mut)
         {
@@ -360,21 +371,29 @@ impl<'a> SymbolState<'a> {
     /// counted.
     #[inline]
     pub(crate) fn record_read(&mut self, symbol_id: SymbolId) {
-        let before = self.usage[symbol_id.index()];
-        self.usage[symbol_id.index()].add_read();
-        let after = self.usage[symbol_id.index()];
-        self.fact_reads.counts_changed(symbol_id, before, after, change::MINTED);
+        if self.fact_reads.is_enabled() {
+            let before = self.usage[symbol_id.index()];
+            self.usage[symbol_id.index()].add_read();
+            let after = self.usage[symbol_id.index()];
+            self.fact_reads.counts_changed(symbol_id, before, after, change::MINTED);
+        } else {
+            self.usage[symbol_id.index()].add_read();
+        }
     }
 
     /// Stop counting a reference to `symbol_id` that left the AST. Returns
     /// whether that was the binding's last counted live reference.
     #[inline]
     pub(crate) fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) -> bool {
-        let before = self.usage[symbol_id.index()];
-        let became_unused = self.usage[symbol_id.index()].forget(flags);
-        let after = self.usage[symbol_id.index()];
-        self.fact_reads.counts_changed(symbol_id, before, after, change::FORGOT);
-        became_unused
+        if self.fact_reads.is_enabled() {
+            let before = self.usage[symbol_id.index()];
+            let became_unused = self.usage[symbol_id.index()].forget(flags);
+            let after = self.usage[symbol_id.index()];
+            self.fact_reads.counts_changed(symbol_id, before, after, change::FORGOT);
+            became_unused
+        } else {
+            self.usage[symbol_id.index()].forget(flags)
+        }
     }
 
     /// Recount a live reference to `symbol_id` whose flags changed from
@@ -385,14 +404,25 @@ impl<'a> SymbolState<'a> {
         old_flags: ReferenceFlags,
         new_flags: ReferenceFlags,
     ) {
-        let before = self.usage[symbol_id.index()];
-        let counts = &mut self.usage[symbol_id.index()];
-        counts.forget(old_flags);
-        counts.record(new_flags);
-        let after = *counts;
-        // A new flag can enable a decision (only member-write-target reads
-        // left), so treat the change like a lost reference.
-        self.fact_reads.counts_changed(symbol_id, before, after, change::FORGOT | change::MINTED);
+        if self.fact_reads.is_enabled() {
+            let before = self.usage[symbol_id.index()];
+            let counts = &mut self.usage[symbol_id.index()];
+            counts.forget(old_flags);
+            counts.record(new_flags);
+            let after = *counts;
+            // A new flag can enable a decision (only member-write-target reads
+            // left), so treat the change like a lost reference.
+            self.fact_reads.counts_changed(
+                symbol_id,
+                before,
+                after,
+                change::FORGOT | change::MINTED,
+            );
+        } else {
+            let counts = &mut self.usage[symbol_id.index()];
+            counts.forget(old_flags);
+            counts.record(new_flags);
+        }
     }
 
     pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {

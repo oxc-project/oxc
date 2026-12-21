@@ -534,6 +534,24 @@ fn dce_from_terser() {
 }
 
 #[test]
+fn dce_revisits_after_switch_case_removal() {
+    test_source_type(
+        r"function bar(a) {
+    switch (a) {
+        case 2:
+            break;
+        case 1:
+            break;
+        //no default
+    }
+}
+",
+        "function bar(a) {}",
+        SourceType::unambiguous(),
+    );
+}
+
+#[test]
 fn dce_iterations() {
     test(
         "
