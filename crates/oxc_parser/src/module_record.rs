@@ -154,7 +154,7 @@ impl<'a> ModuleRecordBuilder<'a> {
         );
         bindings.sort_unstable_by_key(|(_, span)| span.start);
         for (name, span) in bindings {
-            self.add_export_binding(name, span);
+            self.add_export_binding_without_default(name, span);
         }
         if let Some(default_export_spans) = default_export_spans {
             self.default_export_spans
@@ -218,6 +218,10 @@ impl<'a> ModuleRecordBuilder<'a> {
                 .get_or_insert_with(|| ArenaVec::new_in(&self.allocator))
                 .push(span);
         }
+        self.add_export_binding_without_default(name, span);
+    }
+
+    fn add_export_binding_without_default(&mut self, name: Str<'a>, span: Span) {
         if let Some(old_span) = self.module_record.exported_bindings.insert(name, span) {
             self.exported_bindings_duplicated.push(DuplicateExport {
                 name,

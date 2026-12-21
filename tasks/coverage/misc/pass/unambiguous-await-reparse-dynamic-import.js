@@ -1,2 +1,2 @@
 await(import('x'));
-export {};
+export { default } from 'y';
