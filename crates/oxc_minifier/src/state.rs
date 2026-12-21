@@ -246,7 +246,13 @@ impl<'a> MinifierState<'a> {
         moves.sort_unstable_by_key(|&(from, _)| from);
         debug_assert!(moves.windows(2).all(|pair| pair[0].0 != pair[1].0));
         for comment in comments {
-            if comment.is_annotation() {
+            // Bundler directives follow the import argument. Other annotations
+            // can change the meaning of a different call if moved.
+            if comment.is_annotation()
+                && !comment.is_vite()
+                && !comment.is_webpack()
+                && !comment.is_turbopack()
+            {
                 continue;
             }
             let Some(mut owner) = comment.node_id.get() else { continue };

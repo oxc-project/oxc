@@ -650,6 +650,10 @@ fn test_performance_regression_patterns() {
 #[test]
 fn test_annotation_comments_preserved_in_dynamic_import() {
     test(
+        "export function load(x) { const path = resolve(x); return import(/* @vite-ignore */ /* webpackIgnore: true */ path); }",
+        "export function load(x) { return import(/* @vite-ignore */ /* webpackIgnore: true */ resolve(x)); }",
+    );
+    test(
         "export async function init() { const bar = 'some-url'.slice(0); return await import(/* @vite-ignore */ /* webpackIgnore: true */ bar); }",
         "export async function init() { let bar = 'some-url'; return await import(/* @vite-ignore */ /* webpackIgnore: true */ 'some-url'); }",
     );
