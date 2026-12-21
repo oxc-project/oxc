@@ -4,18 +4,9 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 ==================== Input ====================
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
 <pre>
-	<code>
-		{#if ast}
-			<ul>
-				<AstNode
-					value={ast}
-					onhover={(node) => {
-						cursor = node;
-					}}
-				/>
-			</ul>
-		{/if}
-	</code>
+{#if ast}
+{ast.type}
+{/if}
 </pre>
 
 ==================== Output ====================
@@ -24,18 +15,9 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 ------------------
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
 <pre>
-	<code>
-		{#if ast}
-			<ul>
-				<AstNode
-					value={ast}
-					onhover={(node) => {
-						cursor = node;
-					}}
-				/>
-			</ul>
-		{/if}
-	</code>
+{#if ast}
+{ast.type}
+{/if}
 </pre>
 
 -------------------
@@ -43,18 +25,9 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 -------------------
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
 <pre>
-	<code>
-		{#if ast}
-			<ul>
-				<AstNode
-					value={ast}
-					onhover={(node) => {
-						cursor = node;
-					}}
-				/>
-			</ul>
-		{/if}
-	</code>
+{#if ast}
+{ast.type}
+{/if}
 </pre>
 
 ===================== End =====================

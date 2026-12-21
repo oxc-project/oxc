@@ -2324,7 +2324,7 @@ Where none follows the parts, the whitespace before them is the gap: the plugin 
 
 ## svelte-pre-with-markup-as-written
 
-- Why: semantics (whitespace at a block's edge renders in a `pre`)
+- Why: semantics (whitespace in a block's content renders in a `pre`)
 - Pin: `tests/fixtures/svelte/pre-with-markup.svelte`
 - Conformance:
   - `externals/plugin-svelte/pre-mustache.svelte`
@@ -2333,63 +2333,35 @@ Where none follows the parts, the whitespace before them is the gap: the plugin 
 <!-- input -->
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
 <pre>
-	<code>
-		{#if ast}
-			<ul>
-				<AstNode
-					value={ast}
-					onhover={(node) => {
-						cursor = node;
-					}}
-				/>
-			</ul>
-		{/if}
-	</code>
+{#if ast}
+{ast.type}
+{/if}
 </pre>
 
 <!-- ours -->
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
 <pre>
-	<code>
-		{#if ast}
-			<ul>
-				<AstNode
-					value={ast}
-					onhover={(node) => {
-						cursor = node;
-					}}
-				/>
-			</ul>
-		{/if}
-	</code>
+{#if ast}
+{ast.type}
+{/if}
 </pre>
 
 <!-- prettier -->
 <pre>a {JSON.stringify({ foo: 1 }, null, 2)} <code>{c}</code></pre>
 <pre>
-	<code>
-		{#if ast}
-      <ul>
-				<AstNode
-          value={ast}
-          onhover={(node) => {
-            cursor = node;
-          }}
-        />
-			</ul>
-    {/if}
-	</code>
+{#if ast}
+    {ast.type}
+  {/if}
 </pre>
 ```
 
-A `pre` holding markup prints as written between its tags, its `{}` too; one holding text and `{}` only formats the `{}`' code.
-`prettier-plugin-svelte` lays out all but its text as outside a `pre`: the `{}`' code, the tags and the blocks.
-The whitespace at a block's edge, which Svelte renders in a `pre`, changes with them (`\t\t\t<ul>` prints `      <ul>`),
-and a layout written by hand, as such a `pre` usually is, is left half in tabs, half in spaces.
+A `pre` holding markup (an element, a block, a comment) prints as written between its tags, its `{}` too; one holding text and `{}` only formats the `{}`' code.
+`prettier-plugin-svelte` lays out all but its text as outside a `pre`: the `{}`' code, the tags and the blocks, whose content it indents by its depth.
+That indentation renders in a `pre` (`{ast.type}` renders indented), which content written from the line's start, as a `pre`'s usually is, does not take.
 It is a uniform rule too: Prettier prints a Vue or Angular `pre` holding markup as written, its `{{ }}` included.
 
 Formatting such a `pre` without changing what renders would format only the `{}`' code, in every dialect, leaving Prettier's Vue and Angular.
-Measured, that mostly adds noise: its long lines stay as written, so the code of each `{}` on one breaks at its delimiters, and the line fits no better:
+Measured, that mostly adds noise: such a `pre` is laid out by hand and its long lines stay as written, so the code of each `{}` on one breaks at its delimiters, and the line fits no better:
 
 ```svelte
 <pre><code><span class="read">{source.slice(
