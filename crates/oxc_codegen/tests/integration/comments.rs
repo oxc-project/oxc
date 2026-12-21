@@ -82,6 +82,10 @@ fn minify_keeps_comments_in_place() {
             "interface I { readonly /* index */ [k: string]: T; [Q.x] // key\n?: T; }",
             "interface I{readonly /* index */[k:string]:T;[Q.x]// key\n?:T;}",
         ),
+        (
+            "class C { static /* a */ readonly /* b */ [k: string]: number; }",
+            "class C{static readonly /* a *//* b */[k:string]:number}",
+        ),
         ("type T = [x? // label\n: string];", "type T=[x?// label\n:string];"),
         ("enum E { A, // first\n B = /* init */ 1 }", "enum E{A,// first\nB=/* init */1}"),
         ("<Box a /* key */={v} />;", "<Box a/* key */={v}/>;"),
@@ -132,6 +136,10 @@ fn typescript_declaration_comments() {
     test_same("namespace N {\n\t/* empty */\n}\n");
     test_same("type T = {\n\t[/* key */ key: string /* end */]: number;\n};\n");
     test_same("type T = {\n\treadonly /* index */ [k: string]: number;\n};\n");
+    test(
+        "class C { static /* a */ readonly /* b */ [k: string]: number; }",
+        "class C {\n\tstatic readonly /* a */ /* b */ [k: string]: number;\n}\n",
+    );
     test_same("interface I {\n\treadonly /* before */ [Q.x /* inner */] /* after */?: T;\n}\n");
     test_same("interface I {\n\t[Q.x] // key\n\t?(): T;\n\tfoo? /* end */;\n}\n");
     test_same("interface I {\n\tget /* before */ [Q.x](): T;\n}\n");
