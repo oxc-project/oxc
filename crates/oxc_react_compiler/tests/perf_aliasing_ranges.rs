@@ -212,6 +212,30 @@ fn gen_sibling_async_closures(n: usize) -> String {
     s
 }
 
+/// Component with `n` ternaries and a nested cleanup closure that stores to a
+/// captured variable, so `has_nested_context_store` enables
+/// `async_callable_contexts` on a loop-free CFG with O(n) blocks. Retaining one
+/// per-block state there used to cost O(n^2) memory (issue #31846).
+fn gen_nested_store_ternaries(n: usize) -> String {
+    let mut s = String::from("import { useEffect } from \"react\";\n");
+    s.push_str("export function Test(props: any) {\n");
+    s.push_str(
+        "  useEffect(() => {\n    let active = true;\n    return () => {\n      active = false;\n    };\n  }, []);\n\n",
+    );
+    for i in 0..n {
+        let _ = writeln!(s, "  const v{i} = props.a{i} ? props.b{i} : props.c{i};");
+    }
+    s.push_str("  return <div>{[");
+    for i in 0..n {
+        if i > 0 {
+            s.push_str(", ");
+        }
+        let _ = write!(s, "v{i}");
+    }
+    s.push_str("]}</div>;\n}\n");
+    s
+}
+
 /// Component with `n` chained aliasing objects and transitive mutations,
 /// exercising BFS subsumption scaling in `infer_mutation_aliasing_ranges`.
 fn gen_single_rich(n: usize) -> String {
@@ -258,6 +282,24 @@ fn perf_sibling_async_closures_linear_scaling() {
     assert!(
         ops_r < 6.0 && bytes_r < 6.0,
         "async_closures scaling regression: ops={ops_r:.2}x ({} -> {} ops), bytes={bytes_r:.2}x ({} -> {} B) (expected < 6.0x)",
+        small.heap_ops,
+        large.heap_ops,
+        small.heap_bytes,
+        large.heap_bytes,
+    );
+}
+
+#[test]
+fn perf_context_store_ternaries_linear_scaling() {
+    let _lock = SERIAL_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let st = SourceType::tsx().with_module(true);
+    let small = measure_compile(&gen_nested_store_ternaries(40), st, PluginOptions::default());
+    let large = measure_compile(&gen_nested_store_ternaries(160), st, PluginOptions::default());
+    let ops_r = ratio(large.heap_ops, small.heap_ops);
+    let bytes_r = ratio(large.heap_bytes, small.heap_bytes);
+    assert!(
+        ops_r < 6.0 && bytes_r < 6.0,
+        "context_store_ternaries scaling regression: ops={ops_r:.2}x ({} -> {} ops), bytes={bytes_r:.2}x ({} -> {} B) (expected < 6.0x)",
         small.heap_ops,
         large.heap_ops,
         small.heap_bytes,
