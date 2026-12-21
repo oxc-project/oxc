@@ -98,7 +98,7 @@ eslint/no-new-func                                      |  64027
 eslint/no-new-native-nonconstructor                     |   1421
 eslint/no-new-wrappers                                  |   1421
 eslint/no-nonoctal-decimal-escape                       |  62460
-eslint/no-obj-calls                                     |  64027
+eslint/no-obj-calls                                     |  62969
 eslint/no-object-constructor                            |  64027
 eslint/no-param-reassign                                |  24902
 eslint/no-plusplus                                      |    769
