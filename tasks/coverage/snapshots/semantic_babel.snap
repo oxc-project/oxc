@@ -2,7 +2,7 @@ commit: 017fbdf9
 
 semantic_babel Summary:
 AST Parsed     : 2384/2384 (100.00%)
-Positive Passed: 2284/2384 (95.81%)
+Positive Passed: 2283/2384 (95.76%)
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 Cannot use export statement outside a module
 
@@ -240,6 +240,9 @@ semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescr
 Bindings mismatch:
 after transform: ScopeId(0): ["E"]
 rebuilt        : ScopeId(0): []
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/export/as-namespace/input.ts
+Global module exports may only appear in declaration files.
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/export/declare/input.ts
 Bindings mismatch:
