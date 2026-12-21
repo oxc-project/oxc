@@ -460,12 +460,18 @@ fn typescript_type_annotation_comments() {
 fn typescript_inline_type_comments() {
     test_same("type T = (x: unknown) => asserts /* name */ x is X;\n");
     test_same("type T<V,> = V extends infer U /* name */ extends X ? U : never;\n");
-    for source in ["type T = keyof /* keys */ (A | B);\n", "type T = A & /* rest */ (B | C);\n"] {
-        test_with_parse_options(
-            source,
-            source,
-            oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
-        );
+    let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
+    test_with_parse_options(
+        "type T = X extends /* before */ (infer Y extends Z) /* after */ ? Y : never;",
+        "type T = X extends /* before */ /* after */ infer Y extends Z ? Y : never;\n",
+        options,
+    );
+    for source in [
+        "type T = keyof /* keys */ (A | B);\n",
+        "type T = A & /* rest */ (B | C);\n",
+        "type T = (X // keep\n) extends Y ? A : B;\n",
+    ] {
+        test_with_parse_options(source, source, options);
     }
     test_same(
         "interface I</* p */ T,> {\n\t/* member */ f(x: Box</* arg */ T /* end */>): T /* result */;\n}\n",
