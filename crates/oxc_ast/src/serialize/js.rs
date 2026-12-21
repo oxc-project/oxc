@@ -285,21 +285,25 @@ impl ESTree for BindingPatternKindAndTsFields<'_, '_> {
 #[estree(
     ts_type = "BindingPattern",
     raw_deser = "
-        // Not called `previousParent`, as `VariableDeclarator`'s deserializer has a var of that name
-        var pattern = DESER[BindingPattern](POS_OFFSET.id), outerParent, typeAnnotation;
+        var pattern = DESER[BindingPattern](POS_OFFSET.id);
         if (IS_TS) {
-            outerParent = parent;
-            if (PARENT) parent = pattern;
-            typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
-            if (typeAnnotation !== null) {
-                pattern.typeAnnotation = typeAnnotation;
+            // This is an `Option<Box<TSTypeAnnotation>>`. 0 means `None`.
+            var typeAnnotationPtr = DESER[i32](POS_OFFSET.type_annotation);
+            if (typeAnnotationPtr !== 0) {
+                // Not called `previousParent`, as `VariableDeclarator`'s deserializer
+                // has a var of that name
+                var outerParent = parent;
+                if (PARENT) parent = pattern;
+                var typeAnnotation
+                    = pattern.typeAnnotation
+                    = DESER[TSTypeAnnotation](typeAnnotationPtr);
                 if (RANGE) {
                     pattern.range[1] = pattern.end = typeAnnotation.end;
                 } else {
                     pattern.end = typeAnnotation.end;
                 }
+                if (PARENT) parent = outerParent;
             }
-            if (PARENT) parent = outerParent;
         }
         pattern
     "
@@ -326,17 +330,20 @@ impl ESTree for VariableDeclaratorId<'_, '_> {
 #[estree(
     ts_type = "BindingPattern",
     raw_deser = "
-        var previousParent = parent;
-        var pattern = DESER[BindingPattern](POS_OFFSET.pattern), typeAnnotation;
+        var pattern = DESER[BindingPattern](POS_OFFSET.pattern);
         if (IS_TS) {
-            if (PARENT) parent = pattern;
-            typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
-            if (typeAnnotation !== null) {
-                pattern.typeAnnotation = typeAnnotation;
+            // This is an `Option<Box<TSTypeAnnotation>>`. 0 means `None`.
+            var typeAnnotationPtr = DESER[i32](POS_OFFSET.type_annotation);
+            if (typeAnnotationPtr !== 0) {
+                var previousParent = parent;
+                if (PARENT) parent = pattern;
+                var typeAnnotation
+                    = pattern.typeAnnotation
+                    = DESER[TSTypeAnnotation](typeAnnotationPtr);
                 pattern.end = typeAnnotation.end;
                 if (RANGE) pattern.range[1] = typeAnnotation.end;
+                if (PARENT) parent = previousParent;
             }
-            if (PARENT) parent = previousParent;
         }
         pattern
     "
@@ -366,7 +373,7 @@ impl ESTree for CatchParameterConverter<'_, '_> {
         var params = DESER[Vec<FormalParameter>](POS_OFFSET.items);
         pos = DESER[i32](POS_OFFSET.rest);
         if (pos !== 0) {
-            var start, end, decorators, typeAnnotation,
+            var start, end, decorators,
                 previousParent = parent,
                 rest = parent = {
                     type: 'RestElement',
@@ -392,13 +399,14 @@ impl ESTree for CatchParameterConverter<'_, '_> {
                     start = rest.start = decorators[0].start;
                     if (RANGE) rest.range[0] = start;
                 }
-                typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](
-                    POS_OFFSET<FormalParameterRest>.type_annotation
-                );
-                if (typeAnnotation !== null) {
-                    rest.typeAnnotation = typeAnnotation;
-                    end = rest.end = typeAnnotation.end;
-                    if (RANGE) rest.range[1] = end;
+                // This is an `Option<Box<TSTypeAnnotation>>`. 0 means `None`.
+                var typeAnnotationPtr = DESER[i32](POS_OFFSET<FormalParameterRest>.type_annotation);
+                if (typeAnnotationPtr !== 0) {
+                    var typeAnnotation
+                        = rest.typeAnnotation
+                        = DESER[TSTypeAnnotation](typeAnnotationPtr);
+                    rest.end = typeAnnotation.end;
+                    if (RANGE) rest.range[1] = typeAnnotation.end;
                 }
             }
             params.push(rest);
@@ -459,6 +467,9 @@ impl ESTree for FormalParameterRest<'_> {
 
         // In TS AST, patterns already have `decorators: []`, `optional: false` and
         // `typeAnnotation: null`. Only set those fields on a pattern if they have other values.
+        // `type_annotation` is an `Option<Box<TSTypeAnnotation>>`. 0 means `None`.
+        // Read the pointer, rather than deserializing the `Option`, so `parent` is only set
+        // if there's a type annotation.
         if (IS_TS) {
             accessibility = DESER[Option<TSAccessibility>](POS_OFFSET.accessibility);
             readonly = DESER[bool](POS_OFFSET.readonly);
@@ -480,36 +491,39 @@ impl ESTree for FormalParameterRest<'_> {
                         ...(PARENT && { parent: previousParent }),
                     };
                     param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
-                    param.left = DESER[BindingPattern](POS_OFFSET.pattern);
-                    if (PARENT) parent = param.left;
-                    leftTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
-                    if (leftTypeAnnotation !== null) {
-                        param.left.typeAnnotation = leftTypeAnnotation;
-                        param.left.end = leftTypeAnnotation.end;
-                        if (RANGE) param.left.range[1] = leftTypeAnnotation.end;
+                    pattern = param.left = DESER[BindingPattern](POS_OFFSET.pattern);
+                    var typeAnnotationPtr = DESER[i32](POS_OFFSET.type_annotation);
+                    if (typeAnnotationPtr !== 0) {
+                        if (PARENT) parent = pattern;
+                        leftTypeAnnotation
+                            = pattern.typeAnnotation
+                            = DESER[TSTypeAnnotation](typeAnnotationPtr);
+                        pattern.end = leftTypeAnnotation.end;
+                        if (RANGE) pattern.range[1] = leftTypeAnnotation.end;
+                        if (PARENT) parent = param;
                     }
-                    if (PARENT) parent = param;
                     param.right = DESER[Option<Box<Expression>>](POS_OFFSET.initializer);
                 } else {
                     param = DESER[BindingPattern](POS_OFFSET.pattern);
-                    if (PARENT) {
-                        param.parent = previousParent;
-                        parent = param;
-                    }
                     if (DESER[i32](POS_OFFSET.decorators.len) !== 0) {
+                        if (PARENT) parent = param;
                         param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
+                        if (PARENT) parent = previousParent;
                     }
                     param.optional = optional;
-                    typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
-                    if (typeAnnotation !== null) {
-                        param.typeAnnotation = typeAnnotation;
+                    var typeAnnotationPtr = DESER[i32](POS_OFFSET.type_annotation);
+                    if (typeAnnotationPtr !== 0) {
+                        if (PARENT) parent = param;
+                        typeAnnotation
+                            = param.typeAnnotation
+                            = DESER[TSTypeAnnotation](typeAnnotationPtr);
                         param.end = typeAnnotation.end;
                         if (RANGE) param.range[1] = typeAnnotation.end;
+                        if (PARENT) parent = previousParent;
                     } else if (optional) {
                         param.end = DESER[i32]( POS_OFFSET.span.end );
                         if (RANGE) param.range[1] = DESER[i32]( POS_OFFSET.span.end );
                     }
-                    if (PARENT) parent = previousParent;
                 }
             } else {
                 param = parent = {
@@ -543,33 +557,37 @@ impl ESTree for FormalParameterRest<'_> {
                     };
                     assignParam.left = pattern;
                     if (PARENT) pattern.parent = assignParam;
-                    if (PARENT) parent = pattern;
-                    patternTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
-                    if (patternTypeAnnotation !== null) {
-                        pattern.typeAnnotation = patternTypeAnnotation;
+                    var typeAnnotationPtr = DESER[i32](POS_OFFSET.type_annotation);
+                    if (typeAnnotationPtr !== 0) {
+                        if (PARENT) parent = pattern;
+                        patternTypeAnnotation
+                            = pattern.typeAnnotation
+                            = DESER[TSTypeAnnotation](typeAnnotationPtr);
                         pattern.end = patternTypeAnnotation.end;
                         if (RANGE) pattern.range[1] = patternTypeAnnotation.end;
+                        if (PARENT) parent = assignParam;
                     }
-                    if (PARENT) parent = assignParam;
                     assignParam.right = initializer;
                     if (PARENT && initializer !== null) initializer.parent = assignParam;
                     param.parameter = assignParam;
                 } else {
-                    param.parameter = DESER[BindingPattern](POS_OFFSET.pattern);
+                    pattern = param.parameter = DESER[BindingPattern](POS_OFFSET.pattern);
                     paramOptional = DESER[bool](POS_OFFSET.optional);
-                    param.parameter.optional = paramOptional;
-                    if (PARENT) parent = param.parameter;
-                    paramTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
-                    if (paramTypeAnnotation !== null) {
-                        param.parameter.typeAnnotation = paramTypeAnnotation;
-                        param.parameter.end = paramTypeAnnotation.end;
-                        if (RANGE) param.parameter.range[1] = paramTypeAnnotation.end;
+                    pattern.optional = paramOptional;
+                    var typeAnnotationPtr = DESER[i32](POS_OFFSET.type_annotation);
+                    if (typeAnnotationPtr !== 0) {
+                        if (PARENT) parent = pattern;
+                        paramTypeAnnotation
+                            = pattern.typeAnnotation
+                            = DESER[TSTypeAnnotation](typeAnnotationPtr);
+                        pattern.end = paramTypeAnnotation.end;
+                        if (RANGE) pattern.range[1] = paramTypeAnnotation.end;
+                        if (PARENT) parent = param;
                     } else if (paramOptional) {
                         paramEnd = DESER[i32]( POS_OFFSET.span.end );
-                        param.parameter.end = paramEnd;
-                        if (RANGE) param.parameter.range[1] = paramEnd;
+                        pattern.end = paramEnd;
+                        if (RANGE) pattern.range[1] = paramEnd;
                     }
-                    if (PARENT) parent = param;
                 }
             }
         } else {
