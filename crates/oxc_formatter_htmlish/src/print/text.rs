@@ -10,7 +10,9 @@ use oxc_formatter_core::{
 use oxc_htmlish_parser::ast::NodeId;
 
 use super::{
-    HtmlishFormatter, format_with,
+    HtmlishFormatter,
+    element::starts_with_lf_reference,
+    format_with,
     tag::{closing_tag_suffix, opening_tag_prefix},
 };
 use crate::tree::Tree;
@@ -24,7 +26,10 @@ pub fn write_text<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 
     if parent.pre_like {
         // Opening the content, it starts on its own line from the root (`line_before` in `element.rs`)
         let starts_line = parent.first_child == Some(id)
-            && !(t[id].has_leading_spaces && t[id].leading_sensitive);
+            && !(t[id].has_leading_spaces && t[id].leading_sensitive)
+            // Where a `&#10;` comes first, the content opens on its own line only after the line feed written before it
+            && (!starts_with_lf_reference(t, t.parent(id))
+                || t.element(t.parent(id)).is_some_and(|el| el.leading_lf));
         // A JS expression substituted into it indents from its line (`apps/oxfmt/DIVERGENCES.md#pre-like-template-expression`)
         write!(f, prefix);
         write_pre_like_text(value, starts_line, f);

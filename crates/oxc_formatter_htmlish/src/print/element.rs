@@ -140,9 +140,15 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         } else if t[first].has_leading_spaces && t[first].leading_sensitive {
             write!(f, soft_line_break_or_space());
         } else if t.is_text(first) && item.pre_like {
-            // Not where the line break HTML drops after `<pre>` is content (the tree's `keeps_first_lf`)
-            if !(t[first].leading_sensitive && t.element(id).is_some_and(|el| el.ignores_first_lf))
+            if starts_with_lf_reference(t, id) {
+                // HTML drops the first line feed, a `&#10;` too: one written before it stays, and none goes in before it
+                if t.element(id).is_some_and(|el| el.leading_lf) {
+                    write!(f, dedent_to_root(&hard_line_break()));
+                }
+            } else if !(t[first].leading_sensitive
+                && t.element(id).is_some_and(|el| el.ignores_first_lf))
             {
+                // Not where the line break HTML drops after `<pre>` is content (the tree's `keeps_first_lf`)
                 write!(f, dedent_to_root(&soft_line_break()));
             }
         } else if (t.lends_no_marker(id) || borrows_no_marker(t, first)) && t[first].glued_before()
@@ -218,6 +224,25 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
             write!(f, line_after);
         }),
     );
+}
+
+/// Pre-like element `id`'s content starts with a character reference to a line feed (`&#10;`, `&#xA;`, `&NewLine;`),
+/// past the line feed written before it, if any: HTML drops the first line feed of the two, the reference's when it is first.
+pub(super) fn starts_with_lf_reference(t: &Tree<'_>, id: NodeId) -> bool {
+    let Some(el) = t.element(id) else { return false };
+    let content = &t.source()[t.content_start(id) as usize..];
+    let content = if el.leading_lf {
+        content.strip_prefix("\r\n").or_else(|| content.strip_prefix('\n')).unwrap_or(content)
+    } else {
+        content
+    };
+    let Some(reference) = content.strip_prefix("&#") else {
+        return content.starts_with("&NewLine;");
+    };
+    let (digits, radix) =
+        reference.strip_prefix(['x', 'X']).map_or((reference, 10), |hex| (hex, 16));
+    let end = digits.find(|c: char| !c.is_digit(radix)).unwrap_or(digits.len());
+    u32::from_str_radix(&digits[..end], radix) == Ok(10)
 }
 
 /// A Svelte block at the content's edge borrows no tag marker for a line break to go in (`<b⏎  >x`), so glued where whitespace renders it stays glued.

@@ -1139,6 +1139,35 @@ A `pre`, `listing`, `plaintext` or `xmp` holding markup without its end tag keep
 Prettier reads `<pre />` as self-closing and re-indents that content, adding whitespace to what `pre` renders;
 a `pre` left open at the end loses its content to a stray `>`.
 
+## pre-leading-lf-reference
+
+- Why: semantics (HTML drops a `&#10;` right after `<pre>` as the first line feed)
+- Pin: `tests/fixtures/html/pre-leading-lf-reference.html`
+
+```html
+<!-- input -->
+<pre>&#10;a
+b</pre>
+<pre>
+&#10;c</pre>
+
+<!-- ours -->
+<pre>&#10;a
+b</pre>
+<pre>
+&#10;c</pre>
+
+<!-- prettier -->
+<pre>
+&#10;a
+b</pre>
+<pre>&#10;c</pre>
+```
+
+HTML drops the first line feed of a `pre`-like element's content, a character reference's too (`&#10;`, `&#xA;`, `&NewLine;`).
+Where the content starts with one, the line feed written before it stays and none goes in: the first one of the two is the one dropped,
+and Prettier adding or removing it makes the reference render or drop.
+
 ## tag-name-case
 
 - Why: semantics (consumers other than an HTML parser tell names apart by case; prettier/prettier#16898)
