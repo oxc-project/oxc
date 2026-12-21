@@ -208,7 +208,7 @@ impl Gen for ExpressionStatement<'_> {
             p.add_source_mapping(self.span);
         }
         p.start_of_stmt = p.code_len();
-        if p.has_comment(self.expression.node_id()) {
+        if p.has_leading_comments(self.expression.node_id()) {
             p.print_parenthesized_expression(&self.expression, Context::empty());
         } else {
             p.print_expression(&self.expression);
@@ -984,7 +984,7 @@ impl Codegen<'_> {
 
     // Shortening `x as x` or `x: x` would lose comments on either side of the separator.
     fn has_comments_between(&self, left: NodeId, right: NodeId) -> bool {
-        self.has_comment_in_slot(left, Slot::Trailing) || self.has_comment(right)
+        self.has_comment_in_slot(left, Slot::Trailing) || self.has_leading_comments(right)
     }
 
     fn print_export_expression(&mut self, expr: &Expression<'_>, ctx: Context) {
@@ -1571,8 +1571,8 @@ impl Codegen<'_> {
             self.print_inline_comment_group(&comments);
         } else if !self.has_comment_in_slot(expr.node_id(), Slot::Trailing) {
             if let Expression::ParenthesizedExpression(paren) = expr
-                && (self.has_comment(paren.expression.node_id())
-                    || (self.has_comment(expr.node_id())
+                && (self.has_leading_comments(paren.expression.node_id())
+                    || (self.has_leading_comments(expr.node_id())
                         && matches!(
                             paren.expression.without_parentheses(),
                             Expression::ObjectExpression(_)
@@ -2026,12 +2026,12 @@ impl GenExpr for ObjectExpression<'_> {
         let n = p.code_len();
         let len = self.properties.len();
         let is_multi_line = len > 1;
-        let has_comment = p.has_comment(self.node_id());
-        let wrap = has_comment || p.start_of_stmt == n || p.start_of_arrow_expr == n;
+        let has_leading_comments = p.has_leading_comments(self.node_id());
+        let wrap = has_leading_comments || p.start_of_stmt == n || p.start_of_arrow_expr == n;
         p.wrap(wrap, |p| {
             // Print comments for lingui https://lingui.dev/ref/macro#definemessage
             // `const message = /*i18n*/ { };`
-            if has_comment {
+            if has_leading_comments {
                 p.print_leading_comments(self.node_id());
                 p.print_indent();
             }
@@ -2444,7 +2444,7 @@ impl GenExpr for ConditionalExpression<'_> {
             } else {
                 Precedence::Conditional
             };
-            if p.has_comment(self.test.node_id()) {
+            if p.has_leading_comments(self.test.node_id()) {
                 p.print_parenthesized_expression(&self.test, ctx & Context::FORBID_IN);
             } else {
                 self.test.print_expr(p, test_precedence, ctx & Context::FORBID_IN);
@@ -2480,7 +2480,8 @@ impl GenExpr for AssignmentExpression<'_> {
         p.wrap(wrap || precedence >= self.precedence(), |p| {
             p.add_source_mapping(self.span);
             let left_id = self.left.node_id();
-            let target = self.left.as_simple_assignment_target().filter(|_| p.has_comment(left_id));
+            let target =
+                self.left.as_simple_assignment_target().filter(|_| p.has_leading_comments(left_id));
             p.wrap(target.is_some(), |p| {
                 p.print_inline_leading_comments(left_id);
                 if !cjs_module_lexer::try_print_exports_assignment_target(p, self, ctx) {
@@ -2688,7 +2689,7 @@ impl GenExpr for SequenceExpression<'_> {
         p.wrap(precedence >= self.precedence(), |p| {
             let ctx = ctx.and_forbid_call(false);
             for (index, item) in self.expressions.iter().enumerate() {
-                if index == 0 && p.has_comment(item.node_id()) {
+                if index == 0 && p.has_leading_comments(item.node_id()) {
                     p.print_parenthesized_expression(item, ctx);
                 } else {
                     item.print_expr(p, Precedence::Lowest, ctx);
@@ -2910,7 +2911,8 @@ fn print_postfix_operand(
     // Stripping parentheses can leave a comment on the enclosing expression.
     // Keep line breaks inside the operand so the postfix operator stays attached.
     let wrap = p.comments_break_line(id, Slot::Dangling)
-        || ((p.has_comment(expr.node_id()) || p.trailing_comment_breaks_line(expr.node_id()))
+        || ((p.has_leading_comments(expr.node_id())
+            || p.trailing_comment_breaks_line(expr.node_id()))
             && !crate::comment::is_pife_function(expr));
     p.wrap(wrap, |p| {
         if wrap {
@@ -3031,7 +3033,7 @@ impl GenExpr for TSTypeAssertion<'_> {
             p.print_ascii_byte(b'>');
             // The operand is a `UnaryExpression`, so print it like a unary argument
             // (`<T>-x`, not `<T>(-x)`) while still wrapping looser operands.
-            if p.has_comment(self.expression.node_id()) {
+            if p.has_leading_comments(self.expression.node_id()) {
                 p.print_parenthesized_expression(&self.expression, ctx);
             } else {
                 self.expression.print_expr(p, Precedence::Exponentiation, ctx);
@@ -3500,7 +3502,7 @@ impl Gen for MethodDefinition<'_> {
         p.print_before_token(before);
         if self.value.generator {
             p.print_ascii_byte(b'*');
-            if !self.key.is_computed() && p.has_comment(self.key.node_id()) {
+            if !self.key.is_computed() && p.has_leading_comments(self.key.node_id()) {
                 p.print_soft_space_before_comments(self.key.node_id());
             }
         }
@@ -4394,7 +4396,7 @@ impl Gen for TSTypePredicate<'_> {
         if let Some(type_annotation) = &self.type_annotation {
             p.print_str(" is");
             let id = type_annotation.node_id();
-            if p.has_comment(id) {
+            if p.has_leading_comments(id) {
                 p.print_soft_space_before_comments(id);
                 p.print_inline_leading_comments(id);
             } else {
