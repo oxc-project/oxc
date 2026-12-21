@@ -791,7 +791,7 @@ fn test_comments_not_stranded_at_line_end() {
     test("x = a ? b : /* c */ /*! L */ d;", "x = a ? b : \n/* c */\n/*! L */ d;\n");
     test_idempotency("x = a ? b : /* c */ /*! L */ d;");
     // Indented, as the next pass sees the legal comment at a line start.
-    test("x = { a: /* c */ /*! L */ b, c };", "x = {\n\ta: \n\t/* c */\n\t/*! L */ b,\n\tc\n};\n");
+    test("x = { a: /* c */ /*! L */ b, c };", "x = {\n\ta:\n\t/* c */\n\t/*! L */ b,\n\tc\n};\n");
     test_idempotency("x = { a: /* c */ /*! L */ b, c };");
     // A line comment, which ends its line.
     test("x = `a${( // c\nb)}c`;", "x = `a${\n// c\nb}c`;\n");
@@ -850,6 +850,10 @@ fn test_comments_before_expression_operands() {
     test(
         "const value = { aFunction: /* istanbul ignore next */ () => {} };",
         "const value = { aFunction: /* istanbul ignore next */ () => {} };\n",
+    );
+    test(
+        "const props = { removeSelection:\n  /* v8 ignore next */ () => onUpdate(null) };",
+        "const props = { removeSelection:\n/* v8 ignore next */ () => onUpdate(null) };\n",
     );
 }
 

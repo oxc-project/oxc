@@ -2113,7 +2113,8 @@ impl Gen for ObjectProperty<'_> {
             }
         }
 
-        if !shorthand || p.has_comment_in_slot(self.key.node_id(), Slot::Trailing) {
+        let print_key = !shorthand || p.has_comment_in_slot(self.key.node_id(), Slot::Trailing);
+        if print_key {
             if computed_proto_key {
                 p.print_ascii_byte(b'[');
                 p.add_source_mapping(self.key.span());
@@ -2129,10 +2130,9 @@ impl Gen for ObjectProperty<'_> {
                 print_signature_key(self.node_id(), &self.key, false, p, ctx);
             }
             p.print_colon();
-            p.print_soft_space();
         }
 
-        p.print_leading_comments_before_expression(&self.value);
+        p.print_expression_comments(&self.value, print_key);
         self.value.print_expr(p, Precedence::Comma, Context::empty());
     }
 }
