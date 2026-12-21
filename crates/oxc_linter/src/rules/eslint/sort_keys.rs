@@ -60,8 +60,28 @@ impl Default for SortKeysOptions {
 #[serde(default)]
 pub struct SortKeysConfig(SortOrder, SortKeysOptions);
 
-fn sort_properties_diagnostic(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Object keys should be sorted").with_label(span)
+/// Reports an out-of-order key, labeled on that key like ESLint, so a disable
+/// comment on the key's line suppresses it.
+fn sort_keys_diagnostic(
+    span: Span,
+    this_name: &StaticPropertyName<'_>,
+    prev_name: &StaticPropertyName<'_>,
+    sort_order: &SortOrder,
+    options: &SortKeysOptions,
+) -> OxcDiagnostic {
+    let order = match sort_order {
+        SortOrder::Asc => "asc",
+        SortOrder::Desc => "desc",
+    };
+    let natural = if options.natural { "natural " } else { "" };
+    let insensitive = if options.case_sensitive { "" } else { "insensitive " };
+    OxcDiagnostic::warn(format!(
+        "Expected object keys to be in {natural}{insensitive}{order}ending order. \
+         '{}' should be before '{}'.",
+        this_name.display(),
+        prev_name.display(),
+    ))
+    .with_label(span)
 }
 
 declare_oxc_lint!(
@@ -114,22 +134,30 @@ impl Rule for SortKeys {
                 return;
             }
 
-            if is_object_sorted(dec, ctx.source_text(), sort_order, options) {
-                return;
-            }
-
-            if let Some((replace_span, replacement)) =
-                build_object_fix(dec, ctx, sort_order, options)
-            {
-                ctx.diagnostic_with_fix(sort_properties_diagnostic(node.span()), |fixer| {
-                    fixer.replace(replace_span, replacement)
-                });
-
-                return;
-            }
-
-            // Fallback: still emit diagnostic if we couldn't produce a safe fix
-            ctx.diagnostic(sort_properties_diagnostic(node.span()));
+            // Report each out-of-order key, labeled on that key like ESLint, so a
+            // disable comment on the key's line suppresses it. Attach the
+            // whole-object fix to the first report only, so the fixer still
+            // reorders the object exactly once.
+            let mut fix = None::<Option<(Span, String)>>;
+            scan_object_properties(
+                dec,
+                ctx.source_text(),
+                sort_order,
+                options,
+                &mut |key_span, this_name, prev_name| {
+                    let diagnostic =
+                        sort_keys_diagnostic(key_span, this_name, prev_name, sort_order, options);
+                    let fix =
+                        fix.get_or_insert_with(|| build_object_fix(dec, ctx, sort_order, options));
+                    if let Some((replace_span, replacement)) = fix.take() {
+                        ctx.diagnostic_with_fix(diagnostic, move |fixer| {
+                            fixer.replace(replace_span, replacement)
+                        });
+                    } else {
+                        ctx.diagnostic(diagnostic);
+                    }
+                },
+            );
         }
     }
 }
@@ -142,15 +170,18 @@ struct FixableProperty<'a> {
     consumed_trailing_comma: bool,
 }
 
-/// Check if all property groups within an object are already sorted.
-/// This avoids allocating by comparing adjacent keys in-place.
-fn is_object_sorted(
-    object: &ObjectExpression<'_>,
+/// Scan an object's property groups and invoke `on_unsorted` for each property
+/// whose key is out of order relative to the previous comparable key, like
+/// ESLint's per-property report. `on_unsorted` receives the offending property
+/// key's span, that key, and the key it should precede.
+fn scan_object_properties<'a>(
+    object: &ObjectExpression<'a>,
     source_text: &str,
     sort_order: &SortOrder,
     options: &SortKeysOptions,
-) -> bool {
-    let mut prev_key: Option<StaticPropertyName<'_>> = None;
+    on_unsorted: &mut dyn FnMut(Span, &StaticPropertyName<'_>, &StaticPropertyName<'_>),
+) {
+    let mut prev_key: Option<StaticPropertyName<'a>> = None;
 
     for (i, prop) in object.properties.iter().enumerate() {
         if prop.is_spread() {
@@ -177,7 +208,7 @@ fn is_object_sorted(
             };
 
             if !is_ordered {
-                return false;
+                on_unsorted(property_key.span(), &key, prev);
             }
         }
 
@@ -195,8 +226,6 @@ fn is_object_sorted(
 
         prev_key = Some(key);
     }
-
-    true
 }
 
 /// Compare two keys according to sort options.
@@ -1076,9 +1105,15 @@ fn test() {
             Some(serde_json::json!(["asc", { "allowLineSeparatedGroups": true }])),
         ),
         ("var obj = {b:1, ...rest, [a]:2}", None),
+        // A disable comment on the out-of-order key suppresses the report on that key (#31920)
+        ("var obj = {\n  b: 1,\n  // oxlint-disable-next-line sort-keys\n  a: 2\n}", None),
+        ("var obj = {\n  b: 1,\n  // eslint-disable-next-line sort-keys\n  a: 2\n}", None),
     ];
 
     let fail = vec![
+        // Reports once per out-of-order key, labeled on that key (#31920)
+        ("var obj = {b: 1, a: 2, d: 3, c: 4}", None),
+        ("var obj = {\n  b: 1,\n  a: 2\n}", None),
         (
             r#"var obj = {"a2": 2, "a10": 3, "a1\uD800": 1}"#,
             Some(serde_json::json!(["asc", { "natural": true }])),

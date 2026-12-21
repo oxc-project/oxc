@@ -2,703 +2,814 @@
 source: crates/oxc_linter/src/tester.rs
 ---
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'b'.
+   ╭─[sort_keys.tsx:1:18]
+ 1 │ var obj = {b: 1, a: 2, d: 3, c: 4}
+   ·                  ─
+   ╰────
+  help: Replace `b: 1, a: 2, d: 3, c: 4` with `a: 2, b: 1, c: 4, d: 3`.
+
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'c' should be before 'd'.
+   ╭─[sort_keys.tsx:1:30]
+ 1 │ var obj = {b: 1, a: 2, d: 3, c: 4}
+   ·                              ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'b'.
+   ╭─[sort_keys.tsx:3:3]
+ 2 │   b: 1,
+ 3 │   a: 2
+   ·   ─
+ 4 │ }
+   ╰────
+  help: Replace `b: 1,
+          a: 2` with `a: 2,
+          b: 1`.
+
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'a1\ud800' should be before 'a10'.
+   ╭─[sort_keys.tsx:1:31]
  1 │ var obj = {"a2": 2, "a10": 3, "a1\uD800": 1}
-   ·           ──────────────────────────────────
+   ·                               ──────────
    ╰────
   help: Replace `"a2": 2, "a10": 3, "a1\uD800": 1` with `"a1\uD800": 1, "a2": 2, "a10": 3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. '' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, '':2} // default
-   ·           ───────────
+   ·                 ──
    ╰────
   help: Replace `a:1, '':2` with `'':2, a:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. '' should be before 'a'.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {a:1, [``]:2} // default
-   ·           ─────────────
+   ·                  ──
    ╰────
   help: Replace `a:1, [``]:2` with `[``]:2, a:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. '_' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, _:2, b:3} // default
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `_:2, a:1, b:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, c:2, b:3}
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, c:2, b:3` with `a:1, b:3, c:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'b_'.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {b_:1, a:2, b:3}
-   ·           ────────────────
+   ·                  ─
    ╰────
   help: Replace `b_:1, a:2, b:3` with `a:2, b:3, b_:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'C' should be before 'c'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {b_:1, c:2, C:3}
-   ·           ────────────────
+   ·                       ─
    ╰────
   help: Replace `b_:1, c:2, C:3` with `C:3, b_:1, c:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'A' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {$:1, _:2, A:3, a:4}
-   ·           ────────────────────
+   ·                      ─
    ╰────
   help: Replace `$:1, _:2, A:3, a:4` with `$:1, A:3, _:2, a:4`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. '11' should be before 'A'.
+   ╭─[sort_keys.tsx:1:27]
  1 │ var obj = {1:1, 2:4, A:3, '11':2}
-   ·           ───────────────────────
+   ·                           ────
    ╰────
   help: Replace `1:1, 2:4, A:3, '11':2` with `1:1, '11':2, 2:4, A:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'Z' should be before 'À'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
-   ·           ────────────────────────
+   ·                        ───
    ╰────
   help: Replace `'#':1, À:3, 'Z':2, è:4` with `'#':1, 'Z':2, À:3, è:4`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. '/(?<zero>0)/' should be before 'null'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = { null: 1, [/(?<zero>0)/]: 2 }
-   ·           ──────────────────────────────
+   ·                       ────────────
    ╰────
   help: Replace `null: 1, [/(?<zero>0)/]: 2` with `[/(?<zero>0)/]: 2, null: 1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {...z, c:1, b:1}
-   ·           ────────────────
+   ·                       ─
    ╰────
   help: Replace `c:1, b:1` with `b:1, c:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'b' should be before 'd'.
+   ╭─[sort_keys.tsx:1:29]
  1 │ var obj = {...z, ...c, d:4, b:1, ...y, ...f, e:2, a:1}
-   ·           ────────────────────────────────────────────
+   ·                             ─
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'e'.
+   ╭─[sort_keys.tsx:1:51]
+ 1 │ var obj = {...z, ...c, d:4, b:1, ...y, ...f, e:2, a:1}
+   ·                                                   ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {c:1, b:1, ...a}
-   ·           ────────────────
+   ·                 ─
    ╰────
   help: Replace `c:1, b:1` with `b:1, c:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:29]
  1 │ var obj = {...z, ...a, c:1, b:1}
-   ·           ──────────────────────
+   ·                             ─
    ╰────
   help: Replace `c:1, b:1` with `b:1, c:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'b'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {...z, b:1, a:1, ...d, ...c}
-   ·           ────────────────────────────
+   ·                       ─
    ╰────
   help: Replace `b:1, a:1` with `a:1, b:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'b' should be before 'a'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {...z, a:2, b:0, ...x, ...c}
-   ·           ────────────────────────────
+   ·                       ─
    ╰────
   help: Replace `a:2, b:0` with `b:0, a:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'b' should be before 'a'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {...z, a:2, b:0, ...x}
-   ·           ──────────────────────
+   ·                       ─
    ╰────
   help: Replace `a:2, b:0` with `b:0, a:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'a' should be before ''.
+   ╭─[sort_keys.tsx:1:24]
  1 │ var obj = {...z, '':1, a:2}
-   ·           ─────────────────
+   ·                        ─
    ╰────
   help: Replace `'':1, a:2` with `a:2, '':1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. '' should be before 'a'.
+   ╭─[sort_keys.tsx:1:26]
  1 │ var obj = {a:1, [b+c]:2, '':3}
-   ·           ────────────────────
+   ·                          ──
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'a' should be before ''.
+   ╭─[sort_keys.tsx:1:27]
  1 │ var obj = {'':1, [b+c]:2, a:3}
-   ·           ────────────────────
+   ·                           ─
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'a' should be before ''.
+   ╭─[sort_keys.tsx:1:32]
  1 │ var obj = {b:1, [f()]:2, '':3, a:4}
-   ·           ─────────────────────────
+   ·                                ─
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'b'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {a:1, b:3, [a]: -1, c:2}
-   ·           ────────────────────────
+   ·                       ─
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:31]
  1 │ var obj = {a:1, c:{y:1, x:1}, b:1}
-   ·           ────────────────────────
+   ·                               ─
    ╰────
   help: Replace `a:1, c:{y:1, x:1}, b:1` with `a:1, b:1, c:{x:1, y:1}`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:19]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'x' should be before 'y'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {a:1, c:{y:1, x:1}, b:1}
-   ·                   ──────────
+   ·                         ─
    ╰────
   help: Replace `y:1, x:1` with `x:1, y:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. '_' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, _:2, b:3} // asc
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `_:2, a:1, b:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, c:2, b:3}
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, c:2, b:3` with `a:1, b:3, c:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'b_'.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {b_:1, a:2, b:3}
-   ·           ────────────────
+   ·                  ─
    ╰────
   help: Replace `b_:1, a:2, b:3` with `a:2, b:3, b_:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'C' should be before 'c'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {b_:1, c:2, C:3}
-   ·           ────────────────
+   ·                       ─
    ╰────
   help: Replace `b_:1, c:2, C:3` with `C:3, b_:1, c:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'A' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {$:1, _:2, A:3, a:4}
-   ·           ────────────────────
+   ·                      ─
    ╰────
   help: Replace `$:1, _:2, A:3, a:4` with `$:1, A:3, _:2, a:4`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. '11' should be before 'A'.
+   ╭─[sort_keys.tsx:1:27]
  1 │ var obj = {1:1, 2:4, A:3, '11':2}
-   ·           ───────────────────────
+   ·                           ────
    ╰────
   help: Replace `1:1, 2:4, A:3, '11':2` with `1:1, '11':2, 2:4, A:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'Z' should be before 'À'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
-   ·           ────────────────────────
+   ·                        ───
    ╰────
   help: Replace `'#':1, À:3, 'Z':2, è:4` with `'#':1, 'Z':2, À:3, è:4`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. '_' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, _:2, b:3}
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `_:2, a:1, b:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive ascending order. '_' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, _:2, b:3} // asc, insensitive
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `_:2, a:1, b:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, c:2, b:3}
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, c:2, b:3` with `a:1, b:3, c:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive ascending order. 'a' should be before 'b_'.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {b_:1, a:2, b:3}
-   ·           ────────────────
+   ·                  ─
    ╰────
   help: Replace `b_:1, a:2, b:3` with `a:2, b:3, b_:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive ascending order. '_' should be before 'A'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {$:1, A:3, _:2, a:4}
-   ·           ────────────────────
+   ·                      ─
    ╰────
   help: Replace `$:1, A:3, _:2, a:4` with `$:1, _:2, A:3, a:4`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive ascending order. '11' should be before 'A'.
+   ╭─[sort_keys.tsx:1:27]
  1 │ var obj = {1:1, 2:4, A:3, '11':2}
-   ·           ───────────────────────
+   ·                           ────
    ╰────
   help: Replace `1:1, 2:4, A:3, '11':2` with `1:1, '11':2, 2:4, A:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive ascending order. 'Z' should be before 'À'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
-   ·           ────────────────────────
+   ·                        ───
    ╰────
   help: Replace `'#':1, À:3, 'Z':2, è:4` with `'#':1, 'Z':2, À:3, è:4`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive ascending order. '_' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, _:2, b:3}
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `_:2, a:1, b:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. '_' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, _:2, b:3} // asc, natural
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `_:2, a:1, b:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, c:2, b:3}
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, c:2, b:3` with `a:1, b:3, c:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'a' should be before 'b_'.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {b_:1, a:2, b:3}
-   ·           ────────────────
+   ·                  ─
    ╰────
   help: Replace `b_:1, a:2, b:3` with `a:2, b:3, b_:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'C' should be before 'c'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {b_:1, c:2, C:3}
-   ·           ────────────────
+   ·                       ─
    ╰────
   help: Replace `b_:1, c:2, C:3` with `C:3, b_:1, c:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. '_' should be before 'A'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {$:1, A:3, _:2, a:4}
-   ·           ────────────────────
+   ·                      ─
    ╰────
   help: Replace `$:1, A:3, _:2, a:4` with `$:1, _:2, A:3, a:4`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'a12' should be before 'a100'.
+   ╭─[sort_keys.tsx:1:20]
  1 │ var obj = {a100:1, a12:2}
-   ·           ───────────────
+   ·                    ───
    ╰────
   help: Replace `a100:1, a12:2` with `a12:2, a100:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'item1Name' should be before 'item10Name'.
+   ╭─[sort_keys.tsx:1:26]
  1 │ var obj = {item10Name:1, item1Name:2}
-   ·           ───────────────────────────
+   ·                          ─────────
    ╰────
   help: Replace `item10Name:1, item1Name:2` with `item1Name:2, item10Name:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'step01Init' should be before 'step1Build'.
+   ╭─[sort_keys.tsx:1:26]
  1 │ var obj = {step1Build:1, step01Init:2}
-   ·           ────────────────────────────
+   ·                          ──────────
    ╰────
   help: Replace `step1Build:1, step01Init:2` with `step01Init:2, step1Build:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'a0' should be before 'a00'.
+   ╭─[sort_keys.tsx:1:19]
  1 │ var obj = {a00:1, a0:2}
-   ·           ─────────────
+   ·                   ──
    ╰────
   help: Replace `a00:1, a0:2` with `a0:2, a00:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'a01' should be before 'a1'.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {a1:1, a01:2}
-   ·           ─────────────
+   ·                  ───
    ╰────
   help: Replace `a1:1, a01:2` with `a01:2, a1:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive ascending order. 'A12' should be before 'a100'.
+   ╭─[sort_keys.tsx:1:20]
  1 │ var obj = {a100:1, A12:2}
-   ·           ───────────────
+   ·                    ───
    ╰────
   help: Replace `a100:1, A12:2` with `A12:2, a100:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. '/user/list' should be before '/user-list'.
+   ╭─[sort_keys.tsx:1:29]
  1 │ var obj = {"/user-list": 1, "/user/list": 2}
-   ·           ──────────────────────────────────
+   ·                             ────────────
    ╰────
   help: Replace `"/user-list": 1, "/user/list": 2` with `"/user/list": 2, "/user-list": 1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'a_b' should be before 'a-b'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {"a-b": 1, a_b: 2}
-   ·           ──────────────────
+   ·                      ───
    ╰────
   help: Replace `"a-b": 1, a_b: 2` with `a_b: 2, "a-b": 1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'a' should be before '€'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {"€": 1, a: 2}
-   ·           ──────────────
+   ·                    ─
    ╰────
   help: Replace `"€": 1, a: 2` with `a: 2, "€": 1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'a b' should be before 'b a'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {"b\0a": 1, "a\0b": 2}
-   ·           ──────────────────────
+   ·                       ──────
    ╰────
   help: Replace `"b\0a": 1, "a\0b": 2` with `"a\0b": 2, "b\0a": 1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. '11' should be before 'A'.
+   ╭─[sort_keys.tsx:1:27]
  1 │ var obj = {1:1, 2:4, A:3, '11':2}
-   ·           ───────────────────────
+   ·                           ────
    ╰────
   help: Replace `1:1, 2:4, A:3, '11':2` with `1:1, 2:4, '11':2, A:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'Z' should be before 'À'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
-   ·           ────────────────────────
+   ·                        ───
    ╰────
   help: Replace `'#':1, À:3, 'Z':2, è:4` with `'#':1, 'Z':2, À:3, è:4`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. '_' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, _:2, b:3}
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `_:2, a:1, b:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive ascending order. '_' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, _:2, b:3} // asc, natural, insensitive
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `_:2, a:1, b:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, c:2, b:3}
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, c:2, b:3` with `a:1, b:3, c:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive ascending order. 'a' should be before 'b_'.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {b_:1, a:2, b:3}
-   ·           ────────────────
+   ·                  ─
    ╰────
   help: Replace `b_:1, a:2, b:3` with `a:2, b:3, b_:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive ascending order. '_' should be before 'A'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {$:1, A:3, _:2, a:4}
-   ·           ────────────────────
+   ·                      ─
    ╰────
   help: Replace `$:1, A:3, _:2, a:4` with `$:1, _:2, A:3, a:4`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive ascending order. '2' should be before '11'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {1:1, '11':2, 2:4, A:3}
-   ·           ───────────────────────
+   ·                         ─
    ╰────
   help: Replace `1:1, '11':2, 2:4, A:3` with `1:1, 2:4, '11':2, A:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive ascending order. 'Z' should be before 'À'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
-   ·           ────────────────────────
+   ·                        ───
    ╰────
   help: Replace `'#':1, À:3, 'Z':2, è:4` with `'#':1, 'Z':2, À:3, è:4`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive ascending order. '_' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, _:2, b:3}
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `_:2, a:1, b:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'a' should be before ''.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {'':1, a:'2'} // desc
-   ·           ─────────────
+   ·                  ─
    ╰────
   help: Replace `'':1, a:'2'` with `a:'2', '':1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'a' should be before ''.
+   ╭─[sort_keys.tsx:1:20]
  1 │ var obj = {[``]:1, a:'2'} // desc
-   ·           ───────────────
+   ·                    ─
    ╰────
   help: Replace `[``]:1, a:'2'` with `a:'2', [``]:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'b' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, _:2, b:3} // desc
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `b:3, a:1, _:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'c' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, c:2, b:3}
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, c:2, b:3` with `c:2, b:3, a:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'b' should be before 'a'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {b_:1, a:2, b:3}
-   ·           ────────────────
+   ·                       ─
    ╰────
   help: Replace `b_:1, a:2, b:3` with `b_:1, b:3, a:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'c' should be before 'b_'.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {b_:1, c:2, C:3}
-   ·           ────────────────
+   ·                  ─
    ╰────
   help: Replace `b_:1, c:2, C:3` with `c:2, b_:1, C:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. '_' should be before '$'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {$:1, _:2, A:3, a:4}
-   ·           ────────────────────
+   ·                 ─
    ╰────
   help: Replace `$:1, _:2, A:3, a:4` with `a:4, _:2, A:3, $:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'a' should be before 'A'.
+   ╭─[sort_keys.tsx:1:27]
+ 1 │ var obj = {$:1, _:2, A:3, a:4}
+   ·                           ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. '2' should be before '1'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {1:1, 2:4, A:3, '11':2}
-   ·           ───────────────────────
+   ·                 ─
    ╰────
   help: Replace `1:1, 2:4, A:3, '11':2` with `A:3, 2:4, '11':2, 1:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'A' should be before '2'.
+   ╭─[sort_keys.tsx:1:22]
+ 1 │ var obj = {1:1, 2:4, A:3, '11':2}
+   ·                      ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'À' should be before '#'.
+   ╭─[sort_keys.tsx:1:19]
  1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
-   ·           ────────────────────────
+   ·                   ─
    ╰────
   help: Replace `'#':1, À:3, 'Z':2, è:4` with `è:4, À:3, 'Z':2, '#':1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'è' should be before 'Z'.
+   ╭─[sort_keys.tsx:1:32]
+ 1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
+   ·                               ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'b' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, _:2, b:3}
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `b:3, a:1, _:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive descending order. 'b' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, _:2, b:3} // desc, insensitive
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `b:3, a:1, _:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive descending order. 'c' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, c:2, b:3}
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, c:2, b:3` with `c:2, b:3, a:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive descending order. 'b' should be before 'a'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {b_:1, a:2, b:3}
-   ·           ────────────────
+   ·                       ─
    ╰────
   help: Replace `b_:1, a:2, b:3` with `b_:1, b:3, a:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive descending order. 'c' should be before 'b_'.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {b_:1, c:2, C:3}
-   ·           ────────────────
+   ·                  ─
    ╰────
   help: Replace `b_:1, c:2, C:3` with `c:2, C:3, b_:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive descending order. '_' should be before '$'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {$:1, _:2, A:3, a:4}
-   ·           ────────────────────
+   ·                 ─
    ╰────
   help: Replace `$:1, _:2, A:3, a:4` with `A:3, a:4, _:2, $:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive descending order. 'A' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
+ 1 │ var obj = {$:1, _:2, A:3, a:4}
+   ·                      ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive descending order. '2' should be before '1'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {1:1, 2:4, A:3, '11':2}
-   ·           ───────────────────────
+   ·                 ─
    ╰────
   help: Replace `1:1, 2:4, A:3, '11':2` with `A:3, 2:4, '11':2, 1:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive descending order. 'A' should be before '2'.
+   ╭─[sort_keys.tsx:1:22]
+ 1 │ var obj = {1:1, 2:4, A:3, '11':2}
+   ·                      ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive descending order. 'À' should be before '#'.
+   ╭─[sort_keys.tsx:1:19]
  1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
-   ·           ────────────────────────
+   ·                   ─
    ╰────
   help: Replace `'#':1, À:3, 'Z':2, è:4` with `è:4, À:3, 'Z':2, '#':1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive descending order. 'è' should be before 'Z'.
+   ╭─[sort_keys.tsx:1:32]
+ 1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
+   ·                               ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive descending order. 'b' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, _:2, b:3}
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `b:3, a:1, _:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. 'b' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, _:2, b:3} // desc, natural
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `b:3, a:1, _:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. 'c' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, c:2, b:3}
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, c:2, b:3` with `c:2, b:3, a:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. 'b' should be before 'a'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {b_:1, a:2, b:3}
-   ·           ────────────────
+   ·                       ─
    ╰────
   help: Replace `b_:1, a:2, b:3` with `b_:1, b:3, a:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. 'c' should be before 'b_'.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {b_:1, c:2, C:3}
-   ·           ────────────────
+   ·                  ─
    ╰────
   help: Replace `b_:1, c:2, C:3` with `c:2, b_:1, C:3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. '_' should be before '$'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {$:1, _:2, A:3, a:4}
-   ·           ────────────────────
+   ·                 ─
    ╰────
   help: Replace `$:1, _:2, A:3, a:4` with `a:4, A:3, _:2, $:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. 'A' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
+ 1 │ var obj = {$:1, _:2, A:3, a:4}
+   ·                      ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. 'a' should be before 'A'.
+   ╭─[sort_keys.tsx:1:27]
+ 1 │ var obj = {$:1, _:2, A:3, a:4}
+   ·                           ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. '2' should be before '1'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {1:1, 2:4, A:3, '11':2}
-   ·           ───────────────────────
+   ·                 ─
    ╰────
   help: Replace `1:1, 2:4, A:3, '11':2` with `A:3, '11':2, 2:4, 1:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. 'A' should be before '2'.
+   ╭─[sort_keys.tsx:1:22]
+ 1 │ var obj = {1:1, 2:4, A:3, '11':2}
+   ·                      ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. 'À' should be before '#'.
+   ╭─[sort_keys.tsx:1:19]
  1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
-   ·           ────────────────────────
+   ·                   ─
    ╰────
   help: Replace `'#':1, À:3, 'Z':2, è:4` with `è:4, À:3, 'Z':2, '#':1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. 'è' should be before 'Z'.
+   ╭─[sort_keys.tsx:1:32]
+ 1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
+   ·                               ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in natural descending order. 'b' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, _:2, b:3}
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `b:3, a:1, _:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. 'b' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, _:2, b:3} // desc, natural, insensitive
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `b:3, a:1, _:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. 'c' should be before 'a'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {a:1, c:2, b:3}
-   ·           ───────────────
+   ·                 ─
    ╰────
   help: Replace `a:1, c:2, b:3` with `c:2, b:3, a:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. 'b' should be before 'a'.
+   ╭─[sort_keys.tsx:1:23]
  1 │ var obj = {b_:1, a:2, b:3}
-   ·           ────────────────
+   ·                       ─
    ╰────
   help: Replace `b_:1, a:2, b:3` with `b_:1, b:3, a:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. 'c' should be before 'b_'.
+   ╭─[sort_keys.tsx:1:18]
  1 │ var obj = {b_:1, c:2, C:3}
-   ·           ────────────────
+   ·                  ─
    ╰────
   help: Replace `b_:1, c:2, C:3` with `c:2, C:3, b_:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. '_' should be before '$'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {$:1, _:2, A:3, a:4}
-   ·           ────────────────────
+   ·                 ─
    ╰────
   help: Replace `$:1, _:2, A:3, a:4` with `A:3, a:4, _:2, $:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. 'A' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
+ 1 │ var obj = {$:1, _:2, A:3, a:4}
+   ·                      ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. '2' should be before '1'.
+   ╭─[sort_keys.tsx:1:17]
  1 │ var obj = {1:1, 2:4, '11':2, A:3}
-   ·           ───────────────────────
+   ·                 ─
    ╰────
   help: Replace `1:1, 2:4, '11':2, A:3` with `A:3, '11':2, 2:4, 1:1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. '11' should be before '2'.
+   ╭─[sort_keys.tsx:1:22]
+ 1 │ var obj = {1:1, 2:4, '11':2, A:3}
+   ·                      ────
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. 'A' should be before '11'.
+   ╭─[sort_keys.tsx:1:30]
+ 1 │ var obj = {1:1, 2:4, '11':2, A:3}
+   ·                              ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. 'À' should be before '#'.
+   ╭─[sort_keys.tsx:1:19]
  1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
-   ·           ────────────────────────
+   ·                   ─
    ╰────
   help: Replace `'#':1, À:3, 'Z':2, è:4` with `è:4, À:3, 'Z':2, '#':1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. 'è' should be before 'Z'.
+   ╭─[sort_keys.tsx:1:32]
+ 1 │ var obj = {'#':1, À:3, 'Z':2, è:4}
+   ·                               ─
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in natural insensitive descending order. 'b' should be before '_'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {a:1, _:2, b:3}
-   ·           ───────────────
+   ·                      ─
    ╰────
   help: Replace `a:1, _:2, b:3` with `b:3, a:1, _:2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:2:39]
- 1 │     
- 2 │ ╭─▶                             var obj = {
- 3 │ │                                   b: 1,
- 4 │ │                                   c: 2,
- 5 │ │                                   a: 3
- 6 │ ╰─▶                             }
- 7 │                             
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'c'.
+   ╭─[sort_keys.tsx:5:33]
+ 4 │                                 c: 2,
+ 5 │                                 a: 3
+   ·                                 ─
+ 6 │                             }
    ╰────
   help: Replace `b: 1,
                                         c: 2,
@@ -706,15 +817,12 @@ source: crates/oxc_linter/src/tester.rs
                                         b: 1,
                                         c: 2`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:2:39]
- 1 │     
- 2 │ ╭─▶                             let obj = {
- 3 │ │                                   b
- 4 │ │   
- 5 │ │                                   ,a
- 6 │ ╰─▶                             }
- 7 │                             
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'b'.
+   ╭─[sort_keys.tsx:5:34]
+ 4 │ 
+ 5 │                                 ,a
+   ·                                  ─
+ 6 │                             }
    ╰────
   help: Replace `b
         
@@ -722,17 +830,12 @@ source: crates/oxc_linter/src/tester.rs
         
                                         b`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:2:40]
- 1 │     
- 2 │ ╭─▶                              var obj = {
- 3 │ │                                   b: 1,
- 4 │ │                                   c () {
- 5 │ │   
- 6 │ │                                   },
- 7 │ │                                   a: 3
- 8 │ ╰─▶                               }
- 9 │                              
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'c'.
+   ╭─[sort_keys.tsx:7:33]
+ 6 │                                 },
+ 7 │                                 a: 3
+   ·                                 ─
+ 8 │                               }
    ╰────
   help: Replace `b: 1,
                                         c () {
@@ -744,196 +847,160 @@ source: crates/oxc_linter/src/tester.rs
         
                                         }`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-    ╭─[sort_keys.tsx:2:40]
-  1 │     
-  2 │ ╭─▶                              var obj = {
-  3 │ │                                   a: 1,
-  4 │ │                                   b: 2,
-  5 │ │   
-  6 │ │                                   z () {
-  7 │ │   
-  8 │ │                                   },
-  9 │ │                                   y: 3
- 10 │ ╰─▶                               }
- 11 │                              
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'y' should be before 'z'.
+    ╭─[sort_keys.tsx:9:33]
+  8 │                                 },
+  9 │                                 y: 3
+    ·                                 ─
+ 10 │                               }
     ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:2:40]
- 1 │     
- 2 │ ╭─▶                              var obj = {
- 3 │ │                                   b: 1,
- 4 │ │                                   c () {
- 5 │ │                                   },
- 6 │ │                                   // comment
- 7 │ │                                   a: 3
- 8 │ ╰─▶                               }
- 9 │                              
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'c'.
+   ╭─[sort_keys.tsx:7:33]
+ 6 │                                 // comment
+ 7 │                                 a: 3
+   ·                                 ─
+ 8 │                               }
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:2:39]
- 1 │     
- 2 │ ╭─▶                             var obj = {
- 3 │ │                                 b,
- 4 │ │                                 [a+b]: 1,
- 5 │ │                                 a // sort-keys: 'a' should be before 'b'
- 6 │ ╰─▶                             }
- 7 │                             
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'b'.
+   ╭─[sort_keys.tsx:5:31]
+ 4 │                               [a+b]: 1,
+ 5 │                               a // sort-keys: 'a' should be before 'b'
+   ·                               ─
+ 6 │                             }
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-    ╭─[sort_keys.tsx:2:39]
-  1 │     
-  2 │ ╭─▶                             var obj = {
-  3 │ │                                   c: 1,
-  4 │ │                                   d: 2,
-  5 │ │                                   // comment
-  6 │ │                                   // comment
-  7 │ │                                   b() {
-  8 │ │                                   },
-  9 │ │                                   e: 4
- 10 │ ╰─▶                             }
- 11 │                             
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'b' should be before 'd'.
+   ╭─[sort_keys.tsx:7:33]
+ 6 │                                 // comment
+ 7 │                                 b() {
+   ·                                 ─
+ 8 │                                 },
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'f' should be before 'z'.
+    ╭─[sort_keys.tsx:9:33]
+  8 │                                 },
+  9 │                                 f: 3,
+    ·                                 ─
+ 10 │                                 /*
     ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-    ╭─[sort_keys.tsx:2:39]
-  1 │     
-  2 │ ╭─▶                             var obj = {
-  3 │ │                                   c: 1,
-  4 │ │                                   d: 2,
-  5 │ │   
-  6 │ │                                   z() {
-... · │   
- 13 │ │                                   */
- 14 │ │                                   [a+b]: 1,
- 15 │ │                                   b: 1,
- 16 │ │                                   e: 2
- 17 │ ╰─▶                             }
- 18 │                             
-    ╰────
-
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:2:39]
- 1 │     
- 2 │ ╭─▶                             var obj = {
- 3 │ │                                   b: "/*",
- 4 │ │                                   a: "*/",
- 5 │ ╰─▶                             }
- 6 │                             
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'b'.
+   ╭─[sort_keys.tsx:4:33]
+ 3 │                                 b: "/*",
+ 4 │                                 a: "*/",
+   ·                                 ─
+ 5 │                             }
    ╰────
   help: Replace `b: "/*",
                                         a: "*/"` with `a: "*/",
                                         b: "/*"`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:2:39]
- 1 │     
- 2 │ ╭─▶                             var obj = {
- 3 │ │                                   b: 1
- 4 │ │                                   // comment before comma
- 5 │ │                                   , a: 2
- 6 │ ╰─▶                             };
- 7 │                             
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'b'.
+   ╭─[sort_keys.tsx:5:35]
+ 4 │                                 // comment before comma
+ 5 │                                 , a: 2
+   ·                                   ─
+ 6 │                             };
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-    ╭─[sort_keys.tsx:2:39]
-  1 │     
-  2 │ ╭─▶                             let obj = {
-  3 │ │                                 b,
-  4 │ │                                 [foo()]: [
-  5 │ │                                 // ↓ this blank is inside a property and therefore should not count
-  6 │ │   
-  7 │ │                                 ],
-  8 │ │                                 a
-  9 │ ╰─▶                             }
- 10 │                             
-    ╰────
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before 'b'.
+   ╭─[sort_keys.tsx:8:31]
+ 7 │                               ],
+ 8 │                               a
+   ·                               ─
+ 9 │                             }
+   ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. '\ud800' should be before '\udc00'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {"\uDC00": 1, "\uD800": 2}
-   ·           ──────────────────────────
+   ·                         ────────
    ╰────
   help: Replace `"\uDC00": 1, "\uD800": 2` with `"\uD800": 2, "\uDC00": 1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'a' should be before '\ud800'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {"\uD800": 1, "a": 2}
-   ·           ─────────────────────
+   ·                         ───
    ╰────
   help: Replace `"\uD800": 1, "a": 2` with `"a": 2, "\uD800": 1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. '\ud800' should be before '𐀀'.
+   ╭─[sort_keys.tsx:1:31]
  1 │ var obj = {"\uD800\uDC00": 1, "\uD800": 2}
-   ·           ────────────────────────────────
+   ·                               ────────
    ╰────
   help: Replace `"\uD800\uDC00": 1, "\uD800": 2` with `"\uD800": 2, "\uD800\uDC00": 1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. '\udc00' should be before '\ud800'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {"\uD800": 1, "\uDC00": 2}
-   ·           ──────────────────────────
+   ·                         ────────
    ╰────
   help: Replace `"\uD800": 1, "\uDC00": 2` with `"\uDC00": 2, "\uD800": 1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'a1' should be before '\ud800'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {"\uD800": 1, "a1": 2}
-   ·           ──────────────────────
+   ·                         ────
    ╰────
   help: Replace `"\uD800": 1, "a1": 2` with `"a1": 2, "\uD800": 1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive ascending order. 'b' should be before '\ud800'.
+   ╭─[sort_keys.tsx:1:25]
  1 │ var obj = {"\uD800": 1, "b": 2, "A": 3}
-   ·           ─────────────────────────────
+   ·                         ───
    ╰────
   help: Replace `"\uD800": 1, "b": 2, "A": 3` with `"A": 3, "b": 2, "\uD800": 1`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:21]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive ascending order. 'A' should be before 'b'.
+   ╭─[sort_keys.tsx:1:33]
+ 1 │ var obj = {"\uD800": 1, "b": 2, "A": 3}
+   ·                                 ───
+   ╰────
+
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:38]
  1 │ export const obj5 = {a: 1, ["c"]: 3, b: 2};
-   ·                     ──────────────────────
+   ·                                      ─
    ╰────
   help: Replace `a: 1, ["c"]: 3, b: 2` with `a: 1, b: 2, ["c"]: 3`.
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:44]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'S' should be before 'a'.
+   ╭─[sort_keys.tsx:1:52]
  1 │ const S = Symbol("s"); export const obj6 = {a: 1, [S]: 3, b: 2};
-   ·                                            ────────────────────
+   ·                                                    ─
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:19]
  1 │ var obj = {[c]:1, b:2}
-   ·           ────────────
+   ·                   ─
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in ascending order. 'b' should be before 'c'.
+   ╭─[sort_keys.tsx:1:21]
  1 │ var obj = {[(c)]:1, b:2}
-   ·           ──────────────
+   ·                     ─
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in descending order. 'b' should be before 'a'.
+   ╭─[sort_keys.tsx:1:24]
  1 │ var obj = {c:1, [a]:2, b:3}
-   ·           ─────────────────
+   ·                        ─
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in insensitive ascending order. 'B' should be before 'c'.
+   ╭─[sort_keys.tsx:1:20]
  1 │ var obj = {[c]:1, [B]:2}
-   ·           ──────────────
+   ·                    ─
    ╰────
 
-  ⚠ eslint(sort-keys): Object keys should be sorted
-   ╭─[sort_keys.tsx:1:11]
+  ⚠ eslint(sort-keys): Expected object keys to be in natural ascending order. 'a2' should be before 'a10'.
+   ╭─[sort_keys.tsx:1:22]
  1 │ var obj = {[a10]:1, [a2]:2}
-   ·           ─────────────────
+   ·                      ──
    ╰────
