@@ -92,7 +92,7 @@ fn would_strand_comments(comments: &[Comment]) -> bool {
 
 /// A `pife`-marked arrow or function expression prints its leading comments
 /// inside its own `(` wrap, so operand emission sites must not consume them.
-fn is_pife_function(expression: &Expression<'_>) -> bool {
+pub fn is_pife_function(expression: &Expression<'_>) -> bool {
     match expression {
         Expression::ArrowFunctionExpression(arrow) => arrow.pife,
         Expression::FunctionExpression(function) => function.pife,
@@ -552,6 +552,12 @@ impl Codegen<'_> {
             expr = &paren.expression;
         }
         false
+    }
+
+    pub(crate) fn print_dangling_operand_comments(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_comments_anchored_to_self(&comments);
+        }
     }
 
     pub(crate) fn print_leading_comments_before_expression(&mut self, expression: &Expression<'_>) {

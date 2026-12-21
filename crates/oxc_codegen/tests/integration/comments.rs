@@ -54,6 +54,12 @@ fn test_comments_preserved_once_and_idempotent() {
         "/* same */ /* same */",
         "const a = [,, /* hole */, /* last */];",
         "a / /* @__PURE__ */ fn();",
+        "const x = a // test\n? /* yes */ b // then\n: /* no */ c;",
+        "a /* first */, /* second */ b, // b\nc;",
+        "((/* left */ a && b /* inner */) /* outer */) || /* right */ c;",
+        "(/* left */ {}) + 1;",
+        "const f = (/* fn */ function () {}) + x;",
+        "class C { #x; test(o) { return #x /* key */ in /* target */ o; } }",
         "async (//line\nx) => x;",
         "function f(){return /* before */ (() => 1);}",
         "function f(){return (// #__NO_SIDE_EFFECTS__\n() => {});}",
@@ -110,6 +116,10 @@ fn minify_keeps_comments_in_place() {
             "((\"text\" /* inner */) /* outer */); foo();",
             "((\"text\"/* inner */)/* outer */);foo();",
         ),
+        ("a /* test */ ? b /* then */ : c;", "a/* test */?b/* then */:c;"),
+        ("a /* first */, /* second */ b, // b\nc;", "a/* first */,/* second */b,// b\nc;"),
+        ("(/* left */ a + b) /* sum */ * c;", "(/* left */a+b)/* sum */*c;"),
+        (r#"(/* key */ "default") === key;"#, r#"(/* key */"default")===key;"#),
         ("{ const x = 1 /* end */; }", "{const x=1/* end */;}"),
         ("const { x: /* same */ x } = obj;", "const{x:/* same */x}=obj;"),
         ("({ x: /* same */ x } = obj);", "({x:/* same */x}=obj);"),
@@ -206,6 +216,31 @@ fn member_and_call_comments() {
         let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
         test_with_parse_options(source, expected, options);
         test_with_parse_options(expected, expected, options);
+    }
+}
+
+#[test]
+fn expression_operand_comments() {
+    test_same("a /* test */ ? /* yes */ b /* then */ : /* no */ c;\n");
+    test_same("a // test\n? b // then\n: c;\n");
+    test_same("a /* first */, /* second */ b, // b\nc;\n");
+    test_same("((/* left */ a && b /* inner */) /* outer */) || /* right */ c;\n");
+    test_same("a // left\n+ b // sum\n+ c;\n");
+    test_same(
+        "class C {\n\t#x;\n\ttest(o) {\n\t\treturn #x /* key */ in /* target */ o;\n\t}\n}\n",
+    );
+    for (source, expected) in [
+        ("a && /* guard */ (b || c);", "a && /* guard */ (b || c);\n"),
+        ("a ? (b + c) // sum\n: d;", "a ? b + c // sum\n: d;\n"),
+        ("a / /* divisor */ (b);", "a / /* divisor */ b;\n"),
+        ("a, (b) /* x */, c;", "a, b /* x */, c;\n"),
+    ] {
+        test_with_parse_options(
+            source,
+            expected,
+            oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+        );
+        test_same(expected);
     }
 }
 
