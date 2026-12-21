@@ -797,7 +797,7 @@ impl<'a> Codegen<'a> {
         }
         let previous = self.restricted_start.replace(self.code_len());
         if matches!(expr, Expression::ParenthesizedExpression(_)) {
-            self.print_leading_comments_anchored_to_self(expr.node_id());
+            self.print_inline_leading_comments(expr.node_id());
         } else {
             self.print_leading_comments_before_expression(expr);
         }
@@ -928,7 +928,7 @@ impl<'a> Codegen<'a> {
         if self.has_comment(empty.node_id()) {
             self.print_soft_space_before_comments(empty.node_id());
         }
-        self.print_leading_comments_anchored_to_self(empty.node_id());
+        self.print_inline_leading_comments(empty.node_id());
         if map_semicolon {
             self.add_source_mapping(empty.span);
         }
@@ -957,7 +957,7 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_block_statement(&mut self, stmt: &BlockStatement<'_>, ctx: Context) {
-        self.print_leading_comments_anchored_to_self(stmt.node_id());
+        self.print_inline_leading_comments(stmt.node_id());
         let dangling = self.take_comments(stmt.node_id(), Slot::Dangling);
         let single_line = stmt.body.is_empty() && dangling.is_none();
         self.print_curly_braces(stmt.span, single_line, |p| {
@@ -1051,7 +1051,7 @@ impl<'a> Codegen<'a> {
             && !self.has_comment_in_slot(string.node_id(), Slot::Trailing)
             && !self.has_comment_in_slot(stmt.node_id(), Slot::Dangling)
         {
-            self.print_leading_comments_anchored_to_self(string.node_id());
+            self.print_inline_leading_comments(string.node_id());
             self.print_string_literal_as_template(string);
         } else {
             self.print_ascii_byte(b'(');
@@ -1061,7 +1061,7 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_commented_string(&mut self, expr: &Expression<'_>, string: &StringLiteral<'_>) {
-        self.print_leading_comments_anchored_to_self(expr.node_id());
+        self.print_inline_leading_comments(expr.node_id());
         if let Expression::ParenthesizedExpression(paren) = expr {
             self.print_ascii_byte(b'(');
             self.print_commented_string(&paren.expression, string);

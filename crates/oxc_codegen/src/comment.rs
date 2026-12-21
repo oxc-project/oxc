@@ -229,15 +229,8 @@ impl Codegen<'_> {
                 if !comments[0].preceded_by_newline() && !would_strand_comments(&comments) {
                     self.print_hard_space();
                 }
-                self.print_comments_anchored_to_self(&comments);
+                self.print_inline_comment_group(&comments);
             }
-        }
-    }
-
-    #[inline]
-    pub(crate) fn print_ts_leading_comments(&mut self, id: NodeId) {
-        if let Some(comments) = self.take_comments(id, Slot::Leading) {
-            self.print_comments_anchored_to_self(&comments);
         }
     }
 
@@ -271,16 +264,11 @@ impl Codegen<'_> {
     pub(crate) fn print_ts_comments_after_token(&mut self, id: NodeId, slot: Slot) {
         if let Some(comments) = self.take_comments(id, slot) {
             if slot == Slot::Leading && comments[0].preceded_by_newline() {
-                self.print_comments_anchored_to_self(&comments);
+                self.print_inline_comment_group(&comments);
             } else {
                 self.print_after_token(&comments);
             }
         }
-    }
-
-    #[inline]
-    pub(crate) fn print_ts_trailing_comments(&mut self, id: NodeId) {
-        self.print_inline_trailing_comments(id);
     }
 
     #[inline]
@@ -447,13 +435,13 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn print_leading_comments_anchored_to_self(&mut self, id: NodeId) {
+    pub(crate) fn print_inline_leading_comments(&mut self, id: NodeId) {
         if let Some(comments) = self.take_comments(id, Slot::Leading) {
-            self.print_comments_anchored_to_self(&comments);
+            self.print_inline_comment_group(&comments);
         }
     }
 
-    pub(crate) fn print_comments_anchored_to_self(&mut self, comments: &[Comment]) {
+    pub(crate) fn print_inline_comment_group(&mut self, comments: &[Comment]) {
         self.print_comments(comments);
         if self.last_byte() == Some(b'\n') {
             self.print_indent();
@@ -473,7 +461,7 @@ impl Codegen<'_> {
             .get(&(id, Slot::Leading))
             .is_some_and(|comments| comments.iter().any(Comment::is_property_key_annotation))
         {
-            self.print_leading_comments_anchored_to_self(id);
+            self.print_inline_leading_comments(id);
         }
     }
 
@@ -490,7 +478,7 @@ impl Codegen<'_> {
 
     pub(crate) fn print_dangling_operand_comments(&mut self, id: NodeId) {
         if let Some(comments) = self.take_comments(id, Slot::Dangling) {
-            self.print_comments_anchored_to_self(&comments);
+            self.print_inline_comment_group(&comments);
         }
     }
 
@@ -533,7 +521,7 @@ impl Codegen<'_> {
             self.print_soft_space();
         }
         if !merged.is_empty() {
-            self.print_comments_anchored_to_self(&merged);
+            self.print_inline_comment_group(&merged);
         }
     }
 
