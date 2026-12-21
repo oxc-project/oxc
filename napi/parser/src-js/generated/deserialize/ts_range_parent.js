@@ -5237,11 +5237,52 @@ const deserializeWith = (
       case 0:
         return deserializeIdentifierReference(payloadPos);
       case 1:
-        return deserializeTSQualifiedName(payloadPos);
+        return deserializeTSTypeQueryQualifiedName(payloadPos);
       case 2:
         return deserializeThisExpression(payloadPos);
       case 3:
         return deserializeTSImportType(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSTypeQueryName = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierReference(payloadPos);
+      case 1:
+        return deserializeTSTypeQueryQualifiedName(payloadPos);
+      case 2:
+        return deserializeThisExpression(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSTypeQueryQualifiedName = (pos) => {
+    let start,
+      end,
+      previousParent = parent,
+      node = (parent = {
+        type: "TSQualifiedName",
+        left: null,
+        right: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+        parent,
+      });
+    node.left = deserializeTSTypeQueryName(pos + 16);
+    node.right = deserializeTSTypeQueryQualifiedNameRight(pos + 32);
+    parent = previousParent;
+    return node;
+  },
+  deserializeTSTypeQueryQualifiedNameRight = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierName(pos + 8);
+      case 1:
+        return deserializePrivateIdentifier(pos + 8);
       default:
         return null;
     }

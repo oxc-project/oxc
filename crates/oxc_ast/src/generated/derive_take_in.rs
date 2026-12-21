@@ -450,6 +450,12 @@ impl<'a> TakeIn<'a> for TSTypeQuery<'a> {}
 
 impl<'a> TakeIn<'a> for TSTypeQueryExprName<'a> {}
 
+impl<'a> TakeIn<'a> for TSTypeQueryName<'a> {}
+
+impl<'a> TakeIn<'a> for TSTypeQueryQualifiedName<'a> {}
+
+impl<'a> TakeIn<'a> for TSTypeQueryQualifiedNameRight<'a> {}
+
 impl<'a> TakeIn<'a> for TSImportType<'a> {}
 
 impl<'a> TakeIn<'a> for TSImportTypeQualifier<'a> {}

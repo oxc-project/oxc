@@ -7238,7 +7238,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeQueryExprName<'_> {
             }
             Self::IdentifierReference(_) | Self::QualifiedName(_) | Self::ThisExpression(_) => {
                 TSTypeQueryExprName::from(CloneIn::clone_in_impl(
-                    self.to_ts_type_name(),
+                    self.to_ts_type_query_name(),
                     options,
                     allocator,
                 ))
@@ -7250,8 +7250,88 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeQueryExprName<'_> {
         match self {
             Self::TSImportType(it) => CloneIn::clone_in_size(it, options),
             Self::IdentifierReference(_) | Self::QualifiedName(_) | Self::ThisExpression(_) => {
-                CloneIn::clone_in_size(self.to_ts_type_name(), options)
+                CloneIn::clone_in_size(self.to_ts_type_query_name(), options)
             }
+        }
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for TSTypeQueryName<'_> {
+    type Cloned = TSTypeQueryName<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        options: &CloneInOptions<'new_alloc, '_>,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        match self {
+            Self::IdentifierReference(it) => {
+                TSTypeQueryName::IdentifierReference(CloneIn::clone_in_impl(it, options, allocator))
+            }
+            Self::QualifiedName(it) => {
+                TSTypeQueryName::QualifiedName(CloneIn::clone_in_impl(it, options, allocator))
+            }
+            Self::ThisExpression(it) => {
+                TSTypeQueryName::ThisExpression(CloneIn::clone_in_impl(it, options, allocator))
+            }
+        }
+    }
+
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        match self {
+            Self::IdentifierReference(it) => CloneIn::clone_in_size(it, options),
+            Self::QualifiedName(it) => CloneIn::clone_in_size(it, options),
+            Self::ThisExpression(it) => CloneIn::clone_in_size(it, options),
+        }
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for TSTypeQueryQualifiedName<'_> {
+    type Cloned = TSTypeQueryQualifiedName<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        options: &CloneInOptions<'new_alloc, '_>,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        TSTypeQueryQualifiedName {
+            node_id: CloneIn::clone_in_impl(&self.node_id, options, allocator),
+            span: CloneIn::clone_in_impl(&self.span, options, allocator),
+            left: CloneIn::clone_in_impl(&self.left, options, allocator),
+            right: CloneIn::clone_in_impl(&self.right, options, allocator),
+        }
+    }
+
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        CloneIn::clone_in_size(&self.node_id, options)
+            + CloneIn::clone_in_size(&self.span, options)
+            + CloneIn::clone_in_size(&self.left, options)
+            + CloneIn::clone_in_size(&self.right, options)
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for TSTypeQueryQualifiedNameRight<'_> {
+    type Cloned = TSTypeQueryQualifiedNameRight<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        options: &CloneInOptions<'new_alloc, '_>,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        match self {
+            Self::IdentifierName(it) => TSTypeQueryQualifiedNameRight::IdentifierName(
+                CloneIn::clone_in_impl(it, options, allocator),
+            ),
+            Self::PrivateIdentifier(it) => TSTypeQueryQualifiedNameRight::PrivateIdentifier(
+                CloneIn::clone_in_impl(it, options, allocator),
+            ),
+        }
+    }
+
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        match self {
+            Self::IdentifierName(it) => CloneIn::clone_in_size(it, options),
+            Self::PrivateIdentifier(it) => CloneIn::clone_in_size(it, options),
         }
     }
 }

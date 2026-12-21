@@ -2103,6 +2103,12 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSImportType<'a>> {
     }
 }
 
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeQueryQualifiedName<'a>> {
+    fn write(&self, f: &mut JsFormatter<'_, 'a>) {
+        write!(f, [self.left(), ".", self.right()]);
+    }
+}
+
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSImportTypeQualifiedName<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, [self.left(), ".", self.right()]);

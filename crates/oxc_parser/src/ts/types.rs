@@ -757,13 +757,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_type_query(&mut self) -> TSType<'a> {
         let start = self.cur_start();
-        self.bump_any(); // `bump `typeof`
+        self.bump(Kind::Typeof);
         let (entity_name, type_arguments) = if self.at(Kind::Import) {
             let entity_name = TSTypeQueryExprName::TSImportType(self.parse_ts_import_type());
             (entity_name, None)
         } else {
-            let entity_name = self.parse_ts_type_name(); // TODO: parseEntityName
-            let entity_name = TSTypeQueryExprName::from(entity_name);
+            let entity_name = TSTypeQueryExprName::from(self.parse_ts_type_query_name());
             let type_arguments = if self.cur_token().is_on_new_line() {
                 None
             } else {
@@ -772,6 +771,28 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             (entity_name, type_arguments)
         };
         TSType::new_ts_type_query(self.end_span(start), entity_name, type_arguments, self)
+    }
+
+    fn parse_ts_type_query_name(&mut self) -> TSTypeQueryName<'a> {
+        let start = self.cur_start();
+        let mut name = if self.eat(Kind::This) {
+            TSTypeQueryName::new_this_expression(self.end_span(start), self)
+        } else if self.cur_kind().is_identifier_name() {
+            let (span, name) = self.parse_identifier_kind(Kind::Ident);
+            TSTypeQueryName::new_identifier_reference(span, name, self)
+        } else {
+            return self.unexpected();
+        };
+
+        while self.eat(Kind::Dot) {
+            let right = if self.at(Kind::PrivateIdentifier) {
+                TSTypeQueryQualifiedNameRight::PrivateIdentifier(self.parse_private_identifier())
+            } else {
+                TSTypeQueryQualifiedNameRight::IdentifierName(self.parse_identifier_name())
+            };
+            name = TSTypeQueryName::new_qualified_name(self.end_span(start), name, right, self);
+        }
+        name
     }
 
     fn parse_this_type_predicate(
@@ -917,7 +938,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         TSClassImplements::new(self.end_span(start), type_name, type_parameters, self)
     }
 
-    pub(crate) fn parse_ts_type_name(&mut self) -> TSTypeName<'a> {
+    fn parse_ts_type_name(&mut self) -> TSTypeName<'a> {
         let start = self.cur_start();
         let left = if self.at(Kind::This) {
             self.bump_any();

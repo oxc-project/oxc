@@ -2057,6 +2057,21 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         }
     }
 
+    #[inline(always)]
+    fn visit_ts_type_query_name(&mut self, it: &TSTypeQueryName<'a>) {
+        // Enum does not contain a scope. Halt traversal.
+    }
+
+    #[inline(always)]
+    fn visit_ts_type_query_qualified_name(&mut self, it: &TSTypeQueryQualifiedName<'a>) {
+        // Struct does not contain a scope. Halt traversal.
+    }
+
+    #[inline(always)]
+    fn visit_ts_type_query_qualified_name_right(&mut self, it: &TSTypeQueryQualifiedNameRight<'a>) {
+        // Enum does not contain a scope. Halt traversal.
+    }
+
     #[inline]
     fn visit_ts_import_type(&mut self, it: &TSImportType<'a>) {
         if let Some(options) = &it.options {

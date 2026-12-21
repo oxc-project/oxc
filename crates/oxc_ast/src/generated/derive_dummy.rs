@@ -3005,6 +3005,38 @@ impl<'a> Dummy<'a> for TSTypeQueryExprName<'a> {
     }
 }
 
+impl<'a> Dummy<'a> for TSTypeQueryName<'a> {
+    /// Create a dummy [`TSTypeQueryName`].
+    ///
+    /// Has cost of making 1 allocation (16 bytes).
+    fn dummy(allocator: &'a Allocator) -> Self {
+        Self::ThisExpression(Dummy::dummy(allocator))
+    }
+}
+
+impl<'a> Dummy<'a> for TSTypeQueryQualifiedName<'a> {
+    /// Create a dummy [`TSTypeQueryQualifiedName`].
+    ///
+    /// Has cost of making 1 allocation (16 bytes).
+    fn dummy(allocator: &'a Allocator) -> Self {
+        Self {
+            node_id: Dummy::dummy(allocator),
+            span: Dummy::dummy(allocator),
+            left: Dummy::dummy(allocator),
+            right: Dummy::dummy(allocator),
+        }
+    }
+}
+
+impl<'a> Dummy<'a> for TSTypeQueryQualifiedNameRight<'a> {
+    /// Create a dummy [`TSTypeQueryQualifiedNameRight`].
+    ///
+    /// Does not allocate any data into arena.
+    fn dummy(allocator: &'a Allocator) -> Self {
+        Self::IdentifierName(Dummy::dummy(allocator))
+    }
+}
+
 impl<'a> Dummy<'a> for TSImportType<'a> {
     /// Create a dummy [`TSImportType`].
     ///

@@ -1500,7 +1500,7 @@ pub struct TSTypeQuery<'a> {
 
 /// TS Type Query Expr Name
 ///
-/// Inherits variants from [`TSTypeName`]. See [`ast` module docs] for explanation of inheritance.
+/// Inherits variants from [`TSTypeQueryName`]. See [`ast` module docs] for explanation of inheritance.
 ///
 /// [`ast` module docs]: `super`
 #[ast(visit)]
@@ -1512,8 +1512,45 @@ pub enum TSTypeQueryExprName<'a> {
     /// `type foo = typeof import('foo')`
     TSImportType(Box<'a, TSImportType<'a>>) = 3,
 
-    // `TSTypeName` variants added here by `#[ast]` macro
-    INHERIT(TSTypeName<'a>),
+    // `TSTypeQueryName` variants added here by `#[ast]` macro
+    INHERIT(TSTypeQueryName<'a>),
+}
+
+/// The name in a `typeof` type query, excluding import types.
+#[ast(visit)]
+#[derive(Debug)]
+#[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
+#[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
+#[ts]
+pub enum TSTypeQueryName<'a> {
+    IdentifierReference(Box<'a, IdentifierReference<'a>>) = 0,
+    QualifiedName(Box<'a, TSTypeQueryQualifiedName<'a>>) = 1,
+    ThisExpression(Box<'a, ThisExpression>) = 2,
+}
+
+/// Unlike [`TSQualifiedName`], a type query can access private fields at any
+/// point in the chain, as in `typeof this.#data.value`.
+#[ast(visit)]
+#[derive(Debug)]
+#[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
+#[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
+#[estree(rename = "TSQualifiedName")]
+#[ts]
+pub struct TSTypeQueryQualifiedName<'a> {
+    pub node_id: Cell<NodeId>,
+    pub span: Span,
+    pub left: TSTypeQueryName<'a>,
+    pub right: TSTypeQueryQualifiedNameRight<'a>,
+}
+
+#[ast(visit)]
+#[derive(Debug)]
+#[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
+#[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut)]
+#[ts]
+pub enum TSTypeQueryQualifiedNameRight<'a> {
+    IdentifierName(IdentifierName<'a>) = 0,
+    PrivateIdentifier(PrivateIdentifier<'a>) = 1,
 }
 
 /// `import('foo')` in `type Foo = import('foo');`

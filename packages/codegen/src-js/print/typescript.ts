@@ -303,13 +303,22 @@ function printTSType(node: ESTree.TSTupleElement | ESTree.TSQualifiedName, state
  * @param state - Printer state
  */
 function printTSTypeName(
-  node: ESTree.TSTypeName | ESTree.IdentifierName | ESTree.BindingIdentifier,
+  node:
+    | ESTree.TSTypeName
+    | ESTree.TSTypeQueryName
+    | ESTree.IdentifierName
+    | ESTree.BindingIdentifier,
   state: State,
 ): void {
   if (node.type === "TSQualifiedName") {
     printTSTypeName(node.left, state);
     write(state, ".", CAT_OTHER);
-    writeWithMapNamed(state, node.right.name, node.right.start, node.right.end, node.right);
+    const { right } = node;
+    if (right.type === "PrivateIdentifier") {
+      writeWithMapNamedPrivate(state, right.name, right.start, right.end, right);
+    } else {
+      writeWithMapNamed(state, right.name, right.start, right.end, right);
+    }
   } else if (node.type === "ThisExpression") {
     printSpaceBeforeIdentifier(state);
     writeWithMap(state, "this", CAT_IDENT, node.start, node.end, node);

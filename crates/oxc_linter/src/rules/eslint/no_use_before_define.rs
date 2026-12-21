@@ -321,21 +321,11 @@ fn is_type_reference(
     reference_node: &AstNode<'_>,
     ctx: &LintContext<'_>,
 ) -> bool {
-    reference.is_type() || reference_contains_type_query(reference_node, ctx)
-}
-
-fn reference_contains_type_query(reference_node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
-    let mut node = reference_node;
-
-    loop {
-        node = match node.kind() {
-            AstKind::TSTypeQuery(_) => return true,
-            AstKind::TSQualifiedName(_) | AstKind::IdentifierReference(_) => {
-                ctx.nodes().parent_node(node.id())
-            }
-            _ => return false,
-        };
-    }
+    reference.is_type()
+        || matches!(
+            ctx.nodes().parent_kind(reference_node.id()),
+            AstKind::TSTypeQuery(_) | AstKind::TSTypeQueryQualifiedName(_)
+        )
 }
 
 fn is_defined_before_use(

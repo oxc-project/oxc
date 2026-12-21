@@ -3012,6 +3012,36 @@ impl FullEq for TSTypeQueryExprName<'_> {
     }
 }
 
+impl FullEq for TSTypeQueryName<'_> {
+    fn full_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::IdentifierReference(a), Self::IdentifierReference(b)) => FullEq::full_eq(a, b),
+            (Self::QualifiedName(a), Self::QualifiedName(b)) => FullEq::full_eq(a, b),
+            (Self::ThisExpression(a), Self::ThisExpression(b)) => FullEq::full_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+impl FullEq for TSTypeQueryQualifiedName<'_> {
+    fn full_eq(&self, other: &Self) -> bool {
+        FullEq::full_eq(&self.node_id, &other.node_id)
+            && FullEq::full_eq(&self.span, &other.span)
+            && FullEq::full_eq(&self.left, &other.left)
+            && FullEq::full_eq(&self.right, &other.right)
+    }
+}
+
+impl FullEq for TSTypeQueryQualifiedNameRight<'_> {
+    fn full_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::IdentifierName(a), Self::IdentifierName(b)) => FullEq::full_eq(a, b),
+            (Self::PrivateIdentifier(a), Self::PrivateIdentifier(b)) => FullEq::full_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
 impl FullEq for TSImportType<'_> {
     fn full_eq(&self, other: &Self) -> bool {
         FullEq::full_eq(&self.node_id, &other.node_id)

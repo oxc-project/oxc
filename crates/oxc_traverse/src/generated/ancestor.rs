@@ -292,42 +292,44 @@ pub(crate) enum AncestorType {
     TSInferTypeTypeParameter = 268,
     TSTypeQueryExprName = 269,
     TSTypeQueryTypeArguments = 270,
-    TSImportTypeSource = 271,
-    TSImportTypeOptions = 272,
-    TSImportTypeQualifier = 273,
-    TSImportTypeTypeArguments = 274,
-    TSImportTypeQualifiedNameLeft = 275,
-    TSImportTypeQualifiedNameRight = 276,
-    TSFunctionTypeTypeParameters = 277,
-    TSFunctionTypeThisParam = 278,
-    TSFunctionTypeParams = 279,
-    TSFunctionTypeReturnType = 280,
-    TSConstructorTypeTypeParameters = 281,
-    TSConstructorTypeParams = 282,
-    TSConstructorTypeReturnType = 283,
-    TSMappedTypeKey = 284,
-    TSMappedTypeConstraint = 285,
-    TSMappedTypeNameType = 286,
-    TSMappedTypeTypeAnnotation = 287,
-    TSTemplateLiteralTypeQuasis = 288,
-    TSTemplateLiteralTypeTypes = 289,
-    TSAsExpressionExpression = 290,
-    TSAsExpressionTypeAnnotation = 291,
-    TSSatisfiesExpressionExpression = 292,
-    TSSatisfiesExpressionTypeAnnotation = 293,
-    TSTypeAssertionTypeAnnotation = 294,
-    TSTypeAssertionExpression = 295,
-    TSImportEqualsDeclarationId = 296,
-    TSImportEqualsDeclarationModuleReference = 297,
-    TSExternalModuleReferenceExpression = 298,
-    TSNonNullExpressionExpression = 299,
-    DecoratorExpression = 300,
-    TSExportAssignmentExpression = 301,
-    TSNamespaceExportDeclarationId = 302,
-    TSInstantiationExpressionExpression = 303,
-    TSInstantiationExpressionTypeArguments = 304,
-    JSDocNullableTypeTypeAnnotation = 305,
-    JSDocNonNullableTypeTypeAnnotation = 306,
+    TSTypeQueryQualifiedNameLeft = 271,
+    TSTypeQueryQualifiedNameRight = 272,
+    TSImportTypeSource = 273,
+    TSImportTypeOptions = 274,
+    TSImportTypeQualifier = 275,
+    TSImportTypeTypeArguments = 276,
+    TSImportTypeQualifiedNameLeft = 277,
+    TSImportTypeQualifiedNameRight = 278,
+    TSFunctionTypeTypeParameters = 279,
+    TSFunctionTypeThisParam = 280,
+    TSFunctionTypeParams = 281,
+    TSFunctionTypeReturnType = 282,
+    TSConstructorTypeTypeParameters = 283,
+    TSConstructorTypeParams = 284,
+    TSConstructorTypeReturnType = 285,
+    TSMappedTypeKey = 286,
+    TSMappedTypeConstraint = 287,
+    TSMappedTypeNameType = 288,
+    TSMappedTypeTypeAnnotation = 289,
+    TSTemplateLiteralTypeQuasis = 290,
+    TSTemplateLiteralTypeTypes = 291,
+    TSAsExpressionExpression = 292,
+    TSAsExpressionTypeAnnotation = 293,
+    TSSatisfiesExpressionExpression = 294,
+    TSSatisfiesExpressionTypeAnnotation = 295,
+    TSTypeAssertionTypeAnnotation = 296,
+    TSTypeAssertionExpression = 297,
+    TSImportEqualsDeclarationId = 298,
+    TSImportEqualsDeclarationModuleReference = 299,
+    TSExternalModuleReferenceExpression = 300,
+    TSNonNullExpressionExpression = 301,
+    DecoratorExpression = 302,
+    TSExportAssignmentExpression = 303,
+    TSNamespaceExportDeclarationId = 304,
+    TSInstantiationExpressionExpression = 305,
+    TSInstantiationExpressionTypeArguments = 306,
+    JSDocNullableTypeTypeAnnotation = 307,
+    JSDocNonNullableTypeTypeAnnotation = 308,
 }
 
 /// Ancestor type used in AST traversal.
@@ -852,6 +854,10 @@ pub enum Ancestor<'a, 't> {
         AncestorType::TSTypeQueryExprName as u16,
     TSTypeQueryTypeArguments(TSTypeQueryWithoutTypeArguments<'a, 't>) =
         AncestorType::TSTypeQueryTypeArguments as u16,
+    TSTypeQueryQualifiedNameLeft(TSTypeQueryQualifiedNameWithoutLeft<'a, 't>) =
+        AncestorType::TSTypeQueryQualifiedNameLeft as u16,
+    TSTypeQueryQualifiedNameRight(TSTypeQueryQualifiedNameWithoutRight<'a, 't>) =
+        AncestorType::TSTypeQueryQualifiedNameRight as u16,
     TSImportTypeSource(TSImportTypeWithoutSource<'a, 't>) = AncestorType::TSImportTypeSource as u16,
     TSImportTypeOptions(TSImportTypeWithoutOptions<'a, 't>) =
         AncestorType::TSImportTypeOptions as u16,
@@ -1815,6 +1821,14 @@ impl<'a, 't> Ancestor<'a, 't> {
     }
 
     #[inline]
+    pub fn is_ts_type_query_qualified_name(self) -> bool {
+        matches!(
+            self,
+            Self::TSTypeQueryQualifiedNameLeft(_) | Self::TSTypeQueryQualifiedNameRight(_)
+        )
+    }
+
+    #[inline]
     pub fn is_ts_import_type(self) -> bool {
         matches!(
             self,
@@ -2283,6 +2297,16 @@ impl<'a, 't> Ancestor<'a, 't> {
     }
 
     #[inline]
+    pub fn is_parent_of_ts_type_query_name(self) -> bool {
+        matches!(self, Self::TSTypeQueryQualifiedNameLeft(_))
+    }
+
+    #[inline]
+    pub fn is_parent_of_ts_type_query_qualified_name_right(self) -> bool {
+        matches!(self, Self::TSTypeQueryQualifiedNameRight(_))
+    }
+
+    #[inline]
     pub fn is_parent_of_ts_import_type_qualifier(self) -> bool {
         matches!(self, Self::TSImportTypeQualifier(_) | Self::TSImportTypeQualifiedNameLeft(_))
     }
@@ -2570,6 +2594,8 @@ impl<'a, 't> GetAddress for Ancestor<'a, 't> {
             Self::TSInferTypeTypeParameter(a) => a.address(),
             Self::TSTypeQueryExprName(a) => a.address(),
             Self::TSTypeQueryTypeArguments(a) => a.address(),
+            Self::TSTypeQueryQualifiedNameLeft(a) => a.address(),
+            Self::TSTypeQueryQualifiedNameRight(a) => a.address(),
             Self::TSImportTypeSource(a) => a.address(),
             Self::TSImportTypeOptions(a) => a.address(),
             Self::TSImportTypeQualifier(a) => a.address(),
@@ -16735,6 +16761,93 @@ impl<'a, 't> TSTypeQueryWithoutTypeArguments<'a, 't> {
 }
 
 impl<'a, 't> GetAddress for TSTypeQueryWithoutTypeArguments<'a, 't> {
+    #[inline]
+    fn address(&self) -> Address {
+        unsafe { Address::from_ptr(self.0) }
+    }
+}
+
+pub(crate) const OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_NODE_ID: usize =
+    offset_of!(TSTypeQueryQualifiedName, node_id);
+pub(crate) const OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_SPAN: usize =
+    offset_of!(TSTypeQueryQualifiedName, span);
+pub(crate) const OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_LEFT: usize =
+    offset_of!(TSTypeQueryQualifiedName, left);
+pub(crate) const OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_RIGHT: usize =
+    offset_of!(TSTypeQueryQualifiedName, right);
+
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug)]
+pub struct TSTypeQueryQualifiedNameWithoutLeft<'a, 't>(
+    pub(crate) *const TSTypeQueryQualifiedName<'a>,
+    pub(crate) PhantomData<&'t ()>,
+);
+
+impl<'a, 't> TSTypeQueryQualifiedNameWithoutLeft<'a, 't> {
+    #[inline]
+    pub fn node_id(self) -> &'t Cell<NodeId> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_NODE_ID)
+                as *const Cell<NodeId>)
+        }
+    }
+
+    #[inline]
+    pub fn span(self) -> &'t Span {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_SPAN) as *const Span)
+        }
+    }
+
+    #[inline]
+    pub fn right(self) -> &'t TSTypeQueryQualifiedNameRight<'a> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_RIGHT)
+                as *const TSTypeQueryQualifiedNameRight<'a>)
+        }
+    }
+}
+
+impl<'a, 't> GetAddress for TSTypeQueryQualifiedNameWithoutLeft<'a, 't> {
+    #[inline]
+    fn address(&self) -> Address {
+        unsafe { Address::from_ptr(self.0) }
+    }
+}
+
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug)]
+pub struct TSTypeQueryQualifiedNameWithoutRight<'a, 't>(
+    pub(crate) *const TSTypeQueryQualifiedName<'a>,
+    pub(crate) PhantomData<&'t ()>,
+);
+
+impl<'a, 't> TSTypeQueryQualifiedNameWithoutRight<'a, 't> {
+    #[inline]
+    pub fn node_id(self) -> &'t Cell<NodeId> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_NODE_ID)
+                as *const Cell<NodeId>)
+        }
+    }
+
+    #[inline]
+    pub fn span(self) -> &'t Span {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_SPAN) as *const Span)
+        }
+    }
+
+    #[inline]
+    pub fn left(self) -> &'t TSTypeQueryName<'a> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_LEFT)
+                as *const TSTypeQueryName<'a>)
+        }
+    }
+}
+
+impl<'a, 't> GetAddress for TSTypeQueryQualifiedNameWithoutRight<'a, 't> {
     #[inline]
     fn address(&self) -> Address {
         unsafe { Address::from_ptr(self.0) }

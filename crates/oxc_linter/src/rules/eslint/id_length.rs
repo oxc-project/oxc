@@ -285,6 +285,7 @@ impl IdLength {
             | AstKind::ImportAttribute(_)
             | AstKind::ImportSpecifier(_)
             | AstKind::TSQualifiedName(_)
+            | AstKind::TSTypeQueryQualifiedName(_)
             | AstKind::TSImportType(_)
             | AstKind::TSImportTypeQualifiedName(_)
             | AstKind::WithClause(_) => {

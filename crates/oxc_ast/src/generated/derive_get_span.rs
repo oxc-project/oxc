@@ -2155,6 +2155,32 @@ impl GetSpan for TSTypeQueryExprName<'_> {
     }
 }
 
+impl GetSpan for TSTypeQueryName<'_> {
+    fn span(&self) -> Span {
+        match self {
+            Self::IdentifierReference(it) => GetSpan::span(&**it),
+            Self::QualifiedName(it) => GetSpan::span(&**it),
+            Self::ThisExpression(it) => GetSpan::span(&**it),
+        }
+    }
+}
+
+impl GetSpan for TSTypeQueryQualifiedName<'_> {
+    #[inline]
+    fn span(&self) -> Span {
+        self.span
+    }
+}
+
+impl GetSpan for TSTypeQueryQualifiedNameRight<'_> {
+    fn span(&self) -> Span {
+        match self {
+            Self::IdentifierName(it) => GetSpan::span(it),
+            Self::PrivateIdentifier(it) => GetSpan::span(it),
+        }
+    }
+}
+
 impl GetSpan for TSImportType<'_> {
     #[inline]
     fn span(&self) -> Span {

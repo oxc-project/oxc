@@ -200,6 +200,7 @@ pub enum AstNodes<'parent, 'a> {
     TSTypeLiteral(&'parent AstNode<'parent, 'a, TSTypeLiteral<'a>>),
     TSInferType(&'parent AstNode<'parent, 'a, TSInferType<'a>>),
     TSTypeQuery(&'parent AstNode<'parent, 'a, TSTypeQuery<'a>>),
+    TSTypeQueryQualifiedName(&'parent AstNode<'parent, 'a, TSTypeQueryQualifiedName<'a>>),
     TSImportType(&'parent AstNode<'parent, 'a, TSImportType<'a>>),
     TSImportTypeQualifiedName(&'parent AstNode<'parent, 'a, TSImportTypeQualifiedName<'a>>),
     TSFunctionType(&'parent AstNode<'parent, 'a, TSFunctionType<'a>>),
@@ -403,6 +404,7 @@ pub enum AstNodeKind<'parent, 'a> {
     TSTypeLiteral(AstNode<'parent, 'a, TSTypeLiteral<'a>>),
     TSInferType(AstNode<'parent, 'a, TSInferType<'a>>),
     TSTypeQuery(AstNode<'parent, 'a, TSTypeQuery<'a>>),
+    TSTypeQueryQualifiedName(AstNode<'parent, 'a, TSTypeQueryQualifiedName<'a>>),
     TSImportType(AstNode<'parent, 'a, TSImportType<'a>>),
     TSImportTypeQualifiedName(AstNode<'parent, 'a, TSImportTypeQualifiedName<'a>>),
     TSFunctionType(AstNode<'parent, 'a, TSFunctionType<'a>>),
@@ -609,6 +611,7 @@ impl<'a> AstNodeKind<'_, 'a> {
             Self::TSTypeLiteral(n) => AstNodes::TSTypeLiteral(n),
             Self::TSInferType(n) => AstNodes::TSInferType(n),
             Self::TSTypeQuery(n) => AstNodes::TSTypeQuery(n),
+            Self::TSTypeQueryQualifiedName(n) => AstNodes::TSTypeQueryQualifiedName(n),
             Self::TSImportType(n) => AstNodes::TSImportType(n),
             Self::TSImportTypeQualifiedName(n) => AstNodes::TSImportTypeQualifiedName(n),
             Self::TSFunctionType(n) => AstNodes::TSFunctionType(n),
@@ -810,6 +813,7 @@ impl GetSpan for AstNodeKind<'_, '_> {
             Self::TSTypeLiteral(n) => n.span(),
             Self::TSInferType(n) => n.span(),
             Self::TSTypeQuery(n) => n.span(),
+            Self::TSTypeQueryQualifiedName(n) => n.span(),
             Self::TSImportType(n) => n.span(),
             Self::TSImportTypeQualifiedName(n) => n.span(),
             Self::TSFunctionType(n) => n.span(),
@@ -1017,6 +1021,7 @@ impl<'parent, 'a> AstNodes<'parent, 'a> {
             Self::TSTypeLiteral(n) => n.span(),
             Self::TSInferType(n) => n.span(),
             Self::TSTypeQuery(n) => n.span(),
+            Self::TSTypeQueryQualifiedName(n) => n.span(),
             Self::TSImportType(n) => n.span(),
             Self::TSImportTypeQualifiedName(n) => n.span(),
             Self::TSFunctionType(n) => n.span(),
@@ -1221,6 +1226,7 @@ impl<'parent, 'a> AstNodes<'parent, 'a> {
             Self::TSTypeLiteral(n) => n.parent(),
             Self::TSInferType(n) => n.parent(),
             Self::TSTypeQuery(n) => n.parent(),
+            Self::TSTypeQueryQualifiedName(n) => n.parent(),
             Self::TSImportType(n) => n.parent(),
             Self::TSImportTypeQualifiedName(n) => n.parent(),
             Self::TSFunctionType(n) => n.parent(),
@@ -1420,6 +1426,7 @@ impl<'parent, 'a> AstNodes<'parent, 'a> {
             Self::TSTypeLiteral(_) => "TSTypeLiteral",
             Self::TSInferType(_) => "TSInferType",
             Self::TSTypeQuery(_) => "TSTypeQuery",
+            Self::TSTypeQueryQualifiedName(_) => "TSTypeQueryQualifiedName",
             Self::TSImportType(_) => "TSImportType",
             Self::TSImportTypeQualifiedName(_) => "TSImportTypeQualifiedName",
             Self::TSFunctionType(_) => "TSFunctionType",
@@ -9489,8 +9496,88 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeQueryExprName<'a>> {
                 parent,
                 following_span_start,
             }),
-            it @ match_ts_type_name!(TSTypeQueryExprName) => {
-                AstNode { inner: it.to_ts_type_name(), parent, following_span_start }.as_kind()
+            it @ match_ts_type_query_name!(TSTypeQueryExprName) => {
+                AstNode { inner: it.to_ts_type_query_name(), parent, following_span_start }
+                    .as_kind()
+            }
+        }
+    }
+}
+
+impl<'parent, 'a> AstNode<'parent, 'a, TSTypeQueryName<'a>> {
+    /// Resolves this node to its variant, which has the same parent.
+    #[inline]
+    pub fn as_kind(&self) -> AstNodeKind<'parent, 'a> {
+        let parent = self.parent;
+        let following_span_start = self.following_span_start;
+        match self.inner {
+            TSTypeQueryName::IdentifierReference(s) => AstNodeKind::IdentifierReference(AstNode {
+                inner: s.as_ref(),
+                parent,
+                following_span_start,
+            }),
+            TSTypeQueryName::QualifiedName(s) => AstNodeKind::TSTypeQueryQualifiedName(AstNode {
+                inner: s.as_ref(),
+                parent,
+                following_span_start,
+            }),
+            TSTypeQueryName::ThisExpression(s) => AstNodeKind::ThisExpression(AstNode {
+                inner: s.as_ref(),
+                parent,
+                following_span_start,
+            }),
+        }
+    }
+}
+
+impl<'parent, 'a> AstNode<'parent, 'a, TSTypeQueryQualifiedName<'a>> {
+    #[inline]
+    pub fn node_id(&self) -> NodeId {
+        self.inner.node_id()
+    }
+
+    #[inline]
+    pub fn left(&self) -> AstNode<'_, 'a, TSTypeQueryName<'a>> {
+        let following_span_start = self.inner.right.span().start;
+        AstNode {
+            inner: &self.inner.left,
+            parent: AstNodes::TSTypeQueryQualifiedName(self),
+            following_span_start,
+        }
+    }
+
+    #[inline]
+    pub fn right(&self) -> AstNode<'_, 'a, TSTypeQueryQualifiedNameRight<'a>> {
+        let following_span_start = self.following_span_start;
+        AstNode {
+            inner: &self.inner.right,
+            parent: AstNodes::TSTypeQueryQualifiedName(self),
+            following_span_start,
+        }
+    }
+
+    pub fn format_leading_comments(&self, f: &mut JsFormatter<'_, 'a>) {
+        format_leading_comments(self.span()).fmt(f);
+    }
+
+    pub fn format_trailing_comments(&self, f: &mut JsFormatter<'_, 'a>) {
+        format_trailing_comments(self.parent.span(), self.inner.span(), self.following_span_start)
+            .fmt(f);
+    }
+}
+
+impl<'parent, 'a> AstNode<'parent, 'a, TSTypeQueryQualifiedNameRight<'a>> {
+    /// Resolves this node to its variant, which has the same parent.
+    #[inline]
+    pub fn as_kind(&self) -> AstNodeKind<'parent, 'a> {
+        let parent = self.parent;
+        let following_span_start = self.following_span_start;
+        match self.inner {
+            TSTypeQueryQualifiedNameRight::IdentifierName(s) => {
+                AstNodeKind::IdentifierName(AstNode { inner: s, parent, following_span_start })
+            }
+            TSTypeQueryQualifiedNameRight::PrivateIdentifier(s) => {
+                AstNodeKind::PrivateIdentifier(AstNode { inner: s, parent, following_span_start })
             }
         }
     }

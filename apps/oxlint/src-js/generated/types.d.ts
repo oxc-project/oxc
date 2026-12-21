@@ -1554,7 +1554,18 @@ export interface TSTypeQuery extends Span {
   parent: Node;
 }
 
-export type TSTypeQueryExprName = TSImportType | TSTypeName;
+export type TSTypeQueryExprName = TSImportType | TSTypeQueryName;
+
+export type TSTypeQueryName = IdentifierReference | TSTypeQueryQualifiedName | ThisExpression;
+
+export interface TSTypeQueryQualifiedName extends Span {
+  type: "TSQualifiedName";
+  left: TSTypeQueryName;
+  right: TSTypeQueryQualifiedNameRight;
+  parent: Node;
+}
+
+export type TSTypeQueryQualifiedNameRight = IdentifierName | PrivateIdentifier;
 
 export interface TSImportType extends Span {
   type: "TSImportType";
@@ -1915,6 +1926,7 @@ export type Node =
   | TSTypeLiteral
   | TSInferType
   | TSTypeQuery
+  | TSTypeQueryQualifiedName
   | TSImportType
   | TSImportTypeQualifiedName
   | TSFunctionType

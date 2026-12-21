@@ -2473,6 +2473,34 @@ impl ContentEq for TSTypeQueryExprName<'_> {
     }
 }
 
+impl ContentEq for TSTypeQueryName<'_> {
+    fn content_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::IdentifierReference(a), Self::IdentifierReference(b)) => a.content_eq(b),
+            (Self::QualifiedName(a), Self::QualifiedName(b)) => a.content_eq(b),
+            (Self::ThisExpression(a), Self::ThisExpression(b)) => a.content_eq(b),
+            _ => false,
+        }
+    }
+}
+
+impl ContentEq for TSTypeQueryQualifiedName<'_> {
+    fn content_eq(&self, other: &Self) -> bool {
+        ContentEq::content_eq(&self.left, &other.left)
+            && ContentEq::content_eq(&self.right, &other.right)
+    }
+}
+
+impl ContentEq for TSTypeQueryQualifiedNameRight<'_> {
+    fn content_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::IdentifierName(a), Self::IdentifierName(b)) => a.content_eq(b),
+            (Self::PrivateIdentifier(a), Self::PrivateIdentifier(b)) => a.content_eq(b),
+            _ => false,
+        }
+    }
+}
+
 impl ContentEq for TSImportType<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.source, &other.source)

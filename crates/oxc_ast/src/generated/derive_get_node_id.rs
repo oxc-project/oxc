@@ -1520,6 +1520,27 @@ impl GetNodeId for TSTypeQueryExprName<'_> {
     }
 }
 
+impl GetNodeId for TSTypeQueryName<'_> {
+    #[inline]
+    fn node_id(&self) -> NodeId {
+        self.node_id()
+    }
+}
+
+impl GetNodeId for TSTypeQueryQualifiedName<'_> {
+    #[inline]
+    fn node_id(&self) -> NodeId {
+        self.node_id()
+    }
+}
+
+impl GetNodeId for TSTypeQueryQualifiedNameRight<'_> {
+    #[inline]
+    fn node_id(&self) -> NodeId {
+        self.node_id()
+    }
+}
+
 impl GetNodeId for TSImportType<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
