@@ -481,6 +481,10 @@ fn typescript_declaration_comments() {
     test_same("type T = {\n\t[/* key */ key: string /* end */]: number;\n};\n");
     test_same("type T = {\n\treadonly /* index */ [k: string]: number;\n};\n");
     test(
+        "class C { static // keep\n readonly [k: string]: number; }",
+        "class C {\n\t// keep\n\tstatic readonly [k: string]: number;\n}\n",
+    );
+    test(
         "class C { static /* a\nb */ readonly [k: string]: number; }",
         "class C {\n\t/* a\n\tb */\n\tstatic readonly [k: string]: number;\n}\n",
     );
