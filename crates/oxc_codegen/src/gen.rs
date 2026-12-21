@@ -35,11 +35,12 @@ pub trait GenExpr: GetSpan {
     /// Generate code for an expression, respecting operator precedence.
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context);
 
-    /// Generate code for an expression, respecting operator precedence. Alias for `gen_expr`.
+    /// Print an expression and map chain punctuation after a postfix operand ending in `)` or `]`.
+    /// When dispatching to the same expression's concrete node, use [`Self::gen_expr`] to avoid
+    /// mapping the punctuation twice.
     #[inline]
     fn print_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         self.gen_expr(p, precedence, ctx);
-        // Map chain punctuation after a postfix operand ending in `)`/`]`.
         p.add_source_mapping_after_postfix(self.span(), precedence);
     }
 }
@@ -1447,27 +1448,27 @@ impl GenExpr for Expression<'_> {
         match self {
             // Most common expressions first (identifiers, member access, calls)
             Self::Identifier(ident) => ident.print(p, ctx),
-            Self::StaticMemberExpression(expr) => expr.print_expr(p, precedence, ctx),
-            Self::ComputedMemberExpression(expr) => expr.print_expr(p, precedence, ctx),
-            Self::CallExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::StaticMemberExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::ComputedMemberExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::CallExpression(expr) => expr.gen_expr(p, precedence, ctx),
             // Literals (very common)
-            Self::NumericLiteral(lit) => lit.print_expr(p, precedence, ctx),
+            Self::NumericLiteral(lit) => lit.gen_expr(p, precedence, ctx),
             Self::StringLiteral(lit) => lit.print(p, ctx),
             Self::BooleanLiteral(lit) => lit.print(p, ctx),
             Self::NullLiteral(lit) => lit.print(p, ctx),
             // Binary and logical operations (common)
-            Self::BinaryExpression(expr) => expr.print_expr(p, precedence, ctx),
-            Self::LogicalExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::BinaryExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::LogicalExpression(expr) => expr.gen_expr(p, precedence, ctx),
             // Object and array literals (common)
-            Self::ObjectExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::ObjectExpression(expr) => expr.gen_expr(p, precedence, ctx),
             Self::ArrayExpression(expr) => expr.print(p, ctx),
             // Assignment and update (common)
-            Self::AssignmentExpression(expr) => expr.print_expr(p, precedence, ctx),
-            Self::UpdateExpression(expr) => expr.print_expr(p, precedence, ctx),
-            Self::UnaryExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::AssignmentExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::UpdateExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::UnaryExpression(expr) => expr.gen_expr(p, precedence, ctx),
             // Conditional and sequence
-            Self::ConditionalExpression(expr) => expr.print_expr(p, precedence, ctx),
-            Self::SequenceExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::ConditionalExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::SequenceExpression(expr) => expr.gen_expr(p, precedence, ctx),
             // Function expressions
             Self::ArrowFunctionExpression(func) => {
                 if func.pure && p.options.print_annotation_comment() {
@@ -1477,7 +1478,7 @@ impl GenExpr for Expression<'_> {
                         false,
                     );
                 }
-                func.print_expr(p, precedence, ctx);
+                func.gen_expr(p, precedence, ctx);
             }
             Self::FunctionExpression(func) => {
                 if func.pure && p.options.print_annotation_comment() {
@@ -1493,41 +1494,41 @@ impl GenExpr for Expression<'_> {
             Self::ThisExpression(expr) => expr.print(p, ctx),
             Self::Super(sup) => sup.print(p, ctx),
             // New expression
-            Self::NewExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::NewExpression(expr) => expr.gen_expr(p, precedence, ctx),
             // Template literals
             Self::TemplateLiteral(literal) => literal.print(p, ctx),
-            Self::TaggedTemplateExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::TaggedTemplateExpression(expr) => expr.gen_expr(p, precedence, ctx),
             // Other literals
             Self::RegExpLiteral(lit) => lit.print(p, ctx),
-            Self::BigIntLiteral(lit) => lit.print_expr(p, precedence, ctx),
+            Self::BigIntLiteral(lit) => lit.gen_expr(p, precedence, ctx),
             // Class expression
             Self::ClassExpression(expr) => expr.print(p, ctx),
             // Async/await and yield
-            Self::AwaitExpression(expr) => expr.print_expr(p, precedence, ctx),
-            Self::YieldExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::AwaitExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::YieldExpression(expr) => expr.gen_expr(p, precedence, ctx),
             // Import expression
-            Self::ImportExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::ImportExpression(expr) => expr.gen_expr(p, precedence, ctx),
             // Meta property
             Self::ImportMeta(expr) => expr.print(p, ctx),
             Self::NewTarget(expr) => expr.print(p, ctx),
             // Chain expression
-            Self::ChainExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::ChainExpression(expr) => expr.gen_expr(p, precedence, ctx),
             // Private field
-            Self::PrivateFieldExpression(expr) => expr.print_expr(p, precedence, ctx),
-            Self::PrivateInExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::PrivateFieldExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::PrivateInExpression(expr) => expr.gen_expr(p, precedence, ctx),
             // Parenthesized
-            Self::ParenthesizedExpression(e) => e.print_expr(p, precedence, ctx),
+            Self::ParenthesizedExpression(e) => e.gen_expr(p, precedence, ctx),
             // JSX (less common in typical JS code)
             Self::JSXElement(el) => print_jsx_expression(el.as_ref(), p, precedence, ctx),
             Self::JSXFragment(frag) => print_jsx_expression(frag.as_ref(), p, precedence, ctx),
             // TypeScript (less common in runtime)
-            Self::TSAsExpression(e) => e.print_expr(p, precedence, ctx),
-            Self::TSSatisfiesExpression(e) => e.print_expr(p, precedence, ctx),
-            Self::TSTypeAssertion(e) => e.print_expr(p, precedence, ctx),
-            Self::TSNonNullExpression(e) => e.print_expr(p, precedence, ctx),
-            Self::TSInstantiationExpression(e) => e.print_expr(p, precedence, ctx),
+            Self::TSAsExpression(e) => e.gen_expr(p, precedence, ctx),
+            Self::TSSatisfiesExpression(e) => e.gen_expr(p, precedence, ctx),
+            Self::TSTypeAssertion(e) => e.gen_expr(p, precedence, ctx),
+            Self::TSNonNullExpression(e) => e.gen_expr(p, precedence, ctx),
+            Self::TSInstantiationExpression(e) => e.gen_expr(p, precedence, ctx),
             // V8 intrinsics (rare)
-            Self::V8IntrinsicExpression(e) => e.print_expr(p, precedence, ctx),
+            Self::V8IntrinsicExpression(e) => e.gen_expr(p, precedence, ctx),
         }
     }
 }
