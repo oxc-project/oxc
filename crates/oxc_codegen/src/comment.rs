@@ -295,7 +295,7 @@ impl Codegen<'_> {
         self.print_soft_newline();
     }
 
-    pub(crate) fn print_ts_comments_before_punctuation(&mut self, id: NodeId) {
+    pub(crate) fn print_comments_before_punctuation(&mut self, id: NodeId) {
         if self.has_comment(id) {
             self.print_soft_space_before_comments(id);
             self.print_leading_comments(id);
