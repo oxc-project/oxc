@@ -143,7 +143,7 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn has_slot(&self, slot: Slot) -> bool {
+    pub(crate) fn has_any_comments_in_slot(&self, slot: Slot) -> bool {
         self.available_slots & slot.mask() != 0
     }
 
@@ -154,7 +154,7 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
-        self.has_slot(slot)
+        self.has_any_comments_in_slot(slot)
             && self
                 .comment_slots
                 .get(id.index())
@@ -203,7 +203,7 @@ impl Codegen<'_> {
     }
 
     pub(crate) fn comments_break_line(&self, id: NodeId, slot: Slot) -> bool {
-        self.has_slot(slot)
+        self.has_any_comments_in_slot(slot)
             && self.comments.get(&(id, slot)).is_some_and(|comments| {
                 comments.iter().any(|comment| comment.is_line() || comment.is_multiline_block())
             })
@@ -211,7 +211,7 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn take_comments(&mut self, id: NodeId, slot: Slot) -> Option<CommentList> {
-        if !self.has_slot(slot) {
+        if !self.has_any_comments_in_slot(slot) {
             return None;
         }
         if let Some(bits) = self.comment_slots.get_mut(id.index()) {

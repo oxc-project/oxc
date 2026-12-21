@@ -195,7 +195,7 @@ impl Gen for Statement<'_> {
                 p.print_semicolon_after_statement();
             }
         }
-        if p.has_slot(Slot::Trailing) {
+        if p.has_any_comments_in_slot(Slot::Trailing) {
             p.print_trailing_comments(self.node_id());
         }
     }
@@ -1870,7 +1870,7 @@ impl GenExpr for CallExpression<'_> {
             if self.optional {
                 p.print_str("?.");
                 if !self.arguments.is_empty()
-                    && p.has_slot(Slot::Dangling)
+                    && p.has_any_comments_in_slot(Slot::Dangling)
                     && p.comments
                         .get(&(self.node_id(), Slot::Dangling))
                         .is_some_and(|group| !group[0].preceded_by_newline())

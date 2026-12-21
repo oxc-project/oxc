@@ -148,7 +148,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
             let left = v.e.left_operand();
             // Keep a leading line comment inside the operand after stripping parentheses,
             // e.g. `return (// comment\nx) + y`.
-            let (left, keep_left_parens) = if p.has_slot(Slot::Leading)
+            let (left, keep_left_parens) = if p.has_any_comments_in_slot(Slot::Leading)
                 && p.has_leading_comments(left.node_id())
                 && !matches!(left, Expression::ParenthesizedExpression(_))
                 && !crate::comment::is_pife_function(left)
@@ -273,7 +273,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
     }
 
     pub fn visit_right_and_finish(&self, p: &mut Codegen) {
-        if self.keep_left_parens || p.has_slot(Slot::Trailing) {
+        if self.keep_left_parens || p.has_any_comments_in_slot(Slot::Trailing) {
             let left = self.e.left_operand();
             if let Expression::ParenthesizedExpression(paren) = left {
                 close_commented_parens(p, paren, self.keep_left_parens);
@@ -292,10 +292,10 @@ impl<'a> BinaryExpressionVisitor<'a> {
             Binaryish::Logical(expr) => &expr.right,
             Binaryish::Binary(expr) => &expr.right,
         };
-        if p.has_slot(Slot::Dangling) {
+        if p.has_any_comments_in_slot(Slot::Dangling) {
             p.print_dangling_operand_comments(self.e.node_id());
         }
-        if p.has_slot(Slot::Leading) {
+        if p.has_any_comments_in_slot(Slot::Leading) {
             p.print_leading_comments_before_expression(right);
         }
         let wrap_right = p.has_comment_in_slot(right.node_id(), Slot::Trailing);
@@ -308,7 +308,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
             operand.gen_expr(p, precedence, self.ctx);
         }
         if let Expression::ParenthesizedExpression(paren) = right
-            && (keep_right_parens || p.has_slot(Slot::Trailing))
+            && (keep_right_parens || p.has_any_comments_in_slot(Slot::Trailing))
         {
             close_commented_parens(p, paren, keep_right_parens);
         }
@@ -353,10 +353,10 @@ fn prepare_parenthesized_operand<'a>(
     precedence: &mut Precedence,
 ) -> (&'a Expression<'a>, bool) {
     let inner = expr.without_parentheses();
-    if !p.has_slot(Slot::Trailing) && !p.has_slot(Slot::Leading) {
+    if !p.has_any_comments_in_slot(Slot::Trailing) && !p.has_any_comments_in_slot(Slot::Leading) {
         return (inner, false);
     }
-    let keep_all = p.has_slot(Slot::Leading)
+    let keep_all = p.has_any_comments_in_slot(Slot::Leading)
         && has_inner_leading_comments(p, expr)
         && !crate::comment::is_pife_function(inner);
     if !keep_all
