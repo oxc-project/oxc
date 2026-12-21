@@ -4,6 +4,10 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.84.0] - 2026-12-21
+
+No significant changes.
+
 ## [0.83.0] - 2026-12-14
 
 ### 🚀 Features
