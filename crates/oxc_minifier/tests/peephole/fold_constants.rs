@@ -2019,6 +2019,13 @@ mod bigint {
         fold_same("({ a: foo(), ...{ __proto__: bar() }, b: baz() })"); // can be folded to `({ a: foo(), b: (bar(), baz()) })`
         fold("({ ...{ __proto__() {} } })", "({ __proto__() {} })");
         fold("({ ...{ ['__proto__']: null } })", "({ ['__proto__']: null })");
+        // The shorthand `{ __proto__ }` is NOT the Annex B.3.1 prototype-setter
+        // form; it creates an own property which the spread must copy.
+        // <https://github.com/oxc-project/oxc/issues/31790>
+        fold("({ ...{ __proto__ } })", "({ __proto__ })");
+        fold("({ a: 0, ...{ __proto__ } })", "({ a: 0, __proto__ })");
+        fold("({ ...{ __proto__: null, __proto__ } })", "({ __proto__ })");
+        fold("({ __proto__: a, ...{ __proto__ } })", "({ __proto__: a, __proto__ })");
 
         // A method's `super` is bound to the object literal it was defined in, so a method that
         // uses `super` can't be moved into the outer object.

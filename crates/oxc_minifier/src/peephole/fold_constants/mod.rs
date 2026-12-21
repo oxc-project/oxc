@@ -195,7 +195,7 @@ impl<'a> PeepholeOptimizations {
                         for prop in o.properties.drain(..) {
                             match &prop {
                                 ObjectPropertyKind::ObjectProperty(p)
-                                    if p.key.is_specific_literal_name("__proto__") =>
+                                    if Self::is_proto_setter_property(p) =>
                                 {
                                     // Non-computed `__proto__` is being elided
                                     // because it would set the prototype rather
@@ -229,15 +229,26 @@ impl<'a> PeepholeOptimizations {
         ctx.notice_change();
     }
 
+    /// Whether this property is the Annex B.3.1 prototype-setter form: a
+    /// non-computed, non-shorthand `__proto__: value`. Such a property sets the
+    /// object's `[[Prototype]]` instead of creating an own property, so it is
+    /// invisible to spread. The shorthand `{ __proto__ }` does NOT trigger the
+    /// setter — it creates a regular own data property which spread must copy.
+    fn is_proto_setter_property(p: &ObjectProperty<'a>) -> bool {
+        !p.shorthand && p.key.is_specific_literal_name("__proto__")
+    }
+
     fn is_spread_inlineable_object_literal(
         e: &ObjectExpression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> bool {
         e.properties.iter().all(|p| match p {
             ObjectPropertyKind::SpreadProperty(_) => true,
-            // non-computed __proto__ property sets the prototype of the object instead
+            // A non-computed non-shorthand `__proto__` property sets the
+            // prototype of the object instead of creating an own property, so
+            // it is dropped when inlined; its value must be side-effect-free.
             ObjectPropertyKind::ObjectProperty(p) => {
-                !p.key.is_specific_literal_name("__proto__") || !p.value.may_have_side_effects(ctx)
+                !Self::is_proto_setter_property(p) || !p.value.may_have_side_effects(ctx)
             }
             // getters are evaluated when spreading
             // A method's `super` is bound to the object literal it was defined in, so moving a
