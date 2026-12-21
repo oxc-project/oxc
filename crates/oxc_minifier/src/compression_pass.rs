@@ -169,6 +169,9 @@ pub fn run_peephole_pass<'a>(
     #[cfg(debug_assertions)]
     ctx.state_mut().oracle_journal.next_peephole_pass();
     ctx.state_mut().symbols.reset_values();
+    if !ctx.state_mut().is_tree_shake_only() {
+        ctx.state_mut().leaves.next_pass();
+    }
     traverse_mut_with_ctx(&mut PeepholeOptimizations, program, ctx);
 
     let ctx = ctx.get_mut();
