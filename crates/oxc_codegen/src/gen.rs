@@ -670,9 +670,7 @@ impl Gen for CatchClause<'_> {
             p.print_ascii_byte(b'(');
             param.pattern.print(p, ctx);
             if let Some(type_annotation) = &param.type_annotation {
-                p.print_colon();
-                p.print_soft_space();
-                type_annotation.print(p, ctx);
+                p.print_type_annotation(type_annotation, ctx);
             }
             p.print_ascii_byte(b')');
         }
@@ -751,9 +749,7 @@ impl Gen for VariableDeclarator<'_> {
             p.print_ascii_byte(b'!');
         }
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
         if let Some(init) = &self.init {
             p.print_soft_space();
@@ -816,9 +812,7 @@ impl Gen for Function<'_> {
             self.params.print(p, ctx);
             p.print_ascii_byte(b')');
             if let Some(return_type) = &self.return_type {
-                p.print_colon();
-                p.print_soft_space();
-                return_type.print(p, ctx);
+                p.print_type_annotation(return_type, ctx);
             }
             if let Some(body) = &self.body {
                 p.print_soft_space();
@@ -880,9 +874,7 @@ impl Gen for FormalParameter<'_> {
             p.print_ascii_byte(b'?');
         }
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
         if let Some(init) = &self.initializer {
             p.print_soft_space();
@@ -904,9 +896,7 @@ impl Gen for FormalParameterRest<'_> {
         self.rest.argument.print(p, ctx);
         p.mark_comment_owner(self.rest.node_id());
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
     }
 }
@@ -1958,9 +1948,7 @@ impl Gen for ObjectMethodProperty<'_> {
         func.params.print(p, ctx);
         p.print_ascii_byte(b')');
         if let Some(return_type) = &func.return_type {
-            p.print_colon();
-            p.print_soft_space();
-            return_type.print(p, ctx);
+            p.print_type_annotation(return_type, ctx);
         }
         if let Some(body) = &func.body {
             p.print_soft_space();
@@ -2043,9 +2031,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
                 self.params.print(p, inner_ctx);
             });
             if let Some(return_type) = &self.return_type {
-                p.print_colon();
-                p.print_soft_space();
-                return_type.print(p, ctx);
+                p.print_type_annotation(return_type, ctx);
             }
             p.print_soft_space();
             p.print_str("=>");
@@ -3127,9 +3113,7 @@ impl Gen for MethodDefinition<'_> {
         self.value.params.print(p, ctx);
         p.print_ascii_byte(b')');
         if let Some(return_type) = &self.value.return_type {
-            p.print_colon();
-            p.print_soft_space();
-            return_type.print(p, ctx);
+            p.print_type_annotation(return_type, ctx);
         }
         if let Some(body) = &self.value.body {
             p.print_soft_space();
@@ -3182,9 +3166,7 @@ impl Gen for PropertyDefinition<'_> {
             p.print_ascii_byte(b'!');
         }
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
         if let Some(value) = &self.value {
             p.print_soft_space();
@@ -3231,9 +3213,7 @@ impl Gen for AccessorProperty<'_> {
             p.print_ascii_byte(b'!');
         }
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
         if let Some(value) = &self.value {
             p.print_soft_space();
@@ -3451,9 +3431,35 @@ impl Gen for TSTypeParameterDeclaration<'_> {
     }
 }
 
+impl Codegen<'_> {
+    fn print_type_annotation(&mut self, annotation: &TSTypeAnnotation<'_>, ctx: Context) {
+        let id = annotation.node_id();
+        if self.has_comment(id) {
+            self.print_soft_space_before_comments(id);
+            self.print_leading_comments(id);
+            self.clear_pending_indent_space();
+            if self.last_byte() == Some(b'\n') {
+                self.print_indent();
+            }
+        }
+        self.print_colon();
+        self.print_soft_space();
+        annotation.print(self, ctx);
+    }
+
+    fn print_arrow_return_type(&mut self, annotation: &TSTypeAnnotation<'_>, ctx: Context) {
+        self.print_soft_space_before_comments(annotation.node_id());
+        self.print_leading_comments_anchored_to_self(annotation.node_id());
+        self.print_str("=>");
+        self.print_soft_space();
+        annotation.print(self, ctx);
+    }
+}
+
 impl Gen for TSTypeAnnotation<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.type_annotation.print(p, ctx);
+        p.print_inline_trailing_comments(self.node_id());
     }
 }
 
@@ -3839,7 +3845,14 @@ impl Gen for TSTypePredicate<'_> {
             }
         }
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_str(" is ");
+            p.print_str(" is");
+            let id = type_annotation.node_id();
+            if p.has_comment(id) {
+                p.print_soft_space_before_comments(id);
+                p.print_leading_comments_anchored_to_self(id);
+            } else {
+                p.print_hard_space();
+            }
             type_annotation.print(p, ctx);
         }
     }
@@ -3990,10 +4003,7 @@ impl Gen for TSFunctionType<'_> {
         }
         self.params.print(p, ctx);
         p.print_ascii_byte(b')');
-        p.print_soft_space();
-        p.print_str("=>");
-        p.print_soft_space();
-        self.return_type.print(p, ctx);
+        p.print_arrow_return_type(&self.return_type, ctx);
     }
 }
 
@@ -4001,9 +4011,7 @@ impl Gen for TSThisParameter<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_str("this");
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
     }
 }
@@ -4028,9 +4036,7 @@ impl Gen for TSSignature<'_> {
                 signature.params.print(p, ctx);
                 p.print_ascii_byte(b')');
                 if let Some(return_type) = &signature.return_type {
-                    p.print_colon();
-                    p.print_soft_space();
-                    return_type.print(p, ctx);
+                    p.print_type_annotation(return_type, ctx);
                 }
             }
             Self::TSConstructSignatureDeclaration(signature) => {
@@ -4042,9 +4048,7 @@ impl Gen for TSSignature<'_> {
                 signature.params.print(p, ctx);
                 p.print_ascii_byte(b')');
                 if let Some(return_type) = &signature.return_type {
-                    p.print_colon();
-                    p.print_soft_space();
-                    return_type.print(p, ctx);
+                    p.print_type_annotation(return_type, ctx);
                 }
             }
             Self::TSMethodSignature(signature) => {
@@ -4071,9 +4075,7 @@ impl Gen for TSSignature<'_> {
                 signature.params.print(p, ctx);
                 p.print_ascii_byte(b')');
                 if let Some(return_type) = &signature.return_type {
-                    p.print_colon();
-                    p.print_soft_space();
-                    return_type.print(p, ctx);
+                    p.print_type_annotation(return_type, ctx);
                 }
             }
         }
@@ -4090,9 +4092,7 @@ impl Gen for TSPropertySignature<'_> {
             p.print_ascii_byte(b'?');
         }
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
     }
 }
@@ -4174,13 +4174,9 @@ impl Gen for TSIndexSignature<'_> {
         }
         p.print_ascii_byte(b'[');
         p.print_name(self.parameter.name.as_str());
-        p.print_colon();
-        p.print_soft_space();
-        self.parameter.type_annotation.print(p, ctx);
+        p.print_type_annotation(&self.parameter.type_annotation, ctx);
         p.print_ascii_byte(b']');
-        p.print_colon();
-        p.print_soft_space();
-        self.type_annotation.print(p, ctx);
+        p.print_type_annotation(&self.type_annotation, ctx);
     }
 }
 
@@ -4482,10 +4478,7 @@ impl Gen for TSConstructorType<'_> {
         p.print_ascii_byte(b'(');
         self.params.print(p, ctx);
         p.print_ascii_byte(b')');
-        p.print_soft_space();
-        p.print_str("=>");
-        p.print_soft_space();
-        self.return_type.print(p, ctx);
+        p.print_arrow_return_type(&self.return_type, ctx);
     }
 }
 
