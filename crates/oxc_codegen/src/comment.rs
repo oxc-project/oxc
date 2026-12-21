@@ -243,7 +243,26 @@ impl Codegen<'_> {
         }
     }
 
-    pub(crate) fn print_trailing_comments_and_newline(&mut self, id: NodeId) {
+    /// Keep block comments before the comma so they still trail this argument when minified.
+    /// A final line comment goes after the comma to keep it on the argument's line.
+    pub(crate) fn print_argument_separator(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Trailing) {
+            if let Some((last, rest)) = comments.split_last()
+                && last.is_line()
+            {
+                self.print_after_token(rest);
+                self.print_comma();
+                self.print_soft_space();
+                self.print_comment(last);
+                self.print_hard_newline();
+                return;
+            }
+            self.print_after_token(&comments);
+        }
+        self.print_comma();
+    }
+
+    pub(crate) fn print_ts_member_end(&mut self, id: NodeId) {
         if let Some(comments) = self.take_comments(id, Slot::Trailing)
             && let Some((last, rest)) = comments.split_last()
         {

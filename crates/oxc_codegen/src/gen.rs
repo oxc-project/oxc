@@ -3951,7 +3951,7 @@ impl Codegen<'_> {
                 p.print_indent();
                 member.print(p, ctx);
                 p.print_semicolon();
-                p.print_trailing_comments_and_newline(member.node_id());
+                p.print_ts_member_end(member.node_id());
             }
         });
     }
@@ -5047,7 +5047,7 @@ impl Gen for TSEnumBody<'_> {
                 if index != self.members.len() - 1 {
                     p.print_comma();
                 }
-                p.print_trailing_comments_and_newline(member.node_id());
+                p.print_ts_member_end(member.node_id());
             }
         });
     }

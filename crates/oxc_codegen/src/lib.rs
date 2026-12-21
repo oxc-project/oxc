@@ -1235,11 +1235,7 @@ impl<'a> Codegen<'a> {
                     self.wrap(wrap, |p| item.print(p, ctx));
                 }
                 if index + 1 < arguments.len() {
-                    self.print_comma();
-                    if multiline {
-                        // A comment on its own line would lead the next argument on reparse.
-                        self.print_trailing_comments_and_newline(item.node_id());
-                    }
+                    self.print_argument_separator(item.node_id());
                 } else if multiline {
                     self.print_trailing_comments(item.node_id());
                 }

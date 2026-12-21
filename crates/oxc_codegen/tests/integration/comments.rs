@@ -146,6 +146,8 @@ fn minify_keeps_comments_in_place() {
             "((\"text\"/* inner */)/* outer */);foo();",
         ),
         ("a /* test */ ? b /* then */ : c;", "a/* test */?b/* then */:c;"),
+        ("f(a /* keep */, b);", "f(a/* keep */,b);"),
+        ("f(a // keep\n, (b, c));", "f(a,// keep\n(b,c));"),
         ("a /* first */, /* second */ b, // b\nc;", "a/* first */,/* second */b,// b\nc;"),
         ("(/* left */ a + b) /* sum */ * c;", "(/* left */a+b)/* sum */*c;"),
         (r#"(/* key */ "default") === key;"#, r#"(/* key */"default")===key;"#),
@@ -247,7 +249,7 @@ fn member_and_call_comments() {
     test_same("require(\n\t/* path */\n\t\"m\"\n\t/* end */\n);\n");
     for (source, expected) in [
         ("f(a // keep\n, (b, c));", "f(\n\ta, // keep\n\t(b, c)\n);\n"),
-        ("f(a /* keep */, (b, c));", "f(\n\ta, /* keep */\n\t(b, c)\n);\n"),
+        ("f(a /* keep */, (b, c));", "f(\n\ta /* keep */,\n\t(b, c)\n);\n"),
         ("(/* callee */ f /* call */)(x);", "(/* callee */ f /* call */)(x);\n"),
         ("new (f() /* call */)(x);", "new (f() /* call */)(x);\n"),
         ("f((x as T) /* end */);", "f(\n\t(x as T)\n\t/* end */\n);\n"),
