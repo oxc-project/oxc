@@ -62,6 +62,9 @@ fn test_comments_preserved_once_and_idempotent() {
         "class C { #x; test(o) { return #x /* key */ in /* target */ o; } }",
         "async (//line\nx) => x;",
         "function f(){return /* before */ (() => 1);}",
+        "function f(){return (// before\nx) /* after */;}",
+        "function f(){throw (/* before */ x /* inner */) /* after */;}",
+        "function* f(){yield* // before\n(x /* inner */); yield /* end */;}",
         "function f(){return (// #__NO_SIDE_EFFECTS__\n() => {});}",
         "function f(){return (// #__NO_SIDE_EFFECTS__\nfunction() {})();}",
         "function f(){return (// #__KEY__\n\"x\") + 1;}",
@@ -315,6 +318,18 @@ fn control_flow_comments() {
     test_same("label /* a */: while (x) {\n\tbreak /* b */ label /* c */;\n}\n");
     test_same("switch (x /* a */) {\n\tcase /* b */ y /* c */: break;\n}\n");
     test_same("switch (x) {\n\t/* inside */\n}\n");
+}
+
+#[test]
+fn restricted_operand_comments() {
+    test_same("function f() {\n\treturn value /* keep */;\n}\n");
+    test_same("function f() {\n\tthrow value // keep\n\t;\n}\n");
+    test_same("function* f() {\n\tyield* items /* keep */;\n}\n");
+    test_with_parse_options(
+        "function* f(){yield* // keep\n(items);}",
+        "function* f() {\n\tyield* (\n\t// keep\n\titems);\n}\n",
+        oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+    );
 }
 
 #[test]

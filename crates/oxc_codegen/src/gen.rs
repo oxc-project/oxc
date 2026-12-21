@@ -641,6 +641,7 @@ impl Gen for ReturnStatement<'_> {
             p.print_soft_space();
             p.print_restricted_argument(arg, Precedence::Lowest, Context::empty());
         }
+        p.print_inline_comments(self.node_id(), Slot::Dangling);
         p.print_semicolon_after_statement();
     }
 }
@@ -716,6 +717,7 @@ impl Gen for ThrowStatement<'_> {
         p.print_str("throw");
         p.print_soft_space();
         p.print_restricted_argument(&self.argument, Precedence::Lowest, Context::empty());
+        p.print_inline_comments(self.node_id(), Slot::Dangling);
         p.print_semicolon_after_statement();
     }
 }
@@ -2259,7 +2261,17 @@ impl GenExpr for YieldExpression<'_> {
             }
             if let Some(argument) = self.argument.as_ref() {
                 p.print_soft_space();
-                p.print_restricted_argument(argument, Precedence::Yield, argument_ctx);
+                if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+                    // A line break before the star or the operand would end the yield.
+                    p.print_ascii_byte(b'(');
+                    p.print_comments_anchored_to_self(&comments);
+                    p.print_leading_comments_before_expression(argument);
+                    argument.print_expr(p, Precedence::Lowest, Context::empty());
+                    p.print_inline_trailing_comments(argument.node_id());
+                    p.print_ascii_byte(b')');
+                } else {
+                    p.print_restricted_argument(argument, Precedence::Yield, argument_ctx);
+                }
             }
         });
     }
