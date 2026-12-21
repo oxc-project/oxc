@@ -2815,13 +2815,16 @@ impl Gen for JSXMemberExpressionObject<'_> {
 impl Gen for JSXMemberExpression<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.object.print(p, ctx);
+        p.print_jsx_comments(self.object.node_id(), Slot::Trailing);
         p.print_ascii_byte(b'.');
+        p.print_jsx_comments(self.property.node_id(), Slot::Leading);
         self.property.print(p, ctx);
     }
 }
 
 impl Gen for JSXElementName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_jsx_comments(self.node_id(), Slot::Leading);
         match self {
             Self::Identifier(identifier) => identifier.print(p, ctx),
             Self::IdentifierReference(identifier) => p.print_jsx_identifier_reference(identifier),
@@ -2829,13 +2832,16 @@ impl Gen for JSXElementName<'_> {
             Self::MemberExpression(member_expr) => member_expr.print(p, ctx),
             Self::ThisExpression(expr) => expr.print(p, ctx),
         }
+        p.print_jsx_comments(self.node_id(), Slot::Trailing);
     }
 }
 
 impl Gen for JSXNamespacedName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.namespace.print(p, ctx);
+        p.print_jsx_comments(self.namespace.node_id(), Slot::Trailing);
         p.print_colon();
+        p.print_jsx_comments(self.name.node_id(), Slot::Leading);
         self.name.print(p, ctx);
     }
 }
@@ -2853,7 +2859,9 @@ impl Gen for JSXAttribute<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.name.print(p, ctx);
         if let Some(value) = &self.value {
+            p.print_jsx_comments(self.name.node_id(), Slot::Trailing);
             p.print_equal();
+            p.print_jsx_comments(value.node_id(), Slot::Leading);
             value.print(p, ctx);
         }
     }
@@ -2875,6 +2883,7 @@ impl Gen for JSXExpression<'_> {
             let expr = self.to_expression();
             p.print_leading_comments_before_expression(expr);
             expr.print_expr(p, Precedence::Comma, Context::empty());
+            p.print_jsx_comments(expr.node_id(), Slot::Trailing);
         }
     }
 }
@@ -2926,8 +2935,7 @@ impl Gen for JSXSpreadAttribute<'_> {
         if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
             p.print_comments_anchored_to_self(&comments);
         }
-        p.print_str("...");
-        self.argument.print_expr(p, Precedence::Comma, Context::empty());
+        print_jsx_spread(&self.argument, p);
         p.add_source_mapping_end(self.span);
         p.print_ascii_byte(b'}');
     }
@@ -2942,9 +2950,7 @@ impl Gen for JSXAttributeItem<'_> {
             Self::Attribute(attr) => attr.print(p, ctx),
             Self::SpreadAttribute(spread_attr) => spread_attr.print(p, ctx),
         }
-        if !p.options.minify {
-            p.print_inline_trailing_comments(self.node_id());
-        }
+        p.print_jsx_comments(self.node_id(), Slot::Trailing);
     }
 }
 
@@ -2956,9 +2962,6 @@ impl Gen for JSXElement<'_> {
         p.add_source_mapping(self.opening_element.span);
         p.print_ascii_byte(b'<');
         self.opening_element.name.print(p, ctx);
-        if !p.options.minify {
-            p.print_inline_trailing_comments(self.opening_element.name.node_id());
-        }
         if let Some(type_arguments) = &self.opening_element.type_arguments {
             type_arguments.print(p, ctx);
         }
@@ -2973,6 +2976,7 @@ impl Gen for JSXElement<'_> {
         if self.closing_element.is_none() {
             p.print_soft_space_after_comments();
             p.print_ascii_byte(b'/');
+            p.print_jsx_comments(self.opening_element.node_id(), Slot::Dangling);
         }
         p.print_ascii_byte(b'>');
 
@@ -2984,7 +2988,9 @@ impl Gen for JSXElement<'_> {
         // Closing element
         if let Some(closing_element) = &self.closing_element {
             p.add_source_mapping(closing_element.span);
-            p.print_str("</");
+            p.print_ascii_byte(b'<');
+            p.print_jsx_comments(closing_element.node_id(), Slot::Dangling);
+            p.print_ascii_byte(b'/');
             closing_element.name.print(p, ctx);
             p.print_ascii_byte(b'>');
         }
@@ -2994,14 +3000,18 @@ impl Gen for JSXElement<'_> {
 impl Gen for JSXOpeningFragment {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.add_source_mapping(self.span);
-        p.print_str("<>");
+        p.print_ascii_byte(b'<');
+        p.print_jsx_comments(self.node_id(), Slot::Dangling);
+        p.print_ascii_byte(b'>');
     }
 }
 
 impl Gen for JSXClosingFragment {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.add_source_mapping(self.span);
-        p.print_str("</>");
+        p.print_str("</");
+        p.print_jsx_comments(self.node_id(), Slot::Dangling);
+        p.print_ascii_byte(b'>');
     }
 }
 
@@ -3014,10 +3024,20 @@ impl Gen for JSXText<'_> {
 
 impl Gen for JSXSpreadChild<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.print_str("{...");
-        self.expression.print_expr(p, Precedence::Comma, Context::empty());
+        p.print_ascii_byte(b'{');
+        p.print_jsx_comments(self.node_id(), Slot::Dangling);
+        print_jsx_spread(&self.expression, p);
         p.print_ascii_byte(b'}');
     }
+}
+
+fn print_jsx_spread(expr: &Expression<'_>, p: &mut Codegen) {
+    p.print_str("...");
+    if !p.options.minify {
+        p.print_leading_comments_before_expression(expr);
+    }
+    expr.print_expr(p, Precedence::Comma, Context::empty());
+    p.print_jsx_comments(expr.node_id(), Slot::Trailing);
 }
 
 impl Gen for JSXChild<'_> {
