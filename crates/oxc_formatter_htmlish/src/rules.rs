@@ -63,6 +63,9 @@ pub struct DialectRules {
     // Structure: the dialect's own constructs
     /// Angular's and Svelte's control flow blocks can occur (checked before looking at a node's kind).
     pub has_blocks: bool,
+    /// Svelte: its parser ends a `<script>` / `<style>` only at a whole `</script>` / `</style>`, where HTML's takes `</script⏎>` too,
+    /// so neither lends its end tag's `>` (`Tree::lends_no_closing_end`): split, the rest of the template would be the element's text.
+    pub whole_raw_text_end_tags: bool,
     /// Svelte: a block's content edge is its fragment's, read as an element's content edge (`fragment_edges_trimmed`),
     /// where Angular drops a whitespace-only text there, so that whitespace there is in the run only in a text next to it (DIVERGENCES.md#angular-glued-block-markers).
     pub block_edges_are_fragment_edges: bool,
@@ -147,6 +150,7 @@ impl DialectRules {
             reads_script_src_body: variant == HtmlishVariant::Astro,
             formats_style_and_handler_values: variant != HtmlishVariant::Svelte,
             has_blocks: matches!(variant, HtmlishVariant::Angular | HtmlishVariant::Svelte),
+            whole_raw_text_end_tags: variant == HtmlishVariant::Svelte,
             block_edges_are_fragment_edges: variant == HtmlishVariant::Svelte,
             root_is_fragment: variant == HtmlishVariant::Svelte,
             fragment_edges_trimmed: variant == HtmlishVariant::Svelte && !keeps_svelte_edges,

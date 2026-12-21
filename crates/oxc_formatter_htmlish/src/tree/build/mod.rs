@@ -302,8 +302,10 @@ impl Builder<'_> {
             return Borrows::default();
         }
         let parent_lends_none = item.parent.is_some_and(|parent| t.lends_no_marker(parent));
-        // A suppressed self-closing element lends no `/>`: its source's own end prints with it (`<br>`, `<br />`)
-        let lends_closing_end = |id: NodeId| !(t[id].suppressed && t[id].self_closing);
+        // A suppressed self-closing element lends no `/>`: its source's own end prints with it (`<br>`, `<br />`);
+        // nor a Svelte `<script>` / `<style>` its `>` (`Tree::keeps_end_tag_whole`)
+        let lends_closing_end =
+            |id: NodeId| !((t[id].suppressed && t[id].self_closing) || t.keeps_end_tag_whole(id));
         // Astro's `jsx`: JS lays out the children as JSX, whose tags lend no marker, but in an element it writes whole (`<pre>`)
         let jsx = |parent: Option<NodeId>| {
             t.rules.jsx_template && parent.is_some_and(|parent| !t[parent].whitespace_sensitive())
