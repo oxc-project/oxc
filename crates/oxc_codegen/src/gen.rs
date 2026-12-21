@@ -2475,10 +2475,19 @@ impl GenExpr for AssignmentExpression<'_> {
             && matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_));
         p.wrap(wrap || precedence >= self.precedence(), |p| {
             p.add_source_mapping(self.span);
-            if !cjs_module_lexer::try_print_exports_assignment_target(p, self, ctx) {
-                self.left.print(p, ctx);
-            }
-            p.print_inline_trailing_comments(self.left.node_id());
+            let left_id = self.left.node_id();
+            let target = self.left.as_simple_assignment_target().filter(|_| p.has_comment(left_id));
+            p.wrap(target.is_some(), |p| {
+                p.print_inline_leading_comments(left_id);
+                if !cjs_module_lexer::try_print_exports_assignment_target(p, self, ctx) {
+                    if let Some(target) = target {
+                        target.print_expr(p, Precedence::Lowest, ctx);
+                    } else {
+                        self.left.print(p, ctx);
+                    }
+                }
+                p.print_inline_trailing_comments(left_id);
+            });
             // `a! = b`: keep a separator so the non-null `!` doesn't glue to `=` as `!=`.
             if p.options.minify
                 && self.operator == AssignmentOperator::Assign

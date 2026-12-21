@@ -74,6 +74,9 @@ fn test_comments_preserved_once_and_idempotent() {
         "/* same */ /* same */",
         "const a = [,, /* hole */, /* last */];",
         "a / /* @__PURE__ */ fn();",
+        "(/* target */ obj[k] /* inner */) /* left */ += /* right */ (y /* value */);",
+        "(x) // left\n= y;",
+        "function f() { return (// target\nx) = y; }",
         "const x = a // test\n? /* yes */ b // then\n: /* no */ c;",
         "a /* first */, /* second */ b, // b\nc;",
         "((/* left */ a && b /* inner */) /* outer */) || /* right */ c;",
@@ -562,6 +565,9 @@ fn typescript_expression_comments() {
 #[test]
 fn assignment_and_expression_comments() {
     for source in [
+        "(/* target */ x) = y;\n",
+        "(/* target */ obj.x /* inner */) += y;\n",
+        "(/* target */ x as number) = y;\n",
         "x /* left */ += /* right */ (y /* inner */) /* end */;\n",
         "(/* before */ {x} = obj) /* after */;\n",
         "const x = /* before */ (value /* inner */) /* after */;\n",
@@ -571,6 +577,19 @@ fn assignment_and_expression_comments() {
         test_with_parse_options(
             source,
             source,
+            oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+        );
+    }
+    for (source, expected) in [
+        ("(x) /* keep */ = y;", "x /* keep */ = y;\n"),
+        ("((x)) /* first */ /* second */ = y;", "x /* first */ /* second */ = y;\n"),
+        ("(x) // left\n= y;", "x // left\n= y;\n"),
+        ("(x) /* a */ += /* b */ (y /* c */);", "x /* a */ += /* b */ (y /* c */);\n"),
+    ] {
+        test(source, expected);
+        test_with_parse_options(
+            source,
+            expected,
             oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
         );
     }
