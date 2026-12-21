@@ -257,7 +257,7 @@ fn jsx_attribute_and_expression_comments() {
 fn only_drop_comments_on_removed_nodes() {
     use oxc_allocator::Allocator;
     use oxc_codegen::{Codegen, CodegenOptions};
-    use oxc_parser::Source;
+    use oxc_parser::{ParseOptions, Source};
     use oxc_semantic::SemanticBuilder;
     use oxc_span::SourceType;
 
@@ -269,6 +269,7 @@ fn only_drop_comments_on_removed_nodes() {
         (SourceType::ts(), "import Alias = /* live */ A.B;"),
         (SourceType::ts(), "import M = require(/* live */ 'm');"),
         (SourceType::ts(), "type T = typeof /* live */ import('m');"),
+        (SourceType::ts(), "function f(x: /* live */ (A | B)) {}"),
         (SourceType::jsx(), "const el = <Box /* live */ />;"),
         (SourceType::tsx(), "const el = < /* live */ ></>;"),
         (SourceType::mjs(), "import { a /* live */ as b } from 'mod';"),
@@ -277,8 +278,11 @@ fn only_drop_comments_on_removed_nodes() {
         (SourceType::mjs(), "const { x /* live */ } = obj;"),
     ] {
         let source = format!("// gone\nconst dead = /* #__PURE__ */ f(); {survivor}");
-        for minify in [false, true] {
-            let ret = Source::from_str(&source, source_type, &allocator).parse();
+        for (minify, preserve_parens) in
+            [(false, true), (true, true), (false, false), (true, false)]
+        {
+            let ret = Source::from_str(&source, source_type, &allocator)
+                .parse_with_options(ParseOptions { preserve_parens, ..ParseOptions::default() });
             assert!(ret.diagnostics.is_empty(), "Invalid source: {source}");
             let mut program = ret.program;
             program.body.remove(0);
