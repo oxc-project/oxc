@@ -634,7 +634,7 @@ unicorn/prefer-set-has                                  |  37499
 unicorn/prefer-set-size                                 |  63060
 unicorn/prefer-single-call                              |  24802
 unicorn/prefer-spread                                   |  62606
-unicorn/prefer-string-raw                               |  62460
+unicorn/prefer-string-raw                               |  63076
 unicorn/prefer-string-replace-all                       | 100105
 unicorn/prefer-string-slice                             |  62606
 unicorn/prefer-string-starts-ends-with                  |    209
