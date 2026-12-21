@@ -246,6 +246,18 @@ impl Codegen<'_> {
         }
     }
 
+    pub(crate) fn print_ts_member_end(&mut self, id: NodeId) {
+        if !self.options.minify
+            && let Some(comments) = self.take_comments(id, Slot::Trailing)
+            && let Some((last, rest)) = comments.split_last()
+        {
+            self.print_after_token(rest);
+            self.print_soft_space();
+            self.print_comment(last);
+        }
+        self.print_soft_newline();
+    }
+
     pub(crate) fn print_ts_comments_before_punctuation(&mut self, id: NodeId) {
         if self.has_comment(id) {
             self.print_soft_space_before_comments(id);
