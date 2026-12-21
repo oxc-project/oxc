@@ -1039,7 +1039,7 @@ impl<'a> Codegen<'a> {
         let mut expr = &stmt.expression;
         while let Expression::ParenthesizedExpression(paren) = expr {
             if !self.comments.is_empty()
-                && (self.has_argument_comments(expr.node_id())
+                && (self.has_leading_or_trailing_comments(expr.node_id())
                     || self.has_comment_in_slot(paren.expression.node_id(), Slot::Trailing))
             {
                 self.print_commented_string(expr, string);
@@ -1137,7 +1137,9 @@ impl<'a> Codegen<'a> {
         let dangling = self.take_comments(id, Slot::Dangling);
         let multiline = dangling.is_some()
             || (!self.comments.is_empty()
-                && arguments.iter().any(|item| self.has_argument_comments(item.node_id())));
+                && arguments
+                    .iter()
+                    .any(|item| self.has_leading_or_trailing_comments(item.node_id())));
         if !multiline && quoted_argument.is_none() {
             self.print_list(arguments, ctx);
         } else {

@@ -155,17 +155,26 @@ impl Codegen<'_> {
     #[inline]
     pub(crate) fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
         self.has_slot(slot)
-            && self.comment_slots.get(id.index()).map_or_else(
-                || self.comments.contains_key(&(id, slot)),
-                |bits| bits & slot.mask() != 0,
-            )
+            && self
+                .comment_slots
+                .get(id.index())
+                .map_or_else(|| self.has_uncached_comment(id, slot), |bits| bits & slot.mask() != 0)
     }
 
-    pub(crate) fn has_argument_comments(&self, id: NodeId) -> bool {
+    #[inline]
+    pub(crate) fn has_leading_or_trailing_comments(&self, id: NodeId) -> bool {
         self.comment_slots.get(id.index()).map_or_else(
-            || self.has_comment(id) || self.comments.contains_key(&(id, Slot::Trailing)),
+            || {
+                self.has_uncached_comment(id, Slot::Leading)
+                    || self.has_uncached_comment(id, Slot::Trailing)
+            },
             |bits| bits & (Slot::Leading.mask() | Slot::Trailing.mask()) != 0,
         )
+    }
+
+    #[cold]
+    fn has_uncached_comment(&self, id: NodeId, slot: Slot) -> bool {
+        self.comments.contains_key(&(id, slot))
     }
 
     pub(crate) fn print_soft_space_before_comments(&mut self, id: NodeId) {
@@ -403,6 +412,7 @@ impl Codegen<'_> {
         }
     }
 
+    #[cold]
     pub(crate) fn print_before_token(&mut self, comments: &[Comment]) {
         for comment in comments {
             self.print_comment(comment);
@@ -415,6 +425,7 @@ impl Codegen<'_> {
         }
     }
 
+    #[cold]
     pub(crate) fn print_after_token(&mut self, comments: &[Comment]) {
         for comment in comments {
             self.print_soft_space();
@@ -482,6 +493,7 @@ impl Codegen<'_> {
         }
     }
 
+    #[inline]
     pub(crate) fn print_leading_comments_before_expression(&mut self, expression: &Expression<'_>) {
         self.print_expression_comments(expression, false);
     }
@@ -500,6 +512,7 @@ impl Codegen<'_> {
         self.print_expression_comment_groups(expression, space);
     }
 
+    #[cold]
     fn print_expression_comment_groups(&mut self, mut expression: &Expression<'_>, space: bool) {
         let mut merged = CommentList::new();
         while !is_pife_function(expression) {
