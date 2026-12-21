@@ -575,12 +575,103 @@ pub fn strip_optional_type_suffix(type_str: &str) -> (&str, bool) {
 }
 
 /// Check if a type string needs parenthesization when used as an array element type.
-/// This includes top-level unions (`|`) and function types (`=>`).
+///
+/// Postfix `[]` binds more tightly than `|`, `&`, the conditional-type operator and
+/// the unary type operators (`keyof`, `typeof`, `infer`, `readonly`, `unique symbol`),
+/// and function types (`=>`) need grouping too, so an element of any of those forms
+/// must be wrapped: `Array<A & B>` -> `(A & B)[]`, `Array<keyof T>` -> `(keyof T)[]`.
+/// Matches prettier-plugin-jsdoc, which always wraps and lets the TS formatter keep
+/// the groups precedence requires.
 fn needs_parens_for_array(type_str: &str) -> bool {
-    if type_str.starts_with('(') && type_str.ends_with(')') {
+    if is_wrapped_in_parens(type_str) {
         return false;
     }
-    needs_parens_for_union(type_str) || contains_top_level_arrow(type_str)
+    needs_parens_for_union(type_str)
+        || contains_top_level_arrow(type_str)
+        || contains_top_level_ampersand(type_str)
+        || contains_top_level_conditional(type_str)
+        || starts_with_type_operator(type_str)
+}
+
+/// Check if a type string is a single paren group spanning its entirety.
+/// The leading `(` must close at the very end: `(A | B)` is, `(A) & (B)` is not.
+fn is_wrapped_in_parens(type_str: &str) -> bool {
+    if !(type_str.starts_with('(') && type_str.ends_with(')')) {
+        return false;
+    }
+    // Walk up to (not including) the final `)`: the outer group must not close early
+    let mut depth = 0i32;
+    for ch in type_str[..type_str.len() - 1].chars() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Check if a type string contains a top-level `&` (intersection) that needs
+/// parenthesizing, in the same way [`needs_parens_for_union`] does for `|`.
+fn contains_top_level_ampersand(type_str: &str) -> bool {
+    if !type_str.contains('&') {
+        return false;
+    }
+
+    let mut depth = 0i32;
+    let mut prev = '\0';
+    for ch in type_str.chars() {
+        match ch {
+            '(' | '<' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            '>' if prev != '=' => depth -= 1,
+            '&' if depth == 0 => return true,
+            _ => {}
+        }
+        prev = ch;
+    }
+    false
+}
+
+/// Check if a type string is a conditional type (`X extends Y ? A : B`):
+/// a top-level `?` binds less tightly than postfix `[]`.
+fn contains_top_level_conditional(type_str: &str) -> bool {
+    if !type_str.contains('?') {
+        return false;
+    }
+
+    let mut depth = 0i32;
+    let mut prev = '\0';
+    for ch in type_str.chars() {
+        match ch {
+            '(' | '<' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            '>' if prev != '=' => depth -= 1,
+            '?' if depth == 0 => return true,
+            _ => {}
+        }
+        prev = ch;
+    }
+    false
+}
+
+/// Check if a type string starts with a unary type operator (`keyof`, `typeof`,
+/// `infer`, `readonly`, `unique`): postfix `[]` would bind to the operator's
+/// operand first (`keyof T[]` reads as `keyof (T[])`).
+/// The keyword must be followed by whitespace so identifiers like `keyofT` don't match.
+fn starts_with_type_operator(type_str: &str) -> bool {
+    for keyword in ["keyof", "typeof", "infer", "readonly", "unique"] {
+        if type_str.strip_prefix(keyword).is_some_and(|rest| rest.starts_with(char::is_whitespace))
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// Check if a type string contains a top-level `=>` (function type).
@@ -1167,6 +1258,18 @@ mod tests {
             normalize_type("Array<(element: HTMLElement) => boolean>"),
             "((element: HTMLElement) => boolean)[]"
         );
+        // Element types `[]` would re-associate need grouping too (#31813)
+        assert_eq!(normalize_type("Array<A & B>"), "(A & B)[]");
+        assert_eq!(normalize_type("Array<T & { name: string }>"), "(T & { name: string })[]");
+        assert_eq!(normalize_type("Array<keyof T>"), "(keyof T)[]");
+        assert_eq!(normalize_type("Array<readonly T[]>"), "(readonly T[])[]");
+        assert_eq!(normalize_type("Array<T extends U ? A : B>"), "(T extends U ? A : B)[]");
+        assert_eq!(normalize_type("Array<typeof x>"), "(typeof x)[]");
+        assert_eq!(normalize_type("Array<infer U>"), "(infer U)[]");
+        // Control cases that stay ungrouped
+        assert_eq!(normalize_type("Array<[A, B]>"), "[A, B][]");
+        assert_eq!(normalize_type("Array<X[]>"), "X[][]");
+        assert_eq!(normalize_type("Array<{ a: number }>"), "{ a: number }[]");
         // Array conversion inside union members
         assert_eq!(normalize_type("Array<number> | Array<string>"), "number[] | string[]");
         assert_eq!(
@@ -1175,6 +1278,8 @@ mod tests {
             ),
             "((item: Foo<Bar>) => Bar<number>)[] | number[] | string[]"
         );
+        // An intersection of an already-grouped array type does not re-associate
+        assert_eq!(normalize_type("Array<Array<A & B>>"), "(A & B)[][]");
     }
 
     #[test]
