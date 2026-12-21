@@ -62,6 +62,7 @@ type S1 = Foo<X, // prettier-ignore
   Aaaa<X,Y> | Bbbb<X,Y>>;
 type S2 = [X, // prettier-ignore
   Aaaa<X,Y> | Bbbb<X,Y>];
+// After a keyword it leads the type, like `extends` elsewhere (DIVERGENCES.md#conditional-type-extends-comments)
 type S3 = X extends // prettier-ignore
   Aaaa<X,Y> | Bbbb<X,Y> ? 1 : 2;
 // Under a formatter paren the comment prints outside the `(` before the union decides; the rule is unchanged

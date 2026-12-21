@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 914/999 | 91.49% | 1 | 7 | 13 | 1 |  | 63 |
+| javascript | 910/999 | 91.09% | 1 | 7 | 17 | 1 |  | 63 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 555/608 | 91.28% |  | 1 | 9 |  | 1 | 42 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -79,7 +79,7 @@
   - ❓unclassified
 - externals/prettier/js/for-statement/continue-and-break-comment-without-blocks.js (💥, 67.59%)
   - ❓unclassified
-- externals/prettier/js/function/iife.js (💥, 14.43%)
+- externals/prettier/js/function/iife.js (💥, 18.56%)
   - ❓unclassified
 - externals/prettier/js/function/issue-12967.js (💥, 0.00%)
   - ❓unclassified
@@ -151,6 +151,8 @@
   - ❓unclassified
 - externals/prettier/js/array-exprssion/numbers-with-holes.js (💥, 92.86%)
   - crates/oxc_formatter/DIVERGENCES.md#array-hole-comments
+- externals/prettier/js/array-exprssion/preserve_empty_lines.js (💥, 98.65%)
+  - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/class/assignment.js (💥, 76.47%)
   - crates/oxc_formatter/DIVERGENCES.md#assignment-class-heritage
 - externals/prettier/js/comments/array-and-object.js (💥💥, 62.50%)
@@ -159,6 +161,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/js/comments/variable-declarator.js (💥💥, 82.35%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
+- externals/prettier/js/comments/while-like/switch.js (💥, 97.83%)
+  - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/comments/while-like/with.js (💥, 98.00%)
   - crates/oxc_formatter/DIVERGENCES.md#with-object-binary-indent
 - externals/prettier/js/embeded/indention/19518.js (💥, 92.31%)
@@ -189,8 +193,12 @@
   - crates/oxc_formatter/DIVERGENCES.md#callee-arguments-gap-comment
 - externals/prettier/js/multiparser-css/styled-components.js (💥, 98.49%)
   - apps/oxfmt/DIVERGENCES.md#styled-extend-tag
+- externals/prettier/js/sequence-expression/parenthesized-trailing-comment.js (💥, 89.47%)
+  - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/ternaries/indent-after-paren.js (💥💥💥💥, 99.14%)
   - crates/oxc_formatter/DIVERGENCES.md#computed-member-object-paren-break
+- externals/prettier/js/unary-expression/comments.js (💥, 97.88%)
+  - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/misc/embedded-language-formatting/in-javascript/test.js (💥✨, 96.00%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unclosed-at-end
 

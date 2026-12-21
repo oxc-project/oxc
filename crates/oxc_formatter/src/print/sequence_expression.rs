@@ -60,7 +60,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, SequenceExpression<'a>> {
 
             // Print the comments before the closing paren inside the group,
             // so they stay on the last expression's line.
-            write_trailing_comments_inside_parens(f, self.parent(), self.span.end, true);
+            write_trailing_comments_inside_parens(f, self.parent(), self.span.end);
         });
 
         // For arrow bodies, own the `soft_block_indent` so the break decision is made

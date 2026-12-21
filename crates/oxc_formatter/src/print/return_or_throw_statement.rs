@@ -1,5 +1,6 @@
 use oxc_ast::ast::*;
-use oxc_span::GetSpan;
+use oxc_formatter_core::GroupId;
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     Format,
@@ -7,9 +8,12 @@ use crate::{
     format_args,
     formatter::{
         prelude::*,
-        trivia::{DanglingIndentMode, FormatDanglingComments},
+        trivia::{DanglingIndentMode, FormatDanglingComments, FormatTrailingComments},
     },
-    print::semicolon::{OptionalSemicolon, right_edge_leaf_end},
+    print::semicolon::{
+        OptionalSemicolon, is_same_line_block_run, right_edge_leaf_end, with_group_fit_receiver,
+        write_group_fit_comments, write_group_fit_trailing,
+    },
     utils::{
         expression::LeftSide,
         format_node_without_trailing_comments::format_content_without_comments_after,
@@ -36,7 +40,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, YieldExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, ["yield", self.delegate().then_some("*")]);
         if let Some(argument) = &self.argument() {
-            write!(f, [space(), FormatAdjacentArgument(argument)]);
+            let parens = argument_parens(argument, f);
+            write!(f, [space(), FormatAdjacentArgument { argument, parens, group_fit: None }]);
         }
     }
 }
@@ -74,12 +79,36 @@ impl<'a, 'b> ReturnAndThrowStatement<'a, 'b> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for ReturnAndThrowStatement<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        with_group_fit_receiver(f, self.span().end, |f| self.write_statement(f));
+    }
+}
+
+impl<'a> ReturnAndThrowStatement<'a, '_> {
+    fn write_statement(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, self.keyword());
 
         if let Some(argument) = self.argument() {
             write!(f, space());
-            let argument_leaf_end = right_edge_leaf_end(argument.as_ref(), f);
-            if f.comments().has_comment_in_range(argument_leaf_end, self.span().end) {
+            let argument_leaf_end = right_edge_leaf_end(&argument, f);
+            let parens = argument_parens(&argument, f);
+            if let Some(comments) =
+                group_fit_comments(&argument, parens, argument_leaf_end, self.span(), f)
+            {
+                let group_fit = GroupFit {
+                    leaf_end: argument_leaf_end,
+                    comments,
+                    statement_end: self.span().end,
+                    group_id: f.group_id("return-argument"),
+                };
+                write!(
+                    f,
+                    FormatAdjacentArgument {
+                        argument: &argument,
+                        parens,
+                        group_fit: Some(group_fit)
+                    }
+                );
+            } else if f.comments().has_comment_in_range(argument_leaf_end, self.span().end) {
                 // Comments inside the argument's source parentheses belong to the argument
                 // and stay in place (`return (\n  a && b // c\n);` keeps the comment inside, like Prettier);
                 // only comments after the closing paren are dangling comments.
@@ -88,30 +117,31 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ReturnAndThrowStatement<'a, '_> {
                 // ... except when the right edge walk descended into the argument
                 // and no comment follows it inside those parens:
                 // the parens around its leaf are dropped, so comments inside them move too
-                let argument_end = if argument_leaf_end < argument.span().end
-                    && !f.comments().has_comment_in_range(argument.span().end, self.span().end)
+                // ... and when the argument never takes the statement's parens (a call, an object, ...):
+                // its source parens are dropped, so comments inside them move too (`return (a() /* c */);`)
+                let argument_end = if (argument_leaf_end < argument.span().end
+                    && !f.comments().has_comment_in_range(argument.span().end, self.span().end))
+                    || (parens == ArgumentParens::None && !argument.is_jsx())
                 {
                     argument_leaf_end
                 } else {
                     f.comments().end_including_source_parens(argument.span().end, self.span().end)
                 };
+                let adjacent =
+                    FormatAdjacentArgument { argument: &argument, parens, group_fit: None };
                 if f.comments().has_trailing_suppression_comment(argument_end) {
                     // Keep a trailing suppression comment visible to the argument,
                     // so it preserves its original text.
-                    write!(f, FormatAdjacentArgument(&argument));
+                    write!(f, adjacent);
                 } else {
                     // Hide the argument's dangling comments so they are printed
                     // after the semicolon by the dangling comments logic below.
-                    format_content_without_comments_after(
-                        &FormatAdjacentArgument(&argument),
-                        argument_end,
-                        f,
-                    );
+                    format_content_without_comments_after(&adjacent, argument_end, f);
                 }
             } else {
                 // The common case:
                 // no comment between the argument and the end of the statement, nothing to relocate.
-                write!(f, FormatAdjacentArgument(&argument));
+                write!(f, FormatAdjacentArgument { argument: &argument, parens, group_fit: None });
             }
         }
 
@@ -126,6 +156,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ReturnAndThrowStatement<'a, '_> {
         let dangling_comments = &dangling_comments[..same_line_count];
 
         write!(f, OptionalSemicolon);
+        write_group_fit_trailing(f, self.span().end);
 
         if !dangling_comments.is_empty() {
             write!(
@@ -142,27 +173,116 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ReturnAndThrowStatement<'a, '_> {
     }
 }
 
-struct FormatAdjacentArgument<'a, 'b>(pub &'b AstNode<'b, 'a, Expression<'a>>);
+/// The parentheses [`FormatAdjacentArgument`] wraps the argument in, decided once per statement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ArgumentParens {
+    /// A leading comment needs them (`return (` + break + `// c` + break + `a`)
+    Always,
+    /// A binary-like argument: re-printed only when it breaks (group-fit)
+    GroupFit,
+    Sequence,
+    None,
+}
+
+fn argument_parens(
+    argument: &AstNode<'_, '_, Expression<'_>>,
+    f: &JsFormatter<'_, '_>,
+) -> ArgumentParens {
+    if !argument.is_jsx() && has_argument_leading_comments(argument, f) {
+        ArgumentParens::Always
+    } else if argument.is_binaryish() {
+        ArgumentParens::GroupFit
+    } else if matches!(argument.as_ref(), Expression::SequenceExpression(_)) {
+        ArgumentParens::Sequence
+    } else {
+        ArgumentParens::None
+    }
+}
+
+/// The same-line block comments inside a binary-like argument's source parens, after its right edge leaf,
+/// whose parens the statement re-prints only when the argument breaks (a group-fit pair):
+/// printed inside them when it breaks, behind the `;` when it fits, so either output is a fixpoint.
+/// ```js
+/// return (a && b /* c */);
+/// // flat:   return a && b; /* c */
+/// // broken: return (\n  aaaa &&\n  bbbb /* c */\n);
+/// ```
+/// `None` for any other argument, a run holding a line or own-line comment (it breaks the group, so stays inside),
+/// and a trailing suppression comment, which stays visible to the argument.
+fn group_fit_comments<'a>(
+    argument: &AstNode<'_, 'a, Expression<'a>>,
+    parens: ArgumentParens,
+    leaf_end: u32,
+    statement: Span,
+    f: &JsFormatter<'_, 'a>,
+) -> Option<&'a [Comment]> {
+    if parens != ArgumentParens::GroupFit {
+        return None;
+    }
+    let comments = f.context().comments();
+    let close_end = comments.end_including_source_parens(argument.span().end, statement.end);
+    if close_end == argument.span().end || comments.has_trailing_suppression_comment(leaf_end) {
+        return None;
+    }
+    let inside = comments.comments_in_range(leaf_end, close_end);
+    is_same_line_block_run(inside).then_some(inside)
+}
+
+/// The comments of a group-fit argument (see [`group_fit_comments`]), hidden from the argument
+/// and printed by [`write_group_fit_comments`].
+#[derive(Clone, Copy)]
+struct GroupFit<'a> {
+    leaf_end: u32,
+    comments: &'a [Comment],
+    statement_end: u32,
+    group_id: GroupId,
+}
+
+struct FormatAdjacentArgument<'a, 'b> {
+    argument: &'b AstNode<'b, 'a, Expression<'a>>,
+    parens: ArgumentParens,
+    group_fit: Option<GroupFit<'a>>,
+}
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatAdjacentArgument<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let argument = self.0;
+        let argument = self.argument;
 
-        if !argument.is_jsx() && has_argument_leading_comments(argument, f) {
-            write!(f, [token("("), &block_indent(&argument), token(")")]);
-        } else if argument.is_binaryish() {
-            write!(
-                f,
-                [group(&format_args!(
-                    if_group_breaks(&token("(")),
-                    soft_block_indent(&argument),
-                    if_group_breaks(&token(")"))
-                ))]
-            );
-        } else if matches!(argument.as_ref(), Expression::SequenceExpression(_)) {
-            write!(f, [group(&format_args!(token("("), soft_block_indent(&argument), token(")")))]);
-        } else {
-            write!(f, argument);
+        match self.parens {
+            ArgumentParens::Always => {
+                write!(f, [token("("), &block_indent(&argument), token(")")]);
+            }
+            ArgumentParens::GroupFit => {
+                let content = format_with(|f| {
+                    if let Some(group_fit) = self.group_fit {
+                        format_content_without_comments_after(argument, group_fit.leaf_end, f);
+                        write_group_fit_comments(
+                            f,
+                            group_fit.statement_end,
+                            group_fit.group_id,
+                            &FormatTrailingComments::Comments(group_fit.comments),
+                        );
+                    } else {
+                        write!(f, argument);
+                    }
+                });
+                write!(
+                    f,
+                    [group(&format_args!(
+                        if_group_breaks(&token("(")),
+                        soft_block_indent(&content),
+                        if_group_breaks(&token(")"))
+                    ))
+                    .with_group_id(self.group_fit.map(|group_fit| group_fit.group_id))]
+                );
+            }
+            ArgumentParens::Sequence => {
+                write!(
+                    f,
+                    [group(&format_args!(token("("), soft_block_indent(&argument), token(")")))]
+                );
+            }
+            ArgumentParens::None => write!(f, argument),
         }
     }
 }

@@ -108,7 +108,7 @@ impl Generator for FormatterFormatGenerator {
                 parentheses::NeedsParentheses,
                 ast_nodes::AstNode,
                 utils::{suppressed::{FormatSuppressedNode, write_suppressed_expression}, typecast::{TypeCast, classify_type_cast, format_type_cast_comment_node, format_leading_comments_and_open_paren, format_outer_leading_comments_and_open_paren}},
-                print::{FormatWrite, semicolon::write_suppressed_statement},
+                print::{FormatWrite, semicolon::{write_comments_inside_source_parens, write_suppressed_statement}},
             };
 
             #impls
@@ -181,15 +181,22 @@ fn generate_struct_implementation(
         quote! {}
     };
 
-    let needs_parentheses_after = if needs_parentheses {
-        quote! {
-            if needs_parentheses {
-                ")".fmt(f);
+    let close_paren = |comments_inside: Option<TokenStream>| {
+        needs_parentheses.then(|| {
+            quote! {
+                if needs_parentheses {
+                    #comments_inside
+                    ")".fmt(f);
+                }
             }
-        }
-    } else {
-        quote! {}
+        })
     };
+    let needs_parentheses_after = close_paren(None);
+    // A node re-printing its source pair keeps the comments inside it (see `write_comments_inside_source_parens`);
+    // a node owning all its comment printing is left to its `write`
+    let needs_parentheses_after_with_comments = close_paren((!do_not_print_comment).then(|| {
+        quote! { write_comments_inside_source_parens(self.span(), self.parent(), f); }
+    }));
 
     let fmt_implementation = {
         let write_call = quote! {
@@ -318,7 +325,7 @@ fn generate_struct_implementation(
                 #leading_comments
                 #needs_parentheses_before
                 #write_implementation
-                #needs_parentheses_after
+                #needs_parentheses_after_with_comments
                 #trailing_comments
             }
         }

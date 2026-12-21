@@ -161,8 +161,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXExpressionContainer<'a>> {
                 let format_comments = format_with(|f| write_empty_container(self.span, f));
                 write!(f, [group(&format_args!("{", format_comments, "}"))]);
             } else {
-                let should_inline = self.expression.as_expression().is_some_and(|expression| {
-                    container_inlines(expression, true, self.span.end, f)
+                let should_inline = self.expression().as_expression().is_some_and(|expression| {
+                    container_inlines(&expression, true, self.span.end, f)
                 });
 
                 let format_expression = format_with(|f| {
@@ -181,9 +181,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXExpressionContainer<'a>> {
         } else {
             // JSXAttributeValue
             let should_inline = self
-                .expression
+                .expression()
                 .as_expression()
-                .is_some_and(|expression| container_inlines(expression, false, self.span.end, f));
+                .is_some_and(|expression| container_inlines(&expression, false, self.span.end, f));
 
             if should_inline {
                 write!(f, ["{", self.expression(), line_suffix_boundary(), "}"]);
@@ -207,16 +207,16 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXExpressionContainer<'a>> {
 /// with no comment before it or between it and the `}`,
 /// counting from its right edge leaf ([`right_edge_leaf_end`]): `{ok ? b : (c // c` + break + `)}` too.
 /// Also for a host whose braces lay out as a container's (`ExpressionLayout::JsxContainer`).
-pub fn container_inlines(
-    expression: &Expression<'_>,
+pub fn container_inlines<'a>(
+    expression: &AstNode<'_, 'a, Expression<'a>>,
     child: bool,
     end: u32,
-    f: &JsFormatter<'_, '_>,
+    f: &JsFormatter<'_, 'a>,
 ) -> bool {
     let inlines = inlines_in_jsx_container(expression)
         || (child
             && matches!(
-                expression,
+                expression.inner(),
                 Expression::ConditionalExpression(_)
                     | Expression::LogicalExpression(_)
                     | Expression::BinaryExpression(_)

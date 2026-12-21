@@ -77,7 +77,7 @@ use crate::{
         array::write_array_node,
         assignment_like::AssignmentLike,
         conditional::ConditionalLike,
-        expression::ExpressionLeftSide,
+        expression::{ExpressionLeftSide, LeftSide},
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, format_content_without_comments_after,
         },
@@ -107,8 +107,8 @@ use self::{
     object_pattern_like::ObjectPatternLike,
     program::FormatStatementsWithImports,
     semicolon::{
-        FormatContentWithSemicolon, OptionalSemicolon, semicolon_terminated_expression_content_end,
-        write_trailing_comments_inside_parens,
+        FormatContentWithSemicolon, OptionalSemicolon, right_edge_leaf_end,
+        with_group_fit_receiver, write_group_fit_trailing, write_trailing_comments_inside_parens,
     },
     type_parameters::{FormatTSTypeParameters, FormatTSTypeParametersOptions},
 };
@@ -309,9 +309,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UpdateExpression<'a>> {
 
 /// Whether a `UnaryExpression` wraps its argument in its own parentheses
 /// to keep the comments around the argument inside them.
-/// Two comment positions qualify:
+/// Three comment positions qualify:
 /// - before the argument: `!(/* c */ a && b)`
 /// - after it, before the closing source paren: `!(a && b /* c */)`
+/// - a JSDoc cast at the argument's left edge, which prints right after the operator once the parens around it drop:
+///   `!(/** @type {T} */ (a)).b` prints as `!/** @type {T} */ (a).b` does, `!(/** @type {T} */ (a).b)`
 ///
 /// When this holds, these parentheses are the only pair:
 /// the argument must skip its own `needs_parentheses` and any paren-driven indent layout.
@@ -325,6 +327,11 @@ pub fn unary_argument_takes_comment_parens(
     let comments = f.comments();
     comments.has_any_comment_in_range(unary_span.start, argument_span.start)
         || comments.has_any_comment_in_range(argument_span.end, unary_span.end)
+        || (comments.has_any_comment_in_range(argument_span.start, argument_span.end)
+            && LeftSide::Expression(&unary.argument)
+                .iter()
+                .skip(1)
+                .any(|left| is_cast_target(left.span(), f)))
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UnaryExpression<'a>> {
@@ -371,7 +378,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ConditionalExpression<'a>> {
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         AssignmentLike::AssignmentExpression(self).fmt(f);
-        write_trailing_comments_inside_parens(f, self.parent(), self.span().end, false);
+        write_trailing_comments_inside_parens(f, self.parent(), self.span().end);
     }
 }
 
@@ -665,20 +672,17 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExpressionStatement<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write_leading_comments_with_asi_guard(self, false, f);
 
-        let expression = self.expression();
-        if f.context().top_level_semicolons() == TopLevelSemicolons::Omitted(self.span) {
-            write!(f, expression);
-            return;
-        }
+        with_group_fit_receiver(f, self.span().end, |f| {
+            let expression = self.expression();
+            if f.context().top_level_semicolons() == TopLevelSemicolons::Omitted(self.span) {
+                write!(f, expression);
+                write_group_fit_trailing(f, self.span().end);
+                return;
+            }
 
-        let content_end = semicolon_terminated_expression_content_end(
-            f,
-            expression.as_ref(),
-            expression.span().end,
-            self.span().end,
-            false,
-        );
-        write!(f, FormatContentWithSemicolon::new(&expression, content_end, self.span().end));
+            let content_end = right_edge_leaf_end(&expression, f);
+            write!(f, FormatContentWithSemicolon::new(&expression, content_end, self.span().end));
+        });
     }
 }
 

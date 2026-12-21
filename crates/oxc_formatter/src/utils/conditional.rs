@@ -11,7 +11,7 @@ use crate::{
         prelude::*,
         trivia::{FormatLeadingComments, FormatTrailingComments},
     },
-    parentheses::NeedsParentheses,
+    parentheses::{NeedsParentheses, is_parenthesized_in_source},
     print::host_pipe,
     utils::format_node_without_trailing_comments::{
         FormatNodeWithoutTrailingComments, write_right_edge,
@@ -352,14 +352,29 @@ impl<'a> FormatConditionalLike<'a, '_> {
                     (conditional.test.span().end, conditional.consequent.span().start)
                 }
                 ConditionalLike::TSConditionalType(conditional) => {
+                    // Those before the keyword trail the check type; the ones after it lead the extends type
+                    // (`extends // a` + break + `// b` + break + `X`), in order, each keeping its line
+                    // (a line one before the keyword joins them: no line break may precede `extends`)
+                    let extends_type = conditional.extends_type();
+                    let check_type = conditional.check_type();
+                    if f.comments().has_trailing_suppression_comment(check_type.span().end) {
+                        // The suppressed check type prints with its comment and parens
+                        write!(f, check_type);
+                    } else {
+                        write!(f, FormatNodeWithoutTrailingComments(&check_type));
+                        let (before_keyword, _) =
+                            f.context().comments().split_at_token_before(extends_type.span().start);
+                        if !before_keyword.iter().any(Comment::is_line) {
+                            write!(f, FormatTrailingComments::Comments(before_keyword));
+                        }
+                    }
                     write!(
                         f,
                         [
-                            conditional.check_type(),
                             space(),
                             "extends",
                             space(),
-                            FormatNodeWithoutTrailingComments(&conditional.extends_type())
+                            FormatNodeWithoutTrailingComments(&extends_type)
                         ]
                     );
                     (conditional.extends_type.span().end, conditional.true_type.span().start)
@@ -437,9 +452,28 @@ impl<'a> FormatConditionalLike<'a, '_> {
         let format_alternative = format_with(|f| match self.conditional {
             ConditionalLike::ConditionalExpression(conditional) => {
                 let alternate = conditional.alternate();
-                let fallback = FormatNodeWithoutTrailingComments(&alternate);
-                let parens = |f: &JsFormatter<'_, 'a>| conditional.needs_parentheses(f);
-                write_right_edge(&alternate, conditional.span, parens, &alternate, &fallback, f);
+                let parens = conditional.needs_parentheses(f);
+                // Re-printing its source pair, the conditional keeps the alternate's comments inside it
+                // (`a || (b ? c : (d /* c */))`); otherwise its trailing pass prints them after the whole conditional
+                let keeps_comments = parens
+                    && f.comments()
+                        .has_comment_in_range(alternate.span().start, conditional.span.end)
+                    && is_parenthesized_in_source(conditional.span, conditional.parent(), f);
+                let fallback = format_with(|f| {
+                    if keeps_comments {
+                        write!(f, alternate);
+                    } else {
+                        write!(f, FormatNodeWithoutTrailingComments(&alternate));
+                    }
+                });
+                write_right_edge(
+                    &alternate,
+                    conditional.span,
+                    |_| parens,
+                    &alternate,
+                    &fallback,
+                    f,
+                );
             }
             ConditionalLike::TSConditionalType(conditional) => {
                 write!(f, [FormatNodeWithoutTrailingComments(&conditional.false_type())]);

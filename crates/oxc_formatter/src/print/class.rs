@@ -6,7 +6,7 @@ use oxc_span::GetSpan;
 
 use crate::{
     Semicolons, TrailingSeparator,
-    ast_nodes::{AstNode, AstNodes},
+    ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
         prelude::*,
         separated::FormatSeparatedIter,
@@ -23,6 +23,7 @@ use crate::{
         },
         semicolon::{
             OptionalSemicolon, right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
+            with_group_fit_receiver, write_group_fit_trailing,
         },
     },
     utils::{
@@ -630,24 +631,30 @@ fn is_binary_keyword_key(key: &PropertyKey<'_>) -> bool {
     }
 }
 
-impl FormatClassElementWithSemicolon<'_, '_> {
+impl<'a> FormatClassElementWithSemicolon<'a, '_> {
     /// Where the element's content ends and its `;` takes over, for the kinds that take one:
     /// a property's value (the chain leaf, like an expression statement), type annotation or key,
     /// a bodyless method's signature, an index signature's type.
     /// A definite/optional marker may sit between it and the `;` (`z? /* e */;`);
     /// a comment there still ends up behind the semicolon like Prettier.
-    fn content_end(&self, f: &JsFormatter<'_, '_>) -> Option<u32> {
-        let (value, type_annotation, key) = match self.element.as_ref() {
-            ClassElement::PropertyDefinition(def) => (&def.value, &def.type_annotation, &def.key),
-            ClassElement::AccessorProperty(def) => (&def.value, &def.type_annotation, &def.key),
-            ClassElement::MethodDefinition(def) => return function_content_end(&def.value, f),
-            ClassElement::TSIndexSignature(def) => return Some(def.type_annotation.span.end),
-            ClassElement::StaticBlock(_) => return None,
+    fn content_end(&self, f: &JsFormatter<'_, 'a>) -> Option<u32> {
+        let (value_end, type_annotation, key) = match self.element.as_kind() {
+            AstNodeKind::PropertyDefinition(def) => (
+                def.value().map(|value| right_edge_leaf_end(&value, f)),
+                &def.inner().type_annotation,
+                &def.inner().key,
+            ),
+            AstNodeKind::AccessorProperty(def) => (
+                def.value().map(|value| right_edge_leaf_end(&value, f)),
+                &def.inner().type_annotation,
+                &def.inner().key,
+            ),
+            AstNodeKind::MethodDefinition(def) => return function_content_end(&def.value, f),
+            AstNodeKind::TSIndexSignature(def) => return Some(def.type_annotation.span.end),
+            _ => return None,
         };
         Some(
-            value
-                .as_ref()
-                .map(|value| right_edge_leaf_end(value, f))
+            value_end
                 .or_else(|| type_annotation.as_ref().map(|ta| ta.span.end))
                 .unwrap_or_else(|| key.span().end),
         )
@@ -656,6 +663,12 @@ impl FormatClassElementWithSemicolon<'_, '_> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        with_group_fit_receiver(f, self.element.span().end, |f| self.write_element(f));
+    }
+}
+
+impl<'a> FormatClassElementWithSemicolon<'a, '_> {
+    fn write_element(&self, f: &mut JsFormatter<'_, 'a>) {
         let element = self.element;
         let span = element.span();
         let is_property = matches!(
@@ -672,7 +685,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a,
         // like a statement (`write_suppressed_statement`); the element's own `fmt` would print the `;` as content.
         let suppressed = f.comments().is_node_suppressed(span, || self.content_end(f));
         if !suppressed && !needs_semi {
-            return write!(f, element);
+            write!(f, element);
+            write_group_fit_trailing(f, span.end);
+            return;
         }
 
         if suppressed {
@@ -707,9 +722,12 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a,
                 trailing_comments_to_move_behind_semicolon(f, content_end, node_end)
             {
                 format_content_without_comments_after(element, content_end, f);
-                write!(f, [";", FormatTrailingComments::Comments(trailing_comments)]);
+                write!(f, ";");
+                write_group_fit_trailing(f, node_end);
+                write!(f, FormatTrailingComments::Comments(trailing_comments));
             } else {
                 write!(f, [FormatNodeWithoutTrailingComments(element), ";"]);
+                write_group_fit_trailing(f, node_end);
             }
         }
         format_trailing_comments(element.parent().span(), span, element.following_span_start())

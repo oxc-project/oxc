@@ -421,68 +421,202 @@ Prettier attaches the comment as the next statement's leading and measures its b
 ## paren-comment-fixpoint
 
 - Why: invariant (prettier/prettier#19893, prettier/prettier#19894, prettier/prettier#19930, prettier/prettier#19956)
-- Pin: `tests/fixtures/ts/semicolons/trailing-comments-parens.ts`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`, `tests/fixtures/js/sequence-expression/leading-comment-in-first-element-parens.js`, `tests/fixtures/js/conditional/alternate-paren-comment.js`, `tests/fixtures/ts/conditional-type/alternate-paren-comment.ts`, `tests/fixtures/js/comments/right-edge-paren-comment.js`, `tests/fixtures/js/jsx/container-right-edge-paren-comment.jsx`, `tests/fixtures/js/comments/logical.js`
+- Pin: `tests/fixtures/ts/semicolons/trailing-comments-parens.ts`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`, `tests/fixtures/js/sequence-expression/leading-comment-in-first-element-parens.js`, `tests/fixtures/js/conditional/alternate-paren-comment.js`, `tests/fixtures/ts/conditional-type/alternate-paren-comment.ts`, `tests/fixtures/js/comments/right-edge-paren-comment.js`, `tests/fixtures/js/jsx/container-right-edge-paren-comment.jsx`, `tests/fixtures/js/comments/logical.js`, `tests/fixtures/js/comments/kept-paren-comment.js`, `tests/fixtures/js/jsx/arrow-body-paren-comment.jsx`
 
-Comment placements printing Prettier's second-pass fixpoint directly, where the pin's output is not a fixpoint:
+Comment placements in and around expression parentheses that print a fixpoint where the pin's output is not one:
+
+```jsx
+// input
+x = (a & (b | c /* c */)) !== 1;
+function f(o) {
+  return (new_buf(0) /* c */);
+}
+function g() {
+  return (a && b /* c */);
+}
+h = (a) => (<div /> /* c */);
+x = (a & (b | c // c
+)) !== 1;
+
+// ours
+x = (a & (b | c /* c */)) !== 1;
+function f(o) {
+  return new_buf(0); /* c */
+}
+function g() {
+  return a && b; /* c */
+}
+h = (a) => <div />; /* c */
+x =
+  (a & (b | c)) !== // c
+  1;
+
+// prettier (first pass; its second pass moves each one again)
+x = (a & (b | c) /* c */) !== 1;
+function f(o) {
+  return new_buf(0) /* c */;
+}
+function g() {
+  return a && b /* c */;
+}
+h = (a) => <div /> /* c */;
+x =
+  (a &
+    (b | c)) !== // c
+  1;
+```
+
+- A block comment inside source parens the output keeps (`needs_parentheses`, a unary's own, a JSDoc cast) stays inside them (DIVERGENCES.md#kept-paren-comment-position);
+  Prettier moves it past one `)` per pass
+- A comment inside a dropped pair joins the content's trailing run, behind the `;` right before it (a `return` argument that takes no parens of the statement's: a call, an object)
+- Parens re-printed only when the content breaks (a binary-like `return`/`throw` argument, a JSX arrow body, argument, initializer or right-hand side) are a group-fit pair:
+  the comment prints inside them when the group breaks, behind the terminator when it fits (`if_group_breaks` / `if_group_fits_on_line`, the JSX's comments handed to the terminator through `JsFormatContext::set_group_fit_trailing`)
+- A line comment rides past a kept `)`: the outermost node ending at that run of `)` prints it, so the same group breaks on every pass
+- Parens the formatter adds (no source pair) never take a comment in (`foo(x || a && b /* c */)` -> `foo(x || (a && b) /* c */)`)
+- The walk to the content end goes down the right edge (assignment right-hand sides, arrow expression bodies, conditional alternates, binary and logical right operands),
+  stopping at a kept source pair holding only same-line block comments
+- An own-line comment in a nested conditional's dropped alternate parens is deferred to what follows, as without the parens (`a ? (b ? c : (d` + break + `// c` + break + `)) : e` -> `: // c` + break + `e`)
+- A class member's same-line comment moves even when an own-line comment sits between it and the `;` (the pinned Prettier cancels the move on its first pass, then moves on its second, the `dmixed` pin); the own-line one defers to the next element, like statements
+- A comment inside a sequence's parenthesized first element leads the sequence, outside the formatter-added parens
+
+## kept-paren-comment-position
+
+- Why: uniform-rule (comment position kept)
+- Pin: `tests/fixtures/js/comments/parenthesized-trailing-comment.js`, `tests/fixtures/js/comments/kept-paren-comment.js`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`
+- Conformance:
+  - `externals/prettier/js/sequence-expression/parenthesized-trailing-comment.js`
+  - `externals/prettier/js/unary-expression/comments.js`
+  - `externals/prettier/js/comments/while-like/switch.js`
+  - `externals/prettier/js/array-exprssion/preserve_empty_lines.js`
 
 ```js
 // input
-parenthesized = (someValue /* c1 */);
-asiLeaf = (someValue /* c2 */)
-const arrowPlainBody = (a) => (b /* c3 */);
-sum = a + (
-  b // c4
-);
-<p>
-  {ok ? b : (
-    c // c5
-  )}
-</p>;
+(a, b, c /* c */);
+callee((a, b /* c */));
+x = a & (b | c /* c */);
+!((x = y /* c */));
+class A {
+  f = (g = 6 /* c */);
+}
+arrow = () => ({ a } /* c */);
 
 // ours
-parenthesized = someValue; /* c1 */
-asiLeaf = someValue; /* c2 */
-const arrowPlainBody = (a) => b; /* c3 */
-sum = a + b; // c4
-<p>
-  {
-    ok ? b : c // c5
-  }
-</p>;
+(a, b, c /* c */);
+callee((a, b /* c */));
+x = a & (b | c /* c */);
+!((x = y /* c */));
+class A {
+  f = (g = 6 /* c */);
+}
+arrow = () => ({ a } /* c */);
 
-// prettier (first pass; its second pass produces ours)
-parenthesized = someValue /* c1 */;
-asiLeaf = someValue /* c2 */;
-const arrowPlainBody = (a) => b /* c3 */;
-sum =
-  a +
-  b; // c4
-<p>
-  {ok
-    ? b
-    : c // c5
-  }
-</p>;
+// prettier
+(a, b, c); /* c */
+callee((a, b) /* c */);
+x = a & (b | c) /* c */;
+!((x = y) /* c */);
+class A {
+  f = (g = 6); /* c */
+}
+arrow = () => ({ a }) /* c */;
 ```
 
-- A trailing comment inside a statement's dropped parentheses moves behind the `;`, including the chain-leaf shapes prettier/prettier#19893 left out
-- The chain passes through arrow expression bodies, and a dropped `)` counts as the terminator even without a source `;`
-  - Prettier moves it on the first pass for an assignment chain, a sequence and a block-bodied arrow (prettier/prettier#19893, #19930, #19956), not for a plain leaf or an expression body; ours is one uniform rule
-- The walk goes down the right edge: assignment right-hand sides, arrow expression bodies, conditional alternates, binary and logical right operands
-  - It stops where the comment stays inside re-added parens (an arrow's sequence, assignment or JSX body, a JSX right operand, a conditional printed as a JSX chain, a JSDoc cast)
-  - Outside a statement, a node printing parens of its own keeps the comment inside them (`!!(a & (b /* c */))`)
-  - Prettier keeps a conditional body's comment inside its parens since 3.10 (`(a) => (a ? b : c /* c */)`, a fixpoint there); ours keeps the one rule
-- Outside a statement too (a call argument, a JSX container, an embedded expression's root laid out as one), such a comment prints after the whole expression on the first pass
-  - Prettier prints a line comment there inside the groups on the edge, which break on the first pass only (`sum` and `c5` above, and `foo(a + (b // c` + break + `), 1)`, `{() => (x // c` + break + `)}`)
-  - A JSX container breaks around the expression, as for a comment after it
-- Applied at every semicolon-terminated site: expression statements, export defaults, variable declarations, class property values, return arguments
-- A class member's same-line comment moves even when an own-line comment sits between it and the `;` (the pinned Prettier cancels the move on its first pass, then moves on its second — the `dmixed` pin); the own-line one defers to the next element, like statements
-  - Prettier 3.10 pulls that own-line comment onto the next member's line (`/* own line */ e = 5;`), changing its line
-- A comment inside a sequence's parenthesized first element leads the sequence, outside the formatter-added parens
-- An own-line comment in a nested conditional's dropped alternate parens is deferred to what follows, as without the parens (`a ? (b ? c : (d` + break + `// c` + break + `)) : e` -> `: // c` + break + `e`)
-  - Prettier's first pass keeps it own-line under the alternate, before the outer `:`
+A same-line block comment right before the `)` of source parens the output keeps stays inside them, wherever they are:
+a pair the node prints itself (`needs_parentheses`, through the generated `fmt`), a unary's own, and one its parent prints (an arrow body, a `return` argument).
+Prettier keeps it inside only for a sequence or assignment as a declarator initializer, a `return` argument, an arrow body or an assignment's right-hand side (prettier#19263),
+and elsewhere moves it past the `)` (and the `;`), one `)` per pass where pairs nest (DIVERGENCES.md#paren-comment-fixpoint).
 
-A known issue (AGENTS.md "Known issues"), shared with upstream: whether these parens survive is a group-fit decision, unknowable when the content end is chosen, so the comment settles only on the second pass when they end up dropped — a short JSX arrow body (`x = (a) => (<div /> /* c */)`), or a `;`-less return argument whose parenthesized binary fits flat (the `asiReturn` pin).
+## declaration-keyword-comment-breaks
+
+- Why: invariant
+- Pin: `tests/fixtures/js/comments/declaration-keyword-comment.js`
+
+```js
+// input
+var
+/*c*/
+a = require("./a");
+var /*c*/
+  b = 1;
+
+// ours
+var
+  /*c*/
+  a = require("./a");
+var /*c*/
+  b = 1;
+
+// prettier (first pass; its second pass joins `var /*c*/ a`)
+var /*c*/
+  a = require("./a");
+var /*c*/ b = 1;
+```
+
+The comments between a declaration's keyword and its first declarator keep their line breaks (`uniform-rule (comment line breaks kept)`):
+an own-line one keeps the break before it, so the declarators start on the next line, and a block one ending its line keeps the break after it.
+Prettier drops the break before on its first pass and the break after on its second, so its output is not a fixpoint.
+Not in a `for` head, whose declarations stay on the head's line.
+
+## unary-cast-left-edge-parens
+
+- Why: invariant
+- Pin: `tests/fixtures/js/comments/type-cast-unary-left-edge.js`
+
+```js
+// input
+if (!(/** @type {D} */ (d)).ruleset) {}
+
+// ours
+if (!(/** @type {D} */ (d).ruleset)) {
+}
+
+// prettier (first pass; its second pass produces ours)
+if (!/** @type {D} */ (d).ruleset) {
+}
+```
+
+A JSDoc cast at a unary argument's left edge prints right after the operator once the parens around it drop,
+so the unary wraps the argument in its own parentheses (`unary_argument_takes_comment_parens`), as Prettier does when the source has it there (`!/** @type {D} */ (d).ruleset`).
+The cast still binds to `(d)` in both outputs.
+
+## conditional-type-extends-comments
+
+- Why: invariant
+- Pin: `tests/fixtures/ts/conditional-type/extends-comments.ts`, `tests/fixtures/ts/union/suppression.ts`
+
+```ts
+// input
+type T<U> = U extends // a
+// b
+X ? I : never;
+type S<U> = U extends // a
+X ? I : never;
+
+// ours
+type T<U> = U extends // a
+// b
+X
+  ? I
+  : never;
+type S<U> = U extends // a
+X
+  ? I
+  : never;
+
+// prettier
+type T<U> = U extends // b // a
+X
+  ? I
+  : never;
+type S<U> = U extends X // a
+  ? I
+  : never;
+```
+
+The comments after a conditional type's `extends` lead the extends type, in order, each keeping its line, like after the `extends` of an interface or a class;
+those before the keyword trail the check type.
+Prettier attaches a comment ending the `extends` line to the check type, so it rides past the extends type's own-line comments: merged into one line and reordered (alters a comment).
+A suppression comment there targets the extends type, as after an `=`.
 
 ## binary-cast-own-line-comment
 
@@ -1352,7 +1486,9 @@ x =
     #b;
 ```
 
-An own-line comment before a member's `.` stays before it, for `.b` and `.#b` alike.
+An own-line comment before a member's `.` stays before it, for `.b` and `.#b` alike,
+and in a member chain with a call too, where the commented member starts the tail on its own line (`a` + break + `/* c */` + break + `.b.c()`) instead of joining the head,
+which prints on one line (Prettier glues it there, `a/* c */` + break + `.b`, then joins them on a second pass).
 Prettier moves it before the object for `.b`, and after the `.` for `.#b`: in both the member's `.` no longer starts the line after it (a `-next-line` target lost).
 
 ## computed-member-object-paren-break

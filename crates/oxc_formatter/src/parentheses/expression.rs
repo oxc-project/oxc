@@ -191,7 +191,8 @@ pub fn is_parenthesized_in_source(
         AstNodes::DoWhileStatement(statement) => statement.test.span() == span,
         AstNodes::SwitchStatement(statement) => statement.discriminant.span() == span,
         AstNodes::WithStatement(statement) => statement.object.span() == span,
-        _ => false,
+        // An embedded expression's root, parsed inside the wrapper's parens (`root_wrapper`)
+        parent => f.context().is_embedded_root(parent),
     };
     pairs > usize::from(syntax_parens)
 }

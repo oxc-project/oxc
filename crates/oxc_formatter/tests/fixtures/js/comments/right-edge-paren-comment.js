@@ -36,7 +36,7 @@ negated = !(
 ignored = a && (b ?? c // prettier-ignore
 );
 verbatim = /* prettier-ignore */ a + (b /* suppressed */);
-// Inside the parens the expression prints of its own, and the return's
+// Inside kept source parens: the operand's precedence pair, the unary's own, the return's
 function g() {
   return !!(flags & (4 | 8 /* parens of its own */));
 }

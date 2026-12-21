@@ -13,7 +13,10 @@ use crate::{
         trivia::{format_leading_comments, format_trailing_comments},
     },
     parentheses::NeedsParentheses,
-    print::{FormatWrite, semicolon::write_suppressed_statement},
+    print::{
+        FormatWrite,
+        semicolon::{write_comments_inside_source_parens, write_suppressed_statement},
+    },
     utils::{
         suppressed::{FormatSuppressedNode, write_suppressed_expression},
         typecast::{
@@ -705,6 +708,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, IdentifierReference
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -800,6 +804,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ThisExpression> {
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -851,6 +856,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayExpression<'a>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -958,6 +964,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectExpression<'a
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1144,6 +1151,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TemplateLiteral<'a>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1195,6 +1203,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TaggedTemplateExpre
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1292,6 +1301,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ComputedMemberExpre
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1343,6 +1353,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, StaticMemberExpress
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1394,6 +1405,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PrivateFieldExpress
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1445,6 +1457,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, CallExpression<'a>>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1496,6 +1509,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NewExpression<'a>> 
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1547,6 +1561,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportMeta> {
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1598,6 +1613,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NewTarget> {
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1697,6 +1713,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, UpdateExpression<'a
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1748,6 +1765,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, UnaryExpression<'a>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1799,6 +1817,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BinaryExpression<'a
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1850,6 +1869,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PrivateInExpression
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1901,6 +1921,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, LogicalExpression<'
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -1952,6 +1973,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ConditionalExpressi
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -2003,6 +2025,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentExpressio
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -2375,6 +2398,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SequenceExpression<
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -2426,6 +2450,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Super> {
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -2477,6 +2502,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AwaitExpression<'a>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -2528,6 +2554,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ChainExpression<'a>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -2613,6 +2640,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ParenthesizedExpres
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -3681,6 +3709,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Function<'a>> {
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -3828,6 +3857,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrowFunctionExpres
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -3879,6 +3909,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, YieldExpression<'a>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -3930,6 +3961,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Class<'a>> {
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -4248,6 +4280,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportExpression<'a
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -4642,6 +4675,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, V8IntrinsicExpressi
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -4693,6 +4727,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BooleanLiteral> {
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -4744,6 +4779,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NullLiteral> {
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -4795,6 +4831,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NumericLiteral<'a>>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -4846,6 +4883,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, StringLiteral<'a>> 
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -4897,6 +4935,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BigIntLiteral<'a>> 
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -4948,6 +4987,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, RegExpLiteral<'a>> 
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -6100,6 +6140,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSConditionalType<'
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -6126,6 +6167,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSUnionType<'a>> {
         format_outer_leading_comments_and_open_paren(self.span(), needs_parentheses, f);
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -6177,6 +6219,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSIntersectionType<
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -6250,6 +6293,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeOperator<'a>>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -7391,6 +7435,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSInferType<'a>> {
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -7442,6 +7487,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeQuery<'a>> {
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -7588,6 +7634,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSFunctionType<'a>>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -7639,6 +7686,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSConstructorType<'
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -7734,6 +7782,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSAsExpression<'a>>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -7785,6 +7834,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSSatisfiesExpressi
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -7836,6 +7886,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeAssertion<'a>
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -7964,6 +8015,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNonNullExpression
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);
@@ -8081,6 +8133,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSInstantiationExpr
         );
         self.write(f);
         if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
             ")".fmt(f);
         }
         self.format_trailing_comments(f);

@@ -5,11 +5,12 @@ use oxc_span::{GetSpan, Span};
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     best_fitting, format_args,
-    formatter::{prelude::*, trivia::FormatTrailingComments},
+    formatter::{comments::gap_segments, prelude::*, trivia::FormatTrailingComments},
     parentheses::NeedsParentheses,
     print::{
         host_markup, host_raw_text,
         jsx::{FormatChildrenResult, FormatOpeningElement},
+        semicolon::{block_comments_inside_source_parens, write_group_fit_comments},
     },
     utils::{
         jsx::{WrapState, is_meaningful_jsx_text},
@@ -28,6 +29,14 @@ pub enum AnyJsxTagWithChildren<'a, 'b> {
 }
 
 impl<'a> AnyJsxTagWithChildren<'a, '_> {
+    /// The end of the statement this element hands its comments to as a group-fit pair (`WrapOnBreak` parens of its own),
+    /// see [`group_fit_statement_end`]; the right edge walk asks it too, to leave those comments to the element.
+    pub fn group_fit_statement_end(&self, f: &JsFormatter<'_, 'a>) -> Option<u32> {
+        (matches!(self.get_wrap_state(f), WrapState::WrapOnBreak) && !self.needs_parentheses(f))
+            .then(|| group_fit_statement_end(self.span(), self.parent(), f))
+            .flatten()
+    }
+
     fn span(&self) -> Span {
         match self {
             Self::Element(element) => element.span(),
@@ -225,6 +234,18 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AnyJsxTagWithChildren<'a, '_> {
             WrapState::WrapOnBreak => {
                 let should_expand = should_expand(self.parent(), f);
                 let needs_parentheses = self.needs_parentheses(f);
+                // The statement this group-fit pair ends, see `group_fit_statement_end`
+                let group_fit = self
+                    .group_fit_statement_end(f)
+                    .map(|statement_end| (statement_end, f.group_id("jsx-wrap")));
+
+                let format_trailing_comments = format_with(|f| match group_fit {
+                    Some((statement_end, group_id)) => {
+                        let comments = format_with(|f| self.format_trailing_comments(f));
+                        write_group_fit_comments(f, statement_end, group_id, &comments);
+                    }
+                    None => self.format_trailing_comments(f),
+                });
 
                 let format_inner = format_with(|f| {
                     if !needs_parentheses {
@@ -235,8 +256,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AnyJsxTagWithChildren<'a, '_> {
                         f,
                         [soft_block_indent(&format_args!(
                             &format_with(|f| { self.format_leading_comments(f) }),
-                            format_tag,
-                            &format_with(|f| { self.format_trailing_comments(f) }),
+                            format_tag, format_trailing_comments,
                         ))]
                     );
 
@@ -245,10 +265,45 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AnyJsxTagWithChildren<'a, '_> {
                     }
                 });
 
-                write!(f, [group(&format_inner).should_expand(should_expand)]);
+                write!(
+                    f,
+                    [group(&format_inner)
+                        .with_group_id(group_fit.map(|(_, group_id)| group_id))
+                        .should_expand(should_expand)]
+                );
             }
         }
     }
+}
+
+/// The end of the statement whose terminator directly follows the source pair around a JSX element at `span`
+/// that holds only same-line block comments after it: the pair is re-printed only when the element breaks,
+/// so those comments print inside it then, and behind the terminator when it fits
+/// (`JsFormatContext::set_group_fit_trailing`), either output a fixpoint.
+/// ```jsx
+/// f = (x) => (<div /> /* c */);
+/// // flat:   f = (x) => <div />; /* c */
+/// // broken: f = (x) => (\n  <div ... /> /* c */\n);
+/// ```
+/// The statement is the innermost receiver printing now (`with_group_fit_receiver`);
+/// `None` without one, or when anything but trivia and the `;` follows the pair before its end (the comment trails the element as before).
+fn group_fit_statement_end<'a>(
+    span: Span,
+    parent: &AstNodes<'_, 'a>,
+    f: &JsFormatter<'_, 'a>,
+) -> Option<u32> {
+    let statement_end = f.context().group_fit_receiver()?;
+    block_comments_inside_source_parens(span, parent, f)?;
+    let comments = f.context().comments();
+    let close_end = comments.position_after_character(span.end, b')');
+    let source_text = f.source_text();
+    // Position-based: the right edge walk asks before the terminator hides the comments there
+    gap_segments(comments.all_comments_in_range(close_end, statement_end), close_end, statement_end)
+        .all(|(start, end)| {
+            source_text
+                .all_bytes_match(start, end, |byte| byte.is_ascii_whitespace() || byte == b';')
+        })
+        .then_some(statement_end)
 }
 
 /// This is a very special situation where we're returning a JsxElement

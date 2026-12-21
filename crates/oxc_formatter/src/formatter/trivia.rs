@@ -141,6 +141,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         //   a = 1
         // ```
         // A `-next-line` directive keeps its target, the line after the comment is unchanged.
+        // (A declaration's keyword keeps both breaks itself, DIVERGENCES.md#declaration-keyword-comment-breaks.)
         // Not applicable here uniformly: a break before the comment changes semantics
         // at a no-line-terminator-here position (`return (` + break + `/** @type {X} */ (x))` -> `return` + break, ASI).
         fn format_leading_comments_impl<'a>(

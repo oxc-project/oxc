@@ -2,16 +2,18 @@ use oxc_ast::ast::{
     ArrowFunctionExpression, Comment, Declaration, ExportDefaultDeclarationKind, Expression,
     Statement,
 };
-use oxc_formatter_core::Format;
-use oxc_span::GetSpan;
+use oxc_formatter_core::{Format, GroupId};
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _,
+        prelude::{format_with, if_group_breaks, if_group_fits_on_line},
         trivia::{FormatTrailingComments, format_leading_comments},
     },
     options::Semicolons,
+    parentheses::{NeedsParentheses, is_parenthesized_in_source},
     utils::{
         conditional::is_jsx_chain,
         format_node_without_trailing_comments::format_content_without_comments_after,
@@ -24,7 +26,7 @@ use crate::{
 
 use super::{
     function::function_content_end, import_declaration::module_source_end,
-    write_leading_comments_with_asi_guard,
+    jsx::element::AnyJsxTagWithChildren, write_leading_comments_with_asi_guard,
 };
 
 pub struct OptionalSemicolon;
@@ -83,43 +85,8 @@ fn end_of_line_comments_behind_semicolon<'a>(
     Some(trailing_comments)
 }
 
-/// Whether a trailing comment sitting right before the closing source paren of
-/// the rightmost sub-expression stays inside the re-printed parentheses,
-/// instead of moving behind the semicolon.
-///
-/// Mirrors Prettier's `handleParenthesizedExpressionTrailingComment` (prettier#19263):
-/// a parenthesized sequence/assignment keeps the comment when it is a variable declarator initializer,
-/// a `return` argument, an arrow expression body, or an assignment's right-hand side.
-/// Positions where the parentheses survive in the output. (Notably not `throw` and not a plain expression statement.)
-/// The sequence/assignment itself prints the comment before its closing paren.
-///
-/// `gated` is `true` when `expr` itself sits in one of those positions.
-///
-/// This is the statement side of the table: it promises not to hide/move the comment,
-/// [`write_trailing_comments_inside_parens`] (the expression side) actually prints it.
-/// [`arrow_body_keeps_trailing_comment_inside_parens`] encodes the arrow-body slice of this table (plus JSX)
-/// for the chain-leaf walk. Change all three together: if they drift, the comment silently lands elsewhere
-/// (no assert catches it), so pin every position change in a fixture.
-pub fn keeps_trailing_comment_inside_parens(expr: &Expression<'_>, gated: bool) -> bool {
-    match expr {
-        Expression::SequenceExpression(_) => gated,
-        Expression::AssignmentExpression(assignment) => {
-            gated
-                || match &assignment.right {
-                    Expression::SequenceExpression(_) => true,
-                    right => keeps_trailing_comment_inside_parens(right, false),
-                }
-        }
-        Expression::ArrowFunctionExpression(arrow) => arrow
-            .get_expression()
-            .is_some_and(|body| keeps_trailing_comment_inside_parens(body, true)),
-        _ => false,
-    }
-}
-
-/// The opposite outcome of [`keeps_trailing_comment_inside_parens`]:
-/// where that table says the parentheses do NOT survive, the semicolon directly follows the content,
-/// so trailing comments move behind it even from inside the dropped parentheses.
+/// The content end of a semicolon-terminated site: where parentheses at the right edge are dropped,
+/// the semicolon directly follows the content, so trailing comments move behind it even from inside them.
 /// Those parentheses are excluded from the rightmost leaf's span but included in its ancestors',
 /// so the leaf's end bounds the content (prettier#19893):
 ///
@@ -143,40 +110,136 @@ pub fn keeps_trailing_comment_inside_parens(expr: &Expression<'_>, gated: bool) 
 /// It stops where the comment stays inside re-added parens:
 /// bodies matching [`arrow_body_keeps_trailing_comment_inside_parens`],
 /// a JSX right operand, a conditional printed as a JSX chain, and a JSDoc cast target,
-/// which ends past its cast parens (`cast_target_end`), like the keeps above;
+/// which ends past its cast parens (`cast_target_end`);
 /// not via `end_including_source_parens`: the walk has no `node_end` bound,
 /// and the cast's matching `)` is counted, not the last one in a window.
-/// It also stops at a suppressed node, which prints its comments as written.
-pub fn right_edge_leaf_end(expr: &Expression<'_>, f: &JsFormatter<'_, '_>) -> u32 {
-    let mut leaf = expr;
+/// It also stops at a suppressed node, which prints its comments as written,
+/// and at a node re-printing its source pair with only same-line block comments inside it,
+/// which stay there ([`kept_source_parens_end`]): `x = a & (b | c /* c */);` keeps `c` inside `(b | c)`.
+pub fn right_edge_leaf_end<'a>(
+    expr: &AstNode<'_, 'a, Expression<'a>>,
+    f: &JsFormatter<'_, 'a>,
+) -> u32 {
+    let comments = f.comments();
+    let span = expr.span();
+    // Fast path: the end only bounds comments in the expression's trailing run of `)`s (the leaf ends in it) or past it,
+    // so with none from that run's start to past the `)`s after the expression there is nothing to bound
+    let bytes = f.source_text().as_str().as_bytes();
+    let is_paren_run = |byte: &u8| byte.is_ascii_whitespace() || *byte == b')';
+    let tail_start = bytes[span.start as usize..span.end as usize]
+        .iter()
+        .rposition(|byte| !is_paren_run(byte))
+        .map_or(span.start, |offset| span.start + u32::try_from(offset).unwrap() + 1);
+    let parens_end = bytes[span.end as usize..]
+        .iter()
+        .position(|byte| !is_paren_run(byte))
+        .map_or(span.end, |offset| span.end + u32::try_from(offset).unwrap());
+    if comments
+        .comments_after(tail_start)
+        .first()
+        .is_none_or(|comment| comment.span.start > parens_end)
+    {
+        return span.end;
+    }
+
+    // The right edge chain, top-down; only a node followed by `)` can re-print a source pair of its own
+    let allocator = f.allocator();
+    let mut candidates = Vec::new();
+    if comments.is_followed_by_closing_paren(span.end) {
+        candidates.push(*expr);
+    }
+    let mut leaf = *expr;
     // The chain's root decided it is no JSX chain, which holds for its nested conditionals
     let mut in_conditional_chain = false;
     loop {
-        let next = match leaf {
-            Expression::AssignmentExpression(assignment) => &assignment.right,
-            Expression::ArrowFunctionExpression(arrow) => match arrow_right_edge_body(arrow) {
-                Some(body) => body,
-                None => break,
-            },
-            Expression::ConditionalExpression(conditional)
+        let kind = leaf.as_kind().in_arena(allocator);
+        let next = match kind {
+            AstNodeKind::AssignmentExpression(assignment) => assignment.right(),
+            AstNodeKind::ArrowFunctionExpression(arrow) => {
+                match arrow_right_edge_body(arrow).and_then(|_| arrow.body().as_expression()) {
+                    Some(body) => body,
+                    None => break,
+                }
+            }
+            AstNodeKind::ConditionalExpression(conditional)
                 if in_conditional_chain
                     || !(f.context().source_type().is_jsx() && is_jsx_chain(conditional)) =>
             {
-                &conditional.alternate
+                conditional.alternate()
             }
-            Expression::BinaryExpression(binary) if !binary.right.is_jsx() => &binary.right,
-            Expression::LogicalExpression(logical) if !logical.right.is_jsx() => &logical.right,
+            AstNodeKind::BinaryExpression(binary) if !binary.right.is_jsx() => binary.right(),
+            AstNodeKind::LogicalExpression(logical) if !logical.right.is_jsx() => logical.right(),
             _ => break,
         };
         // Asked only of a node stepped through, the AST check above being the cheaper one
-        if is_cast_target(leaf.span(), f) || f.comments().is_suppressed(leaf.span().start) {
+        if is_cast_target(leaf.span(), f) || comments.is_suppressed(leaf.span().start) {
             break;
         }
-        in_conditional_chain = matches!(leaf, Expression::ConditionalExpression(_))
-            && matches!(next, Expression::ConditionalExpression(_));
+        in_conditional_chain = matches!(kind, AstNodeKind::ConditionalExpression(_))
+            && matches!(next.inner(), Expression::ConditionalExpression(_));
+        if comments.is_followed_by_closing_paren(next.span().end) {
+            candidates.push(next);
+        }
         leaf = next;
     }
-    cast_target_end(leaf.span(), f).unwrap_or(leaf.span().end)
+
+    // Bottom-up, so each node sees the end bounded below it: the topmost kept pair wins
+    let mut end = cast_target_end(leaf.span(), f)
+        .or_else(|| jsx_group_fit_end(&leaf, f))
+        .unwrap_or(leaf.span().end);
+    for node in candidates.iter().rev() {
+        if let Some(close_end) = kept_source_parens_end(node, end, f) {
+            end = close_end;
+        }
+    }
+    end
+}
+
+/// The position past the closing source paren of `node` when the node re-prints that pair (it needs parentheses)
+/// and only same-line block comments sit between `inner_end` (the end bounded below it) and that paren, so they stay inside;
+/// `None` otherwise (a line comment rides past the `)`, see [`block_comments_inside_source_parens`]; a suppressed node prints its own).
+/// `node` is followed by a `)` (a candidate of the walk).
+fn kept_source_parens_end<'a>(
+    node: &AstNode<'_, 'a, Expression<'a>>,
+    inner_end: u32,
+    f: &JsFormatter<'_, 'a>,
+) -> Option<u32> {
+    let span = node.span();
+    let comments = f.comments();
+    if comments.is_suppressed(span.start)
+        || !node.needs_parentheses(f)
+        || !is_parenthesized_in_source(span, node.parent(), f)
+    {
+        return None;
+    }
+    let close_end = comments.position_after_character(span.end, b')');
+    is_same_line_block_run(comments.comments_in_range(inner_end, close_end)).then_some(close_end)
+}
+
+/// Past the source pair of a JSX leaf printing it as a group-fit pair (`AnyJsxTagWithChildren::group_fit_statement_end`):
+/// the element prints the comments inside and hands them to the terminator, so they stay visible to it
+/// (`const a = (<div /> /* c */);`).
+fn jsx_group_fit_end<'a>(
+    leaf: &AstNode<'_, 'a, Expression<'a>>,
+    f: &JsFormatter<'_, 'a>,
+) -> Option<u32> {
+    let has_group_fit = match leaf.as_kind() {
+        AstNodeKind::JSXElement(element) => {
+            AnyJsxTagWithChildren::Element(&element).group_fit_statement_end(f).is_some()
+        }
+        AstNodeKind::JSXFragment(fragment) => {
+            AnyJsxTagWithChildren::Fragment(&fragment).group_fit_statement_end(f).is_some()
+        }
+        _ => false,
+    };
+    has_group_fit.then(|| f.comments().position_after_character(leaf.span().end, b')'))
+}
+
+/// Whether a comment run is non-empty and holds only same-line block comments, the ones a kept pair keeps inside
+/// (a line or own-line one rides past the `)`).
+pub fn is_same_line_block_run(comments: &[Comment]) -> bool {
+    !comments.is_empty()
+        && comments.iter().all(|comment| comment.is_block() && !comment.preceded_by_newline())
 }
 
 /// An arrow's expression body the [`right_edge_leaf_end`] walk goes down to.
@@ -186,33 +249,12 @@ pub fn arrow_right_edge_body<'b, 'a>(
     arrow.get_expression().filter(|body| !arrow_body_keeps_trailing_comment_inside_parens(body))
 }
 
-/// Content end for a semicolon-terminated expression site, pairing the two functions above:
-/// past the closing source paren where the sub-expression keeps the comment inside, the chain leaf otherwise.
-///
-/// `paren_scan_start` bounds the paren scan on the keeps side
-/// (usually the expression end; a declaration passes its declarations end).
-pub fn semicolon_terminated_expression_content_end(
-    f: &JsFormatter<'_, '_>,
-    expr: &Expression<'_>,
-    paren_scan_start: u32,
-    node_end: u32,
-    gated: bool,
-) -> u32 {
-    if keeps_trailing_comment_inside_parens(expr, gated) {
-        f.context().comments().end_including_source_parens(paren_scan_start, node_end)
-    } else {
-        right_edge_leaf_end(expr, f)
-    }
-}
-
 /// Whether an arrow expression body's printer re-adds the parentheses
 /// AND keeps a trailing comment inside them, stopping the [`right_edge_leaf_end`] walk:
 ///
-/// - sequence/assignment: the [`keeps_trailing_comment_inside_parens`] table
-///   (`write_trailing_comments_inside_parens` prints the comment inside)
-/// - JSX: the multiline form re-adds the parens with the `)` on its own line,
-///   so moving the comment would cross it and a line boundary;
-///   the flat form drops them (group-fit, unknowable here), the pinned known limitation
+/// - sequence/assignment: [`write_trailing_comments_inside_parens`] prints the comment inside
+/// - JSX: the parens are a group-fit pair, re-added with the `)` on its own line when multiline;
+///   the element prints the comment inside them then, and hands it to the terminator when flat (`group_fit_statement_end`)
 ///
 /// NOT conditional: its parens are formatter-owned (`should_add_parens`) and
 /// often absent (object leftmost, broken groups), and its `;` stays on the content's line,
@@ -227,26 +269,15 @@ fn arrow_body_keeps_trailing_comment_inside_parens(body: &Expression<'_>) -> boo
     )
 }
 
-/// The printing half of [`keeps_trailing_comment_inside_parens`]:
-/// sequence/assignment call this at the end of their `write` to print the comments
-/// sitting right before their closing source paren inside the parentheses.
-///
-/// `is_sequence` distinguishes the one asymmetric position:
-/// only a sequence keeps its parens as an assignment's right-hand side.
+/// Sequence/assignment call this at the end of their `write` to print the comments
+/// sitting right before their closing source paren inside the parentheses their parent prints
+/// (an arrow body, a return argument; [`write_comments_inside_source_parens`] covers the ones they print themselves).
 pub fn write_trailing_comments_inside_parens<'a>(
     f: &mut JsFormatter<'_, 'a>,
     parent: &AstNodes<'_, 'a>,
     node_end: u32,
-    is_sequence: bool,
 ) {
-    let parens_survive = match parent {
-        AstNodes::ArrowFunctionExpression(_)
-        | AstNodes::VariableDeclarator(_)
-        | AstNodes::ReturnStatement(_) => true,
-        AstNodes::AssignmentExpression(_) => is_sequence,
-        _ => false,
-    };
-    if parens_survive {
+    if matches!(parent, AstNodes::ArrowFunctionExpression(_) | AstNodes::ReturnStatement(_)) {
         write_comments_before_closing_paren(f, node_end);
     }
 }
@@ -262,18 +293,87 @@ pub fn write_comments_before_closing_paren<'a>(
     Some(comments)
 }
 
-/// Formats `content` followed by an `OptionalSemicolon`,
-/// printing the content's trailing comments after the semicolon like Prettier:
-/// `foo = 1 /* c */;` -> `foo = 1; /* c */`
+/// The same-line block comments right before the closing paren of the source pair wrapping the node at `span`,
+/// the pair the node re-prints when it needs parentheses (`(a & (b | c /* c */)) !== 1` keeps `c` inside `(b | c)`).
 ///
-/// In these statement-terminator contexts the semicolon directly follows the content in the output
-/// (source parentheses like `(a = c /* c */);` are not re-printed around the end),
-/// so the comments move even from inside them.
-/// Return/throw arguments differ: their parentheses survive in the output,
-/// so comments inside them stay there (see `ReturnAndThrowStatement`).
-///
-/// Own-line comments before the semicolon are left for the next node's leading-comments pass,
-/// also like Prettier.
+/// `None` when the source does not wrap the node (formatter-added parens never take a comment in: `a || b && c /* c */`),
+/// and for a run holding a line or own-line comment, which rides past the `)` (the trailing pass prints it).
+pub fn block_comments_inside_source_parens<'a>(
+    span: Span,
+    parent: &AstNodes<'_, 'a>,
+    f: &JsFormatter<'_, 'a>,
+) -> Option<&'a [Comment]> {
+    let comments = f.context().comments().comments_before_closing_paren(span.end)?;
+    (is_same_line_block_run(comments) && is_parenthesized_in_source(span, parent, f))
+        .then_some(comments)
+}
+
+/// The end of `node` past its source pair when it re-prints that pair with block comments inside ([`block_comments_inside_source_parens`]),
+/// its span's end otherwise: a site hiding the comments after a node hides from here, or the node cannot print them inside
+/// (a callee before its opener, `(a ? b : c /* c */)()`).
+pub fn kept_parens_content_end<'a>(
+    node: &AstNode<'_, 'a, Expression<'a>>,
+    f: &JsFormatter<'_, 'a>,
+) -> u32 {
+    let span = node.span();
+    if block_comments_inside_source_parens(span, node.parent(), f).is_some()
+        && node.needs_parentheses(f)
+    {
+        f.comments().position_after_character(span.end, b')')
+    } else {
+        span.end
+    }
+}
+
+/// The printing half of [`block_comments_inside_source_parens`], called by a node's generated `fmt` before its `)`.
+pub fn write_comments_inside_source_parens<'a>(
+    span: Span,
+    parent: &AstNodes<'_, 'a>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    if let Some(comments) = block_comments_inside_source_parens(span, parent, f) {
+        write!(f, FormatTrailingComments::Comments(comments));
+    }
+}
+
+/// Claims a group-fit pair's `comments` once: prints them inside the pair when the group `group_id` breaks,
+/// and hands them to the terminator of the statement ending at `statement_end`, which prints them when it fits
+/// ([`write_group_fit_trailing`]).
+pub fn write_group_fit_comments<'a>(
+    f: &mut JsFormatter<'_, 'a>,
+    statement_end: u32,
+    group_id: GroupId,
+    comments: &dyn Format<'a, JsFormatContext<'a>>,
+) {
+    if let Some(element) = f.intern(comments) {
+        let inside = format_with(|f| f.write_element(element.clone()));
+        write!(f, if_group_breaks(&inside).with_group_id(Some(group_id)));
+        f.context_mut().set_group_fit_trailing(statement_end, element, group_id);
+    }
+}
+
+/// Runs `body`, the formatting of the statement ending at `statement_end` (its content end included),
+/// with the statement registered as the receiver of a group-fit handoff: it calls [`write_group_fit_trailing`] behind its terminator.
+pub fn with_group_fit_receiver<'a, R>(
+    f: &mut JsFormatter<'_, 'a>,
+    statement_end: u32,
+    body: impl FnOnce(&mut JsFormatter<'_, 'a>) -> R,
+) -> R {
+    f.context_mut().push_group_fit_receiver(statement_end);
+    let result = body(f);
+    f.context_mut().pop_group_fit_receiver();
+    result
+}
+
+/// Prints, behind a statement's terminator, the comments a group-fit pair at its end handed off
+/// (`JsFormatContext::set_group_fit_trailing`), only when that pair's group fits (it prints them inside when it breaks).
+pub fn write_group_fit_trailing(f: &mut JsFormatter<'_, '_>, statement_end: u32) {
+    if let Some((comments, group_id)) = f.context_mut().take_group_fit_trailing(statement_end) {
+        let comments = format_with(|f| f.write_element(comments.clone()));
+        write!(f, if_group_fits_on_line(&comments).with_group_id(Some(group_id)));
+    }
+}
+
 /// A statement's `;`: the separator an embedded program writes (`TopLevelSemicolons::Separated`)
 /// when the statement ends where it goes, with or without a source one; otherwise per `semi`
 struct StatementTerminator(bool);
@@ -288,6 +388,17 @@ impl<'a> Format<'a, JsFormatContext<'a>> for StatementTerminator {
     }
 }
 
+/// Formats `content` followed by an `OptionalSemicolon`,
+/// printing the content's trailing comments after the semicolon like Prettier:
+/// `foo = 1 /* c */;` -> `foo = 1; /* c */`
+///
+/// In these statement-terminator contexts the semicolon directly follows the content in the output
+/// where source parentheses at the end are dropped (`(a = c /* c */);`), so the comments move even from inside them;
+/// a pair the output keeps holds its block comments (the right edge walk stops there, [`right_edge_leaf_end`]).
+/// Return/throw arguments: see `ReturnAndThrowStatement`.
+///
+/// Own-line comments before the semicolon are left for the next node's leading-comments pass,
+/// also like Prettier.
 pub struct FormatContentWithSemicolon<'b, T> {
     content: &'b T,
     /// End position of the content; comments between it and the semicolon
@@ -317,6 +428,7 @@ where
         };
         let Some(trailing_comments) = trailing_comments else {
             write!(f, [self.content, semicolon]);
+            write_group_fit_trailing(f, self.node_end);
             return;
         };
 
@@ -324,7 +436,9 @@ where
         // So they are not printed before the semicolon.
         format_content_without_comments_after(self.content, self.content_end, f);
 
-        write!(f, [semicolon, FormatTrailingComments::Comments(trailing_comments)]);
+        write!(f, semicolon);
+        write_group_fit_trailing(f, self.node_end);
+        write!(f, FormatTrailingComments::Comments(trailing_comments));
     }
 }
 

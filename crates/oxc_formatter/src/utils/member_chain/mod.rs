@@ -45,7 +45,8 @@ impl<'a, 'b> MemberChain<'a, 'b> {
         chain_members.reverse();
 
         // as explained before, the first group is particular, so we calculate it
-        let remaining_members_start_index = get_split_index_of_head_and_tail_groups(&chain_members);
+        let remaining_members_start_index =
+            get_split_index_of_head_and_tail_groups(&chain_members, f);
 
         // `flattened_items` now contains only the nodes that should have a sequence of
         // `[ StaticMemberExpression -> AnyNode + CallExpression ]`
@@ -255,7 +256,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for MemberChain<'a, '_> {
 }
 
 /// Returns the index where the head group ends and the tail groups begin.
-fn get_split_index_of_head_and_tail_groups(members: &[ChainMember<'_, '_>]) -> usize {
+fn get_split_index_of_head_and_tail_groups(
+    members: &[ChainMember<'_, '_>],
+    f: &JsFormatter<'_, '_>,
+) -> usize {
     // This where we apply the first two points explained in the description of the main public function.
     // We want to keep iterating over the items until we have call expressions
     // - `something()()()()`
@@ -298,6 +302,19 @@ fn get_split_index_of_head_and_tail_groups(members: &[ChainMember<'_, '_>]) -> u
                 // `index - 1` is the last member of the group
                 index - 1
             });
+        // A member with an own-line comment before its `.` starts the tail, so it keeps its own line
+        // like outside a chain (DIVERGENCES.md#member-property-own-line-comment):
+        // the head prints on one line, which would glue the comment to the object (`a/* c */` + break + `.b`)
+        let member_end = rest[..member_end]
+            .iter()
+            .position(|member| {
+                member.as_non_computed_member().is_some_and(|(object, property_span, _)| {
+                    f.comments()
+                        .all_comments_in_range(object.span().end, property_span.start)
+                        .any(Comment::preceded_by_newline)
+                })
+            })
+            .unwrap_or(member_end);
 
         non_call_or_array_member_access_start + member_end
     }

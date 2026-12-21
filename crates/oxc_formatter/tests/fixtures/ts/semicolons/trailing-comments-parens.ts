@@ -25,10 +25,9 @@ function afterCloseParenReturn() {
     anotherLongLongLongLongCondition
   ) /* moves */;
 }
-// No source `;` at all (ASI): nothing to move the comment across while the
-// parens survive (group broken, printWidth 80); when the argument fits flat
-// (printWidth 100) the parens are dropped and the comment settles only on the
-// second format — the same group-fit limitation as a flat JSX arrow body
+// No source `;` at all (ASI): the parens are a group-fit pair, so the comment
+// stays inside them when the argument breaks (printWidth 80) and moves behind
+// the added `;` when it fits (printWidth 100), either output a fixpoint
 function asiReturn() {
   return (
     aLongLongLongLongLongCondition &&
@@ -47,7 +46,7 @@ parenthesizedNested = (inner = (someValue /* moves */));
 parenthesizedTernary = (cond ? someValue : other /* moves */);
 parenthesizedLine = (inner = someValue // moves
 );
-// ... but not where the parentheses survive in the output (`keeps_trailing_comment_inside_parens`)
+// ... but not where the parentheses survive in the output (DIVERGENCES.md#kept-paren-comment-position)
 const parenthesizedInit = (inner = someValue /* stays */);
 
 // The chain also passes through arrow expression bodies (prettier#19930 family):
@@ -71,7 +70,7 @@ asiParenOwnLine = (someValue
 afterAsiParen();
 // ... uniformly for any dropped-paren body, object parens included
 // (the object's parens are re-printed on the statement's own terms)
-arrowObjectBody = () => ({ a } /* moves */)
+arrowObjectBody = () => ({ a } /* stays: the object's parens are kept */)
 arrowPlainBody = (a) => (b /* moves */)
 // ... including conditional bodies, whose parens are formatter-owned and
 // often absent (object leftmost, broken groups)
