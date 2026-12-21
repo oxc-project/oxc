@@ -169,9 +169,14 @@ pub fn write_frontmatter<'a>(
             return;
         }
         // As written where JS cannot parse it: its fences bound it
-        if let Ok(Some(ir)) =
-            dispatch_js(t.code_language(), code, None, None, &[source_run(0, frontmatter.code)], f)
-        {
+        if let Ok(Some(ir)) = dispatch_js(
+            t.code_language(),
+            code,
+            Some(&super::JsAsModule),
+            None,
+            &[source_run(0, frontmatter.code)],
+            f,
+        ) {
             write!(f, ["---", hard_line_break(), format_ir(ir), hard_line_break(), "---"]);
             return;
         }

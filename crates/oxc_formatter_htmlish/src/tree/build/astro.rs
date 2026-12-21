@@ -6,7 +6,7 @@ use oxc_formatter_core::spec::is_suppression_marker;
 use oxc_htmlish_parser::{
     ast::{
         AstroExpression, AstroExpressionKind, AttributeKind, Element, ElementKind, Node, NodeId,
-        NodeKind, Quote,
+        NodeKind,
     },
     js,
 };
@@ -40,22 +40,16 @@ impl Builder<'_> {
         let Some(el) = t.element(id).filter(|_| t.element_kind(id) == ElementKind::Html) else {
             return false;
         };
-        let ancestors = || std::iter::successors(t.root[id].parent, |&p| t.root[p].parent);
-        let in_non_hoistable = || {
-            ancestors().any(|p| {
-                t.element(p).is_some_and(|el| matches!(el.key, "svg" | "noscript" | "template"))
-            })
-        };
         match el.key {
             "style" => {
                 !(["is:inline", "set:html", "set:text"]
                     .into_iter()
                     .any(|name| t.attribute_value(id, name).is_some())
-                    || ancestors().any(|p| matches!(t.kind(p), NodeKind::AstroExpression(_)))
-                    || in_non_hoistable())
+                    || t.ancestors(id).any(|p| matches!(t.kind(p), NodeKind::AstroExpression(_)))
+                    || t.in_non_hoistable(id))
             }
             "script" if t.rules.left_out == LeftOut::StylesScriptsComments => {
-                hoists_script(t, el) && !in_non_hoistable()
+                t.is_hoisted_script(id)
             }
             _ => false,
         }
@@ -106,6 +100,23 @@ impl Builder<'_> {
     }
 }
 
+impl Tree<'_> {
+    /// Astro's compiler hoists HTML `<script>` element `id` (`should_hoist_script`), in every `compressHTML` mode
+    /// (`none` keeps its place, not its reading): of the attributes `hoists_script` names, in no `<svg>`, `<noscript>` or `<template>`.
+    pub(in crate::tree) fn is_hoisted_script(&self, id: NodeId) -> bool {
+        self.element(id)
+            .filter(|el| self.element_kind(id) == ElementKind::Html && el.key == "script")
+            .is_some_and(|el| hoists_script(self, el) && !self.in_non_hoistable(id))
+    }
+
+    /// `id` is in an `<svg>`, `<noscript>` or `<template>`, whose `<script>` / `<style>` Astro's compiler leaves where they are.
+    fn in_non_hoistable(&self, id: NodeId) -> bool {
+        self.ancestors(id).any(|p| {
+            self.element(p).is_some_and(|el| matches!(el.key, "svg" | "noscript" | "template"))
+        })
+    }
+}
+
 /// Astro's compiler hoists a `<script>` of these attributes (`should_hoist_script` in `@astrojs/compiler-rs`), an empty one too:
 /// a `src` alone, or none but a `type="module"`, and no `is:inline` nor `define:vars`.
 fn hoists_script(t: &Tree<'_>, el: &Element<'_>) -> bool {
@@ -134,12 +145,7 @@ fn hoists_script(t: &Tree<'_>, el: &Element<'_>) -> bool {
             "is:inline" | "define:vars" => return false,
             "src" => src = true,
             // A string's, not an expression's (`type={module}`)
-            "type"
-                if attribute.value.is_some_and(|value| {
-                    matches!(value.quote, Quote::None | Quote::Single | Quote::Double)
-                        && value.span.slice(t.source) == "module"
-                }) =>
-            {
+            "type" if t.static_value(attribute) == Some("module") => {
                 module = true;
             }
             _ => other = true,

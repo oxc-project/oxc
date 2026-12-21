@@ -34,6 +34,9 @@ use crate::{context::HtmlishFormatContext, tree::Tree};
 /// The host translates it into CSS's `CssEmbeddedIn`.
 pub struct CssInHtmlStyleAttribute;
 
+/// Parent→child context for a JS program its reader runs as an ES module (`Tree::is_module_script`, Astro's frontmatter), which the host parses as one.
+pub struct JsAsModule;
+
 /// Parent→child context for JS dispatched from an event handler attribute's value (js-in-html, `onclick="..."`),
 /// in every dialect (HTML, and the plain attributes of Vue and Angular).
 ///
@@ -237,7 +240,11 @@ pub fn embedded_content<'a>(
     // a Markdown body's HTML fences do not: a known limit, three embeddings deep
     let embedded_in =
         f.context().embedded_in().filter(|e| language == "html" && e.placeholder.is_some());
-    let context = embedded_in.as_ref().map(|e| e as &dyn Any);
+    // An HTML body's placeholders, or a JS body's module reading: one language, so one of the two
+    let context = match &embedded_in {
+        Some(e) => Some(e as &dyn Any),
+        None => t.is_module_script(id).then_some(&JsAsModule as &dyn Any),
+    };
     let ir = dispatch_fragment_ir(f, language, value, context)?;
     let ir = format_ir(if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir });
     // The body is dedented above, so the newlines in its texts resume where it prints (a `prettier-ignore`d table)
