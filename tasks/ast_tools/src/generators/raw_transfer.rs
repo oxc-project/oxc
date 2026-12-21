@@ -1794,10 +1794,11 @@ fn generate_vec(
         #[rustfmt::skip]
         write_it!(code, "
             const {fn_name} = (pos, arr) => {{
-                var pos32 = pos >> 2,
-                    len = STATE.int32[{len_pos32}];
+                var {{ int32 }} = STATE,
+                    pos32 = pos >> 2,
+                    len = int32[{len_pos32}];
                 if (len === 0) return arr === undefined ? [] : arr;
-                pos = STATE.int32[{ptr_pos32}];
+                pos = int32[{ptr_pos32}];
                 var i = 0;
                 if (arr === undefined || arr.length === 0) {{
                     arr = Array(len);
@@ -1817,10 +1818,11 @@ fn generate_vec(
         #[rustfmt::skip]
         write_it!(code, "
             const {fn_name} = (pos) => {{
-                var pos32 = pos >> 2,
-                    len = STATE.int32[{len_pos32}];
+                var {{ int32 }} = STATE,
+                    pos32 = pos >> 2,
+                    len = int32[{len_pos32}];
                 if (len === 0) return [];
-                pos = STATE.int32[{ptr_pos32}];
+                pos = int32[{ptr_pos32}];
                 var arr = Array(len);
                 for (var i = 0; i < len; i++) {{
                     arr[i] = {inner_deser};
