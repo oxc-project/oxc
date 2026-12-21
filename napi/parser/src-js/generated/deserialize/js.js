@@ -4915,9 +4915,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       // An empty string created after parsing (e.g. in an error) can. For it, the loop doesn't run,
       // and `fromCharCode.apply` is called with an empty array, which returns an empty string.
       // So this can't read bytes outside of the committed region of the buffer.
+      //
+      // `len = arr.length` is a no-op - always `stringDecodeArrays[len].length === len`.
+      // But bounding the loop with `arr.length` gives that to V8 as a static fact,
+      // and allows it to remove the bounds checks on assignments to `arr[i]` in the loop.
       var arr = stringDecodeArrays[len],
         bits = 0,
         i = 0;
+      len = arr.length;
       for (; i < len; i++) bits |= arr[i] = uint8[(pos + i) | 0];
       // If all ASCII, call `fromCharCode` with temp array
       if (bits < 128) return fromCharCode.apply(null, arr);
