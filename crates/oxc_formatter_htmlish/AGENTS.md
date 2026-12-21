@@ -255,11 +255,14 @@ Svelte 5's compiler, the version formatted (Svelte 4, whose compiler keeps the w
    The build's `compilerOptions.preserveWhitespace` is not in the file: a project setting it formats with `htmlWhitespaceSensitivity: "strict"`.
    That option tells how CSS shows the whitespace the compiler leaves (any display's, as in HTML), not which the compiler leaves;
    `"strict"` keeping the edges as well stands in for that build setting.
+   The line break HTML drops after `<pre>` renders where the client sets it as a text's value: in the text a `{}` joins (`<pre>⏎a {x}` sets `⏎a ${x}`),
+   so there it is content, written or not (`Builder::keeps_first_lf`).
 3. The root's `<svelte:options>`, `<script>`s and `<style>` are no part of the markup's flow, as the compiler reads them apart:
    under `svelteSortOrder`, they are taken out before the root's flow is built (`tree/build/svelte.rs`), and the markup left reads as one flow:
    its texts around a part join, the whitespace around the parts one gap (DIVERGENCES.md#svelte-sort-order-gap-kept).
 4. What renders is checked against the compiler's server output (`compile(source, { generate: "server" })`) for the input and the output,
-   which shows a whitespace that renders where the markup's text does.
+   which shows a whitespace that renders where the markup's text does,
+   and against its client output (`generate: "client"`) where the server's HTML leaves it to the browser's parser (the line break after `<pre>`).
 
 ## Verification
 

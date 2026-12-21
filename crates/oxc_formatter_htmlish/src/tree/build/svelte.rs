@@ -6,7 +6,7 @@
 use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_htmlish_parser::{
     Span,
-    ast::{ElementKind, NodeId, NodeKind, Root, SvelteBlockKind},
+    ast::{ElementKind, NodeId, NodeKind, Root, SvelteBlockKind, SvelteTagKind},
 };
 
 use super::{Builder, is_whitespace_text, next_child};
@@ -177,6 +177,25 @@ fn hole(source: &str, root: &Root<'_>, run: &[NodeId]) -> Hole {
 }
 
 impl Builder<'_> {
+    /// Svelte's `<pre>⏎a {x}` (`Builder::keeps_first_lf`): its compiler sets the line break the parser drops after the start tag in the value of the text a `{}` joins
+    /// (`` `⏎a ${x}` ``), where nothing drops it. It drops the line break itself where it is all the text before the first node (`<pre>⏎{x}`) and in a `<textarea>`;
+    /// a static text goes in the HTML, where the browser drops it.
+    pub(super) fn svelte_keeps_first_lf(&self, parent: NodeId, first: NodeId) -> bool {
+        let t = &self.tree;
+        let is_expression = |id: NodeId| matches!(t.kind(id), NodeKind::SvelteTag(tag) if tag.kind == SvelteTagKind::Expression);
+        t.is_text(first)
+            && t.element(parent).is_some_and(|el| el.key == "pre")
+            // The text runs on past what the compiler takes out of the fragment (a comment, `{@debug}`)
+            && std::iter::successors(Some(first), |&id| t[id].next)
+                .take_while(|&id| {
+                    t.is_text(id)
+                        || is_expression(id)
+                        || t.is_svelte_hidden_tag(id)
+                        || matches!(t.kind(id), NodeKind::Comment(_))
+                })
+                .any(is_expression)
+    }
+
     /// Svelte's compiler trims the whitespace on that side of `id`, a child of `parent_id` (`DialectRules::fragment_edges_trimmed`):
     /// it is at its fragment's edge, nothing but what the compiler takes out of the fragment between
     /// (a comment, `{@const}`, `<svelte:head>`, a snippet, a root `<script>` / `<style>`; not a hidden element or an empty block, which stay in it).

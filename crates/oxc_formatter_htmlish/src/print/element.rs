@@ -138,7 +138,11 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         } else if t[first].has_leading_spaces && t[first].leading_sensitive {
             write!(f, soft_line_break_or_space());
         } else if t.is_text(first) && item.pre_like {
-            write!(f, dedent_to_root(&soft_line_break()));
+            // Not where the line break HTML drops after `<pre>` is content (the tree's `keeps_first_lf`)
+            if !(t[first].leading_sensitive && t.element(id).is_some_and(|el| el.ignores_first_lf))
+            {
+                write!(f, dedent_to_root(&soft_line_break()));
+            }
         } else if t.lends_no_marker(id) && t[first].glued_before() {
             // `<>x`: no marker for a line break to go in
         } else {
