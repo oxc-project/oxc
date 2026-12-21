@@ -69,6 +69,8 @@ fn test_comments_preserved_once_and_idempotent() {
         "function* f(){yield (// line\nx); throw (// #__PURE__\n/* inner */ foo());}",
         "a = (b + c /* inner */) /* outer */ * d;",
         "const x = (/* inner */ a /* left */ + // right\nb) /* outer */;",
+        "x // left\n= /* rhs */ (y /* inner */) // end\n;",
+        "(/* before */ {x} = obj) /* after */;",
         "obj /* receiver */ ?.method(/* empty */); // trailing",
         "obj // receiver\n?. // name\nmethod // callee\n?.(// arg\nx // end\n);",
         "a?. // bracket\n[// key\nx // end\n] /* call */ (y);",
@@ -444,6 +446,24 @@ fn typescript_expression_comments() {
 }
 
 #[test]
+fn assignment_and_expression_comments() {
+    for source in [
+        "x /* left */ += /* right */ (y /* inner */) /* end */;\n",
+        "(/* before */ {x} = obj) /* after */;\n",
+        "const x = /* before */ (value /* inner */) /* after */;\n",
+        "const f = () => (value // body\n);\n",
+    ] {
+        test_same(source);
+        test_with_parse_options(
+            source,
+            source,
+            oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+        );
+    }
+    test_same("x // left\n= y // right\n;\n");
+}
+
+#[test]
 fn parenthesized_expression_trailing_comments() {
     test_same("const f = () => (1 /* keep */);\n");
     test_same("const f = () => ((1 /* inner */) /* outer */);\n");
@@ -467,7 +487,7 @@ fn jsx_expression_trailing_comments() {
     test_idempotency("f(<Box />, // argument\n);");
     test_with_parse_options(
         "const f = () => (<>text</> /* keep */);",
-        "const f = () => <>text</> /* keep */;\n",
+        "const f = () => (<>text</> /* keep */);\n",
         oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
     );
     test_with_parse_options(

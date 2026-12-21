@@ -404,7 +404,7 @@ impl Codegen<'_> {
             }
         }
         let prints_dangling = match stmt {
-            Statement::BlockStatement(_) => true,
+            Statement::BlockStatement(_) | Statement::ExpressionStatement(_) => true,
             Statement::SwitchStatement(s) => s.cases.is_empty(),
             Statement::ImportDeclaration(s) => {
                 s.specifiers.as_ref().is_some_and(|specs| specs.is_empty())
@@ -474,7 +474,12 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_inline_trailing_comments(&mut self, id: NodeId) {
-        if let Some(comments) = self.take_comments(id, Slot::Trailing) {
+        self.print_inline_comments(id, Slot::Trailing);
+    }
+
+    #[inline]
+    pub(crate) fn print_inline_comments(&mut self, id: NodeId, slot: Slot) {
+        if let Some(comments) = self.take_comments(id, slot) {
             self.print_after_token(&comments);
             self.inline_comment_end = self.code_len();
         }
