@@ -780,10 +780,7 @@ mod module_record_tests {
     #[test]
     fn disabled_module_record_preserves_diagnostics() {
         for (source, expected) in [
-            (
-                "export const value = 1; export { value };",
-                "Duplicated export 'value'",
-            ),
+            ("export const value = 1; export { value };", "Duplicated export 'value'"),
             (
                 "export default 1; export default 2;",
                 "A module cannot have multiple default exports.",
