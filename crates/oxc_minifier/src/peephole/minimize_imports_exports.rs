@@ -98,6 +98,34 @@ impl<'a> PeepholeOptimizations {
         existing.append(&mut specifiers);
     }
 
+    /// Merge adjacent local named export declarations.
+    ///
+    /// ```js
+    /// export { foo };
+    /// export { bar as baz };
+    /// // becomes
+    /// export { foo, bar as baz };
+    /// ```
+    ///
+    /// Local named exports have no runtime evaluation, so combining adjacent
+    /// lists preserves module behavior while retaining the original specifiers.
+    pub fn merge_exports(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+        Self::merge_statements(stmts, |before, stmt| {
+            let Statement::ExportNamedDeclaration(source) = stmt else { return false };
+            let Some(Statement::ExportNamedDeclaration(target)) = before.last_mut() else {
+                return false;
+            };
+            if target.export_kind != source.export_kind {
+                return false;
+            }
+
+            target.specifiers.append(&mut source.specifiers);
+            ctx.state.move_comments(source.node_id(), target.node_id());
+            ctx.drop_statement(stmt);
+            true
+        });
+    }
+
     /// Merge import declarations that load the same module request.
     ///
     /// ```js

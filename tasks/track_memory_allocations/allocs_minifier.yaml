@@ -71,6 +71,6 @@ kitchen-sink.tsx:
   sys deallocs: 412
   sys alloc bytes: 6522808 # 6.52 MB
   sys peak growth: 4170852 # 4.17 MB
-  arena allocs: 12790
-  arena reallocs: 871
-  arena size: 7823920 # 7.82 MB
+  arena allocs: 12789
+  arena reallocs: 872
+  arena size: 7822760 # 7.82 MB

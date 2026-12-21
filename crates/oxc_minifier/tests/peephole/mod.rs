@@ -10,6 +10,7 @@ mod inline_function;
 mod inline_single_use_variable;
 mod manual_pure_functions;
 mod merge_assignments_to_declarations;
+mod merge_exports;
 mod merge_import_export;
 mod merge_imports;
 mod minimize_binary_expression;

@@ -426,6 +426,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         if !ctx.source_type().is_script() && !ctx.source_type().is_commonjs() {
             Self::merge_imports(&mut program.body, ctx);
             Self::merge_import_export(&mut program.body, ctx);
+            Self::merge_exports(&mut program.body, ctx);
         }
         // Private member usage is collected only in full optimization mode.
         debug_assert!(ctx.is_tree_shake_only() || ctx.state.private_member_usage.is_at_root());
