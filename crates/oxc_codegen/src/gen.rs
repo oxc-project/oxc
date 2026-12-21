@@ -209,7 +209,15 @@ impl Gen for ExpressionStatement<'_> {
             p.add_source_mapping(self.span);
         }
         p.start_of_stmt = p.code_len();
-        p.print_expression(&self.expression);
+        if p.has_comment(self.expression.node_id()) {
+            p.print_parenthesized_expression(&self.expression, Context::empty());
+        } else {
+            p.print_expression(&self.expression);
+        }
+        if !p.comments.is_empty() {
+            p.print_inline_trailing_comments(self.expression.node_id());
+            p.print_inline_comments(self.node_id(), Slot::Dangling);
+        }
         p.print_semicolon_after_statement();
     }
 }
@@ -773,12 +781,14 @@ impl Gen for VariableDeclarator<'_> {
             p.print_soft_space();
             p.print_equal();
             p.print_soft_space();
-            if !p.comments.is_empty()
-                && !matches!(init.without_parentheses(), Expression::ObjectExpression(_))
-            {
-                p.print_leading_comments_before_expression(init);
+            if !p.try_print_parenthesized_value(self.node_id(), init, ctx) {
+                if !p.comments.is_empty()
+                    && !matches!(init.without_parentheses(), Expression::ObjectExpression(_))
+                {
+                    p.print_leading_comments_before_expression(init);
+                }
+                init.print_expr(p, Precedence::Comma, ctx);
             }
-            init.print_expr(p, Precedence::Comma, ctx);
         }
         p.print_inline_trailing_comments(self.node_id());
     }
@@ -827,6 +837,9 @@ impl Gen for Function<'_> {
                 body.print(p, ctx);
             } else {
                 p.print_semicolon();
+            }
+            if self.pife {
+                p.print_inline_trailing_comments(self.node_id());
             }
         });
     }
@@ -1515,15 +1528,52 @@ impl GenExpr for Expression<'_> {
 
 impl GenExpr for ParenthesizedExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        // Keep the comment inside its own closing parenthesis on reparse.
-        if let Some(comments) = p.take_comments(self.expression.node_id(), Slot::Trailing) {
-            p.print_ascii_byte(b'(');
-            self.expression.print_expr(p, Precedence::Lowest, ctx);
-            p.print_after_token(&comments);
-            p.print_ascii_byte(b')');
+        if !p.comments.is_empty() && p.has_argument_comments(self.expression.node_id()) {
+            p.print_parenthesized_expression(&self.expression, ctx);
+        } else {
+            self.expression.print_expr(p, precedence, ctx);
+        }
+    }
+}
+
+impl Codegen<'_> {
+    fn print_parenthesized_expression(&mut self, expr: &Expression<'_>, ctx: Context) {
+        if crate::comment::is_pife_function(expr) {
+            expr.print_expr(self, Precedence::Lowest, ctx);
             return;
         }
-        self.expression.print_expr(p, precedence, ctx);
+        self.print_ascii_byte(b'(');
+        self.print_leading_comments_anchored_to_self(expr.node_id());
+        expr.print_expr(self, Precedence::Lowest, ctx);
+        self.print_inline_trailing_comments(expr.node_id());
+        self.print_ascii_byte(b')');
+    }
+
+    // With stripped parentheses the parent owns comments before the opening
+    // parenthesis and the value owns comments before the closing one.
+    fn try_print_parenthesized_value(
+        &mut self,
+        id: NodeId,
+        expr: &Expression<'_>,
+        ctx: Context,
+    ) -> bool {
+        if self.comments.is_empty() {
+            return false;
+        }
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_comments_anchored_to_self(&comments);
+        } else if !self.has_comment_in_slot(expr.node_id(), Slot::Trailing) {
+            if let Expression::ParenthesizedExpression(paren) = expr
+                && self.has_comment(paren.expression.node_id())
+            {
+                self.print_leading_comments_anchored_to_self(expr.node_id());
+                expr.print_expr(self, Precedence::Comma, ctx);
+                return true;
+            }
+            return false;
+        }
+        self.print_parenthesized_expression(expr, ctx);
+        true
     }
 }
 
@@ -2182,10 +2232,15 @@ impl GenExpr for ArrowFunctionExpression<'_> {
                 }
                 expression @ match_expression!(ArrowFunctionBody) => {
                     let expression = expression.to_expression();
-                    p.print_leading_comments_before_expression(expression);
-                    p.start_of_arrow_expr = p.code_len();
-                    expression.print_expr(p, Precedence::Comma, inner_ctx);
+                    if !p.try_print_parenthesized_value(self.node_id(), expression, inner_ctx) {
+                        p.print_leading_comments_before_expression(expression);
+                        p.start_of_arrow_expr = p.code_len();
+                        expression.print_expr(p, Precedence::Comma, inner_ctx);
+                    }
                 }
+            }
+            if self.pife {
+                p.print_inline_trailing_comments(self.node_id());
             }
         });
     }
@@ -2359,6 +2414,7 @@ impl GenExpr for AssignmentExpression<'_> {
             if !cjs_module_lexer::try_print_exports_assignment_target(p, self, ctx) {
                 self.left.print(p, ctx);
             }
+            p.print_inline_trailing_comments(self.left.node_id());
             // `a! = b`: keep a separator so the non-null `!` doesn't glue to `=` as `!=`.
             if p.options.minify
                 && self.operator == AssignmentOperator::Assign
@@ -2367,11 +2423,13 @@ impl GenExpr for AssignmentExpression<'_> {
             {
                 p.print_hard_space();
             }
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             p.print_str(self.operator.as_str());
             p.print_soft_space();
-            p.print_leading_comments_before_expression(&self.right);
-            self.right.print_expr(p, Precedence::Comma, ctx);
+            if !p.try_print_parenthesized_value(self.node_id(), &self.right, ctx) {
+                p.print_leading_comments_before_expression(&self.right);
+                self.right.print_expr(p, Precedence::Comma, ctx);
+            }
         });
     }
 }
