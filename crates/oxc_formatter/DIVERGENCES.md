@@ -1463,3 +1463,34 @@ for an own-line block comment, a JSDoc cast here, its output is not a fixpoint (
 After a class's `implements` or an interface's `extends` its output keeps the comment there (`implements // c` + break + `B` at column 0), but a second pass moves it before the keyword: not a fixpoint either.
 Ours prints every heritage keyword as Prettier prints an anonymous class's `extends`: a comment after the keyword leads the first type, a `//` on the keyword's line (`extends // c` + break + `B`), a block comment on a line of its own.
 Comments before the keyword trail the name or the type parameters, as Prettier prints them.
+
+## with-object-binary-indent
+
+- Why: uniform-rule (same construct, same output: `while` test; prettier/prettier#20814)
+- Pin: `tests/fixtures/js/with/binary-object.js`
+- Conformance:
+  - `externals/prettier/js/comments/while-like/with.js`
+
+```js
+// input
+with (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb && cccccccccccccccccccccccc) {}
+
+// ours
+with (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb &&
+  cccccccccccccccccccccccc
+) {
+}
+
+// prettier
+with (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb &&
+    cccccccccccccccccccccccc
+) {
+}
+```
+
+A binary or logical expression as a `with` object is not indented again inside the parentheses, as Prettier prints an `if`, `while` or `switch` head.
+Prettier prints `with` like `while` since prettier/prettier#18795 but its binary printing missed it, fixed on `main` by prettier/prettier#20814.

@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 915/999 | 91.59% | 1 | 7 | 12 | 1 |  | 63 |
+| javascript | 914/999 | 91.49% | 1 | 7 | 13 | 1 |  | 63 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 555/608 | 91.28% |  | 1 | 9 |  | 1 | 42 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -159,6 +159,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/js/comments/variable-declarator.js (💥💥, 82.35%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
+- externals/prettier/js/comments/while-like/with.js (💥, 98.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#with-object-binary-indent
 - externals/prettier/js/embeded/indention/19518.js (💥, 92.31%)
   - apps/oxfmt/DIVERGENCES.md#pre-like-template-expression
 - externals/prettier/js/export-default/class_instance.js (💥, 0.00%)
