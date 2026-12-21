@@ -609,6 +609,15 @@ impl<'a, C: Config> Lexer<'a, C> {
         self.source.offset()
     }
 
+    /// Get an empty string, which is a zero-length slice of source text.
+    ///
+    /// Use this for an empty string which is going into the AST, instead of an empty string
+    /// built in the arena. Every empty string in the AST must be in the source text
+    /// (see `check_pointers`).
+    fn empty_str(&self) -> &'a str {
+        &self.source.whole()[..0]
+    }
+
     /// Get the current unterminated token range
     fn unterminated_range(&self) -> Span {
         Span::new(self.token_start, self.offset())

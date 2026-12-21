@@ -103,6 +103,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
+    /// Get an empty string, which is a zero-length slice of source text.
+    ///
+    /// Use this, not `""`, for an empty placeholder string in the AST.
+    /// `""` has a dangling pointer, but every empty string in the AST must be in the source text
+    /// (see `check_pointers`).
+    #[inline]
+    pub(crate) fn empty_str(&self) -> &'a str {
+        &self.source_text[..0]
+    }
+
     /// Get current string
     pub(crate) fn cur_string(&self) -> &'a str {
         self.lexer.get_string(self.token)

@@ -1521,7 +1521,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 span = self.cur_token().span();
             }
             self.error(diagnostics::ts_string_literal_expected(span));
-            StringLiteral::new(span, "", None, self)
+            StringLiteral::new(span, self.empty_str(), None, self)
         };
 
         let options =
@@ -1566,7 +1566,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         // Recover with an empty name for lone surrogates; the invalid key was diagnosed above.
         let key_name = self.ident(if self.at(Kind::Str) {
-            self.cur_js_string().as_str().unwrap_or_default()
+            self.cur_js_string().as_str().unwrap_or_else(|| self.empty_str())
         } else {
             self.cur_string()
         });
@@ -1644,7 +1644,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.expect(Kind::RBrack);
                 self.expect(Kind::Colon);
                 let value = self.parse_assignment_expression_or_higher();
-                let key = PropertyKey::new_string_literal(bracket_span, "", None, self);
+                let key =
+                    PropertyKey::new_string_literal(bracket_span, self.empty_str(), None, self);
                 (key, value)
             } else {
                 let key = if self.at(Kind::Str) {

@@ -330,7 +330,12 @@ impl<'a, C: Config> Lexer<'a, C> {
             },
         };
 
-        self.save_template_string(is_valid_escape_sequence, str.into_js_str());
+        // The template string is empty if all it contains is line continuations
+        // (e.g. `` `\<LF>` ``). Every empty string in the AST must be in the source text,
+        // so use an empty slice of it.
+        let s = str.into_js_str();
+        let s = if s.is_empty() { JSStr::from(self.empty_str()) } else { s };
+        self.save_template_string(is_valid_escape_sequence, s);
 
         ret
     }

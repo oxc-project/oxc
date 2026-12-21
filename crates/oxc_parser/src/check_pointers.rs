@@ -144,43 +144,53 @@ impl PointerChecker {
         self.check_ptr(ptr::from_ref(value.as_ref()).cast::<u8>(), "Box");
     }
 
-    /// Check a string is empty, or is in the arena or the source text.
+    /// Check a string is in the arena or the source text.
+    ///
+    /// The check is tighter for empty strings - they must be in the source text only.
     ///
     /// # Panics
     ///
-    /// Panics if string is not empty, and is not in the arena or the source text.
+    /// Panics if string is not in the arena or the source text, or if it's empty and not
+    /// in the source text.
     #[track_caller]
     fn check_str(&self, s: &str) {
         self.check_str_bytes(s.as_bytes());
     }
 
-    /// Check a string's bytes are empty, or are in the arena or the source text.
+    /// Check a string's bytes are in the arena or the source text.
     ///
     /// A string which starts in the source text must end in the source text,
     /// not in the padding after it.
     /// A string which starts in the arena must end in the same arena chunk,
     /// not in the source text.
     ///
+    /// An empty string must be in the source text (it may be at the end of the source text),
+    /// so that raw transfer's JS-side deserializer can take the fast path for source text strings.
+    ///
     /// # Panics
     ///
-    /// Panics if string is not empty, and is not in the arena or the source text.
+    /// Panics if string is not in the arena or the source text, or if it's empty and not
+    /// in the source text.
     #[track_caller]
     fn check_str_bytes(&self, bytes: &[u8]) {
-        // Empty strings may have any pointer. Raw transfer never reads memory for them.
-        if bytes.is_empty() {
-            return;
-        }
-
         let range = bytes.as_ptr_range();
         let contains =
             |outer: &Range<*const u8>| outer.start <= range.start && range.end <= outer.end;
-        assert!(
-            contains(&self.text) || self.arena.iter().any(contains),
-            "String {:?} at {:p} (length {}) is not in the arena or the source text",
-            String::from_utf8_lossy(bytes),
-            range.start,
-            bytes.len(),
-        );
+        if bytes.is_empty() {
+            assert!(
+                contains(&self.text),
+                "Empty string at {:p} is not in the source text",
+                range.start
+            );
+        } else {
+            assert!(
+                contains(&self.text) || self.arena.iter().any(contains),
+                "String {:?} at {:p} (length {}) is not in the arena or the source text",
+                String::from_utf8_lossy(bytes),
+                range.start,
+                bytes.len(),
+            );
+        }
     }
 
     /// Check a pointer points into the arena.

@@ -219,7 +219,11 @@ macro_rules! handle_string_literal_escape {
         if b == $delimiter {
             // SAFETY: The closing quote is ASCII, so consuming it preserves a UTF-8 boundary.
             $lexer.source.next_byte_unchecked();
-            $lexer.save_js_string(str.into_js_str());
+            // If the string contains only an invalid escape (e.g. `"\x"`), `str` is empty.
+            // It never allocated, so its pointer is dangling. Every empty string in the AST
+            // must be in the source text, so use `chunk` instead, which is an empty slice of it.
+            let value = if capacity == 0 { JSStr::from(chunk) } else { str.into_js_str() };
+            $lexer.save_js_string(value);
             return Kind::Str;
         }
         loop {
@@ -275,7 +279,12 @@ macro_rules! handle_string_literal_escape {
             }
         }
 
-        $lexer.save_js_string(str.into_js_str());
+        // The string is empty if it contains only escapes which produce no text
+        // (e.g. `"\<LF>\<LF>"`). Every empty string in the AST must be in the source text,
+        // so use an empty slice of it.
+        let value = str.into_js_str();
+        let value = if value.is_empty() { JSStr::from($lexer.empty_str()) } else { value };
+        $lexer.save_js_string(value);
 
         Kind::Str
     }};
@@ -307,7 +316,7 @@ impl<'a, C: Config> Lexer<'a, C> {
             b'0' => "\0",
             _ => return false,
         };
-        // Raw transfer requires nonempty strings to reside in the source or arena.
+        // Raw transfer requires strings to reside in the source or arena.
         let value = if matches!(escape, b'\'' | b'"' | b'\\') {
             JSStr::from(&remaining[1..2])
         } else {

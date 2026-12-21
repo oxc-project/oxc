@@ -317,8 +317,10 @@ impl<'a, C: Config> Lexer<'a, C> {
             }
         }
 
-        // Convert `str` to arena slice and save to `escaped_strings`
-        let id = str.into_str();
+        // Convert `str` to arena slice and save to `escaped_strings`.
+        // If all escapes were invalid, and there is nothing else in the identifier, `str` is empty.
+        // Every empty string in the AST must be in the source text, so use an empty slice of it.
+        let id = if str.is_empty() { self.empty_str() } else { str.into_str() };
         self.save_string(true, id);
         id
     }

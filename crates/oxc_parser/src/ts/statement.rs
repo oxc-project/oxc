@@ -597,7 +597,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let span = self.parse_template_literal(false).span;
                 self.error(diagnostics::ts_import_attribute_value_must_be_string_literal(span));
                 // Recover with a placeholder since attribute values can only be string literals.
-                StringLiteral::new(span, "", None, self)
+                StringLiteral::new(span, self.empty_str(), None, self)
             }
             _ => {
                 return self.fatal_error(
