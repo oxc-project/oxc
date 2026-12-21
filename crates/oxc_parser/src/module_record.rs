@@ -5,8 +5,13 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_ecmascript::BoundNames;
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::module_record::*;
+use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use crate::diagnostics;
+
+/// Local exports resolved by scanning `import_entries` before an index by local name is built.
+/// Modules with no more imports than this always scan.
+const EXPORT_IMPORT_SCAN_LOOKUPS: usize = 16;
 
 pub struct ModuleRecordBuilder<'a> {
     allocator: &'a Allocator,
@@ -248,6 +253,12 @@ impl<'a> ModuleRecordBuilder<'a> {
             }
         }
 
+        // Scan `import_entries` for the first few lookups, then switch to a map from local name to
+        // the first import entry with that name, so a large barrel file is not O(exports * imports).
+        // Modules with few imports or few local exports never build the map.
+        let mut lookups = 0;
+        let mut imports_by_local_name: Option<FxHashMap<Str<'a>, usize>> = None;
+
         // Retain local exports in their original buffer, avoiding a second arena allocation.
         // 10. For each ExportEntry Record ee of exportEntries, do
         export_entries.retain_mut(|entry| {
@@ -258,11 +269,26 @@ impl<'a> ModuleRecordBuilder<'a> {
                     // 1. Append ee to localExportEntries.
                     return true;
                 };
-                let Some(import) = module_record
-                    .import_entries
-                    .iter()
-                    .find(|import| import.local_name.name == local_name.name)
-                else {
+                let import_entries = &module_record.import_entries;
+                if imports_by_local_name.is_none()
+                    && lookups >= EXPORT_IMPORT_SCAN_LOOKUPS
+                    && import_entries.len() > EXPORT_IMPORT_SCAN_LOOKUPS
+                {
+                    let mut map =
+                        FxHashMap::with_capacity_and_hasher(import_entries.len(), FxBuildHasher);
+                    for (index, import) in import_entries.iter().enumerate() {
+                        map.entry(import.local_name.name).or_insert(index);
+                    }
+                    imports_by_local_name = Some(map);
+                }
+                lookups += 1;
+                let import = match &imports_by_local_name {
+                    Some(map) => map.get(&local_name.name).map(|&index| &import_entries[index]),
+                    None => import_entries
+                        .iter()
+                        .find(|import| import.local_name.name == local_name.name),
+                };
+                let Some(import) = import else {
                     // i. If ee.[[LocalName]] is not an element of importedBoundNames, then
                     // 1. Append ee to localExportEntries.
                     return true;
@@ -913,6 +939,39 @@ mod module_record_tests {
         let record = build(&allocator, "import * as ns from 'mod'; export default ns;");
         assert_eq!(record.local_export_entries.len(), 1);
         assert!(record.indirect_export_entries.is_empty());
+    }
+
+    #[test]
+    fn many_reexported_imports_use_the_first_import() {
+        use std::fmt::Write;
+
+        // Enough imports and local exports to resolve them through the local-name index.
+        let count = super::EXPORT_IMPORT_SCAN_LOOKUPS * 2;
+        let mut source = String::new();
+        for i in 0..count {
+            writeln!(source, "import {{ a{i} as b{i} }} from 'm{i}';").unwrap();
+        }
+        // A second import of `b0` must not replace the first one.
+        source.push_str("import { z as b0 } from 'dup';\nconst local = 1;\nexport { local");
+        for i in (0..count).rev() {
+            write!(source, ", b{i} as e{i}").unwrap();
+        }
+        source.push_str(" };\n");
+
+        let allocator = Allocator::default();
+        let record = build(&allocator, &source);
+        assert_eq!(record.local_export_entries.len(), 1);
+        assert_eq!(record.local_export_entries[0].local_name.name().unwrap(), "local");
+        assert_eq!(record.indirect_export_entries.len(), count);
+        for (entry, i) in record.indirect_export_entries.iter().zip((0..count).rev()) {
+            let module_request = entry.module_request.as_ref().unwrap();
+            assert_eq!(module_request.name, format!("m{i}").as_str());
+            let ExportImportName::Name(import_name) = &entry.import_name else { panic!() };
+            assert_eq!(import_name.name, format!("a{i}").as_str());
+            let ExportExportName::Name(export_name) = &entry.export_name else { panic!() };
+            assert_eq!(export_name.name, format!("e{i}").as_str());
+            assert_eq!(entry.local_name, ExportLocalName::Null);
+        }
     }
 
     #[test]
