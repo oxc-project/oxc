@@ -286,6 +286,15 @@ fn empty_body_semicolon_mappings() {
 }
 
 #[test]
+fn decorated_rest_parameter_maps_ellipsis_to_parameter_start() {
+    let tokens = sourcemap_tokens(
+        "class C {\n\tconstructor(@dec ...args: string[]) {}\n}",
+        SourceType::ts(),
+    );
+    assert!(has_mapping(&tokens, pos(1, 13), pos(1, 18)));
+}
+
+#[test]
 fn indented_statement_mappings_start_after_generated_indent() {
     let tokens = sourcemap_tokens(
         r"if (foo) {

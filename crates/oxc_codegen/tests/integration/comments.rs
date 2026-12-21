@@ -36,6 +36,10 @@ fn test_comments_preserved_once_and_idempotent() {
         "do /* empty */ ; // next\nwhile (x);",
         "try {} // a\ncatch (e // b\n) {} // c\nfinally {}",
         "for (let i = 0; i // test\n; i++ // update\n) {}",
+        "const [\n/* one */\nx\n/* two */,\n/* three */\n] /* four */ = [];",
+        "const { x, // tail\n} = obj;",
+        "function f(x, // tail\n) // body\n{}",
+        "({ x /* key */: y /* name */ = /* value */ 1, ...rest /* last */ } = obj);",
         "'use strict'; var _defer; /* istanbul ignore file */\nif (next) run();",
         "foo(); // v8 ignore file\nbar();",
         "switch (x) { case 1: a(); b(); // fall through\ndefault: c(); // last\n}",
@@ -88,6 +92,11 @@ fn minify_keeps_comments_in_place() {
             "((\"text\"/* inner */)/* outer */);foo();",
         ),
         ("{ const x = 1 /* end */; }", "{const x=1/* end */;}"),
+        ("const { x: /* same */ x } = obj;", "const{x:/* same */x}=obj;"),
+        ("({ x: /* same */ x } = obj);", "({x:/* same */x}=obj);"),
+        ("const [a, , // hole\nb] = xs;", "const[a,,// hole\nb]=xs;"),
+        ("const f = (x /* a */) /* b */ => x;", "const f=(x/* a */)/* b */=>x;"),
+        ("function f(.../* a */ xs /* b */) {}", "function f(.../* a */xs/* b */){}"),
         (r#"import { a /* x */ as b } from "m";"#, r#"import{a/* x */as b}from"m";"#),
         ("export { a as /* same */ a };", "export{a as/* same */a};"),
         (
@@ -138,6 +147,28 @@ fn minify_keeps_comments_in_place() {
         test_options(source, expected, options.clone());
         test_options(expected, expected, options.clone());
     }
+}
+
+#[test]
+fn destructuring_comments() {
+    test_same("const { x /* keep */ } = obj;\n");
+    test_same("const { x /* key */: x, y: /* value */ y } = obj;\n");
+    test_same("const { [key /* in */] /* out */: value /* end */ } = obj;\n");
+    test_same("const { a /* key */: b /* name */ = /* value */ 1 /* end */ } = obj;\n");
+    test_same("const { /* empty */ } = obj;\n");
+    test_same("const [ /* empty */ ] = xs;\n");
+    test_same("const [a, , // hole\nb = /* value */ 2, .../* rest */ tail /* end */] = xs;\n");
+    test_same("const [/* first */ , /* second */ , /* last */] = xs;\n");
+    test_same("({x /* keep */, a /* key */: b /* name */ = /* value */ 1} = obj);\n");
+    test_same("[a /* first */, , // hole\n.../* rest */ tail /* end */] = xs;\n");
+}
+
+#[test]
+fn parameter_list_comments() {
+    test_same("function f /* params */(x /* a */ = /* b */ 1, .../* c */ rest /* d */) // e\n{}\n");
+    test_same("function f(...xs: T[] /* type */) /* body */ {}\n");
+    test_same("const f = (x /* param */) /* arrow */ => x;\n");
+    test_same("const f = ({ x /* a */ }, [y /* b */]) => x;\n");
 }
 
 #[test]
