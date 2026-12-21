@@ -276,14 +276,16 @@ impl<'a> BinaryExpressionVisitor<'a> {
         p.print_soft_space();
         self.operator.r#gen(p);
         p.print_soft_space();
-        let right = self.e.right();
+        let right = match self.e {
+            Binaryish::Logical(expr) => &expr.right,
+            Binaryish::Binary(expr) => &expr.right,
+        };
         if p.has_slot(Slot::Leading) {
-            p.print_leading_comments_before_expression(match self.e {
-                Binaryish::Logical(expr) => &expr.right,
-                Binaryish::Binary(expr) => &expr.right,
-            });
+            p.print_leading_comments_before_expression(right);
         }
-        if !cjs_module_lexer::try_print_equality_string(p, self.operator, right) {
+        let inner = right.without_parentheses();
+        if !cjs_module_lexer::try_print_equality_string(p, self.operator, inner) {
+            let right = if p.has_slot(Slot::Trailing) && inner.is_jsx() { right } else { inner };
             right.gen_expr(p, self.right_precedence, self.ctx);
         }
         if self.wrap {

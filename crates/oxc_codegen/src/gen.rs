@@ -6,7 +6,7 @@ use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 use oxc_str::JSStr;
 use oxc_syntax::{
-    node::NodeId,
+    node::{GetNodeId, NodeId},
     operator::UnaryOperator,
     precedence::{GetPrecedence, Precedence},
 };
@@ -1394,8 +1394,8 @@ impl GenExpr for Expression<'_> {
             // Parenthesized
             Self::ParenthesizedExpression(e) => e.print_expr(p, precedence, ctx),
             // JSX (less common in typical JS code)
-            Self::JSXElement(el) => el.print(p, ctx),
-            Self::JSXFragment(fragment) => fragment.print(p, ctx),
+            Self::JSXElement(el) => print_jsx_expression(el.as_ref(), p, precedence, ctx),
+            Self::JSXFragment(frag) => print_jsx_expression(frag.as_ref(), p, precedence, ctx),
             // TypeScript (less common in runtime)
             Self::TSAsExpression(e) => e.print_expr(p, precedence, ctx),
             Self::TSSatisfiesExpression(e) => e.print_expr(p, precedence, ctx),
@@ -1410,6 +1410,17 @@ impl GenExpr for Expression<'_> {
 
 impl GenExpr for ParenthesizedExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
+        // Keep the comment inside the parentheses so it still belongs to the JSX on reparse.
+        if p.has_comment_in_slot(self.expression.node_id(), Slot::Trailing)
+            && self.expression.without_parentheses().is_jsx()
+            && let Some(comments) = p.take_comments(self.expression.node_id(), Slot::Trailing)
+        {
+            p.print_ascii_byte(b'(');
+            self.expression.print_expr(p, Precedence::Lowest, ctx);
+            p.print_after_token(&comments);
+            p.print_ascii_byte(b')');
+            return;
+        }
         self.expression.print_expr(p, precedence, ctx);
     }
 }
@@ -1690,13 +1701,17 @@ impl GenExpr for CallExpression<'_> {
 
 impl Gen for Argument<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        let expr = if let Self::SpreadElement(elem) = self {
-            p.mark_comment_owner(elem.node_id());
-            p.add_source_mapping(elem.span);
-            p.print_ellipsis();
-            &elem.argument
-        } else {
-            self.to_expression()
+        let expr = match self {
+            Self::SpreadElement(elem) => {
+                p.mark_comment_owner(elem.node_id());
+                p.add_source_mapping(elem.span);
+                p.print_ellipsis();
+                &elem.argument
+            }
+            // The argument list prints trailing comments after the comma.
+            Self::JSXElement(el) => return el.print(p, Context::empty()),
+            Self::JSXFragment(fragment) => return fragment.print(p, Context::empty()),
+            _ => self.to_expression(),
         };
         let mut inner = expr.without_parentheses();
         while let Expression::YieldExpression(yield_expr) = inner
@@ -2905,6 +2920,22 @@ impl Gen for JSXEmptyExpression {
         // Clear the flag so the comment doesn't leak a space onto the next indent.
         p.print_next_indent_as_space = false;
     }
+}
+
+fn print_jsx_expression(
+    expr: &(impl Gen + GetNodeId),
+    p: &mut Codegen,
+    precedence: Precedence,
+    ctx: Context,
+) {
+    // When the parser strips parentheses, keep a trailing comment inside the operand
+    // of a postfix operation, including `as` and `satisfies`.
+    let wrap = precedence >= Precedence::Exponentiation
+        && p.has_comment_in_slot(expr.node_id(), Slot::Trailing);
+    p.wrap(wrap, |p| {
+        expr.print(p, ctx);
+        p.print_inline_trailing_comments(expr.node_id());
+    });
 }
 
 impl Gen for JSXExpression<'_> {
