@@ -1021,9 +1021,7 @@ impl<'s> StructDeserializerGenerator<'s> {
         } else if let Some(converter_name) = &field.estree.via {
             let converter = self.schema.meta_by_name(converter_name);
             self.apply_converter(converter, struct_def, struct_offset).unwrap()
-        } else if let Some((value, preamble)) =
-            Self::generate_str_field(&field_name, field_type, field_offset)
-        {
+        } else if let Some((value, preamble)) = Self::generate_str_field(field_type, field_offset) {
             // String, so assign after creating object (see `StructFieldPosition::After`)
             (value, Some(preamble), StructFieldPosition::After)
         } else {
@@ -1049,11 +1047,7 @@ impl<'s> StructDeserializerGenerator<'s> {
     /// see `StructFieldPosition::After`).
     ///
     /// Returns `None` if field is not a string.
-    fn generate_str_field(
-        field_name: &str,
-        field_type: &TypeDef,
-        field_offset: u32,
-    ) -> Option<(String, String)> {
+    fn generate_str_field(field_type: &TypeDef, field_offset: u32) -> Option<(String, String)> {
         let primitive_def = field_type.as_primitive()?;
 
         let is_js_str = match primitive_def.name() {
@@ -1061,8 +1055,6 @@ impl<'s> StructDeserializerGenerator<'s> {
             "JSStr" => true,
             _ => return None,
         };
-
-        let str_offset = format!("{field_name}StrOffset");
 
         // Subtracting `sourceStartPos` cannot overflow `int32`. Every string is in the source text
         // or the arena, so its pointer is an offset in the buffer, which is less than `2 ** 31`.
@@ -1072,15 +1064,15 @@ impl<'s> StructDeserializerGenerator<'s> {
         // would just wrap around, and TurboFan emits a plain subtraction with no check.
         // The subtraction cannot overflow, so `| 0` never changes the result.
         let preamble = format!(
-            "var {str_offset} = (STATE.int32[{}] - STATE.sourceStartPos) | 0;",
+            "var strOffset = (STATE.int32[{}] - STATE.sourceStartPos) | 0;",
             pos_offset_shift(field_offset, 2),
         );
 
         let slow_deser_fn = if is_js_str { "deserializeJSStrSlow" } else { "deserializeStrSlow" };
 
         let value = format!(
-            "{str_offset} >= 0
-                ? STATE.sourceTextLatin.substr({str_offset}, STATE.int32[{len}])
+            "strOffset >= 0
+                ? STATE.sourceTextLatin.substr(strOffset, STATE.int32[{len}])
                 : {slow_deser_fn}({pos})",
             len = pos_offset_shift(field_offset + STR_LEN_OFFSET, 2),
             pos = pos_offset(field_offset)

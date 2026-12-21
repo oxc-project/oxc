@@ -374,10 +374,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.parent = parent),
         node$0
       ),
-      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
+      strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
         : deserializeStrSlow(pos + 16);
     return node;
   },
@@ -398,10 +398,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.parent = parent),
         node$0
       ),
-      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
+      strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
         : deserializeStrSlow(pos + 16);
     return node;
   },
@@ -422,10 +422,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.parent = parent),
         node$0
       ),
-      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
+      strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
         : deserializeStrSlow(pos + 16);
     return node;
   },
@@ -446,10 +446,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.parent = parent),
         node$0
       ),
-      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
+      strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
         : deserializeStrSlow(pos + 16);
     return node;
   },
@@ -851,10 +851,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         raw: null,
         cooked: null,
       },
-      rawStrOffset = (int32[pos32] - STATE.sourceStartPos) | 0;
+      strOffset = (int32[pos32] - STATE.sourceStartPos) | 0;
     node.raw =
-      rawStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(rawStrOffset, int32[pos32 + 2])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 2])
         : deserializeStrSlow(pos);
     node.cooked = deserializeOptionJSStr(pos + 16);
     return node;
@@ -1852,10 +1852,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         node$0
       ));
     node.expression = deserializeStringLiteral(pos + 16);
-    var directiveStrOffset = (int32[pos32 + 16] - STATE.sourceStartPos) | 0;
+    var strOffset = (int32[pos32 + 16] - STATE.sourceStartPos) | 0;
     node.directive =
-      directiveStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(directiveStrOffset, int32[pos32 + 18])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 18])
         : deserializeStrSlow(pos + 64);
     parent = previousParent;
     return node;
@@ -3205,10 +3205,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.parent = parent),
         node$0
       ),
-      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
+      strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
         : deserializeStrSlow(pos + 16);
     return node;
   },
@@ -3785,10 +3785,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.parent = parent),
         node$0
       ),
-      valueStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
+      strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.value =
-      valueStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(valueStrOffset, int32[pos32 + 6])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
         : deserializeJSStrSlow(pos + 16);
     node.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end);
     return node;
@@ -3848,10 +3848,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         pattern: null,
         flags,
       },
-      patternStrOffset = (int32[pos32] - STATE.sourceStartPos) | 0;
+      strOffset = (int32[pos32] - STATE.sourceStartPos) | 0;
     node.pattern =
-      patternStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(patternStrOffset, int32[pos32 + 2])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 2])
         : deserializeStrSlow(pos);
     return node;
   },
@@ -4337,10 +4337,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.parent = parent),
         node$0
       ),
-      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
+      strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
         : deserializeStrSlow(pos + 16);
     return node;
   },
@@ -4397,10 +4397,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.parent = parent),
         node$0
       ),
-      valueStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
+      strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.value =
-      valueStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(valueStrOffset, int32[pos32 + 6])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
         : deserializeStrSlow(pos + 16);
     node.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end);
     return node;
@@ -5579,10 +5579,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.parent = parent),
         node$0
       )),
-      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
+      strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrOffset >= 0
-        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+      strOffset >= 0
+        ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
         : deserializeStrSlow(pos + 16);
     node.typeAnnotation = deserializeTSTypeAnnotation(int32[pos32 + 8]);
     parent = previousParent;
