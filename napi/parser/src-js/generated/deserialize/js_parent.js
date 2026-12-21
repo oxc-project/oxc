@@ -5127,18 +5127,21 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     };
   },
   deserializeComment = (pos) => {
-    var { uint8, int32 } = STATE,
+    var { int32, uint8 } = STATE,
       pos32 = pos >> 2,
-      type = ENUM_PAYLOADS[uint8[(pos + 17) | 0] + 49],
       start = int32[pos32],
       end = int32[pos32 + 1],
-      // HTML comment discriminants equal their delimiter lengths (3 or 4).
+      // Trim the delimiters. Opening delimiter is 2 bytes (`//` or `/*`), except in HTML
+      // comments, whose discriminants equal their delimiter lengths (3 for `-->`, 4 for `<!--`).
+      // Closing delimiter is 2 bytes (`*/`) for block comments (discriminants 1 and 2), else 0.
+      // `(kind + 1) & 2` is 2 for 1 and 2, and 0 for 0, 3 and 4. It avoids a branch, which
+      // would be unpredictable, as files often contain both line and block comments.
       kind = uint8[(pos + 17) | 0];
     return {
-      type,
+      type: ENUM_PAYLOADS[uint8[(pos + 17) | 0] + 49],
       value: STATE.sourceText.slice(
         (start + (kind < 3 ? 2 : kind)) | 0,
-        (end - (type === "Line" ? 0 : 2)) | 0,
+        (end - ((kind + 1) & 2)) | 0,
       ),
       start,
       end,

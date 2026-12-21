@@ -145,9 +145,13 @@ impl ESTree for ProgramConverter<'_, '_> {
 #[estree(
     ts_type = "string",
     raw_deser = "
-        // HTML comment discriminants equal their delimiter lengths (3 or 4).
+        // Trim the delimiters. Opening delimiter is 2 bytes (`//` or `/*`), except in HTML
+        // comments, whose discriminants equal their delimiter lengths (3 for `-->`, 4 for `<!--`).
+        // Closing delimiter is 2 bytes (`*/`) for block comments (discriminants 1 and 2), else 0.
+        // `(kind + 1) & 2` is 2 for 1 and 2, and 0 for 0, 3 and 4. It avoids a branch, which
+        // would be unpredictable, as files often contain both line and block comments.
         var kind = DESER[u8](POS_OFFSET.kind);
-        SOURCE_TEXT.slice(((THIS.start + (kind < 3 ? 2 : kind)) | 0), ((THIS.end - (THIS.type === 'Line' ? 0 : 2)) | 0))
+        SOURCE_TEXT.slice(((THIS.start + (kind < 3 ? 2 : kind)) | 0), ((THIS.end - ((kind + 1) & 2)) | 0))
     ",
     raw_deser_inline
 )]
