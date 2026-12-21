@@ -2115,6 +2115,12 @@ impl Gen for ObjectProperty<'_> {
                 p.add_source_mapping(self.key.span());
                 p.print_string("__proto__");
                 p.print_ascii_byte(b']');
+            } else if p.comments.is_empty()
+                || (!self.key.is_computed()
+                    && !p.has_comment_in_slot(self.node_id(), Slot::Dangling)
+                    && !p.has_leading_or_trailing_comments(self.key.node_id()))
+            {
+                self.key.print(p, ctx);
             } else {
                 print_signature_key(self.node_id(), &self.key, false, p, ctx);
             }
