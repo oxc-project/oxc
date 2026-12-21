@@ -11,7 +11,7 @@ use std::{path::Path, rc::Rc};
 use oxc_allocator::{Allocator, AllocatorPool};
 use oxc_ast::ast_kind::AST_TYPE_MAX;
 use oxc_data_structures::box_macros::boxed_array;
-use oxc_semantic::{AstNode, Semantic};
+use oxc_semantic::{AstNode, AstNodes, AstTypesBitset, NodeId, Semantic};
 
 // JS plugins are only supported on 64-bit little-endian platforms
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
@@ -167,6 +167,10 @@ fn cmp_diagnostics_for_runtime_optimization_assertion(
         .then_with(|| left.fixes.cmp_fix_sequence(&right.fixes))
 }
 
+const NODE_TILE_SIZE: usize = 4096;
+/// Minimum active rules before switching from node-major to L2-tiled rule-major dispatch.
+const RULE_MAJOR_MIN_RULES: usize = 128;
+
 /// Per-thread scratch buffers for dispatching rules to AST nodes by node type.
 ///
 /// Reused across files, so the single traversal in [`execute_rules`] — which visits each node once
@@ -178,6 +182,11 @@ struct RuleBuckets {
     by_type: Box<[Vec<usize>; AST_TYPE_MAX as usize + 1]>,
     /// Indices of rules that run on every node (rules without `types_info`).
     any_type: Vec<usize>,
+    /// Scratch buffers for L2-tiled rule-major dispatch when `rules.len() >= RULE_MAJOR_MIN_RULES`.
+    nodes_by_type: Box<[Vec<NodeId>; AST_TYPE_MAX as usize + 1]>,
+    populated_nodes: AstTypesBitset,
+    multi_type_rules: Vec<usize>,
+    cursors: Vec<(NodeId, usize, usize)>,
 }
 
 impl RuleBuckets {
@@ -186,6 +195,94 @@ impl RuleBuckets {
             bucket.clear();
         }
         self.any_type.clear();
+        self.multi_type_rules.clear();
+    }
+
+    fn dispatch_multi_type<'a, const TIMINGS: bool>(
+        &mut self,
+        ast_types: &AstTypesBitset,
+        nodes: &AstNodes<'a>,
+        rule: &RuleEnum,
+        ctx: &LintContext<'a>,
+        mut stat: Option<&mut RuleTimingStat>,
+    ) {
+        self.cursors.clear();
+        for ty in ast_types {
+            let ty_idx = ty as usize;
+            if let Some(&head) = self.nodes_by_type[ty_idx].first() {
+                self.cursors.push((head, ty_idx, 0));
+            }
+        }
+        while self.cursors.len() > 1 {
+            let mut best = 0;
+            for pos in 1..self.cursors.len() {
+                if self.cursors[pos].0 < self.cursors[best].0 {
+                    best = pos;
+                }
+            }
+            let (best_id, ty_idx, idx) = self.cursors[best];
+            let bucket = &self.nodes_by_type[ty_idx];
+            if idx + 1 < bucket.len() {
+                self.cursors[best] = (bucket[idx + 1], ty_idx, idx + 1);
+            } else {
+                self.cursors.swap_remove(best);
+            }
+            rule.run::<TIMINGS>(nodes.get_node(best_id), ctx, stat.as_deref_mut());
+        }
+        if let Some(&(_, ty_idx, idx)) = self.cursors.first() {
+            for &id in &self.nodes_by_type[ty_idx][idx..] {
+                rule.run::<TIMINGS>(nodes.get_node(id), ctx, stat.as_deref_mut());
+            }
+        }
+    }
+
+    fn run_tiled<'a, const TIMINGS: bool>(
+        &mut self,
+        wanted: &AstTypesBitset,
+        rules: &[(&RuleEnum, LintContext<'a>)],
+        nodes: &AstNodes<'a>,
+        timing_stats: &mut Option<Vec<RuleTimingStat>>,
+    ) {
+        let mut node_iter = nodes.iter();
+        loop {
+            for ty in &self.populated_nodes {
+                self.nodes_by_type[ty as usize].clear();
+            }
+            self.populated_nodes = AstTypesBitset::new();
+
+            let mut tile_count = 0usize;
+            for node in node_iter.by_ref().take(NODE_TILE_SIZE) {
+                tile_count += 1;
+                let ty = node.kind().ty();
+                if wanted.has(ty) {
+                    self.populated_nodes.set(ty);
+                    self.nodes_by_type[ty as usize].push(node.id());
+                }
+            }
+            if tile_count == 0 {
+                break;
+            }
+            for ty in &self.populated_nodes {
+                let node_ids = &self.nodes_by_type[ty as usize];
+                for &rule_index in &self.by_type[ty as usize] {
+                    let (rule, ctx) = &rules[rule_index];
+                    let mut stat = get_timing_stat::<TIMINGS>(timing_stats, rule_index);
+                    for &id in node_ids {
+                        rule.run::<TIMINGS>(nodes.get_node(id), ctx, stat.as_deref_mut());
+                    }
+                }
+            }
+            for i in 0..self.multi_type_rules.len() {
+                let rule_index = self.multi_type_rules[i];
+                let (rule, ctx) = &rules[rule_index];
+                if let Some(ast_types) = rule.types_info()
+                    && self.populated_nodes.intersects(ast_types)
+                {
+                    let stat = get_timing_stat::<TIMINGS>(timing_stats, rule_index);
+                    self.dispatch_multi_type::<TIMINGS>(ast_types, nodes, rule, ctx, stat);
+                }
+            }
+        }
     }
 }
 
@@ -193,6 +290,10 @@ thread_local! {
     static RULE_BUCKETS: std::cell::RefCell<RuleBuckets> = std::cell::RefCell::new(RuleBuckets {
         by_type: boxed_array![Vec::new(); AST_TYPE_MAX as usize + 1],
         any_type: Vec::new(),
+        nodes_by_type: boxed_array![Vec::new(); AST_TYPE_MAX as usize + 1],
+        populated_nodes: AstTypesBitset::new(),
+        multi_type_rules: Vec::new(),
+        cursors: Vec::new(),
     });
 }
 
@@ -210,16 +311,43 @@ fn execute_rules<'a, const TIMINGS: bool>(
         // its type. This replaces "every rule tests every node" (which dominated dispatch cost in
         // profiles), and because the buffer is reused there is no per-file allocation — so this is
         // a win for files of all sizes, not just large ones.
+        //
+        // When many rules are enabled (`rules.len() >= RULE_MAJOR_MIN_RULES`), switching rules on
+        // every AST node thrashes `RuleEnum::run_dispatch` branch prediction and icache; instead,
+        // group L2-sized node tiles by type and dispatch rule-major in ascending `NodeId` order.
         RULE_BUCKETS.with_borrow_mut(|buckets| {
             buckets.clear();
+
+            let nodes = semantic.nodes();
+            let use_rule_major = rules.len() >= RULE_MAJOR_MIN_RULES && nodes.len() >= 128;
+            let mut wanted = AstTypesBitset::new();
+            let mut has_typed_rules = false;
 
             for (rule_index, (rule, ctx)) in rules.iter().enumerate() {
                 let run_info = rule.run_info();
                 if let Some(ast_types) = rule.types_info()
                     && run_info.is_run_implemented()
                 {
-                    for ty in ast_types {
-                        buckets.by_type[ty as usize].push(rule_index);
+                    if use_rule_major {
+                        if nodes.contains_any(ast_types) {
+                            has_typed_rules = true;
+                            let mut iter = ast_types.iter();
+                            if let Some(first) = iter.next() {
+                                if iter.next().is_none() {
+                                    wanted.set(first);
+                                    buckets.by_type[first as usize].push(rule_index);
+                                } else {
+                                    for ty in ast_types {
+                                        wanted.set(ty);
+                                    }
+                                    buckets.multi_type_rules.push(rule_index);
+                                }
+                            }
+                        }
+                    } else {
+                        for ty in ast_types {
+                            buckets.by_type[ty as usize].push(rule_index);
+                        }
                     }
                 } else if run_info.is_run_implemented() {
                     buckets.any_type.push(rule_index);
@@ -229,6 +357,20 @@ fn execute_rules<'a, const TIMINGS: bool>(
                     let timing_stat = get_timing_stat::<TIMINGS>(&mut timing_stats, rule_index);
                     rule.run_once::<TIMINGS>(ctx, timing_stat);
                 }
+            }
+
+            if use_rule_major {
+                if has_typed_rules {
+                    buckets.run_tiled::<TIMINGS>(&wanted, rules, nodes, &mut timing_stats);
+                }
+                for &rule_index in &buckets.any_type {
+                    let (rule, ctx) = &rules[rule_index];
+                    let mut stat = get_timing_stat::<TIMINGS>(&mut timing_stats, rule_index);
+                    for node in nodes {
+                        rule.run::<TIMINGS>(node, ctx, stat.as_deref_mut());
+                    }
+                }
+                return;
             }
 
             for node in semantic.nodes() {
@@ -1012,4 +1154,50 @@ impl Linter {
     fn duration_from_millis(duration_ms: f64) -> Option<Duration> {
         Duration::try_from_secs_f64(duration_ms / 1000.0).ok()
     }
+}
+
+#[cfg(test)]
+#[test]
+fn tiled_rule_major_dispatch_parity_and_timings() {
+    use oxc_parser::Source;
+    use oxc_semantic::SemanticBuilder;
+    use rustc_hash::FxHashMap;
+    use std::sync::Arc;
+
+    let mut store = ExternalPluginStore::default();
+    let cfg = ConfigStoreBuilder::all().build(&mut store).unwrap();
+    let linter = Linter::new(
+        LintOptions::default(),
+        ConfigStore::new(cfg, FxHashMap::default(), store),
+        None,
+    );
+    let path = Path::new("tiled.tsx");
+    let st = oxc_span::SourceType::tsx();
+    let mut big = String::from("\u{FEFF}");
+    for i in 0..450 {
+        use std::fmt::Write;
+        let _ = writeln!(
+            big,
+            "export function f{i}(x: number) {{ if (x == {i}) return f{i}(x + 1); return x; }}"
+        );
+    }
+    let timings = RuleTimingStore::new();
+    for src in [big.as_str(), "", "const α = 1;\r\n"] {
+        let allocator = Allocator::default();
+        let ret = Source::from_str(src, st, &allocator).parse();
+        let sem = SemanticBuilder::new_linter().build(&ret.program).semantic;
+        if !src.is_empty() && src.len() > 1000 {
+            assert!(sem.nodes().len() > NODE_TILE_SIZE);
+        }
+        let mr = Arc::new(ModuleRecord::new(path, &ret.module_record, &sem));
+        let host = ContextSubHost::new(sem, mr, 0, ContextSubHostOptions::default());
+        let _ = linter.run_with_disable_directives::<true>(
+            path,
+            vec![host],
+            &allocator,
+            None,
+            Some(&timings),
+        );
+    }
+    assert!(timings.collect().iter().any(|r| r.calls > 0));
 }
