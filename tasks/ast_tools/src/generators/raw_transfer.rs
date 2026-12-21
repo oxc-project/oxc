@@ -2218,12 +2218,6 @@ struct Constants {
     tokens_offset_pos: u32,
     /// Offset within buffer of `u32` containing number of lexer `Token`s
     tokens_len_pos: u32,
-    /// Offset within buffer of `u32` containing offset of first non-ASCII byte in source text
-    #[expect(dead_code)]
-    first_non_ascii_offset_pos: u32,
-    /// Offset within buffer of `u32` containing offset of end of last non-ASCII character in source text
-    #[expect(dead_code)]
-    last_non_ascii_char_end_offset_pos: u32,
     /// Offset of `Program` in buffer, relative to position of `RawTransferData`
     program_offset: u32,
     /// Offset of `u32` source text start pos, relative to position of `Program`
@@ -2283,7 +2277,6 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         module_kind_commonjs,
         raw_metadata_size,
         raw_metadata_align,
-        ..
     } = consts;
 
     let data_pointer_pos_32 = data_pointer_pos / 4;
@@ -2536,10 +2529,6 @@ fn get_constants(schema: &Schema) -> Constants {
         raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_offset").offset_64();
     let tokens_len_pos =
         raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_len").offset_64();
-    let first_non_ascii_offset_pos =
-        raw_metadata_pos + raw_metadata_struct.field_by_name("first_non_ascii_offset").offset_64();
-    let last_non_ascii_char_end_offset_pos = raw_metadata_pos
-        + raw_metadata_struct.field_by_name("last_non_ascii_char_end_offset").offset_64();
 
     let program_offset = schema
         .type_by_name("RawTransferData")
@@ -2588,8 +2577,6 @@ fn get_constants(schema: &Schema) -> Constants {
         has_bom_pos,
         tokens_offset_pos,
         tokens_len_pos,
-        first_non_ascii_offset_pos,
-        last_non_ascii_char_end_offset_pos,
         program_offset,
         source_start_offset,
         source_len_offset,

@@ -12,17 +12,11 @@ mod visit;
 pub use converter::Utf8ToUtf16Converter;
 
 use converter::StrCopier;
-use translation::{Translation, build_translations, first_non_ascii};
+use translation::{Translation, build_translations};
 
 /// Conversion table of UTF-8 span offsets to UTF-16.
 pub struct Utf8ToUtf16 {
     translations: Vec<Translation>,
-    /// Offset of first non-ASCII byte in source text, relative to start of source text.
-    /// Length of source text if it's all ASCII.
-    first_non_ascii_offset: u32,
-    /// Offset of end of last non-ASCII character in source text, relative to start of source text.
-    /// 0 if source text is all ASCII.
-    last_non_ascii_char_end_offset: u32,
     /// Address of UTF-8 offset 0.
     /// Start of source text, minus the length of any prefix which was trimmed off it.
     /// Used to locate strings in source text. Never dereferenced.
@@ -43,7 +37,7 @@ impl Utf8ToUtf16 {
         // If no translations have been added after the first `0, 0` dummy, then source is entirely ASCII.
         // Remove the dummy entry.
         // Therefore, `translations` always has at least 2 entries, if it has any.
-        let (first_non_ascii_offset, last_non_ascii_char_end_offset) = if translations.len() == 1 {
+        if translations.len() == 1 {
             // In conformance tests, force offset conversion to happen on all inputs,
             // even if they are pure ASCII
             if cfg!(feature = "conformance") {
@@ -51,31 +45,10 @@ impl Utf8ToUtf16 {
             } else {
                 translations.clear();
             }
-
-            // Cannot truncate because source text is less than `u32::MAX` bytes long
-            // (bounded by `MAX_LEN`, defined in `oxc_parser`)
-            #[expect(clippy::cast_possible_truncation)]
-            let source_len = source_text.len() as u32;
-            (source_len, 0)
-        } else {
-            // 1st translation after the dummy is for the first non-ASCII character.
-            // Last translation is for the last non-ASCII character, and its `utf8_offset`
-            // is the end of that character.
-            let first_non_ascii_offset = first_non_ascii(source_text, translations[1].utf8_offset);
-            #[expect(clippy::missing_panics_doc, reason = "infallible")]
-            let last_non_ascii_char_end_offset = translations.last().unwrap().utf8_offset;
-            (first_non_ascii_offset, last_non_ascii_char_end_offset)
-        };
+        }
 
         let (source_start_addr, source_end_offset) = source_location(source_text, 0);
-
-        Self {
-            translations,
-            first_non_ascii_offset,
-            last_non_ascii_char_end_offset,
-            source_start_addr,
-            source_end_offset,
-        }
+        Self { translations, source_start_addr, source_end_offset }
     }
 
     /// Create new [`Utf8ToUtf16`] conversion table from source text with an offset.
@@ -94,47 +67,8 @@ impl Utf8ToUtf16 {
 
         build_translations(source_text, &mut translations, offset);
 
-        let first_non_ascii_offset = match translations.get(2) {
-            // 1st translation after the 2 above is for the first non-ASCII character
-            Some(translation) => first_non_ascii(source_text, translation.utf8_offset - offset),
-            // No translations added, so source text is all ASCII.
-            // Cannot truncate because source text is less than `u32::MAX` bytes long
-            // (bounded by `MAX_LEN`, defined in `oxc_parser`).
-            #[expect(clippy::cast_possible_truncation)]
-            None => source_text.len() as u32,
-        };
-
-        // Last translation is for the last non-ASCII character, and its `utf8_offset` is the end
-        // of that character. If source text is all ASCII, last translation is the `offset, offset`
-        // entry added above, so this is 0.
-        #[expect(clippy::missing_panics_doc, reason = "infallible")]
-        let last_non_ascii_char_end_offset = translations.last().unwrap().utf8_offset - offset;
-
         let (source_start_addr, source_end_offset) = source_location(source_text, offset);
-
-        Self {
-            translations,
-            first_non_ascii_offset,
-            last_non_ascii_char_end_offset,
-            source_start_addr,
-            source_end_offset,
-        }
-    }
-
-    /// Get offsets of the first non-ASCII byte in source text, and of the end of the last
-    /// non-ASCII character in source text.
-    ///
-    /// Returns `(first_non_ascii_offset, last_non_ascii_char_end_offset)`.
-    /// If source text is all ASCII, returns `(source_text.len(), 0)`.
-    ///
-    /// Offsets are relative to start of the `source_text` which this [`Utf8ToUtf16`]
-    /// was created from. For a [`Utf8ToUtf16`] created with [`new_with_offset`],
-    /// `offset` is not added (unlike the UTF-8 offsets which the converter takes).
-    ///
-    /// [`new_with_offset`]: Self::new_with_offset
-    #[inline]
-    pub fn non_ascii_offsets(&self) -> (u32, u32) {
-        (self.first_non_ascii_offset, self.last_non_ascii_char_end_offset)
+        Self { translations, source_start_addr, source_end_offset }
     }
 
     /// Create a [`Utf8ToUtf16Converter`] converter, to convert offsets from UTF-8 to UTF-16.
@@ -599,45 +533,6 @@ mod test {
                         "{source_text:?} trimmed {trimmed_len} at {utf8_offset}"
                     );
                 }
-            }
-        }
-    }
-
-    #[test]
-    fn non_ascii_offsets() {
-        let mut text = "_".repeat(100);
-        text.push_str("£_ऊ_🤨_");
-        text.push_str(&"_".repeat(40));
-
-        // Every slice of `text` which starts and ends on a character boundary.
-        // Between them, these slices have the first non-ASCII character at every offset from 0 to 100,
-        // and the first and last non-ASCII characters of each width. They start at every alignment,
-        // and include slices which are all ASCII.
-        // So they exercise the unaligned head, the aligned body, and the tail of `build_translations`.
-        let boundaries = || (0..=text.len()).filter(|&offset| text.is_char_boundary(offset));
-        for start in boundaries() {
-            for end in boundaries().filter(|&end| end >= start) {
-                let source_text = &text[start..end];
-
-                #[expect(clippy::cast_possible_truncation)]
-                let expected_first = source_text
-                    .bytes()
-                    .position(|byte| !byte.is_ascii())
-                    .unwrap_or(source_text.len()) as u32;
-                #[expect(clippy::cast_possible_truncation)]
-                let expected_last_end = source_text
-                    .bytes()
-                    .rposition(|byte| !byte.is_ascii())
-                    .map_or(0, |index| index + 1) as u32;
-
-                let expected = (expected_first, expected_last_end);
-
-                let table = Utf8ToUtf16::new(source_text);
-                assert_eq!(table.non_ascii_offsets(), expected, "{start}..{end}");
-
-                // Offsets are relative to start of `source_text`, not including the trimmed prefix
-                let table = Utf8ToUtf16::new_with_offset(source_text, 3);
-                assert_eq!(table.non_ascii_offsets(), expected, "{start}..{end} trimmed 3");
             }
         }
     }

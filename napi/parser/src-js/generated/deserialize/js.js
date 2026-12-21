@@ -54,7 +54,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       sourceText.length === sourceByteLen
         ? sourceText
         : latin1Slice.call(buffer, sourceStartPos, sourceStartPos + sourceByteLen);
-    var data = deserialize(int32[536870890]);
+    var data = deserialize(int32[536870892]);
     resetBuffer();
     return data;
   },
