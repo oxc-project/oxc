@@ -65,13 +65,9 @@ jobs:
   seabed:
     needs: determine-matrix
     # Runs on every PR, including the middle of a native GitHub stack: Seabed compares each PR with the PR below it.
-    # Fork PRs get no OIDC token to upload with, so skip them before building.
-    if: >
-      needs.determine-matrix.outputs.matrix != '[]' &&
-      (
-        github.event_name != 'pull_request' ||
-        github.event.pull_request.head.repo.full_name == github.repository
-      )
+    # Fork PRs too: they get no OIDC token, so the Seabed action saves their counts as an artifact that Seabed reads
+    # from GitHub, and reports them without ever using them as a baseline.
+    if: needs.determine-matrix.outputs.matrix != '[]'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -104,7 +100,7 @@ jobs:
           echo "bench=$bench" >> "$GITHUB_OUTPUT"
 
       - name: Measure with Seabed
-        uses: oxc-project/seabed/actions/criterion@22c3678805c94e1cc25f24b3ecb4a8a4b5ebbe12
+        uses: oxc-project/seabed/actions/criterion@1b60bad543c6e7d7444fe32c72e3a0d5240662ae
         with:
           benchmarks: ${{ steps.build.outputs.bench }}
           tools: inscount valgrind
