@@ -446,6 +446,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
         Self::inline_single_use_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
+        ctx.state.preserved_comments.update_list(ctx.ancestry.parent(), stmts);
         ctx.state.reprocessing_statements = was_reprocessing;
     }
 
