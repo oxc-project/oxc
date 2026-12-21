@@ -811,9 +811,16 @@ impl Gen for Function<'_> {
             }
             if self.r#async {
                 p.print_str("async ");
+                // A generator can have a line comment before `*`. It cannot go after `async`.
+                if !self.generator
+                    && let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling)
+                {
+                    p.print_before_token(&comments);
+                }
             }
             p.print_str("function");
             if self.generator {
+                p.print_inline_comments(self.node_id(), Slot::Dangling);
                 p.print_ascii_byte(b'*');
                 p.print_soft_space();
             }
@@ -2985,7 +2992,9 @@ impl Gen for ImportMeta {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
-        p.print_str("import.meta");
+        p.print_str("import.");
+        p.print_dangling_operand_comments(self.node_id());
+        p.print_str("meta");
     }
 }
 
@@ -2993,7 +3002,9 @@ impl Gen for NewTarget {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
-        p.print_str("new.target");
+        p.print_str("new.");
+        p.print_dangling_operand_comments(self.node_id());
+        p.print_str("target");
     }
 }
 

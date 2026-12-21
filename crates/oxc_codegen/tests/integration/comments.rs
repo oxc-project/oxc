@@ -37,6 +37,11 @@ fn test_comments_preserved_once_and_idempotent() {
         "try {} // a\ncatch (e // b\n) {} // c\nfinally {}",
         "for (let i = 0; i // test\n; i++ // update\n) {}",
         "await /* a */ using x = f(); for (await /* b */ using /* c */ y of ys) {}",
+        "const f = async /* keep */ function () {};",
+        "const f = async /* a */ function // b\n* g() {};",
+        "const f = function /* keep */ * () {};",
+        "const x = import /* a */ . /* b */ meta;",
+        "function f() { return new.// keep\ntarget; }",
         "const o = { get /* open */ [/* key */ k /* end */] /* params */ () {} };",
         "const a = [.../* spread */ xs, /* end */];",
         "const t = tag /* tag */ `value = ${x /* inner */}`;",
@@ -132,6 +137,10 @@ fn minify_keeps_comments_in_place() {
         (r#"(/* key */ "default") === key;"#, r#"(/* key */"default")===key;"#),
         ("{ const x = 1 /* end */; }", "{const x=1/* end */;}"),
         ("for (await /* c */ using x of xs) {}", "for(await using/* c */x of xs){}"),
+        ("const f = async /* c */ function () {};", "const f=async /* c */function(){};"),
+        ("const f = function /* c */ * () {};", "const f=function/* c */*(){};"),
+        ("const x = import./* c */meta;", "const x=import./* c */meta;"),
+        ("function f() { return new./* c */target; }", "function f(){return new./* c */target}"),
         ("const { x: /* same */ x } = obj;", "const{x:/* same */x}=obj;"),
         ("({ x: /* same */ x } = obj);", "({x:/* same */x}=obj);"),
         ("const [a, , // hole\nb] = xs;", "const[a,,// hole\nb]=xs;"),
@@ -232,6 +241,8 @@ fn member_and_call_comments() {
 
 #[test]
 fn expression_operand_comments() {
+    test_same("const x = import./* keep */ meta;\n");
+    test_same("function f() {\n\treturn new./* keep */ target;\n}\n");
     test_same("const t = tag /* tag */`value = ${x /* inner */}`;\n");
     test_same("const x = await /* value */ f();\n");
     test_same("const x = /** @type {Foo} */ ({});\n");
@@ -291,6 +302,8 @@ fn destructuring_comments() {
 
 #[test]
 fn parameter_list_comments() {
+    test_same("const f = async /* keep */ function() {};\n");
+    test_same("const f = async function // keep\n* g() {};\n");
     test_same("type F = <T,> /* open */(x: T) /* close */ => T;\n");
     test_same("type F = new <T,> /* open */(x: T) /* close */ => T;\n");
     test_same("interface I {\n\tnew () /* a */: T;\n\t() /* b */: T;\n\tf() /* c */: T;\n}\n");
