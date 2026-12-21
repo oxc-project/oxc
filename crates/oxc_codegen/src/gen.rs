@@ -1865,8 +1865,7 @@ impl GenExpr for CallExpression<'_> {
             } else if is_arrow_body {
                 p.start_of_arrow_expr = p.code_len();
             }
-            p.print_call_operand(&self.callee, Precedence::Postfix, Context::empty());
-            p.print_inline_trailing_comments(self.callee.node_id());
+            p.print_chain_operand(&self.callee, Context::empty());
             if self.optional {
                 p.print_str("?.");
                 if !self.arguments.is_empty()
