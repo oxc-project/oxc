@@ -944,7 +944,7 @@ impl Gen for FormalParameters<'_> {
 }
 
 impl Codegen<'_> {
-    fn print_module_string(&mut self, string: &StringLiteral<'_>) {
+    pub(super) fn print_module_string(&mut self, string: &StringLiteral<'_>) {
         self.print_leading_comments_anchored_to_self(string.node_id());
         self.print_string_literal(string, false);
         self.print_inline_trailing_comments(string.node_id());
@@ -1704,38 +1704,53 @@ impl GenExpr for ComputedMemberExpression<'_> {
             .get_identifier_reference()
             .is_some_and(|r| p.get_identifier_reference_name(r) == "let");
         p.wrap(wrap, |p| {
-            self.object.print_expr(p, Precedence::Postfix, ctx.intersection(Context::FORBID_CALL));
+            p.print_member_object(&self.object, ctx);
         });
         if self.optional {
             p.print_str("?.");
         }
+        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            p.print_after_token(&comments);
+        }
         p.print_ascii_byte(b'[');
+        p.print_leading_comments_before_expression(&self.expression);
         self.expression.print_expr(p, Precedence::Lowest, Context::empty());
+        p.print_inline_trailing_comments(self.expression.node_id());
         p.print_ascii_byte(b']');
+    }
+}
+
+impl Codegen<'_> {
+    fn print_member_dot(&mut self, id: NodeId, optional: bool, property: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_after_token(&comments);
+        }
+        if optional {
+            self.print_ascii_byte(b'?');
+        }
+        self.print_ascii_byte(b'.');
+        if let Some(comments) = self.take_comments(property, Slot::Leading) {
+            self.print_comments_anchored_to_self(&comments);
+        }
     }
 }
 
 impl GenExpr for StaticMemberExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, _precedence: Precedence, ctx: Context) {
-        self.object.print_expr(p, Precedence::Postfix, ctx.intersection(Context::FORBID_CALL));
-        if self.optional {
-            p.print_ascii_byte(b'?');
-        } else if p.need_space_before_dot == p.code_len() {
+        p.print_member_object(&self.object, ctx);
+        if !self.optional && p.need_space_before_dot == p.code_len() {
             // `0.toExponential()` is invalid, add a space before the dot, `0 .toExponential()` is valid
             p.print_hard_space();
         }
-        p.print_ascii_byte(b'.');
+        p.print_member_dot(self.node_id(), self.optional, self.property.node_id());
         self.property.print(p, ctx);
     }
 }
 
 impl GenExpr for PrivateFieldExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, _precedence: Precedence, ctx: Context) {
-        self.object.print_expr(p, Precedence::Postfix, ctx.intersection(Context::FORBID_CALL));
-        if self.optional {
-            p.print_ascii_byte(b'?');
-        }
-        p.print_ascii_byte(b'.');
+        p.print_member_object(&self.object, ctx);
+        p.print_member_dot(self.node_id(), self.optional, self.field.node_id());
         self.field.print(p, ctx);
     }
 }
@@ -1786,18 +1801,26 @@ impl GenExpr for CallExpression<'_> {
             } else if is_arrow_body {
                 p.start_of_arrow_expr = p.code_len();
             }
-            self.callee.print_expr(p, Precedence::Postfix, Context::empty());
+            p.print_call_operand(&self.callee, Precedence::Postfix, Context::empty());
+            p.print_inline_trailing_comments(self.callee.node_id());
             if self.optional {
                 p.print_str("?.");
+                if !self.arguments.is_empty()
+                    && p.has_slot(Slot::Dangling)
+                    && p.comments
+                        .get(&(self.node_id(), Slot::Dangling))
+                        .is_some_and(|group| !group[0].preceded_by_newline())
+                    && let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling)
+                {
+                    p.print_after_token(&comments);
+                }
             }
             if let Some(type_parameters) = &self.type_arguments {
                 type_parameters.print(p, ctx);
             }
-            if !cjs_module_lexer::try_print_define_property_call(p, self, ctx)
-                && !cjs_module_lexer::try_print_require_call(p, self)
-            {
-                p.print_arguments(self.node_id(), self.span, &self.arguments, ctx);
-            }
+            let quoted =
+                if p.options.minify { cjs_module_lexer::quoted_argument(self) } else { None };
+            p.print_arguments(self.node_id(), self.span, &self.arguments, quoted, ctx);
         });
     }
 }
@@ -1809,6 +1832,9 @@ impl Gen for Argument<'_> {
                 p.mark_comment_owner(elem.node_id());
                 p.add_source_mapping(elem.span);
                 p.print_ellipsis();
+                if !matches!(elem.argument, Expression::SequenceExpression(_)) {
+                    p.print_leading_comments_before_expression(&elem.argument);
+                }
                 &elem.argument
             }
             // The argument list prints trailing comments after the comma.
@@ -1829,7 +1855,7 @@ impl Gen for Argument<'_> {
         } else {
             Precedence::Comma
         };
-        expr.print_expr(p, precedence, Context::empty());
+        p.print_call_operand(expr, precedence, Context::empty());
     }
 }
 
@@ -2670,8 +2696,25 @@ impl GenExpr for NewExpression<'_> {
             p.print_space_before_identifier();
             p.add_source_mapping(self.span);
             p.print_str("new");
-            p.print_soft_space();
-            self.callee.print_expr(p, Precedence::New, Context::FORBID_CALL);
+            if !p.comments.is_empty()
+                && matches!(
+                    self.callee,
+                    Expression::CallExpression(_)
+                        | Expression::ChainExpression(_)
+                        | Expression::TSAsExpression(_)
+                        | Expression::TSSatisfiesExpression(_)
+                )
+            {
+                p.print_soft_space();
+                p.print_call_operand(&self.callee, Precedence::New, Context::FORBID_CALL);
+            } else {
+                p.print_expression_comments(&self.callee, true);
+                self.callee.print_expr(p, Precedence::New, Context::FORBID_CALL);
+            }
+            let trailing = p.has_comment_in_slot(self.callee.node_id(), Slot::Trailing);
+            if trailing {
+                p.print_inline_trailing_comments(self.callee.node_id());
+            }
             if let Some(type_parameters) = &self.type_arguments {
                 type_parameters.print(p, ctx);
             }
@@ -2681,9 +2724,10 @@ impl GenExpr for NewExpression<'_> {
                 || !self.arguments.is_empty()
                 || self.type_arguments.is_some()
                 || precedence >= Precedence::Postfix
+                || trailing
                 || p.has_comment_in_slot(self.node_id(), Slot::Dangling)
             {
-                p.print_arguments(self.node_id(), self.span, &self.arguments, ctx);
+                p.print_arguments(self.node_id(), self.span, &self.arguments, None, ctx);
             }
         });
     }
@@ -4951,7 +4995,7 @@ impl GenExpr for V8IntrinsicExpression<'_> {
             p.add_source_mapping(self.span);
             p.print_ascii_byte(b'%');
             self.name.print(p, Context::empty());
-            p.print_arguments(self.node_id(), self.span, &self.arguments, ctx);
+            p.print_arguments(self.node_id(), self.span, &self.arguments, None, ctx);
         });
     }
 }

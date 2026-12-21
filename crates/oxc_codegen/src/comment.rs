@@ -543,6 +543,17 @@ impl Codegen<'_> {
         }
     }
 
+    pub(crate) fn has_expression_leading_comment(&self, mut expr: &Expression<'_>) -> bool {
+        while !is_pife_function(expr) {
+            if self.has_comment(expr.node_id()) {
+                return true;
+            }
+            let Expression::ParenthesizedExpression(paren) = expr else { break };
+            expr = &paren.expression;
+        }
+        false
+    }
+
     pub(crate) fn print_leading_comments_before_expression(&mut self, expression: &Expression<'_>) {
         self.print_expression_comments(expression, false);
     }

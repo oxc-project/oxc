@@ -64,6 +64,18 @@ fn test_comments_preserved_once_and_idempotent() {
         "a = (b + c /* inner */) /* outer */ * d;",
         "const x = (/* inner */ a /* left */ + // right\nb) /* outer */;",
         "obj /* receiver */ ?.method(/* empty */); // trailing",
+        "obj // receiver\n?. // name\nmethod // callee\n?.(// arg\nx // end\n);",
+        "a?. // bracket\n[// key\nx // end\n] /* call */ (y);",
+        "a?. /* gap */ (/* first */ a, /* second */ b);",
+        "new // callee\nC // args\n();",
+        "new /* callee */ C /* args */ (/* before */ ... /* spread */ items);",
+        "function f() { return (// before\nfn /* after */)(); }",
+        "(/* obj */ {}).m((/* arg */ x));",
+        "f((x as T) /* end */);",
+        "class C { #x; f() { return this?. /* name */ #x; } }",
+        r#"require(/* path */ "m" /* end */);"#,
+        r#"Object.defineProperty(/* obj */ exports, /* key */ "x", {});"#,
+        r#"exports /* lhs */ [/* key */ "x" /* end */] = 1;"#,
         "type T = Box</* arg */ A | /* union */ B /* end */>;",
         "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
         "const n /* count */: number /* units */ = 1;",
@@ -123,6 +135,18 @@ fn minify_keeps_comments_in_place() {
         ),
         ("for (const x /* a */ of /* b */ xs) /* c */ ;", "for(const x/* a */of/* b */xs)/* c */;"),
         ("new X(/* args */);", "new X(\n/* args */\n);"),
+        ("new /* a */ X /* b */ ();", "new/* a */X/* b */();"),
+        ("a /* a */ . /* b */ f // c\n(x);", "a/* a */./* b */f// c\n(x);"),
+        ("a?. /* gap */ [/* key */ x /* end */];", "a?./* gap */[/* key */x/* end */];"),
+        (r#"require(/* path */ "m");"#, "require(\n/* path */\n\"m\");"),
+        (
+            r#"Reflect.defineProperty(exports, /* key */ "x", {});"#,
+            "Reflect.defineProperty(exports,\n/* key */\n\"x\",{});",
+        ),
+        (
+            r#"exports /* obj */ [/* k */ "x" /* t */] = 1;"#,
+            r#"exports/* obj */[/* k */"x"/* t */]=1;"#,
+        ),
         ("type T = A /* end */ | B;", "type T=A/* end */|B;"),
         ("type T = number[/* inner */];", "type T=number[/* inner */];"),
         ("const v = (x! // c\n)!;", "const v=(x!// c\n)!;"),
@@ -159,6 +183,29 @@ fn minify_keeps_comments_in_place() {
     ] {
         test_options(source, expected, options.clone());
         test_options(expected, expected, options.clone());
+    }
+}
+
+#[test]
+fn member_and_call_comments() {
+    test_same("a /* receiver */./* name */ b /* call */(x);\n");
+    test_same("a // receiver\n?.b // call\n?.(x);\n");
+    test_same("a?. /* gap */[/* key */ b /* end */] /* call */();\n");
+    test_same("a?. /* gap */(x);\n");
+    test("a?.(x,\n // tail\n);", "a?.(\n\tx\n\t// tail\n);\n");
+    test_same("new /* callee */ C /* args */(.../* spread */ args);\n");
+    test_same("(/* callee */ f /* end */)((/* arg */ x));\n");
+    test_same("require(\n\t/* path */\n\t\"m\"\n\t/* end */\n);\n");
+    for (source, expected) in [
+        ("(/* callee */ f /* call */)(x);", "(/* callee */ f /* call */)(x);\n"),
+        ("new (f() /* call */)(x);", "new (f() /* call */)(x);\n"),
+        ("f((x as T) /* end */);", "f(\n\t(x as T)\n\t/* end */\n);\n"),
+        ("f((/* seq */ x, y));", "f(\n\t(/* seq */ x, y)\n);\n"),
+        ("f((/* fn */ () => {}));", "f(\n\t(/* fn */ () => {})\n);\n"),
+    ] {
+        let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
+        test_with_parse_options(source, expected, options);
+        test_with_parse_options(expected, expected, options);
     }
 }
 
