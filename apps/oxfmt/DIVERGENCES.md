@@ -2010,74 +2010,188 @@ as `<!-- prettier-ignore -->` keeps a node in every mode in both outputs. What J
 ```
 
 Under `"html"` and `"none"` an attribute's quote is HTML's rule's, `"` unless the value holds more of it, a component's prop's too (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-component-prop-as-written);
-`jsxSingleQuote` applies under `"jsx"`, where the template lays out as JSX (DIVERGENCES.md#astro-expression-markup-by-mode),
+`jsxSingleQuote` applies under `"jsx"`, where the template lays out as JSX (`oxc_formatter_htmlish`'s AGENTS.md "What Astro reads" rule 3),
 to the attributes htmlish writes there too (a `<pre>`'s, a `<textarea>`'s, an `is:raw` element's, a `style` value), by one rule:
 `'` unless the value as printed holds more `'` than `"`, the chosen quote escaped, and the strings of an `on*` value in `"` (`onclick='f("a")'`).
 `prettier-plugin-astro` follows `jsxSingleQuote` in every mode.
 
-## astro-expression-markup-by-mode
+## astro-expression-markup-in-parens
 
-- Why: uniform-rule (markup lays out in its mode's language: HTML's under `astro.compressHTML: "html"` / `"none"`, JSX's under `"jsx"`)
+- Why: uniform-rule (a `{}`'s code lays out as JS wherever it is, in every mode)
 - Pin: `conformance/fixtures/astro/compress-html/markup-parens.astro`, `conformance/fixtures/astro/jsx/script-in-expression.astro`
 - Conformance:
+  - `externals/astro-examples/blog/src/pages/blog/index.astro`
+  - `externals/astro-examples/hackernews/src/components/Nav.astro`
+  - `externals/astro-examples/portfolio/src/components/Icon.astro`
+  - `externals/astro-examples/portfolio/src/components/Nav.astro`
+  - `externals/astro-examples/portfolio/src/pages/index.astro`
+  - `externals/astro-examples/portfolio/src/pages/work.astro`
+  - `externals/astro-examples/portfolio/src/pages/work/*`
+  - `externals/astro-examples/ssr/src/components/ProductListing.astro`
+  - `externals/astro-examples/ssr/src/components/TextDecorationSkip.astro`
+  - `externals/astro-examples/ssr/src/pages/cart.astro`
   - `externals/astro-examples/starlog/src/pages/index.astro`
-  - `externals/astro-starlight/src/components/Head.astro`
+  - `externals/astro-starlight/src/components-internals/TableOfContents/TableOfContentsList.astro`
+  - `externals/astro-starlight/src/components/EditLink.astro`
+  - `externals/astro-starlight/src/components/Footer.astro`
   - `externals/astro-starlight/src/components/Hero.astro`
-  - `externals/astro-starlight/src/components/PageSidebar.astro`
-  - `externals/astro-starlight/src/components/Select.astro`
-  - `externals/astro-starlight/src/components/SiteTitle.astro`
+  - `externals/astro-starlight/src/components/LanguageSelect.astro`
+  - `externals/astro-starlight/src/components/LastUpdated.astro`
+  - `externals/astro-starlight/src/components/MobileTableOfContents.astro`
+  - `externals/astro-starlight/src/components/PageFrame.astro`
+  - `externals/astro-starlight/src/components/Pagination.astro`
+  - `externals/astro-starlight/src/components/SidebarSublist.astro`
   - `externals/astro-starlight/src/components/SocialIcons.astro`
+  - `externals/astro-starlight/src/components/TableOfContents.astro`
+  - `externals/astro-starlight/src/components/TwoColumnContent.astro`
   - `externals/astro-starlight/src/user-components/Tabs.astro`
-  - `externals/astrowind/components/blog/Grid.astro`
-  - `externals/astrowind/components/blog/Headline.astro`
-  - `externals/astrowind/components/blog/ListItem.astro`
-  - `externals/astrowind/components/blog/SinglePost.astro`
+  - `externals/astrowind/components/blog/List.astro`
+  - `externals/astrowind/components/blog/Pagination.astro`
   - `externals/astrowind/components/blog/Tags.astro`
-  - `externals/astrowind/components/common/Image.astro`
+  - `externals/astrowind/components/common/ToggleTheme.astro`
+  - `externals/astrowind/components/ui/Form.astro`
   - `externals/astrowind/components/ui/Headline.astro`
   - `externals/astrowind/components/ui/Timeline.astro`
+  - `externals/astrowind/components/widgets/BlogHighlightedPosts.astro`
+  - `externals/astrowind/components/widgets/BlogLatestPosts.astro`
+  - `externals/astrowind/components/widgets/Brands.astro`
+  - `externals/astrowind/components/widgets/CallToAction.astro`
+  - `externals/astrowind/components/widgets/Contact.astro`
   - `externals/astrowind/components/widgets/Content.astro`
+  - `externals/astrowind/components/widgets/FAQs.astro`
+  - `externals/astrowind/components/widgets/Features.astro`
+  - `externals/astrowind/components/widgets/Features2.astro`
+  - `externals/astrowind/components/widgets/Features3.astro`
   - `externals/astrowind/components/widgets/Footer.astro`
   - `externals/astrowind/components/widgets/Header.astro`
   - `externals/astrowind/components/widgets/Hero.astro`
   - `externals/astrowind/components/widgets/Hero2.astro`
   - `externals/astrowind/components/widgets/HeroText.astro`
+  - `externals/astrowind/components/widgets/Pricing.astro`
+  - `externals/astrowind/components/widgets/Stats.astro`
+  - `externals/astrowind/components/widgets/Steps.astro`
+  - `externals/astrowind/components/widgets/Steps2.astro`
+  - `externals/astrowind/components/widgets/Testimonials.astro`
+  - `externals/fulldev-ui/components/blocks/articles-1.astro`
+  - `externals/fulldev-ui/components/blocks/articles-2.astro`
+  - `externals/fulldev-ui/components/blocks/articles-3.astro`
+  - `externals/fulldev-ui/components/blocks/articles-4.astro`
+  - `externals/fulldev-ui/components/blocks/banner-2.astro`
+  - `externals/fulldev-ui/components/blocks/blocks-1.astro`
+  - `externals/fulldev-ui/components/blocks/contact-1.astro`
+  - `externals/fulldev-ui/components/blocks/contact-2.astro`
+  - `externals/fulldev-ui/components/blocks/contact-3.astro`
+  - `externals/fulldev-ui/components/blocks/content-1.astro`
+  - `externals/fulldev-ui/components/blocks/content-2.astro`
+  - `externals/fulldev-ui/components/blocks/content-3.astro`
+  - `externals/fulldev-ui/components/blocks/content-4.astro`
+  - `externals/fulldev-ui/components/blocks/cta-1.astro`
+  - `externals/fulldev-ui/components/blocks/cta-2.astro`
+  - `externals/fulldev-ui/components/blocks/cta-3.astro`
+  - `externals/fulldev-ui/components/blocks/cta-4.astro`
+  - `externals/fulldev-ui/components/blocks/cta-5.astro`
+  - `externals/fulldev-ui/components/blocks/cta-6.astro`
+  - `externals/fulldev-ui/components/blocks/cta-7.astro`
+  - `externals/fulldev-ui/components/blocks/cta-8.astro`
+  - `externals/fulldev-ui/components/blocks/doc-1.astro`
+  - `externals/fulldev-ui/components/blocks/faqs-1.astro`
+  - `externals/fulldev-ui/components/blocks/faqs-2.astro`
+  - `externals/fulldev-ui/components/blocks/faqs-3.astro`
+  - `externals/fulldev-ui/components/blocks/faqs-4.astro`
+  - `externals/fulldev-ui/components/blocks/features-1.astro`
+  - `externals/fulldev-ui/components/blocks/features-2.astro`
+  - `externals/fulldev-ui/components/blocks/features-3.astro`
+  - `externals/fulldev-ui/components/blocks/features-4.astro`
+  - `externals/fulldev-ui/components/blocks/features-5.astro`
+  - `externals/fulldev-ui/components/blocks/features-6.astro`
+  - `externals/fulldev-ui/components/blocks/footer-1.astro`
+  - `externals/fulldev-ui/components/blocks/footer-2.astro`
+  - `externals/fulldev-ui/components/blocks/footer-3.astro`
+  - `externals/fulldev-ui/components/blocks/header-1.astro`
+  - `externals/fulldev-ui/components/blocks/header-2.astro`
+  - `externals/fulldev-ui/components/blocks/header-3.astro`
   - `externals/fulldev-ui/components/blocks/header-4.astro`
   - `externals/fulldev-ui/components/blocks/header-5.astro`
+  - `externals/fulldev-ui/components/blocks/hero-1.astro`
+  - `externals/fulldev-ui/components/blocks/hero-10.astro`
+  - `externals/fulldev-ui/components/blocks/hero-11.astro`
+  - `externals/fulldev-ui/components/blocks/hero-12.astro`
+  - `externals/fulldev-ui/components/blocks/hero-13.astro`
+  - `externals/fulldev-ui/components/blocks/hero-2.astro`
+  - `externals/fulldev-ui/components/blocks/hero-3.astro`
+  - `externals/fulldev-ui/components/blocks/hero-4.astro`
+  - `externals/fulldev-ui/components/blocks/hero-5.astro`
+  - `externals/fulldev-ui/components/blocks/hero-6.astro`
+  - `externals/fulldev-ui/components/blocks/hero-7.astro`
+  - `externals/fulldev-ui/components/blocks/hero-8.astro`
+  - `externals/fulldev-ui/components/blocks/hero-9.astro`
+  - `externals/fulldev-ui/components/blocks/links-2.astro`
+  - `externals/fulldev-ui/components/blocks/logos-1.astro`
+  - `externals/fulldev-ui/components/blocks/logos-2.astro`
+  - `externals/fulldev-ui/components/blocks/logos-3.astro`
+  - `externals/fulldev-ui/components/blocks/pricing-1.astro`
+  - `externals/fulldev-ui/components/blocks/pricing-2.astro`
+  - `externals/fulldev-ui/components/blocks/pricing-3.astro`
+  - `externals/fulldev-ui/components/blocks/product-1.astro`
+  - `externals/fulldev-ui/components/blocks/products-1.astro`
+  - `externals/fulldev-ui/components/blocks/products-2.astro`
+  - `externals/fulldev-ui/components/blocks/products-3.astro`
+  - `externals/fulldev-ui/components/blocks/products-4.astro`
+  - `externals/fulldev-ui/components/blocks/products-5.astro`
+  - `externals/fulldev-ui/components/blocks/reviews-1.astro`
+  - `externals/fulldev-ui/components/blocks/reviews-2.astro`
+  - `externals/fulldev-ui/components/blocks/reviews-3.astro`
+  - `externals/fulldev-ui/components/blocks/reviews-4.astro`
+  - `externals/fulldev-ui/components/blocks/reviews-5.astro`
+  - `externals/fulldev-ui/components/blocks/services-1.astro`
+  - `externals/fulldev-ui/components/blocks/services-2.astro`
+  - `externals/fulldev-ui/components/blocks/services-3.astro`
+  - `externals/fulldev-ui/components/blocks/services-4.astro`
+  - `externals/fulldev-ui/components/blocks/services-5.astro`
+  - `externals/fulldev-ui/components/blocks/services-6.astro`
+  - `externals/fulldev-ui/components/blocks/services-7.astro`
   - `externals/fulldev-ui/components/blocks/sidebar-1.astro`
-  - `externals/fulldev-ui/components/style-preview.astro`
-  - `externals/fulldev-ui/components/ui/avatar/avatar-image.astro`
+  - `externals/fulldev-ui/components/create.astro`
+  - `externals/fulldev-ui/components/live-code.astro`
+  - `externals/fulldev-ui/components/style-select.astro`
+  - `externals/fulldev-ui/components/ui/banner/banner-container.astro`
   - `externals/fulldev-ui/components/ui/combobox/combobox-input.astro`
-  - `externals/fulldev-ui/components/ui/icon/icon.astro`
-  - `externals/fulldev-ui/components/ui/resizable/resizable-handle.astro`
-  - `externals/fulldev-ui/components/ui/slider/slider.astro`
-  - `externals/fulldev-ui/components/ui/tabs/tabs-list.astro`
-  - `externals/fulldev-ui/components/ui/video/video.astro`
-  - `externals/plugin-astro/other/expression-multiple-roots-stress/input.astro`
-  - `externals/plugin-astro/other/expression-multiple-roots/input.astro`
-  - `externals/plugin-astro/other/non-jsx-compatible-characters/input.astro`
-  - `externals/plugin-astro/other/self-closing-script-expression/input.astro`
-  - `externals/plugin-astro/other/shorthand-in-expression/input.astro`
+  - `externals/fulldev-ui/components/ui/combobox/combobox-item.astro`
+  - `externals/fulldev-ui/components/ui/dialog/dialog-content.astro`
+  - `externals/fulldev-ui/components/ui/field/field-error.astro`
+  - `externals/fulldev-ui/components/ui/field/field-separator.astro`
+  - `externals/fulldev-ui/components/ui/price/price-value.astro`
+  - `externals/fulldev-ui/components/ui/rating/rating.astro`
+  - `externals/fulldev-ui/components/ui/sheet/sheet-content.astro`
+  - `externals/fulldev-ui/layouts/overview.astro`
+  - `externals/plugin-astro/options/option-jsx-single-quote-false/input.astro`
+  - `externals/plugin-astro/options/option-jsx-single-quote-true/input.astro`
+  - `externals/plugin-astro/other/doctype-with-embedded-expr/input.astro`
+  - `externals/plugin-astro/other/doctype-with-extra-attributes/input.astro`
+  - `externals/plugin-astro/other/embedded-expr/input.astro`
+  - `externals/plugin-astro/other/expression-with-inline-comments/input.astro`
+  - `externals/plugin-astro/other/typescript-expression/input.astro`
 
 ```astro
 <!-- input, `astro.compressHTML: "html"` -->
-{cond && <Component client:load name="a" value="something long enough to break the line" />}
+{list.map((item) => <li>{item}</li>)}
+{editUrl && <a href={editUrl} class="sl-flex print:hidden"><Icon name="pencil" />{label}</a>}
 
 <!-- ours -->
-{cond && <Component
-  client:load
-  name="a"
-  value="something long enough to break the line"
-/>}
+{list.map((item) => (
+  <li>{item}</li>
+))}
+{editUrl && (
+  <a href={editUrl} class="sl-flex print:hidden"
+    ><Icon name="pencil" />{label}</a
+  >
+)}
 
 <!-- prettier -->
-{cond && (
-  <Component
-    client:load
-    name="a"
-    value="something long enough to break the line"
-  />
-)}
+{list.map((item) => <li>{item}</li>)}
+{editUrl && <a href={editUrl} class="sl-flex print:hidden"
+  ><Icon name="pencil" />{label}</a
+>}
 ```
 
 ```astro
@@ -2097,14 +2211,16 @@ to the attributes htmlish writes there too (a `<pre>`'s, a `<textarea>`'s, an `i
 </script>}
 ```
 
-The template lays out in the language its mode reads it in, HTML under `"html"` / `"none"` and JSX under `"jsx"`, and so does the markup in a `{}`, every element alike:
-under `"html"` / `"none"` it hugs the code around it, in no parens, as HTML has none (`JsEmbeddedIn::markup_as_html`; its `<` stays on the line of the code before it, `return <div`),
-but where a comment ending its line leads it, which goes in parens so that the comment keeps its line and its next node (a `// prettier-ignore` the markup),
-and in a conditional's branch, which goes in parens when it breaks, as the conditional lays out its branches in JSX's way (`cond ? (⏎  <li>…</li>⏎) : (⏎  …⏎)`, as `prettier-plugin-astro` prints it too);
-under `"jsx"` it goes in parens when it breaks, as JSX's does.
+Markup in a `{}`'s code lays out as JSX's in every mode, every element alike, as the rest of the code does (DIVERGENCES.md#astro-expression-code-as-js):
+in parens when it breaks (`&& (⏎  <a>…</a>⏎)`, `return (⏎  <div>…</div>⏎)`),
+and in parens on lines of its own where it fits too as an arrow's body in a call that is the `{}`'s code (`{list.map((x) => (⏎  <li>{x}</li>⏎))}`, as JSX's in a container).
+The parens are code, which Astro's compiler reads alike in every mode and renders nothing of, so where they go does not change with `astro.compressHTML`.
+The mode decides only what is inside the markup (`oxc_formatter_htmlish`'s AGENTS.md "What Astro reads" rule 3):
+under `"html"` / `"none"`, markup glued at an edge that does not fit on a line of its own still breaks inside a tag (`<a⏎  href…>`), where a line break renders nothing.
 `prettier-plugin-astro` picks a printer by node instead: under `"html"` / `"none"`, an element with children by Prettier's HTML printer, in no parens,
-an element of no children or a fragment `<>` by its JSX printer, in parens when it breaks, and in parens in an arrow's body even where it fits (`(t) => (⏎<Tag {...t} />⏎)`);
+and only an element of no children or a fragment `<>` by its JSX printer, which puts it in parens as ours puts every element;
 under `"jsx"`, a `<script>` or `<style>` by its embedding path, in no parens.
+Migrating from it under `"html"` / `"none"`, an element with children gains parens once: in every `{list.map((x) => <el>…</el>)}`, and in a `{cond && <el>…</el>}` that breaks.
 
 ## astro-jsx-attribute-values-formatted
 
@@ -2141,7 +2257,7 @@ under `"jsx"`, a `<script>` or `<style>` by its embedding path, in no parens.
 </div>
 ```
 
-The mode decides how markup lays out (DIVERGENCES.md#astro-expression-markup-by-mode), not what a value holds: Astro's compiler writes an HTML element's attribute as HTML in every mode.
+The mode decides how markup lays out (`oxc_formatter_htmlish`'s AGENTS.md "What Astro reads" rule 3), not what a value holds: Astro's compiler writes an HTML element's attribute as HTML in every mode.
 So an HTML element's attribute values format in every mode, as in every dialect and as Prettier formats a `.html` file's (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-class-on-one-line):
 `style` as CSS, `on*` as JS, `srcset` and `allow` by their rules; in `astro.compressHTML: "jsx"` each an attribute hole JS writes the HTML printer's output at.
 `prettier-plugin-astro` prints them as written in `jsx` (JSX strings), and in `html` / `none` formats `style` and `srcset` but not `on*` and `allow`.

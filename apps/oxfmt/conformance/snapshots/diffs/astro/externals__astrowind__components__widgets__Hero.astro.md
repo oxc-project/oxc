@@ -12,46 +12,83 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -27,27 +27,21 @@
-   <div class="relative max-w-7xl mx-auto px-4 sm:px-6">
-     <div class="pt-0 md:pt-[76px] pointer-events-none"></div>
-     <div class="py-12 md:py-20">
-       <div class="text-center pb-10 md:pb-16 max-w-5xl mx-auto">
--        {tagline && (
--          <p
--            class="text-base text-secondary dark:text-blue-200 font-bold tracking-wide uppercase intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
--            set:html={tagline}
--          />
--        )}
--        {title && (
--          <h1
--            class="text-5xl md:text-6xl font-bold leading-tighter tracking-tighter mb-4 font-heading dark:text-gray-200 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
--            set:html={title}
--          />
--        )}
-+        {tagline && <p
-+          class="text-base text-secondary dark:text-blue-200 font-bold tracking-wide uppercase intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
-+          set:html={tagline}
-+        />}
-+        {title && <h1
-+          class="text-5xl md:text-6xl font-bold leading-tighter tracking-tighter mb-4 font-heading dark:text-gray-200 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
-+          set:html={title}
-+        />}
-         <div class="max-w-3xl mx-auto">
--          {subtitle && (
--            <p
--              class="text-xl text-muted mb-6 dark:text-slate-300 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
--              set:html={subtitle}
+@@ -46,42 +46,48 @@
+               class="text-xl text-muted mb-6 dark:text-slate-300 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
+               set:html={subtitle}
+             />
+           )}
+-          {actions && <div
+-            class="max-w-xs sm:max-w-md m-auto flex flex-nowrap flex-col sm:flex-row sm:justify-center gap-4 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
+-          >
+-            {Array.isArray(actions) ? (
+-              actions.map((action) => <div class="flex w-full sm:w-auto">
+-                <Button {...(action || {})} class="w-full sm:mb-0" />
+-              </div>)
+-            ) : (
+-              <Fragment set:html={actions} />
+-            )}
+-          </div>}
++          {actions && (
++            <div
++              class="max-w-xs sm:max-w-md m-auto flex flex-nowrap flex-col sm:flex-row sm:justify-center gap-4 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
++            >
++              {Array.isArray(actions) ? (
++                actions.map((action) => (
++                  <div class="flex w-full sm:w-auto">
++                    <Button {...(action || {})} class="w-full sm:mb-0" />
++                  </div>
++                ))
++              ) : (
++                <Fragment set:html={actions} />
++              )}
++            </div>
++          )}
+         </div>
+         {content && <Fragment set:html={content} />}
+       </div>
+       <div
+         class="intersect-once intersect-no-queue intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
+       >
+-        {image && <div class="relative m-auto max-w-5xl">
+-          {typeof image === 'string' ? (
+-            <Fragment set:html={image} />
+-          ) : (
+-            <Image
+-              class="mx-auto rounded-md w-full"
+-              widths={[400, 768, 1024, 2040]}
+-              sizes="(max-width: 767px) 400px, (max-width: 1023px) 768px, (max-width: 2039px) 1024px, 2040px"
+-              loading="eager"
+-              fetchpriority="high"
+-              width={1024}
+-              height={576}
+-              format="webp"
+-              {...image}
 -            />
 -          )}
-+          {subtitle && <p
-+            class="text-xl text-muted mb-6 dark:text-slate-300 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
-+            set:html={subtitle}
-+          />}
-           {actions && <div
-             class="max-w-xs sm:max-w-md m-auto flex flex-nowrap flex-col sm:flex-row sm:justify-center gap-4 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
-           >
-             {Array.isArray(actions) ? (
+-        </div>}
++        {image && (
++          <div class="relative m-auto max-w-5xl">
++            {typeof image === 'string' ? (
++              <Fragment set:html={image} />
++            ) : (
++              <Image
++                class="mx-auto rounded-md w-full"
++                widths={[400, 768, 1024, 2040]}
++                sizes="(max-width: 767px) 400px, (max-width: 1023px) 768px, (max-width: 2039px) 1024px, 2040px"
++                loading="eager"
++                fetchpriority="high"
++                width={1024}
++                height={576}
++                format="webp"
++                {...image}
++              />
++            )}
++          </div>
++        )}
+       </div>
+     </div>
+   </div>
+ </section>
 
 `````
 
@@ -88,53 +125,65 @@ const {
     <div class="pt-0 md:pt-[76px] pointer-events-none"></div>
     <div class="py-12 md:py-20">
       <div class="text-center pb-10 md:pb-16 max-w-5xl mx-auto">
-        {tagline && <p
-          class="text-base text-secondary dark:text-blue-200 font-bold tracking-wide uppercase intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
-          set:html={tagline}
-        />}
-        {title && <h1
-          class="text-5xl md:text-6xl font-bold leading-tighter tracking-tighter mb-4 font-heading dark:text-gray-200 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
-          set:html={title}
-        />}
+        {tagline && (
+          <p
+            class="text-base text-secondary dark:text-blue-200 font-bold tracking-wide uppercase intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
+            set:html={tagline}
+          />
+        )}
+        {title && (
+          <h1
+            class="text-5xl md:text-6xl font-bold leading-tighter tracking-tighter mb-4 font-heading dark:text-gray-200 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
+            set:html={title}
+          />
+        )}
         <div class="max-w-3xl mx-auto">
-          {subtitle && <p
-            class="text-xl text-muted mb-6 dark:text-slate-300 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
-            set:html={subtitle}
-          />}
-          {actions && <div
-            class="max-w-xs sm:max-w-md m-auto flex flex-nowrap flex-col sm:flex-row sm:justify-center gap-4 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
-          >
-            {Array.isArray(actions) ? (
-              actions.map((action) => <div class="flex w-full sm:w-auto">
-                <Button {...(action || {})} class="w-full sm:mb-0" />
-              </div>)
-            ) : (
-              <Fragment set:html={actions} />
-            )}
-          </div>}
+          {subtitle && (
+            <p
+              class="text-xl text-muted mb-6 dark:text-slate-300 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
+              set:html={subtitle}
+            />
+          )}
+          {actions && (
+            <div
+              class="max-w-xs sm:max-w-md m-auto flex flex-nowrap flex-col sm:flex-row sm:justify-center gap-4 intersect-once intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
+            >
+              {Array.isArray(actions) ? (
+                actions.map((action) => (
+                  <div class="flex w-full sm:w-auto">
+                    <Button {...(action || {})} class="w-full sm:mb-0" />
+                  </div>
+                ))
+              ) : (
+                <Fragment set:html={actions} />
+              )}
+            </div>
+          )}
         </div>
         {content && <Fragment set:html={content} />}
       </div>
       <div
         class="intersect-once intersect-no-queue intersect-quarter motion-safe:md:opacity-0 motion-safe:md:intersect:animate-fade"
       >
-        {image && <div class="relative m-auto max-w-5xl">
-          {typeof image === 'string' ? (
-            <Fragment set:html={image} />
-          ) : (
-            <Image
-              class="mx-auto rounded-md w-full"
-              widths={[400, 768, 1024, 2040]}
-              sizes="(max-width: 767px) 400px, (max-width: 1023px) 768px, (max-width: 2039px) 1024px, 2040px"
-              loading="eager"
-              fetchpriority="high"
-              width={1024}
-              height={576}
-              format="webp"
-              {...image}
-            />
-          )}
-        </div>}
+        {image && (
+          <div class="relative m-auto max-w-5xl">
+            {typeof image === 'string' ? (
+              <Fragment set:html={image} />
+            ) : (
+              <Image
+                class="mx-auto rounded-md w-full"
+                widths={[400, 768, 1024, 2040]}
+                sizes="(max-width: 767px) 400px, (max-width: 1023px) 768px, (max-width: 2039px) 1024px, 2040px"
+                loading="eager"
+                fetchpriority="high"
+                width={1024}
+                height={576}
+                format="webp"
+                {...image}
+              />
+            )}
+          </div>
+        )}
       </div>
     </div>
   </div>

@@ -211,10 +211,7 @@ pub struct JsEmbeddedIn {
     /// (`~`, which the host's code never holds, tells it from a `|` the code holds as written):
     /// it prints as the host writes it, the left side in no parens of its precedence (`a && b | p`), see `print/embedded/host_pipe.rs`.
     pub pipes: bool,
-    /// The host lays out the markup around the code as HTML, not as JSX (Astro's `html` / `none`, as `prettier-plugin-astro` prints them):
-    /// a hole of its markup (`format_to_ir`'s `preformatted`) hugs the code around it, in no parens when it breaks (`=> <li>…</li>`, `&& <b>…</b>`), as HTML has none.
-    pub markup_as_html: bool,
-    /// The JSX elements in the code are the host's markup (Astro's `jsx`), which it reads so.
+    /// The JSX elements in the code are the host's markup (Astro's, in every mode), which it reads so.
     pub jsx_markup: Option<JsxMarkup>,
     /// An attribute whose value holds Tailwind classes in the host's language when it is an expression, besides `class`, `className` and the listed ones,
     /// by name as written (Astro's `class:list={…}`; a namespaced name matches by its whole, as a listed one does).

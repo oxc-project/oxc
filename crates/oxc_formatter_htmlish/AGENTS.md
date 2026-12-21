@@ -217,7 +217,7 @@ JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroEx
        - a component's lone whitespace text passes no slot, where `{" "}` passes one (`{ default: () => " " }`), JSX's spelling of the same space:
          `{" "}` is read as whitespace only where the two render alike (apps/oxfmt/DIVERGENCES.md#astro-jsx-space-expression)
    - `html` / `none` read it as HTML does: this crate lays out the template, as a `DialectRules` field lists where the two differ
-     (`lone_whitespace`, `empty_slot_counts_as_comment`), markup in `{}` hugging the code around it (`expression_markup_as_html`)
+     (`lone_whitespace`, `empty_slot_counts_as_comment`)
    - Whitespace at a block's edge is free by its CSS display, as in every dialect, though an element whose children render nothing then matches `:empty`
      (`<div> <slot /> </div>`): the plugin keeps it around a slot and a comment only (DIVERGENCES.md#astro-empty-slot-whitespace)
 4. A tag's form and an HTML element's attribute values as in every dialect, in every mode: a tag as written but a void element's `/>`,
@@ -226,10 +226,11 @@ JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroEx
 5. A `{}`'s code, Astro's own language, laid out by JS as a JSX expression container's in every mode, in `pre` too:
    but one of code a hug holds, which breaks at its braces first ("Interpolations");
    one of no code as an empty one (`{/* c */}`), one of markup up to its `}` (`{<a/> && b}`, children to Astro) as that markup;
+   markup in its code in parens as JSX's (`&& (⏎  <b>…</b>⏎)` when it breaks, `{list.map((x) => (⏎  <li>{x}</li>⏎))}` always): the parens are code, and render nothing (apps/oxfmt/DIVERGENCES.md#astro-expression-markup-in-parens);
    a sequence in parens where its compiler reads it as one value (a child's, a prop's: `{(a, b)}`),
    as written where it puts the code in a call's arguments (an HTML element's value, a spread's: apps/oxfmt/DIVERGENCES.md#astro-sequence-in-call-arguments-as-written).
    Why JSX's and in every mode: a `{}` is the syntax of JSX's `{}` (its delimiters, its code TSX), not of Vue's `{{ }}`, and its compiler reads it alike in every mode,
-   so it lays out alike in every mode (switching `compressHTML` reflows no code), as `prettier-plugin-astro` lays it out; the layouts render alike, so nothing else decides.
+   so it lays out alike in every mode (switching `compressHTML` reflows no code but around a markup whose layout changes), as `prettier-plugin-astro` lays it out but for the parens around its markup; the layouts render alike, so nothing else decides.
    Vue's and Angular's `{{ }}` keep Prettier's layout, for which JSX is no sibling (FORMATTER_POLICY: a sibling is measured per language).
    A hug is the one place JSX's rule cannot apply as JSX does, which puts a container on lines of its own where no whitespace can go: there it breaks at its delimiters as every hug does
 6. Where none of these decides, the plugin's layout of the file's mode; one not matched is `cost`, its entry naming what matching would require

@@ -283,7 +283,7 @@ A `<caption>` lays out as Prettier's HTML printer lays it out in a `.html` file,
 </textarea>
 ```
 
-In `astro.compressHTML: "html"` and `"none"`, the markup lays out as HTML (apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode), which this crate prints as for a `.html` file.
+In `astro.compressHTML: "html"` and `"none"`, the markup lays out as HTML (AGENTS.md "What Astro reads" rule 3), which this crate prints as for a `.html` file.
 `prettier-plugin-astro` lays it out by a printer of its own, older than Prettier's HTML printer:
 a line break after a `<br />` that whitespace follows, one before a lone child after a line break (an element, or a `{}`, which ours places as any interpolation), line breaks kept between inline siblings,
 an end tag's `>` borrowed onto the next line after an inline child glued to its end (`c.</span⏎>`), an element of comments only glued to them (DIVERGENCES.md#comment-only-element-edges),
