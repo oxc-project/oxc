@@ -65,9 +65,9 @@ impl<'a> ModuleRecordBuilder<'a> {
             dynamic_imports,
             import_metas,
             export_entries,
-            exported_bindings: _,
             exported_bindings_duplicated,
             default_export_spans,
+            ..
         } = self;
 
         if !build_module_record {
