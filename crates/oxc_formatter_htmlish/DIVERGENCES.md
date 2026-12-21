@@ -2331,12 +2331,21 @@ Where none follows the parts, the whitespace before them is the gap: the plugin 
 
 ```svelte
 <!-- input -->
-<pre><code><span class="keyword">{token.keyword}</span> <span class="name">{highlight(token.source, { language: token.language, lineNumbers: true })}</span><span class="punctuation">{token.punctuation}</span></code></pre>
+<pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
+<pre><code><span class="keyword">{token.keyword}</span> <span class="name">{highlight(token.source, {
+  language: token.language,
+  lineNumbers: true,
+})}</span><span class="punctuation">{token.punctuation}</span></code></pre>
 
 <!-- ours -->
-<pre><code><span class="keyword">{token.keyword}</span> <span class="name">{highlight(token.source, { language: token.language, lineNumbers: true })}</span><span class="punctuation">{token.punctuation}</span></code></pre>
+<pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
+<pre><code><span class="keyword">{token.keyword}</span> <span class="name">{highlight(token.source, {
+  language: token.language,
+  lineNumbers: true,
+})}</span><span class="punctuation">{token.punctuation}</span></code></pre>
 
 <!-- prettier -->
+<pre>a {JSON.stringify({ foo: 1 }, null, 2)} <code>{c}</code></pre>
 <pre><code
     ><span class="keyword">{token.keyword}</span> <span class="name"
       >{highlight(token.source, {
