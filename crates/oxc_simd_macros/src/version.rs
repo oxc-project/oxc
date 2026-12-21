@@ -14,13 +14,13 @@
 //!
 //! [`cpu_version`]: crate::cpu_version
 
-use proc_macro2::{Delimiter, Group, Span, TokenStream};
+use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Error, GenericArgument, Ident, PathArguments, Result, Type, parse2, spanned::Spanned};
 
 use crate::{
     cpu::Cpu,
-    func::{Attrs, Func, Macro, is_impl_cpu, respan},
+    func::{Attrs, Func, Macro, get_impl_cpu, respan},
 };
 
 /// A parameter which proves that the CPU supports a feature set.
@@ -37,7 +37,8 @@ struct Proof {
 
 /// The expansion of `#[cpu_version(Avx2)]` on a function.
 ///
-/// `args` is the attribute's argument: `Avx2`, `Neon` or `Generic`. `item` is the function.
+/// `args` is the attribute's argument: `Avx2`, `Neon`, `Simd128` or `Generic`.
+/// `item` is the function.
 pub fn expand(args: TokenStream, item: TokenStream) -> Result<TokenStream> {
     let cpu = parse_cpu(args)?;
     let func = Func::parse(item, Macro::Version)?;
@@ -48,56 +49,19 @@ pub fn expand(args: TokenStream, item: TokenStream) -> Result<TokenStream> {
     }
 
     let proof = find_proof(&func, cpu)?;
-
-    // An `#[inline(always)]` function can't have `#[target_feature]`.
-    // It's compiled as part of its callers, with their features.
-    if func.is_inline_always() {
-        return Ok(with_proof(&func, &proof));
-    }
-
-    // An `unsafe` function's callers need an `unsafe` block anyway, so it isn't wrapped
-    if func.unsafety.is_some() {
-        let target_feature_attr = cpu.target_feature_attr();
-        let checked_fn = with_proof(&func, &proof);
-        return Ok(quote!(#target_feature_attr #checked_fn));
-    }
-
     Ok(wrap(&func, cpu, &proof))
 }
 
-/// The original function, with the proof check at the start of its body.
-/// For a function which isn't wrapped, so there's no wrapper to hold the check.
+/// Wrap the function. See the docs on `cpu_version`.
 ///
-/// For the example function as an `unsafe fn`:
+/// `__impl` starts with the user's own `const`, `unsafe` and `fn`, so rustc and clippy treat it
+/// as the user's code, unlike the wrapper. See [`Func`].
 ///
-/// ```ignore
-/// /// Do some stuff (AVX2 version).
-/// #[inline(never)]
-/// unsafe fn foo<'a, const N: usize, T>(mut arr: &'a [T; N], cpu: Avx2) -> bool {
-///     let _: ::oxc_simd::Avx2 = cpu;
-///     // ... original function body ...
-/// }
-/// ```
-fn with_proof(func: &Func, proof: &Proof) -> TokenStream {
-    // Everything but the body
-    let mut head = func.original.clone().into_iter().collect::<Vec<_>>();
-    head.pop();
-
-    let Proof { param_name, ty } = proof;
-    let statements = func.body.stream();
-    let body = quote! {
-        // `find_proof` only matched the type's name.
-        // This fails to compile if it's not the real type.
-        let _: #ty = #param_name;
-        #statements
-    };
-    let mut body = Group::new(Delimiter::Brace, body);
-    body.set_span(func.body.span());
-
-    quote!(#(#head)* #body)
-}
-
-/// Wrap the function in one which is safe to call. See the docs on `cpu_version`.
+/// An `unsafe fn`'s wrapper and `__impl` are both `unsafe fn` too.
+///
+/// An `#[inline(always)]` function's `__impl` gets no `#[target_feature]`, because the two can't
+/// be combined. It's compiled as part of its callers, with their features. So the wrapper calls
+/// it without an `unsafe` block, unless it's an `unsafe fn`.
 ///
 /// ```ignore
 /// /// Do some stuff (AVX2 version).
@@ -109,6 +73,10 @@ fn with_proof(func: &Func, proof: &Proof) -> TokenStream {
 ///         // ... original function body ...
 ///     }
 ///
+///     #[cfg(not(target_arch = "x86_64"))]
+///     unreachable!();
+///
+///     #[allow(unreachable_code)]
 ///     let _: ::oxc_simd::Avx2 = cpu;
 ///
 ///     unsafe { __impl::<N, T>(arr, cpu) }
@@ -119,23 +87,26 @@ fn with_proof(func: &Func, proof: &Proof) -> TokenStream {
 /// next to it, and the call is `Self::__foo_impl::<N, T>(self, arr, cpu)`.
 fn wrap(func: &Func, cpu: Cpu, proof: &Proof) -> TokenStream {
     let Attrs { outer: outer_attrs, entry_points: entry_attrs, impl_fn: impl_attrs } = &func.attrs;
-    let Func { vis, constness, name, generics, return_type, body, .. } = func;
+    let Func { vis, constness, unsafety, fn_keywords, name, generics, return_type, body, .. } =
+        func;
 
     let params = func.params();
     let where_clause = &generics.where_clause;
     let signature = quote! {
-        #vis #constness fn #name #generics (#params) #return_type
+        #vis #constness #unsafety fn #name #generics (#params) #return_type
         #where_clause
     };
 
-    let target_feature_attr = cpu.target_feature_attr();
+    let is_inline_always = func.is_inline_always();
+    let target_feature_attr =
+        if is_inline_always { TokenStream::new() } else { cpu.target_feature_attr() };
     let impl_name = func.generated_name("impl");
     let params_with_mut = func.params_with_mut();
     let impl_fn = quote! {
         #target_feature_attr
         #(#impl_attrs)*
         #(#entry_attrs)*
-        #constness fn #impl_name #generics (#params_with_mut) #return_type
+        #fn_keywords #impl_name #generics (#params_with_mut) #return_type
         #where_clause
         #body
     };
@@ -144,14 +115,27 @@ fn wrap(func: &Func, cpu: Cpu, proof: &Proof) -> TokenStream {
     let impl_path = func.generated_path("impl");
     let turbofish = func.turbofish();
     let args = func.args();
+    let mut call = quote! {
+        #impl_path #turbofish (#args)
+    };
+    if !is_inline_always || unsafety.is_some() {
+        call = quote! {
+            // SAFETY: The check above shows this parameter is a type which guarantees
+            // that the CPU supports the target features which `__impl` requires.
+            // If `__impl` is an `unsafe fn`, the wrapper is too, so its caller upholds the rest.
+            unsafe { #call }
+        };
+    }
+    let guard = guard(cpu);
     let checked_call = quote! {
+        #guard
+
         // `find_proof` only matched the type's name.
         // This fails to compile if it's not the real type.
+        #[allow(unreachable_code)]
         let _: #proof_ty = #proof_param_name;
 
-        // SAFETY: The check above shows this parameter is a type which guarantees
-        // that the CPU supports the target features which `__impl` requires
-        unsafe { #impl_path #turbofish (#args) }
+        #call
     };
 
     if func.is_method {
@@ -174,10 +158,27 @@ fn wrap(func: &Func, cpu: Cpu, proof: &Proof) -> TokenStream {
     }
 }
 
+/// `unreachable!()` where `cpu`'s type is uninhabited, at the start of a wrapper's body.
+///
+/// The wrapper can never be called there. Without this, `__impl` would be part of the call graph,
+/// and change how rustc's MIR inliner treats the code which calls the wrapper, as for
+/// `cpu_multiversion`'s entry points.
+///
+/// Only the first unreachable statement after it gets a lint, so the statement which follows
+/// has `#[allow(unreachable_code)]`, and the lint still covers `__impl`, the original body.
+fn guard(cpu: Cpu) -> TokenStream {
+    let uninhabited_cfg = cpu.uninhabited_cfg();
+    quote! {
+        #[cfg(#uninhabited_cfg)]
+        unreachable!();
+    }
+}
+
 /// The feature set in the macro's arguments, e.g. `Cpu::Avx2` for `#[cpu_version(Avx2)]`.
 fn parse_cpu(args: TokenStream) -> Result<Cpu> {
     let cpu = parse2::<Ident>(args.clone()).ok().and_then(|ident| Cpu::from_ident(&ident));
-    cpu.ok_or_else(|| Error::new_spanned(args, "`cpu_version` takes `Avx2`, `Neon` or `Generic`"))
+    let message = "`cpu_version` takes `Avx2`, `Neon`, `Simd128` or `Generic`";
+    cpu.ok_or_else(|| Error::new_spanned(args, message))
 }
 
 /// Find a parameter which proves that the CPU supports `cpu`'s feature set.
@@ -224,11 +225,11 @@ fn find_proof(func: &Func, cpu: Cpu) -> Result<Proof> {
 /// A `DynCpu` parameter is allowed. It's one type, so the function is still only compiled once,
 /// and it can pass the `DynCpu` on to code which picks an implementation at runtime.
 fn check_no_cpu_params(func: &Func) -> Result<()> {
-    const CPU_TYPES: [&str; 5] = ["Avx2", "Neon", "Generic", "Vec128", "Vec256"];
-
     let has_cpu_type = |ty: &Type| {
-        is_impl_cpu(ty)
-            || type_name(ty).is_some_and(|(name, _)| CPU_TYPES.iter().any(|cpu_ty| name == cpu_ty))
+        get_impl_cpu(ty).is_some()
+            || type_name(ty).is_some_and(|(name, _)| {
+                name == "Vec128" || name == "Vec256" || Cpu::from_ident(name).is_some()
+            })
     };
 
     match func.params.iter().find(|param| has_cpu_type(&param.ty)) {

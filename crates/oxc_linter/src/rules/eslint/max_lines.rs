@@ -1,9 +1,10 @@
-use oxc_diagnostics::OxcDiagnostic;
-use oxc_macros::declare_oxc_lint;
-use oxc_span::Span;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
+
+use oxc_diagnostics::OxcDiagnostic;
+use oxc_macros::declare_oxc_lint;
+use oxc_span::Span;
 
 use crate::{
     context::LintContext,
@@ -94,10 +95,11 @@ impl Rule for MaxLines {
     #[expect(clippy::cast_possible_truncation)]
     fn run_once(&self, ctx: &LintContext) {
         let comment_lines = if self.skip_comments {
+            let skip_blank_lines = self.skip_blank_lines;
             ctx.semantic()
                 .comments()
                 .iter()
-                .map(|comment| count_comment_lines(comment, ctx.source_text()))
+                .map(|comment| count_comment_lines(comment, ctx.source_text(), skip_blank_lines))
                 .sum()
         } else {
             0
@@ -180,6 +182,22 @@ fn test() {
 			 really really
 			 long comment*/",
             Some(serde_json::json!([{ "max": 2, "skipComments": true, "skipBlankLines": true }])),
+        ),
+        (
+            "function f() {
+    /*
+     a
+
+
+     b
+    */
+    const a = 1;
+    const b = 2;
+    const c = 3;
+    const d = a + b + c;
+    return d;
+}",
+            Some(serde_json::json!([{ "max": 7, "skipComments": true, "skipBlankLines": true }])),
         ),
         (
             "/* eslint-disable max-lines */
@@ -403,6 +421,22 @@ fn test() {
 
 			// comment",
             Some(serde_json::json!([{ "max": 2, "skipComments": true, "skipBlankLines": true }])),
+        ),
+        (
+            "function f() {
+    /*
+     a
+
+
+     b
+    */
+    const a = 1;
+    const b = 2;
+    const c = 3;
+    const d = a + b + c;
+    return d;
+}",
+            Some(serde_json::json!([{ "max": 6, "skipComments": true, "skipBlankLines": true }])),
         ),
     ];
 

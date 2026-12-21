@@ -1,0 +1,85 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<pre>
+{value}
+</pre>
+<pre>{value}
+</pre>
+<div><pre>
+{value} and text
+</pre></div>
+<textarea>
+{value}</textarea>
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+<pre>
+{value}
+</pre>
+<pre
+  >{value}
+</pre>
+<div>
+  <pre>
+{value} and text
+</pre>
+</div>
+<textarea>
+{value}</textarea>
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+<pre>
+{value}
+</pre>
+<pre
+  >{value}
+</pre>
+<div>
+  <pre>
+{value} and text
+</pre>
+</div>
+<textarea>
+{value}</textarea>
+
+---------------------------------------------
+{ astroCompressHTML: "none", printWidth: 80 }
+---------------------------------------------
+<pre>
+{value}
+</pre>
+<pre
+  >{value}
+</pre>
+<div>
+  <pre>
+{value} and text
+</pre>
+</div>
+<textarea>
+{value}</textarea>
+
+----------------------------------------------
+{ astroCompressHTML: "none", printWidth: 100 }
+----------------------------------------------
+<pre>
+{value}
+</pre>
+<pre
+  >{value}
+</pre>
+<div>
+  <pre>
+{value} and text
+</pre>
+</div>
+<textarea>
+{value}</textarea>
+
+===================== End =====================

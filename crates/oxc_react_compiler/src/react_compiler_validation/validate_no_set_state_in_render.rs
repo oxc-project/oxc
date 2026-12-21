@@ -12,18 +12,21 @@ use rustc_hash::FxHashSet;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::dominator::compute_unconditional_blocks;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::is_set_state_type;
-use crate::react_compiler_hir::{
-    BlockId, FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, Type, TypeId,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        BlockId, FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, Type, TypeId,
+        dominator::compute_unconditional_blocks, environment::Environment, is_set_state_type,
+    },
 };
 
 pub fn validate_no_set_state_in_render(
     func: &HirFunction,
     env: &mut Environment,
 ) -> Result<(), OxcDiagnostic> {
+    if !env.types.iter().any(is_set_state_type) {
+        return Ok(());
+    }
     let mut unconditional_set_state_functions: FxHashSet<IdentifierId> = FxHashSet::default();
     let next_block_id = env.next_block_id().index() as u32;
     let diagnostics = validate_impl(
@@ -124,7 +127,10 @@ fn validate_impl(
                     if (is_set_state_id(callee.identifier, identifiers, types)
                         || unconditional_set_state_functions.contains(&callee.identifier)) =>
                 {
-                    if active_manual_memo_id.is_some() {
+                    // Unlike the TS implementation, preserved useMemo callbacks retain
+                    // their function boundary. Their direct state updates still execute
+                    // inside memoization, including updates in conditional blocks.
+                    if active_manual_memo_id.is_some() || func.is_memo_callback {
                         errors.push(diagnostics::set_state_in_use_memo(callee.span));
                     } else if unconditional_blocks.contains(&block.id) {
                         if enable_use_keyed_state {

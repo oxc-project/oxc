@@ -23,15 +23,8 @@ import type * as ESTree from "../../../npm/oxc-types/types.d.ts";
 // The printer does support `ParenthesizedExpression` nodes - hand-built ASTs below test them,
 // and the fixture and conformance suites check both `preserveParens` modes against Rust.
 //
-// `experimentalRawTransfer` is how the printer is meant to be used, so the ASTs are the shape it really sees.
-//
-// `experimentalRawTransfer` is not in the published `ParserOptions` type - it is experimental and
-// untyped. Declaring the object here rather than inline at the call site keeps TypeScript's excess
-// property check (which only applies to object literals) from rejecting it, without a cast.
-const PARSE_OPTIONS = {
-  preserveParens: false,
-  experimentalRawTransfer: true,
-};
+// `rawTransfer` is how the printer is meant to be used, so the ASTs are the shape it really sees.
+const PARSE_OPTIONS = { preserveParens: false, rawTransfer: true };
 
 // --- AST builders ---------------------------------------------------------------------------
 
@@ -317,7 +310,7 @@ describe("strings", () => {
     [
       "quote and controls",
       e(str('"\\\0' + "1\n\r\u0007\u000b\f\u001b\u00a0\u2028\u2029")),
-      '("\\\"\\\\\\x001\\n\\r\\x07\\v\\f\\x1B\\xA0\\u2028\\u2029");\n',
+      '("\\"\\\\\\x001\\n\\r\\x07\\v\\f\\x1B\\xA0\\u2028\\u2029");\n',
     ],
     ["paired surrogate", e(str("\ud83d\ude00")), '("😀");\n'],
     ["lone high surrogate", e(str("\ud800")), '("\\ud800");\n'],

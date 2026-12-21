@@ -358,10 +358,8 @@ impl ESTree for CatchParameterConverter<'_, '_> {
     ts_type = "ParamPattern[]",
     raw_deser = "
         const params = DESER[Vec<FormalParameter>](POS_OFFSET.items);
-        const restFieldPos32 = POS_OFFSET.rest >> 2;
-        if (int32[restFieldPos32] !== 0 && int32[restFieldPos32 + 1] !== 0) {
-            pos = int32[restFieldPos32];
-
+        pos = int32[POS_OFFSET.rest >> 2];
+        if (pos !== 0) {
             let start, end,
                 previousParent = parent,
                 rest = parent = {
@@ -444,8 +442,7 @@ impl ESTree for FormalParameterRest<'_> {
     raw_deser = "
         let param;
         const previousParent = parent;
-        const initializerFieldPos32 = POS_OFFSET.initializer >> 2;
-        const hasInitializer = int32[initializerFieldPos32] !== 0 && int32[initializerFieldPos32 + 1] !== 0;
+        const hasInitializer = int32[POS_OFFSET.initializer >> 2] !== 0;
 
         if (IS_TS) {
             const accessibility = DESER[Option<TSAccessibility>](POS_OFFSET.accessibility),
@@ -896,6 +893,7 @@ macro_rules! impl_property_key_computed {
 
 impl_property_key_computed!(
     ObjectProperty,
+    ObjectMethodProperty,
     BindingProperty,
     MethodDefinition,
     PropertyDefinition,
@@ -903,6 +901,22 @@ impl_property_key_computed!(
     TSPropertySignature,
     TSMethodSignature,
 );
+
+/// Serializer for the derived `method` field of [`ObjectMethodProperty`].
+#[ast_meta]
+#[estree(
+    ts_type = "boolean",
+    raw_deser = "uint8[POS_OFFSET.kind] === 0",
+    raw_deser_inline,
+    raw_deser_lazy
+)]
+pub struct ObjectMethodPropertyMethod<'a, 'b>(pub &'b ObjectMethodProperty<'a>);
+
+impl ESTree for ObjectMethodPropertyMethod<'_, '_> {
+    fn serialize<S: Serializer>(&self, serializer: S) {
+        (self.0.kind == ObjectMethodKind::Method).serialize(serializer);
+    }
+}
 
 /// Serializer for the derived `computed` field of [`AssignmentTargetPropertyProperty`].
 ///

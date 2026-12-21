@@ -358,31 +358,6 @@ impl ConfigStoreBuilder {
         self.config.plugins
     }
 
-    #[inline]
-    pub fn type_aware(&self) -> Option<bool> {
-        self.config.options.type_aware
-    }
-
-    #[inline]
-    pub fn type_check(&self) -> Option<bool> {
-        self.config.options.type_check
-    }
-
-    #[inline]
-    pub fn deny_warnings(&self) -> Option<bool> {
-        self.config.options.deny_warnings
-    }
-
-    #[inline]
-    pub fn max_warnings(&self) -> Option<usize> {
-        self.config.options.max_warnings
-    }
-
-    #[inline]
-    pub fn report_unused_disable_directives(&self) -> Option<AllowWarnDeny> {
-        self.config.options.report_unused_disable_directives
-    }
-
     /// Applies option overrides, preserving configured values for unspecified options.
     pub fn with_options(mut self, options: &OxlintOptions) -> Self {
         self.config.options = options.merge(&self.config.options);

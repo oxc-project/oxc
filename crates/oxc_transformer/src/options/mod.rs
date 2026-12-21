@@ -96,6 +96,7 @@ impl TransformOptions {
             typescript: TypeScriptOptions::default(),
             decorator: DecoratorOptions {
                 legacy: true,
+                lower: Some(true),
                 emit_decorator_metadata: true,
                 strict_null_checks: true,
             },
@@ -156,10 +157,7 @@ impl TransformOptions {
 
 impl From<ESTarget> for TransformOptions {
     fn from(target: ESTarget) -> Self {
-        use oxc_compat::ESVersion;
-        let mut engine_targets = EngineTargets::default();
-        engine_targets.insert(Engine::Es, target.version());
-        let env = EnvOptions::from(engine_targets);
+        let env = EnvOptions::from(EngineTargets::from(target));
         Self { env, ..Self::default() }
     }
 }
@@ -180,8 +178,20 @@ impl TryFrom<&BabelOptions> for TransformOptions {
             .or_else(|| options.plugins.typescript.clone())
             .unwrap_or_default();
 
+        if let Some(proposal) = &options.plugins.proposal_decorators
+            && !matches!(proposal.version.as_str(), "" | "2023-11")
+        {
+            errors.push(format!(
+                "proposal-decorators: version \"{}\" is not supported, only \"2023-11\" is",
+                proposal.version
+            ));
+        }
+
         let decorator = DecoratorOptions {
             legacy: options.plugins.legacy_decorator.is_some(),
+            // Babel lowers decorators only when its plugin is listed; `preset-env` targets never
+            // enable it, so without the plugin the syntax passes through for a later tool.
+            lower: Some(options.plugins.proposal_decorators.is_some()),
             emit_decorator_metadata: options
                 .plugins
                 .legacy_decorator
@@ -305,6 +315,7 @@ impl TryFrom<&BabelOptions> for TransformOptions {
             jsx,
             env: EnvOptions {
                 module,
+                standard_decorators: env.standard_decorators,
                 es2026: ES2026Options {
                     explicit_resource_management: options.plugins.explicit_resource_management,
                 },

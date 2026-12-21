@@ -3,7 +3,7 @@ use std::{
     ffi::OsStr,
     path::Path,
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, LazyLock},
 };
 
 use oxc_allocator::{Allocator, ArenaBox};
@@ -29,7 +29,9 @@ use crate::{
 };
 
 #[cfg(not(test))]
-use crate::frameworks::{has_jest_imports, has_vitest_imports, is_jestlike_file};
+use crate::frameworks::{
+    has_jest_imports, has_vitest_imports, is_jestlike_file, is_vitestlike_file,
+};
 
 use super::LintContext;
 
@@ -91,17 +93,6 @@ impl<'a> ContextSubHost<'a> {
     #[inline]
     pub fn semantic(&self) -> &Semantic<'a> {
         &self.semantic
-    }
-
-    /// Shared reference to the [`ModuleRecord`]
-    #[inline]
-    pub fn module_record(&self) -> &ModuleRecord {
-        &self.module_record
-    }
-
-    /// Shared reference to the [`DisableDirectives`]
-    pub fn disable_directives(&self) -> &DisableDirectives {
-        &self.disable_directives
     }
 
     /// Shared reference to the [`FrameworkOptions`]
@@ -186,9 +177,12 @@ pub struct ContextHost<'a> {
     /// every rule in the React Compiler family (`react/hooks`, `react/refs`, …).
     /// Stays empty until the first such rule runs on this file.
     pub(super) react_compiler_results: OnceCell<ReactCompilerResults>,
+    /// Cached result of `should_run_react_compiler` for the current file so all
+    /// React Compiler family rules share one gate evaluation.
+    pub(crate) react_compiler_should_run: Cell<Option<bool>>,
     /// Config-derived environment additions for that shared run (from the
     /// `react/capitalized-calls` rule's options).
-    react_compiler_env_options: ReactCompilerEnvOptions,
+    react_compiler_env_options: Option<Arc<ReactCompilerEnvOptions>>,
 }
 
 impl std::fmt::Debug for ContextHost<'_> {
@@ -229,7 +223,8 @@ impl<'a> ContextHost<'a> {
             frameworks: options.framework_hints,
             with_ignore_fixes: options.with_ignore_fixes,
             react_compiler_results: OnceCell::new(),
-            react_compiler_env_options: ReactCompilerEnvOptions::default(),
+            react_compiler_should_run: Cell::new(None),
+            react_compiler_env_options: None,
         }
         .sniff_for_frameworks()
     }
@@ -237,14 +232,19 @@ impl<'a> ContextHost<'a> {
     /// Set the config-derived environment additions for the shared React
     /// Compiler run. Must happen before the first React Compiler family rule
     /// runs on this file.
-    pub fn with_react_compiler_env_options(mut self, env_options: ReactCompilerEnvOptions) -> Self {
-        self.react_compiler_env_options = env_options;
+    pub fn with_react_compiler_env_options(
+        mut self,
+        env_options: Arc<ReactCompilerEnvOptions>,
+    ) -> Self {
+        self.react_compiler_env_options = Some(env_options);
         self
     }
 
     /// Config-derived environment additions for the shared React Compiler run.
     pub(crate) fn react_compiler_env_options(&self) -> &ReactCompilerEnvOptions {
-        &self.react_compiler_env_options
+        static DEFAULT: LazyLock<ReactCompilerEnvOptions> =
+            LazyLock::new(ReactCompilerEnvOptions::default);
+        self.react_compiler_env_options.as_deref().unwrap_or(&DEFAULT)
     }
 
     /// The current [`ContextSubHost`]
@@ -381,12 +381,14 @@ impl<'a> ContextHost<'a> {
 
     pub fn rewind_sub_hosts(&self) {
         self.current_sub_host_index.set(0);
+        self.react_compiler_should_run.set(None);
     }
 
     pub fn next_sub_host(&self) -> bool {
         let next_index = self.current_sub_host_index.get() + 1;
         if next_index < self.sub_hosts.len() {
             self.current_sub_host_index.set(next_index);
+            self.react_compiler_should_run.set(None);
             true
         } else {
             false
@@ -504,7 +506,8 @@ impl<'a> ContextHost<'a> {
     #[cfg(not(test))]
     fn sniff_for_frameworks(mut self) -> Self {
         if self.plugins().has_test() {
-            let vitest_like = has_vitest_imports(self.module_record());
+            let vitest_like =
+                is_vitestlike_file(&self.file_path) || has_vitest_imports(self.module_record());
             let jest_like =
                 is_jestlike_file(&self.file_path) || has_jest_imports(self.module_record());
 

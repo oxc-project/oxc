@@ -69,6 +69,36 @@ export type SortOrderConfig = "asc" | "desc";
 export type SortPackageJsonUserConfig = boolean | SortPackageJsonConfig;
 export type SortTailwindcssUserConfig = boolean | SortTailwindcssConfig;
 export type SvelteUserConfig = boolean | SvelteConfig;
+/**
+ * `svelte.sortOrder`: `prettier-plugin-svelte`'s `svelteSortOrder` choices,
+ * the four sections in an order, or `none` to keep the order written.
+ */
+export type SvelteSortOrderConfig =
+  | "options-scripts-markup-styles"
+  | "options-scripts-styles-markup"
+  | "options-markup-styles-scripts"
+  | "options-markup-scripts-styles"
+  | "options-styles-markup-scripts"
+  | "options-styles-scripts-markup"
+  | "scripts-options-markup-styles"
+  | "scripts-options-styles-markup"
+  | "markup-options-styles-scripts"
+  | "markup-options-scripts-styles"
+  | "styles-options-markup-scripts"
+  | "styles-options-scripts-markup"
+  | "scripts-markup-options-styles"
+  | "scripts-styles-options-markup"
+  | "markup-styles-options-scripts"
+  | "markup-scripts-options-styles"
+  | "styles-markup-options-scripts"
+  | "styles-scripts-options-markup"
+  | "scripts-markup-styles-options"
+  | "scripts-styles-markup-options"
+  | "markup-styles-scripts-options"
+  | "markup-scripts-styles-options"
+  | "styles-markup-scripts-options"
+  | "styles-scripts-markup-options"
+  | "none";
 export type TrailingCommaConfig = "all" | "es5" | "none";
 
 /**
@@ -94,16 +124,17 @@ export interface Oxfmtrc {
    */
   associations?: OxfmtAssociationConfig[];
   /**
-   * Options for `prettier-plugin-astro`.
-   *
-   * Pass `true` or an object to enable `.astro` file formatting, `false` to disable (handy in overrides).
+   * Options for Astro files, which are always formatted.
    * Setting `true` resets to defaults, dropping options inherited from a parent scope.
    *
-   * NOTE: `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
+   * `true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;
+   * `false` disables them.
+   *
+   * NOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
    * Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
    *
-   * - Languages: Astro
-   * - Default: Disabled
+   * - Languages: Astro, MDX
+   * - Default: Astro files formatted with the defaults below, MDX code blocks disabled
    */
   astro?: AstroUserConfig;
   /**
@@ -132,8 +163,9 @@ export interface Oxfmtrc {
    * With `"off"`, these parts are kept as-is.
    *
    * NOTE: Some languages behave differently.
-   * For Svelte, formatting fails with `"off"`, a limitation of `prettier-plugin-svelte`.
-   * For Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).
+   * For Svelte, `{}` expressions and block heads are Svelte's own syntax and are still formatted; `<script>` and `<style>` are kept as-is.
+   * For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
+   * (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
    *
    * - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
    * - Default: `"auto"`
@@ -160,7 +192,9 @@ export interface Oxfmtrc {
   /**
    * Specify the global whitespace sensitivity.
    *
-   * - Languages: HTML, Angular, Vue, Handlebars, Svelte
+   * For Astro, it applies under `astro.compressHTML: "html"` and `"none"`; `"jsx"` lays out the template as JSX.
+   *
+   * - Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
    * - Default: `"css"`
    */
   htmlWhitespaceSensitivity?: HtmlWhitespaceSensitivityConfig;
@@ -195,7 +229,9 @@ export interface Oxfmtrc {
   /**
    * Use single quotes instead of double quotes in JSX.
    *
-   * - Languages: JSX, TSX
+   * For Astro, it applies to the template under `astro.compressHTML: "jsx"`, laid out as JSX.
+   *
+   * - Languages: JSX, TSX, Astro
    * - Default: `false`
    */
   jsxSingleQuote?: boolean;
@@ -304,16 +340,17 @@ export interface Oxfmtrc {
    */
   sortTailwindcss?: SortTailwindcssUserConfig;
   /**
-   * Options for `prettier-plugin-svelte`.
-   *
-   * Pass `true` or an object to enable `.svelte` file formatting, `false` to disable (handy in overrides).
+   * Options for Svelte files, which are always formatted.
    * Setting `true` resets to defaults, dropping options inherited from a parent scope.
    *
-   * NOTE: `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
+   * `true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;
+   * `false` disables them.
+   *
+   * NOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
    * Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
    *
-   * - Languages: Svelte
-   * - Default: Disabled
+   * - Languages: Svelte, MDX
+   * - Default: Svelte files formatted with the defaults below, MDX code blocks disabled
    */
   svelte?: SvelteUserConfig;
   /**
@@ -375,7 +412,8 @@ export interface AstroConfig {
   allowShorthand?: boolean;
   /**
    * Mirror of Astro's `compressHTML` config.
-   * Tells the formatter which whitespace the compiler will collapse.
+   * Tells the formatter which whitespace the compiler will collapse, and so how the template lays out:
+   * `"jsx"` as JSX (as `prettier-plugin-astro` prints it), `"html"` and `"none"` as HTML.
    *
    * - Default: `"jsx"`
    */
@@ -493,16 +531,17 @@ export interface FormatConfig {
    */
   arrowParens?: ArrowParensConfig;
   /**
-   * Options for `prettier-plugin-astro`.
-   *
-   * Pass `true` or an object to enable `.astro` file formatting, `false` to disable (handy in overrides).
+   * Options for Astro files, which are always formatted.
    * Setting `true` resets to defaults, dropping options inherited from a parent scope.
    *
-   * NOTE: `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
+   * `true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;
+   * `false` disables them.
+   *
+   * NOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
    * Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
    *
-   * - Languages: Astro
-   * - Default: Disabled
+   * - Languages: Astro, MDX
+   * - Default: Astro files formatted with the defaults below, MDX code blocks disabled
    */
   astro?: AstroUserConfig;
   /**
@@ -531,8 +570,9 @@ export interface FormatConfig {
    * With `"off"`, these parts are kept as-is.
    *
    * NOTE: Some languages behave differently.
-   * For Svelte, formatting fails with `"off"`, a limitation of `prettier-plugin-svelte`.
-   * For Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).
+   * For Svelte, `{}` expressions and block heads are Svelte's own syntax and are still formatted; `<script>` and `<style>` are kept as-is.
+   * For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
+   * (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
    *
    * - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
    * - Default: `"auto"`
@@ -559,7 +599,9 @@ export interface FormatConfig {
   /**
    * Specify the global whitespace sensitivity.
    *
-   * - Languages: HTML, Angular, Vue, Handlebars, Svelte
+   * For Astro, it applies under `astro.compressHTML: "html"` and `"none"`; `"jsx"` lays out the template as JSX.
+   *
+   * - Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
    * - Default: `"css"`
    */
   htmlWhitespaceSensitivity?: HtmlWhitespaceSensitivityConfig;
@@ -586,7 +628,9 @@ export interface FormatConfig {
   /**
    * Use single quotes instead of double quotes in JSX.
    *
-   * - Languages: JSX, TSX
+   * For Astro, it applies to the template under `astro.compressHTML: "jsx"`, laid out as JSX.
+   *
+   * - Languages: JSX, TSX, Astro
    * - Default: `false`
    */
   jsxSingleQuote?: boolean;
@@ -688,16 +732,17 @@ export interface FormatConfig {
    */
   sortTailwindcss?: SortTailwindcssUserConfig;
   /**
-   * Options for `prettier-plugin-svelte`.
-   *
-   * Pass `true` or an object to enable `.svelte` file formatting, `false` to disable (handy in overrides).
+   * Options for Svelte files, which are always formatted.
    * Setting `true` resets to defaults, dropping options inherited from a parent scope.
    *
-   * NOTE: `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
+   * `true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;
+   * `false` disables them.
+   *
+   * NOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
    * Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
    *
-   * - Languages: Svelte
-   * - Default: Disabled
+   * - Languages: Svelte, MDX
+   * - Default: Svelte files formatted with the defaults below, MDX code blocks disabled
    */
   svelte?: SvelteUserConfig;
   /**
@@ -967,12 +1012,12 @@ export interface SvelteConfig {
    */
   indentScriptAndStyle?: boolean;
   /**
-   * The order in which Svelte component sections are printed.
-   * Join `options`, `scripts`, `markup`, `styles` with `-` in the desired order,
-   * or use `none` to keep the original order.
+   * The order in which Svelte component sections are printed:
+   * `options`, `scripts`, `markup` and `styles` joined with `-` in the desired order,
+   * or `none` to keep the original order.
    *
    * - Default: `"options-scripts-markup-styles"`
    */
-  sortOrder?: string;
+  sortOrder?: SvelteSortOrderConfig;
   [k: string]: unknown;
 }

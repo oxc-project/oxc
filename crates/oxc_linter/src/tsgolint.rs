@@ -52,24 +52,6 @@ pub struct TsGoLintState {
 }
 
 impl TsGoLintState {
-    pub fn new(cwd: &Path, config_store: ConfigStore, fix_kind: FixKind) -> Self {
-        let executable_path =
-            try_find_tsgolint_executable(cwd).unwrap_or(PathBuf::from("tsgolint"));
-
-        TsGoLintState {
-            config_store,
-            executable_path,
-            cwd: cwd.to_path_buf(),
-            silent: false,
-            fix: fix_kind.contains(FixKind::Fix),
-            fix_suggestions: fix_kind.contains(FixKind::Suggestion),
-            type_check: false,
-            type_check_only: false,
-            timings: false,
-            with_ignore_fixes: false,
-        }
-    }
-
     /// Try to create a new TsGoLintState, returning an error if the executable cannot be found.
     ///
     /// # Errors
@@ -136,34 +118,6 @@ impl TsGoLintState {
     pub fn with_ignore_fixes(mut self, yes: bool) -> Self {
         self.with_ignore_fixes = yes;
         self
-    }
-
-    /// Runs `tsgolint` on `paths` to completion. Equivalent to [`Self::start`] followed by
-    /// [`TsGoLintRun::finish`].
-    ///
-    /// # Panics
-    /// - when `stdin` of subprocess cannot be opened
-    /// - when `stdout` of subprocess cannot be opened
-    /// - when `tsgolint` process cannot be awaited
-    ///
-    /// # Errors
-    /// A human-readable error message indicating why the linting failed.
-    pub fn lint(
-        self,
-        paths: &[Arc<OsStr>],
-        disable_directives_map: Arc<Mutex<FxHashMap<PathBuf, DisableDirectives>>>,
-        error_sender: DiagnosticSender,
-        file_system: &(dyn crate::RuntimeFileSystem + Sync + Send),
-        diff_manager: &Arc<DiffManager>,
-        rule_timing_store: Option<&RuleTimingStore>,
-    ) -> Result<(), String> {
-        self.start(paths).finish(
-            disable_directives_map,
-            error_sender,
-            file_system,
-            diff_manager,
-            rule_timing_store,
-        )
     }
 
     /// Spawns `tsgolint` for `paths` and decodes its output on a background thread, so it can
@@ -451,8 +405,8 @@ impl TsGoLintRun {
                 }
                 Ok(())
             }
-            Ok(Err(err)) => Err(format!("Error running tsgolint: {err:?}")),
-            Err(err) => Err(format!("Error running tsgolint: {err:?}")),
+            Ok(Err(err)) => Err(format!("Error running type-aware linter: {err:?}")),
+            Err(err) => Err(format!("Error running type-aware linter: {err:?}")),
         }
     }
 }
@@ -506,7 +460,7 @@ impl TsGoLintState {
             Ok(c) => c,
             Err(e) => {
                 return Err(format!(
-                    "Failed to spawn tsgolint from path `{}`, with error: {e}",
+                    "Failed to spawn type-aware linter from path `{}`, with error: {e}",
                     self.executable_path.display()
                 ));
             }
@@ -518,7 +472,7 @@ impl TsGoLintState {
         if let Err(e) = stdin.write_all(json.as_bytes())
             && e.kind() != ErrorKind::BrokenPipe
         {
-            return Err(format!("Failed to write to tsgolint stdin: {e}"));
+            return Err(format!("Failed to write to type-aware linter stdin: {e}"));
         }
         drop(stdin);
 
@@ -549,7 +503,12 @@ impl TsGoLintState {
         // Read all sources into overrides
         for path in paths {
             let path_ref = Path::new(path.as_ref());
-            let Ok(source_text) = file_system.read_to_arena_str(path_ref, &allocator) else {
+            // Source type is irrelevant, because the `Source` is only used to get the file's text
+            let source_text = file_system
+                .read_source(path_ref, SourceType::default(), &allocator)
+                .ok()
+                .and_then(|source| source.into_str().ok());
+            let Some(source_text) = source_text else {
                 return Err(format!(
                     "Failed to read source text for file: {}",
                     path.to_string_lossy()
@@ -848,10 +807,20 @@ impl<'de> Deserialize<'de> for DiagnosticKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum DiagnosticCategory {
+    Error,
+    Warning,
+    Message,
+}
+
 /// Represents the raw output binary data from `tsgolint`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct TsGoLintDiagnosticPayload {
     pub kind: DiagnosticKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category: Option<DiagnosticCategory>,
     pub range: Option<Range>,
     pub message: RuleMessage,
     pub file_path: Option<String>,
@@ -911,6 +880,7 @@ pub struct TsGoLintRuleDiagnostic {
 #[derive(Debug, Clone)]
 pub struct TsGoLintInternalDiagnostic {
     pub message: RuleMessage,
+    category: Option<DiagnosticCategory>,
     pub span: Option<Span>,
     pub file_path: Option<PathBuf>,
 }
@@ -956,8 +926,11 @@ impl From<TsGoLintRuleDiagnostic> for OxcDiagnostic {
 }
 impl From<TsGoLintInternalDiagnostic> for OxcDiagnostic {
     fn from(val: TsGoLintInternalDiagnostic) -> Self {
-        let mut d = OxcDiagnostic::error(val.message.description)
-            .with_error_code("typescript", val.message.id);
+        let mut d = match val.category {
+            Some(DiagnosticCategory::Warning) => OxcDiagnostic::warn(val.message.description),
+            _ => OxcDiagnostic::error(val.message.description),
+        }
+        .with_error_code("typescript", val.message.id);
         if let Some(help) = val.message.help {
             d = d.with_help(help);
         }
@@ -1121,7 +1094,7 @@ impl Iterator for TsGoLintMessageStream {
                     self.buffer.extend_from_slice(&read_buf[..n]);
                 }
                 Err(e) => {
-                    return Some(Err(format!("Failed to read from tsgolint stdout: {e}")));
+                    return Some(Err(format!("Failed to read from type-aware linter stdout: {e}")));
                 }
             }
         }
@@ -1142,13 +1115,13 @@ impl std::fmt::Display for TsGoLintMessageParseError {
             TsGoLintMessageParseError::IncompleteData => write!(f, "Incomplete data"),
             TsGoLintMessageParseError::InvalidMessageType(e) => write!(f, "{e}"),
             TsGoLintMessageParseError::InvalidErrorPayload(e) => {
-                write!(f, "Failed to parse tsgolint error payload: {e}")
+                write!(f, "Failed to parse type-aware linter error payload: {e}")
             }
             TsGoLintMessageParseError::InvalidDiagnosticPayload(e) => {
-                write!(f, "Failed to parse tsgolint diagnostic payload: {e}")
+                write!(f, "Failed to parse type-aware linter diagnostic payload: {e}")
             }
             TsGoLintMessageParseError::InvalidTimingPayload(e) => {
-                write!(f, "Failed to parse tsgolint timing payload: {e}")
+                write!(f, "Failed to parse type-aware linter timing payload: {e}")
             }
         }
     }
@@ -1449,6 +1422,7 @@ fn parse_single_message(
                 DiagnosticKind::Internal => {
                     TsGoLintDiagnostic::Internal(TsGoLintInternalDiagnostic {
                         message: diagnostic_payload.message,
+                        category: diagnostic_payload.category,
                         span: diagnostic_payload.range.map(|range| Span::new(range.pos, range.end)),
                         file_path: diagnostic_payload.file_path.map(PathBuf::from),
                     })
@@ -1523,7 +1497,7 @@ pub fn try_find_tsgolint_executable(cwd: &Path) -> Result<PathBuf, String> {
             return Ok(path);
         }
         return Err(format!(
-            "Failed to find tsgolint executable: OXLINT_TSGOLINT_PATH points to '{path_str}' which does not exist"
+            "Failed to find type-aware linter executable: OXLINT_TSGOLINT_PATH points to '{path_str}' which does not exist"
         ));
     }
 
@@ -1561,9 +1535,10 @@ pub fn try_find_tsgolint_executable(cwd: &Path) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod test {
-    use oxc_diagnostics::{LabeledSpan, OxcCode, Severity};
+    use oxc_diagnostics::{LabeledSpan, OxcCode, OxcDiagnostic, Severity};
     use oxc_span::Span;
 
+    use super::{MessageType, TsGoLintMessage, parse_single_message};
     use crate::{
         fixer::{FixKind, Message, PossibleFixes},
         tsgolint::{Fix, LabeledRange, Range, RuleMessage, Suggestion, TsGoLintRuleDiagnostic},
@@ -1874,26 +1849,55 @@ mod test {
         assert_eq!(payload.labeled_ranges[1].range.end, 10);
     }
 
+    fn parse_message(message_type: MessageType, payload: &serde_json::Value) -> TsGoLintMessage {
+        let payload = serde_json::to_vec(payload).unwrap();
+        let payload_len = u32::try_from(payload.len()).unwrap();
+        let mut bytes = payload_len.to_le_bytes().to_vec();
+        bytes.push(message_type as u8);
+        bytes.extend_from_slice(&payload);
+        parse_single_message(&mut std::io::Cursor::new(&bytes))
+            .unwrap_or_else(|err| panic!("{err}"))
+    }
+
+    #[test]
+    fn test_type_check_diagnostic_severity() {
+        for (category, expected) in [
+            (Some("warning"), Severity::Warning),
+            (Some("error"), Severity::Error),
+            (Some("message"), Severity::Error),
+            (None, Severity::Error),
+        ] {
+            let mut payload = serde_json::json!({
+                "kind": 1,
+                "message": {
+                    "id": "TS377000",
+                    "description": "@effect-diagnostics directive has no effect."
+                }
+            });
+            if let Some(category) = category {
+                payload["category"] = category.into();
+            }
+            let TsGoLintMessage::Diagnostic(diagnostic) =
+                parse_message(MessageType::Diagnostic, &payload)
+            else {
+                panic!("expected diagnostic message");
+            };
+            assert_eq!(
+                OxcDiagnostic::from(diagnostic).severity,
+                expected,
+                "category: {category:?}"
+            );
+        }
+    }
+
     #[test]
     fn test_timing_message_deserialize() {
-        use super::{TsGoLintMessage, parse_single_message};
-
         let payload = serde_json::json!({
             "rules": [
                 {"rule_name": "no-floating-promises", "duration": 123_456_u64, "calls": 7_u64}
             ]
-        })
-        .to_string();
-        let payload = payload.as_bytes();
-
-        let mut bytes = Vec::new();
-        let payload_len: u32 = payload.len().try_into().expect("payload length should fit in u32");
-        bytes.extend_from_slice(&payload_len.to_le_bytes());
-        bytes.push(2);
-        bytes.extend_from_slice(payload);
-
-        let mut cursor = std::io::Cursor::new(bytes.as_slice());
-        let message = parse_single_message(&mut cursor).unwrap_or_else(|err| panic!("{err}"));
+        });
+        let message = parse_message(MessageType::Timing, &payload);
 
         let TsGoLintMessage::Timing(payload) = message else {
             panic!("expected timing message");

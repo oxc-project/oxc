@@ -12,7 +12,7 @@ use oxc_regular_expression::{
 };
 
 use crate::{
-    DetermineValueType, GlobalContext, ToBigInt, ToJsString, ToNumber, ValueType,
+    DetermineValueType, GlobalContext, ToBigInt, ToJsString, ToNumber,
     to_primitive::{ToPrimitive, ToPrimitiveResult},
 };
 
@@ -142,7 +142,7 @@ pub(super) fn is_pure_global_function<'a>(
     match name {
         // Number(Symbol()), Symbol(Symbol()), and Error(Symbol()) throw on coercion.
         "Number" | "Symbol" => !first_arg_may_be_symbol(args, ctx),
-        name if is_error_constructor(name) => !first_arg_may_be_symbol(args, ctx),
+        name if is_error_constructor(name) => is_pure_error_constructor(args, ctx),
         "BigInt" => {
             // BigInt requires a valid value and can execute user code during ToPrimitive.
             let Some(expr) = args.first().and_then(Argument::as_expression) else { return false };
@@ -192,39 +192,44 @@ pub fn is_pure_global_constructor<'a>(
         // ToString(Symbol) and ToNumeric(Symbol) throw. Both constructors accept BigInt.
         "String" | "Number" => !first_arg_may_be_symbol(args, ctx),
         "ArrayBuffer" => is_valid_array_buffer(args, ctx),
-        // Date's ToNumber conversion also throws on BigInt.
-        "Date" => args.first().is_none_or(|arg| {
-            arg.as_expression()
-                .is_some_and(|expr| expr.to_primitive(ctx).is_symbol_or_bigint() == Some(false))
-        }),
-        name if is_error_constructor(name) => !first_arg_may_be_symbol(args, ctx),
+        "DataView" => matches!(args, [Argument::NewExpression(buffer)]
+            if ctx.is_global_expr("ArrayBuffer", &buffer.callee)),
+        "Date" => args
+            .iter()
+            .take(7)
+            .all(|arg| coercion_type(arg, ctx).is_symbol_or_bigint() == Some(false)),
+        name if is_error_constructor(name) => is_pure_error_constructor(args, ctx),
+        "AggregateError" => match args {
+            [Argument::ArrayExpression(_)] => true,
+            [arg] => arg.as_expression().is_some_and(|e| e.value_type(ctx).is_string()),
+            _ => false,
+        },
         name if is_typed_array_constructor(name) => {
-            // Object arguments can call @@iterator; BigInt throws during ToNumber.
-            args.first().is_none_or(|arg| {
-                arg.as_expression().is_some_and(|expr| {
-                    matches!(
-                        expr.value_type(ctx),
-                        ValueType::Number
-                            | ValueType::String
-                            | ValueType::Boolean
-                            | ValueType::Null
-                            | ValueType::Undefined
-                    )
-                })
-            })
+            // Negative lengths throw even when maximum allocation errors are ignored.
+            args.is_empty() || matches!(args, [Argument::NumericLiteral(lit)] if lit.value >= 0.0)
         }
         "RegExp" => is_valid_regexp(args, ctx),
         "Object" | "Boolean" => true,
-        _ => is_pure_collection_constructor(name, args, ctx),
+        "Map" | "WeakMap" | "Set" | "WeakSet" => is_pure_collection_constructor(name, args, ctx),
+        _ => false,
     }
 }
 
-/// Whether the first argument can produce a Symbol from ToPrimitive.
-/// Object coercions are governed by the existing coercion-method assumptions.
+fn is_pure_error_constructor<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'a>) -> bool {
+    // Reading options.cause can invoke a getter or a proxy trap.
+    args.len() <= 1 && !first_arg_may_be_symbol(args, ctx)
+}
+
+fn coercion_type<'a>(arg: &Argument<'a>, ctx: &impl GlobalContext<'a>) -> ToPrimitiveResult {
+    // Array stringification can throw on a Symbol element before producing a string.
+    if matches!(arg, Argument::ArrayExpression(array) if !array.elements.is_empty()) {
+        return ToPrimitiveResult::Undetermined;
+    }
+    arg.as_expression().map_or(ToPrimitiveResult::Undetermined, |expr| expr.to_primitive(ctx))
+}
+
 fn first_arg_may_be_symbol<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'a>) -> bool {
-    args.first().is_some_and(|arg| {
-        arg.as_expression().is_none_or(|expr| expr.to_primitive(ctx).is_symbol() != Some(false))
-    })
+    args.first().is_some_and(|arg| coercion_type(arg, ctx).is_symbol() != Some(false))
 }
 
 /// Whether any argument is provably a BigInt, for which `ToNumber` throws a `TypeError`.
@@ -258,46 +263,35 @@ pub fn is_typed_array_constructor(name: &str) -> bool {
             | "Float32Array" | "Float64Array" | "BigInt64Array" | "BigUint64Array")
 }
 
-/// Whether a collection constructor (`Map`, `Set`, `WeakMap`, `WeakSet`) call is pure.
-///
-/// These constructors iterate their argument via `Symbol.iterator`, which can have side effects
-/// when the argument is a variable reference (custom iterators, proxies, etc.).
-/// Only provably safe arguments are considered pure:
-/// - No arguments: `new Set()`, `new Map()`
-/// - `null` or `undefined`: `new Set(null)`, `new Map(undefined)`
-/// - Array literals: `new Set([1,2,3])`, `new Map([[k,v]])`
-///
-/// Following esbuild and Rollup behavior.
-pub(super) fn is_pure_collection_constructor<'a>(
+fn is_pure_collection_constructor<'a>(
     name: &str,
     args: &[Argument<'a>],
-    ctx: &impl MayHaveSideEffectsContext<'a>,
+    ctx: &impl GlobalContext<'a>,
 ) -> bool {
-    if !matches!(name, "Set" | "Map" | "WeakSet" | "WeakMap") {
-        return false;
-    }
-    match args.first() {
-        // No arguments: always pure
-        None => true,
-        Some(arg) => match arg.as_expression() {
-            Some(Expression::NullLiteral(_)) => true,
-            Some(Expression::Identifier(id))
-                if id.name == "undefined" && ctx.is_global_reference(id) =>
-            {
-                true
+    let Some(arg) = args.first() else { return true };
+    let Some(expr) = arg.as_expression() else { return false };
+    match expr {
+        Expression::ArrayExpression(array) => {
+            let is_object = |element: &ArrayExpressionElement<'a>| {
+                element.as_expression().is_some_and(|key| key.value_type(ctx).is_object())
+            };
+            match name {
+                "Set" => true,
+                "WeakSet" => array.elements.iter().all(is_object),
+                "Map" | "WeakMap" => array.elements.iter().all(|element| {
+                    let ArrayExpressionElement::ArrayExpression(entry) = element else {
+                        return false;
+                    };
+                    name == "Map" || entry.elements.first().is_some_and(is_object)
+                }),
+                _ => unreachable!(),
             }
-            Some(Expression::ArrayExpression(arr)) => {
-                // For Map/WeakMap, each element must also be an array literal (key-value pair)
-                if matches!(name, "Map" | "WeakMap") {
-                    arr.elements
-                        .iter()
-                        .all(|el| matches!(el, ArrayExpressionElement::ArrayExpression(_)))
-                } else {
-                    true
-                }
-            }
-            _ => false,
-        },
+        }
+        Expression::StringLiteral(s) => name == "Set" || s.value.is_empty(),
+        _ => {
+            let ty = expr.value_type(ctx);
+            ty.is_null_or_undefined() || (name == "Set" && ty.is_string())
+        }
     }
 }
 
@@ -372,7 +366,8 @@ static KNOWN_GLOBAL_IDENTIFIERS: &[&str] = &[
     "AnimationEffect", "AnimationEvent", "AnimationPlaybackEvent", "AnimationTimeline", "Array",
     "ArrayBuffer", "Attr", "Audio", "AudioBuffer", "AudioBufferSourceNode", "AudioDestinationNode",
     "AudioListener", "AudioNode", "AudioParam", "AudioProcessingEvent", "AudioScheduledSourceNode",
-    "BarProp", "BeforeUnloadEvent", "BigInt", "BiquadFilterNode", "Blob", "BlobEvent", "Boolean",
+    "BarProp", "BeforeUnloadEvent", "BigInt", "BigInt64Array", "BigUint64Array",
+    "BiquadFilterNode", "Blob", "BlobEvent", "Boolean",
     "ByteLengthQueuingStrategy", "CDATASection", "CSS", "CSSAnimation", "CSSFontFaceRule",
     "CSSImportRule", "CSSKeyframeRule", "CSSKeyframesRule", "CSSMediaRule", "CSSNamespaceRule",
     "CSSPageRule", "CSSRule", "CSSRuleList", "CSSStyleDeclaration", "CSSStyleRule",
@@ -540,63 +535,246 @@ pub(super) fn is_pure_global_method_call(object: &str, method: &str) -> bool {
     }
 }
 
+/// Non-throwing data properties on `Object.prototype`.
+///
+/// Excludes `__proto__`, which is an accessor property.
+#[rustfmt::skip]
+fn is_object_prototype_property(property: &str) -> bool {
+    matches!(
+        property,
+        "__defineGetter__" | "__defineSetter__" | "__lookupGetter__" | "__lookupSetter__"
+        | "constructor" | "hasOwnProperty" | "isPrototypeOf" | "propertyIsEnumerable"
+        | "toLocaleString" | "toString" | "unwatch" | "valueOf" | "watch"
+    )
+}
+
+/// Non-throwing data properties on `Function.prototype` (including those inherited from
+/// `Object.prototype`).
+///
+/// Excludes `arguments` and `caller`, which are `%ThrowTypeError%` accessors on
+/// `Function.prototype` and on built-in functions.
+#[rustfmt::skip]
+fn is_function_prototype_property(property: &str) -> bool {
+    matches!(property, "apply" | "bind" | "call" | "length" | "name")
+        || is_object_prototype_property(property)
+}
+
 /// Whether the property read on a known global is side-effect-free.
 ///
-/// For example, `Math.PI`, `console.log`, `Object.keys` are all side-effect-free to read.
-/// Lists ported from Rolldown's global_reference.rs.
+/// For example, `Math.PI`, `Array.isArray`, `console.log`, `Object.keys` are all
+/// side-effect-free to read. Only standard data properties (never throwing or legacy
+/// accessors) are included. Reading a newer standard property on an older engine still
+/// evaluates to `undefined` without side effects under the no-monkey-patching assumption.
 #[rustfmt::skip]
 pub(super) fn is_known_global_property(global: &str, property: &str) -> bool {
     match global {
-        "Math" => matches!(property, "E" | "LN10" | "LN2" | "LOG10E" | "LOG2E" | "PI" | "SQRT1_2" | "SQRT2")
-            || is_pure_math_method(property),
-        "Number" => matches!(property,
-            "POSITIVE_INFINITY" | "NEGATIVE_INFINITY"  | "EPSILON" | "NaN"
-            | "MAX_VALUE" | "MIN_VALUE" | "MAX_SAFE_INTEGER" | "MIN_SAFE_INTEGER"),
-        "console" => matches!(property,
-            "assert" | "clear" | "count" | "countReset" | "debug" | "dir" | "dirxml"
-            | "error" | "group" | "groupCollapsed" | "groupEnd" | "info" | "log"
-            | "table" | "time" | "timeEnd" | "timeLog" | "trace" | "warn"
+        "Array" => matches!(property, "from" | "fromAsync" | "isArray" | "of" | "prototype")
+            || is_function_prototype_property(property),
+        "ArrayBuffer" => matches!(property, "isView" | "prototype")
+            || is_function_prototype_property(property),
+        "BigInt" => matches!(property, "asIntN" | "asUintN" | "prototype")
+            || is_function_prototype_property(property),
+        "AggregateError" | "Boolean" | "DataView" | "Function" | "Set" | "URLSearchParams"
+        | "WeakMap" | "WeakSet" => {
+            property == "prototype" || is_function_prototype_property(property)
+        }
+        "Date" => matches!(property, "UTC" | "now" | "parse" | "prototype")
+            || is_function_prototype_property(property),
+        "Error" => matches!(property, "isError" | "prototype")
+            || is_function_prototype_property(property),
+        "Intl" => matches!(property,
+            "Collator" | "DateTimeFormat" | "DisplayNames" | "DurationFormat" | "ListFormat"
+            | "Locale" | "NumberFormat" | "PluralRules" | "RelativeTimeFormat" | "Segmenter"
+            | "getCanonicalLocales" | "supportedValuesOf"
         ),
+        "JSON" => matches!(property, "isRawJSON" | "parse" | "rawJSON" | "stringify"),
+        "Map" => matches!(property, "groupBy" | "prototype")
+            || is_function_prototype_property(property),
+        "Math" => matches!(property,
+            "E" | "LN10" | "LN2" | "LOG10E" | "LOG2E" | "PI" | "SQRT1_2" | "SQRT2" | "f16round"
+        ) || is_pure_math_method(property),
+        "Number" => matches!(property,
+            "EPSILON" | "MAX_SAFE_INTEGER" | "MAX_VALUE" | "MIN_SAFE_INTEGER" | "MIN_VALUE"
+            | "NEGATIVE_INFINITY" | "NaN" | "POSITIVE_INFINITY"
+            | "isFinite" | "isInteger" | "isNaN" | "isSafeInteger" | "parseFloat" | "parseInt"
+            | "prototype"
+        ) || is_function_prototype_property(property),
         "Object" => matches!(property,
             "assign" | "create" | "defineProperties" | "defineProperty" | "entries"
             | "freeze" | "fromEntries" | "getOwnPropertyDescriptor"
             | "getOwnPropertyDescriptors" | "getOwnPropertyNames"
-            | "getOwnPropertySymbols" | "getPrototypeOf" | "is" | "isExtensible"
+            | "getOwnPropertySymbols" | "getPrototypeOf" | "groupBy" | "hasOwn" | "is"
+            | "isExtensible"
             | "isFrozen" | "isSealed" | "keys" | "preventExtensions" | "prototype"
             | "seal" | "setPrototypeOf" | "values"
-        ),
+        ) || is_function_prototype_property(property),
+        "Promise" => matches!(property,
+            "all" | "allSettled" | "any" | "prototype" | "race" | "reject" | "resolve"
+            | "try" | "withResolvers"
+        ) || is_function_prototype_property(property),
+        // `Proxy` has no `prototype` property.
+        "Proxy" => property == "revocable" || is_function_prototype_property(property),
         "Reflect" => matches!(property,
             "apply" | "construct" | "defineProperty" | "deleteProperty" | "get"
             | "getOwnPropertyDescriptor" | "getPrototypeOf" | "has" | "isExtensible"
             | "ownKeys" | "preventExtensions" | "set" | "setPrototypeOf"
         ),
+        // Excludes legacy Annex B RegExp static accessors (`input`, `$1`, etc.).
+        "RegExp" => matches!(property, "escape" | "prototype")
+            || is_function_prototype_property(property),
+        "String" => matches!(property, "fromCharCode" | "fromCodePoint" | "prototype" | "raw")
+            || is_function_prototype_property(property),
         "Symbol" => matches!(property,
-            "asyncDispose" | "asyncIterator" | "dispose" | "hasInstance"
-            | "isConcatSpreadable" | "iterator" | "match" | "matchAll" | "replace"
-            | "search" | "species" | "split" | "toPrimitive" | "toStringTag"
+            "asyncDispose" | "asyncIterator" | "dispose" | "for" | "hasInstance"
+            | "isConcatSpreadable" | "iterator" | "keyFor" | "match" | "matchAll"
+            | "prototype" | "replace" | "search" | "species" | "split" | "toPrimitive"
+            | "toStringTag"
             | "unscopables"
+        ) || is_function_prototype_property(property),
+        "URL" => matches!(property,
+            "canParse" | "createObjectURL" | "parse" | "prototype" | "revokeObjectURL"
+        ) || is_function_prototype_property(property),
+        "console" => matches!(property,
+            "assert" | "clear" | "count" | "countReset" | "debug" | "dir" | "dirxml"
+            | "error" | "group" | "groupCollapsed" | "groupEnd" | "info" | "log"
+            | "table" | "time" | "timeEnd" | "timeLog" | "trace" | "warn"
         ),
-        "JSON" => matches!(property, "parse" | "stringify"),
+        global if is_error_constructor(global) => {
+            property == "prototype" || is_function_prototype_property(property)
+        }
+        global if is_typed_array_constructor(global) => {
+            matches!(property, "BYTES_PER_ELEMENT" | "from" | "of" | "prototype")
+                || (global == "Uint8Array" && matches!(property, "fromBase64" | "fromHex"))
+                || is_function_prototype_property(property)
+        }
         _ => false,
     }
 }
 
 /// Whether a 3-level property chain on a known global is side-effect-free.
 ///
-/// For example, `Object.prototype.hasOwnProperty` is side-effect-free to read.
-/// List ported from Rolldown's `OBJECT_PROTOTYPE_THIRD_PROP`.
+/// For example, `Object.prototype.hasOwnProperty` and `Array.prototype.indexOf` are
+/// side-effect-free to read.
+///
+/// Only non-throwing data properties on built-in prototypes are listed. Brand-checked
+/// accessor properties that throw `TypeError` when read on the prototype itself
+/// (`Function.prototype.caller`, `Function.prototype.arguments`, `Map.prototype.size`,
+/// `Set.prototype.size`, `Symbol.prototype.description`, `ArrayBuffer.prototype.byteLength`,
+/// `DataView.prototype.byteLength`, `%TypedArray%.prototype.length`, `URL.prototype.href`,
+/// `URLSearchParams.prototype.size`, etc.) and other prototype accessors are excluded.
 #[rustfmt::skip]
 pub(super) fn is_known_global_property_deep(global: &str, middle: &str, property: &str) -> bool {
-    global == "Object" && middle == "prototype" && matches!(property,
-        "__defineGetter__" | "__defineSetter__" | "__lookupGetter__" | "__lookupSetter__"
-        | "hasOwnProperty" | "isPrototypeOf" | "propertyIsEnumerable" | "toLocaleString"
-        | "toString" | "unwatch" | "valueOf" | "watch"
-    )
+    if middle != "prototype" {
+        return false;
+    }
+
+    match global {
+        // Excludes `Object.prototype.__proto__` and `Symbol.prototype.description`.
+        "Object" | "Boolean" | "BigInt" | "Symbol" => is_object_prototype_property(property),
+        // Excludes `arguments` and `caller` (`%ThrowTypeError%` accessors).
+        "Function" => is_function_prototype_property(property),
+        "Array" => is_object_prototype_property(property) || matches!(property,
+            "at" | "concat" | "copyWithin" | "entries" | "every" | "fill" | "filter" | "find"
+            | "findIndex" | "findLast" | "findLastIndex" | "flat" | "flatMap" | "forEach"
+            | "includes" | "indexOf" | "join" | "keys" | "lastIndexOf" | "length" | "map"
+            | "pop" | "push" | "reduce" | "reduceRight" | "reverse" | "shift" | "slice"
+            | "some" | "sort" | "splice" | "toReversed" | "toSorted" | "toSpliced"
+            | "unshift" | "values" | "with"
+        ),
+        // Excludes `byteLength`, `maxByteLength`, `resizable`, `detached` (throw `TypeError`).
+        "ArrayBuffer" => is_object_prototype_property(property) || matches!(property,
+            "resize" | "slice" | "transfer" | "transferToFixedLength"
+        ),
+        // Excludes `buffer`, `byteLength`, `byteOffset` (throw `TypeError`).
+        "DataView" => is_object_prototype_property(property) || matches!(property,
+            "getBigInt64" | "getBigUint64" | "getFloat16" | "getFloat32" | "getFloat64"
+            | "getInt16" | "getInt32" | "getInt8" | "getUint16" | "getUint32" | "getUint8"
+            | "setBigInt64" | "setBigUint64" | "setFloat16" | "setFloat32" | "setFloat64"
+            | "setInt16" | "setInt32" | "setInt8" | "setUint16" | "setUint32" | "setUint8"
+        ),
+        "Date" => is_object_prototype_property(property) || matches!(property,
+            "getDate" | "getDay" | "getFullYear" | "getHours" | "getMilliseconds" | "getMinutes"
+            | "getMonth" | "getSeconds" | "getTime" | "getTimezoneOffset" | "getUTCDate"
+            | "getUTCDay" | "getUTCFullYear" | "getUTCHours" | "getUTCMilliseconds"
+            | "getUTCMinutes" | "getUTCMonth" | "getUTCSeconds" | "getYear" | "setDate"
+            | "setFullYear" | "setHours" | "setMilliseconds" | "setMinutes" | "setMonth"
+            | "setSeconds" | "setTime" | "setUTCDate" | "setUTCFullYear" | "setUTCHours"
+            | "setUTCMilliseconds" | "setUTCMinutes" | "setUTCMonth" | "setUTCSeconds"
+            | "setYear" | "toDateString" | "toGMTString" | "toISOString" | "toJSON"
+            | "toLocaleDateString" | "toLocaleTimeString" | "toTemporalInstant"
+            | "toTimeString" | "toUTCString"
+        ),
+        // Excludes `size` (throws `TypeError` on `Map.prototype`).
+        "Map" => is_object_prototype_property(property) || matches!(property,
+            "clear" | "delete" | "entries" | "forEach" | "get" | "getOrInsert"
+            | "getOrInsertComputed" | "has" | "keys" | "set" | "values"
+        ),
+        "Number" => is_object_prototype_property(property) || matches!(property,
+            "toExponential" | "toFixed" | "toPrecision"
+        ),
+        "Promise" => is_object_prototype_property(property) || matches!(property,
+            "catch" | "finally" | "then"
+        ),
+        // Excludes prototype getters (`dotAll`, `flags`, `global`, `source`, etc.).
+        "RegExp" => is_object_prototype_property(property) || matches!(property,
+            "compile" | "exec" | "test"
+        ),
+        // Excludes `size` (throws `TypeError` on `Set.prototype`).
+        "Set" => is_object_prototype_property(property) || matches!(property,
+            "add" | "clear" | "delete" | "difference" | "entries" | "forEach" | "has"
+            | "intersection" | "isDisjointFrom" | "isSubsetOf" | "isSupersetOf" | "keys"
+            | "symmetricDifference" | "union" | "values"
+        ),
+        "String" => is_object_prototype_property(property) || matches!(property,
+            "anchor" | "at" | "big" | "blink" | "bold" | "charAt" | "charCodeAt" | "codePointAt"
+            | "concat" | "endsWith" | "fixed" | "fontcolor" | "fontsize" | "includes" | "indexOf"
+            | "isWellFormed" | "italics" | "lastIndexOf" | "length" | "link" | "localeCompare"
+            | "match" | "matchAll" | "normalize" | "padEnd" | "padStart" | "repeat" | "replace"
+            | "replaceAll" | "search" | "slice" | "small" | "split" | "startsWith" | "strike"
+            | "sub" | "substr" | "substring" | "sup" | "toLocaleLowerCase" | "toLocaleUpperCase"
+            | "toLowerCase" | "toUpperCase" | "toWellFormed" | "trim" | "trimEnd" | "trimLeft"
+            | "trimRight" | "trimStart"
+        ),
+        // Excludes URL prototype getters (`href`, `origin`, etc.), which throw `TypeError`.
+        "URL" => is_object_prototype_property(property) || property == "toJSON",
+        // Excludes `size` (throws `TypeError` on `URLSearchParams.prototype`).
+        "URLSearchParams" => is_object_prototype_property(property) || matches!(property,
+            "append" | "delete" | "entries" | "forEach" | "get" | "getAll" | "has" | "keys"
+            | "set" | "sort" | "values"
+        ),
+        "WeakMap" => is_object_prototype_property(property) || matches!(property,
+            "delete" | "get" | "getOrInsert" | "getOrInsertComputed" | "has" | "set"
+        ),
+        "WeakSet" => is_object_prototype_property(property) || matches!(property,
+            "add" | "delete" | "has"
+        ),
+        // Excludes `stack` (non-standard, engine-dependent accessor).
+        global if is_error_constructor(global) || global == "AggregateError" => {
+            is_object_prototype_property(property) || matches!(property, "message" | "name")
+        }
+        // Excludes `buffer`, `byteLength`, `byteOffset`, `length` (throw `TypeError`).
+        global if is_typed_array_constructor(global) => {
+            is_object_prototype_property(property)
+                || matches!(property,
+                    "BYTES_PER_ELEMENT" | "at" | "copyWithin" | "entries" | "every" | "fill"
+                    | "filter" | "find" | "findIndex" | "findLast" | "findLastIndex" | "forEach"
+                    | "includes" | "indexOf" | "join" | "keys" | "lastIndexOf" | "map" | "reduce"
+                    | "reduceRight" | "reverse" | "set" | "slice" | "some" | "sort" | "subarray"
+                    | "toReversed" | "toSorted" | "values" | "with"
+                )
+                || (global == "Uint8Array"
+                    && matches!(property, "setFromBase64" | "setFromHex" | "toBase64" | "toHex"))
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]
 mod test {
-    use super::{KNOWN_GLOBAL_IDENTIFIERS, is_known_global_identifier};
+    use super::{
+        KNOWN_GLOBAL_IDENTIFIERS, is_known_global_identifier, is_known_global_property,
+        is_known_global_property_deep,
+    };
 
     #[test]
     fn known_global_identifiers_table_is_sorted_and_unique() {
@@ -615,5 +793,63 @@ mod test {
         assert!(!is_known_global_identifier("NaN"));
         assert!(!is_known_global_identifier("foo"));
         assert!(!is_known_global_identifier(""));
+    }
+
+    #[test]
+    fn deep_prototype_globals_are_known_and_expose_prototype() {
+        let prototype_globals = [
+            "AggregateError",
+            "Array",
+            "ArrayBuffer",
+            "BigInt",
+            "BigInt64Array",
+            "BigUint64Array",
+            "Boolean",
+            "DataView",
+            "Date",
+            "Error",
+            "EvalError",
+            "Float32Array",
+            "Float64Array",
+            "Function",
+            "Int16Array",
+            "Int32Array",
+            "Int8Array",
+            "Map",
+            "Number",
+            "Object",
+            "Promise",
+            "RangeError",
+            "ReferenceError",
+            "RegExp",
+            "Set",
+            "String",
+            "Symbol",
+            "SyntaxError",
+            "TypeError",
+            "URIError",
+            "URL",
+            "URLSearchParams",
+            "Uint16Array",
+            "Uint32Array",
+            "Uint8Array",
+            "Uint8ClampedArray",
+            "WeakMap",
+            "WeakSet",
+        ];
+        for global in prototype_globals {
+            assert!(
+                is_known_global_identifier(global),
+                "`{global}` must be in KNOWN_GLOBAL_IDENTIFIERS"
+            );
+            assert!(
+                is_known_global_property(global, "prototype"),
+                "`{global}.prototype` must be recognized in is_known_global_property"
+            );
+            assert!(
+                is_known_global_property_deep(global, "prototype", "toString"),
+                "`{global}.prototype.toString` must be recognized in is_known_global_property_deep"
+            );
+        }
     }
 }

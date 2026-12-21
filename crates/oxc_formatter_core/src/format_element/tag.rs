@@ -76,6 +76,14 @@ pub enum Tag {
     /// `true` is an [crate::builders::embedded_root].
     StartMarkAsRoot(bool),
     EndMarkAsRoot,
+
+    /// The host's dispatch depth. See [crate::builders::host_frame] for documentation.
+    StartHostFrame(u8),
+    EndHostFrame,
+
+    /// The host's dispatch depth. See [crate::builders::host_part] for documentation.
+    StartHostPart(u8),
+    EndHostPart,
 }
 
 // `Tag` must fit next to the tag of [crate::FormatElement] (see the size assertion in `format_element/mod.rs`),
@@ -102,6 +110,8 @@ impl Tag {
                 | Tag::StartLineSuffix
                 | Tag::StartLabelled(_)
                 | Tag::StartMarkAsRoot(_)
+                | Tag::StartHostFrame(_)
+                | Tag::StartHostPart(_)
         )
     }
 
@@ -112,11 +122,11 @@ impl Tag {
 
     pub const fn kind(&self) -> TagKind {
         use Tag::{
-            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndIndent,
-            EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix, EndMarkAsRoot, EndPrefix,
-            StartAlign, StartConditionalContent, StartDedent, StartEntry, StartFill, StartGroup,
-            StartIndent, StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot,
-            StartPrefix,
+            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndHostFrame,
+            EndHostPart, EndIndent, EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix,
+            EndMarkAsRoot, EndPrefix, StartAlign, StartConditionalContent, StartDedent, StartEntry,
+            StartFill, StartGroup, StartHostFrame, StartHostPart, StartIndent,
+            StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot, StartPrefix,
         };
 
         match self {
@@ -132,6 +142,8 @@ impl Tag {
             StartLineSuffix | EndLineSuffix => TagKind::LineSuffix,
             StartLabelled(_) | EndLabelled => TagKind::Labelled,
             StartMarkAsRoot(_) | EndMarkAsRoot => TagKind::MarkAsRoot,
+            StartHostFrame(_) | EndHostFrame => TagKind::HostFrame,
+            StartHostPart(_) | EndHostPart => TagKind::HostPart,
         }
     }
 }
@@ -154,19 +166,22 @@ pub enum TagKind {
     Labelled,
     TailwindClass,
     MarkAsRoot,
+    HostFrame,
+    HostPart,
 }
 
 #[derive(Debug, Copy, Default, Clone, Eq, PartialEq)]
+#[repr(u8)]
 pub enum GroupMode {
     /// Print group in flat mode.
     #[default]
-    Flat,
+    Flat = 0,
 
     /// The group should be printed in expanded mode
-    Expand,
+    Expand = 1,
 
     /// Expand mode has been propagated from an enclosing group to this group.
-    Propagated,
+    Propagated = 2,
 }
 
 impl GroupMode {
@@ -175,15 +190,50 @@ impl GroupMode {
     }
 }
 
-#[derive(Debug, Clone, Eq, PartialEq, Default)]
+/// The bits of a [`Group`] that hold its [`GroupMode`].
+pub(super) const MODE_MASK: u32 = 0b11;
+
+#[derive(Default)]
 pub struct Group {
     id: Option<GroupId>,
-    mode: Cell<GroupMode>,
+    /// The mode (the low 2 bits) and what the printer notes about the group (`format_element/flat.rs`).
+    bits: Cell<u32>,
+}
+
+/// Keeps the mode only, not the rest of the printer's notes: they describe the content after this start tag,
+/// which a clone written into rewritten IR does not share.
+/// (A mode the analysis propagated stays, as it did when a pre-print walk propagated it.)
+impl Clone for Group {
+    fn clone(&self) -> Self {
+        Self { id: self.id, bits: Cell::new(self.bits.get() & MODE_MASK) }
+    }
+}
+
+/// By id and mode: the printer's notes are a cache.
+impl PartialEq for Group {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.mode() == other.mode()
+    }
+}
+
+impl Eq for Group {}
+
+#[expect(
+    clippy::missing_fields_in_debug,
+    reason = "the printer's notes are a cache, as for `PartialEq`"
+)]
+impl std::fmt::Debug for Group {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Group")
+            .field("id", &self.id)
+            .field("mode", &Cell::new(self.mode()))
+            .finish()
+    }
 }
 
 impl Group {
     pub fn new() -> Self {
-        Self { id: None, mode: Cell::new(GroupMode::Flat) }
+        Self { id: None, bits: Cell::new(0) }
     }
 
     #[must_use]
@@ -194,18 +244,41 @@ impl Group {
 
     #[must_use]
     pub fn with_mode(mut self, mode: GroupMode) -> Self {
-        self.mode = Cell::new(mode);
+        self.bits = Cell::new(mode as u32);
         self
     }
 
+    #[inline]
     pub fn mode(&self) -> GroupMode {
-        self.mode.get()
+        match self.bits.get() & MODE_MASK {
+            0 => GroupMode::Flat,
+            1 => GroupMode::Expand,
+            _ => GroupMode::Propagated,
+        }
     }
 
-    pub fn propagate_expand(&self) {
-        if self.mode.get() == GroupMode::Flat {
-            self.mode.set(GroupMode::Propagated);
+    /// Expands the group while its IR is built, when what was written into it turns out to break
+    /// (its mode becomes [`GroupMode::Propagated`], as if a line in it expanded it).
+    ///
+    /// Not after the printer analyzed it: what it noted for the groups around it would go stale.
+    pub fn expand(&self) {
+        debug_assert!(
+            self.bits.get() & !MODE_MASK == 0,
+            "`Group::expand` after the printer analyzed the group"
+        );
+        if self.mode() == GroupMode::Flat {
+            self.bits.set(self.bits.get() | GroupMode::Propagated as u32);
         }
+    }
+
+    #[inline]
+    pub(crate) fn bits(&self) -> u32 {
+        self.bits.get()
+    }
+
+    #[inline]
+    pub(crate) fn set_bits(&self, bits: u32) {
+        self.bits.set(bits);
     }
 
     pub fn id(&self) -> Option<GroupId> {

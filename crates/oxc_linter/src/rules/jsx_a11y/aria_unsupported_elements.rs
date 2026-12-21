@@ -1,4 +1,5 @@
 use cow_utils::CowUtils;
+
 use oxc_ast::{
     AstKind,
     ast::{JSXAttributeItem, JSXAttributeValue, JSXExpression},
@@ -62,19 +63,37 @@ impl Rule for AriaUnsupportedElements {
         if let AstKind::JSXOpeningElement(jsx_el) = node.kind() {
             let el_type = get_element_type(ctx, jsx_el);
             if RESERVED_HTML_TAG.contains(&el_type.as_ref()) {
-                for attr in &jsx_el.attributes {
+                let mut has_earlier_spread = false;
+                let mut has_earlier_suggestion = false;
+                for (index, attr) in jsx_el.attributes.iter().enumerate() {
                     let attr = match attr {
                         JSXAttributeItem::Attribute(attr) => attr,
-                        JSXAttributeItem::SpreadAttribute(_) => continue,
+                        JSXAttributeItem::SpreadAttribute(_) => {
+                            has_earlier_spread = true;
+                            continue;
+                        }
                     };
                     let attr_name = get_jsx_attribute_name(&attr.name);
                     let attr_name = attr_name.cow_to_ascii_lowercase();
                     if attr_name == "role" || is_valid_aria_property(&attr_name) {
                         let diagnostic =
                             aria_unsupported_elements_diagnostic(attr.span, &attr_name);
-                        if is_safe_to_delete_attribute(attr.value.as_ref()) {
+                        let overrides_earlier_attr = has_earlier_spread
+                            || (has_earlier_suggestion
+                                && jsx_el.attributes[..index].iter().any(|prev| {
+                                    matches!(
+                                        prev,
+                                        JSXAttributeItem::Attribute(prev_attr)
+                                            if get_jsx_attribute_name(&prev_attr.name)
+                                                .eq_ignore_ascii_case(&attr_name)
+                                    )
+                                }));
+                        if !overrides_earlier_attr
+                            && is_safe_to_delete_attribute(attr.value.as_ref())
+                        {
                             ctx.diagnostic_with_fix(diagnostic, |fixer| fixer.delete(&attr.span));
                         } else {
+                            has_earlier_suggestion = true;
                             ctx.diagnostic_with_suggestion(diagnostic, |fixer| {
                                 fixer.delete(&attr.span)
                             });
@@ -396,6 +415,8 @@ fn test() {
         (r#"<title aria-hidden aria-role="none" {...props} />"#, None),
         (r#"<track aria-hidden aria-role="none" {...props} />"#, None),
         (r"<meta aria-hidden={track()} />", None),
+        (r#"<meta {...props} aria-hidden="true" />"#, None),
+        (r"<meta {...props} role />", None),
     ];
 
     let mut fix = vec![
@@ -423,6 +444,24 @@ fn test() {
             FixKind::SafeFix,
         ),
         (r"<meta aria-hidden={track()} />", r"<meta  />", None, FixKind::Suggestion),
+        (
+            r#"<meta aria-hidden="true" {...props} aria-label="foo" />"#,
+            r#"<meta  {...props} aria-label="foo" />"#,
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            r#"<meta aria-hidden="true" {...props} aria-label="foo" />"#,
+            r#"<meta aria-hidden="true" {...props}  />"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            r#"<meta aria-hidden={track()} aria-label="foo" />"#,
+            r"<meta aria-hidden={track()}  />",
+            None,
+            FixKind::SafeFix,
+        ),
     ];
 
     for (source, suggested) in [
@@ -441,6 +480,11 @@ fn test() {
         ),
         (r"<meta role=<Component /> />", r"<meta  />"),
         (r"<meta role=<>{track()}</> />", r"<meta  />"),
+        (r#"<meta {...props} aria-hidden="true" />"#, r"<meta {...props}  />"),
+        (r"<meta {...props} aria-hidden />", r"<meta {...props}  />"),
+        (r#"<meta {...props} aria-hidden="true" {...rest} />"#, r"<meta {...props}  {...rest} />"),
+        (r"<meta {...props} role />", r"<meta {...props}  />"),
+        (r#"<meta aria-hidden={track()} aria-hidden="true" />"#, r"<meta   />"),
     ] {
         fix.push((source, source, None, FixKind::SafeFix));
         fix.push((source, suggested, None, FixKind::Suggestion));

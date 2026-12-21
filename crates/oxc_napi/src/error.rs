@@ -9,6 +9,7 @@ pub struct OxcError {
     pub labels: Vec<ErrorLabel>,
     pub help_message: Option<String>,
     pub codeframe: Option<String>,
+    pub code: Option<OxcErrorCode>,
 }
 
 impl OxcError {
@@ -19,6 +20,7 @@ impl OxcError {
             labels: vec![],
             help_message: None,
             codeframe: None,
+            code: None,
         }
     }
 
@@ -54,8 +56,18 @@ impl From<&OxcDiagnostic> for OxcError {
             labels,
             help_message: diagnostic.help.as_ref().map(ToString::to_string),
             codeframe: None,
+            code: diagnostic.code.is_some().then(|| OxcErrorCode {
+                scope: diagnostic.code.scope.as_deref().map(str::to_owned),
+                name: diagnostic.code.number.as_deref().map(str::to_owned),
+            }),
         }
     }
+}
+
+#[napi(object, use_nullable = true)]
+pub struct OxcErrorCode {
+    pub scope: Option<String>,
+    pub name: Option<String>,
 }
 
 #[napi(object, use_nullable = true)]

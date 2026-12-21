@@ -59,12 +59,6 @@ name = "react_compiler"
 harness = false
 required-features = ["react_compiler"]
 
-# Only run in CI
-[[bench]]
-name = "parser_napi"
-harness = false
-bench = false
-
 # All `oxc_*` dependencies optional as on CI we build each benchmark separately
 # with only the crates it needs, to speed up the builds
 [dependencies]
@@ -94,36 +88,35 @@ criterion2 = { workspace = true }
 # Only for lexer benchmark
 cow-utils = { workspace = true, optional = true }
 
-# Only for NAPI benchmark
-serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
-
 [features]
 default = ["compiler", "linter"]
-codspeed = ["criterion2/codspeed"]
-codspeed_napi = ["criterion2/codspeed", "dep:serde", "dep:serde_json"]
 
-# Features for running benchmarks with minimum dependencies.
-# "compiler" feature includes: lexer, parser, transformer, semantic, minifier, codegen, formatter
-# "linter" feature includes: linter
 compiler = [
-  "dep:oxc",
-  "dep:oxc_allocator",
+  "lexer",
+  "parser",
+  "transformer",
+  "semantic",
+  "minifier",
+  "codegen",
+  "formatter",
+  "pipeline",
+]
+common = ["dep:oxc_allocator", "dep:oxc_parser", "dep:oxc_tasks_common"]
+lexer = ["common", "dep:oxc_ast", "dep:oxc_ast_visit", "dep:oxc_span", "dep:cow-utils"]
+parser = ["common", "dep:oxc_ast_visit", "dep:oxc_estree_tokens"]
+semantic = ["common", "dep:oxc_semantic"]
+transformer = ["semantic", "dep:oxc_transformer", "dep:oxc_isolated_declarations"]
+minifier = [
+  "semantic",
   "dep:oxc_ast",
-  "dep:oxc_ast_visit",
-  "dep:oxc_codegen",
-  "dep:oxc_estree_tokens",
-  "dep:oxc_formatter",
-  "dep:oxc_isolated_declarations",
   "dep:oxc_mangler",
   "dep:oxc_minifier",
-  "dep:oxc_parser",
-  "dep:oxc_semantic",
   "dep:oxc_span",
-  "dep:oxc_tasks_common",
   "dep:oxc_transformer",
-  "dep:cow-utils",
 ]
+codegen = ["semantic", "dep:oxc_codegen", "dep:oxc_transformer"]
+formatter = ["common", "dep:oxc_formatter"]
+pipeline = ["dep:oxc", "dep:oxc_tasks_common"]
 linter = [
   "dep:oxc_allocator",
   "dep:oxc_linter",
@@ -164,7 +157,5 @@ ignored = [
   "oxc_span",
   "oxc_tasks_common",
   "oxc_transformer",
-  "serde",
-  "serde_json",
   "cow-utils",
 ]

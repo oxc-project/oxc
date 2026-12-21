@@ -45,20 +45,13 @@ const FIXTURE_URLS = [
 // Same directory the Rust benchmarks download to, so nothing is downloaded twice
 const CACHE_DIR_PATH = pathJoin(import.meta.dirname, "../../target");
 
-// `experimentalRawTransfer` is not in the published `ParserOptions` type - it is experimental
-// and untyped. Declaring the object here rather than inline at the call site keeps TypeScript's
-// excess property check (which only applies to object literals) from rejecting it, without a cast.
-//
 // `preserveParens: false` because this printer deliberately does not support the redundant
 // `ParenthesizedExpression` / `TSParenthesizedType` nodes.
 //
-// `experimentalRawTransfer` builds the AST with the JS deserializer rather than via JSON,
+// `rawTransfer` builds the AST with the JS deserializer rather than via JSON,
 // which is the pairing this package is meant to be used in - node `type` strings come out
 // as source literals, so the printer's type switches compare pointers rather than characters.
-const PARSE_OPTIONS = {
-  preserveParens: false,
-  experimentalRawTransfer: true,
-};
+const PARSE_OPTIONS = { preserveParens: false, rawTransfer: true };
 
 // Timings, raised well above Vitest's defaults of 500ms timed and 100ms warmup.
 //
@@ -97,7 +90,7 @@ async function loadFixture(url: string): Promise<{ filename: string; code: strin
   return { filename, code };
 }
 
-// Dummy var to prevent dead code removal in benchmark functions (see below).
+// oxlint-disable-next-line no-unused-vars -- Dummy var to prevent dead code removal in benchmark functions (see below).
 let flattenSink = 0;
 
 // `tiny.js` is one line long, so its result is a comparison of the two printers' fixed overhead

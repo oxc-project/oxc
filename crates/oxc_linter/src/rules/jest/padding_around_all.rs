@@ -11,7 +11,7 @@ use crate::{
 #[derive(Debug, Default, Clone)]
 pub struct PaddingAroundAll;
 
-declare_oxc_lint!(PaddingAroundAll, jest, style, fix, docs = DOCUMENTATION, version = "next",);
+declare_oxc_lint!(PaddingAroundAll, jest, style, fix, docs = DOCUMENTATION, version = "1.96.0",);
 
 impl Rule for PaddingAroundAll {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {

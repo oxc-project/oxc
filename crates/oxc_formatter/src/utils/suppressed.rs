@@ -1,5 +1,5 @@
 use oxc_ast::Comment;
-use oxc_formatter_core::{LINE_TERMINATORS, arena_cow_str, normalize_newlines};
+use oxc_formatter_core::normalize_newlines_in;
 use oxc_span::Span;
 
 use crate::{
@@ -49,33 +49,37 @@ pub fn write_suppressed_expression(
 }
 
 /// Prints a suppressed node whose terminator the formatter owns: the source text up to `content_end`,
-/// then the same-line comments before a later-line source `;` (they stay on the content's line),
-/// and returns `true` so the caller prints its terminator per `semi`.
+/// the caller's `terminator` (per `semi`), then the same-line comments right after the content
+/// (they stay on the content's line, behind the terminator as when not suppressed: `c; /* c */`);
+/// the ones after a source `;` are the caller's trailing pass.
 /// Without a content end (no terminator of its own) the whole span prints and nothing follows.
-pub fn write_suppressed_content(
+pub fn write_suppressed_content<'a>(
     span: Span,
     content_end: Option<u32>,
-    f: &mut JsFormatter<'_, '_>,
-) -> bool {
+    terminator: impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
     let Some(content_end) = content_end else {
         FormatSuppressedNode(span).fmt(f);
-        return false;
+        return;
     };
     FormatSuppressedNode(Span::new(span.start, content_end)).fmt(f);
+    terminator.fmt(f);
     let comments = f.context().comments().end_of_line_comments_after(content_end);
     FormatTrailingComments::Comments(comments).fmt(f);
-    true
 }
 
 pub struct FormatSuppressedNode(pub Span);
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatSuppressedNode {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        // The IR only supports `\n` as a line break. Normalize CRLF / CR / LS / PS to LF;
+        // The IR only supports `\n` as a line break. Normalize CRLF / CR to LF;
         // the printer will re-emit the configured `LineEnding` at the final stage.
-        let raw = f.source_text().text_for(&self.0);
-        let normalized = normalize_newlines(raw, LINE_TERMINATORS);
-        write!(f, [text(arena_cow_str(&normalized, f))]);
+        // LS / PS stay as written, as Prettier keeps them: a line break would end a string they're in.
+        // As the host wrote it where it masks its syntax (`host_markup::verbatim`)
+        let raw = crate::print::host_markup::verbatim(self.0, f);
+        let normalized = normalize_newlines_in(raw, f.allocator());
+        write!(f, [text(normalized)]);
 
         // The suppressed node contains comments that should be marked as printed.
         f.context_mut().comments_mut().skip_comments_before(self.0.end);

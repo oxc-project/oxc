@@ -169,7 +169,13 @@ pub fn check_duplicate_class_elements(ctx: &SemanticBuilder<'_>) {
 pub fn check_identifier(name: &str, span: Span, ctx: &SemanticBuilder<'_>) {
     match name {
         "await" => {
-            if ctx.in_ambient_context() {
+            if ctx.in_ambient_context()
+                || (ctx.source_type.is_typescript()
+                    && ctx
+                        .ancestry()
+                        .ancestor_kinds()
+                        .any(|kind| matches!(kind, AstKind::TSInterfaceBody(_))))
+            {
                 return;
             }
 
@@ -203,6 +209,24 @@ pub fn check_identifier(name: &str, span: Span, ctx: &SemanticBuilder<'_>) {
             ctx.error(diagnostics::reserved_keyword(name, span, context));
         }
         _ => {}
+    }
+}
+
+pub fn check_index_signature_name(ident: &TSIndexSignatureName<'_>, ctx: &SemanticBuilder<'_>) {
+    if !ctx.strict_mode() || ctx.in_ambient_context() || ctx.source_type.is_typescript_definition()
+    {
+        return;
+    }
+    let name = ident.name.as_str();
+    let span = Span::new(ident.span.start, ident.type_annotation.span.start);
+    if matches!(name, "eval" | "arguments") {
+        ctx.error(diagnostics::unexpected_identifier_assign(
+            name,
+            span,
+            unexpected_identifier_assign_context(ctx),
+        ));
+    } else if name != "await" {
+        check_identifier(name, span, ctx);
     }
 }
 
@@ -319,7 +343,7 @@ pub fn check_identifier_reference(ident: &IdentifierReference, ctx: &SemanticBui
         let mut previous_node_address = ctx.ancestry().current_address();
         for node_kind in ctx.ancestry().ancestor_kinds() {
             match node_kind {
-                AstKind::Function(_) => break,
+                AstKind::Function(_) | AstKind::TSTypeQuery(_) => break,
                 AstKind::PropertyDefinition(prop)
                     if prop
                         .value
@@ -423,14 +447,14 @@ pub fn check_string_literal(lit: &StringLiteral, ctx: &SemanticBuilder<'_>) {
     //   legacy_octalEscapeSequence
     //   non_octal_decimal_escape_sequence
     // It is a Syntax Error if the source text matched by this production is strict mode code.
-    if !ctx.strict_mode() || matches!(ctx.ancestry().parent_kind(), AstKind::JSXAttribute(_)) {
-        return;
-    }
-    let raw = lit.span.source_text(ctx.source_text);
-    let raw_len = raw.len();
     // Quotes contribute two bytes, and every escape contracts the cooked WTF-8 value.
     // Equal content lengths therefore prove that there are no escapes to check.
-    if raw_len != lit.value.len() + 2 {
+    if lit.span.size() as usize != lit.value.len() + 2
+        && ctx.strict_mode()
+        && !matches!(ctx.ancestry().parent_kind(), AstKind::JSXAttribute(_))
+    {
+        let raw = lit.span.source_text(ctx.source_text);
+        let raw_len = raw.len();
         if raw_len >= MIN_STRING_SIZE_FOR_BATCH_CHECK {
             let raw_bytes = raw.as_bytes();
             // Exclude the last byte (closing quote) from the search haystack.
@@ -1058,15 +1082,15 @@ pub fn check_super(sup: &Super, ctx: &SemanticBuilder<'_>) {
                 //
                 // Illegal:
                 // * `class C { [super.foo] = 1 }`
-                // * `class C { @super.foo method() {} }`
+                // * `class C { @(super.foo) method() {} }`
                 // * `class C extends super.foo {}`
                 //
                 // Legal:
                 // * `class Outer { method() { class Inner { [super.foo] = 1 } } }`
-                // * `class Outer { method() { class Inner { @super.foo method() {} } } }`
+                // * `class Outer { method() { class Inner { @(super.foo) method() {} } } }`
                 // * `class Outer { method() { class Inner extends super.foo {} } }`
                 // * `obj = { method() { class Inner { [super.foo] = 1 } } }`
-                // * `obj = { method() { class Inner { @super.foo method() {} } } }`
+                // * `obj = { method() { class Inner { @(super.foo) method() {} } } }`
                 // * `obj = { method() { class Inner extends super.foo {} } }`
                 //
                 // So continue searching up the scope tree.
@@ -1119,28 +1143,21 @@ pub fn check_super(sup: &Super, ctx: &SemanticBuilder<'_>) {
         let func_address = func_kinds.next().unwrap().address();
 
         match func_kinds.next().unwrap() {
-            AstKind::ObjectProperty(prop) => {
-                // Function's parent is an `ObjectProperty`.
-                // Check the function is a method/getter/setter, not a normal property.
+            AstKind::ObjectMethodProperty(prop) => {
+                // Function's parent is an `ObjectMethodProperty` representing a method/getter/setter.
+                // Check the function is the value of the property, not computed key.
                 // Valid: `obj = { method() { super.foo } }`
-                // Invalid: `obj = { x: function() { super.foo } }`
-                let is_method_or_getter_or_setter = prop.method || prop.kind != PropertyKind::Init;
-                if is_method_or_getter_or_setter {
-                    // Function's parent is an `ObjectProperty` representing a method/getter/setter.
-                    // Check the function is the value of the property, not computed key.
-                    // Valid: `obj = { method() { super.foo } }`
-                    // Invalid: `obj = { [ function() { super.foo } ]() {} }`
-                    if func_address == prop.value.address() {
-                        // `super.foo` is legal here, `super()` is not.
-                        // > PropertyDefinition : MethodDefinition
-                        // > * It is a Syntax Error if HasDirectSuper of MethodDefinition is true.
-                        if super_call_span.is_some() {
-                            break;
-                        }
-                        return;
+                // Invalid: `obj = { [ function() { super.foo } ]() {} }`
+                if func_address == prop.value.address() {
+                    // `super.foo` is legal here, `super()` is not.
+                    // > PropertyDefinition : MethodDefinition
+                    // > * It is a Syntax Error if HasDirectSuper of MethodDefinition is true.
+                    if super_call_span.is_some() {
+                        break;
                     }
+                    return;
                 }
-                // Function is value of a normal property, or computed key - illegal
+                // Function is computed key - illegal
                 break;
             }
             AstKind::MethodDefinition(method) => {
@@ -1183,6 +1200,7 @@ pub fn check_super(sup: &Super, ctx: &SemanticBuilder<'_>) {
                 break;
             }
             // Function is not a class or object method/getter/setter/constructor - illegal.
+            // Invalid: `obj = { x: function() { super.foo } }`
             // > * It is a Syntax Error if FunctionBody Contains SuperProperty is true.
             _ => break,
         }
@@ -1224,20 +1242,16 @@ pub fn check_object_expression(obj_expr: &ObjectExpression, ctx: &SemanticBuilde
 
     let mut prev_proto: Option<Span> = None;
     for prop in &obj_expr.properties {
-        if let ObjectPropertyKind::ObjectProperty(obj_prop) = prop {
-            // Skip if not a property definition production:
-            // PropertyDefinition : PropertyName : AssignmentExpression
-            if obj_prop.kind != PropertyKind::Init || obj_prop.method {
-                continue;
+        // Only check the property definition production:
+        // PropertyDefinition : PropertyName : AssignmentExpression
+        if let ObjectPropertyKind::ObjectProperty(_) = prop
+            && let Some((prop_name, span)) = prop.prop_name()
+            && prop_name == "__proto__"
+        {
+            if let Some(prev_span) = prev_proto {
+                ctx.error(diagnostics::redeclaration("__proto__", prev_span, span));
             }
-            if let Some((prop_name, span)) = prop.prop_name()
-                && prop_name == "__proto__"
-            {
-                if let Some(prev_span) = prev_proto {
-                    ctx.error(diagnostics::redeclaration("__proto__", prev_span, span));
-                }
-                prev_proto = Some(span);
-            }
+            prev_proto = Some(span);
         }
     }
 }

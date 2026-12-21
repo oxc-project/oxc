@@ -2,25 +2,17 @@ use std::path::Path;
 
 use phf::phf_set;
 
+use oxc_formatter::SourceType;
 use oxc_formatter_css::CssVariant;
 use oxc_formatter_htmlish::HtmlishVariant;
 use oxc_formatter_json::JsonVariant;
-use oxc_span::SourceType;
 
 use super::language::{Language, Route};
-#[cfg(feature = "napi")]
-use super::oxfmtrc::FormatConfig;
 
 /// Classify a file path into a [`FormatStrategy`].
 ///
 /// Returns `None` when the file type is not a formatting target.
 pub fn classify_file(path: &Path) -> Option<FormatStrategy> {
-    // PERF: Standard JS/TS extensions are by far the most common case, so resolve them first.
-    // This relies on `EXCLUDE_FILENAMES` containing no JS/TS file, see `exclude_filenames_are_not_js_or_ts` test.
-    if let Ok(source_type) = SourceType::from_path(path) {
-        return Some(FormatStrategy::Native(NativeLanguage::Js(source_type)));
-    }
-
     let file_name = path.file_name()?.to_str()?;
     // Machine-generated files like lock files must NEVER be formatted,
     // regardless of how they reach us (CLI, API, LSP, etc).
@@ -29,6 +21,11 @@ pub fn classify_file(path: &Path) -> Option<FormatStrategy> {
     }
     let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or_default();
 
+    if JS_EXTENSIONS.contains(ext) {
+        // Leave how to parse it (e.g. `.d.ts`) to `from_path`
+        let source_type = SourceType::from_path(path).ok()?;
+        return Some(FormatStrategy::Native(NativeLanguage::Js(source_type)));
+    }
     if is_extra_js_file(file_name, ext) {
         return Some(FormatStrategy::Native(NativeLanguage::Js(SourceType::default())));
     }
@@ -57,15 +54,12 @@ pub fn classify_file(path: &Path) -> Option<FormatStrategy> {
     if file_name == "contents.lr" || MARKDOWN_EXTENSIONS.contains(ext) {
         return Some(FormatStrategy::Native(NativeLanguage::Markdown));
     }
-    // Angular templates share the extension, and stay with Prettier
-    if let Some(variant) = html_variant(ext)
-        && !file_name.ends_with(".component.html")
-    {
+    if let Some(variant) = html_variant(file_name, ext) {
         return Some(FormatStrategy::Native(NativeLanguage::Html(variant)));
     }
 
     #[cfg(feature = "napi")]
-    if let Some(language) = prettier_language(file_name, ext) {
+    if let Some(language) = prettier_language(ext) {
         return Some(FormatStrategy::Prettier(language));
     }
 
@@ -164,11 +158,6 @@ impl NativeLanguage {
 #[derive(Debug, Clone, Copy)]
 pub enum PrettierLanguage {
     Mdx,
-    Angular,
-    /// Formatted only when `prettier-plugin-svelte` is enabled (`svelte` config key).
-    Svelte,
-    /// Formatted only when `prettier-plugin-astro` is enabled (`astro` config key).
-    Astro,
     /// Whole files only: [`route_embedded`](super::language::route_embedded) never returns it.
     #[cfg(feature = "napi")]
     Mjml,
@@ -185,23 +174,8 @@ impl PrettierLanguage {
     pub fn parser(self) -> &'static str {
         match self {
             Self::Mdx => "mdx",
-            Self::Angular => "angular",
-            Self::Svelte => "svelte",
-            Self::Astro => "astro",
             Self::Mjml => "mjml",
             Self::Glimmer => "glimmer",
-        }
-    }
-
-    /// The config key of the opt-in plugin this language requires, when `config` does NOT enable it.
-    ///
-    /// `svelte` / `astro` cannot be formatted without `prettier-plugin-svelte` / `prettier-plugin-astro`,
-    /// which are enabled by the `svelte` / `astro` config keys.
-    pub fn missing_plugin(self, config: &FormatConfig) -> Option<&'static str> {
-        match self {
-            Self::Svelte if !config.is_svelte_enabled() => Some("svelte"),
-            Self::Astro if !config.is_astro_enabled() => Some("astro"),
-            _ => None,
         }
     }
 }
@@ -383,12 +357,16 @@ static MARKDOWN_EXTENSIONS: phf::Set<&'static str> = phf_set! {
 
 // ---
 
-fn html_variant(ext: &str) -> Option<HtmlishVariant> {
+fn html_variant(file_name: &str, ext: &str) -> Option<HtmlishVariant> {
     match ext {
+        // Angular templates share the extension
+        "html" if file_name.ends_with(".component.html") => Some(HtmlishVariant::Angular),
         "html" | "hta" | "htm" | "inc" => Some(HtmlishVariant::Html),
         // An XML parser may read XHTML
         "xhtml" | "xht" => Some(HtmlishVariant::Xhtml),
         "vue" => Some(HtmlishVariant::Vue),
+        "astro" => Some(HtmlishVariant::Astro),
+        "svelte" => Some(HtmlishVariant::Svelte),
         _ => None,
     }
 }
@@ -398,15 +376,8 @@ fn html_variant(ext: &str) -> Option<HtmlishVariant> {
 /// Returns the [`PrettierLanguage`] for the file, if supported.
 /// See also `prettier --support-info | jq '.languages[]'`
 #[cfg(feature = "napi")]
-fn prettier_language(file_name: &str, ext: &str) -> Option<PrettierLanguage> {
-    if file_name.ends_with(".component.html") {
-        return Some(PrettierLanguage::Angular);
-    }
+fn prettier_language(ext: &str) -> Option<PrettierLanguage> {
     Some(match ext {
-        // Formatting is gated by `ResolveOutcome::MissingPlugin` (requires `svelte` / `astro` config),
-        // classified here so that each caller can surface a friendly error or skip.
-        "svelte" => PrettierLanguage::Svelte,
-        "astro" => PrettierLanguage::Astro,
         "mdx" => PrettierLanguage::Mdx,
         "mjml" => PrettierLanguage::Mjml,
         "handlebars" | "hbs" => PrettierLanguage::Glimmer,
@@ -415,6 +386,12 @@ fn prettier_language(file_name: &str, ext: &str) -> Option<PrettierLanguage> {
 }
 
 // ---
+
+// The same as `oxc_span::VALID_EXTENSIONS` for now, but owned here on purpose:
+// a new extension the parser accepts must not start being formatted without a decision here.
+static JS_EXTENSIONS: phf::Set<&'static str> = phf_set! {
+    "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx",
+};
 
 // Additional extensions from linguist-languages, which Prettier also supports
 // - https://github.com/ikatyang-collab/linguist-languages/blob/d1dc347c7ced0f5b42dd66c7d1c4274f64a3eb6b/data/JavaScript.js
@@ -452,7 +429,7 @@ static SPECIAL_JS_FILENAMES: phf::Set<&'static str> = phf_set! {
     "end.frag",
 };
 
-/// Non-standard JS files that `SourceType::from_path` does not recognize, but Prettier does.
+/// Non-standard JS files, which Prettier also formats as JS.
 fn is_extra_js_file(file_name: &str, ext: &str) -> bool {
     SPECIAL_JS_FILENAMES.contains(file_name)
         || ADDITIONAL_JS_EXTENSIONS.contains(ext)
@@ -467,24 +444,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn exclude_filenames_are_not_js_or_ts() {
-        // `classify_file` resolves standard JS/TS extensions (via `SourceType::from_path`)
-        // before checking `EXCLUDE_FILENAMES` for perf,
-        // so an excluded file with a JS/TS extension would bypass the exclusion entirely.
-        for name in &EXCLUDE_FILENAMES {
-            assert!(
-                SourceType::from_path(Path::new(name)).is_err(),
-                "`{name}` in EXCLUDE_FILENAMES must not be a standard JS/TS file, \
-                 otherwise it bypasses the exclusion check in `classify_file`"
-            );
-        }
-    }
-
-    #[test]
     fn test_js_or_ts_files() {
         // Standard extensions, special filenames, and Prettier's additional extensions.
         let js_or_ts_files = vec![
-            // Standard (via `SourceType::from_path`)
+            // Standard (`JS_EXTENSIONS`)
             "index.js",
             "app.tsx",
             "types.d.ts",
@@ -508,6 +471,19 @@ mod tests {
             );
         }
 
+        // Declaration files, told by `SourceType::from_path`
+        for file_name in ["types.d.ts", "types.d.mts", "types.d.cts", "styles.d.css.ts"] {
+            let Some(FormatStrategy::Native(NativeLanguage::Js(source_type))) =
+                classify_file(Path::new(file_name))
+            else {
+                panic!("`{file_name}` should be routed to oxc_formatter");
+            };
+            assert!(
+                source_type.is_typescript_definition(),
+                "`{file_name}` should be a declaration"
+            );
+        }
+
         // Plain `.frag` files (not `*.start.frag` / `*.end.frag`) are not JS.
         for file_name in ["shader.frag", "random.frag", "xstart.frag"] {
             let result = classify_file(Path::new(file_name));
@@ -523,7 +499,7 @@ mod tests {
     fn test_prettier_language() {
         fn get_parser_name(file_name: &str) -> Option<&'static str> {
             let ext = Path::new(file_name).extension().and_then(|ext| ext.to_str());
-            prettier_language(file_name, ext.unwrap_or_default()).map(PrettierLanguage::parser)
+            prettier_language(ext.unwrap_or_default()).map(PrettierLanguage::parser)
         }
 
         let test_cases = vec![
@@ -536,8 +512,6 @@ mod tests {
             // and excluded from this map.
             ("index.html", None),
             ("page.htm", None),
-            // Angular
-            ("app.component.html", Some("angular")),
             // MJML
             ("email.mjml", Some("mjml")),
             // Vue files are routed to `oxc_formatter_htmlish` in `classify_file`
@@ -709,6 +683,7 @@ mod tests {
             ("template.xhtml", HtmlishVariant::Xhtml),
             ("page.xht", HtmlishVariant::Xhtml),
             ("App.vue", HtmlishVariant::Vue),
+            ("app.component.html", HtmlishVariant::Angular),
         ] {
             let result = classify_file(Path::new(file_name));
             assert!(
@@ -716,10 +691,6 @@ mod tests {
                 "`{file_name}` should be routed to oxc_formatter_htmlish as {expected:?}"
             );
         }
-
-        // Angular templates stay with Prettier (and are not formatted in the pure Rust build)
-        let result = classify_file(Path::new("app.component.html"));
-        assert!(!matches!(result, Some(FormatStrategy::Native(_))));
     }
 
     #[test]

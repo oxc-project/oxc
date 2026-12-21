@@ -1,5 +1,5 @@
 use oxc_allocator::Allocator;
-use oxc_ast::{ast::*, builder::AstBuilder};
+use oxc_ast::{ast::*, builder::DummyAstBuilder};
 use oxc_ecmascript::{ToNumber, WithoutGlobalReferenceInformation};
 use oxc_span::SPAN;
 
@@ -8,7 +8,7 @@ use super::GlobalReferenceInformation;
 #[test]
 fn test() {
     let allocator = Allocator::default();
-    let ast = AstBuilder::new(&allocator);
+    let ast = DummyAstBuilder::new(&allocator);
     let ast = &ast;
 
     let undefined = Expression::new_identifier(SPAN, "undefined", ast);
@@ -22,10 +22,8 @@ fn test() {
         SPAN,
         [ObjectPropertyKind::new_object_property(
             SPAN,
-            PropertyKind::Init,
             PropertyKey::new_static_identifier(SPAN, "toString", ast),
             Expression::new_string_literal(SPAN, "foo", None, ast),
-            false,
             false,
             ast,
         )],

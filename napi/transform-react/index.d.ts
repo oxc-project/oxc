@@ -28,6 +28,12 @@ export interface OxcError {
   labels: Array<ErrorLabel>
   helpMessage: string | null
   codeframe: string | null
+  code: OxcErrorCode | null
+}
+
+export interface OxcErrorCode {
+  scope: string | null
+  name: string | null
 }
 
 export declare const enum Severity {
@@ -50,15 +56,20 @@ export interface JSONSourceMap {
    */
   sourceRoot?: string
   /** A list of original sources used by the "mappings" entry, with `None` for unknown names. */
-  sources: Array<string | undefined | null>
+  sources: Array<string | null>
   /**
    * An optional list of source content, useful when the "source" can't be hosted.
    * The contents are listed in the same order as the sources in line 5. "null" may be used if some original sources should be retrieved by name.
    */
-  sourcesContent?: Array<string | undefined | null>
+  sourcesContent?: Array<string | null>
   /** A list of symbol names used by the "mappings" entry. */
   names: Array<string>
-  /** An optional field containing the debugId for this sourcemap. */
+  /**
+   * An optional field containing the debugId for this sourcemap
+   * ([Debug ID proposal](https://github.com/tc39/ecma426/blob/main/proposals/debug-id.md)).
+   *
+   * The proposal requires a UUID, but decoding keeps any value.
+   */
   debugId?: string
   /**
    * Identifies third-party sources (such as framework code or bundler-generated code), allowing developers to avoid code that they don't want to see or step through, without having to configure this beforehand.
@@ -67,6 +78,20 @@ export interface JSONSourceMap {
    * JSON input falls back to the deprecated `x_google_ignoreList` when `ignoreList` is missing or null.
    */
   ignoreList?: Array<number>
+  /**
+   * Encoded original scopes, one entry per source with `None` for sources without scope
+   * information. See [`SourceMap::decode_scope_info`].
+   *
+   * JSON input that is not a list (such as the single-string encoding of earlier drafts of
+   * the proposal) is ignored.
+   */
+  scopes?: Array<string | null>
+  /**
+   * Encoded generated ranges, as a list of segments. See [`SourceMap::decode_scope_info`].
+   *
+   * JSON input that is not a list is ignored.
+   */
+  ranges?: Array<string>
 }
 
 export interface SourceMap {
@@ -74,10 +99,26 @@ export interface SourceMap {
   mappings: string
   names: Array<string>
   sourceRoot?: string
-  sources: Array<string | undefined | null>
+  sources: Array<string | null>
   sourcesContent?: Array<string>
   version: number
   ignoreList?: Array<number>
+  /** Encoded original scopes, one entry per source (ECMA-426 Scopes proposal). */
+  scopes?: Array<string | null>
+  /** Encoded generated ranges, one entry per segment (ECMA-426 Scopes proposal). */
+  ranges?: Array<string>
+}
+
+export interface CompilationOutcome {
+  /** Start offset of the original function, in UTF-16 code units. */
+  start: number
+  /** End offset of the original function, in UTF-16 code units. */
+  end: number
+  kind: 'compiled' | 'bailout' | 'skipped' | 'optedOut' | 'analyzed'
+  /** Optional reason for the outcome. */
+  reason: string | null
+  /** Memo slots used by a compiled function, including zero. */
+  memoSlots: number | null
 }
 
 /**
@@ -249,6 +290,11 @@ export interface ReactCompilerOptions {
    */
   reportDiagnostics?: boolean
   /**
+   * Include per-function outcomes for React Compiler candidates in the result.
+   * @default false
+   */
+  reportCompilationOutcomes?: boolean
+  /**
    * React runtime target. React 17 and 18 use `react-compiler-runtime`;
    * React 19 uses `react/compiler-runtime`.
    *
@@ -331,10 +377,16 @@ export interface ReactRefreshOptions {
 }
 
 /**
- * Compile a JavaScript or TypeScript React module asynchronously.
+ * Compile a JavaScript or TypeScript React module, asynchronously on a separate thread.
  *
- * This uses a worker-pool thread and can be slower than `transformSync` for a
- * single small module.
+ * Note: This function can be slower than `transformSync`,
+ * due to the overhead of running on another thread.
+ *
+ * @param filename - Name of the file being transformed.
+ * @param sourceText - Source code
+ * @param options - Transformation options. See {@link TransformOptions}.
+ * @returns A `Promise` that resolves to an object containing the transformed code, source map,
+ *   and any errors that occurred during parsing or transformation.
  */
 export declare function transform(filename: string, sourceText: string, options?: TransformOptions | undefined | null): Promise<TransformResult>
 
@@ -396,13 +448,24 @@ export interface TransformResult {
    * `reactCompiler.reportDiagnostics` is `true`.
    */
   errors: Array<OxcError>
+  /**
+   * Per-function outcomes when `reactCompiler.reportCompilationOutcomes` is enabled
+   * and the source reached React Compiler.
+   */
+  compilationOutcomes?: Array<CompilationOutcome>
 }
 
 /**
- * Compile a JavaScript or TypeScript React module synchronously.
+ * Compile a JavaScript or TypeScript React module, synchronously on current thread.
  *
  * The React Compiler runs first on the pristine AST. TypeScript syntax is
  * removed and configured JSX transforms run afterwards.
+ *
+ * @param filename - Name of the file being transformed.
+ * @param sourceText - Source code
+ * @param options - Transformation options. See {@link TransformOptions}.
+ * @returns An object containing the transformed code, source map,
+ *   and any errors that occurred during parsing or transformation.
  */
 export declare function transformSync(filename: string, sourceText: string, options?: TransformOptions | undefined | null): TransformResult
 

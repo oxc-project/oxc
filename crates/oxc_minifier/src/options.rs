@@ -23,7 +23,8 @@ pub struct CompressOptions {
     /// Default `false`
     pub drop_console: bool,
 
-    /// Join consecutive var, let and const statements.
+    /// Join consecutive var, let and const statements. Also combine bare
+    /// let declarations across statements in the same block when safe.
     ///
     /// Default `true`
     pub join_vars: bool,

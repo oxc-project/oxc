@@ -11,8 +11,8 @@
 
 [package]
 name = "oxc_react_compiler"
-version = "0.160.0"
-publish = false
+version = "0.163.0"
+publish = true
 authors.workspace = true
 categories.workspace = true
 edition.workspace = true
@@ -42,7 +42,9 @@ oxc_syntax = { workspace = true, features = ["to_js_string"] }
 
 # External crates the vendored React Compiler modules (`src/react_compiler*`) depend
 # on. The compiler core is frontend-agnostic — small utility crates only, no oxc.
+bitflags = { workspace = true }
 indexmap = { workspace = true }
+memchr = { workspace = true }
 rustc-hash = { workspace = true }
 cow-utils = { workspace = true }
 smallvec = { workspace = true }

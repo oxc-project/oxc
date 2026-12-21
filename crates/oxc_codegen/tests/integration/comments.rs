@@ -1,7 +1,215 @@
 use crate::{
     test_idempotency, test_idempotency_options,
-    tester::{test, test_same},
+    tester::{test, test_same, test_ts, test_with_parse_options},
 };
+
+#[test]
+fn test_comments_preserved_once_and_idempotent() {
+    use oxc_allocator::Allocator;
+    use oxc_codegen::Codegen;
+    use oxc_parser::Source;
+    use oxc_span::SourceType;
+
+    fn print_and_collect_comments(source: &str, minify: bool) -> (String, Vec<&str>) {
+        let allocator = Allocator::default();
+        let ret = Source::from_str(source, SourceType::tsx(), &allocator).parse();
+        assert!(ret.diagnostics.is_empty(), "Invalid source: {source}");
+        let mut comments: Vec<_> =
+            ret.program.comments.iter().map(|comment| comment.span.source_text(source)).collect();
+        comments.sort_unstable();
+        let mut options = crate::default_options();
+        options.minify = minify;
+        let code = Codegen::new().with_options(options).build(&ret.program).code;
+        (code, comments)
+    }
+
+    for source in [
+        "export /* keep */ default /* value */ 1; // trailing",
+        "'use strict'; var _defer; /* istanbul ignore file */\nif (next) run();",
+        "foo(); // v8 ignore file\nbar();",
+        "switch (x) { case 1: a(); b(); // fall through\ndefault: c(); // last\n}",
+        "/*0*/async /*1*/ function /*2*/ * /*3*/foo(/*4*/ a /*5*/, /*6*/) /*7*/ { /*8*/ }",
+        "/* same */ /* same */",
+        "const a = [,, /* hole */, /* last */];",
+        "a / /* @__PURE__ */ fn();",
+        "async (//line\nx) => x;",
+        "function f(){return /* before */ (() => 1);}",
+        "function f(){return (// #__NO_SIDE_EFFECTS__\n() => {});}",
+        "function f(){return (// #__NO_SIDE_EFFECTS__\nfunction() {})();}",
+        "function f(){return (// #__KEY__\n\"x\") + 1;}",
+        "function f(){return (// #__KEY__\n\"x\");}",
+        "function* f(){yield (// line\nx); throw (// #__PURE__\n/* inner */ foo());}",
+        "a = (b + c /* inner */) /* outer */ * d;",
+        "const x = (/* inner */ a /* left */ + // right\nb) /* outer */;",
+        "obj /* receiver */ ?.method(/* empty */); // trailing",
+        "type T = Box</* arg */ A | /* union */ B /* end */>;",
+        "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
+        "const n /* count */: number /* units */ = 1;",
+        "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
+        r#"declare module "m" with /* attrs */ { type: "css"; /* inside */ } /* end */;"#,
+        "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
+        "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
+        "<Foo // name\n id={x} /* last */ />;",
+        "< /* open */ >< /* name */ Foo a /* key */= /* value */ {x /* end */} /></ /* close */ >;",
+    ] {
+        for minify in [false, true] {
+            let (first, original) = print_and_collect_comments(source, minify);
+            let (second, printed) = print_and_collect_comments(&first, minify);
+            assert_eq!(printed, original, "for source: {source}\noutput: {first}");
+            assert_eq!(first, second, "for source: {source}");
+        }
+    }
+    test("function f(){return (// c\nx);}", "function f() {\n\treturn (\n\t// c\n\tx);\n}\n");
+    test("export /* keep */ default 1; // trailing", "/* keep */ export default 1;\n// trailing\n");
+}
+
+#[test]
+fn typescript_type_annotation_comments() {
+    test_same("const n /* count */: number /* units */ = 1;\n");
+    test_same("type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;\n");
+    test_same("type Ctor = new () /* result */ => C;\n");
+    test_same("function f(x\n// input\n: number) /* result */: void {}\n");
+    test_same("interface I {\n\t[key /* key */: string] /* value */: number /* units */;\n}\n");
+}
+
+#[test]
+fn typescript_inline_type_comments() {
+    test_same(
+        "interface I</* p */ T,> {\n\t/* member */ f(x: Box</* arg */ T /* end */>): T /* result */;\n}\n",
+    );
+    test_same("class C implements /* a */ A {}\n");
+    test("class C extends B<T> /* end */\n{}", "class C extends B<T> /* end */ {}\n");
+    test_idempotency("class C extends B<T> /* end */\n{}");
+    test_idempotency("class C implements I /* end */\n{}");
+    test_idempotency("interface I extends Base /* end */\n{}");
+    test_same("foo\n// type argument\n<T>(a);\n");
+}
+
+#[test]
+fn typescript_declaration_comments() {
+    test_same("enum F {\n\tA /* live */ = 1\n}\n");
+    test(
+        r#"enum E { A /* a */ = 1, "B" /* b */ = 2, [/* c */ "C" /* d */] = 3, [/* e */ `D` /* f */] = 4 }"#,
+        "enum E {\n\tA /* a */ = 1,\n\t\"B\" /* b */ = 2,\n\t[/* c */ \"C\" /* d */] = 3,\n\t[/* e */ `D` /* f */] = 4\n}\n",
+    );
+    test_same("enum E {\n\tA, // first\n\tB = /* value */ 2\n}\n");
+    test_same("enum E {\n\tA // key\n\t= 1\n}\n");
+    test_same(
+        "interface I {\n\treadonly /* key */ x /* optional */?: number; // first\n\tf /* call */(): void;\n}\n",
+    );
+    test_same("interface I {\n\t/* empty */\n}\n");
+    test_same("namespace N {\n\t/* empty */\n}\n");
+    test_same("type T = {\n\t[/* key */ key: string /* end */]: number;\n};\n");
+    test_same("declare module \"m\" with {\n\t/* b */\n} {}\n");
+}
+
+#[test]
+fn typescript_module_attribute_comments() {
+    test_same("declare module \"m\" with /* attrs */ {} /* end */;\n");
+    test_same("declare module \"m\" // name\nwith // attrs\n{\n\ttype: \"css\";\n} // end\n{}\n");
+    test_same("declare module \"m\" with\n// attrs\n{};\n");
+    test_same("declare module \"m\" with {\n\ttype /* key */: /* value */ \"css\";\n};\n");
+    test_same("declare module \"m\" with {\n\t\"type\" // key\n\t: // value\n\t\"css\";\n};\n");
+    test(
+        r#"declare module "m" with { type: "css" /* entry */; /* inside */ } {}"#,
+        "declare module \"m\" with {\n\ttype: \"css\" /* entry */;\n\t/* inside */\n} {}\n",
+    );
+}
+
+#[test]
+fn typescript_type_and_declaration_name_comments() {
+    test_same("type /* name */ T /* eq */ = [/* tuple */];\n");
+    test_same("type A = T[/* array */];\n");
+    test_same(
+        "type M = { readonly /* bracket */ [/* key */ K in X] /* colon */: V; /* end */ };\n",
+    );
+    test_same("type M = { [K in X]: V;\n// end\n};\n");
+    test_same("type T = A./* name */ B;\n");
+    test_same("namespace /* id */ A./* nested */ B /* dot */.C {}\n");
+    test_same("interface /* id */ I /* name */ extends A {}\n");
+    test_same("enum /* id */ E {}\n");
+    test_same(
+        "type T = import(\"pkg\", /* options */ { with: { type: \"json\" } } /* end */).Item;\n",
+    );
+}
+
+#[test]
+fn typescript_expression_comments() {
+    test_same("function f() {\n\treturn (\n\t// inner\n\tx as T).x;\n}\n");
+    test_same("function* f() {\n\tyield (\n\t// inner\n\tx as any) + 1;\n}\n");
+    test_same("const v = (/* a */ x satisfies T /* b */).x;\n");
+    test_same("const v = (/* a */ f<T> /* b */).x;\n");
+    test_same("const v = x! /* c */.y;\n");
+    test_same("const a = (x! // note\n)!;\n");
+    test_same("(x! // note\n)++;\n");
+    test_ts("(/* a */ <T>v /* b */).y;", "(/* a */ <T>v /* b */).y;\n");
+    test_with_parse_options(
+        "const a = (x! // note\n) as T;",
+        "const a = (x! // note\n) as T;\n",
+        oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+    );
+}
+
+#[test]
+fn jsx_opening_element_trailing_comments() {
+    test("<Foo\n  // name\n>x</Foo>;", "<Foo // name\n>x</Foo>;\n");
+    test("<div\n  // name\n/>;", "<div // name\n/>;\n");
+    test_same("<div-- /* name */ />;\n");
+    test_same("<Foo.Bar /* name */>x</Foo.Bar>;\n");
+    test_same("<Foo a // attr\n>x</Foo>;\n");
+    test_same("<Foo id={x} /* attr */ />;\n");
+    test_same("<Foo {...props} // spread\n/>;\n");
+    test_same("<Foo // name\na // attr\nb />;\n");
+}
+
+#[test]
+fn jsx_tag_comments() {
+    test_same("< /* open */ >text</ /* close */ >;\n");
+    test_same("<\n// first\n/* second */\n><div></div></>;\n");
+    test_same("< /* name */ div></div>;\n");
+    test_same("<Foo /* object */. /* property */ Bar></ /* close */ Foo.Bar /* end */>;\n");
+    test_same("<svg /* ns */: /* name */ path / /* end */ >;\n");
+    test_same("<Foo>< /* close */ /Foo>;\n");
+}
+
+#[test]
+fn jsx_attribute_and_expression_comments() {
+    test_same("<Foo a /* key */= /* value */ {x /* end */} />;\n");
+    test_same("<Foo ns:attr /* key */= /* value */ \"text\" />;\n");
+    test_same("<Foo child= /* value */ <Bar /> />;\n");
+    test_same("<Foo>{x // end\n}</Foo>;\n");
+    test_same(
+        "<Foo {.../* before */ props /* after */}>{ /* spread */ ...items // end\n}</Foo>;\n",
+    );
+}
+
+#[test]
+fn only_drop_comments_on_removed_nodes() {
+    use oxc_allocator::Allocator;
+    use oxc_codegen::Codegen;
+    use oxc_parser::Source;
+    use oxc_semantic::SemanticBuilder;
+    use oxc_span::SourceType;
+
+    let allocator = Allocator::default();
+    for (source_type, survivor) in [
+        (SourceType::ts(), "enum F { A /* live */ = 1 }"),
+        (SourceType::mjs(), "import { a /* live */ as b } from 'mod';"),
+        (SourceType::mjs(), "if (x) {} /* live */\nelse {}"),
+        (SourceType::mjs(), "const x = a + (b /* live */ * c);"),
+        (SourceType::mjs(), "const { x /* live */ } = obj;"),
+    ] {
+        let source = format!("// gone\nconst dead = /* #__PURE__ */ f(); {survivor}");
+        let mut program = Source::from_str(&source, source_type, &allocator).parse().program;
+        program.body.remove(0);
+        let code = Codegen::new().build(&program).code;
+        assert!(!code.contains("gone"));
+        assert!(!code.contains("PURE"));
+        assert_eq!(code.matches("/* live */").count(), 1, "{survivor}");
+        SemanticBuilder::new().with_build_nodes(true).build(&program);
+        assert_eq!(Codegen::new().build(&program).code, code);
+    }
+}
 
 // A leading comment inside a `pife` arrow alternate of a `?:` must stay
 // inside the paren wrap on every codegen pass; otherwise the parser re-
@@ -36,8 +244,6 @@ fn test_line_comment_after_conditional_colon() {
     test_idempotency("x = (_a = a) === null || _a === void 0 ? void 0 : // c1\n// c2\n_a.b();");
 }
 
-// A comment at the end of a line after code is a trailing comment on reparse, and dropped.
-// So a comment group that would break the line after such a comment starts on a new line.
 #[test]
 fn test_comments_not_stranded_at_line_end() {
     // A break before a legal comment.
@@ -61,7 +267,6 @@ fn test_comments_on_nested_parenthesized_operand() {
         "x = a ? undefined : /** @type {A} */ (\n\t/** @type {B} */ (expression).range\n);";
     test(source, "x = a ? undefined : \n/** @type {A} */\n/** @type {B} */ expression.range;\n");
     test_idempotency(source);
-    // The conditional consequent prints only annotation comments, via a separate paren walk.
     test_idempotency(
         "x = a ? /* istanbul ignore next */ (\n\t/* istanbul ignore next */ (expression).range\n) : b;",
     );
@@ -99,7 +304,7 @@ fn test_comments_before_expression_operands() {
     );
     test(
         "condition ?\n  /* v8 ignore next */ uncovered() :\n  coveredAlternate();",
-        "condition ? \n/* v8 ignore next */ uncovered() : coveredAlternate();\n",
+        "condition ?\n/* v8 ignore next */ uncovered() : coveredAlternate();\n",
     );
     test(
         "const value = { aFunction: /* istanbul ignore next */ () => {} };",
@@ -238,16 +443,13 @@ fn test_minify_comment_glue_idempotency() {
     );
 }
 
-// Normal-comment groups must NOT be printed before a logical RHS: the minifier
-// merges statements into logical right-hand sides (`if(a)x;if(b)x;` ->
-// `if(a||(b,..))x`), which can anchor a removed statement's banner comments at
-// the RHS span start; printing them mid-expression breaks minify idempotency
-// (minifier_test262 `language/asi/S7.9_A5.8_T1.js`). Only annotation-bearing
-// groups (coverage directives etc.) are printed.
 #[test]
-fn test_normal_comment_before_logical_rhs_not_printed() {
-    test("const value = a ?? /* plain comment */ [];", "const value = a ?? [];\n");
-    test("const value = a || //\n////////\n(b, c);", "const value = a || (b, c);\n");
+fn test_normal_comment_before_logical_rhs() {
+    test_same("const value = a ?? /* plain comment */ [];\n");
+    test(
+        "const value = a || //\n////////\n(b, c);",
+        "const value = a || \n//\n////////\n(b, c);\n",
+    );
 }
 
 #[test]
@@ -272,16 +474,16 @@ fn test_comment_before_template_literal_interpolation() {
 #[test]
 fn test_comment_at_top_of_file() {
     use oxc_allocator::Allocator;
-    use oxc_ast::CommentPosition;
+    use oxc_ast::CommentPlacement;
     use oxc_codegen::Codegen;
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_span::SourceType;
     let source_type = SourceType::mjs();
     let allocator = Allocator::default();
-    let mut ret = Parser::new(&allocator, "export{} /** comment */", source_type).parse();
+    let mut ret = Source::from_str("export{} /** comment */", source_type, &allocator).parse();
     // Move comment to top of the file.
-    ret.program.comments[0].attached_to = 0;
-    ret.program.comments[0].position = CommentPosition::Leading;
+    ret.program.comments[0].node_id.set(Some(ret.program.node_id()));
+    ret.program.comments[0].placement = CommentPlacement::Leading;
     let code = Codegen::new().build(&ret.program).code;
     assert_eq!(code, "/** comment */ export {};\n");
 }
@@ -290,7 +492,7 @@ fn test_comment_at_top_of_file() {
 fn test_html_closing_annotation_after_code() {
     use oxc_allocator::Allocator;
     use oxc_codegen::{Codegen, CodegenOptions};
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_span::SourceType;
 
     let allocator = Allocator::default();
@@ -302,13 +504,13 @@ fn test_html_closing_annotation_after_code() {
         ("--> @__NO_SIDE_EFFECTS__\nfunction f() {}", "-->", "-->"),
         ("{\n--> @__NO_SIDE_EFFECTS__\nfunction f() {}\n}", "-->", "//"),
     ] {
-        let ret = Parser::new(&allocator, source, source_type).parse();
+        let ret = Source::from_str(source, source_type, &allocator).parse();
         assert!(ret.diagnostics.is_empty(), "Invalid source: {source}");
 
         for minify in [false, true] {
             let options = CodegenOptions { minify, ..CodegenOptions::default() };
             let code = Codegen::new().with_options(options.clone()).build(&ret.program).code;
-            let reparsed = Parser::new(&allocator, &code, source_type).parse();
+            let reparsed = Source::from_str(&code, source_type, &allocator).parse();
             assert!(reparsed.diagnostics.is_empty(), "Invalid output: {code}");
             let expected_comment = if minify { minified_delimiter } else { pretty_delimiter };
             assert!(code.contains(&format!("{expected_comment} @__NO_SIDE_EFFECTS__\n")));
@@ -480,7 +682,7 @@ export type TSTypeLiteral = {
 pub mod coverage {
     use oxc_allocator::Allocator;
     use oxc_codegen::{Codegen, CodegenOptions, CommentOptions};
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_span::SourceType;
 
     use crate::snapshot;
@@ -494,7 +696,7 @@ pub mod coverage {
         options: CodegenOptions,
     ) -> String {
         let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, source_text, SourceType::ts()).parse();
+        let ret = Source::from_str(source_text, SourceType::ts(), &allocator).parse();
         assert!(ret.diagnostics.is_empty());
         let mut program = ret.program;
         program.body.remove(0);
@@ -555,7 +757,7 @@ pub mod coverage {
     }
 
     #[test]
-    fn do_not_preserve_non_file_coverage_comment_when_anchor_is_removed() {
+    fn do_not_apply_coverage_comment_to_next_statement_when_anchor_is_removed() {
         for comment in [
             "/* v8 ignore next */",
             "/* v8 ignore filename */",
@@ -603,9 +805,6 @@ catch (err) /* v8 ignore next */ { console.error(err); }",
             "try { something(); }
 catch (err) /* c8 ignore next */ /* istanbul ignore next */ { handle(err); }",
             // Line comment between catch param and body.
-            // NOTE: Line comments after `)` are classified as trailing comments by the parser,
-            // so they are not preserved. Use block comments instead.
-            // See: https://github.com/oxc-project/oxc/pull/16167#discussion_r2567604139
             "try { something(); }
 catch (err) // v8 ignore next
 { handle(err); }",
@@ -736,10 +935,29 @@ pub mod legal {
         assert_eq!(ret.legal_comments[0].content_span().source_text(code), " @license ");
         assert_eq!(ret.legal_comments[1].content_span().source_text(code), " @preserve ");
     }
+
+    #[test]
+    fn legal_jsdoc_comment_moved_once() {
+        let code = "/** @preserve */\nfoo;\n";
+        for legal in [LegalComment::External, LegalComment::Linked(String::from("test.js"))] {
+            let options = CodegenOptions {
+                comments: CommentOptions { legal, ..CommentOptions::default() },
+                ..CodegenOptions::default()
+            };
+            let ret = codegen_options(code, &options);
+            assert!(!ret.code.contains("@preserve"), "{}", ret.code);
+            assert_eq!(ret.legal_comments.len(), 1);
+            assert_eq!(ret.legal_comments[0].content_span().source_text(code), "* @preserve ");
+        }
+    }
 }
 
 pub mod pure {
-    use crate::snapshot;
+    use oxc_allocator::Allocator;
+    use oxc_parser::Source;
+    use oxc_span::SourceType;
+
+    use crate::{codegen, snapshot, test};
 
     #[test]
     fn annotate_comment() {
@@ -962,6 +1180,90 @@ delete /* @__PURE__ */ (() => {})();",
 
         snapshot("pure_comments", &cases);
     }
+
+    /// <https://github.com/oxc-project/oxc/issues/20334>
+    #[test]
+    fn drop_not_applied_annotations() {
+        let cases = [
+            ("/*#__PURE__*/ (a(), b())", "a(), b();\n"),
+            ("x = /*#__PURE__*/ 1", "x = 1;\n"),
+            ("/*#__PURE__*/ function f(){}", "function f() {}\n"),
+            ("/*#__PURE__*/ x; /*#__PURE__*/ a()", "x;\n/*#__PURE__*/ a();\n"),
+            ("/*#__PURE__*/ a()", "/*#__PURE__*/ a();\n"),
+            ("(/*#__PURE__*/ a()).b", "(/*#__PURE__*/ a()).b;\n"),
+            ("/*#__NO_SIDE_EFFECTS__*/ (a(), b())", "a(), b();\n"),
+            ("/*#__NO_SIDE_EFFECTS__*/ let f = () => {}", "let f = () => {};\n"),
+            // Without its `as`, the function expression would take the annotation.
+            ("/*#__NO_SIDE_EFFECTS__*/ (function f() {} as any)", "(function f() {}) as any;\n"),
+            (
+                "/*#__NO_SIDE_EFFECTS__*/ function f() {}",
+                "/*#__NO_SIDE_EFFECTS__*/\nfunction f() {}\n",
+            ),
+        ];
+        for (source, expected) in cases {
+            test(source, expected);
+            crate::test_idempotency(source);
+            // Parse → print → parse applies no annotation the source did not.
+            assert_eq!(
+                applied_annotations(source),
+                applied_annotations(&codegen(source)),
+                "for source: {source}"
+            );
+        }
+    }
+
+    #[test]
+    fn unapplied_annotations_do_not_affect_the_next_module() {
+        for (source, entry) in [
+            ("/*#__PURE__*/ globalThis.foo;", "console.log('must stay');"),
+            (
+                "/* #__NO_SIDE_EFFECTS__ */ globalThis.foo;",
+                "function run(){ console.log('must stay') } run();",
+            ),
+        ] {
+            let dependency = codegen(source);
+            assert_eq!(applied_annotations(&format!("{dependency}\n{entry}")), 0, "{dependency}");
+        }
+    }
+
+    #[test]
+    fn cleared_annotations_do_not_affect_the_next_module() {
+        use oxc_ast::ast::{Expression, Statement};
+        use oxc_codegen::Codegen;
+
+        let allocator = Allocator::default();
+        let source = "/* @__NO_SIDE_EFFECTS__ */ function local(){return 1} eval('local = () => console.log(123)'); /* #__PURE__ */ local();";
+        let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+        let Statement::FunctionDeclaration(function) = &mut program.body[0] else { unreachable!() };
+        assert!(function.pure);
+        function.pure = false;
+        let Statement::ExpressionStatement(stmt) = &mut program.body[2] else { unreachable!() };
+        let Expression::CallExpression(call) = &mut stmt.expression else { unreachable!() };
+        assert!(call.pure);
+        call.pure = false;
+
+        for minify in [false, true] {
+            let mut options = crate::default_options();
+            options.minify = minify;
+            let dependency = Codegen::new().with_options(options).build(&program).code;
+            for entry in
+                ["console.log('must stay');", "function run(){ console.log('entry') } run();"]
+            {
+                assert_eq!(
+                    applied_annotations(&format!("{dependency}\n{entry}")),
+                    0,
+                    "{dependency}"
+                );
+            }
+        }
+    }
+
+    fn applied_annotations(source_text: &str) -> usize {
+        let allocator = Allocator::default();
+        let ret = Source::from_str(source_text, SourceType::tsx(), &allocator).parse();
+        assert!(ret.diagnostics.is_empty(), "for source: {source_text}");
+        ret.program.comments.iter().filter(|c| c.is_pure() || c.is_no_side_effects()).count()
+    }
 }
 
 pub mod options {
@@ -1039,14 +1341,6 @@ fn test_pure_comment_on_object_idempotency() {
     test_idempotency("export const X = /* @__PURE__ */ { a: 1 };");
 }
 
-// Regression for monitor-oxc codegen idempotency:
-// inline `/*!*/` between expression operands (parsed as a legal block comment
-// because it starts with `!`) used to round-trip non-idempotently — pass 1
-// emitted `\t/*!*/ }` (orphan flushed before `}`, trailing-edge converted
-// the closing-brace indent into a single space) and pass 2 emitted
-// `\t/*!*/}` (the comment now attaches to `}` so `FunctionBody`'s
-// `clear_pending_indent_space()` runs). The fix forces orphan flushes to
-// land on their own line, matching the pass-2 behaviour on pass 1.
 #[test]
 fn test_inline_legal_comment_in_function_body_is_idempotent() {
     test_idempotency(
@@ -1104,4 +1398,92 @@ fn test_block_comment_line_terminators() {
         );
         test_idempotency(&source);
     }
+}
+
+#[test]
+fn test_no_inline_annotations() {
+    use oxc_codegen::{CodegenOptions, CommentOptions};
+
+    let arrow = "const fn = () => /* @__NOINLINE__ */ ({ method() {} }).method();";
+    test_idempotency(arrow);
+    let options = CodegenOptions {
+        minify: true,
+        comments: CommentOptions { normal: false, ..CommentOptions::default() },
+        ..CodegenOptions::default()
+    };
+    crate::tester::test_options(
+        arrow,
+        "const fn=()=>/* @__NOINLINE__ */({method(){}}).method();",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "function f() { return (// #__NOINLINE__\ng()) }",
+        "function f(){return/* @__NOINLINE__ */g()}",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "use(/* #__NOINLINE__ */ ((f())));",
+        "use(/* #__NOINLINE__ */f());",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "use(/* @__NOINLINE__ */ (f?.()), /* #__NOINLINE__ */ ((obj?.f())));",
+        "use(/* @__NOINLINE__ */f?.(),/* #__NOINLINE__ */obj?.f());",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "use(/* @__NOINLINE__ */ (f?.()).x, /* @__NOINLINE__ */ (f?.().x));",
+        "use((/* @__NOINLINE__ */f?.()).x,f?.().x);",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "x / /*#__NOINLINE__*/ f();",
+        "x/ /*#__NOINLINE__*/f();",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "/*#__NOINLINE__*/ /* @__PURE__ */ f();",
+        "/*#__NOINLINE__*//* @__PURE__ */ f();",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "/* @__NOINLINE__ */ f();",
+        "f();",
+        CodegenOptions {
+            comments: CommentOptions { annotation: false, ..CommentOptions::default() },
+            ..options
+        },
+    );
+}
+
+#[test]
+fn test_reordered_and_duplicate_span_statement_comment_ownership() {
+    use oxc_allocator::{Allocator, CloneIn};
+    use oxc_codegen::Codegen;
+    use oxc_parser::Source;
+    use oxc_span::SourceType;
+
+    let allocator = Allocator::default();
+    let ret = Source::from_str("// first\na();\n// second\nb();\n", SourceType::tsx(), &allocator)
+        .parse();
+    assert!(ret.diagnostics.is_empty(), "Parse errors: {:?}", ret.diagnostics);
+
+    let mut program = ret.program;
+    program.body.swap(0, 1);
+    let duplicate = program.body[0].clone_in(&allocator);
+    program.body.insert(0, duplicate);
+
+    let code = Codegen::new().with_options(crate::default_options()).build(&program).code;
+    assert_eq!(code, "b();\n// second\nb();\n// first\na();\n");
+}
+
+#[test]
+fn test_applied_repeated_annotations() {
+    test_same("/*#__PURE__*/ /*@__PURE__*/ a();\n");
+    test_idempotency("/*#__PURE__*/ /*@__PURE__*/ a()");
+    test(
+        "/*#__NO_SIDE_EFFECTS__*/ /*@__NO_SIDE_EFFECTS__*/ function f() {}",
+        "/*#__NO_SIDE_EFFECTS__*/\n/*@__NO_SIDE_EFFECTS__*/\nfunction f() {}\n",
+    );
+    test_idempotency("/*#__NO_SIDE_EFFECTS__*/ /*@__NO_SIDE_EFFECTS__*/ function f() {}");
 }

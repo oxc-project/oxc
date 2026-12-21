@@ -1,19 +1,21 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_index::IndexSlice;
-
 use oxc_diagnostics::Diagnostics;
-
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors::{
-    each_instruction_value_operand_with_functions, each_terminal_operand,
-};
-use crate::react_compiler_hir::{
-    FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern, Place,
-    PlaceOrSpread, PropertyLiteral, ReturnVariant, Terminal,
-};
+use oxc_index::IndexSlice;
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern, Place,
+        PlaceOrSpread, PropertyLiteral, ReturnVariant, Terminal,
+        environment::Environment,
+        visitors::{
+            IdentifierIdList, each_instruction_value_operand_with_functions,
+            each_terminal_operand_ids,
+        },
+    },
+};
 
 /// Validates useMemo() usage patterns.
 ///
@@ -171,9 +173,15 @@ fn handle_possible_use_memo_call(
     // Validate no parameters
     if !body_func.params.is_empty() {
         let first_param = &body_func.params[0];
+        // Lowered params (default or destructured) leave `place.span` unset as
+        // the temporary-parameter sentinel, but their identifier keeps the
+        // parameter's original span. Fall back to it so the diagnostic points
+        // at the parameter, matching upstream's `firstParam.place.loc`.
         let span = match first_param {
-            ParamPattern::Place(place) => place.span,
-            ParamPattern::Spread(spread) => spread.place.span,
+            ParamPattern::Place(place) => place.span.or(identifiers[place.identifier].span),
+            ParamPattern::Spread(spread) => {
+                spread.place.span.or(identifiers[spread.place.identifier].span)
+            }
         };
         errors.push(diagnostics::use_memo_callback_parameters(span));
     }
@@ -240,15 +248,9 @@ fn has_non_void_return(func: &HirFunction) -> bool {
 fn each_instruction_value_operand_ids(
     value: &InstructionValue,
     functions: &IndexSlice<FunctionId, [HirFunction]>,
-) -> Vec<IdentifierId> {
+) -> IdentifierIdList {
     each_instruction_value_operand_with_functions(value, functions)
         .into_iter()
         .map(|p| p.identifier)
         .collect()
-}
-
-/// Collect all operand IdentifierIds from a Terminal.
-/// Thin wrapper around canonical `each_terminal_operand` that maps to ids.
-fn each_terminal_operand_ids(terminal: &Terminal) -> Vec<IdentifierId> {
-    each_terminal_operand(terminal).into_iter().map(|p| p.identifier).collect()
 }

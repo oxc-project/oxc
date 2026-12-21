@@ -37,16 +37,6 @@
         "clear": false
       },
       "label": "rust: cargo fmt"
-    },
-    {
-      "type": "npm",
-      "script": "compile",
-      "group": "build",
-      "presentation": {
-        "panel": "dedicated",
-        "reveal": "never"
-      },
-      "problemMatcher": ["$tsc"]
     }
   ]
 }

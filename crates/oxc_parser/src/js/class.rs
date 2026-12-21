@@ -77,21 +77,23 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             start = d.span.start;
         }
 
-        let id = if self.cur_kind().is_binding_identifier()
-            && !(self.at(Kind::Implements)
+        let cur_kind = self.cur_kind();
+        let id = if cur_kind == Kind::Ident {
+            Some(self.parse_plain_binding_identifier())
+        } else if cur_kind.is_binding_identifier()
+            && !(cur_kind == Kind::Implements
                 && self.lexer.peek_token().kind().is_identifier_or_keyword())
         {
-            Some(self.parse_known_binding_identifier())
+            let id = self.parse_known_binding_identifier();
+            // A class name may not be a reserved type name, but only in TypeScript
+            // (`class string {}` is valid JavaScript).
+            if self.is_ts {
+                self.check_reserved_type_name(cur_kind, id.span, "Class");
+            }
+            Some(id)
         } else {
             None
         };
-        // A class name may not be a reserved type name, but only in TypeScript
-        // (`class string {}` is valid JavaScript).
-        if self.is_ts
-            && let Some(id) = &id
-        {
-            self.check_reserved_type_name(id, "Class");
-        }
 
         let type_parameters =
             if self.is_ts { self.parse_ts_type_parameters_with_variance() } else { None };
@@ -109,12 +111,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         let body = self.parse_class_body();
 
-        self.verify_modifiers(
-            modifiers,
-            ModifierKinds::new([ModifierKind::Declare, ModifierKind::Abstract]),
-            true,
-            diagnostics::modifier_cannot_be_used_here,
-        );
+        let allowed = if self.is_ts {
+            ModifierKinds::new([ModifierKind::Declare, ModifierKind::Abstract])
+        } else {
+            ModifierKinds::none()
+        };
+        self.verify_modifiers(modifiers, allowed, true, |modifier, allowed| match modifier.kind {
+            ModifierKind::Declare | ModifierKind::Abstract => {
+                diagnostics::modifier_in_ts(modifier.kind, modifier.span())
+            }
+            _ => diagnostics::modifier_cannot_be_used_here(modifier, allowed),
+        });
 
         Class::boxed(
             self.end_span(start),
@@ -145,6 +152,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             match self.cur_kind() {
                 Kind::Extends => {
                     let duplicate_extends = extends.is_some();
+                    let checkpoint = duplicate_extends.then(|| self.comment_checkpoint());
                     if duplicate_extends {
                         self.error(diagnostics::extends_clause_already_seen(
                             self.cur_token().span(),
@@ -156,7 +164,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         ));
                     }
                     let parsed_extends = parse_extends_clause(self);
-                    if !duplicate_extends {
+                    if let Some(checkpoint) = checkpoint {
+                        self.discard_comments(checkpoint);
+                    } else {
                         extends = Some(parsed_extends);
                     }
                 }
@@ -198,6 +208,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // additional entries for the existing multiple-superclass diagnostics.
         let mut extends = BufferedVec::new(ArenaVec::new_in(self));
         loop {
+            let checkpoint = (!extends.is_empty()).then(|| self.comment_checkpoint());
             let start = self.cur_start();
             let extend = self.parse_lhs_expression_or_higher();
             if self.fatal_error.is_some() {
@@ -205,6 +216,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             let (extend, type_argument) = split_unparenthesized_instantiation(extend, start);
             let type_argument = type_argument.or_else(|| self.try_parse_type_arguments());
+            if let Some(checkpoint) = checkpoint {
+                self.discard_comments(checkpoint);
+            }
 
             extends.push((extend, type_argument));
 
@@ -218,15 +232,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_class_body(&mut self) -> ArenaBox<'a, ClassBody<'a>> {
         let start = self.cur_start();
-        let class_elements = self.parse_normal_list_breakable(Kind::LCurly, Kind::RCurly, |p| {
-            // Skip empty class element `;`
-            if p.eat(Kind::Semicolon) {
-                while p.eat(Kind::Semicolon) {}
-                if p.at(Kind::RCurly) {
-                    return None;
-                }
-            }
-            Some(Self::parse_class_element(p))
+        let class_elements = self.context_remove(Context::Decorator, |p| {
+            p.parse_braced_list::<true, _>(Self::parse_class_element)
         });
         ClassBody::boxed(self.end_span(start), class_elements, self)
     }
@@ -234,11 +241,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_class_element(&mut self) -> ClassElement<'a> {
         let elem = self.parse_class_element_impl();
         if let ClassElement::MethodDefinition(def) = &elem
-            && def.value.body.is_none()
             && !def.decorators.is_empty()
         {
-            for decorator in &def.decorators {
-                self.error(diagnostics::decorator_on_overload(decorator.span));
+            if def.kind.is_constructor() {
+                for decorator in &def.decorators {
+                    self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
+                }
+            } else if def.value.body.is_none() {
+                for decorator in &def.decorators {
+                    self.error(diagnostics::decorator_on_overload(decorator.span));
+                }
             }
         }
         elem
@@ -251,7 +263,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         ) {
             parser.verify_modifiers(
                 modifiers,
-                ModifierKinds::all_except([ModifierKind::Export]),
+                ModifierKinds::all_except([ModifierKind::Export, ModifierKind::Default]),
                 false,
                 diagnostics::cannot_appear_on_class_elements,
             );
@@ -280,10 +292,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         );
 
         // static { block }
-        if self.at(Kind::Static) && self.lexer.peek_token().kind() == Kind::LCurly {
-            for decorator in decorators {
-                self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-            }
+        if self.at(Kind::Static) && self.eat_if_next(|next| next.kind() == Kind::LCurly) {
+            self.report_decorators_not_valid_here(decorators);
             self.verify_modifiers(
                 &modifiers,
                 ModifierKinds::none(),
@@ -301,7 +311,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             MethodDefinitionType::MethodDefinition
         };
 
-        if self.parse_contextual_modifier(Kind::Get) {
+        // In JavaScript, a `get` or `set` after `accessor` is the field name, and ASI can end the
+        // field at a following line break. A name on the same line makes the element invalid, so
+        // keep the getter or setter there for its clearer error. tsc keeps it across a line break.
+        let get_or_set_is_accessor_name = modifiers.contains(ModifierKind::Accessor)
+            && !self.is_ts
+            && matches!(self.cur_kind(), Kind::Get | Kind::Set)
+            && self.lexer.peek_token().is_on_new_line();
+
+        if !get_or_set_is_accessor_name && self.parse_contextual_modifier(Kind::Get) {
             verify_class_element_modifiers(self, &modifiers);
             return self.parse_accessor_declaration(
                 start,
@@ -312,7 +330,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
         }
 
-        if self.parse_contextual_modifier(Kind::Set) {
+        if !get_or_set_is_accessor_name && self.parse_contextual_modifier(Kind::Set) {
             verify_class_element_modifiers(self, &modifiers);
             return self.parse_accessor_declaration(
                 start,
@@ -331,10 +349,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             return self.parse_constructor_declaration(start, r#type, name, &modifiers, decorators);
         }
 
-        if self.is_index_signature() {
-            for decorator in decorators {
-                self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-            }
+        // Index signatures exist only in TypeScript. As in tsc, `[async x` starts one there, so an
+        // `async x => x` computed key is an error in TypeScript.
+        if self.is_ts && self.is_index_signature() {
+            self.report_decorators_not_valid_here(decorators);
 
             // No modifiers except `static` and `readonly` are valid here
             self.verify_modifiers(
@@ -409,7 +427,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// `ClassStaticBlockStatementList` :
     ///    `StatementList`[~Yield, +Await, ~Return]
     fn parse_class_static_block(&mut self, start: u32) -> ClassElement<'a> {
-        self.bump_any(); // bump `static`
         let block = self.context(
             Context::In | Context::Await | Context::NewTarget,
             Context::Yield | Context::Return,
@@ -427,7 +444,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         modifiers: &Modifiers,
         decorators: ArenaVec<'a, Decorator<'a>>,
     ) -> ClassElement<'a> {
-        let type_annotation = if self.is_ts { self.parse_ts_type_annotation() } else { None };
+        let type_annotation = self.parse_ts_type_annotation();
         let value = self.eat(Kind::Eq).then(|| {
             self.context(
                 Context::In | Context::NewTarget,
@@ -451,10 +468,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 ModifierKind::Static,
                 ModifierKind::Abstract,
                 ModifierKind::Override,
+                // `default` is already rejected on every class element.
+                ModifierKind::Default,
             ]),
             true,
-            diagnostics::accessor_modifier,
+            |modifier, allowed| {
+                diagnostics::accessor_modifier(
+                    modifier,
+                    allowed.map(|allowed| allowed.without(ModifierKind::Default)),
+                )
+            },
         );
+        self.check_property_modifiers(&key, modifiers, value.as_ref(), type_annotation.is_some());
         if let Some(definite_token_start) = definite
             && !modifiers.contains(ModifierKind::Declare)
         {
@@ -518,15 +543,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             ModifierKinds::all_except([
                 ModifierKind::Async,
                 ModifierKind::Declare,
+                ModifierKind::Readonly,
                 ModifierKind::Accessor,
             ]),
             false,
-            |modifier, allowed| {
-                if modifier.kind == ModifierKind::Accessor {
-                    diagnostics::accessor_only_on_property_declaration(modifier, allowed)
-                } else {
-                    diagnostics::modifier_cannot_be_used_here(modifier, allowed)
+            |modifier, allowed| match modifier.kind {
+                ModifierKind::Readonly => {
+                    diagnostics::modifier_only_on_property_declaration_or_index_signature(
+                        modifier, allowed,
+                    )
                 }
+                ModifierKind::Accessor => {
+                    diagnostics::accessor_only_on_property_declaration(modifier, allowed)
+                }
+                _ => diagnostics::modifier_cannot_be_used_here(modifier, allowed),
             },
         );
         ClassElement::MethodDefinition(method_definition)
@@ -666,20 +696,29 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
         }
 
-        let is_definite = self.eat(Kind::Bang);
+        let is_definite = !self.cur_token().is_on_new_line() && self.eat(Kind::Bang);
         let definite = is_definite.then_some(self.prev_token_end - 1);
 
-        if is_definite && let Some(optional_span) = optional_span {
-            self.error(diagnostics::optional_definite_property(optional_span.expand_right(1)));
+        if let (Some(optional_span), Some(definite_start)) = (optional_span, definite) {
+            self.error(diagnostics::optional_definite_property(
+                optional_span,
+                Span::sized(definite_start, 1),
+            ));
         }
 
         if modifiers.contains(ModifierKind::Accessor) {
             if let Some(optional_span) = optional_span {
                 self.error(diagnostics::optional_accessor_property(optional_span));
             }
-            if matches!(&name, PropertyKey::StaticStringLiteral(lit) if lit.value == "constructor")
+            if !name.is_computed()
+                && let Some((name, span)) = name.prop_name()
             {
-                self.error(diagnostics::constructor_accessor(name.span()));
+                if name == "constructor" {
+                    self.error(diagnostics::constructor_accessor(span));
+                }
+                if name == "prototype" && modifiers.contains(ModifierKind::Static) {
+                    self.error(diagnostics::static_prototype(span));
+                }
             }
             return self
                 .parse_class_accessor_property(start, name, definite, modifiers, decorators);
@@ -729,7 +768,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         modifiers: &Modifiers,
         decorators: ArenaVec<'a, Decorator<'a>>,
     ) -> ClassElement<'a> {
-        let type_annotation = if self.is_ts { self.parse_ts_type_annotation() } else { None };
+        let type_annotation = self.parse_ts_type_annotation();
         // Initializer[+In, ?Yield, ?Await]opt
         // `new.target` is allowed in a class field initializer, and `await` in it is not
         // top-level `await`.
@@ -746,7 +785,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if cur_token.kind() == Kind::Semicolon {
             self.bump_any();
         } else if !self.can_insert_semicolon() {
-            let error = diagnostics::expect_token(";", cur_token.kind().to_str(), cur_token.span());
+            let error =
+                diagnostics::expect_token(Kind::Semicolon, cur_token.kind(), cur_token.span());
             return self.fatal_error(error);
         }
 
@@ -775,22 +815,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.error(diagnostics::static_prototype(span));
             }
         }
-        if r#abstract && name.is_private_identifier() {
-            let modifier = modifiers.get(ModifierKind::Abstract).unwrap();
-            self.error(diagnostics::abstract_with_private_identifier(modifier.span()));
-        }
-        if r#abstract && initializer.is_some() {
-            let (name, span) = self.abstract_member_name(&name);
-            self.error(diagnostics::abstract_property_cannot_have_initializer(name, span));
-        }
-        if self.ctx.has_ambient()
-            && let Some(initializer) = &initializer
-            && !(modifiers.contains(ModifierKind::Readonly) && type_annotation.is_none())
-        {
-            self.error(diagnostics::initializers_not_allowed_in_ambient_contexts(
-                initializer.span(),
-            ));
-        }
+        self.check_property_modifiers(
+            &name,
+            modifiers,
+            initializer.as_ref(),
+            type_annotation.is_some(),
+        );
         if let Some(definite_token_start) = definite {
             let definite_span = Span::sized(definite_token_start, 1);
             if initializer.is_some() {
@@ -817,6 +847,37 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             modifiers.accessibility(),
             self,
         )
+    }
+
+    fn check_property_modifiers(
+        &mut self,
+        key: &PropertyKey<'a>,
+        modifiers: &Modifiers,
+        initializer: Option<&Expression<'a>>,
+        has_type_annotation: bool,
+    ) {
+        if key.is_private_identifier()
+            && let Some(modifier) = modifiers
+                .get(ModifierKind::Abstract)
+                .or_else(|| modifiers.get(ModifierKind::Declare))
+        {
+            self.error(diagnostics::modifier_with_private_identifier(
+                modifier.kind,
+                modifier.span(),
+            ));
+        }
+        let Some(initializer) = initializer else { return };
+        if modifiers.contains(ModifierKind::Abstract) {
+            let (name, span) = self.abstract_member_name(key);
+            self.error(diagnostics::abstract_property_cannot_have_initializer(name, span));
+        }
+        if self.ctx.has_ambient()
+            && (has_type_annotation || !modifiers.contains(ModifierKind::Readonly))
+        {
+            self.error(diagnostics::initializers_not_allowed_in_ambient_contexts(
+                initializer.span(),
+            ));
+        }
     }
 
     #[cold]
@@ -866,7 +927,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn check_method_definition(&mut self, method: &MethodDefinition<'a>) {
         if method.r#type.is_abstract() && method.key.is_private_identifier() {
-            self.error(diagnostics::abstract_with_private_identifier(method.key.span()));
+            self.error(diagnostics::modifier_with_private_identifier(
+                ModifierKind::Abstract,
+                method.key.span(),
+            ));
         }
 
         if !method.key.is_computed()

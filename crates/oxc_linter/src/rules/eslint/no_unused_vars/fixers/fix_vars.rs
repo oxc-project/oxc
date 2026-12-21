@@ -1,9 +1,9 @@
 use oxc_ast::{
     AstKind,
-    ast::{Expression, ForInStatement, ForOfStatement, VariableDeclarator},
+    ast::{BindingPattern, Expression, ForInStatement, ForOfStatement, VariableDeclarator},
 };
 use oxc_semantic::NodeId;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 
 use super::{BindingInfo, NoUnusedVars, Symbol, count_whitespace_or_commas};
 use crate::fixer::{RuleFix, RuleFixer};
@@ -13,6 +13,8 @@ impl NoUnusedVars {
     ///
     /// - Variable declarations will only be deleted if they have 0 references of any kind.
     /// - Renaming is only attempted if this is not the case.
+    /// - A property next to a referenced rest element is not deleted, since that
+    ///   changes the rest element (`const { unused, ...rest } = obj; f(rest)`).
     /// - Fixing is skipped for the following cases:
     ///   * Function expressions and arrow functions declared in the root scope
     ///     (`const x = function () {}`)
@@ -73,9 +75,22 @@ impl NoUnusedVars {
                     if has_neighbors {
                         return symbol.delete_from_list(fixer, declarations, decl).dangerously();
                     }
+                    // `if (x) var a = 1;` -> `if (x) ;`
+                    if is_statement_body(symbol.nodes().parent_kind(parent.id()), span) {
+                        return fixer.replace(span, ";").dangerously();
+                    }
                     return fixer.delete_range(span).dangerously();
                 }
                 BindingInfo::MultiDestructure(mut span, is_object, is_last) => {
+                    // Deleting a property adds it to the rest element.
+                    if let BindingPattern::ObjectPattern(obj) = &decl.id
+                        && let Some(rest) = &obj.rest
+                        && let Some(rest_id) = rest.argument.get_binding_identifier()
+                        && !symbol.scoping().symbol_is_unused(rest_id.symbol_id())
+                    {
+                        return fixer.noop();
+                    }
+
                     let source_after = &fixer.source_text()[(span.end as usize)..];
                     // remove trailing commas
                     span = span.expand_right(count_whitespace_or_commas(source_after.chars()));
@@ -116,6 +131,19 @@ impl NoUnusedVars {
         }
 
         fixer.noop()
+    }
+}
+
+/// Is a declaration with this `span` the body of a statement that requires one?
+fn is_statement_body(parent: AstKind<'_>, span: Span) -> bool {
+    match parent {
+        AstKind::IfStatement(_)
+        | AstKind::WhileStatement(_)
+        | AstKind::DoWhileStatement(_)
+        | AstKind::WithStatement(_)
+        | AstKind::LabeledStatement(_) => true,
+        AstKind::ForStatement(stmt) => stmt.body.span() == span,
+        _ => false,
     }
 }
 

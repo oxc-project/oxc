@@ -1,0 +1,96 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+@defer (on viewport({
+    trigger: trigger,
+    rootMargin: '100px',
+    scrollMargin: '50px',
+    threshold: 0.5,
+  }); prefetch on idle) {
+  <p>x</p>
+}
+@defer (on viewport({
+    trigger: trigger,
+  }); prefetch on idle) {
+  <p>x</p>
+}
+<div>
+  @defer (on viewport({
+      trigger: triggerXXXXXXXX,
+    }); prefetch on idle) {
+    <p>x</p>
+  }
+</div>
+@let x = foo(
+  aaaaaaaaaaaaaaaaaaaaaaaaa,
+  bbbbbbbbbbbbbbbbbbbbbbbbb,
+  ccccccccccccccccccccccccc
+);
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+@defer (
+  on viewport({
+    trigger: trigger,
+    rootMargin: '100px',
+    scrollMargin: '50px',
+    threshold: 0.5,
+  });
+  prefetch on idle
+) {
+  <p>x</p>
+}
+@defer (on viewport({
+    trigger: trigger,
+  }); prefetch on idle) {
+  <p>x</p>
+}
+<div>
+  @defer (on viewport({
+      trigger: triggerXXXXXXXX,
+    }); prefetch on idle) {
+    <p>x</p>
+  }
+</div>
+@let x = foo(
+  aaaaaaaaaaaaaaaaaaaaaaaaa,
+  bbbbbbbbbbbbbbbbbbbbbbbbb,
+  ccccccccccccccccccccccccc
+);
+
+-------------------
+{ printWidth: 100 }
+-------------------
+@defer (
+  on viewport({
+    trigger: trigger,
+    rootMargin: '100px',
+    scrollMargin: '50px',
+    threshold: 0.5,
+  });
+  prefetch on idle
+) {
+  <p>x</p>
+}
+@defer (on viewport({
+    trigger: trigger,
+  }); prefetch on idle) {
+  <p>x</p>
+}
+<div>
+  @defer (on viewport({
+      trigger: triggerXXXXXXXX,
+    }); prefetch on idle) {
+    <p>x</p>
+  }
+</div>
+@let x = foo(
+  aaaaaaaaaaaaaaaaaaaaaaaaa,
+  bbbbbbbbbbbbbbbbbbbbbbbbb,
+  ccccccccccccccccccccccccc
+);
+
+===================== End =====================

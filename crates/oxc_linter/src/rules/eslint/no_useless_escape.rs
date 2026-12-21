@@ -1,4 +1,7 @@
-use memchr::memmem;
+use memchr::{memchr, memchr_iter};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{AstKind, ast::RegExpFlags};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -8,8 +11,6 @@ use oxc_regular_expression::{
 };
 use oxc_semantic::NodeId;
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -105,7 +106,9 @@ impl Rule for NoUselessEscape {
                 if literal.regex.pattern.text.len() + literal.regex.flags.iter().count()
                     != literal.span.size() as usize =>
             {
-                if let Some(pattern) = &literal.regex.pattern.pattern {
+                if let Some(pattern) = &literal.regex.pattern.pattern
+                    && memchr(b'\\', literal.regex.pattern.text.as_bytes()).is_some()
+                {
                     let mut finder = UselessEscapeFinder {
                         useless_escape_spans: vec![],
                         character_classes: vec![],
@@ -275,30 +278,31 @@ fn check_string(string: &str) -> Vec<usize> {
     let bytes = &string.as_bytes()[1..string.len() - 1];
 
     let mut offsets = vec![];
-    let mut prev_offset = None; // for checking double escape `\\`
-    for offset in memmem::find_iter(bytes, "\\") {
+    let mut escaped_backslash_offset = None;
+    for offset in memchr_iter(b'\\', bytes) {
+        if escaped_backslash_offset == Some(offset) {
+            continue;
+        }
+        escaped_backslash_offset = Some(offset + 1);
+
         // Safety:
         // The offset comes from a utf8 checked string
 
         let s = unsafe { std::str::from_utf8_unchecked(&bytes[offset..]) };
         if let Some(c) = s.chars().nth(1)
-            && !(c == quote_char
-                || (offset > 0 && prev_offset == Some(offset - 1))
-                || c.is_ascii_digit()
-                || VALID_STRING_ESCAPES.contains(c))
+            && !(c == quote_char || c.is_ascii_digit() || VALID_STRING_ESCAPES.contains(c))
         {
             // +1 for skipping the first string quote `"`
             // +1 for skipping the escape char `\\`
             offsets.push(offset + 2);
         }
-        prev_offset.replace(offset);
     }
 
     offsets
 }
 
 fn check_template(string: &str) -> Vec<usize> {
-    if string.len() <= 1 {
+    if string.len() <= 1 || memchr(b'\\', string.as_bytes()).is_none() {
         return vec![];
     }
 
@@ -381,6 +385,7 @@ fn test() {
 
     let pass = vec![
         ("var foo = /\\./", None),
+        (r"const s = '\\\\a';", None),
         ("var foo = /\\//g", None),
         (r#"var foo = /""/"#, None),
         ("var foo = /''/", None),
@@ -588,6 +593,7 @@ fn test() {
         (r"/[\.&&\.&&\.]/v", Some(serde_json::json!([{ "allowRegexCharacters": ["."] }]))), // { "ecmaVersion": 2024 },
         (r"/[[\.&]--[\.&]]/v", Some(serde_json::json!([{ "allowRegexCharacters": ["."] }]))), // { "ecmaVersion": 2024 },
         (r"/[[\.&]&&[\.&]]/v", Some(serde_json::json!([{ "allowRegexCharacters": ["."] }]))), // { "ecmaVersion": 2024 }
+        (r"const template = `plain ${value} text`; const re = /[a-z]+/;", None),
     ];
 
     let fail = vec![
@@ -597,6 +603,8 @@ fn test() {
         (r#"var foo = "\#/";"#, None),
         (r#"var foo = "\a""#, None),
         (r#"var foo = "\B";"#, None),
+        (r"const s = '\\\a';", None),
+        (r"const s = '\\\\\a';", None),
         (r#"var foo = "\@";"#, None),
         (r#"var foo = "foo \a bar";"#, None),
         (r#"var foo = '\"';"#, None),

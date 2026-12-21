@@ -1,0 +1,35 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<button on:click={() => count++} {disabled} {...rest} {@attach tooltip}>+</button>
+<input bind:value={v} class:active={on} style:color="red {c}" title="{t}" />
+<div class="a {b} c" data-x="{x}" class="{only}"></div>
+<Comp class="{only}" />
+<Widget foo="{foo}" bind:value="{ value }" />
+<div style:background=green style:color='a{b}c' style:width={width}></div>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<button on:click={() => count++} {disabled} {...rest} {@attach tooltip}>
+  +
+</button>
+<input bind:value={v} class:active={on} style:color="red {c}" title={t} />
+<div class="a {b} c" data-x={x} class="{only}"></div>
+<Comp class={only} />
+<Widget {foo} bind:value />
+<div style:background="green" style:color="a{b}c" style:width></div>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<button on:click={() => count++} {disabled} {...rest} {@attach tooltip}>+</button>
+<input bind:value={v} class:active={on} style:color="red {c}" title={t} />
+<div class="a {b} c" data-x={x} class="{only}"></div>
+<Comp class={only} />
+<Widget {foo} bind:value />
+<div style:background="green" style:color="a{b}c" style:width></div>
+
+===================== End =====================

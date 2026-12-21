@@ -36,7 +36,7 @@ export class Program {
 
   get sourceType() {
     const internal = this.#internal;
-    return new SourceType(internal.pos + 136, internal.ast);
+    return new SourceType(internal.pos + 144, internal.ast);
   }
 
   get hashbang() {
@@ -639,6 +639,8 @@ function constructObjectPropertyKind(pos, ast) {
     case 0:
       return constructBoxObjectProperty(pos + 8, ast);
     case 1:
+      return constructBoxObjectMethodProperty(pos + 8, ast);
+    case 2:
       return constructBoxSpreadElement(pos + 8, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ObjectPropertyKind`);
@@ -670,11 +672,6 @@ export class ObjectProperty {
     return constructI32(internal.pos + 4, internal.ast);
   }
 
-  get kind() {
-    const internal = this.#internal;
-    return constructPropertyKind(internal.pos + 12, internal.ast);
-  }
-
   get key() {
     const internal = this.#internal;
     return constructPropertyKey(internal.pos + 16, internal.ast);
@@ -685,14 +682,9 @@ export class ObjectProperty {
     return constructExpression(internal.pos + 32, internal.ast);
   }
 
-  get method() {
-    const internal = this.#internal;
-    return constructBool(internal.pos + 13, internal.ast);
-  }
-
   get shorthand() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 14, internal.ast);
+    return constructBool(internal.pos + 12, internal.ast);
   }
 
   get computed() {
@@ -705,10 +697,8 @@ export class ObjectProperty {
       type: "ObjectProperty",
       start: this.start,
       end: this.end,
-      kind: this.kind,
       key: this.key,
       value: this.value,
-      method: this.method,
       shorthand: this.shorthand,
       computed: this.computed,
     };
@@ -720,6 +710,89 @@ export class ObjectProperty {
 }
 
 const DebugObjectProperty = class ObjectProperty {};
+
+export class ObjectMethodProperty {
+  type = "ObjectMethodProperty";
+  #internal;
+
+  constructor(pos, ast) {
+    if (ast?.token !== TOKEN) constructorError();
+
+    const { nodes } = ast;
+    const cached = nodes.get(pos);
+    if (cached !== void 0) return cached;
+
+    this.#internal = { pos, ast };
+    nodes.set(pos, this);
+  }
+
+  get start() {
+    const internal = this.#internal;
+    return constructI32(internal.pos, internal.ast);
+  }
+
+  get end() {
+    const internal = this.#internal;
+    return constructI32(internal.pos + 4, internal.ast);
+  }
+
+  get kind() {
+    const internal = this.#internal;
+    return constructObjectMethodKind(internal.pos + 12, internal.ast);
+  }
+
+  get key() {
+    const internal = this.#internal;
+    return constructPropertyKey(internal.pos + 16, internal.ast);
+  }
+
+  get value() {
+    const internal = this.#internal;
+    return constructBoxFunction(internal.pos + 32, internal.ast);
+  }
+
+  get method() {
+    const internal = this.#internal;
+    return internal.ast.buffer[internal.pos + 12] === 0;
+  }
+
+  get computed() {
+    const internal = this.#internal;
+    return internal.ast.buffer[internal.pos + 16] < 64;
+  }
+
+  toJSON() {
+    return {
+      type: "ObjectMethodProperty",
+      start: this.start,
+      end: this.end,
+      kind: this.kind,
+      key: this.key,
+      value: this.value,
+      method: this.method,
+      computed: this.computed,
+    };
+  }
+
+  [inspectSymbol]() {
+    return Object.setPrototypeOf(this.toJSON(), DebugObjectMethodProperty.prototype);
+  }
+}
+
+const DebugObjectMethodProperty = class ObjectMethodProperty {};
+
+function constructObjectMethodKind(pos, ast) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      return "init";
+    case 1:
+      return "get";
+    case 2:
+      return "set";
+    default:
+      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ObjectMethodKind`);
+  }
+}
 
 function constructPropertyKey(pos, ast) {
   switch (ast.buffer[pos]) {
@@ -823,19 +896,6 @@ function constructPropertyKey(pos, ast) {
       return constructBoxPrivateIdentifier(pos + 8, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for PropertyKey`);
-  }
-}
-
-function constructPropertyKind(pos, ast) {
-  switch (ast.buffer[pos]) {
-    case 0:
-      return "init";
-    case 1:
-      return "get";
-    case 2:
-      return "set";
-    default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for PropertyKind`);
   }
 }
 
@@ -2067,7 +2127,7 @@ export class ArrayAssignmentTarget {
     const internal = this.#internal,
       cached = internal.$elements;
     if (cached !== void 0) return cached;
-    return (internal.$elements = constructVecOptionAssignmentTargetMaybeDefault(
+    return (internal.$elements = constructVecArrayAssignmentTargetElement(
       internal.pos + 16,
       internal.ast,
     ));
@@ -2185,6 +2245,39 @@ export class AssignmentTargetRest {
 }
 
 const DebugAssignmentTargetRest = class AssignmentTargetRest {};
+
+function constructArrayAssignmentTargetElement(pos, ast) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      return constructBoxIdentifierReference(pos + 8, ast);
+    case 1:
+      return constructBoxTSAsExpression(pos + 8, ast);
+    case 2:
+      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+    case 3:
+      return constructBoxTSNonNullExpression(pos + 8, ast);
+    case 4:
+      return constructBoxTSTypeAssertion(pos + 8, ast);
+    case 8:
+      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+    case 9:
+      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+    case 16:
+      return constructBoxAssignmentTargetWithDefault(pos + 8, ast);
+    case 48:
+      return constructBoxComputedMemberExpression(pos + 8, ast);
+    case 49:
+      return constructBoxStaticMemberExpression(pos + 8, ast);
+    case 50:
+      return constructBoxPrivateFieldExpression(pos + 8, ast);
+    case 65:
+      return constructBoxElision(pos + 8, ast);
+    default:
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer[pos]} for ArrayAssignmentTargetElement`,
+      );
+  }
+}
 
 function constructAssignmentTargetMaybeDefault(pos, ast) {
   switch (ast.buffer[pos]) {
@@ -4385,7 +4478,7 @@ export class ArrayPattern {
     const internal = this.#internal,
       cached = internal.$elements;
     if (cached !== void 0) return cached;
-    return (internal.$elements = constructVecOptionBindingPattern(internal.pos + 16, internal.ast));
+    return (internal.$elements = constructVecArrayPatternElement(internal.pos + 16, internal.ast));
   }
 
   toJSON() {
@@ -4403,6 +4496,23 @@ export class ArrayPattern {
 }
 
 const DebugArrayPattern = class ArrayPattern {};
+
+function constructArrayPatternElement(pos, ast) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      return constructBoxBindingIdentifier(pos + 8, ast);
+    case 1:
+      return constructBoxObjectPattern(pos + 8, ast);
+    case 2:
+      return constructBoxArrayPattern(pos + 8, ast);
+    case 3:
+      return constructBoxAssignmentPattern(pos + 8, ast);
+    case 65:
+      return constructBoxElision(pos + 8, ast);
+    default:
+      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayPatternElement`);
+  }
+}
 
 export class BindingRestElement {
   type = "BindingRestElement";
@@ -10585,14 +10695,19 @@ export class TSExternalModuleDeclaration {
     return new StringLiteral(internal.pos + 16, internal.ast);
   }
 
+  get attributes() {
+    const internal = this.#internal;
+    return constructOptionBoxWithClause(internal.pos + 64, internal.ast);
+  }
+
   get body() {
     const internal = this.#internal;
-    return constructOptionBoxTSModuleBlock(internal.pos + 64, internal.ast);
+    return constructOptionBoxTSModuleBlock(internal.pos + 72, internal.ast);
   }
 
   get declare() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 72, internal.ast);
+    return constructBool(internal.pos + 80, internal.ast);
   }
 
   toJSON() {
@@ -10601,6 +10716,7 @@ export class TSExternalModuleDeclaration {
       start: this.start,
       end: this.end,
       id: this.id,
+      attributes: this.attributes,
       body: this.body,
       declare: this.declare,
     };
@@ -12262,6 +12378,8 @@ function constructImportImportName(pos, ast) {
       return "namespaceObject";
     case 2:
       return new Span(pos + 8, ast);
+    case 3:
+      return new Span(pos + 8, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportImportName`);
   }
@@ -12345,6 +12463,8 @@ function constructExportImportName(pos, ast) {
       return "allButDefault";
     case 3:
       return "null";
+    case 4:
+      return new Span(pos + 8, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ExportImportName`);
   }
@@ -12579,19 +12699,19 @@ export class RawTransferData {
     const internal = this.#internal,
       cached = internal.$comments;
     if (cached !== void 0) return cached;
-    return (internal.$comments = constructVecComment(internal.pos + 144, internal.ast));
+    return (internal.$comments = constructVecComment(internal.pos + 152, internal.ast));
   }
 
   get module() {
     const internal = this.#internal;
-    return new EcmaScriptModule(internal.pos + 168, internal.ast);
+    return new EcmaScriptModule(internal.pos + 176, internal.ast);
   }
 
   get errors() {
     const internal = this.#internal,
       cached = internal.$errors;
     if (cached !== void 0) return cached;
-    return (internal.$errors = constructVecError(internal.pos + 272, internal.ast));
+    return (internal.$errors = constructVecError(internal.pos + 280, internal.ast));
   }
 
   toJSON() {
@@ -12633,7 +12753,7 @@ export class Error {
 
   get severity() {
     const internal = this.#internal;
-    return constructErrorSeverity(internal.pos + 72, internal.ast);
+    return constructErrorSeverity(internal.pos + 80, internal.ast);
   }
 
   get message() {
@@ -12664,6 +12784,11 @@ export class Error {
     return (internal.$codeframe = constructStr(internal.pos + 56, internal.ast));
   }
 
+  get code() {
+    const internal = this.#internal;
+    return constructOptionBoxErrorCode(internal.pos + 72, internal.ast);
+  }
+
   toJSON() {
     return {
       severity: this.severity,
@@ -12671,6 +12796,7 @@ export class Error {
       labels: this.labels,
       helpMessage: this.helpMessage,
       codeframe: this.codeframe,
+      code: this.code,
     };
   }
 
@@ -12680,6 +12806,48 @@ export class Error {
 }
 
 const DebugError = class Error {};
+
+export class ErrorCode {
+  #internal;
+
+  constructor(pos, ast) {
+    if (ast?.token !== TOKEN) constructorError();
+
+    const { nodes } = ast;
+    const cached = nodes.get(pos);
+    if (cached !== void 0) return cached;
+
+    this.#internal = { pos, ast, $scope: void 0, $name: void 0 };
+    nodes.set(pos, this);
+  }
+
+  get scope() {
+    const internal = this.#internal,
+      cached = internal.$scope;
+    if (cached !== void 0) return cached;
+    return (internal.$scope = constructOptionStr(internal.pos, internal.ast));
+  }
+
+  get name() {
+    const internal = this.#internal,
+      cached = internal.$name;
+    if (cached !== void 0) return cached;
+    return (internal.$name = constructOptionStr(internal.pos + 16, internal.ast));
+  }
+
+  toJSON() {
+    return {
+      scope: this.scope,
+      name: this.name,
+    };
+  }
+
+  [inspectSymbol]() {
+    return Object.setPrototypeOf(this.toJSON(), DebugErrorCode.prototype);
+  }
+}
+
+const DebugErrorCode = class ErrorCode {};
 
 function constructErrorSeverity(pos, ast) {
   switch (ast.buffer[pos]) {
@@ -12954,7 +13122,7 @@ function constructComment(pos, ast) {
 }
 
 function constructOptionHashbang(pos, ast) {
-  if (ast.buffer.int32[(pos >> 2) + 4] === 0 && ast.buffer.int32[(pos >> 2) + 5] === 0) return null;
+  if (ast.buffer.int32[(pos >> 2) + 4] === 0) return null;
   return new Hashbang(pos, ast);
 }
 
@@ -13162,6 +13330,10 @@ function constructBoxObjectProperty(pos, ast) {
   return new ObjectProperty(ast.buffer.int32[pos >> 2], ast);
 }
 
+function constructBoxObjectMethodProperty(pos, ast) {
+  return new ObjectMethodProperty(ast.buffer.int32[pos >> 2], ast);
+}
+
 function constructBool(pos, ast) {
   return ast.buffer[pos] === 1;
 }
@@ -13195,7 +13367,7 @@ function constructBoxTSTypeParameterInstantiation(pos, ast) {
 }
 
 function constructOptionBoxTSTypeParameterInstantiation(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxTSTypeParameterInstantiation(pos, ast);
 }
 
@@ -13232,7 +13404,7 @@ function constructJSStr(pos, ast) {
 }
 
 function constructOptionJSStr(pos, ast) {
-  if (ast.buffer[pos + 12] === 2) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructJSStr(pos, ast);
 }
 
@@ -13262,19 +13434,14 @@ function constructBoxObjectAssignmentTarget(pos, ast) {
   return new ObjectAssignmentTarget(ast.buffer.int32[pos >> 2], ast);
 }
 
-function constructOptionAssignmentTargetMaybeDefault(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
-  return constructAssignmentTargetMaybeDefault(pos, ast);
-}
-
-function constructVecOptionAssignmentTargetMaybeDefault(pos, ast) {
+function constructVecArrayAssignmentTargetElement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   return new NodeArray(
     int32[pos32],
     int32[pos32 + 2],
     16,
-    constructOptionAssignmentTargetMaybeDefault,
+    constructArrayAssignmentTargetElement,
     ast,
   );
 }
@@ -13284,7 +13451,7 @@ function constructBoxAssignmentTargetRest(pos, ast) {
 }
 
 function constructOptionBoxAssignmentTargetRest(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxAssignmentTargetRest(pos, ast);
 }
 
@@ -13430,7 +13597,7 @@ function constructBoxTSTypeAnnotation(pos, ast) {
 }
 
 function constructOptionBoxTSTypeAnnotation(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxTSTypeAnnotation(pos, ast);
 }
 
@@ -13445,7 +13612,7 @@ function constructOptionForStatementInit(pos, ast) {
 }
 
 function constructOptionLabelIdentifier(pos, ast) {
-  if (ast.buffer.int32[(pos >> 2) + 4] === 0 && ast.buffer.int32[(pos >> 2) + 5] === 0) return null;
+  if (ast.buffer.int32[(pos >> 2) + 4] === 0) return null;
   return new LabelIdentifier(pos, ast);
 }
 
@@ -13464,12 +13631,12 @@ function constructBoxCatchClause(pos, ast) {
 }
 
 function constructOptionBoxCatchClause(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxCatchClause(pos, ast);
 }
 
 function constructOptionBoxBlockStatement(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxBlockStatement(pos, ast);
 }
 
@@ -13509,23 +13676,18 @@ function constructBoxBindingRestElement(pos, ast) {
 }
 
 function constructOptionBoxBindingRestElement(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxBindingRestElement(pos, ast);
 }
 
-function constructOptionBindingPattern(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
-  return constructBindingPattern(pos, ast);
-}
-
-function constructVecOptionBindingPattern(pos, ast) {
+function constructVecArrayPatternElement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructOptionBindingPattern, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructArrayPatternElement, ast);
 }
 
 function constructOptionBindingIdentifier(pos, ast) {
-  if (ast.buffer.int32[(pos >> 2) + 4] === 0 && ast.buffer.int32[(pos >> 2) + 5] === 0) return null;
+  if (ast.buffer.int32[(pos >> 2) + 4] === 0) return null;
   return new BindingIdentifier(pos, ast);
 }
 
@@ -13534,7 +13696,7 @@ function constructBoxTSTypeParameterDeclaration(pos, ast) {
 }
 
 function constructOptionBoxTSTypeParameterDeclaration(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxTSTypeParameterDeclaration(pos, ast);
 }
 
@@ -13543,7 +13705,7 @@ function constructBoxTSThisParameter(pos, ast) {
 }
 
 function constructOptionBoxTSThisParameter(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxTSThisParameter(pos, ast);
 }
 
@@ -13556,7 +13718,7 @@ function constructBoxFunctionBody(pos, ast) {
 }
 
 function constructOptionBoxFunctionBody(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxFunctionBody(pos, ast);
 }
 
@@ -13585,7 +13747,7 @@ function constructBoxExpression(pos, ast) {
 }
 
 function constructOptionBoxExpression(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxExpression(pos, ast);
 }
 
@@ -13684,7 +13846,7 @@ function constructVecImportDeclarationSpecifier(pos, ast) {
 }
 
 function constructOptionVecImportDeclarationSpecifier(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructVecImportDeclarationSpecifier(pos, ast);
 }
 
@@ -13693,7 +13855,7 @@ function constructBoxWithClause(pos, ast) {
 }
 
 function constructOptionBoxWithClause(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxWithClause(pos, ast);
 }
 
@@ -13739,7 +13901,7 @@ function constructF64(pos, ast) {
 }
 
 function constructOptionStr(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructStr(pos, ast);
 }
 
@@ -13762,7 +13924,7 @@ function constructBoxJSXClosingElement(pos, ast) {
 }
 
 function constructOptionBoxJSXClosingElement(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxJSXClosingElement(pos, ast);
 }
 
@@ -14051,7 +14213,7 @@ function constructBoxTSModuleBlock(pos, ast) {
 }
 
 function constructOptionBoxTSModuleBlock(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxTSModuleBlock(pos, ast);
 }
 
@@ -14060,7 +14222,7 @@ function constructBoxTSTypeParameter(pos, ast) {
 }
 
 function constructOptionBoxObjectExpression(pos, ast) {
-  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxObjectExpression(pos, ast);
 }
 
@@ -14102,14 +14264,14 @@ function constructI32(pos, ast) {
 }
 
 function constructOptionNameSpan(pos, ast) {
-  if (ast.buffer.int32[(pos >> 2) + 2] === 0 && ast.buffer.int32[(pos >> 2) + 3] === 0) return null;
+  if (ast.buffer.int32[(pos >> 2) + 2] === 0) return null;
   return new NameSpan(pos, ast);
 }
 
 function constructVecError(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 80, constructError, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 88, constructError, ast);
 }
 
 function constructError(pos, ast) {
@@ -14124,6 +14286,15 @@ function constructVecErrorLabel(pos, ast) {
 
 function constructErrorLabel(pos, ast) {
   return new ErrorLabel(pos, ast);
+}
+
+function constructBoxErrorCode(pos, ast) {
+  return new ErrorCode(ast.buffer.int32[pos >> 2], ast);
+}
+
+function constructOptionBoxErrorCode(pos, ast) {
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
+  return constructBoxErrorCode(pos, ast);
 }
 
 function constructVecStaticImport(pos, ast) {

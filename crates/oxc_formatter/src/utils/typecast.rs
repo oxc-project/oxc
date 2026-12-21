@@ -11,6 +11,7 @@
 //! 1. [`classify_type_cast`] finds the node's binding cast comment among its UNPRINTED leading comments
 //!    (the first one: nested casts `/** U */ (/** T */ (x))` are peeled from the outside, one per pass);
 //! 2. [`format_type_cast_comment_node`] prints them, marks the node, and re-enters its `fmt` inside `(`...`)`;
+//!    the comments past the `)` print after it, as the node's trailing comments;
 //! 3. the re-entered `fmt` offers the node again;
 //!    the cast comment just printed counts as handled (`Comments::is_handled_type_cast_comment`),
 //!    so only a further unprinted cast can bind now (the inner one of a nest, which repeats step 2);
@@ -28,15 +29,20 @@ use oxc_ast::Comment;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    Format, format_args,
+    Format,
+    ast_nodes::AstNode,
+    format_args,
     formatter::{
         JsFormatter,
         comments::gap_segments,
         prelude::*,
-        trivia::{FormatLeadingComments, format_leading_comments},
+        trivia::{FormatLeadingComments, format_leading_comments, format_trailing_comments},
     },
     print::write_comments_before_closing_paren,
-    utils::suppressed::FormatSuppressedNode,
+    utils::{
+        format_node_without_trailing_comments::format_content_without_comments_after,
+        suppressed::FormatSuppressedNode,
+    },
     write,
 };
 
@@ -190,13 +196,17 @@ pub fn cast_target_end(span: Span, f: &JsFormatter<'_, '_>) -> Option<u32> {
 ///
 /// Returns `true` if the node was formatted as a cast target, `false` otherwise;
 /// callers apply their own formatting on `false`.
-pub fn format_type_cast_comment_node<'a>(
-    node: &(impl Format<'a, JsFormatContext<'a>> + GetSpan),
+pub fn format_type_cast_comment_node<'a, 'b, T: GetSpan>(
+    node: &AstNode<'b, 'a, T>,
     is_object_or_array_expression: bool,
     f: &mut JsFormatter<'_, 'a>,
-) -> bool {
+) -> bool
+where
+    AstNode<'b, 'a, T>: Format<'a, JsFormatContext<'a>>,
+{
     // Check if this node is a cast target and get the comments to print
-    let TypeCast::Target { pending: type_cast_comments, .. } = classify_type_cast(node.span(), f)
+    let TypeCast::Target { pending: type_cast_comments, cast_comment } =
+        classify_type_cast(node.span(), f)
     else {
         return false;
     };
@@ -209,8 +219,18 @@ pub fn format_type_cast_comment_node<'a>(
     let span = node.span();
     f.context_mut().comments_mut().mark_as_type_cast_node(node);
 
+    // Comments past the cast `)` trail the parens, not the node inside them (`(a) /* c */`):
+    // hidden here, printed after the `)` below.
+    // A trailing suppression comment there must stay visible to the node.
+    let parens_end = cast_parens_span(cast_comment.span.end, span, f)
+        .map(|parens| parens.end)
+        .filter(|end| !f.comments().has_trailing_suppression_comment(*end));
+
     let format_node = format_with(|f| {
-        node.fmt(f);
+        match parens_end {
+            Some(end) => format_content_without_comments_after(node, end, f),
+            None => node.fmt(f),
+        }
         // Own-line comments left before the cast `)` have no following node inside the parens to lead;
         // deferred, they would lead the next sibling (a call's arguments) outside the parens.
         // Same-line ones are already printed by the node's trailing pass.
@@ -227,6 +247,7 @@ pub fn format_type_cast_comment_node<'a>(
     } else {
         write!(f, group(&format_args!("(", soft_block_indent(&format_node), ")")));
     }
+    format_trailing_comments(node.parent().span(), span, node.following_span_start()).fmt(f);
 
     true
 }

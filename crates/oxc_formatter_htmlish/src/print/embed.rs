@@ -5,18 +5,25 @@
 use std::any::Any;
 
 use oxc_allocator::{ArenaVec, StringBuilder};
+use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
-    Format, FormatElement, FormatOptions,
+    DispatchRequest, DispatchResponse, EmbeddedIr, Format, FormatElement, FormatOptions, InputKind,
+    Preformatted, SourceRun, any_text_in_ir,
     builders::{
-        exact_line_breaks, expand_parent, group, soft_line_indent_or_space,
+        embedded_root, exact_line_breaks, expand_parent, group, soft_line_indent_or_space,
         soft_space_or_block_indent, space, text,
     },
-    dispatch_fragment_ir, map_text_in_ir, write,
+    dispatch_fragment_ir, map_text_in_ir, spec, write,
 };
-use oxc_htmlish_parser::ast::NodeId;
+use oxc_htmlish_parser::{Span, ast::NodeId};
 
 use super::{
-    HtmlishFormatter, attribute::quoted_piece, format_ir, tag::closing_end_borrowed,
+    HtmlishFormatter, format_ir, format_once,
+    quote::{
+        escape_quote_in_ir, holds_character_reference, prefers_single_quote, quote_str,
+        write_quoted_in,
+    },
+    tag::closing_end_borrowed,
     text::dedent_string,
 };
 use crate::{context::HtmlishFormatContext, tree::Tree};
@@ -27,11 +34,17 @@ use crate::{context::HtmlishFormatContext, tree::Tree};
 /// The host translates it into CSS's `CssEmbeddedIn`.
 pub struct CssInHtmlStyleAttribute;
 
+/// Parent→child context for a JS program its reader runs as an ES module (`Tree::is_module_script`, Astro's frontmatter), which the host parses as one.
+pub struct JsAsModule;
+
 /// Parent→child context for JS dispatched from an event handler attribute's value (js-in-html, `onclick="..."`),
 /// in every dialect (HTML, and the plain attributes of Vue and Angular).
 ///
 /// The host translates it into JS's `JsRoot::Program`, which lays out the value.
-pub struct JsInHtmlEventHandler;
+pub struct JsInHtmlEventHandler {
+    /// The attribute is `'`-quoted (`prefers_single_quote`): strings print in `"`.
+    pub single_quoted: bool,
+}
 
 /// The event handler attributes, sorted (Prettier's `@prettier/html-event-attributes` 0.0.2).
 const EVENT_HANDLERS: [&str; 90] = [
@@ -133,28 +146,47 @@ pub fn is_event_handler(name: &str) -> bool {
     name.starts_with("on") && EVENT_HANDLERS.binary_search(&name).is_ok()
 }
 
-/// Writes an attribute's (unescaped) `value` formatted in `language`, quoted, a `"` in it as `&quot;`;
+/// Writes an attribute's (unescaped) `value` formatted in `language`, quoted, the quote in it escaped (`&quot;`, `&apos;`);
 /// `false` when the dispatcher leaves it as written.
-/// The child lays the value out, as `parent_context` asks: this only quotes it.
+/// The child lays the value out, as `parent_context` asks: this only quotes it,
+/// in the quote [`laid_out_quote`](super::quote::laid_out_quote) picks by what the child printed (formatting may add a quote, a template's `\x27`, or drop one, `{'a':1}`).
 pub fn write_attribute_value<'a>(
     language: &str,
     parent_context: &dyn Any,
     value: &'a str,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> bool {
-    let Some(ir) = dispatch_attribute_value(language, parent_context, value, f) else {
+    let Some(ir) = dispatch_value(language, parent_context, value, f) else {
         return false;
     };
-    write_quoted(&format_ir(ir), f);
+    // `laid_out_quote`'s rule (`spec::preferred_quote`) on the quotes the child printed.
+    // Ceiling: `any_text_in_ir` visits every `BestFitting` variant, so a quote in one counts once per variant
+    // and may tip the choice to the quote needing more entities (valid HTML still);
+    // counting only what the printer prints (a variant once) would take a walk of its own in `oxc_formatter_core`
+    let (ir, quote) = if prefers_single_quote(f) {
+        let mut quotes = String::new();
+        any_text_in_ir(&ir, &mut |text| {
+            quotes.extend(text.chars().filter(|c| matches!(c, '\'' | '"')));
+            false
+        });
+        if spec::preferred_quote(&quotes, b'\'') == b'"' {
+            // A JS child laid its strings out for `'` (`JsInHtmlEventHandler`): again for `"`, rare
+            let again = parent_context
+                .downcast_ref::<JsInHtmlEventHandler>()
+                .filter(|handler| handler.single_quoted)
+                .and_then(|_| {
+                    let handler = JsInHtmlEventHandler { single_quoted: false };
+                    dispatch_value(language, &handler, value, f)
+                });
+            (again.unwrap_or(ir), b'"')
+        } else {
+            (ir, b'\'')
+        }
+    } else {
+        (ir, b'"')
+    };
+    write_quoted_in(quote_str(quote), &format_ir(escape_quote_in_ir(ir, quote, f)), f);
     true
-}
-
-/// Writes a value its child laid out, quoted, in a group.
-pub fn write_quoted<'a>(
-    content: &impl Format<'a, HtmlishFormatContext<'a>>,
-    f: &mut HtmlishFormatter<'_, 'a>,
-) {
-    write!(f, ["\"", group(content), "\""]);
 }
 
 /// An attribute's (unescaped) `value` formatted in `language`, for `"` quotes: every `"` as `&quot;`;
@@ -163,44 +195,39 @@ pub fn write_quoted<'a>(
 pub fn dispatch_attribute_value<'a>(
     language: &str,
     parent_context: &dyn Any,
-    value: &str,
+    value: &'a str,
+    f: &HtmlishFormatter<'_, 'a>,
+) -> Option<ArenaVec<'a, FormatElement<'a>>> {
+    dispatch_value(language, parent_context, value, f).map(|ir| escape_quote_in_ir(ir, b'"', f))
+}
+
+/// An attribute's (unescaped) `value` formatted in `language`, its quotes as printed ([`dispatch_attribute_value`]).
+fn dispatch_value<'a>(
+    language: &str,
+    parent_context: &dyn Any,
+    value: &'a str,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     if holds_character_reference(value) {
         return None;
     }
-    let ir = dispatch_fragment_ir(f, language, value, Some(parent_context))?;
-    let indent_width = f.options().indent_width();
-    Some(map_text_in_ir(ir, f.allocator(), &mut |text, out| {
-        if !text.contains('"') {
-            return false;
-        }
-        out.push(FormatElement::text(quoted_piece(text, f), indent_width));
-        true
-    }))
+    dispatch_fragment_ir(f, language, value, Some(parent_context))
 }
 
-/// `value` holds a character reference (`&amp;`, `&#38;`), which HTML decodes before the code is read:
-/// formatted as code, `&amp;` would print `& amp;`.
-/// A legacy name without its `;` (`a&&copy`) is missed: only HTML's table of names tells one apart.
-fn holds_character_reference(value: &str) -> bool {
-    value.split('&').skip(1).any(|rest| {
-        let name = rest.bytes().take_while(u8::is_ascii_alphanumeric).count();
-        rest.starts_with('#') || (name > 0 && rest.as_bytes().get(name) == Some(&b';'))
-    })
-}
-
-/// Writes the body of `<script>` / `<style>` element `id` formatted in its language;
-/// `false` when it has none or the dispatcher leaves it as written.
-pub fn write_embedded_content<'a>(
+/// The body of `<script>` / `<style>` element `id` formatted in its language, written once;
+/// `None` when it has none or the dispatcher leaves it as written.
+pub fn embedded_content<'a>(
     t: &'a Tree<'a>,
     id: NodeId,
     value: &'a str,
-    f: &mut HtmlishFormatter<'_, 'a>,
-) -> bool {
-    let Some(language) = content_language(t, id) else { return false };
-    // A Markdown body starts at the line after the tag, dedented
-    let value = if language == "markdown" {
+    f: &HtmlishFormatter<'_, 'a>,
+) -> Option<impl Format<'a, HtmlishFormatContext<'a>> + use<'a>> {
+    let language = content_language(t, id)?;
+    // A Markdown body starts at the line after the tag, dedented: Markdown reads indentation as structure
+    // (an indented line is a code block), so its text goes from its column 0, as Prettier passes it.
+    // That column is where the body prints, which `embedded_root` below tells the printer
+    let dedented = language == "markdown";
+    let value = if dedented {
         let value = value
             .find('\n')
             .filter(|&lf| value[..lf].trim_ascii().is_empty())
@@ -209,10 +236,25 @@ pub fn write_embedded_content<'a>(
     } else {
         value
     };
-    let Some(ir) = dispatch_fragment_ir(f, language, value, None) else { return false };
-    let ir = if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir };
-    f.write_elements(ir);
-    true
+    // An HTML body reads the parent's placeholders as this part does (html-in-js's `${}` in a `<script type="text/html">`);
+    // a Markdown body's HTML fences do not: a known limit, three embeddings deep
+    let embedded_in =
+        f.context().embedded_in().filter(|e| language == "html" && e.placeholder.is_some());
+    // An HTML body's placeholders, or a JS body's module reading: one language, so one of the two
+    let context = match &embedded_in {
+        Some(e) => Some(e as &dyn Any),
+        None => t.is_module_script(id).then_some(&JsAsModule as &dyn Any),
+    };
+    let ir = dispatch_fragment_ir(f, language, value, context)?;
+    let ir = format_ir(if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir });
+    // The body is dedented above, so the newlines in its texts resume where it prints (a `prettier-ignore`d table)
+    Some(format_once(move |f| {
+        if dedented {
+            write!(f, embedded_root(&ir));
+        } else {
+            write!(f, ir);
+        }
+    }))
 }
 
 /// The first `</script` ends a `<script>` body, so the source `body` holds none:
@@ -239,7 +281,7 @@ fn escape_script_end<'a>(
 
     let allocator = f.allocator();
     let indent_width = f.options().indent_width();
-    map_text_in_ir(ir, allocator, &mut |text, out| {
+    map_text_in_ir(ir, allocator, &mut |text, _, out| {
         let bytes = text.as_bytes();
         let is_script_end = |i: usize| {
             bytes.get(i + 1..i + 8).is_some_and(|tag| tag.eq_ignore_ascii_case(b"/script"))
@@ -264,7 +306,7 @@ fn escape_script_end<'a>(
 }
 
 /// The language of the body of `<script>` / `<style>` element `id`, or of a Vue block that is no markup,
-/// a name the dispatcher resolves; `None` for none (`<script src>`, a template type, `<docs>`).
+/// a name the dispatcher resolves; `None` for none (`<script src>` but where `DialectRules::reads_script_src_body`, a template type, `<docs>`).
 pub fn content_language<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
     let script = match t.tag(id) {
         "style" => return Some(t.lang(id).unwrap_or("css")),
@@ -272,14 +314,24 @@ pub fn content_language<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
         _ if t.is_non_html_sfc_block(id) => false,
         _ => return None,
     };
-    if t.attribute_value(id, "src").is_some() {
-        return None;
+    // Svelte's compiler reads every root script in the component's one language, the first `lang` found deciding (`SvelteRoot::typescript`):
+    // a `<script module>` without one beside a `<script lang="ts">` is TS too
+    if script
+        && t.is_svelte_root_block(id)
+        && matches!(t.lang(id), None | Some("ts" | "js" | "typescript" | "javascript"))
+    {
+        return Some(t.code_language());
     }
-    match (t.lang(id), t.attribute_value(id, "type")) {
+    let src = t.attribute_value(id, "src").is_some();
+    let language = match (t.lang(id), t.attribute_value(id, "type")) {
         (Some(lang), _) => Some(lang),
         (None, Some(kind)) => script_type_language(kind),
         (None, None) => script.then_some("js"),
+    };
+    if script && language == Some("js") {
+        return (!src || t.rules().reads_script_src_body).then_some(t.rules().js_script_language);
     }
+    if src { None } else { language }
 }
 
 /// The language a `<script type>` names.
@@ -315,7 +367,8 @@ pub fn write_interpolation<'a>(
         if borrowed {
             write!(f, [soft_line_indent_or_space(&formatted), space()]);
         } else {
-            write!(f, soft_space_or_block_indent(&formatted));
+            // A group of its own: the separator after it breaking does not break it (apps/oxfmt/DIVERGENCES.md#interpolation-own-group)
+            write!(f, group(&soft_space_or_block_indent(&formatted)));
         }
         return;
     }
@@ -343,5 +396,45 @@ pub fn write_interpolation<'a>(
     write!(f, exact_line_breaks(lf - content.len() + 1));
     if borrowed {
         write!(f, expand_parent());
+    }
+}
+
+/// Dispatches `text` in `language`, Astro's or Svelte's JS (the host's own language: formatted under `embeddedLanguageFormatting: off` too),
+/// its markup in `preformatted` ([`JsText`](super::astro::JsText)); `Ok(None)` with no dispatcher.
+/// `Err` where JS cannot parse it, its labels mapped to the file through `runs` (htmlish's AGENTS.md "Embedded languages", rule 2).
+pub(super) fn dispatch_js<'a>(
+    language: &'static str,
+    text: &'a str,
+    part: Option<&dyn std::any::Any>,
+    preformatted: Option<Preformatted<'a>>,
+    runs: &[SourceRun],
+    f: &HtmlishFormatter<'_, 'a>,
+) -> Result<Option<ArenaVec<'a, FormatElement<'a>>>, OxcDiagnostic> {
+    let request = DispatchRequest {
+        language,
+        text,
+        input_kind: InputKind::Fragment,
+        parent_context: part,
+        preformatted,
+        host_language: true,
+    };
+    match f.session().dispatch(request) {
+        Ok(DispatchResponse::Formatted(EmbeddedIr { ir })) => Ok(Some(ir)),
+        Ok(DispatchResponse::SyntaxError(mut err)) => {
+            for label in &mut err.labels {
+                label.set_span_offset(SourceRun::nearest_source(runs, label.offset()));
+            }
+            Err(err)
+        }
+        Ok(DispatchResponse::PreserveOriginal) | Err(_) => Ok(None),
+    }
+}
+
+/// `span` of the source at `at` in a text dispatched to JS: a run copied from it, or a point where a node starts or ends in both (empty).
+pub(super) fn source_run(at: usize, span: Span) -> SourceRun {
+    SourceRun {
+        at: u32::try_from(at).unwrap_or(u32::MAX),
+        src: span.start,
+        len: span.end - span.start,
     }
 }

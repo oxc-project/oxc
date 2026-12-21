@@ -9,12 +9,7 @@ function Component(props) {
 	const { data, loadNext, isLoadingNext } = usePaginationFragment(props.key).items ?? [];
 	let t0;
 	if ($[0] !== data.length || $[1] !== loadNext) {
-		t0 = () => {
-			if (data.length === 0) {
-				return;
-			}
-			loadNext();
-		};
+		t0 = _temp2(data, loadNext);
 		$[0] = data.length;
 		$[1] = loadNext;
 		$[2] = t0;
@@ -25,12 +20,7 @@ function Component(props) {
 	let t1;
 	let t2;
 	if ($[3] !== isLoadingNext || $[4] !== loadMoreWithTiming) {
-		t1 = () => {
-			if (isLoadingNext) {
-				return;
-			}
-			loadMoreWithTiming();
-		};
+		t1 = _temp3(isLoadingNext, loadMoreWithTiming);
 		t2 = [isLoadingNext, loadMoreWithTiming];
 		$[3] = isLoadingNext;
 		$[4] = loadMoreWithTiming;
@@ -51,6 +41,22 @@ function Component(props) {
 	}
 	const items = t3;
 	return items;
+}
+function _temp3(isLoadingNext, loadMoreWithTiming) {
+	return () => {
+		if (isLoadingNext) {
+			return;
+		}
+		loadMoreWithTiming();
+	};
+}
+function _temp2(data, loadNext) {
+	return () => {
+		if (data.length === 0) {
+			return;
+		}
+		loadNext();
+	};
 }
 function _temp(x) {
 	return x;

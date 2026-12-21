@@ -1,3 +1,7 @@
+use rustc_hash::FxHashMap;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{JSXAttributeItem, JSXAttributeValue},
@@ -6,9 +10,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_str::CompactStr;
-use rustc_hash::FxHashMap;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -292,6 +293,8 @@ fn test() {
         (r#"<img role="listitem" />"#, None, None),
         (r#"<li role="listitem" />"#, None, None),
         (r#"<li role="presentation" />"#, None, None),
+        (r#"<li role="separator" />"#, None, None),
+        (r#"<div role="separator" />"#, None, None),
         (r#"<main role="listitem" />"#, None, None),
         (r#"<nav role="listitem" />"#, None, None),
         (r#"<ol role="listitem" />"#, None, None),

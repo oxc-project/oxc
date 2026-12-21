@@ -87,12 +87,20 @@ const _: () = {
     assert!(align_of::<ReferenceId>() == 4);
 
     // Padding: 0 bytes
+    assert!(size_of::<ReferenceFlags>() == 1);
+    assert!(align_of::<ReferenceFlags>() == 1);
+
+    // Padding: 0 bytes
     assert!(size_of::<ScopeId>() == 4);
     assert!(align_of::<ScopeId>() == 4);
 
     // Padding: 0 bytes
     assert!(size_of::<SymbolId>() == 4);
     assert!(align_of::<SymbolId>() == 4);
+
+    // Padding: 0 bytes
+    assert!(size_of::<SymbolFlags>() == 4);
+    assert!(align_of::<SymbolFlags>() == 4);
 };
 
 #[cfg(target_pointer_width = "32")]
@@ -173,12 +181,20 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(align_of::<ReferenceId>() == 4);
 
     // Padding: 0 bytes
+    assert!(size_of::<ReferenceFlags>() == 1);
+    assert!(align_of::<ReferenceFlags>() == 1);
+
+    // Padding: 0 bytes
     assert!(size_of::<ScopeId>() == 4);
     assert!(align_of::<ScopeId>() == 4);
 
     // Padding: 0 bytes
     assert!(size_of::<SymbolId>() == 4);
     assert!(align_of::<SymbolId>() == 4);
+
+    // Padding: 0 bytes
+    assert!(size_of::<SymbolFlags>() == 4);
+    assert!(align_of::<SymbolFlags>() == 4);
 };
 
 #[cfg(not(any(target_pointer_width = "64", target_pointer_width = "32")))]

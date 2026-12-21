@@ -136,3 +136,42 @@ source: crates/oxc_linter/src/tester.rs
  6 │                        */
    ╰────
   help: @property `foo` is duplicated on the same block.
+
+  ⚠ jsdoc(check-property-names): Duplicate @property found.
+   ╭─[check_property_names.tsx:7:36]
+ 6 │                        * @typedef {object} Bar
+ 7 │                        * @property {number} type
+   ·                                             ──┬─
+   ·                                               ╰── Duplicated property
+ 8 │                        * @property {boolean} type
+   ·                                              ──┬─
+   ·                                                ╰── Duplicated property
+ 9 │                        */
+   ╰────
+  help: @property `type` is duplicated on the same block.
+
+  ⚠ jsdoc(check-property-names): Duplicate @property found.
+    ╭─[check_property_names.tsx:8:36]
+  7 │                        * @property {object} abc
+  8 │                        * @property {number} abc.def
+    ·                                             ───┬───
+    ·                                                ╰── Duplicated property
+  9 │                        * @property {number} abc.def
+    ·                                             ───┬───
+    ·                                                ╰── Duplicated property
+ 10 │                        */
+    ╰────
+  help: @property `abc.def` is duplicated on the same block.
+
+  ⚠ jsdoc(check-property-names): Duplicate @property found.
+   ╭─[check_property_names.tsx:4:36]
+ 3 │                        * @typedef {object} foo
+ 4 │                        * @property {string} type
+   ·                                             ──┬─
+   ·                                               ╰── Duplicated property
+ 5 │                        * @property {string} type
+   ·                                             ──┬─
+   ·                                               ╰── Duplicated property
+ 6 │                        *
+   ╰────
+  help: @property `type` is duplicated on the same block.
