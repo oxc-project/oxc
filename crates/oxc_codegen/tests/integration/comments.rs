@@ -246,6 +246,8 @@ fn member_and_call_comments() {
     test_same("(/* callee */ f /* end */)((/* arg */ x));\n");
     test_same("require(\n\t/* path */\n\t\"m\"\n\t/* end */\n);\n");
     for (source, expected) in [
+        ("f(a // keep\n, (b, c));", "f(\n\ta, // keep\n\t(b, c)\n);\n"),
+        ("f(a /* keep */, (b, c));", "f(\n\ta, /* keep */\n\t(b, c)\n);\n"),
         ("(/* callee */ f /* call */)(x);", "(/* callee */ f /* call */)(x);\n"),
         ("new (f() /* call */)(x);", "new (f() /* call */)(x);\n"),
         ("f((x as T) /* end */);", "f(\n\t(x as T)\n\t/* end */\n);\n"),

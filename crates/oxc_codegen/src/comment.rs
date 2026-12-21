@@ -243,7 +243,7 @@ impl Codegen<'_> {
         }
     }
 
-    pub(crate) fn print_ts_member_end(&mut self, id: NodeId) {
+    pub(crate) fn print_trailing_comments_and_newline(&mut self, id: NodeId) {
         if let Some(comments) = self.take_comments(id, Slot::Trailing)
             && let Some((last, rest)) = comments.split_last()
         {
