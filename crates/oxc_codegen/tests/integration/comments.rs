@@ -56,6 +56,12 @@ fn test_comments_preserved_once_and_idempotent() {
         "class C { static // a\n readonly [x] // b\n = 1; public /* c */ readonly y? /* d */; }",
         "class C { @d /* a */ accessor x /* b */ = /* c */ y /* d */; }",
         "class C { static async /* a */ * /* b */ m /* c */(arg /* d */) /* e */ {} }",
+        "class C { async * // keep\n [k]() { await f(); } }",
+        "class C { async /* a */ * // b\n m() {} }",
+        "class C { static // keep\n readonly [k: string]: number; }",
+        "class C { x = 1; @dec static async * // before\n [k] /* after */() {} }",
+        "class C { /* leading */ async * // before\n [k]() {} }",
+        "class C { static // before\n readonly /* inline */ [k: string]: number; }",
         "({ x /* key */: y /* name */ = /* value */ 1, ...rest /* last */ } = obj);",
         "'use strict'; var _defer; /* istanbul ignore file */\nif (next) run();",
         "foo(); // v8 ignore file\nbar();",
@@ -150,7 +156,12 @@ fn minify_keeps_comments_in_place() {
             "@dec /* a */ @other // b\n class C { @d // c\n m(@e // p\n ...xs) {} }",
             "@dec /* a */@other// b\nclass C{@d// c\nm(@e// p\n...xs){}}",
         ),
-        ("class C { static // a\n async m() {} }", "class C{static// a\nasync m(){}}"),
+        ("class C { static // a\n async m() {} }", "class C{\n// a\nstatic async m(){}}"),
+        ("class C { async * // a\n [k]() {} }", "class C{\n// a\nasync*[k](){}}"),
+        (
+            "class C { static // a\n readonly [k: string]: number; }",
+            "class C{\n// a\nstatic readonly [k:string]:number}",
+        ),
         ("class C { [x] /* end */; }", "class C{[x]/* end */;}"),
         (r#"import { a /* x */ as b } from "m";"#, r#"import{a/* x */as b}from"m";"#),
         ("export { a as /* same */ a };", "export{a as/* same */a};"),
@@ -320,7 +331,18 @@ fn class_comments() {
     test_same(
         "class C {\n\tstatic /* open */ [/* key */ x /* end */] /* close */ = /* init */ 1;\n}\n",
     );
-    test_same("class C {\n\tstatic // keep\n\tasync m() {}\n}\n");
+    test(
+        "class C { static // keep\n async m() {} }",
+        "class C {\n\t// keep\n\tstatic async m() {}\n}\n",
+    );
+    test(
+        "class C { async * /* a\nb */ [k]() {} }",
+        "class C {\n\t/* a\n\tb */\n\tasync *[k]() {}\n}\n",
+    );
+    test(
+        "class C { x = 1; @dec static async * // before\n [k] /* after */() {} }",
+        "class C {\n\tx = 1;\n\t// before\n\t@dec static async *[k] /* after */() {}\n}\n",
+    );
     test_same("class C {\n\tconstructor(@d /* a */ public /* b */ readonly x: X) {}\n}\n");
 }
 
@@ -458,6 +480,10 @@ fn typescript_declaration_comments() {
     test_same("namespace N {\n\t/* empty */\n}\n");
     test_same("type T = {\n\t[/* key */ key: string /* end */]: number;\n};\n");
     test_same("type T = {\n\treadonly /* index */ [k: string]: number;\n};\n");
+    test(
+        "class C { static /* a\nb */ readonly [k: string]: number; }",
+        "class C {\n\t/* a\n\tb */\n\tstatic readonly [k: string]: number;\n}\n",
+    );
     test(
         "class C { static /* a */ readonly /* b */ [k: string]: number; }",
         "class C {\n\tstatic readonly /* a */ /* b */ [k: string]: number;\n}\n",
