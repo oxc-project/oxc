@@ -8,7 +8,7 @@ use oxc_linter::{
     ConfigStore, ConfigStoreBuilder, ContextSubHost, ContextSubHostOptions, ExternalPluginStore,
     FixKind, LintOptions, Linter, ModuleRecord,
 };
-use oxc_parser::Source;
+use oxc_parser::{ParseOptions, Source};
 use oxc_semantic::SemanticBuilder;
 use oxc_tasks_common::TestFiles;
 
@@ -29,7 +29,10 @@ fn bench_linter(criterion: &mut Criterion) {
                 // Reset allocator at start of each iteration
                 allocator.reset();
 
-                let parser_ret = Source::from_str(source_text, source_type, &allocator).parse();
+                let parser_ret =
+                    Source::from_str(source_text, source_type, &allocator).parse_with_options(
+                        ParseOptions { build_module_record: true, ..ParseOptions::default() },
+                    );
                 let path = Path::new("");
                 let semantic_ret = SemanticBuilder::new_linter().build(&parser_ret.program);
                 let semantic = semantic_ret.semantic;

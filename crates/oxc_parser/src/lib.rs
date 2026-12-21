@@ -334,7 +334,7 @@ impl Default for ParseOptions {
             preserve_parens: true,
             allow_v8_intrinsics: false,
             enable_ident_hashes: true,
-            build_module_record: true,
+            build_module_record: false,
         }
     }
 }

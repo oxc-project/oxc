@@ -1482,6 +1482,7 @@ impl Runtime {
             ParseOptions {
                 parse_regular_expression: true,
                 allow_return_outside_function: true,
+                build_module_record: true,
                 ..ParseOptions::default()
             },
             RuntimeParserConfig::new(collect_tokens),

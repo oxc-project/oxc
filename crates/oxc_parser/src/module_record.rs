@@ -697,7 +697,9 @@ mod module_record_tests {
 
     fn build<'a>(allocator: &'a Allocator, source_text: &str) -> ModuleRecord<'a> {
         let source_type = SourceType::ts();
-        let ret = Source::from_str(source_text, source_type, allocator).parse();
+        let ret = Source::from_str(source_text, source_type, allocator).parse_with_options(
+            ParseOptions { build_module_record: true, ..ParseOptions::default() },
+        );
         assert!(ret.diagnostics.is_empty());
         ret.module_record
     }
@@ -1064,7 +1066,9 @@ mod module_record_tests {
             ("import d from 'mod'; export { d as default };", "default"),
         ] {
             let allocator = Allocator::default();
-            let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse();
+            let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse_with_options(
+                ParseOptions { build_module_record: true, ..ParseOptions::default() },
+            );
             assert!(ret.diagnostics.is_empty());
             assert!(ret.module_record.local_export_entries.is_empty());
             assert_eq!(ret.module_record.indirect_export_entries.len(), 1);
@@ -1181,7 +1185,9 @@ mod module_record_tests {
             import { imported } from 'mod';
             import * as ns from 'namespace';
         ";
-        let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse();
+        let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse_with_options(
+            ParseOptions { build_module_record: true, ..ParseOptions::default() },
+        );
         assert!(ret.diagnostics.is_empty());
         let module_record = ret.module_record;
         assert_eq!(
@@ -1259,7 +1265,10 @@ mod module_record_tests {
 
         // `await` is an identifier in the nested arrow, so the head is parsed again as parameters
         let source_text = "async (x = () => await, y = import('m')) => 0;";
-        let ret = Source::from_str(source_text, SourceType::script(), &allocator).parse();
+        let ret =
+            Source::from_str(source_text, SourceType::script(), &allocator).parse_with_options(
+                ParseOptions { build_module_record: true, ..ParseOptions::default() },
+            );
         assert!(ret.diagnostics.is_empty());
         assert_eq!(ret.module_record.dynamic_imports.len(), 1);
         assert_eq!(ret.module_record.dynamic_imports[0].span, Span::new(28, 39));

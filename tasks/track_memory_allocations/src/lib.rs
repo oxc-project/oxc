@@ -327,7 +327,11 @@ pub fn run() -> Result<(), io::Error> {
 
     let mut allocator = Allocator::default();
 
-    let parse_options = ParseOptions { parse_regular_expression: true, ..ParseOptions::default() };
+    let parse_options = ParseOptions {
+        parse_regular_expression: true,
+        build_module_record: true,
+        ..ParseOptions::default()
+    };
     let minifier_options = MinifierOptions {
         mangle: Some(MangleOptions::default()),
         mangle_properties: None,
