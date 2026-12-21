@@ -6,6 +6,7 @@ use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 use oxc_str::JSStr;
 use oxc_syntax::{
+    node::{GetNodeId, NodeId},
     operator::UnaryOperator,
     precedence::{GetPrecedence, Precedence},
 };
@@ -14,7 +15,7 @@ use crate::{
     Codegen, Context, Operator, Quote,
     binary_expr_visitor::{BinaryExpressionVisitor, Binaryish, BinaryishOperator},
     cjs_module_lexer,
-    comment::AnnotationKind,
+    comment::{AnnotationKind, Slot},
 };
 
 /// Generate source code for an AST node.
@@ -47,20 +48,20 @@ impl Gen for Program<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.is_jsx = self.source_type.is_jsx();
 
-        // Allow for inserting comments to the top of the file.
-        p.print_comments_at(0);
         if let Some(hashbang) = &self.hashbang {
             hashbang.print(p, ctx);
         }
-        p.print_directives_and_statements(&self.directives, &self.body, self.span.end, ctx);
+        p.print_leading_comments(NodeId::ROOT);
+        p.print_dangling_comments(NodeId::ROOT);
+        p.print_directives_and_statements(&self.directives, &self.body, ctx);
         p.print_semicolon_if_needed();
-        // Print trailing statement comments.
-        p.print_comments_at(self.span.end);
+        p.print_remaining_comments(self);
     }
 }
 
 impl Gen for Hashbang<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.print_str("#!");
         p.print_str(self.value.as_str());
         p.print_hard_newline();
@@ -69,7 +70,8 @@ impl Gen for Hashbang<'_> {
 
 impl Gen for Directive<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.print_comments_at(self.span.start);
+        p.mark_comment_owner(self.expression.node_id());
+        p.print_leading_comments(self.node_id());
         p.print_indent();
         p.add_source_mapping(self.span);
         // A Use Strict Directive may not contain an EscapeSequence or LineContinuation.
@@ -98,22 +100,23 @@ impl Gen for Directive<'_> {
         quote.print(p);
         p.print_directive_raw(directive);
         quote.print(p);
+        p.print_inline_trailing_comments(self.expression.node_id());
         p.print_ascii_byte(b';');
         p.print_soft_newline();
+        p.print_trailing_comments(self.node_id());
     }
 }
 
 impl Gen for Statement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        if !p.comments.is_empty() {
+            p.print_statement_comments(self);
+        }
         match self {
             // Most common statements first (based on parser order and frequency)
-            Self::BlockStatement(stmt) => {
-                p.print_comments_at(stmt.span.start);
-                stmt.print(p, ctx);
-            }
+            Self::BlockStatement(stmt) => stmt.print(p, ctx),
             Self::ExpressionStatement(stmt) => stmt.print(p, ctx),
             Self::VariableDeclaration(decl) => {
-                p.print_comments_at(decl.span.start);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_semicolon_after_statement();
@@ -121,14 +124,9 @@ impl Gen for Statement<'_> {
             Self::IfStatement(stmt) => stmt.print(p, ctx),
             Self::ReturnStatement(stmt) => stmt.print(p, ctx),
             Self::FunctionDeclaration(decl) => {
-                p.print_comments_at(decl.span.start);
                 if decl.pure && p.options.print_annotation_comment() {
                     p.print_indent();
-                    p.print_annotation_comment(
-                        decl.span.start,
-                        AnnotationKind::NoSideEffects,
-                        true,
-                    );
+                    p.print_annotation_comment(decl.node_id(), AnnotationKind::NoSideEffects, true);
                 }
                 p.print_indent();
                 decl.print(p, ctx);
@@ -145,7 +143,6 @@ impl Gen for Statement<'_> {
             Self::ForInStatement(stmt) => stmt.print(p, ctx),
             Self::ForOfStatement(stmt) => stmt.print(p, ctx),
             Self::ClassDeclaration(decl) => {
-                p.print_comments_at(decl.span.start);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_soft_newline();
@@ -162,38 +159,32 @@ impl Gen for Statement<'_> {
             Self::DebuggerStatement(stmt) => stmt.print(p, ctx),
             // TypeScript-specific (less common)
             Self::TSExternalModuleDeclaration(decl) => {
-                p.print_comments_at(decl.span.start);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
             Self::TSNamespaceDeclaration(decl) => {
-                p.print_comments_at(decl.span.start);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
             Self::TSGlobalDeclaration(decl) => {
-                p.print_comments_at(decl.span.start);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
             Self::TSTypeAliasDeclaration(decl) => {
                 p.print_indent();
-                p.print_comments_at(decl.span.start);
                 decl.print(p, ctx);
                 p.print_semicolon_after_statement();
             }
             Self::TSInterfaceDeclaration(decl) => {
                 p.print_indent();
-                p.print_comments_at(decl.span.start);
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
             Self::TSEnumDeclaration(decl) => {
                 p.print_indent();
-                p.print_comments_at(decl.span.start);
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
@@ -201,17 +192,18 @@ impl Gen for Statement<'_> {
             Self::TSNamespaceExportDeclaration(decl) => decl.print(p, ctx),
             Self::TSImportEqualsDeclaration(decl) => {
                 p.print_indent();
-                p.print_comments_at(decl.span.start);
                 decl.print(p, ctx);
                 p.print_semicolon_after_statement();
             }
+        }
+        if p.has_slot(Slot::Trailing) {
+            p.print_trailing_comments(self.node_id());
         }
     }
 }
 
 impl Gen for ExpressionStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.print_comments_at(self.span.start);
         if !p.options.minify && (p.indent > 0 || p.print_next_indent_as_space) {
             p.print_indent();
             p.add_source_mapping(self.span);
@@ -224,7 +216,6 @@ impl Gen for ExpressionStatement<'_> {
 
 impl Gen for IfStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         print_if(self, p, ctx);
     }
@@ -246,7 +237,11 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
     p.print_str("if");
     p.print_soft_space();
     p.print_ascii_byte(b'(');
+    p.print_leading_comments_before_expression(&if_stmt.test);
     p.print_expression(&if_stmt.test);
+    if !p.comments.is_empty() {
+        p.print_inline_trailing_comments(if_stmt.test.node_id());
+    }
     p.print_ascii_byte(b')');
     #[cfg(feature = "sourcemap")]
     if let Some(builder) = synthetic_sourcemap {
@@ -296,6 +291,7 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
                 p.print_soft_newline();
             }
             Statement::IfStatement(if_stmt) => {
+                p.mark_comment_owner(if_stmt.node_id());
                 p.print_hard_space();
                 print_if(if_stmt, p, ctx);
             }
@@ -337,7 +333,6 @@ impl Gen for BlockStatement<'_> {
 
 impl Gen for ForStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -370,7 +365,6 @@ impl Gen for ForStatement<'_> {
 
 impl Gen for ForInStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -427,7 +421,6 @@ fn computed_object_starts_with_let(m: &ComputedMemberExpression, p: &Codegen) ->
 
 impl Gen for ForOfStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -455,6 +448,7 @@ impl Gen for ForOfStatement<'_> {
 
 impl Gen for ForStatementInit<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::VariableDeclaration(var) => var.print(p, ctx),
             _ => self.to_expression().print_expr(p, Precedence::Lowest, ctx),
@@ -464,6 +458,7 @@ impl Gen for ForStatementInit<'_> {
 
 impl Gen for ForStatementLeft<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             ForStatementLeft::VariableDeclaration(var) => var.print(p, ctx),
             match_assignment_target!(ForStatementLeft) => {
@@ -475,7 +470,6 @@ impl Gen for ForStatementLeft<'_> {
 
 impl Gen for WhileStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -490,7 +484,6 @@ impl Gen for WhileStatement<'_> {
 
 impl Gen for DoWhileStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -502,7 +495,7 @@ impl Gen for DoWhileStatement<'_> {
                 p.print_soft_space();
             }
             Statement::EmptyStatement(s) => {
-                p.print_comments_at(s.span.start);
+                p.print_leading_comments(s.node_id());
                 p.add_source_mapping(s.span);
                 p.print_semicolon();
                 p.print_soft_newline();
@@ -528,7 +521,6 @@ impl Gen for DoWhileStatement<'_> {
 
 impl Gen for EmptyStatement {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.add_source_mapping(self.span);
         p.print_semicolon();
@@ -538,7 +530,6 @@ impl Gen for EmptyStatement {
 
 impl Gen for ContinueStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -553,7 +544,6 @@ impl Gen for ContinueStatement<'_> {
 
 impl Gen for BreakStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -568,7 +558,6 @@ impl Gen for BreakStatement<'_> {
 
 impl Gen for SwitchStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -591,7 +580,7 @@ impl Gen for SwitchStatement<'_> {
 impl Gen for SwitchCase<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_semicolon_if_needed();
-        p.print_comments_at(self.span.start);
+        p.print_leading_comments(self.node_id());
         p.print_indent();
         p.add_source_mapping(self.span);
         match &self.test {
@@ -604,31 +593,35 @@ impl Gen for SwitchCase<'_> {
         }
         p.print_colon();
 
-        // Force multi-line if an orphan comment is pending; the inline path skips the flush.
-        let single_line = self.consequent.len() == 1
-            && !p.has_orphan_comments_before(self.consequent[0].span().start);
-        if single_line {
-            p.print_body(&self.consequent[0], ctx);
-            return;
+        if let [stmt] = self.consequent.as_slice() {
+            p.print_body(stmt, ctx);
+        } else {
+            let trailing = self
+                .consequent
+                .last()
+                .and_then(|stmt| p.take_comments(stmt.node_id(), Slot::Trailing));
+            p.print_soft_newline();
+            p.indent();
+            p.print_stmts(&self.consequent, ctx);
+            p.dedent();
+            if let Some(comments) = trailing {
+                p.print_semicolon_if_needed();
+                p.print_standalone_comments(&comments);
+            }
         }
-
-        p.print_soft_newline();
-        p.indent();
-        p.print_stmts_with_orphan_flush(&self.consequent, self.span.end, ctx);
-        p.dedent();
+        p.print_trailing_comments(self.node_id());
     }
 }
 
 impl Gen for ReturnStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
         p.print_str("return");
         if let Some(arg) = &self.argument {
             p.print_soft_space();
-            p.print_expression(arg);
+            p.print_restricted_argument(arg, Precedence::Lowest, Context::empty());
         }
         p.print_semicolon_after_statement();
     }
@@ -636,7 +629,6 @@ impl Gen for ReturnStatement<'_> {
 
 impl Gen for LabeledStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         if !p.options.minify && (p.indent > 0 || p.print_next_indent_as_space) {
             p.print_indent();
         }
@@ -650,7 +642,6 @@ impl Gen for LabeledStatement<'_> {
 
 impl Gen for TryStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -673,46 +664,37 @@ impl Gen for TryStatement<'_> {
 impl Gen for CatchClause<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_soft_space();
-        p.print_comments_at(self.span.start);
+        p.print_leading_comments_anchored_to_self(self.node_id());
         p.print_str("catch");
         if let Some(param) = &self.param {
+            p.mark_comment_owner(param.node_id());
             p.print_soft_space();
             p.print_ascii_byte(b'(');
             param.pattern.print(p, ctx);
             if let Some(type_annotation) = &param.type_annotation {
-                p.print_colon();
-                p.print_soft_space();
-                type_annotation.print(p, ctx);
+                p.print_type_annotation(type_annotation, ctx);
             }
             p.print_ascii_byte(b')');
         }
-        p.print_soft_space();
-        p.print_comments_at(self.body.span.start);
-        // Flush the pending-indent-as-space flag so `/* */ {` doesn't
-        // collapse to `/* */{`.
-        if !p.options.minify {
-            p.consume_pending_indent_space();
-        }
+        p.print_soft_space_before_comments(self.body.node_id());
         p.print_block_statement(&self.body, ctx);
     }
 }
 
 impl Gen for ThrowStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
         p.print_str("throw");
         p.print_soft_space();
-        p.print_expression(&self.argument);
+        p.print_restricted_argument(&self.argument, Precedence::Lowest, Context::empty());
         p.print_semicolon_after_statement();
     }
 }
 
 impl Gen for WithStatement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -726,7 +708,6 @@ impl Gen for WithStatement<'_> {
 
 impl Gen for DebuggerStatement {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -759,21 +740,31 @@ impl Gen for VariableDeclaration<'_> {
 
 impl Gen for VariableDeclarator<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        if !p.comments.is_empty() {
+            p.print_leading_comments_anchored_to_self(self.node_id());
+        }
         self.id.print(p, ctx);
+        if p.has_slot(Slot::Trailing) {
+            p.print_inline_trailing_comments(self.id.node_id());
+        }
         if self.definite {
             p.print_ascii_byte(b'!');
         }
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
         if let Some(init) = &self.init {
             p.print_soft_space();
             p.print_equal();
             p.print_soft_space();
+            if !p.comments.is_empty()
+                && !matches!(init.without_parentheses(), Expression::ObjectExpression(_))
+            {
+                p.print_leading_comments_before_expression(init);
+            }
             init.print_expr(p, Precedence::Comma, ctx);
         }
+        p.print_inline_trailing_comments(self.node_id());
     }
 }
 
@@ -787,7 +778,7 @@ impl Gen for Function<'_> {
             // `pife` wrap: emit leading comments inside the `(`, so the
             // source position `(/* c */ function …)` is preserved.
             if self.pife {
-                p.print_leading_comments_anchored_to_self(self.span.start);
+                p.print_leading_comments_anchored_to_self(self.node_id());
             }
             p.print_space_before_identifier();
             p.add_source_mapping(self.span);
@@ -804,6 +795,7 @@ impl Gen for Function<'_> {
             }
             if let Some(id) = &self.id {
                 p.print_space_before_identifier();
+                p.print_leading_comments_anchored_to_self(id.node_id());
                 id.print(p, ctx);
             }
             if let Some(type_parameters) = &self.type_parameters {
@@ -820,9 +812,7 @@ impl Gen for Function<'_> {
             self.params.print(p, ctx);
             p.print_ascii_byte(b')');
             if let Some(return_type) = &self.return_type {
-                p.print_colon();
-                p.print_soft_space();
-                return_type.print(p, ctx);
+                p.print_type_annotation(return_type, ctx);
             }
             if let Some(body) = &self.body {
                 p.print_soft_space();
@@ -836,27 +826,21 @@ impl Gen for Function<'_> {
 
 impl Gen for FunctionBody<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        let span_end = self.span.end;
-        let comments_at_end = if span_end > 0 { p.get_comments(span_end - 1) } else { None };
-        let single_line = if self.is_empty() {
-            !p.has_orphan_comments_before(self.span.end)
-                && comments_at_end
-                    .as_ref()
-                    .is_none_or(|comments| comments.iter().all(|c| !c.has_newlines_around()))
-        } else {
-            false
-        };
+        p.print_leading_comments_anchored_to_self(self.node_id());
+        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
+        let single_line = self.is_empty()
+            && dangling.as_ref().is_none_or(|comments| {
+                comments.iter().all(|comment| !comment.has_newlines_around() && !comment.is_line())
+            });
         p.print_curly_braces(self.span, single_line, |p| {
-            p.print_directives_and_statements(
-                &self.directives,
-                &self.statements,
-                self.span.end,
-                ctx,
-            );
-            // Print trailing statement comments.
-            if let Some(comments) = comments_at_end {
-                p.print_comments(&comments);
-                p.clear_pending_indent_space();
+            p.print_directives_and_statements(&self.directives, &self.statements, ctx);
+            if let Some(comments) = dangling {
+                if single_line {
+                    p.print_comments(&comments);
+                    p.clear_pending_indent_space();
+                } else {
+                    p.print_standalone_comments(&comments);
+                }
             }
         });
         p.needs_semicolon = false;
@@ -865,6 +849,9 @@ impl Gen for FunctionBody<'_> {
 
 impl Gen for FormalParameter<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        if !p.comments.is_empty() {
+            p.print_leading_comments_anchored_to_self(self.node_id());
+        }
         p.add_source_mapping(self.span);
         p.print_decorators(&self.decorators, ctx);
         if let Some(accessibility) = self.accessibility {
@@ -887,9 +874,7 @@ impl Gen for FormalParameter<'_> {
             p.print_ascii_byte(b'?');
         }
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
         if let Some(init) = &self.initializer {
             p.print_soft_space();
@@ -897,26 +882,28 @@ impl Gen for FormalParameter<'_> {
             p.print_soft_space();
             init.print_expr(p, Precedence::Comma, ctx);
         }
+        p.print_inline_trailing_comments(self.node_id());
     }
 }
 
 impl Gen for FormalParameterRest<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.add_source_mapping(self.span);
         p.print_decorators(&self.decorators, ctx);
         p.add_source_mapping(self.span);
         p.print_ellipsis();
         self.rest.argument.print(p, ctx);
+        p.mark_comment_owner(self.rest.node_id());
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
     }
 }
 
 impl Gen for FormalParameters<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.print_list(&self.items, ctx);
         if let Some(rest) = &self.rest {
             if !self.items.is_empty() {
@@ -925,12 +912,16 @@ impl Gen for FormalParameters<'_> {
             }
             rest.print(p, ctx);
         }
+        if self.is_empty() {
+            p.print_dangling_comments(self.node_id());
+        } else if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            p.print_after_token(&comments);
+        }
     }
 }
 
 impl Gen for ImportDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.add_source_mapping(self.span);
         p.print_space_before_identifier();
@@ -1065,8 +1056,17 @@ impl Gen for WithClause<'_> {
 }
 
 impl Gen for ImportAttribute<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        self.key.print(p, ctx);
+        p.print_colon();
+        p.print_soft_space();
+        p.print_string_literal(&self.value, false);
+    }
+}
+
+impl Gen for ImportAttributeKey<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        match &self.key {
+        match self {
             ImportAttributeKey::Identifier(identifier) => {
                 p.print_name(identifier.name.as_str());
             }
@@ -1074,23 +1074,16 @@ impl Gen for ImportAttribute<'_> {
                 p.print_string_literal(literal, false);
             }
         }
-        p.print_colon();
-        p.print_soft_space();
-        p.print_string_literal(&self.value, false);
     }
 }
 
 impl Gen for ExportDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         if let Declaration::FunctionDeclaration(func) = &self.declaration
             && func.pure
             && p.options.print_annotation_comment()
         {
-            // Recover the verbatim annotation only when it sits before the
-            // `export` keyword; an annotation between `export` and `function`
-            // attaches to the inner function span and falls back to canonical.
-            p.print_annotation_comment(self.span.start, AnnotationKind::NoSideEffects, true);
+            p.print_annotation_comment(func.node_id(), AnnotationKind::NoSideEffects, true);
         }
         p.print_indent();
         p.add_source_mapping(self.span);
@@ -1101,6 +1094,9 @@ impl Gen for ExportDeclaration<'_> {
             p.print_soft_space();
         } else {
             p.print_hard_space();
+        }
+        if !p.comments.is_empty() {
+            p.print_leading_comments_anchored_to_self(decl.node_id());
         }
         match decl {
             Declaration::VariableDeclaration(decl) => decl.print(p, ctx),
@@ -1157,7 +1153,6 @@ fn gen_export_specifiers(
     export_kind: ImportOrExportKind,
     specifiers: &[ExportSpecifier<'_>],
 ) {
-    p.print_comments_at(span.start);
     p.print_indent();
     p.add_source_mapping(span);
     p.print_str("export");
@@ -1178,7 +1173,6 @@ fn gen_export_specifiers(
 impl Gen for TSExportAssignment<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
-        p.print_comments_at(self.span.start);
         p.print_str("export = ");
         self.expression.print_expr(p, Precedence::Comma, ctx);
         p.print_semicolon_after_statement();
@@ -1188,7 +1182,6 @@ impl Gen for TSExportAssignment<'_> {
 impl Gen for TSNamespaceExportDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
-        p.print_comments_at(self.span.start);
         p.print_str("export as namespace ");
         self.id.print(p, ctx);
         p.print_semicolon_after_statement();
@@ -1213,10 +1206,11 @@ fn get_module_export_name<'a>(
 
 impl Gen for ExportSpecifier<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_leading_comments_anchored_to_self(self.node_id());
         if self.export_kind.is_type() {
             p.print_str("type ");
         }
-        if let Some(comments) = p.get_comments(self.local.span().start) {
+        if let Some(comments) = p.take_comments(self.local.node_id(), Slot::Leading) {
             p.print_comments(&comments);
             p.print_soft_space();
             p.clear_pending_indent_space();
@@ -1229,7 +1223,7 @@ impl Gen for ExportSpecifier<'_> {
             p.print_space_before_identifier();
             p.print_str("as");
             p.print_soft_space();
-            if let Some(comments) = p.get_comments(self.exported.span().start) {
+            if let Some(comments) = p.take_comments(self.exported.node_id(), Slot::Leading) {
                 p.print_comments(&comments);
                 p.print_soft_space();
                 p.clear_pending_indent_space();
@@ -1251,7 +1245,6 @@ impl Gen for ModuleExportName<'_> {
 
 impl Gen for ExportAllDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         p.print_indent();
         p.add_source_mapping(self.span);
         p.print_str("export");
@@ -1284,13 +1277,11 @@ impl Gen for ExportAllDeclaration<'_> {
 
 impl Gen for ExportDefaultDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_comments_at(self.span.start);
         if let ExportDefaultDeclarationKind::FunctionDeclaration(func) = &self.declaration
             && func.pure
             && p.options.print_annotation_comment()
         {
-            // See [`ExportDeclaration`] for the rationale.
-            p.print_annotation_comment(self.span.start, AnnotationKind::NoSideEffects, true);
+            p.print_annotation_comment(func.node_id(), AnnotationKind::NoSideEffects, true);
         }
         p.print_indent();
         p.add_source_mapping(self.span);
@@ -1301,6 +1292,9 @@ impl Gen for ExportDefaultDeclaration<'_> {
 }
 impl Gen for ExportDefaultDeclarationKind<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        if !p.comments.is_empty() {
+            p.print_leading_comments_anchored_to_self(self.node_id());
+        }
         match self {
             Self::FunctionDeclaration(func) => {
                 func.print(p, ctx);
@@ -1325,6 +1319,9 @@ impl Gen for ExportDefaultDeclarationKind<'_> {
 
 impl GenExpr for Expression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
+        if !p.comments.is_empty() {
+            p.mark_comment_owner(self.node_id());
+        }
         match self {
             // Most common expressions first (identifiers, member access, calls)
             Self::Identifier(ident) => ident.print(p, ctx),
@@ -1353,7 +1350,7 @@ impl GenExpr for Expression<'_> {
             Self::ArrowFunctionExpression(func) => {
                 if func.pure && p.options.print_annotation_comment() {
                     p.print_annotation_comment(
-                        func.span.start,
+                        func.node_id(),
                         AnnotationKind::NoSideEffects,
                         false,
                     );
@@ -1363,7 +1360,7 @@ impl GenExpr for Expression<'_> {
             Self::FunctionExpression(func) => {
                 if func.pure && p.options.print_annotation_comment() {
                     p.print_annotation_comment(
-                        func.span.start,
+                        func.node_id(),
                         AnnotationKind::NoSideEffects,
                         false,
                     );
@@ -1399,8 +1396,8 @@ impl GenExpr for Expression<'_> {
             // Parenthesized
             Self::ParenthesizedExpression(e) => e.print_expr(p, precedence, ctx),
             // JSX (less common in typical JS code)
-            Self::JSXElement(el) => el.print(p, ctx),
-            Self::JSXFragment(fragment) => fragment.print(p, ctx),
+            Self::JSXElement(el) => print_jsx_expression(el.as_ref(), p, precedence, ctx),
+            Self::JSXFragment(frag) => print_jsx_expression(frag.as_ref(), p, precedence, ctx),
             // TypeScript (less common in runtime)
             Self::TSAsExpression(e) => e.print_expr(p, precedence, ctx),
             Self::TSSatisfiesExpression(e) => e.print_expr(p, precedence, ctx),
@@ -1415,6 +1412,14 @@ impl GenExpr for Expression<'_> {
 
 impl GenExpr for ParenthesizedExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
+        // Keep the comment inside its own closing parenthesis on reparse.
+        if let Some(comments) = p.take_comments(self.expression.node_id(), Slot::Trailing) {
+            p.print_ascii_byte(b'(');
+            self.expression.print_expr(p, Precedence::Lowest, ctx);
+            p.print_after_token(&comments);
+            p.print_ascii_byte(b')');
+            return;
+        }
         self.expression.print_expr(p, precedence, ctx);
     }
 }
@@ -1430,6 +1435,7 @@ impl Gen for IdentifierReference<'_> {
 
 impl Gen for IdentifierName<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.print_space_before_identifier();
         p.add_source_mapping_for_name(self.span, &self.name);
         p.print_name(self.name.as_str());
@@ -1438,6 +1444,7 @@ impl Gen for IdentifierName<'_> {
 
 impl Gen for BindingIdentifier<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         let name = p.get_binding_identifier_name(self);
         p.print_space_before_identifier();
         p.add_source_mapping_for_name(self.span, name);
@@ -1447,6 +1454,7 @@ impl Gen for BindingIdentifier<'_> {
 
 impl Gen for LabelIdentifier<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         let name = p.get_label_name(self);
         p.print_space_before_identifier();
         p.add_source_mapping_for_name(self.span, name);
@@ -1648,14 +1656,19 @@ impl GenExpr for CallExpression<'_> {
         let is_export_default = p.start_of_default_export == p.code_len();
         let mut wrap = precedence >= Precedence::New || ctx.intersects(Context::FORBID_CALL);
         let pure = self.pure && p.options.print_annotation_comment();
-        if !wrap && pure && precedence >= Precedence::Postfix {
+        if !wrap
+            && pure
+            && (precedence >= Precedence::Postfix || p.annotation_breaks_line(self.node_id()))
+        {
             wrap = true;
         }
 
         p.wrap(wrap, |p| {
+            let is_arrow_body = p.start_of_arrow_expr == p.code_len();
+            p.print_no_inline_annotation(self.span.start);
             if pure {
                 p.add_source_mapping(self.span);
-                p.print_annotation_comment(self.span.start, AnnotationKind::Pure, false);
+                p.print_annotation_comment(self.node_id(), AnnotationKind::Pure, false);
             } else if callee_start_span(&self.callee).is_empty() {
                 // A callee that starts with a generated node, such as a helper reference or
                 // `Math` in `Math.pow(a, b)`, prints no mapping at the start of the call. A stack
@@ -1666,6 +1679,8 @@ impl GenExpr for CallExpression<'_> {
                 p.start_of_default_export = p.code_len();
             } else if is_statement {
                 p.start_of_stmt = p.code_len();
+            } else if is_arrow_body {
+                p.start_of_arrow_expr = p.code_len();
             }
             self.callee.print_expr(p, Precedence::Postfix, Context::empty());
             if self.optional {
@@ -1677,7 +1692,7 @@ impl GenExpr for CallExpression<'_> {
             if !cjs_module_lexer::try_print_define_property_call(p, self, ctx)
                 && !cjs_module_lexer::try_print_require_call(p, self)
             {
-                p.print_arguments(self.span, &self.arguments, ctx);
+                p.print_arguments(self.node_id(), self.span, &self.arguments, ctx);
             }
         });
     }
@@ -1685,12 +1700,17 @@ impl GenExpr for CallExpression<'_> {
 
 impl Gen for Argument<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        let expr = if let Self::SpreadElement(elem) = self {
-            p.add_source_mapping(elem.span);
-            p.print_ellipsis();
-            &elem.argument
-        } else {
-            self.to_expression()
+        let expr = match self {
+            Self::SpreadElement(elem) => {
+                p.mark_comment_owner(elem.node_id());
+                p.add_source_mapping(elem.span);
+                p.print_ellipsis();
+                &elem.argument
+            }
+            // The argument list prints trailing comments after the comma.
+            Self::JSXElement(el) => return el.print(p, Context::empty()),
+            Self::JSXFragment(fragment) => return fragment.print(p, Context::empty()),
+            _ => self.to_expression(),
         };
         let mut inner = expr.without_parentheses();
         while let Expression::YieldExpression(yield_expr) = inner
@@ -1711,16 +1731,31 @@ impl Gen for Argument<'_> {
 
 impl Gen for ArrayExpressionElement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        if matches!(self, Self::Elision(_)) {
+            if !p.comments.is_empty() {
+                p.print_leading_comments_anchored_to_self(self.node_id());
+                if let Some(comments) = p.take_comments(self.node_id(), Slot::Trailing) {
+                    p.print_comments_anchored_to_self(&comments);
+                }
+            }
+            return;
+        }
+        if !p.comments.is_empty() {
+            p.print_leading_comments_anchored_to_self(self.node_id());
+        }
         match self {
             Self::SpreadElement(elem) => elem.print(p, ctx),
-            Self::Elision(_span) => {}
             _ => self.to_expression().print_expr(p, Precedence::Comma, Context::empty()),
+        }
+        if !p.comments.is_empty() {
+            p.print_inline_trailing_comments(self.node_id());
         }
     }
 }
 
 impl Gen for SpreadElement<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.add_source_mapping(self.span);
         p.print_ellipsis();
         self.argument.print_expr(p, Precedence::Comma, Context::empty());
@@ -1778,6 +1813,9 @@ impl Gen for ArrayExpression<'_> {
         }
 
         p.add_source_mapping_end(self.span);
+        if self.elements.is_empty() {
+            p.print_dangling_comments(self.node_id());
+        }
         p.print_ascii_byte(b']');
     }
 }
@@ -1787,13 +1825,13 @@ impl GenExpr for ObjectExpression<'_> {
         let n = p.code_len();
         let len = self.properties.len();
         let is_multi_line = len > 1;
-        let has_comment = p.has_comment(self.span.start);
+        let has_comment = p.has_comment(self.node_id());
         let wrap = has_comment || p.start_of_stmt == n || p.start_of_arrow_expr == n;
         p.wrap(wrap, |p| {
             // Print comments for lingui https://lingui.dev/ref/macro#definemessage
             // `const message = /*i18n*/ { };`
             if has_comment {
-                p.print_leading_comments(self.span.start);
+                p.print_leading_comments(self.node_id());
                 p.print_indent();
             }
             p.add_source_mapping(self.span);
@@ -1807,16 +1845,19 @@ impl GenExpr for ObjectExpression<'_> {
                 }
                 if is_multi_line {
                     p.print_soft_newline();
-                    p.print_comments_at(item.span().start);
+                    p.print_leading_comments(item.node_id());
                     p.print_indent();
                 } else {
                     p.print_soft_space();
-                    if let Some(comments) = p.get_comments(item.span().start) {
+                    if let Some(comments) = p.take_comments(item.node_id(), Slot::Leading) {
                         p.print_comments(&comments);
                         p.consume_pending_indent_space();
                     }
                 }
                 item.print(p, ctx);
+                if !p.comments.is_empty() {
+                    p.print_inline_trailing_comments(item.node_id());
+                }
             }
             if is_multi_line {
                 p.print_soft_newline();
@@ -1826,6 +1867,9 @@ impl GenExpr for ObjectExpression<'_> {
                 p.print_soft_space();
             }
             p.add_source_mapping_end(self.span);
+            if self.properties.is_empty() {
+                p.print_dangling_comments(self.node_id());
+            }
             p.print_ascii_byte(b'}');
         });
     }
@@ -1833,6 +1877,7 @@ impl GenExpr for ObjectExpression<'_> {
 
 impl Gen for ObjectPropertyKind<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::ObjectProperty(prop) => prop.print(p, ctx),
             Self::MethodProperty(prop) => prop.print(p, ctx),
@@ -1850,6 +1895,7 @@ impl Gen for ObjectProperty<'_> {
         let mut shorthand = false;
         let mut computed_proto_key = false;
         if let PropertyKey::StaticIdentifier(key) = &self.key {
+            p.mark_comment_owner(key.node_id());
             let value_matches_key = matches!(
                 self.value.without_parentheses(),
                 Expression::Identifier(ident) if key.name == p.get_identifier_reference_name(ident)
@@ -1884,6 +1930,7 @@ impl Gen for ObjectProperty<'_> {
 impl Gen for ObjectMethodProperty<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         let func = &self.value;
+        p.mark_comment_owner(func.node_id());
         p.add_source_mapping(self.span);
         match self.kind {
             ObjectMethodKind::Method => {}
@@ -1919,9 +1966,7 @@ impl Gen for ObjectMethodProperty<'_> {
         func.params.print(p, ctx);
         p.print_ascii_byte(b')');
         if let Some(return_type) = &func.return_type {
-            p.print_colon();
-            p.print_soft_space();
-            return_type.print(p, ctx);
+            p.print_type_annotation(return_type, ctx);
         }
         if let Some(body) = &func.body {
             p.print_soft_space();
@@ -1932,6 +1977,7 @@ impl Gen for ObjectMethodProperty<'_> {
 
 impl Gen for PropertyKey<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::StaticIdentifier(ident) => ident.print(p, ctx),
             Self::PrivateIdentifier(ident) => ident.print(p, ctx),
@@ -1972,7 +2018,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             // `pife` wrap: emit leading comments inside the `(`, so the
             // source position `(/* c */ arrow)` is preserved.
             if self.pife {
-                p.print_leading_comments_anchored_to_self(self.span.start);
+                p.print_leading_comments_anchored_to_self(self.node_id());
             }
             if self.r#async {
                 p.print_space_before_identifier();
@@ -1985,6 +2031,8 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             }
             let remove_params_wrap = p.options.minify
                 && self.params.items.len() == 1
+                && (p.comments.is_empty()
+                    || !p.has_argument_comments(self.params.items[0].node_id()))
                 && self.params.rest.is_none()
                 && self.type_parameters.is_none()
                 && self.return_type.is_none()
@@ -2001,9 +2049,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
                 self.params.print(p, inner_ctx);
             });
             if let Some(return_type) = &self.return_type {
-                p.print_colon();
-                p.print_soft_space();
-                return_type.print(p, ctx);
+                p.print_type_annotation(return_type, ctx);
             }
             p.print_soft_space();
             p.print_str("=>");
@@ -2014,6 +2060,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
                 }
                 expression @ match_expression!(ArrowFunctionBody) => {
                     let expression = expression.to_expression();
+                    p.print_leading_comments_before_expression(expression);
                     p.start_of_arrow_expr = p.code_len();
                     expression.print_expr(p, Precedence::Comma, inner_ctx);
                 }
@@ -2035,7 +2082,7 @@ impl GenExpr for YieldExpression<'_> {
             }
             if let Some(argument) = self.argument.as_ref() {
                 p.print_soft_space();
-                argument.print_expr(p, Precedence::Yield, argument_ctx);
+                p.print_restricted_argument(argument, Precedence::Yield, argument_ctx);
             }
         });
     }
@@ -2156,10 +2203,7 @@ impl GenExpr for ConditionalExpression<'_> {
             self.test.print_expr(p, test_precedence, ctx & Context::FORBID_IN);
             p.print_soft_space();
             p.print_ascii_byte(b'?');
-            p.print_soft_space();
-            // Annotation-gated (see the helper's doc): `if/else` bodies get
-            // merged into consequents on mutated ASTs.
-            p.print_annotation_comments_before_expression(&self.consequent);
+            p.print_expression_comments(&self.consequent, true);
             self.consequent.print_expr(p, Precedence::Yield, Context::empty());
             p.print_soft_space();
             p.print_colon();
@@ -2192,6 +2236,7 @@ impl GenExpr for AssignmentExpression<'_> {
             p.print_soft_space();
             p.print_str(self.operator.as_str());
             p.print_soft_space();
+            p.print_leading_comments_before_expression(&self.right);
             self.right.print_expr(p, Precedence::Comma, ctx);
         });
     }
@@ -2217,6 +2262,7 @@ impl Gen for AssignmentTarget<'_> {
 
 impl GenExpr for SimpleAssignmentTarget<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::AssignmentTargetIdentifier(ident) => ident.print(p, ctx),
             Self::ComputedMemberExpression(expr) => expr.print_expr(p, precedence, ctx),
@@ -2224,7 +2270,11 @@ impl GenExpr for SimpleAssignmentTarget<'_> {
             Self::PrivateFieldExpression(expr) => expr.print_expr(p, precedence, ctx),
             Self::TSAsExpression(e) => e.print_expr(p, precedence, ctx),
             Self::TSSatisfiesExpression(e) => e.print_expr(p, precedence, ctx),
-            Self::TSNonNullExpression(e) => e.print_expr(p, precedence, ctx),
+            Self::TSNonNullExpression(e) => {
+                let wrap = precedence == Precedence::Postfix
+                    && p.ts_trailing_comment_breaks_line(e.node_id());
+                p.wrap(wrap, |p| e.print_expr(p, precedence, ctx));
+            }
             Self::TSTypeAssertion(e) => e.print_expr(p, precedence, ctx),
         }
     }
@@ -2232,6 +2282,7 @@ impl GenExpr for SimpleAssignmentTarget<'_> {
 
 impl Gen for AssignmentTargetPattern<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::ArrayAssignmentTarget(target) => target.print(p, ctx),
             Self::ObjectAssignmentTarget(target) => target.print(p, ctx),
@@ -2241,6 +2292,7 @@ impl Gen for AssignmentTargetPattern<'_> {
 
 impl Gen for ArrayAssignmentTargetElement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::Elision(_) => {}
             _ => self.to_assignment_target_maybe_default().print(p, ctx),
@@ -2308,6 +2360,7 @@ impl Gen for AssignmentTargetMaybeDefault<'_> {
 
 impl Gen for AssignmentTargetWithDefault<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         self.binding.print(p, ctx);
         p.print_soft_space();
         p.print_equal();
@@ -2318,6 +2371,7 @@ impl Gen for AssignmentTargetWithDefault<'_> {
 
 impl Gen for AssignmentTargetProperty<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::AssignmentTargetPropertyIdentifier(ident) => ident.print(p, ctx),
             Self::AssignmentTargetPropertyProperty(prop) => prop.print(p, ctx),
@@ -2327,6 +2381,7 @@ impl Gen for AssignmentTargetProperty<'_> {
 
 impl Gen for AssignmentTargetPropertyIdentifier<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.binding.node_id());
         let ident_name = p.get_identifier_reference_name(&self.binding);
         if ident_name == self.binding.name.as_str() {
             self.binding.print(p, ctx);
@@ -2373,6 +2428,7 @@ impl Gen for AssignmentTargetPropertyProperty<'_> {
 
 impl Gen for AssignmentTargetRest<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.add_source_mapping(self.span);
         p.print_ellipsis();
         self.target.print(p, ctx);
@@ -2391,16 +2447,14 @@ impl GenExpr for ImportExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         let wrap = precedence >= Precedence::New || ctx.intersects(Context::FORBID_CALL);
 
-        let has_comment_before_right_paren = p.options.print_annotation_comment()
-            && self.span.end > 0
-            && p.has_comment(self.span.end - 1);
-        let has_comment = p.options.print_annotation_comment()
-            && (has_comment_before_right_paren
-                || p.has_comment(self.source.span().start)
-                || self
-                    .options
-                    .as_ref()
-                    .is_some_and(|options| p.has_comment(options.span().start)));
+        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
+        let has_comment = dangling.is_some()
+            || (!p.comments.is_empty()
+                && (p.has_argument_comments(self.source.node_id())
+                    || self
+                        .options
+                        .as_ref()
+                        .is_some_and(|options| p.has_argument_comments(options.node_id()))));
 
         p.wrap(wrap, |p| {
             p.print_space_before_identifier();
@@ -2413,27 +2467,28 @@ impl GenExpr for ImportExpression<'_> {
             p.print_ascii_byte(b'(');
             if has_comment {
                 p.indent();
-            }
-            if p.print_expr_comments(self.source.span().start) {
-                p.print_indent();
-            } else if has_comment {
-                p.print_soft_newline();
-                p.print_indent();
+                p.print_argument_start(self.source.node_id());
             }
             self.source.print_expr(p, Precedence::Comma, Context::empty());
             if let Some(options) = &self.options {
                 p.print_comma();
                 if has_comment {
-                    p.print_soft_newline();
-                    p.print_indent();
+                    p.print_trailing_comments(self.source.node_id());
+                    p.print_argument_start(options.node_id());
                 } else {
                     p.print_soft_space();
                 }
                 options.gen_expr(p, Precedence::Comma, Context::empty());
+                if has_comment {
+                    p.print_trailing_comments(options.node_id());
+                }
+            } else if has_comment {
+                p.print_trailing_comments(self.source.node_id());
             }
             if has_comment {
-                // Handle `/* comment */);`
-                if !has_comment_before_right_paren || !p.print_expr_comments(self.span.end - 1) {
+                if let Some(comments) = dangling {
+                    p.print_standalone_comments(&comments);
+                } else if p.last_byte() != Some(b'\n') {
                     p.print_soft_newline();
                 }
                 p.dedent();
@@ -2445,16 +2500,19 @@ impl GenExpr for ImportExpression<'_> {
 
 impl Gen for TemplateLiteral<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         if self.is_no_substitution_template() {
-            p.print_property_key_annotation(self.span.start);
+            p.print_property_key_annotation(self.node_id());
         }
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'`');
         debug_assert_eq!(self.quasis.len(), self.expressions.len() + 1);
         let (first_quasi, remaining_quasis) = self.quasis.split_first().unwrap();
+        p.mark_comment_owner(first_quasi.node_id());
         let tagged = ctx.contains(Context::TAGGED_TEMPLATE);
         p.print_template_quasi_raw(first_quasi.value.raw.as_str(), tagged);
         for (expr, quasi) in self.expressions.iter().zip(remaining_quasis) {
+            p.mark_comment_owner(quasi.node_id());
             p.print_str("${");
             p.print_leading_comments_before_expression(expr);
             // Nested expressions start with an empty context, so they do not inherit the tag.
@@ -2501,6 +2559,7 @@ impl GenExpr for AwaitExpression<'_> {
 
 impl GenExpr for ChainExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
+        p.mark_comment_owner(self.expression.node_id());
         let wrap = precedence >= Precedence::Postfix || ctx.intersects(Context::FORBID_CALL);
         // Once wrapped, the inner element is in a fresh grouping; don't wrap again.
         let (precedence, ctx) =
@@ -2519,12 +2578,12 @@ impl GenExpr for NewExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         let mut wrap = precedence >= self.precedence();
         let pure = self.pure && p.options.print_annotation_comment();
-        if precedence >= Precedence::Postfix && pure {
+        if pure && (precedence >= Precedence::Postfix || p.annotation_breaks_line(self.node_id())) {
             wrap = true;
         }
         p.wrap(wrap, |p| {
             if pure {
-                p.print_annotation_comment(self.span.start, AnnotationKind::Pure, false);
+                p.print_annotation_comment(self.node_id(), AnnotationKind::Pure, false);
             }
             p.print_space_before_identifier();
             p.add_source_mapping(self.span);
@@ -2540,11 +2599,25 @@ impl GenExpr for NewExpression<'_> {
                 || !self.arguments.is_empty()
                 || self.type_arguments.is_some()
                 || precedence >= Precedence::Postfix
+                || p.has_comment_in_slot(self.node_id(), Slot::Dangling)
             {
-                p.print_arguments(self.span, &self.arguments, ctx);
+                p.print_arguments(self.node_id(), self.span, &self.arguments, ctx);
             }
         });
     }
+}
+
+fn print_ts_postfix_operand(
+    expr: &Expression<'_>,
+    p: &mut Codegen,
+    precedence: Precedence,
+    ctx: Context,
+) {
+    // A line break before `as`, `satisfies`, `!` or type arguments changes how they parse.
+    let wrap = p.has_slot(Slot::Trailing)
+        && matches!(expr, Expression::TSNonNullExpression(assertion)
+            if p.ts_trailing_comment_breaks_line(assertion.node_id()));
+    p.wrap(wrap, |p| expr.print_expr(p, precedence, ctx));
 }
 
 impl GenExpr for TSAsExpression<'_> {
@@ -2552,7 +2625,8 @@ impl GenExpr for TSAsExpression<'_> {
         let wrap = precedence >= Precedence::Compare;
 
         p.wrap(wrap, |p| {
-            self.expression.print_expr(p, Precedence::Exponentiation, ctx);
+            p.print_ts_leading_comments(self.node_id());
+            print_ts_postfix_operand(&self.expression, p, Precedence::Exponentiation, ctx);
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("as");
@@ -2565,6 +2639,7 @@ impl GenExpr for TSAsExpression<'_> {
             p.wrap(wrap_type, |p| {
                 self.type_annotation.print(p, ctx);
             });
+            p.print_ts_trailing_comments(self.node_id());
         });
     }
 }
@@ -2574,7 +2649,8 @@ impl GenExpr for TSSatisfiesExpression<'_> {
         let wrap = precedence >= Precedence::Compare;
 
         p.wrap(wrap, |p| {
-            self.expression.print_expr(p, Precedence::Exponentiation, ctx);
+            p.print_ts_leading_comments(self.node_id());
+            print_ts_postfix_operand(&self.expression, p, Precedence::Exponentiation, ctx);
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("satisfies");
@@ -2587,17 +2663,20 @@ impl GenExpr for TSSatisfiesExpression<'_> {
             p.wrap(wrap_type, |p| {
                 self.type_annotation.print(p, ctx);
             });
+            p.print_ts_trailing_comments(self.node_id());
         });
     }
 }
 
 impl GenExpr for TSNonNullExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, _precedence: Precedence, ctx: Context) {
-        self.expression.print_expr(p, Precedence::Postfix, ctx);
+        p.print_ts_leading_comments(self.node_id());
+        print_ts_postfix_operand(&self.expression, p, Precedence::Postfix, ctx);
         p.print_ascii_byte(b'!');
         // Remember the `!` so a following `=` doesn't retokenize as `!=`/`!==`.
         p.prev_op = Some(Operator::Unary(UnaryOperator::LogicalNot));
         p.prev_op_end = p.code().len();
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -2607,9 +2686,11 @@ impl GenExpr for TSInstantiationExpression<'_> {
         // would stop `f<T>` from reparsing as an instantiation expression.
         let wrap = precedence > Precedence::Conditional;
         p.wrap(wrap, |p| {
+            p.print_ts_leading_comments(self.node_id());
             // Wrap a lower-precedence operand so `(a ?? b)<T>` isn't emitted as `a ?? b<T>`.
-            self.expression.print_expr(p, Precedence::Postfix, ctx);
+            print_ts_postfix_operand(&self.expression, p, Precedence::Postfix, ctx);
             self.type_arguments.print(p, ctx);
+            p.print_ts_trailing_comments(self.node_id());
         });
         if p.options.minify && !wrap {
             p.print_hard_space();
@@ -2620,6 +2701,7 @@ impl GenExpr for TSInstantiationExpression<'_> {
 impl GenExpr for TSTypeAssertion<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         p.wrap(precedence >= self.precedence(), |p| {
+            p.print_ts_leading_comments(self.node_id());
             // Avoid merging into `<<` when this assertion follows a `<` operator,
             // e.g. minified `a < <T>x` must not become `a<<T>x` (a shift token).
             if p.last_byte() == Some(b'<') {
@@ -2636,6 +2718,7 @@ impl GenExpr for TSTypeAssertion<'_> {
             // The operand is a `UnaryExpression`, so print it like a unary argument
             // (`<T>-x`, not `<T>(-x)`) while still wrapping looser operands.
             self.expression.print_expr(p, Precedence::Exponentiation, ctx);
+            p.print_ts_trailing_comments(self.node_id());
         });
     }
 }
@@ -2695,6 +2778,13 @@ impl Gen for Class<'_> {
                 p.print_list(&self.implements, ctx);
             }
             p.print_soft_space();
+            if p.has_comment(self.body.node_id())
+                && (self.type_parameters.is_some()
+                    || self.heritage.as_ref().is_some_and(|h| h.type_arguments.is_some())
+                    || !self.implements.is_empty())
+            {
+                p.print_ts_leading_comments(self.body.node_id());
+            }
             p.enter_class();
             self.body.print(p, ctx);
             p.needs_semicolon = false;
@@ -2705,12 +2795,20 @@ impl Gen for Class<'_> {
 
 impl Gen for ClassBody<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.print_curly_braces(self.span, self.body.is_empty(), |p| {
             for item in &self.body {
                 p.print_semicolon_if_needed();
-                p.print_leading_comments(item.span().start);
+                p.print_leading_comments(item.node_id());
                 p.print_indent();
                 item.print(p, ctx);
+                p.print_trailing_comments(item.node_id());
+            }
+            if self.body.is_empty() {
+                p.print_dangling_comments(self.node_id());
+            } else if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+                p.print_semicolon_if_needed();
+                p.print_standalone_comments(&comments);
             }
         });
     }
@@ -2763,13 +2861,16 @@ impl Gen for JSXMemberExpressionObject<'_> {
 impl Gen for JSXMemberExpression<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.object.print(p, ctx);
+        p.print_jsx_comments(self.object.node_id(), Slot::Trailing);
         p.print_ascii_byte(b'.');
+        p.print_jsx_comments(self.property.node_id(), Slot::Leading);
         self.property.print(p, ctx);
     }
 }
 
 impl Gen for JSXElementName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_jsx_comments(self.node_id(), Slot::Leading);
         match self {
             Self::Identifier(identifier) => identifier.print(p, ctx),
             Self::IdentifierReference(identifier) => p.print_jsx_identifier_reference(identifier),
@@ -2777,13 +2878,16 @@ impl Gen for JSXElementName<'_> {
             Self::MemberExpression(member_expr) => member_expr.print(p, ctx),
             Self::ThisExpression(expr) => expr.print(p, ctx),
         }
+        p.print_jsx_comments(self.node_id(), Slot::Trailing);
     }
 }
 
 impl Gen for JSXNamespacedName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.namespace.print(p, ctx);
+        p.print_jsx_comments(self.namespace.node_id(), Slot::Trailing);
         p.print_colon();
+        p.print_jsx_comments(self.name.node_id(), Slot::Leading);
         self.name.print(p, ctx);
     }
 }
@@ -2801,7 +2905,9 @@ impl Gen for JSXAttribute<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.name.print(p, ctx);
         if let Some(value) = &self.value {
+            p.print_jsx_comments(self.name.node_id(), Slot::Trailing);
             p.print_equal();
+            p.print_jsx_comments(value.node_id(), Slot::Leading);
             value.print(p, ctx);
         }
     }
@@ -2809,10 +2915,26 @@ impl Gen for JSXAttribute<'_> {
 
 impl Gen for JSXEmptyExpression {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.print_comments_at(self.span.end);
+        p.print_dangling_comments(self.node_id());
         // Clear the flag so the comment doesn't leak a space onto the next indent.
         p.print_next_indent_as_space = false;
     }
+}
+
+fn print_jsx_expression(
+    expr: &(impl Gen + GetNodeId),
+    p: &mut Codegen,
+    precedence: Precedence,
+    ctx: Context,
+) {
+    // When the parser strips parentheses, keep a trailing comment inside the operand
+    // of a postfix operation, including `as` and `satisfies`.
+    let wrap = precedence >= Precedence::Exponentiation
+        && p.has_comment_in_slot(expr.node_id(), Slot::Trailing);
+    p.wrap(wrap, |p| {
+        expr.print(p, ctx);
+        p.print_inline_trailing_comments(expr.node_id());
+    });
 }
 
 impl Gen for JSXExpression<'_> {
@@ -2821,12 +2943,9 @@ impl Gen for JSXExpression<'_> {
             expr.print(p, ctx);
         } else {
             let expr = self.to_expression();
-            let start = expr.span().start;
-            if p.has_comment(start) {
-                p.print_comments_at(start);
-                p.print_indent();
-            }
+            p.print_leading_comments_before_expression(expr);
             expr.print_expr(p, Precedence::Comma, Context::empty());
+            p.print_jsx_comments(expr.node_id(), Slot::Trailing);
         }
     }
 }
@@ -2835,6 +2954,7 @@ impl Gen for JSXExpressionContainer<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_ascii_byte(b'{');
         self.expression.print(p, ctx);
+        p.print_dangling_comments(self.node_id());
         p.print_ascii_byte(b'}');
     }
 }
@@ -2874,11 +2994,10 @@ impl Gen for JSXSpreadAttribute<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'{');
-        if p.print_comments_in_range(self.span.start, self.argument.span().start) {
-            p.print_indent();
+        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            p.print_comments_anchored_to_self(&comments);
         }
-        p.print_str("...");
-        self.argument.print_expr(p, Precedence::Comma, Context::empty());
+        print_jsx_spread(&self.argument, p);
         p.add_source_mapping_end(self.span);
         p.print_ascii_byte(b'}');
     }
@@ -2886,10 +3005,14 @@ impl Gen for JSXSpreadAttribute<'_> {
 
 impl Gen for JSXAttributeItem<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        if !p.comments.is_empty() {
+            p.print_leading_comments_anchored_to_self(self.node_id());
+        }
         match self {
             Self::Attribute(attr) => attr.print(p, ctx),
             Self::SpreadAttribute(spread_attr) => spread_attr.print(p, ctx),
         }
+        p.print_jsx_comments(self.node_id(), Slot::Trailing);
     }
 }
 
@@ -2905,19 +3028,17 @@ impl Gen for JSXElement<'_> {
             type_arguments.print(p, ctx);
         }
         for attr in &self.opening_element.attributes {
-            match attr {
-                JSXAttributeItem::Attribute(_) => {
-                    p.print_hard_space();
-                }
-                JSXAttributeItem::SpreadAttribute(_) => {
-                    p.print_soft_space();
-                }
+            if p.options.minify && matches!(attr, JSXAttributeItem::Attribute(_)) {
+                p.print_hard_space();
+            } else {
+                p.print_soft_space_after_comments();
             }
             attr.print(p, ctx);
         }
         if self.closing_element.is_none() {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             p.print_ascii_byte(b'/');
+            p.print_jsx_comments(self.opening_element.node_id(), Slot::Dangling);
         }
         p.print_ascii_byte(b'>');
 
@@ -2929,7 +3050,9 @@ impl Gen for JSXElement<'_> {
         // Closing element
         if let Some(closing_element) = &self.closing_element {
             p.add_source_mapping(closing_element.span);
-            p.print_str("</");
+            p.print_ascii_byte(b'<');
+            p.print_jsx_comments(closing_element.node_id(), Slot::Dangling);
+            p.print_ascii_byte(b'/');
             closing_element.name.print(p, ctx);
             p.print_ascii_byte(b'>');
         }
@@ -2939,14 +3062,18 @@ impl Gen for JSXElement<'_> {
 impl Gen for JSXOpeningFragment {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.add_source_mapping(self.span);
-        p.print_str("<>");
+        p.print_ascii_byte(b'<');
+        p.print_jsx_comments(self.node_id(), Slot::Dangling);
+        p.print_ascii_byte(b'>');
     }
 }
 
 impl Gen for JSXClosingFragment {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.add_source_mapping(self.span);
-        p.print_str("</>");
+        p.print_str("</");
+        p.print_jsx_comments(self.node_id(), Slot::Dangling);
+        p.print_ascii_byte(b'>');
     }
 }
 
@@ -2959,10 +3086,18 @@ impl Gen for JSXText<'_> {
 
 impl Gen for JSXSpreadChild<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.print_str("{...");
-        self.expression.print_expr(p, Precedence::Comma, Context::empty());
+        p.print_ascii_byte(b'{');
+        p.print_jsx_comments(self.node_id(), Slot::Dangling);
+        print_jsx_spread(&self.expression, p);
         p.print_ascii_byte(b'}');
     }
+}
+
+fn print_jsx_spread(expr: &Expression<'_>, p: &mut Codegen) {
+    p.print_str("...");
+    p.print_leading_comments_before_expression(expr);
+    expr.print_expr(p, Precedence::Comma, Context::empty());
+    p.print_jsx_comments(expr.node_id(), Slot::Trailing);
 }
 
 impl Gen for JSXChild<'_> {
@@ -2992,9 +3127,13 @@ impl Gen for StaticBlock<'_> {
         p.add_source_mapping(self.span);
         p.print_str("static");
         p.print_soft_space();
-        let single_line = self.body.is_empty() && !p.has_orphan_comments_before(self.span.end);
+        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
+        let single_line = self.body.is_empty() && dangling.is_none();
         p.print_curly_braces(self.span, single_line, |p| {
-            p.print_stmts_with_orphan_flush(&self.body, self.span.end, ctx);
+            p.print_stmts(&self.body, ctx);
+            if let Some(comments) = dangling {
+                p.print_standalone_comments(&comments);
+            }
         });
         p.needs_semicolon = false;
     }
@@ -3002,6 +3141,7 @@ impl Gen for StaticBlock<'_> {
 
 impl Gen for MethodDefinition<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.value.node_id());
         p.add_source_mapping(self.span);
         p.print_decorators(&self.decorators, ctx);
         if let Some(accessibility) = &self.accessibility {
@@ -3063,9 +3203,7 @@ impl Gen for MethodDefinition<'_> {
         self.value.params.print(p, ctx);
         p.print_ascii_byte(b')');
         if let Some(return_type) = &self.value.return_type {
-            p.print_colon();
-            p.print_soft_space();
-            return_type.print(p, ctx);
+            p.print_type_annotation(return_type, ctx);
         }
         if let Some(body) = &self.value.body {
             p.print_soft_space();
@@ -3118,9 +3256,7 @@ impl Gen for PropertyDefinition<'_> {
             p.print_ascii_byte(b'!');
         }
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
         if let Some(value) = &self.value {
             p.print_soft_space();
@@ -3167,9 +3303,7 @@ impl Gen for AccessorProperty<'_> {
             p.print_ascii_byte(b'!');
         }
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
         if let Some(value) = &self.value {
             p.print_soft_space();
@@ -3182,6 +3316,7 @@ impl Gen for AccessorProperty<'_> {
 
 impl Gen for PrivateIdentifier<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         let mangled = p.private_member_mappings.as_ref().and_then(|mappings| {
             p.current_class_ids()
                 .find_map(|class_id| mappings.get(class_id).and_then(|m| m.get(self.name.as_str())))
@@ -3199,6 +3334,7 @@ impl Gen for PrivateIdentifier<'_> {
 
 impl Gen for BindingPattern<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             BindingPattern::BindingIdentifier(ident) => ident.print(p, ctx),
             BindingPattern::ObjectPattern(pattern) => pattern.print(p, ctx),
@@ -3232,8 +3368,10 @@ impl Gen for ObjectPattern<'_> {
 
 impl Gen for BindingProperty<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         let mut shorthand = false;
         if let PropertyKey::StaticIdentifier(key) = &self.key {
+            p.mark_comment_owner(key.node_id());
             match &self.value {
                 BindingPattern::BindingIdentifier(ident)
                     if key.name == p.get_binding_identifier_name(ident) =>
@@ -3263,6 +3401,7 @@ impl Gen for BindingProperty<'_> {
 
 impl Gen for BindingRestElement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.add_source_mapping(self.span);
         p.print_ellipsis();
         self.argument.print(p, ctx);
@@ -3271,6 +3410,7 @@ impl Gen for BindingRestElement<'_> {
 
 impl Gen for ArrayPatternElement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::Elision(_) => {}
             _ => self.to_binding_pattern().print(p, ctx),
@@ -3323,6 +3463,7 @@ impl Gen for AssignmentPattern<'_> {
 
 impl Gen for Decorator<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'@');
         let wrap = match &self.expression {
@@ -3341,15 +3482,18 @@ impl Gen for Decorator<'_> {
 
 impl Gen for TSClassImplements<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         self.expression.print(p, ctx);
         if let Some(type_parameters) = self.type_arguments.as_ref() {
             type_parameters.print(p, ctx);
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
 impl Gen for TSTypeParameterDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_comments_before_punctuation(self.node_id());
         let is_multi_line = self.params.len() >= 2;
         p.print_ascii_byte(b'<');
         if is_multi_line {
@@ -3377,17 +3521,77 @@ impl Gen for TSTypeParameterDeclaration<'_> {
             p.print_ascii_byte(b',');
         }
         p.print_ascii_byte(b'>');
+        p.print_ts_trailing_comments(self.node_id());
+    }
+}
+
+impl Codegen<'_> {
+    fn print_type_annotation(&mut self, annotation: &TSTypeAnnotation<'_>, ctx: Context) {
+        self.print_ts_comments_before_punctuation(annotation.node_id());
+        self.print_colon();
+        self.print_soft_space();
+        annotation.print(self, ctx);
+    }
+
+    fn print_arrow_return_type(&mut self, annotation: &TSTypeAnnotation<'_>, ctx: Context) {
+        self.print_soft_space_before_comments(annotation.node_id());
+        self.print_leading_comments_anchored_to_self(annotation.node_id());
+        self.print_str("=>");
+        self.print_soft_space();
+        annotation.print(self, ctx);
+    }
+
+    fn print_ts_body(
+        &mut self,
+        id: NodeId,
+        span: Span,
+        empty: bool,
+        print: impl FnOnce(&mut Self),
+    ) {
+        let dangling = self.take_comments(id, Slot::Dangling);
+        self.print_curly_braces(span, empty && dangling.is_none(), |p| {
+            print(p);
+            if let Some(comments) = dangling {
+                p.print_standalone_comments(&comments);
+            }
+        });
+    }
+
+    fn print_ts_members(
+        &mut self,
+        id: NodeId,
+        span: Span,
+        members: &[TSSignature<'_>],
+        ctx: Context,
+    ) {
+        self.print_ts_body(id, span, members.is_empty(), |p| {
+            for member in members {
+                p.print_leading_comments(member.node_id());
+                p.print_indent();
+                member.print(p, ctx);
+                p.print_semicolon();
+                p.print_ts_member_end(member.node_id());
+            }
+        });
     }
 }
 
 impl Gen for TSTypeAnnotation<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        // In `x: /* c */ (A | B)`, the annotation owns the comment when parentheses are stripped.
+        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            p.print_comments_anchored_to_self(&comments);
+        }
         self.type_annotation.print(p, ctx);
+        p.print_inline_trailing_comments(self.node_id());
     }
 }
 
 impl Gen for TSType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        if !p.comments.is_empty() {
+            p.print_leading_comments_anchored_to_self(self.node_id());
+        }
         let ctx = ctx.with_typescript();
         match self {
             Self::TSFunctionType(ty) => ty.print(p, ctx),
@@ -3428,6 +3632,7 @@ impl Gen for TSType<'_> {
             Self::JSDocNonNullableType(ty) => ty.print(p, ctx),
             Self::JSDocUnknownType(_ty) => p.print_str("unknown"),
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -3436,7 +3641,9 @@ impl Gen for TSArrayType<'_> {
         p.wrap(parenthesize_check_type_of_postfix_type(&self.element_type), |p| {
             self.element_type.print(p, ctx);
         });
-        p.print_str("[]");
+        p.print_ascii_byte(b'[');
+        p.print_dangling_comments(self.node_id());
+        p.print_ascii_byte(b']');
     }
 }
 
@@ -3444,6 +3651,7 @@ impl Gen for TSTupleType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_ascii_byte(b'[');
         p.print_list(&self.element_types, ctx);
+        p.print_dangling_comments(self.node_id());
         p.print_ascii_byte(b']');
     }
 }
@@ -3654,6 +3862,7 @@ impl Gen for TSInferType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_str("infer ");
         let type_parameter = &self.type_parameter;
+        p.print_ts_leading_comments(type_parameter.node_id());
         type_parameter.name.print(p, ctx);
         if let Some(constraint) = &type_parameter.constraint {
             p.print_str(" extends");
@@ -3667,6 +3876,7 @@ impl Gen for TSInferType<'_> {
             }
             p.wrap(wrap, |p| constraint.print(p, ctx));
         }
+        p.print_ts_trailing_comments(type_parameter.node_id());
     }
 }
 
@@ -3683,19 +3893,26 @@ impl Gen for TSIndexedAccessType<'_> {
 
 impl Gen for TSMappedType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        // The mapped type owns comments around the brackets and after the final semicolon.
+        let comments = p.take_comments(self.node_id(), Slot::Dangling);
+        let comments = comments.as_deref().unwrap_or_default();
+        let (before_key, rest) =
+            comments.split_at(comments.partition_point(|c| c.span.end <= self.key.span.start));
         p.print_ascii_byte(b'{');
-        p.print_soft_space();
-        match self.readonly {
-            Some(TSMappedTypeModifierOperator::True) => p.print_str("readonly"),
-            Some(TSMappedTypeModifierOperator::Plus) => p.print_str("+readonly"),
-            Some(TSMappedTypeModifierOperator::Minus) => p.print_str("-readonly"),
-            None => {}
-        }
-        if self.readonly.is_some() {
+        if let Some(readonly) = self.readonly {
             p.print_soft_space();
+            p.print_str(match readonly {
+                TSMappedTypeModifierOperator::True => "readonly",
+                TSMappedTypeModifierOperator::Plus => "+readonly",
+                TSMappedTypeModifierOperator::Minus => "-readonly",
+            });
         }
+        p.print_after_token(before_key);
+        p.print_soft_space_after_comments();
         p.print_ascii_byte(b'[');
+        p.print_ts_leading_comments(self.key.node_id());
         self.key.print(p, ctx);
+        p.print_ts_trailing_comments(self.key.node_id());
         p.print_str(" in ");
         p.wrap(self.name_type.is_some() && ends_with_asserts_reference(&self.constraint), |p| {
             self.constraint.print(p, ctx);
@@ -3712,11 +3929,25 @@ impl Gen for TSMappedType<'_> {
             None => {}
         }
         if let Some(type_annotation) = &self.type_annotation {
+            let (before_type, after_type) =
+                rest.split_at(rest.partition_point(|c| c.span.end <= type_annotation.span().start));
+            p.print_after_token(before_type);
             p.print_colon();
             p.print_soft_space();
             type_annotation.print(p, ctx);
+            if !after_type.is_empty() {
+                p.print_semicolon();
+                if after_type[0].preceded_by_newline() {
+                    p.print_standalone_comments(after_type);
+                    p.print_indent();
+                } else {
+                    p.print_after_token(after_type);
+                }
+            }
+        } else {
+            p.print_after_token(rest);
         }
-        p.print_soft_space();
+        p.print_soft_space_after_comments();
         p.print_ascii_byte(b'}');
     }
 }
@@ -3725,7 +3956,9 @@ impl Gen for TSQualifiedName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.left.print(p, ctx);
         p.print_ascii_byte(b'.');
+        p.print_ts_leading_comments(self.right.node_id());
         self.right.print(p, ctx);
+        p.print_ts_trailing_comments(self.right.node_id());
     }
 }
 
@@ -3764,8 +3997,16 @@ impl Gen for TSTypePredicate<'_> {
                 p.print_str("this");
             }
         }
+        p.print_ts_trailing_comments(self.parameter_name.node_id());
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_str(" is ");
+            p.print_str(" is");
+            let id = type_annotation.node_id();
+            if p.has_comment(id) {
+                p.print_soft_space_before_comments(id);
+                p.print_leading_comments_anchored_to_self(id);
+            } else {
+                p.print_hard_space();
+            }
             type_annotation.print(p, ctx);
         }
     }
@@ -3828,33 +4069,23 @@ impl Gen for TSTemplateLiteralType<'_> {
 
 impl Gen for TSTypeLiteral<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_curly_braces(self.span, self.members.is_empty(), |p| {
-            for item in &self.members {
-                p.print_leading_comments(item.span().start);
-                p.print_indent();
-                item.print(p, ctx);
-                p.print_semicolon();
-                p.print_soft_newline();
-            }
-        });
+        p.print_ts_members(self.node_id(), self.span, &self.members, ctx);
     }
 }
 
 impl Gen for TSTypeName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         match self {
             Self::IdentifierReference(ident) => {
                 ident.print(p, ctx);
             }
-            Self::QualifiedName(decl) => {
-                decl.left.print(p, ctx);
-                p.print_ascii_byte(b'.');
-                decl.right.print(p, ctx);
-            }
+            Self::QualifiedName(decl) => decl.print(p, ctx),
             Self::ThisExpression(e) => {
                 e.print(p, ctx);
             }
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -3873,6 +4104,7 @@ impl Gen for TSLiteral<'_> {
 
 impl Gen for TSTypeParameter<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         if self.r#const {
             p.print_str("const ");
         }
@@ -3883,6 +4115,7 @@ impl Gen for TSTypeParameter<'_> {
             p.print_str("out ");
         }
         self.name.print(p, ctx);
+        p.print_ts_trailing_comments(self.name.node_id());
         if let Some(constraint) = &self.constraint {
             p.print_str(" extends");
             if type_starts_with_non_identifier(constraint) {
@@ -3898,6 +4131,7 @@ impl Gen for TSTypeParameter<'_> {
             p.print_soft_space();
             default.print(p, ctx);
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -3916,21 +4150,18 @@ impl Gen for TSFunctionType<'_> {
         }
         self.params.print(p, ctx);
         p.print_ascii_byte(b')');
-        p.print_soft_space();
-        p.print_str("=>");
-        p.print_soft_space();
-        self.return_type.print(p, ctx);
+        p.print_arrow_return_type(&self.return_type, ctx);
     }
 }
 
 impl Gen for TSThisParameter<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         p.print_str("this");
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -3943,6 +4174,7 @@ impl Gen for TSSignature<'_> {
                 if let Some(type_parameters) = signature.type_parameters.as_ref() {
                     type_parameters.print(p, ctx);
                 }
+                p.print_ts_comments_before_punctuation(signature.params.node_id());
                 p.print_ascii_byte(b'(');
                 if let Some(this_param) = &signature.this_param {
                     this_param.print(p, ctx);
@@ -3954,9 +4186,7 @@ impl Gen for TSSignature<'_> {
                 signature.params.print(p, ctx);
                 p.print_ascii_byte(b')');
                 if let Some(return_type) = &signature.return_type {
-                    p.print_colon();
-                    p.print_soft_space();
-                    return_type.print(p, ctx);
+                    p.print_type_annotation(return_type, ctx);
                 }
             }
             Self::TSConstructSignatureDeclaration(signature) => {
@@ -3964,13 +4194,12 @@ impl Gen for TSSignature<'_> {
                 if let Some(type_parameters) = signature.type_parameters.as_ref() {
                     type_parameters.print(p, ctx);
                 }
+                p.print_ts_comments_before_punctuation(signature.params.node_id());
                 p.print_ascii_byte(b'(');
                 signature.params.print(p, ctx);
                 p.print_ascii_byte(b')');
                 if let Some(return_type) = &signature.return_type {
-                    p.print_colon();
-                    p.print_soft_space();
-                    return_type.print(p, ctx);
+                    p.print_type_annotation(return_type, ctx);
                 }
             }
             Self::TSMethodSignature(signature) => {
@@ -3979,13 +4208,14 @@ impl Gen for TSSignature<'_> {
                     TSMethodSignatureKind::Get => p.print_str("get "),
                     TSMethodSignatureKind::Set => p.print_str("set "),
                 }
-                signature.key.print(p, ctx);
+                print_ts_signature_key(signature.node_id(), &signature.key, p, ctx);
                 if signature.optional {
                     p.print_ascii_byte(b'?');
                 }
                 if let Some(type_parameters) = &signature.type_parameters {
                     type_parameters.print(p, ctx);
                 }
+                p.print_ts_comments_before_punctuation(signature.params.node_id());
                 p.print_ascii_byte(b'(');
                 if let Some(this_param) = &signature.this_param {
                     this_param.print(p, ctx);
@@ -3997,12 +4227,31 @@ impl Gen for TSSignature<'_> {
                 signature.params.print(p, ctx);
                 p.print_ascii_byte(b')');
                 if let Some(return_type) = &signature.return_type {
-                    p.print_colon();
-                    p.print_soft_space();
-                    return_type.print(p, ctx);
+                    p.print_type_annotation(return_type, ctx);
                 }
             }
         }
+    }
+}
+
+fn print_ts_signature_key(id: NodeId, key: &PropertyKey<'_>, p: &mut Codegen, ctx: Context) {
+    if let Some(expr) = key.as_expression() {
+        // The signature owns comments outside the brackets on either side of the key.
+        let comments = p.take_comments(id, Slot::Dangling);
+        let comments = comments.as_deref().unwrap_or_default();
+        let (before, after) =
+            comments.split_at(comments.partition_point(|c| c.span.end <= expr.span().start));
+        p.print_before_token(before);
+        p.print_ascii_byte(b'[');
+        p.print_ts_leading_comments(expr.node_id());
+        expr.print_expr(p, Precedence::Comma, Context::empty());
+        p.print_ts_trailing_comments(expr.node_id());
+        p.print_ascii_byte(b']');
+        p.print_after_token(after);
+    } else {
+        p.print_ts_leading_comments(key.node_id());
+        key.print(p, ctx);
+        p.print_ts_trailing_comments(key.node_id());
     }
 }
 
@@ -4011,14 +4260,14 @@ impl Gen for TSPropertySignature<'_> {
         if self.readonly {
             p.print_str("readonly ");
         }
-        self.key.print(p, ctx);
+        print_ts_signature_key(self.node_id(), &self.key, p, ctx);
         if self.optional {
             p.print_ascii_byte(b'?');
         }
         if let Some(type_annotation) = &self.type_annotation {
-            p.print_colon();
-            p.print_soft_space();
-            type_annotation.print(p, ctx);
+            p.print_type_annotation(type_annotation, ctx);
+        } else {
+            p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
         }
     }
 }
@@ -4037,7 +4286,11 @@ impl Gen for TSTypeQueryExprName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         match self {
             match_ts_type_name!(Self) => self.to_ts_type_name().print(p, ctx),
-            Self::TSImportType(decl) => decl.print(p, ctx),
+            Self::TSImportType(decl) => {
+                p.print_ts_leading_comments(decl.node_id());
+                decl.print(p, ctx);
+                p.print_ts_trailing_comments(decl.node_id());
+            }
         }
     }
 }
@@ -4045,12 +4298,17 @@ impl Gen for TSTypeQueryExprName<'_> {
 impl Gen for TSImportType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_str("import(");
+        p.print_ts_leading_comments(self.source.node_id());
         p.print_string_literal(&self.source, false);
+        p.print_ts_trailing_comments(self.source.node_id());
         if let Some(options) = &self.options {
             p.print_str(", ");
+            p.print_ts_leading_comments(options.node_id());
             options.print_expr(p, Precedence::Lowest, ctx);
+            p.print_ts_trailing_comments(options.node_id());
         }
         p.print_ascii_byte(b')');
+        p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
         if let Some(qualifier) = &self.qualifier {
             p.print_ascii_byte(b'.');
             qualifier.print(p, ctx);
@@ -4063,6 +4321,7 @@ impl Gen for TSImportType<'_> {
 
 impl Gen for TSImportTypeQualifier<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         match self {
             TSImportTypeQualifier::Identifier(ident) => {
                 p.print_name(ident.name.as_str());
@@ -4071,6 +4330,7 @@ impl Gen for TSImportTypeQualifier<'_> {
                 qualified.print(p, ctx);
             }
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -4078,15 +4338,19 @@ impl Gen for TSImportTypeQualifiedName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.left.print(p, ctx);
         p.print_ascii_byte(b'.');
+        p.print_ts_leading_comments(self.right.node_id());
         p.print_name(self.right.name.as_str());
+        p.print_ts_trailing_comments(self.right.node_id());
     }
 }
 
 impl Gen for TSTypeParameterInstantiation<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_comments_before_punctuation(self.node_id());
         p.print_ascii_byte(b'<');
         p.print_list(&self.params, ctx);
         p.print_ascii_byte(b'>');
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -4098,15 +4362,16 @@ impl Gen for TSIndexSignature<'_> {
         if self.readonly {
             p.print_str("readonly ");
         }
+        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            p.print_before_token(&comments);
+        }
         p.print_ascii_byte(b'[');
+        p.print_ts_leading_comments(self.parameter.node_id());
         p.print_name(self.parameter.name.as_str());
-        p.print_colon();
-        p.print_soft_space();
-        self.parameter.type_annotation.print(p, ctx);
+        p.print_type_annotation(&self.parameter.type_annotation, ctx);
+        p.print_ts_trailing_comments(self.parameter.node_id());
         p.print_ascii_byte(b']');
-        p.print_colon();
-        p.print_soft_space();
-        self.type_annotation.print(p, ctx);
+        p.print_type_annotation(&self.type_annotation, ctx);
     }
 }
 
@@ -4115,14 +4380,18 @@ impl Gen for TSTupleElement<'_> {
         match self {
             match_ts_type!(TSTupleElement) => self.to_ts_type().print(p, ctx),
             TSTupleElement::TSOptionalType(ts_type) => {
+                p.print_ts_leading_comments(ts_type.node_id());
                 p.wrap(parenthesize_check_type_of_postfix_type(&ts_type.type_annotation), |p| {
                     ts_type.type_annotation.print(p, ctx);
                 });
                 p.print_ascii_byte(b'?');
+                p.print_ts_trailing_comments(ts_type.node_id());
             }
             TSTupleElement::TSRestType(ts_type) => {
+                p.print_ts_leading_comments(ts_type.node_id());
                 p.print_str("...");
                 ts_type.type_annotation.print(p, ctx);
+                p.print_ts_trailing_comments(ts_type.node_id());
             }
         }
     }
@@ -4131,8 +4400,10 @@ impl Gen for TSTupleElement<'_> {
 impl Gen for TSNamedTupleMember<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.label.print(p, ctx);
+        p.print_ts_trailing_comments(self.label.node_id());
         if self.optional {
             p.print_ascii_byte(b'?');
+            p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
         }
         p.print_colon();
         p.print_soft_space();
@@ -4147,17 +4418,21 @@ impl Gen for TSExternalModuleDeclaration<'_> {
         }
         p.print_str("module");
         p.print_space_before_identifier();
+        p.print_ts_leading_comments(self.id.node_id());
         p.print_string_literal(&self.id, false);
+        p.print_ts_trailing_comments(self.id.node_id());
 
         if let Some(attributes) = &self.attributes {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             p.print_str("with");
-            p.print_soft_space();
+            p.print_ts_comments_after_token(attributes.node_id(), Slot::Leading);
+            p.print_soft_space_after_comments();
             print_ts_module_attributes(attributes, p, ctx);
+            p.print_ts_trailing_comments(attributes.node_id());
         }
 
         if let Some(body) = &self.body {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             body.print(p, ctx);
         } else {
             p.print_semicolon();
@@ -4168,17 +4443,30 @@ impl Gen for TSExternalModuleDeclaration<'_> {
 
 fn print_ts_module_attributes(attributes: &WithClause<'_>, p: &mut Codegen, ctx: Context) {
     let Some(first) = attributes.with_entries.first() else {
-        p.print_str("{}");
+        p.print_ascii_byte(b'{');
+        if let Some(comments) = p.take_comments(attributes.node_id(), Slot::Dangling) {
+            p.indent();
+            p.print_standalone_comments(&comments);
+            p.dedent();
+            p.print_indent();
+        }
+        p.print_ascii_byte(b'}');
         return;
     };
     // ESTree exposes only the entries. Anchor braces to the first and last entries
     // so native and ESTree codegen produce the same source maps.
     let span = Span::new(first.span.start, attributes.with_entries.last().unwrap().span.end);
-    p.print_curly_braces(span, false, |p| {
+    p.print_ts_body(attributes.node_id(), span, false, |p| {
         for attribute in &attributes.with_entries {
-            p.print_leading_comments(attribute.span.start);
+            p.print_leading_comments(attribute.node_id());
             p.print_indent();
-            attribute.print(p, ctx);
+            attribute.key.print(p, ctx);
+            p.print_ts_trailing_comments(attribute.key.node_id());
+            p.print_colon();
+            p.print_ts_comments_after_token(attribute.value.node_id(), Slot::Leading);
+            p.print_soft_space_after_comments();
+            p.print_string_literal(&attribute.value, false);
+            p.print_ts_trailing_comments(attribute.node_id());
             p.print_semicolon();
             p.print_soft_newline();
         }
@@ -4192,18 +4480,22 @@ impl Gen for TSNamespaceDeclaration<'_> {
         }
         p.print_str(self.kind.as_str());
         p.print_space_before_identifier();
+        p.print_ts_leading_comments(self.id.node_id());
         self.id.print(p, ctx);
+        p.print_ts_trailing_comments(self.id.node_id());
 
         let mut body = &self.body;
         loop {
             match body {
                 TSNamespaceDeclarationBody::TSNamespaceDeclaration(namespace) => {
                     p.print_ascii_byte(b'.');
+                    p.print_ts_leading_comments(namespace.node_id());
                     namespace.id.print(p, ctx);
+                    p.print_ts_trailing_comments(namespace.id.node_id());
                     body = &namespace.body;
                 }
                 TSNamespaceDeclarationBody::TSModuleBlock(body) => {
-                    p.print_soft_space();
+                    p.print_soft_space_after_comments();
                     body.print(p, ctx);
                     break;
                 }
@@ -4227,9 +4519,10 @@ impl Gen for TSGlobalDeclaration<'_> {
 
 impl Gen for TSModuleBlock<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         let is_empty = self.directives.is_empty() && self.body.is_empty();
-        p.print_curly_braces(self.span, is_empty, |p| {
-            p.print_directives_and_statements(&self.directives, &self.body, self.span.end, ctx);
+        p.print_ts_body(self.node_id(), self.span, is_empty, |p| {
+            p.print_directives_and_statements(&self.directives, &self.body, ctx);
         });
         p.needs_semicolon = false;
     }
@@ -4278,11 +4571,13 @@ impl Gen for TSTypeAliasDeclaration<'_> {
         }
         p.print_str("type");
         p.print_space_before_identifier();
+        p.print_ts_leading_comments(self.id.node_id());
         self.id.print(p, ctx);
+        p.print_ts_trailing_comments(self.id.node_id());
         if let Some(type_parameters) = &self.type_parameters {
             type_parameters.print(p, ctx);
         }
-        p.print_soft_space();
+        p.print_soft_space_after_comments();
         p.print_ascii_byte(b'=');
         p.print_soft_space();
         // A leftmost bare `intrinsic` reference in the alias body must keep parentheses,
@@ -4302,35 +4597,32 @@ impl Gen for TSInterfaceDeclaration<'_> {
         }
         p.print_str("interface");
         p.print_hard_space();
+        p.print_ts_leading_comments(self.id.node_id());
         self.id.print(p, ctx);
+        p.print_ts_trailing_comments(self.id.node_id());
         if let Some(type_parameters) = &self.type_parameters {
             type_parameters.print(p, ctx);
         }
         if !self.extends.is_empty() {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             p.print_space_before_identifier();
             p.print_str("extends ");
             p.print_list(&self.extends, ctx);
         }
-        p.print_soft_space();
-        p.print_curly_braces(self.body.span, self.body.body.is_empty(), |p| {
-            for item in &self.body.body {
-                p.print_leading_comments(item.span().start);
-                p.print_indent();
-                item.print(p, ctx);
-                p.print_semicolon();
-                p.print_soft_newline();
-            }
-        });
+        p.print_soft_space_after_comments();
+        p.print_ts_leading_comments(self.body.node_id());
+        p.print_ts_members(self.body.node_id(), self.body.span, &self.body.body, ctx);
     }
 }
 
 impl Gen for TSInterfaceHeritage<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         self.type_name.print(p, ctx);
         if let Some(type_parameters) = &self.type_arguments {
             type_parameters.print(p, ctx);
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -4344,23 +4636,26 @@ impl Gen for TSEnumDeclaration<'_> {
             p.print_str("const ");
         }
         p.print_str("enum ");
+        p.print_ts_leading_comments(self.id.node_id());
         self.id.print(p, ctx);
-        p.print_soft_space();
+        p.print_ts_trailing_comments(self.id.node_id());
+        p.print_soft_space_after_comments();
         self.body.print(p, ctx);
     }
 }
 
 impl Gen for TSEnumBody<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_curly_braces(self.span, self.members.is_empty(), |p| {
+        p.print_ts_leading_comments(self.node_id());
+        p.print_ts_body(self.node_id(), self.span, self.members.is_empty(), |p| {
             for (index, member) in self.members.iter().enumerate() {
-                p.print_leading_comments(member.span().start);
+                p.print_leading_comments(member.node_id());
                 p.print_indent();
                 member.print(p, ctx);
                 if index != self.members.len() - 1 {
                     p.print_comma();
                 }
-                p.print_soft_newline();
+                p.print_ts_member_end(member.node_id());
             }
         });
     }
@@ -4368,28 +4663,36 @@ impl Gen for TSEnumBody<'_> {
 
 impl Gen for TSEnumMember<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        let computed = self.id.is_computed();
+        if let TSEnumMemberName::ComputedTemplateString(decl) = &self.id {
+            p.add_source_mapping(decl.quasis.first().unwrap().span);
+        }
+        if computed {
+            p.print_ascii_byte(b'[');
+        }
+        p.print_ts_leading_comments(self.id.node_id());
         match &self.id {
             TSEnumMemberName::Identifier(decl) => decl.print(p, ctx),
-            TSEnumMemberName::String(decl) => p.print_string_literal(decl, false),
-            TSEnumMemberName::ComputedString(decl) => {
-                p.print_ascii_byte(b'[');
+            TSEnumMemberName::String(decl) | TSEnumMemberName::ComputedString(decl) => {
                 p.print_string_literal(decl, false);
-                p.print_ascii_byte(b']');
             }
             TSEnumMemberName::ComputedTemplateString(decl) => {
                 let quasi = decl.quasis.first().unwrap();
-                p.add_source_mapping(quasi.span);
-
-                p.print_str("[`");
+                p.print_ascii_byte(b'`');
                 p.print_template_quasi_raw(quasi.value.raw.as_str(), false);
-                p.print_str("`]");
+                p.print_ascii_byte(b'`');
             }
         }
-
+        p.print_ts_trailing_comments(self.id.node_id());
+        if computed {
+            p.print_ascii_byte(b']');
+        }
+        p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
         if let Some(init) = &self.initializer {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             p.print_equal();
             p.print_soft_space();
+            p.print_leading_comments_before_expression(init);
             init.print_expr(p, Precedence::Comma, ctx);
         }
     }
@@ -4408,10 +4711,7 @@ impl Gen for TSConstructorType<'_> {
         p.print_ascii_byte(b'(');
         self.params.print(p, ctx);
         p.print_ascii_byte(b')');
-        p.print_soft_space();
-        p.print_str("=>");
-        p.print_soft_space();
-        self.return_type.print(p, ctx);
+        p.print_arrow_return_type(&self.return_type, ctx);
     }
 }
 
@@ -4431,15 +4731,21 @@ impl Gen for TSImportEqualsDeclaration<'_> {
 
 impl Gen for TSModuleReference<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         match self {
             Self::ExternalModuleReference(decl) => {
-                p.print_str("require(");
+                p.print_str("require");
+                p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
+                p.print_ascii_byte(b'(');
+                p.print_ts_leading_comments(decl.expression.node_id());
                 p.print_string_literal(&decl.expression, false);
+                p.print_ts_trailing_comments(decl.expression.node_id());
                 p.print_ascii_byte(b')');
             }
             Self::IdentifierReference(ident) => ident.print(p, ctx),
             Self::QualifiedName(qualified) => qualified.print(p, ctx),
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -4461,7 +4767,7 @@ impl GenExpr for V8IntrinsicExpression<'_> {
             p.add_source_mapping(self.span);
             p.print_ascii_byte(b'%');
             self.name.print(p, Context::empty());
-            p.print_arguments(self.span, &self.arguments, ctx);
+            p.print_arguments(self.node_id(), self.span, &self.arguments, ctx);
         });
     }
 }

@@ -3,6 +3,7 @@ mod fold_constants;
 mod iife;
 mod inline;
 mod inline_function;
+mod inline_object;
 mod minimize_binary_expression;
 mod minimize_conditional_expression;
 mod minimize_conditions;
@@ -27,6 +28,7 @@ use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
 use oxc_ecmascript::side_effects::MayHaveSideEffectsContext;
 use oxc_span::GetSpan;
@@ -34,7 +36,8 @@ use oxc_span::GetSpan;
 use crate::{Traverse, TraverseCtx, state::BodyFrame};
 
 pub use self::inline_function::PlacementBindings;
-use self::minimize_statements::Jump;
+pub use self::inline_object::ObjectReads;
+use self::minimize_statements::{FindNestedJump, Jump};
 pub use self::normalize::{Normalize, NormalizeOptions};
 
 /// Stateless peephole optimizer. Configuration and the per-pass
@@ -418,6 +421,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
+        ObjectReads::finish_pass(ctx);
         // skip merging import / export for cjs and scripts as they can't contain import stmt
         if !ctx.source_type().is_script() && !ctx.source_type().is_commonjs() {
             Self::merge_imports(&mut program.body, ctx);
@@ -442,6 +446,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
         Self::inline_single_use_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
+        ctx.state.preserved_comments.update_list(ctx.ancestry.parent(), stmts);
         ctx.state.reprocessing_statements = was_reprocessing;
     }
 
@@ -502,10 +507,17 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Statement::DoWhileStatement(s) => {
                     Self::drop_trailing_jump_in_body(&mut s.body, Jump::Continue, ctx);
+                    Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                     if s.test.get_side_free_boolean_value(ctx) == Some(false) {
                         Self::drop_trailing_jump_in_body(&mut s.body, Jump::Break, ctx);
+                        // A labeled loop can be the target of `continue label` inside a nested loop.
+                        if !ctx.parent().is_labeled_statement()
+                            && !FindNestedJump::has_loop_jump(&s.body)
+                        {
+                            let body = s.body.take_in(ctx);
+                            ctx.replace_statement(stmt, body);
+                        }
                     }
-                    Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                 }
                 Statement::TryStatement(_) => Self::try_fold_try(stmt, ctx),
                 Statement::LabeledStatement(_) => {
@@ -690,10 +702,12 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::fold_sequence_expression(expr, ctx);
                 }
                 Expression::StaticMemberExpression(_) => {
+                    Self::visit_object_member(expr, ctx);
                     Self::fold_static_member_expr(expr, ctx);
                     Self::replace_known_property_access(expr, ctx);
                 }
                 Expression::ComputedMemberExpression(_) => {
+                    Self::visit_object_member(expr, ctx);
                     Self::fold_computed_member_expr(expr, ctx);
                     Self::replace_known_property_access(expr, ctx);
                 }
@@ -705,6 +719,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::substitute_rotate_logical_expression(expr, ctx);
                 }
                 Expression::ChainExpression(_) => {
+                    Self::visit_object_member(expr, ctx);
                     Self::fold_chain_expr(expr, ctx);
                     Self::substitute_chain_expression(expr, ctx);
                 }
@@ -728,8 +743,12 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 Expression::AssignmentExpression(e) => {
                     Self::minimize_normal_assignment_to_combined_logical_assignment(e, ctx);
                     Self::minimize_normal_assignment_to_combined_assignment(e, ctx);
-                    Self::minimize_assignment_to_update_expression(expr, ctx);
-                    Self::remove_unused_assignment_expr(expr, ctx);
+                    if let Some(binary) = Self::minimize_returned_assignment(e, ctx) {
+                        ctx.replace_expression(expr, binary);
+                    } else {
+                        Self::minimize_assignment_to_update_expression(expr, ctx);
+                        Self::remove_unused_assignment_expr(expr, ctx);
+                    }
                 }
                 Expression::SequenceExpression(_) => {
                     Self::remove_sequence_expression(expr, ctx);
@@ -910,5 +929,42 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             return;
         }
         ctx.state.private_member_usage.record_use(node.left.name);
+    }
+}
+
+/// Tagged templates own a distinct template object per call site. Dropping a
+/// `var` declarator would leave it among the symbol's redeclarations.
+#[derive(Default)]
+struct FindVarOrTaggedTemplate {
+    found: bool,
+}
+
+impl FindVarOrTaggedTemplate {
+    fn in_expression(expr: &Expression) -> bool {
+        let mut visitor = Self::default();
+        visitor.visit_expression(expr);
+        visitor.found
+    }
+
+    fn in_statements(stmts: &[Statement]) -> bool {
+        let mut visitor = Self::default();
+        for stmt in stmts {
+            visitor.visit_statement(stmt);
+        }
+        visitor.found
+    }
+}
+
+impl<'a> VisitJs<'a> for FindVarOrTaggedTemplate {
+    fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
+        if it.kind.is_var() {
+            self.found = true;
+        } else {
+            walk_js::walk_variable_declaration(self, it);
+        }
+    }
+
+    fn visit_tagged_template_expression(&mut self, _it: &TaggedTemplateExpression<'a>) {
+        self.found = true;
     }
 }

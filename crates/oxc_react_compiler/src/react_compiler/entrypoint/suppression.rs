@@ -93,6 +93,10 @@ pub fn find_program_suppressions<S: AsRef<str>>(
     rule_names: &[S],
     flow_suppressions: bool,
 ) -> Vec<SuppressionRange> {
+    if comments.is_empty() || (rule_names.is_empty() && !flow_suppressions) {
+        return Vec::new();
+    }
+
     let mut suppression_ranges: Vec<SuppressionRange> = Vec::new();
     let mut disable_comment: Option<&Comment> = None;
     let mut enable_comment: Option<&Comment> = None;
@@ -101,10 +105,27 @@ pub fn find_program_suppressions<S: AsRef<str>>(
     let rule_names = (!rule_names.is_empty()).then_some(rule_names);
 
     for comment in comments {
-        let value = comment_value(comment, source_text);
+        let raw = comment.content_span().source_text(source_text);
+        let raw_bytes = raw.as_bytes();
+
+        // Fast-path skip comments that cannot match either ESLint/Oxlint or Flow suppressions.
+        let may_match_flow = flow_suppressions
+            && disable_comment.is_none()
+            && memchr::memchr(b'$', raw_bytes).is_some();
+        let may_match_eslint = rule_names.is_some()
+            && raw_bytes
+                .iter()
+                .find(|b| !b.is_ascii_whitespace())
+                .is_some_and(|&b| b == b'e' || b == b'o' || b >= 0x80);
+        if !may_match_flow && !may_match_eslint {
+            continue;
+        }
+
+        let value = raw.trim();
 
         // Check for eslint-disable-next-line (only if not already within a block)
-        if disable_comment.is_none()
+        if may_match_eslint
+            && disable_comment.is_none()
             && let Some(names) = rule_names
             && matches_eslint_disable_next_line(value, names)
         {
@@ -114,13 +135,13 @@ pub fn find_program_suppressions<S: AsRef<str>>(
         }
 
         // Check for Flow suppression (only if not already within a block)
-        if flow_suppressions && disable_comment.is_none() && matches_flow_suppression(value) {
+        if may_match_flow && disable_comment.is_none() && matches_flow_suppression(value) {
             disable_comment = Some(comment);
             enable_comment = Some(comment);
             source = Some(SuppressionSource::Flow);
         }
 
-        if let Some(names) = rule_names {
+        if may_match_eslint && let Some(names) = rule_names {
             // Check for eslint-disable (block start)
             if matches_eslint_disable(value, names) {
                 disable_comment = Some(comment);

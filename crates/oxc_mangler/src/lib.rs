@@ -629,6 +629,74 @@ impl<'a> Constraints<'a> {
     }
 }
 
+struct SlotLiveness<'a, 's> {
+    allocator: &'a Allocator,
+    scoping: &'s Scoping,
+    ast_nodes: &'s AstNodes<'s>,
+    has_redeclarations: bool,
+}
+
+impl<'a> SlotLiveness<'a, '_> {
+    fn root_slot(&self, symbol_id: SymbolId) -> Option<BitSet<'a>> {
+        let root = self.scoping.root_scope_id();
+        let mut live = None;
+        self.mark(symbol_id, &mut live, root, None, |used| used == root);
+        live
+    }
+
+    #[expect(clippy::inline_always, reason = "specialize ancestor checks for root slots")]
+    #[inline(always)]
+    fn mark(
+        &self,
+        symbol_id: SymbolId,
+        live: &mut Option<BitSet<'a>>,
+        scope_id: ScopeId,
+        catch_body_scope_id: Option<ScopeId>,
+        is_ancestor: impl Fn(ScopeId) -> bool,
+    ) {
+        let Self { allocator, scoping, ast_nodes, has_redeclarations } = *self;
+        // `var` is hoisted, so include the scope where it is declared
+        // (for cases like `function foo() { { var x; let y; } }`).
+        let declared_scope_id =
+            ast_nodes.get_node(scoping.symbol_declaration(symbol_id)).scope_id();
+
+        let mut mark_live = move |mut used_scope_id: ScopeId| {
+            if used_scope_id == scope_id || is_ancestor(used_scope_id) {
+                return;
+            }
+            let bits = live.get_or_insert_with(|| BitSet::new_in(scoping.scopes_len(), allocator));
+            while !bits.has_bit(used_scope_id.index()) {
+                bits.set_bit(used_scope_id.index());
+                let Some(parent) = scoping.scope_parent_id(used_scope_id) else { break };
+                if is_ancestor(parent) {
+                    break;
+                }
+                used_scope_id = parent;
+            }
+            debug_assert!(
+                scoping
+                    .scope_ancestors(used_scope_id)
+                    .skip(1)
+                    .all(|ancestor| bits.has_bit(ancestor.index()) || is_ancestor(ancestor)),
+                "Invariant violated: ancestor chain should be fully marked live"
+            );
+        };
+
+        for reference in scoping.get_resolved_references(symbol_id) {
+            mark_live(reference.scope_id());
+        }
+        if has_redeclarations {
+            for redeclaration in scoping.symbol_redeclarations(symbol_id).iter().skip(1) {
+                mark_live(ast_nodes.get_node(redeclaration.declaration).scope_id());
+            }
+        }
+        mark_live(declared_scope_id);
+        if let Some(body_scope_id) = catch_body_scope_id {
+            mark_live(body_scope_id);
+        }
+    }
+}
+
 impl<'a> SlotAssignment<'a> {
     /// Phase 2: assign every manglable binding a *slot*, reusing one slot across scopes whose
     /// live ranges don't overlap (greedy graph-colouring of the scope tree by liveness).
@@ -653,17 +721,21 @@ impl<'a> SlotAssignment<'a> {
             iter::repeat_n(SLOT_UNASSIGNED, scoping.symbols_len()),
             &allocator,
         );
-        let has_redeclarations = scoping.redeclared_symbols().next().is_some();
-        let mut max_bindings = 0;
+        let root = scoping.root_scope_id();
+        let liveness = SlotLiveness {
+            allocator,
+            scoping,
+            ast_nodes,
+            has_redeclarations: scoping.redeclared_symbols().next().is_some(),
+        };
+        let mut max_nested_bindings = 0;
         let mut ancestor_of =
             ArenaVec::from_iter_in(iter::repeat_n(None, scoping.scopes_len()), &allocator);
-        for (scope_id, bindings) in scoping.iter_bindings() {
-            if bindings.is_empty()
-                || (scope_id == scoping.root_scope_id() && !constraints.top_level)
-            {
+        for (scope_id, bindings) in scoping.iter_bindings().skip(1) {
+            if bindings.is_empty() {
                 continue;
             }
-            max_bindings = max_bindings.max(bindings.len());
+            max_nested_bindings = max_nested_bindings.max(bindings.len());
             for ancestor in scoping.scope_ancestors(scope_id).skip(1) {
                 if ancestor_of[ancestor.index()].is_some() {
                     break;
@@ -671,14 +743,19 @@ impl<'a> SlotAssignment<'a> {
                 ancestor_of[ancestor.index()] = Some(ancestor);
             }
         }
+        let root_bindings =
+            if constraints.top_level { scoping.get_bindings(root).len() } else { 0 };
+        let max_bindings = root_bindings.max(max_nested_bindings);
+        let slot_capacity = max_bindings.min(max_nested_bindings.saturating_mul(2));
+        let mut deferred_root_slots = ArenaVec::new_in(&allocator);
         let mut tmp_bindings = ArenaVec::with_capacity_in(max_bindings, &allocator);
         let mut slot_liveness =
-            ArenaVec::<Option<BitSet>>::with_capacity_in(max_bindings, &allocator);
+            ArenaVec::<Option<BitSet>>::with_capacity_in(slot_capacity, &allocator);
 
         // Walk down the scope tree and assign a slot number for each symbol. Doing it as a scope
         // walk (rather than a flat symbol loop) generates better code.
         for (scope_id, bindings) in scoping.iter_bindings() {
-            let is_root = scope_id == scoping.root_scope_id();
+            let is_root = scope_id == root;
             if bindings.is_empty() || (is_root && !constraints.top_level) {
                 continue;
             }
@@ -705,8 +782,24 @@ impl<'a> SlotAssignment<'a> {
             }
             tmp_bindings.sort_unstable();
 
-            if slot_liveness.len() < base54::FIRST_BASE && tmp_bindings.len() > base54::FIRST_BASE {
+            if tmp_bindings.len() > base54::FIRST_BASE
+                && slot_liveness.len().max(deferred_root_slots.len()) < base54::FIRST_BASE
+            {
                 Self::prefer_locals_for_early_slots(&mut tmp_bindings, scope_id, scoping);
+            }
+
+            if is_root {
+                for (slot, &symbol_id) in (0..).zip(&tmp_bindings) {
+                    slots[symbol_id.index()] = slot;
+                }
+                if tmp_bindings.len() > slot_capacity {
+                    deferred_root_slots = tmp_bindings;
+                    tmp_bindings = ArenaVec::with_capacity_in(max_nested_bindings, &allocator);
+                } else {
+                    slot_liveness
+                        .extend(tmp_bindings.iter().map(|&symbol| liveness.root_slot(symbol)));
+                }
+                continue;
             }
 
             let mark_descendants = ancestor_of[scope_id.index()].is_some();
@@ -728,73 +821,36 @@ impl<'a> SlotAssignment<'a> {
                 None
             };
 
+            let ancestors = ancestor_of.as_slice();
             let mut next_slot = 0;
             for &symbol_id in &tmp_bindings {
                 debug_assert_eq!(scoping.symbol_scope_id(symbol_id), scope_id);
-                while slot_liveness
-                    .get(next_slot)
-                    .and_then(Option::as_ref)
-                    .is_some_and(|bits| bits.has_bit(scope_id.index()))
-                {
+                let live = loop {
+                    let live = if next_slot < slot_liveness.len() {
+                        &mut slot_liveness[next_slot]
+                    } else {
+                        let Some(&root_symbol) = deferred_root_slots.get(next_slot) else {
+                            break slot_liveness.push_mut(None);
+                        };
+                        slot_liveness.push_mut(liveness.root_slot(root_symbol))
+                    };
+                    if live.as_ref().is_none_or(|bits| !bits.has_bit(scope_id.index())) {
+                        break live;
+                    }
                     next_slot += 1;
-                }
-                if next_slot == slot_liveness.len() {
-                    slot_liveness.push(None);
-                }
+                };
                 #[expect(
                     clippy::cast_possible_truncation,
                     reason = "at most one slot per SymbolId"
                 )]
                 let assigned_slot = next_slot as Slot;
                 slots[symbol_id.index()] = assigned_slot;
+                if mark_descendants {
+                    liveness.mark(symbol_id, live, scope_id, catch_body_scope_id, move |used| {
+                        ancestors[used.index()] == Some(scope_id)
+                    });
+                }
                 next_slot += 1;
-                if !mark_descendants {
-                    continue;
-                }
-
-                // `var` is hoisted, so include the scope where it is declared
-                // (for cases like `function foo() { { var x; let y; } }`).
-                let declared_scope_id =
-                    ast_nodes.get_node(scoping.symbol_declaration(symbol_id)).scope_id();
-
-                let live = &mut slot_liveness[assigned_slot as usize];
-                let mut mark_live = |mut used_scope_id: ScopeId| {
-                    if used_scope_id == scope_id
-                        || ancestor_of[used_scope_id.index()] == Some(scope_id)
-                    {
-                        return;
-                    }
-                    let bits =
-                        live.get_or_insert_with(|| BitSet::new_in(scoping.scopes_len(), allocator));
-                    while !bits.has_bit(used_scope_id.index()) {
-                        bits.set_bit(used_scope_id.index());
-                        let Some(parent) = scoping.scope_parent_id(used_scope_id) else { break };
-                        if ancestor_of[parent.index()] == Some(scope_id) {
-                            break;
-                        }
-                        used_scope_id = parent;
-                    }
-                    debug_assert!(
-                        scoping.scope_ancestors(used_scope_id).skip(1).all(|ancestor| {
-                            bits.has_bit(ancestor.index())
-                                || ancestor_of[ancestor.index()] == Some(scope_id)
-                        }),
-                        "Invariant violated: ancestor chain should be fully marked live"
-                    );
-                };
-
-                for reference in scoping.get_resolved_references(symbol_id) {
-                    mark_live(reference.scope_id());
-                }
-                if has_redeclarations {
-                    for redeclaration in scoping.symbol_redeclarations(symbol_id).iter().skip(1) {
-                        mark_live(ast_nodes.get_node(redeclaration.declaration).scope_id());
-                    }
-                }
-                mark_live(declared_scope_id);
-                if let Some(body_scope_id) = catch_body_scope_id {
-                    mark_live(body_scope_id);
-                }
             }
 
             // Repair an orphaned named-fn-expr name: a same-named body declaration
@@ -810,14 +866,18 @@ impl<'a> SlotAssignment<'a> {
                 && let Some(id) = &func.id
                 && let Some(&shadower) = bindings.get(&id.name)
                 && shadower != id.symbol_id()
-                && constraints.is_mangle_candidate(id.symbol_id(), scoping, is_root)
+                && constraints.is_mangle_candidate(id.symbol_id(), scoping, false)
                 && slots[shadower.index()] != SLOT_UNASSIGNED
             {
                 slots[id.symbol_id().index()] = slots[shadower.index()];
             }
         }
 
-        Self { slots, total_slots: slot_liveness.len(), eval_reserved_names }
+        Self {
+            slots,
+            total_slots: deferred_root_slots.len().max(slot_liveness.len()),
+            eval_reserved_names,
+        }
     }
 
     fn prefer_locals_for_early_slots(

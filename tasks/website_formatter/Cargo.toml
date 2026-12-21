@@ -16,6 +16,7 @@ doctest = false
 bpaf = { workspace = true, features = ["docgen"] }
 oxfmt = { workspace = true }
 pico-args = { workspace = true }
+project-root = { workspace = true }
 # indexmap2 / preserve_order: emit schema properties in declaration order.
 # Also keeps the standalone `just formatter-schema-json` build consistent with
 # CI's workspace-wide build, where feature unification enables them via `oxc_linter`.
@@ -25,7 +26,6 @@ website_common = { workspace = true }
 
 [dev-dependencies]
 insta = { workspace = true }
-project-root = { workspace = true }
 
 [package.metadata.cargo-shear]
 ignored = ["bpaf", "serde_json"]

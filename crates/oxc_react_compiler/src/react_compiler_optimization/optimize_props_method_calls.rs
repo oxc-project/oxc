@@ -15,8 +15,9 @@
 
 use std::mem::replace;
 
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{HirFunction, InstructionValue, is_props_type};
+use crate::react_compiler_hir::{
+    HirFunction, InstructionValue, environment::Environment, is_props_type,
+};
 
 pub fn optimize_props_method_calls(func: &mut HirFunction, env: &Environment) {
     for (_block_id, block) in &func.body.blocks {

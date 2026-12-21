@@ -209,7 +209,7 @@ unicode-segmentation = "1.13.3" # Unicode grapheme segmentation
 #
 javascript-globals = "2.0.0" # JavaScript global definitions
 json-strip-comments = "3.1.1" # Strip JSON comments
-oxc-browserslist = "5.0.0" # Browser compatibility queries
+oxc-browserslist = "5.0.2" # Browser compatibility queries
 oxc_index = { version = "5.0.0", features = ["nonmax", "serde"] } # Type-safe indices
 oxc_resolver = "11.24.3" # Module resolution
 oxc_sourcemap = "11.0.0" # Source map generation
@@ -272,7 +272,7 @@ rayon = "1.12.0" # Data parallelism
 ropey = "1.6.1" # Rope text structure
 rust-lapper = "2.0.0" # Interval tree
 saphyr = "0.4.0" # YAML parser
-schemars = { package = "oxc-schemars", version = "0.9.1" } # JSON schema generation
+schemars = { package = "oxc-schemars", version = "0.9.3" } # JSON schema generation
 self_cell = "1.2.2" # Self-referential structs
 seq-macro = "0.3.6" # Sequence macros
 simdutf8 = { version = "0.1.5", features = ["aarch64_neon"] } # SIMD UTF-8 validation

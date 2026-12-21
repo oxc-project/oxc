@@ -304,6 +304,13 @@ pub struct StyledComponents<'a> {
 }
 
 impl StyledComponents<'_> {
+    pub(super) fn has_bindings(&self) -> bool {
+        let bindings = &self.styled_bindings;
+        bindings.styled.is_some()
+            || bindings.namespace.is_some()
+            || bindings.helpers.iter().any(Option::is_some)
+    }
+
     pub fn new(options: StyledComponentsOptions) -> Self {
         Self {
             options,

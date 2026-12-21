@@ -1,3 +1,4 @@
+use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
@@ -5,8 +6,9 @@ use oxc_ecmascript::{
     side_effects::MayHaveSideEffects,
 };
 use oxc_span::GetSpan;
+use oxc_syntax::precedence::GetPrecedence;
 
-use crate::TraverseCtx;
+use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
 
 use super::PeepholeOptimizations;
 
@@ -268,6 +270,61 @@ impl<'a> PeepholeOptimizations {
             e.unbox().right
         });
         ctx.set_assignment_operator(expr, new_op);
+    }
+
+    /// `return x += y` → `return x + y` when the assignment is the only read of a local.
+    pub fn minimize_returned_assignment(
+        assign: &mut AssignmentExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        if !matches!(
+            ctx.parent(),
+            Ancestor::ReturnStatementArgument(_) | Ancestor::ArrowFunctionExpressionBody(_)
+        ) || ctx.options().unused != CompressOptionsUnused::Remove
+        {
+            return None;
+        }
+        let op = assign.operator.to_binary_operator()?;
+        let AssignmentTarget::AssignmentTargetIdentifier(id) = &assign.left else { return None };
+        let scoping = ctx.scoping();
+        let symbol = scoping.get_reference(id.reference_id()).symbol_id()?;
+        let flags = scoping.symbol_flags(symbol);
+        let scope = scoping.symbol_scope_id(symbol);
+        if !flags.is_variable()
+            || flags.is_const_variable()
+            || ctx.state.symbols.is_implicitly_observable(symbol)
+            || !ctx.state.symbols.references(symbol).has_single_read()
+            || scoping.scope_flags(scope).contains_direct_eval()
+            || Self::read_crosses_function_boundary(ctx.current_scope_id(), scope, ctx)
+        {
+            return None;
+        }
+        // A finally block can cancel the return and let a loop repeat the same read.
+        for ancestor in ctx.ancestors() {
+            match ancestor {
+                Ancestor::FunctionBody(_) | Ancestor::ArrowFunctionExpressionBody(_) => break,
+                Ancestor::WithStatementBody(_)
+                | Ancestor::TryStatementBlock(_)
+                | Ancestor::TryStatementHandler(_) => return None,
+                _ => {}
+            }
+        }
+        // Extra parentheses around the right operand would cost more than the saved `=`.
+        match &assign.right {
+            Expression::BinaryExpression(rhs) if rhs.operator.precedence() <= op.precedence() => {
+                return None;
+            }
+            Expression::LogicalExpression(_)
+            | Expression::ConditionalExpression(_)
+            | Expression::AssignmentExpression(_)
+            | Expression::ArrowFunctionExpression(_)
+            | Expression::YieldExpression(_)
+            | Expression::PrivateInExpression(_) => return None,
+            _ => {}
+        }
+        let left = ctx.new_read_identifier(id.span, id.name, Some(symbol));
+        let right = assign.right.take_in(ctx);
+        Some(Expression::new_binary_expression(assign.span, left, op, right, ctx))
     }
 
     /// Compress `a -= 1` to `--a` and `a -= -1` to `++a`

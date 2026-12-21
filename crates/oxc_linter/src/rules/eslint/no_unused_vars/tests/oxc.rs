@@ -1090,6 +1090,9 @@ fn test_self_call() {
             if (count === 0) return () => count
             return () => createThunk(count - 1)()
         })()",
+        "const f = () => f(); f();",
+        "export function run(cb) { cb = () => cb(); return cb(); }",
+        "export function outer(value) { return () => value; }",
     ];
 
     let fail = vec![
@@ -1129,6 +1132,8 @@ fn test_self_call() {
         //         }
         //     }
         // }",
+        "let f; f = () => f();",
+        "var f; var f = () => f();",
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)

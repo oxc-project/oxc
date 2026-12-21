@@ -9,11 +9,11 @@ use smallvec::SmallVec;
 
 use oxc_index::IndexSlice;
 
-use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::{
     ArrayElement, ArrayPatternElement, BasicBlock, BlockId, FunctionId, HirFunction, IdentifierId,
     Instruction, InstructionValue, JsxAttribute, JsxTag, ManualMemoDependencyRoot,
     ObjectPropertyKey, ObjectPropertyOrSpread, Pattern, Place, PlaceOrSpread, ScopeId, Terminal,
+    environment::Environment,
 };
 
 // =============================================================================
@@ -23,6 +23,10 @@ use crate::react_compiler_hir::{
 /// Operand/lvalue lists are almost always 1-4 entries; keep them inline instead
 /// of heap-allocating a `Vec` for every instruction visited.
 pub type PlaceList = SmallVec<[Place; 4]>;
+
+/// Identifier ID lists are almost always 1-4 entries; keep them inline instead
+/// of heap-allocating a `Vec` for every instruction or terminal visited.
+pub type IdentifierIdList = SmallVec<[IdentifierId; 4]>;
 
 /// Non-switch terminals reference at most five blocks; keep those block IDs inline.
 pub type TerminalBlockList = SmallVec<[BlockId; 5]>;
@@ -855,13 +859,13 @@ impl Default for ScopeBlockTraversal {
 
 /// Collect all lvalue IdentifierIds from an instruction.
 /// Convenience wrapper around `each_instruction_lvalue` that maps to ids.
-pub fn each_instruction_lvalue_ids(instr: &Instruction) -> Vec<IdentifierId> {
+pub fn each_instruction_lvalue_ids(instr: &Instruction) -> IdentifierIdList {
     each_instruction_lvalue(instr).into_iter().map(|p| p.identifier).collect()
 }
 
 /// Collect all operand IdentifierIds from an instruction.
 /// Convenience wrapper around `each_instruction_operand` that maps to ids.
-pub fn each_instruction_operand_ids(instr: &Instruction, env: &Environment) -> Vec<IdentifierId> {
+pub fn each_instruction_operand_ids(instr: &Instruction, env: &Environment) -> IdentifierIdList {
     each_instruction_operand(instr, env).into_iter().map(|p| p.identifier).collect()
 }
 
@@ -870,13 +874,13 @@ pub fn each_instruction_operand_ids(instr: &Instruction, env: &Environment) -> V
 pub fn each_instruction_value_operand_ids(
     value: &InstructionValue,
     env: &Environment,
-) -> Vec<IdentifierId> {
+) -> IdentifierIdList {
     each_instruction_value_operand(value, env).into_iter().map(|p| p.identifier).collect()
 }
 
 /// Collect all operand IdentifierIds from a terminal.
 /// Convenience wrapper around `each_terminal_operand` that maps to ids.
-pub fn each_terminal_operand_ids(terminal: &Terminal) -> Vec<IdentifierId> {
+pub fn each_terminal_operand_ids(terminal: &Terminal) -> IdentifierIdList {
     each_terminal_operand(terminal).into_iter().map(|p| p.identifier).collect()
 }
 

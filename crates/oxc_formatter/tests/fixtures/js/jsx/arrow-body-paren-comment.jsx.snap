@@ -1,9 +1,8 @@
 ---
 source: crates/oxc_formatter/tests/fixtures/mod.rs
-assertion_line: 43
 ---
 ==================== Input ====================
-// A JSX arrow body keeps the walk out (`assignment_chain_leaf_end`):
+// A JSX arrow body keeps the walk out (`right_edge_leaf_end`):
 // when multiline, the parens are re-printed and the comment stays inside them
 multiline = (a) => (<div>
   <span>very long content here to force multiline breaking of the jsx element</span>
@@ -17,7 +16,7 @@ flat = (a) => (<div /> /* second pass */);
 ------------------
 { printWidth: 80 }
 ------------------
-// A JSX arrow body keeps the walk out (`assignment_chain_leaf_end`):
+// A JSX arrow body keeps the walk out (`right_edge_leaf_end`):
 // when multiline, the parens are re-printed and the comment stays inside them
 multiline = (a) => (
   <div>
@@ -32,7 +31,7 @@ multiline = (a) => (
 flat = (a) => <div /> /* second pass */;
 
 ---------- Not idempotent (second pass) ----------
-// A JSX arrow body keeps the walk out (`assignment_chain_leaf_end`):
+// A JSX arrow body keeps the walk out (`right_edge_leaf_end`):
 // when multiline, the parens are re-printed and the comment stays inside them
 multiline = (a) => (
   <div>
@@ -49,7 +48,7 @@ flat = (a) => <div />; /* second pass */
 -------------------
 { printWidth: 100 }
 -------------------
-// A JSX arrow body keeps the walk out (`assignment_chain_leaf_end`):
+// A JSX arrow body keeps the walk out (`right_edge_leaf_end`):
 // when multiline, the parens are re-printed and the comment stays inside them
 multiline = (a) => (
   <div>
@@ -62,7 +61,7 @@ multiline = (a) => (
 flat = (a) => <div /> /* second pass */;
 
 ---------- Not idempotent (second pass) ----------
-// A JSX arrow body keeps the walk out (`assignment_chain_leaf_end`):
+// A JSX arrow body keeps the walk out (`right_edge_leaf_end`):
 // when multiline, the parens are re-printed and the comment stays inside them
 multiline = (a) => (
   <div>

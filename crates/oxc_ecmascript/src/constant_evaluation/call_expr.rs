@@ -92,6 +92,7 @@ pub fn try_fold_known_global_methods<'a>(
         "at" | "charAt" => try_fold_string_char_at(arguments, name, object, ctx),
         "charCodeAt" | "codePointAt" => try_fold_string_char_code(arguments, name, object, ctx),
         "startsWith" => try_fold_starts_with(arguments, object, ctx),
+        "endsWith" => try_fold_ends_with(arguments, object, ctx),
         "replace" | "replaceAll" => try_fold_string_replace(arguments, name, object, ctx),
         "fromCharCode" => try_fold_string_from_char_code(arguments, object, ctx),
         "fromCodePoint" => try_fold_string_from_code_point(arguments, object, ctx),
@@ -420,6 +421,40 @@ fn try_fold_starts_with<'a>(
     // A search value with a lone surrogate could still match the same half of a formed pair,
     // which the byte comparison misses, so it stays unfolded.
     Some(ConstantValue::Boolean(s.value.starts_with(arg.value.as_str()?)))
+}
+
+fn try_fold_ends_with<'a>(
+    args: &ArenaVec<'a, Argument<'a>>,
+    object: &Expression<'a>,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> Option<ConstantValue<'a>> {
+    if args.len() > 2 {
+        return None;
+    }
+    let Expression::StringLiteral(string) = object else { return None };
+    let argument = |index: usize| match args.get(index) {
+        Some(arg) => side_free_primitive(arg.as_expression()?, ctx),
+        None => Some(ConstantValue::Undefined),
+    };
+    let search = argument(0)?.into_js_str(ctx)?;
+    let position = argument(1)?;
+    let value = string.value;
+    if matches!(position, ConstantValue::Undefined)
+        && let Some(suffix) = search.as_str()
+    {
+        return Some(ConstantValue::Boolean(value.ends_with(suffix)));
+    }
+
+    let length = value.len_utf16();
+    let end = match position {
+        ConstantValue::Undefined => length,
+        position => (position.to_number(ctx)?.to_integer_or_infinity() as usize).min(length),
+    };
+    let search_length = search.len_utf16();
+    let matches = end.checked_sub(search_length).is_some_and(|start| {
+        value.encode_utf16().skip(start).take(search_length).eq(search.encode_utf16())
+    });
+    Some(ConstantValue::Boolean(matches))
 }
 
 fn try_fold_string_replace<'a>(

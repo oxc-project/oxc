@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 216/216 (100.00%)
-Positive Passed: 216/216 (100.00%)
-Negative Passed: 375/375 (100.00%)
+AST Parsed     : 217/217 (100.00%)
+Positive Passed: 217/217 (100.00%)
+Negative Passed: 380/380 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -760,6 +760,15 @@ Negative Passed: 375/375 (100.00%)
    ·              ─────
  9 │ }
    ╰────
+
+  × The keyword 'yield' is reserved
+   ╭─[misc/fail/contextual-binding-lookahead-index-context.ts:5:14]
+ 4 │ function* generatorClass() {
+ 5 │   class C { [yield: string]: unknown }
+   ·              ─────
+ 6 │ }
+   ╰────
+  note: Classes are always strict mode code
 
   × Unexpected token
    ╭─[misc/fail/contextual-binding-lookahead-index-modifier.ts:1:23]
@@ -1991,10 +2000,50 @@ Negative Passed: 375/375 (100.00%)
    ·                       ─────
    ╰────
 
+  × The keyword 'static' is reserved
+   ╭─[misc/fail/index-signature-strict.ts:1:23]
+ 1 │ export interface A { [static: string]: string }
+   ·                       ──────
+ 2 │ export interface B { [yield: string]: string }
+   ╰────
+  note: Modules are always strict mode code
+
+  × The keyword 'yield' is reserved
+   ╭─[misc/fail/index-signature-strict.ts:2:23]
+ 1 │ export interface A { [static: string]: string }
+ 2 │ export interface B { [yield: string]: string }
+   ·                       ─────
+ 3 │ export interface C { [eval: string]: string }
+   ╰────
+  note: Modules are always strict mode code
+
+  × Cannot assign to 'eval' in strict mode
+   ╭─[misc/fail/index-signature-strict.ts:3:23]
+ 2 │ export interface B { [yield: string]: string }
+ 3 │ export interface C { [eval: string]: string }
+   ·                       ────
+ 4 │ export interface D { [arguments: string]: string }
+   ╰────
+  note: Modules are always strict mode code
+
+  × Cannot assign to 'arguments' in strict mode
+   ╭─[misc/fail/index-signature-strict.ts:4:23]
+ 3 │ export interface C { [eval: string]: string }
+ 4 │ export interface D { [arguments: string]: string }
+   ·                       ─────────
+   ╰────
+  note: Modules are always strict mode code
+
   × TS(2368): Type parameter name cannot be 'string'
    ╭─[misc/fail/infer-reserved-type-name.ts:1:29]
  1 │ type T<X> = X extends infer string ? string : never;
    ·                             ──────
+   ╰────
+
+  × Cannot use `await` as an identifier in an async context
+   ╭─[misc/fail/interface-await.mts:1:37]
+ 1 │ async function f() { interface I { [await: string]: number } }
+   ·                                     ─────
    ╰────
 
   × Invalid Character ``
@@ -6543,6 +6592,30 @@ Negative Passed: 375/375 (100.00%)
  1 │ @d export type {};
  2 │ @d export type * from 'm';
    · ──
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/ts-definite-accessor-line-break.ts:3:3]
+ 2 │   accessor x
+ 3 │   !: number;
+   ·   ─
+ 4 │ }
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/ts-definite-field-comment-line-break.ts:3:6]
+ 2 │   x /*
+ 3 │   */ !: number;
+   ·      ─
+ 4 │ }
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/ts-definite-field-line-break.ts:3:3]
+ 2 │   x
+ 3 │   !: number;
+   ·   ─
+ 4 │ }
    ╰────
 
   × `await` is only allowed within async functions and at the top levels of modules

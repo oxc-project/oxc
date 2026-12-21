@@ -1,4 +1,4 @@
-// A JSX arrow body keeps the walk out (`assignment_chain_leaf_end`):
+// A JSX arrow body keeps the walk out (`right_edge_leaf_end`):
 // when multiline, the parens are re-printed and the comment stays inside them
 multiline = (a) => (<div>
   <span>very long content here to force multiline breaking of the jsx element</span>

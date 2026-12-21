@@ -6,6 +6,11 @@
 <p>a<b >x</b>c > d</p>
 <div>x > y <p>plain words after</p></div>
 <p>text a<!-- c -->b more</p>
+<p>a<i >x</i>b{c}</p>
+<span>a
+<!-- c -->b</span>
+<span>a<!-- c -->
+<!-- d -->b</span>
 
 `````
 
@@ -26,5 +31,14 @@
   x > y<p>plain words after</p>
 </div>
 <p>text a<!-- c -->b more</p>
+<p>a<i>x</i>b{c}</p>
+<span>
+  a
+  <!-- c -->b
+</span>
+<span>
+  a<!-- c -->
+  <!-- d -->b
+</span>
 
 `````

@@ -11,6 +11,61 @@ fn test_same_value(code: &str) {
 }
 
 #[test]
+fn test_object_keys() {
+    test_value("Object.keys({})", "[]");
+    test_value("Object['keys']({b: 1, a: 2, b: 3})", "['b', 'a']");
+    test_value(
+        "Object.keys({b: 1, 10: 0, '2': 1, a: 2, 2n: 3, 0: 4, ['c']: 5})",
+        "['0', '2', '10', 'b', 'a', 'c']",
+    );
+    test_value(
+        "Object.keys({a: 1, '01': 2, 4294967295: 3, 4294967294: 4, '-0': 5, '+1': 6})",
+        "['4294967294', 'a', '01', '4294967295', '-0', '+1']",
+    );
+    test_value("Object.keys({__proto__: {a: 1}, b: 2})", "['b']");
+    test_value("Object.keys({'__proto__': null, ['__proto__']: 1})", "['__proto__']");
+    test_value("Object.keys({__proto__() {}})", "['__proto__']");
+    test(
+        "function f(__proto__) { return Object.keys({__proto__}) }",
+        "function f(__proto__) { return ['__proto__'] }",
+    );
+    test_value("Object.keys({get a() { throw 1 }, b() {}, set a(v) { g(v) }})", "['a', 'b']");
+    test_value(r"Object.keys({'\uD800': 1, '\uD801': 2})", r"['\uD800', '\uD801']");
+    test_value("Object.keys({a: 0, b: 1}).length", "2");
+    test_value("Object.keys({a: 0, 3: 1})[0]", "'3'");
+    test_value("Object.keys({1e20: 0})", "['100000000000000000000']");
+    test_value("Object.keys({[true]: 1, [-1]: 2})", "['true', '-1']");
+    test_value("Object.keys([])", "[]");
+    test_value("Object.keys([1, 2, 3])", "['0', '1', '2']");
+    test_value("Object.keys([1, , 3])", "['0', '2']");
+    test_value("Object.keys([,,])", "[]");
+    test_value("Object.keys(true)", "[]");
+    test_value("Object.keys(-42)", "[]");
+    test_value("Object.keys(10n)", "[]");
+    test_value("Object.keys(/a/)", "[]");
+}
+
+#[test]
+fn test_object_keys_no_fold() {
+    test_same("function f(Object) { return Object.keys({a: 1}) }");
+    test_same_value("other.keys({a: 1})");
+    test_same_value("Object.keys()");
+    test_same_value("Object.keys(null)");
+    test_same_value("Object.keys(void 0)");
+    test_same_value("Object.keys(...args)");
+    test_same_value("Object.keys({}, f())");
+    test_same_value("Object.keys(obj)");
+    test_same_value("Object.keys({[key]: 1})");
+    test_same_value("Object.keys({[f()]: 1})");
+    test_same_value("Object.keys({...obj})");
+    test_same_value("Object.keys({a: f(), a: 2})");
+    test_same_value("Object.keys({__proto__: f()})");
+    test_same_value("Object.keys([f()])");
+    test_same_value("Object.keys([...items])");
+    test_same_value("Object.keys('abc')");
+}
+
+#[test]
 fn test_array_index_of() {
     test_value("[].indexOf(1)", "-1");
     test_value("[].lastIndexOf()", "-1");
@@ -93,6 +148,34 @@ fn test_string_includes() {
     test_same_value("'abc'.includes('a', 0, f())");
 }
 
+#[test]
+fn test_string_ends_with() {
+    test_value("'abc'.endsWith('c')", "!0");
+    test_value("'abc'.endsWith('C')", "!1");
+    test_value("'abc'.endsWith('b')", "!1");
+    test_value("'abc'.endsWith('ab', '2.9')", "!0");
+    test_value("'abc'.endsWith('ab', 1)", "!1");
+    test_value("'abc'.endsWith('c', undefined)", "!0");
+    test_value("'abc'.endsWith('c', NaN)", "!1");
+    test_value("'abc'.endsWith('c', Infinity)", "!0");
+    test_value("'abc'.endsWith('', -1)", "!0");
+    test_value("'undefined'.endsWith()", "!0");
+    test_value("'123'.endsWith(3)", "!0");
+    test_value("'😀x'.endsWith('😀', 2)", "!0");
+    test_value(r"'😀'.endsWith('\uDE00')", "!0");
+    test_value(r"'😀'.endsWith('\uD83D', 1)", "!0");
+    test_same_value("'abc'.endsWith(/c/)");
+    test_same_value("'abc'.endsWith({ [Symbol.match]: !0 })");
+    test_same_value("'abc'.endsWith('', 0n)");
+    test_same_value("'abc'.endsWith('c', { valueOf() { return f() } })");
+    test_same_value("'abc'.endsWith(needle)");
+    test_same_value("'abc'.endsWith('c', end)");
+    test_same_value("'abc'.endsWith(...args)");
+    test_same_value("'abc'.endsWith(void f())");
+    test_same_value("'abc'.endsWith('c', void f())");
+    test_same_value("'abc'.endsWith('c', 3, f())");
+}
+
 #[expect(clippy::literal_string_with_formatting_args)]
 #[test]
 fn test_string_index_of() {
@@ -143,6 +226,22 @@ fn test_string_index_of() {
     test("x = 'abc'.indexOf('a', 4294967296)", "x = -1");
     test("x = 'éb'.lastIndexOf('b')", "x = 1");
     test("x = 'abab'.lastIndexOf('b', NaN)", "x = 3");
+}
+
+#[test]
+fn test_try_fold_array_reverse() {
+    test_value("[].reverse()", "[]");
+    test_value("[1].reverse()", "[1]");
+    test_value("[1, 2, 3].reverse()", "[3, 2, 1]");
+    test_value("['a', -1, null, 2n].reverse()", "[2n, null, -1, 'a']");
+    test_value("[[1, 2], [3, 4]].reverse()", "[[3, 4], [1, 2]]");
+    test_value("[1, 2]['reverse']()", "[2, 1]");
+    test_value("[1, 2, 3].reverse().join('')", "'321'");
+    test_same_value("items.reverse()");
+    test_same_value("[, 1].reverse()");
+    test_same_value("[1, ...items].reverse()");
+    test_same_value("[first(), second()].reverse()");
+    test_same_value("[1, 2].reverse(f())");
 }
 
 #[test]
@@ -1419,6 +1518,37 @@ fn test_number_constants() {
     test_target("v = Number.MAX_SAFE_INTEGER", "v = 9007199254740991", "chrome51");
     test_target("v = Number.MIN_SAFE_INTEGER", "v = -9007199254740991", "chrome51");
     test_target("v = Number.EPSILON", "v = Number.EPSILON", "chrome51");
+}
+
+#[test]
+fn test_fold_object_property_access() {
+    test_value("({foo: 'foo'}).foo", "'foo'");
+    test_value("({a: 1, 'b-c': 2})['b-c']", "2");
+    test_value("({1: 'one'})[1]", "'one'");
+    test_value("({a: 1, a: 2}).a", "2");
+    test_value("({a: {b: 3}}).a.b", "3");
+    test_value("({a: f(), b: () => unused}).a", "f()");
+    test_value("({a: 1})?.a", "1");
+    test_value("({a}).a", "a");
+
+    test_same_value("({a: 1}).missing");
+    test_same_value("({__proto__: null}).__proto__");
+    test_same_value("({get a() { return 1 }}).a");
+    test_same_value("({a: 1, set a(v) {}}).a");
+    test_same_value("({a() { return this }}).a");
+    test_same_value("({a: () => 1}).a");
+    test_same_value("({a: 1, ...obj}).a");
+    test_same_value("({a: 1, [key]: 2}).a");
+    test_same_value("({a: 1})[key]");
+    test_same_value("({a: f(), a: 2}).a");
+    test_same_value("({a: 1, b: f()}).a");
+    test_same_value("({a: f}).a()");
+    test_same_value("({a: f}).a?.()");
+    test_same_value("({a: f}).a`text`");
+    test_same_value("typeof ({a: missing}).a");
+    test_same_value("delete ({a: obj.x}).a");
+    test_same("({a: obj.x}).a = 1");
+    test_same_value("({a: obj.x}).a++");
 }
 
 #[test]

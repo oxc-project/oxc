@@ -3,7 +3,7 @@
 use oxc_formatter_core::{FormatElement, Preformatted, SourceRun};
 use oxc_span::Span;
 
-use crate::{ExpressionLayout, ExpressionRoot, JsEmbeddedIn, ast_nodes::AstNodes};
+use crate::{ExpressionLayout, ExpressionRoot, JsEmbeddedIn, QuoteStyle, ast_nodes::AstNodes};
 
 use super::JsFormatContext;
 
@@ -29,7 +29,7 @@ pub enum TopLevelSemicolons {
     /// As `semi` says.
     #[default]
     AsOptions,
-    /// The expression statement (by its span) prints without its semicolon, and no ASI guard.
+    /// The expression statement or variable declaration (by its span) prints without its semicolon, and no ASI guard.
     Omitted(Span),
     /// A `;` the program writes ends each statement but the last, and a lone one, so none needs an ASI guard (`semi: false`).
     Separated,
@@ -53,7 +53,7 @@ impl<'a> HostText<'a> {
     }
 
     /// The index of the part for the node starting at program offset `start`, if any.
-    pub(crate) fn part_index(&self, start: u32) -> Option<usize> {
+    fn part_index(&self, start: u32) -> Option<usize> {
         let at = start.checked_sub(self.shift)?;
         self.preformatted.parts.binary_search_by_key(&at, |&(at, _)| at).ok()
     }
@@ -153,10 +153,10 @@ impl<'ast> JsFormatContext<'ast> {
         taken
     }
 
-    /// The part is a `"`-quoted HTML attribute's value ([`crate::JsEmbeddedIn::in_html_attribute`]):
-    /// strings print in `'`, whatever they hold.
-    pub(crate) fn in_html_attribute(&self) -> bool {
-        self.embedding.embedded_in.in_html_attribute
+    /// The quote of the HTML attribute the part is the value of ([`crate::JsEmbeddedIn::html_attribute_quote`]):
+    /// strings print in the other, whatever they hold.
+    pub(crate) fn html_attribute_quote(&self) -> Option<QuoteStyle> {
+        self.embedding.embedded_in.html_attribute_quote
     }
 
     /// The host reads a pipe the code holds as `(a) | new (~"name")((x))` ([`crate::JsEmbeddedIn::pipes`]). A file has none.
@@ -176,12 +176,6 @@ impl<'ast> JsFormatContext<'ast> {
 
     pub(crate) fn host_text_mut(&mut self) -> Option<&mut HostText<'ast>> {
         self.embedding.host_text.as_mut()
-    }
-
-    /// The host prints its markup as HTML ([`crate::JsEmbeddedIn::markup_as_html`]).
-    #[inline]
-    pub(crate) fn markup_as_html(&self) -> bool {
-        self.embedding.embedded_in.markup_as_html
     }
 
     /// The host's markup children element ([`crate::JsxMarkup::children`]).

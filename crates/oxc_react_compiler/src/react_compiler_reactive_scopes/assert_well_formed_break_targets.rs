@@ -9,13 +9,12 @@
 
 use rustc_hash::FxHashSet;
 
-use crate::react_compiler_hir::{
-    BlockId, ReactiveFunction, ReactiveTerminal, ReactiveTerminalStatement,
-    environment::Environment,
-};
-
-use crate::react_compiler_reactive_scopes::visitors::{
-    ReactiveFunctionVisitor, visit_reactive_function,
+use crate::{
+    react_compiler_hir::{
+        BlockId, ReactiveFunction, ReactiveTerminal, ReactiveTerminalStatement,
+        environment::Environment,
+    },
+    react_compiler_reactive_scopes::visitors::{ReactiveFunctionVisitor, visit_reactive_function},
 };
 
 /// Assert that all break/continue targets reference existent labels.

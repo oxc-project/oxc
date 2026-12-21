@@ -127,7 +127,7 @@ pub fn string_method_value_type(name: &str) -> ValueType {
         "toLowerCase" | "toUpperCase" | "trim" | "trimStart" | "trimEnd" | "substring"
         | "slice" | "charAt" | "replace" | "replaceAll" => ValueType::String,
         "indexOf" | "lastIndexOf" | "charCodeAt" => ValueType::Number,
-        "includes" | "startsWith" => ValueType::Boolean,
+        "includes" | "startsWith" | "endsWith" => ValueType::Boolean,
         _ => ValueType::Undetermined,
     }
 }

@@ -847,6 +847,15 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.state.record_ast_change();
     }
 
+    /// Mark an object property subtree as about to be dropped. Same contract as
+    /// `drop_expression`.
+    #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn drop_object_property(&mut self, property: &ObjectPropertyKind<'a>) {
+        self.dropped_subtree_collector().visit_object_property_kind(property);
+        self.state.record_ast_change();
+    }
+
     /// Mark a class element subtree as about to be dropped. Same contract as
     /// `drop_expression`.
     #[inline]
