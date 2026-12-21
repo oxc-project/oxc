@@ -26,7 +26,7 @@ mod substitute_alternate_syntax;
 
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
-use oxc_allocator::{ArenaVec, GetAllocator, TakeIn};
+use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
@@ -458,8 +458,12 @@ impl<'a> PeepholeOptimizations {
                 Expression::AssignmentExpression(e) => {
                     Self::minimize_normal_assignment_to_combined_logical_assignment(e, ctx);
                     Self::minimize_normal_assignment_to_combined_assignment(e, ctx);
-                    Self::minimize_assignment_to_update_expression(expr, ctx);
-                    Self::remove_unused_assignment_expr(expr, ctx);
+                    if let Some(binary) = Self::minimize_returned_assignment(e, ctx) {
+                        ctx.replace_expression(expr, binary);
+                    } else {
+                        Self::minimize_assignment_to_update_expression(expr, ctx);
+                        Self::remove_unused_assignment_expr(expr, ctx);
+                    }
                 }
                 Expression::SequenceExpression(_) => {
                     Self::remove_sequence_expression(expr, ctx);
@@ -482,49 +486,6 @@ impl<'a> PeepholeOptimizations {
                 _ => {}
             }
         }
-    }
-
-    /// Settle, within the current pass, rewrites that statement-list
-    /// minimization enables in tree-shake-only mode.
-    ///
-    /// `minimize_statements` inlines single-use bindings and drops statements
-    /// after the traversal has already exited them, so the folds that those
-    /// rewrites enable would otherwise run only in the next pass. Re-walking
-    /// this list with the real traversal settles those rewrites here, with the
-    /// ancestor stack and scopes the parent-sensitive passes need. Nested lists
-    /// are re-walked as part of this walk and only minimize, so the settle
-    /// stays linear in the list.
-    fn resettle_statements_after_rewrites(
-        &mut self,
-        stmts: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
-        changes_on_entry: u32,
-    ) {
-        if !ctx.is_tree_shake_only()
-            || ctx.state.resettling_statements
-            || ctx.state.pass_changes.ast_changes == changes_on_entry
-        {
-            return;
-        }
-        ctx.state.resettling_statements = true;
-        // Bounded: every round but the last must change the AST, and the
-        // fixed-point loop remains the fallback for anything left.
-        for _ in 0..8 {
-            let before = ctx.state.pass_changes.ast_changes;
-            // A new pass starts with empty values. Leaving this pass's values
-            // in place lets the re-walk drop a write that the next pass keeps,
-            // because the declaration that initializes the value is visited
-            // after the write (`x = 10; throw e; var x`).
-            let saved = ctx.state.symbols.suspend_pass_scratch(ctx.allocator());
-            // SAFETY: called from `exit_statements` for this list, while the
-            // generated walk still has the list's parent on the ancestor stack.
-            unsafe { crate::generated::rewalk_statements(self, stmts, ctx) };
-            ctx.state.symbols.resume_pass_scratch(saved);
-            if ctx.state.pass_changes.ast_changes == before {
-                break;
-            }
-        }
-        ctx.state.resettling_statements = false;
     }
 
     /// Tree-shake-only statement exit passes.
@@ -667,19 +628,16 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // Statement-list rewrites can revisit a statement after later declarators were
         // traversed, so the in-order initialization proof must stay conservative here.
         let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
+        let changes_before_rewrites = ctx.state.pass_changes.ast_changes;
         Self::inline_single_use_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
-        let changes_on_entry = ctx.state.statement_list_changes.pop().unwrap_or(0);
-        self.resettle_statements_after_rewrites(stmts, ctx, changes_on_entry);
+        if ctx.is_tree_shake_only() && ctx.state.pass_changes.ast_changes != changes_before_rewrites
+        {
+            // These rewrites happen after the list's children have exited. Let the
+            // next ordinary pass revisit them with the normal ancestor stack.
+            ctx.state.pass_changes.late_statement_rewrite = true;
+        }
         ctx.state.reprocessing_statements = was_reprocessing;
-    }
-
-    fn enter_statements(
-        &mut self,
-        _stmts: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        ctx.state.statement_list_changes.push(ctx.state.pass_changes.ast_changes);
     }
 
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {

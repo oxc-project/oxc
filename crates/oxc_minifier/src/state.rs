@@ -45,6 +45,11 @@ pub struct PassChanges<'a> {
     /// tell whether it changed since it was last seen. Wraps.
     pub(crate) ast_changes: u32,
 
+    /// A statement-list rewrite happened after its children had been traversed.
+    /// Tree-shake-only mode must run one ordinary follow-up pass for it because
+    /// the rewrite can enable a parent-sensitive optimization.
+    pub(crate) late_statement_rewrite: bool,
+
     /// The first few call sites that recorded an AST change this pass, for
     /// the debug check that a skipped pass would have changed nothing.
     #[cfg(debug_assertions)]
@@ -85,6 +90,7 @@ impl<'a> PassChanges<'a> {
         Self {
             revisit_requested: false,
             ast_changes: 0,
+            late_statement_rewrite: false,
             #[cfg(debug_assertions)]
             change_sites: ChangeSites::default(),
             removed_references: BitSet::new_in(references_len, allocator),
@@ -160,16 +166,6 @@ pub struct MinifierState<'a> {
     /// traversed. Symbol values cannot establish initialization order during those rewrites.
     pub reprocessing_statements: bool,
 
-    /// Set while a tree-shake-only pass re-walks a statement list to settle
-    /// rewrites that `minimize_statements` enabled. Nested `exit_statements`
-    /// calls minimize but do not start another settle of their own.
-    pub resettling_statements: bool,
-
-    /// `PassChanges::ast_changes` on entry to each statement list currently
-    /// being traversed. Tree-shake-only settling re-walks a list when this
-    /// moved, including rewrites made while exiting a statement in the list.
-    pub statement_list_changes: Vec<u32>,
-
     /// Per-pass change accumulator populated by typed mutation helpers and
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
@@ -216,8 +212,6 @@ impl<'a> MinifierState<'a> {
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
             reprocessing_statements: false,
-            resettling_statements: false,
-            statement_list_changes: Vec::new(),
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
             placement_function_scopes: ArenaVec::new_in(&allocator),
@@ -318,11 +312,13 @@ impl<'a> MinifierState<'a> {
     }
 
     /// Whether another pass can decide anything differently: a fact some
-    /// decision read this pass has changed since, or the flush will change
-    /// declarations or direct-`eval` scope flags, which are not tracked per
-    /// read. See [Demand-driven passes](../docs/CORRECTNESS.md#demand-driven-passes).
+    /// decision read this pass has changed since, a late statement-list rewrite
+    /// needs the normal traversal, or the flush will change declarations or
+    /// direct-`eval` scope flags, which are not tracked per read. See
+    /// [Demand-driven passes](../docs/CORRECTNESS.md#demand-driven-passes).
     pub(crate) fn revisit_is_demanded(&self) -> bool {
-        !self.pass_changes.removed_declarations.is_empty()
+        self.pass_changes.late_statement_rewrite
+            || !self.pass_changes.removed_declarations.is_empty()
             || self.pass_changes.direct_eval_dropped
             || self.symbols.read_fact_changed()
     }

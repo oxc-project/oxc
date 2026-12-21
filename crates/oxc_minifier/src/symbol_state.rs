@@ -18,12 +18,6 @@ use crate::{
     symbol_value::{ReferenceCounts, SymbolValue},
 };
 
-/// Values and seen-reference bits saved across a same-pass re-walk.
-pub struct PassScratch<'a> {
-    values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
-    seen_references: BitSet<'a>,
-}
-
 /// Symbol-indexed data owned by the minifier.
 ///
 /// The fields stay separate because they have different storage and reset
@@ -256,32 +250,6 @@ impl<'a> SymbolState<'a> {
             *value = None;
         }
         self.fact_reads.reset();
-    }
-
-    /// Start a same-pass re-walk with the same empty value scratch a new pass
-    /// gets from [`Self::reset_values`], without dropping fact reads already
-    /// recorded for this pass.
-    pub fn suspend_pass_scratch(&mut self, allocator: &'a Allocator) -> PassScratch<'a> {
-        let symbols_len = self.values.len();
-        let values = std::mem::replace(
-            &mut self.values,
-            IndexVec::from_vec(std::iter::repeat_with(|| None).take(symbols_len).collect()),
-        );
-        let seen_references =
-            std::mem::replace(&mut self.seen_references, BitSet::new_in(symbols_len, allocator));
-        PassScratch { values, seen_references }
-    }
-
-    /// Restore scratch the re-walk did not rebuild. Declarations inside the
-    /// re-walked list initialize their own values again; declarations outside
-    /// it keep the values the current pass already recorded.
-    pub fn resume_pass_scratch(&mut self, saved: PassScratch<'a>) {
-        for (symbol_id, value) in saved.values.into_iter_enumerated() {
-            if self.values[symbol_id].is_none() {
-                self.values[symbol_id] = value;
-            }
-        }
-        self.seen_references.union(&saved.seen_references);
     }
 
     #[inline]

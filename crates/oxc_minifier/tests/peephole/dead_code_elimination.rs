@@ -450,11 +450,12 @@ fn keep_regexp_with_invalid_flags_for_modern_target() {
 #[test]
 fn pure_comment_re_evaluated_after_variable_inline() {
     // Inlining `ab` into the already-exited `new DataView(...)` checks its
-    // purity on the spot rather than in another pass.
+    // purity on the spot; the surrounding statement-list rewrite requests the
+    // ordinary follow-up pass.
     test_with_iterations(
         "export function f() { var ab = new ArrayBuffer(1); var dv = new DataView(ab); foo(dv); }",
         "export function f() {\n\tvar dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1));\n\tfoo(dv);\n}",
-        0,
+        1,
     );
     test(
         "export function f() { var a = 1; throw new Error(a); }",
@@ -827,7 +828,7 @@ fn remove_pure_function_calls() {
     test_same("function foo() { bar() } foo()");
 
     // `(0, fn)` keeps `fn` unnamed, but a call still runs `fn`.
-    test_with_iterations("var foo = true ? () => {} : 0; foo('a'), foo('b')", "", 0);
+    test_with_iterations("var foo = true ? () => {} : 0; foo('a'), foo('b')", "", 1);
     test("var foo = (0, function() {}); foo('a'), foo('b')", "");
     test("var foo = (0, (x) => x); foo('a'), foo('b')", "");
     test_same("var foo = (0, () => bar()); foo('a'), foo('b')");
@@ -1328,11 +1329,11 @@ fn dce_keeps_redundant_trailing_return() {
 
 #[test]
 fn regexp_marked_pure_in_inlining_pass() {
-    // Pass one inlines `f` and marks `new RegExp('x')` pure at once, and no
-    // fact read this pass changes.
+    // Pass one inlines `f` and marks `new RegExp('x')` pure at once; the
+    // surrounding statement-list rewrite requests the ordinary follow-up pass.
     test_with_iterations(
         "export function create() { var f = 'x'; var r = new RegExp(f); function run(node) { if (r.test(node)) y(); } return run; }",
         "export function create() { var r = /* @__PURE__ */ new RegExp('x'); function run(node) { if (r.test(node)) y(); } return run; }",
-        0,
+        1,
     );
 }

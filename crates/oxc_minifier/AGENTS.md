@@ -123,7 +123,8 @@ for the reasoning.
   `Scoping` references with the `ctx.scoping_*` helpers, not `ctx.scoping()`.
   A new fact that carries over between passes needs read tracking or explicit
   invalidation, and a rewrite that only an exited child enables must happen in
-  place in that mode. Debug builds check this by running the skipped pass.
+  place or explicitly request another pass in that mode. Debug builds check
+  this by running the skipped pass.
 - **Don't** create symbols or function declarations, move a reference into a
   different owning function, make a dead function reachable, or form a direct
   `eval`. Function liveness relies on these (see the transform contract in

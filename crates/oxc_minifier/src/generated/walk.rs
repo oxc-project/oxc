@@ -5961,7 +5961,7 @@ unsafe fn walk_js_doc_unknown_type<'a, Tr: Traverse<'a>>(
     traverser.exit_js_doc_unknown_type(&mut *node, ctx);
 }
 
-pub unsafe fn walk_statements<'a, Tr: Traverse<'a>>(
+unsafe fn walk_statements<'a, Tr: Traverse<'a>>(
     traverser: &mut Tr,
     stmts: *mut ArenaVec<'a, Statement<'a>>,
     ctx: &mut TraverseCtx<'a>,

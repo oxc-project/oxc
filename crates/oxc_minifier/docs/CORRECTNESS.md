@@ -255,19 +255,17 @@ read during the pass changed after the read. `FactReads` in
   drive a decision, unless `KeepVar` declares the binding again.
 
 A rewrite that only becomes possible after an ancestor or sibling already
-exited is a decision with no fact read. Where tree-shake-only mode has such
-rewrites, it applies them in place instead of waiting for the next pass:
+exited is a decision with no fact read. In tree-shake-only mode it must either
+be applied in place or explicitly demand another pass:
 
 - function and variable declaration statements recompute their function
   summaries on exit when their subtree changed;
 - an argument inlined into an already exited `new` expression rechecks whether
   the expression is pure;
 - a sequence that `remove_unused_expression` shrinks to one item is unwrapped;
-- when a statement list changed while it was traversed or minimized, tree-shake-only
-  mode re-walks that list in the same pass (`resettle_statements_after_rewrites`).
-  The re-walk uses the real traversal, so parent-sensitive passes still see the
-  ancestor stack. Nested lists only minimize during that re-walk; the outer list
-  is walked again while the re-walk keeps changing the AST.
+- statement-list rewrites performed after child traversal set
+  `PassChanges::late_statement_rewrite`, which requests one ordinary follow-up
+  pass with the normal ancestor stack.
 
 Full mode keeps the broad rule. Its size rewrites fold parents with already
 exited children (`a++, a === 6` → `++a === 6`, string concatenation,
