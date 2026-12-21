@@ -1163,3 +1163,59 @@ fn test_block_comment_line_terminators() {
         test_idempotency(&source);
     }
 }
+
+#[test]
+fn test_no_inline_annotations() {
+    use oxc_codegen::{CodegenOptions, CommentOptions};
+
+    let arrow = "const fn = () => /* @__NOINLINE__ */ ({ method() {} }).method();";
+    test_idempotency(arrow);
+    let options = CodegenOptions {
+        minify: true,
+        comments: CommentOptions { normal: false, ..CommentOptions::default() },
+        ..CodegenOptions::default()
+    };
+    crate::tester::test_options(
+        arrow,
+        "const fn=()=>/* @__NOINLINE__ */({method(){}}).method();",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "function f() { return (// #__NOINLINE__\ng()) }",
+        "function f(){return/* @__NOINLINE__ */g()}",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "use(/* #__NOINLINE__ */ ((f())));",
+        "use(/* #__NOINLINE__ */f());",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "use(/* @__NOINLINE__ */ (f?.()), /* #__NOINLINE__ */ ((obj?.f())));",
+        "use(/* @__NOINLINE__ */f?.(),/* #__NOINLINE__ */obj?.f());",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "use(/* @__NOINLINE__ */ (f?.()).x, /* @__NOINLINE__ */ (f?.().x));",
+        "use((/* @__NOINLINE__ */f?.()).x,f?.().x);",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "x / /*#__NOINLINE__*/ f();",
+        "x/ /*#__NOINLINE__*/f();",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "/*#__NOINLINE__*/ /* @__PURE__ */ f();",
+        "/*#__NOINLINE__*//* @__PURE__ */ f();",
+        options.clone(),
+    );
+    crate::tester::test_options(
+        "/* @__NOINLINE__ */ f();",
+        "f();",
+        CodegenOptions {
+            comments: CommentOptions { annotation: false, ..CommentOptions::default() },
+            ..options
+        },
+    );
+}

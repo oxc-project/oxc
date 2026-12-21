@@ -65,13 +65,7 @@ function Component(t0) {
 	}
 	let t3;
 	if ($[12] !== a || $[13] !== destA || $[14] !== destB || $[15] !== sound) {
-		t3 = () => {
-			if (a > 10) {
-				console.log(a);
-				console.log(sound);
-				console.log(destA, destB);
-			}
-		};
+		t3 = _temp(a, sound, destA, destB);
 		$[12] = a;
 		$[13] = destA;
 		$[14] = destB;
@@ -99,7 +93,7 @@ function Component(t0) {
 	useEffect(t3, t4);
 	let t5;
 	if ($[22] !== a || $[23] !== b) {
-		t5 = () => a + b;
+		t5 = _temp2(a, b);
 		$[22] = a;
 		$[23] = b;
 		$[24] = t5;
@@ -109,9 +103,7 @@ function Component(t0) {
 	const foo = t5;
 	let t6;
 	if ($[25] !== c || $[26] !== d) {
-		t6 = function bar() {
-			return (c + d) * 2;
-		};
+		t6 = _bar(c, d);
 		$[25] = c;
 		$[26] = d;
 		$[27] = t6;
@@ -135,4 +127,21 @@ function Component(t0) {
 		t7 = $[31];
 	}
 	return t7;
+}
+function _bar(c, d) {
+	return function bar() {
+		return (c + d) * 2;
+	};
+}
+function _temp2(a, b) {
+	return () => a + b;
+}
+function _temp(a, sound, destA, destB) {
+	return () => {
+		if (a > 10) {
+			console.log(a);
+			console.log(sound);
+			console.log(destA, destB);
+		}
+	};
 }

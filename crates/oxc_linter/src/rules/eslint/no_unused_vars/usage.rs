@@ -908,24 +908,18 @@ impl<'a> Symbol<'_, 'a> {
     /// class Foo { bar() { return new Foo() } }
     /// ```
     fn is_self_call(&self, reference: &Reference) -> bool {
-        let Some(ref_node) = self.get_ref_relevant_node(reference) else {
-            return false;
-        };
-
-        // Do the easy/fast path if possible. If we know its a class/fn from
-        // flags, that means it's declared within this file in an understandable
-        // way, and we can get a container scope id for it. This isn't possible
-        // for parameters, e.g. `function foo(cb) { cb = function() { cb() } }`
         if self.flags().is_function() || self.flags().is_class() {
             return self.is_self_call_simple(reference);
         }
 
-        // check for assignment/declaration of a function expression to a variable
-        if self.is_self_function_expr_assignment(ref_node) {
-            return true;
+        // A function expression assigned to this binding introduces a child scope.
+        // A read in the binding's own scope cannot be inside that function.
+        if reference.scope_id() == self.scope_id() {
+            return false;
         }
 
-        false
+        self.get_ref_relevant_node(reference)
+            .is_some_and(|node| self.is_self_function_expr_assignment(node))
     }
 
     fn is_self_function_expr_assignment(&self, ref_node: &AstNode<'a>) -> bool {

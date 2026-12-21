@@ -27,7 +27,7 @@ use super::{
         line_shape, printed_line_at, printed_line_opens_block, source_line_at,
     },
     link,
-    parts::{Atom, Parts, Sep},
+    parts::{Parts, Sep},
     text as words, with_depth,
 };
 
@@ -422,11 +422,11 @@ pub fn collect_inlines<'a>(
                 match b.kind {
                     HardBreakKind::Spaces => {
                         parts.push_str("  ");
-                        parts.push_atom(Atom::LiteralLine);
+                        parts.push_sep(Sep::LiteralLine);
                     }
                     HardBreakKind::Backslash => {
                         parts.push_str("\\");
-                        parts.push_atom(Atom::HardLine);
+                        parts.push_sep(Sep::HardLine);
                     }
                 }
                 f.context().raw_text().set(raw_line(i + 1, f));
@@ -496,12 +496,12 @@ pub fn collect_inlines<'a>(
                         let printed = print_code_span(c, f);
                         code_span_joined = !printed.contains('\n');
                         code_span_tail = printed.rsplit('\n').next();
-                        parts.push_lines(printed, Atom::VerbatimLine);
+                        parts.push_lines(printed);
                     }
                     Inline::Image(img) => link::collect_image(img, parts, f),
                     Inline::HtmlInline(h) => {
                         // Verbatim, continuation indentation included (mdast's `html` value is the source slice)
-                        parts.push_lines(join_pieces(&h.pieces, f), Atom::VerbatimLine);
+                        parts.push_lines(join_pieces(&h.pieces, f));
                     }
                     Inline::WikiLink(w) => {
                         let raw = f.context().slice(w.span);
@@ -517,11 +517,11 @@ pub fn collect_inlines<'a>(
                         parts.push_str("]]");
                     }
                     Inline::Liquid(l) => {
-                        parts.push_lines(join_pieces(&l.pieces, f), Atom::VerbatimLine);
+                        parts.push_lines(join_pieces(&l.pieces, f));
                     }
                     // Printed as written: remark-math trims math spans, but the match may be accidental
                     Inline::MathSpan(m) => {
-                        parts.push_lines(join_pieces(&m.pieces, f), Atom::VerbatimLine);
+                        parts.push_lines(join_pieces(&m.pieces, f));
                     }
                     // Printed as written; single-line by construction.
                     _ => parts.push_str(raw),

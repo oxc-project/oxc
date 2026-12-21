@@ -11,7 +11,6 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue},
     side_effects::MayHaveSideEffects,
 };
-use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
 
 use super::PeepholeOptimizations;
@@ -38,7 +37,7 @@ impl<'a> PeepholeOptimizations {
                 let new_value = match &e.argument {
                     Expression::Identifier(ident)
                         if matches!(ident.name.as_str(), "undefined" | "Infinity" | "NaN")
-                            && ident.is_global_reference(ctx.scoping()) =>
+                            && ctx.is_global_reference(ident) =>
                     {
                         false
                     }
@@ -85,7 +84,6 @@ impl<'a> PeepholeOptimizations {
         if Self::is_delete_argument(ctx) {
             return;
         }
-        // TODO: tryFoldObjectPropAccess(n, left, name)
         // `evaluate_value` only folds a narrow set of member accesses (currently
         // `.length` on constant strings/arrays) and bails cheaply otherwise.
         // Evaluate it first so the overwhelmingly common non-foldable access
@@ -104,7 +102,6 @@ impl<'a> PeepholeOptimizations {
         if Self::is_delete_argument(ctx) {
             return;
         }
-        // TODO: tryFoldObjectPropAccess(n, left, name)
         // See `fold_static_member_expr`: bail via the cheap `evaluate_value`
         // check before walking the object and key for side effects.
         let Some(value) = e.evaluate_value(ctx) else { return };

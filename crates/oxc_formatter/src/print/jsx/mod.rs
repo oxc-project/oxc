@@ -11,7 +11,7 @@ use opening_element::FormatOpeningElement;
 use oxc_span::GetSpan;
 
 use crate::{
-    AttributePosition, Format,
+    Format,
     ast_nodes::{AstNode, AstNodes},
     format_args,
     formatter::{
@@ -25,7 +25,7 @@ use crate::{
     write,
 };
 
-use super::FormatWrite;
+use super::{FormatWrite, semicolon::right_edge_leaf_end};
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXElement<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
@@ -204,7 +204,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXExpressionContainer<'a>> {
 
 /// A container holding `expression` (a child's, `child`, or an attribute's value), its `}` at `end`, prints it inline:
 /// the expression [`inlines_in_jsx_container`] names (a conditional or a binary too, in a child's),
-/// with no comment before it or between it and the `}`.
+/// with no comment before it or between it and the `}`,
+/// counting from its right edge leaf ([`right_edge_leaf_end`]): `{ok ? b : (c // c` + break + `)}` too.
 /// Also for a host whose braces lay out as a container's (`ExpressionLayout::JsxContainer`).
 pub fn container_inlines(
     expression: &Expression<'_>,
@@ -220,10 +221,9 @@ pub fn container_inlines(
                     | Expression::LogicalExpression(_)
                     | Expression::BinaryExpression(_)
             ));
-    let span = expression.span();
     inlines
-        && !f.comments().has_comment_before(span.start)
-        && !f.comments().has_comment_in_range(span.end, end)
+        && !f.comments().has_comment_before(expression.span().start)
+        && !f.comments().has_comment_in_range(right_edge_leaf_end(expression, f), end)
 }
 
 /// Tests if an expression inside of a [`JSXExpressionContainer`] should be inlined.
@@ -295,7 +295,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXEmptyExpression> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, JSXAttributeItem<'a>>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        if f.options().attribute_position == AttributePosition::Multiline {
+        if f.options().single_attribute_per_line {
             f.join_nodes_with_hardline().entries(self.iter());
         } else {
             f.join_nodes_with_soft_line().entries(self.iter());

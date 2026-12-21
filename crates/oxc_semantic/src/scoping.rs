@@ -3,7 +3,8 @@ use std::{collections::hash_map::Entry, fmt, mem};
 use rustc_hash::{FxHashMap, FxHashSet};
 use self_cell::self_cell;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn, CloneInSemanticIds};
+use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn, hash_map::EntryRef};
+use oxc_ast_macros::ast;
 use oxc_index::IndexVec;
 use oxc_span::Span;
 use oxc_str::{ArenaIdentHashMap, Ident, JSStr};
@@ -25,28 +26,13 @@ pub type UnresolvedReferences<'a> = ArenaIdentHashMap<'a, ArenaVec<'a, Reference
 ///
 /// A `var` redeclaring a catch parameter also links that parameter to the separate
 /// enclosing var binding; see [`Scoping::catch_var_binding`].
+#[ast]
 #[derive(Clone, Debug)]
+#[generate_derive(CloneIn)]
 pub struct Redeclaration {
     pub span: Span,
     pub declaration: NodeId,
     pub flags: SymbolFlags,
-}
-
-impl CloneIn<'_> for Redeclaration {
-    type Cloned = Self;
-
-    #[inline]
-    fn clone_in_impl(
-        &self,
-        with_semantic_ids: CloneInSemanticIds,
-        allocator: &Allocator,
-    ) -> Self::Cloned {
-        Self {
-            span: self.span,
-            declaration: self.declaration.clone_in_impl(with_semantic_ids, allocator),
-            flags: self.flags,
-        }
-    }
 }
 
 multi_index_vec! {
@@ -108,6 +94,9 @@ pub struct Scoping {
 
     /// Pre-computed enum member values and scope mappings.
     pub(crate) enum_data: EnumData,
+
+    /// Whether the program contains a decorator or an `accessor` class property.
+    pub(crate) has_decorators_or_auto_accessors: bool,
 
     /* Scope Tree - single allocation for all scope-indexed flat fields */
     scope_table: ScopeTable,
@@ -184,6 +173,7 @@ impl Scoping {
             references: IndexVec::new(),
             no_side_effects: FxHashSet::default(),
             enum_data: EnumData::default(),
+            has_decorators_or_auto_accessors: false,
             scope_table: ScopeTable::new(),
             cell: ScopingCell::new(allocator, |allocator| ScopingInner {
                 symbol_names: ArenaVec::new_in(&allocator),
@@ -610,6 +600,29 @@ impl Scoping {
         self.symbol_table.push(span, flags, scope_id, node_id)
     }
 
+    pub(crate) fn try_create_binding(
+        &mut self,
+        span: Span,
+        name: Ident<'_>,
+        flags: SymbolFlags,
+        scope_id: ScopeId,
+        node_id: NodeId,
+    ) -> Result<SymbolId, SymbolId> {
+        self.cell.with_dependent_mut(|allocator, cell| {
+            match cell.bindings[scope_id].entry_ref(&&name) {
+                EntryRef::Occupied(entry) => Err(*entry.get()),
+                EntryRef::Vacant(entry) => {
+                    let name = name.clone_in(allocator);
+                    let symbol_id = self.symbol_table.push(span, flags, scope_id, node_id);
+                    cell.symbol_names.push(name);
+                    cell.resolved_references.push(ArenaVec::new_in(&allocator));
+                    entry.insert_with_key(name, symbol_id);
+                    Ok(symbol_id)
+                }
+            }
+        })
+    }
+
     /// Create a new symbol, append symbol metadata to the symbol table, and bind it to a scope.
     pub(crate) fn create_symbol_with_binding(
         &mut self,
@@ -839,6 +852,17 @@ impl Scoping {
         &self.no_side_effects
     }
 
+    /// Whether [`SemanticBuilder`](crate::SemanticBuilder) saw a decorator or an `accessor` class
+    /// property in the program, including TypeScript-only ones such as decorators on `declare`
+    /// fields. Transforms use this to skip decorator lowering for programs without that syntax.
+    ///
+    /// It describes the program `SemanticBuilder` analyzed. Transforms don't update it, so it can
+    /// stay `true` after a transform lowers or removes every decorator. It is always `false` for a
+    /// `Scoping` not built by `SemanticBuilder`.
+    pub fn has_decorators_or_auto_accessors(&self) -> bool {
+        self.has_decorators_or_auto_accessors
+    }
+
     /// Get the computed constant value for an enum member symbol.
     pub fn get_enum_member_value(&self, symbol_id: SymbolId) -> Option<&ConstantValue> {
         self.enum_data.get_member_value(symbol_id)
@@ -1028,11 +1052,13 @@ impl Scoping {
     /// Add an unresolved reference to the root scope map.
     pub fn add_root_unresolved_reference(&mut self, name: Ident<'_>, reference_id: ReferenceId) {
         self.cell.with_dependent_mut(|allocator, cell| {
-            let name = name.clone_in(allocator);
-            cell.root_unresolved_references
-                .entry(name)
-                .or_insert_with(|| ArenaVec::new_in(&allocator))
-                .push(reference_id);
+            let references = match cell.root_unresolved_references.entry_ref(&&name) {
+                EntryRef::Occupied(entry) => entry.into_mut(),
+                EntryRef::Vacant(entry) => {
+                    entry.insert_with_key(name.clone_in(allocator), ArenaVec::new_in(&allocator))
+                }
+            };
+            references.push(reference_id);
         });
     }
 
@@ -1330,6 +1356,7 @@ impl Scoping {
             references: self.references.clone(),
             no_side_effects: self.no_side_effects.clone(),
             enum_data: self.enum_data.clone(),
+            has_decorators_or_auto_accessors: self.has_decorators_or_auto_accessors,
             scope_table: self.scope_table.clone(),
             cell: {
                 let allocator = Allocator::with_capacity(used_bytes);

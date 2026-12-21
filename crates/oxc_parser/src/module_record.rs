@@ -435,8 +435,10 @@ impl<'a> ModuleRecordBuilder<'a> {
             export_name: ExportExportName::Default(default_keyword_span),
             local_name,
             is_type: match &decl.declaration {
+                ExportDefaultDeclarationKind::FunctionDeclaration(func) => func.declare,
                 ExportDefaultDeclarationKind::ClassDeclaration(class) => class.declare,
-                _ => decl.is_typescript_syntax(),
+                ExportDefaultDeclarationKind::TSInterfaceDeclaration(_) => true,
+                _ => false,
             },
         };
         self.add_export_entry(export_entry);

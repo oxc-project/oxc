@@ -1,3 +1,4 @@
+use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
@@ -5,8 +6,9 @@ use oxc_ecmascript::{
     side_effects::MayHaveSideEffects,
 };
 use oxc_span::GetSpan;
+use oxc_syntax::precedence::GetPrecedence;
 
-use crate::TraverseCtx;
+use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
 
 use super::PeepholeOptimizations;
 
@@ -47,6 +49,31 @@ impl<'a> PeepholeOptimizations {
                     a = Self::join_with_left_associative_op(span, op, a, left, ctx);
                     b = right;
                 }
+                // "a op (b, c op d)" => "a op (b, c) op d" when `c` needs parentheses
+                // as the left operand of `op`, which the sequence's own parentheses
+                // then cover: "a && (b, (c || d) && e)" => "a && (b, c || d) && e"
+                Expression::SequenceExpression(mut sequence_expr)
+                    if matches!(
+                        sequence_expr.expressions.last(),
+                        Some(Expression::LogicalExpression(last))
+                            if last.operator == op && Self::binds_looser_than_logical(&last.left, op)
+                    ) =>
+                {
+                    let Some(Expression::LogicalExpression(last)) = sequence_expr.expressions.pop()
+                    else {
+                        unreachable!()
+                    };
+                    let LogicalExpression { left, right, .. } = last.unbox();
+                    sequence_expr.expressions.push(left);
+                    a = Self::join_with_left_associative_op(
+                        span,
+                        op,
+                        a,
+                        Expression::SequenceExpression(sequence_expr),
+                        ctx,
+                    );
+                    b = right;
+                }
                 b => break b,
             }
         };
@@ -55,6 +82,19 @@ impl<'a> PeepholeOptimizations {
         let mut logic_expr = Expression::new_logical_expression(span, a, op, b, ctx);
         Self::minimize_logical_expression(&mut logic_expr, ctx);
         logic_expr
+    }
+
+    /// Whether `expr` needs parentheses as the left operand of a logical `op`.
+    fn binds_looser_than_logical(expr: &Expression<'a>, op: LogicalOperator) -> bool {
+        match expr {
+            Expression::LogicalExpression(e) => e.operator != op,
+            Expression::AssignmentExpression(_)
+            | Expression::ConditionalExpression(_)
+            | Expression::ArrowFunctionExpression(_)
+            | Expression::YieldExpression(_)
+            | Expression::SequenceExpression(_) => true,
+            _ => false,
+        }
     }
 
     // `typeof foo === 'number'` -> `typeof foo == 'number'`
@@ -83,17 +123,22 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let left = e.left.value_type(ctx);
+        if left.is_undetermined() {
+            return;
+        }
         let right = e.right.value_type(ctx);
-        if left.is_undetermined() || right.is_undetermined() {
+        if right.is_undetermined() {
             return;
         }
         if left == right {
             match e.operator {
                 BinaryOperator::StrictInequality => {
                     e.operator = BinaryOperator::Inequality;
+                    ctx.notice_change();
                 }
                 BinaryOperator::StrictEquality => {
                     e.operator = BinaryOperator::Equality;
+                    ctx.notice_change();
                 }
                 _ => {}
             }
@@ -195,14 +240,13 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        ctx.mark_reference_as_read(write_id_ref.reference_id());
-
-        expr.operator = logical_expr.operator.to_assignment_operator();
+        let operator = logical_expr.operator.to_assignment_operator();
         ctx.drop_expression(&logical_expr.left);
         ctx.replace_expression_with(&mut expr.right, |e, _ctx| {
             let Expression::LogicalExpression(e) = e else { unreachable!() };
             e.unbox().right
         });
+        ctx.set_assignment_operator(expr, operator);
     }
 
     /// Compress `a = a + b` to `a += b`
@@ -220,14 +264,67 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        Self::mark_assignment_target_as_read(&expr.left, ctx);
-
-        expr.operator = new_op;
         ctx.drop_expression(&binary_expr.left);
         ctx.replace_expression_with(&mut expr.right, |e, _ctx| {
             let Expression::BinaryExpression(e) = e else { unreachable!() };
             e.unbox().right
         });
+        ctx.set_assignment_operator(expr, new_op);
+    }
+
+    /// `return x += y` → `return x + y` when the assignment is the only read of a local.
+    pub fn minimize_returned_assignment(
+        assign: &mut AssignmentExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        if !matches!(
+            ctx.parent(),
+            Ancestor::ReturnStatementArgument(_) | Ancestor::ArrowFunctionExpressionBody(_)
+        ) || ctx.options().unused != CompressOptionsUnused::Remove
+        {
+            return None;
+        }
+        let op = assign.operator.to_binary_operator()?;
+        let AssignmentTarget::AssignmentTargetIdentifier(id) = &assign.left else { return None };
+        let scoping = ctx.scoping();
+        let symbol = scoping.get_reference(id.reference_id()).symbol_id()?;
+        let flags = scoping.symbol_flags(symbol);
+        let scope = scoping.symbol_scope_id(symbol);
+        if !flags.is_variable()
+            || flags.is_const_variable()
+            || ctx.state.symbols.is_implicitly_observable(symbol)
+            || !ctx.state.symbols.references(symbol).has_single_read()
+            || scoping.scope_flags(scope).contains_direct_eval()
+            || Self::read_crosses_function_boundary(ctx.current_scope_id(), scope, ctx)
+        {
+            return None;
+        }
+        // A finally block can cancel the return and let a loop repeat the same read.
+        for ancestor in ctx.ancestors() {
+            match ancestor {
+                Ancestor::FunctionBody(_) | Ancestor::ArrowFunctionExpressionBody(_) => break,
+                Ancestor::WithStatementBody(_)
+                | Ancestor::TryStatementBlock(_)
+                | Ancestor::TryStatementHandler(_) => return None,
+                _ => {}
+            }
+        }
+        // Extra parentheses around the right operand would cost more than the saved `=`.
+        match &assign.right {
+            Expression::BinaryExpression(rhs) if rhs.operator.precedence() <= op.precedence() => {
+                return None;
+            }
+            Expression::LogicalExpression(_)
+            | Expression::ConditionalExpression(_)
+            | Expression::AssignmentExpression(_)
+            | Expression::ArrowFunctionExpression(_)
+            | Expression::YieldExpression(_)
+            | Expression::PrivateInExpression(_) => return None,
+            _ => {}
+        }
+        let left = ctx.new_read_identifier(id.span, id.name, Some(symbol));
+        let right = assign.right.take_in(ctx);
+        Some(Expression::new_binary_expression(assign.span, left, op, right, ctx))
     }
 
     /// Compress `a -= 1` to `--a` and `a -= -1` to `++a`

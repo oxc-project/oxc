@@ -1,27 +1,26 @@
-            | Oxc props   | ESBuild     | Oxc props   | ESBuild     |
-Original    | minified    | minified    | gzip        | gzip        | Iterations  | File
+Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 ------------------------------------------------------------------------------------------
-72.14 kB    | 22,374 B    | 23.70 kB    | 8,121 B     | 8.54 kB     |           2 | react.development.js
+72.14 kB    | 22,228 B    | 7,961 B     | 6,988 B     |           2 | react.development.js
 
-173.90 kB   | 54,847 B    | 59.82 kB    | 18,331 B    | 19.33 kB    |           2 | moment.js
+173.90 kB   | 54,525 B    | 18,115 B    | 16,490 B    |           2 | moment.js
 
-287.63 kB   | 88,917 B    | 90.07 kB    | 30,805 B    | 31.95 kB    |           2 | jquery.js
+287.63 kB   | 88,835 B    | 30,704 B    | 27,915 B    |           2 | jquery.js
 
-342.15 kB   | 114,543 B   | 118.14 kB   | 42,529 B    | 44.37 kB    |           2 | vue.js
+342.15 kB   | 113,671 B   | 41,817 B    | 37,257 B    |           3 | vue.js
 
-544.10 kB   | 68,823 B    | 72.48 kB    | 24,859 B    | 26.20 kB    |           2 | lodash.js
+544.10 kB   | 68,537 B    | 24,381 B    | 21,800 B    |           3 | lodash.js
 
-555.77 kB   | 261,214 B   | 270.13 kB   | 87,311 B    | 90.80 kB    |           2 | d3.js
+555.77 kB   | 260,133 B   | 86,394 B    | 73,046 B    |           3 | d3.js
 
-1.01 MB     | 435,674 B   | 458.89 kB   | 121,675 B   | 126.71 kB   |           2 | bundle.min.js
+1.01 MB     | 435,174 B   | 121,435 B   | 105,314 B   |           2 | bundle.min.js
 
-1.25 MB     | 633,417 B   | 646.76 kB   | 157,747 B   | 163.73 kB   |           3 | three.js
+1.25 MB     | 631,820 B   | 156,670 B   | 127,648 B   |           3 | three.js
 
-2.14 MB     | 706,496 B   | 724.14 kB   | 159,231 B   | 181.07 kB   |           2 | victory.js
+2.14 MB     | 702,667 B   | 156,720 B   | 122,348 B   |           3 | victory.js
 
-3.20 MB     | 957,257 B   | 1.01 MB     | 316,124 B   | 331.56 kB   |           3 | echarts.js
+3.20 MB     | 952,840 B   | 313,932 B   | 255,087 B   |           3 | echarts.js
 
-6.69 MB     | 2,118,882 B | 2.31 MB     | 452,472 B   | 488.28 kB   |           4 | antd.js
+6.69 MB     | 2,116,690 B | 451,189 B   | 354,334 B   |           3 | antd.js
 
-10.95 MB    | 3,299,337 B | 3.49 MB     | 842,513 B   | 915.50 kB   |           4 | typescript.js
+10.95 MB    | 3,281,447 B | 837,250 B   | 627,421 B   |           4 | typescript.js
 

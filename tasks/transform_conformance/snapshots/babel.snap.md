@@ -1,6 +1,6 @@
-commit: ab263aa5
+commit: 017fbdf9
 
-Passed: 755/1247
+Passed: 769/1256
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -202,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (214/276)
+# babel-plugin-transform-class-properties (214/279)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -276,6 +276,9 @@ x Output mismatch
 x Output mismatch
 
 * private/parenthesized-optional-member-tagged-template/input.js
+x Output mismatch
+
+* private/reevaluated-in-loop/input.js
 x Output mismatch
 
 * private/static-shadow/input.js
@@ -383,10 +386,16 @@ x Output mismatch
 * regression/6153/input.js
 x Output mismatch
 
+* regression/8882/input.js
+x Output mismatch
+
 * source-maps/private-get/input.js
 x Output mismatch
 
 * source-maps/private-set/input.js
+x Output mismatch
+
+* transparent-expr-wrappers/ts-assignment-targets/input.ts
 x Output mismatch
 
 
@@ -401,7 +410,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-private-methods (41/150)
+# babel-plugin-transform-private-methods (41/151)
 * accessors-assumption-privateFieldsAsProperties/basic/input.js
 x Output mismatch
 
@@ -485,6 +494,9 @@ x Expected transform error, but transformation succeeded: Duplicate private name
 
 * private-method/accessor-property-unsupported/input.js
 x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
+
+* private-method/loop/input.js
+x Output mismatch
 
 * private-method/parenthesized-optional-tagged-template/input.js
 x Output mismatch
@@ -938,7 +950,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-optional-chaining (37/49)
+# babel-plugin-transform-optional-chaining (38/50)
 * general/function-call-assumption-noDocumentAll-pureGetters/input.js
 x Output mismatch
 
@@ -1375,7 +1387,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (114/171)
+# babel-plugin-transform-typescript (114/175)
 * class/accessor-abstract-after-accessor-wrong-order/input.ts
 x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
 If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
@@ -1404,6 +1416,25 @@ If you have already enabled that plugin (or '@babel/preset-typescript'), make su
         modifiers only affect type checking, so using both is redundant.
 
 
+  x TS(18019): 'abstract' modifier cannot be used with a private identifier.
+    ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/class/accessor-allowDeclareFields-false/input.ts:12:3]
+ 11 |   accessor aa!: any;
+ 12 |   abstract accessor #s;
+    :   ^^^^^^^^
+ 13 |   abstract accessor f = 1;
+    `----
+
+
+  x TS(1267): Property 'f' cannot have an initializer because it is marked
+  | abstract.
+    ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/class/accessor-allowDeclareFields-false/input.ts:13:21]
+ 12 |   abstract accessor #s;
+ 13 |   abstract accessor f = 1;
+    :                     ^
+ 14 |   readonly accessor g;
+    `----
+
+
   x TS(1243): 'accessor' modifier cannot be used with 'readonly' modifier.
     ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/class/accessor-allowDeclareFields-false/input.ts:14:3]
  13 |   abstract accessor f = 1;
@@ -1427,6 +1458,25 @@ If you have already enabled that plugin (or '@babel/preset-typescript'), make su
    `----
   help: Private identifiers are enforced at runtime, while accessibility
         modifiers only affect type checking, so using both is redundant.
+
+
+  x TS(18019): 'abstract' modifier cannot be used with a private identifier.
+    ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/class/accessor-allowDeclareFields-true/input.ts:12:3]
+ 11 |   accessor aa!: any;
+ 12 |   abstract accessor #s;
+    :   ^^^^^^^^
+ 13 |   abstract accessor f = 1;
+    `----
+
+
+  x TS(1267): Property 'f' cannot have an initializer because it is marked
+  | abstract.
+    ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/class/accessor-allowDeclareFields-true/input.ts:13:21]
+ 12 |   abstract accessor #s;
+ 13 |   abstract accessor f = 1;
+    :                     ^
+ 14 |   readonly accessor g;
+    `----
 
 
   x TS(1243): 'accessor' modifier cannot be used with 'readonly' modifier.
@@ -1710,9 +1760,13 @@ rebuilt        : ScopeId(1): ["G", "_A"]
 x Output mismatch
 
 * optimize-const-enums/declare/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["A"]
-rebuilt        : ScopeId(0): []
+x Output mismatch
+
+* optimize-const-enums/declare-imported-reference/input.ts
+x Output mismatch
+
+* optimize-const-enums/declare-member-access/input.ts
+x Output mismatch
 
 * optimize-const-enums/export-const-enum/input.ts
 x Output mismatch
@@ -1733,6 +1787,14 @@ rebuilt        : SymbolId(0): []
 
 * optimize-const-enums/merged-exported/input.ts
 x Output mismatch
+
+* optimize-const-enums/merged-exported-reference/input.ts
+x Output mismatch
+
+* optimize-const-enums/merged-reference/input.ts
+Unresolved references mismatch:
+after transform: ["x"]
+rebuilt        : []
 
 * optimize-const-enums/namespace/input.ts
 x Output mismatch
@@ -1761,7 +1823,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-react-jsx (122/149)
+# babel-plugin-transform-react-jsx (128/149)
 * autoImport/after-polyfills-compiled-to-cjs/input.mjs
 x Output mismatch
 
@@ -1792,39 +1854,6 @@ x Expected transform error, but transformation succeeded: pragma and pragmaFrag 
 * react/should-disallow-spread-children/input.js
 x Expected transform error, but transformation succeeded: Spread children are not supported in React.
 
-* react/should-disallow-valueless-key/input.js
-
-  ! Please provide an explicit key value. Using "key" as a shorthand for
-  | "key={true}" is not allowed.
-   ,-[tasks/coverage/babel/packages/babel-plugin-transform-react-jsx/test/fixtures/react/should-disallow-valueless-key/input.js:2:15]
- 1 | 
- 2 | var x = [<div key></div>];
-   :               ^^^
-   `----
-
-
-* react/should-disallow-xml-namespacing/input.js
-
-  ! Namespace tags are not supported by default. React's JSX doesn't support
-  | namespace tags. You can set `throwIfNamespace: false` to bypass this
-  | warning.
-   ,-[tasks/coverage/babel/packages/babel-plugin-transform-react-jsx/test/fixtures/react/should-disallow-xml-namespacing/input.js:1:2]
- 1 | <Namespace:Component />;
-   :  ^^^^^^^^^^^^^^^^^^^
-   `----
-
-
-* react/should-throw-error-namespaces-if-not-flag/input.js
-
-  ! Namespace tags are not supported by default. React's JSX doesn't support
-  | namespace tags. You can set `throwIfNamespace: false` to bypass this
-  | warning.
-   ,-[tasks/coverage/babel/packages/babel-plugin-transform-react-jsx/test/fixtures/react/should-throw-error-namespaces-if-not-flag/input.js:1:2]
- 1 | <f:image />;
-   :  ^^^^^^^
-   `----
-
-
 * react/should-warn-when-importSource-is-set/input.js
 x Expected transform error, but transformation succeeded: importSource cannot be set when runtime is classic.
 
@@ -1836,39 +1865,6 @@ transform-react-jsx: unknown field `autoImport`, expected one of `runtime`, `dev
 
 * react-automatic/should-disallow-spread-children/input.js
 x Expected transform error, but transformation succeeded: Spread children are not supported in React.
-
-* react-automatic/should-disallow-valueless-key/input.js
-
-  ! Please provide an explicit key value. Using "key" as a shorthand for
-  | "key={true}" is not allowed.
-   ,-[tasks/coverage/babel/packages/babel-plugin-transform-react-jsx/test/fixtures/react-automatic/should-disallow-valueless-key/input.js:2:15]
- 1 | 
- 2 | var x = [<div key></div>];
-   :               ^^^
-   `----
-
-
-* react-automatic/should-disallow-xml-namespacing/input.js
-
-  ! Namespace tags are not supported by default. React's JSX doesn't support
-  | namespace tags. You can set `throwIfNamespace: false` to bypass this
-  | warning.
-   ,-[tasks/coverage/babel/packages/babel-plugin-transform-react-jsx/test/fixtures/react-automatic/should-disallow-xml-namespacing/input.js:1:2]
- 1 | <Namespace:Component />;
-   :  ^^^^^^^^^^^^^^^^^^^
-   `----
-
-
-* react-automatic/should-throw-error-namespaces-if-not-flag/input.js
-
-  ! Namespace tags are not supported by default. React's JSX doesn't support
-  | namespace tags. You can set `throwIfNamespace: false` to bypass this
-  | warning.
-   ,-[tasks/coverage/babel/packages/babel-plugin-transform-react-jsx/test/fixtures/react-automatic/should-throw-error-namespaces-if-not-flag/input.js:1:2]
- 1 | <f:image />;
-   :  ^^^^^^^
-   `----
-
 
 * react-automatic/should-warn-when-pragma-or-pragmaFrag-is-set/input.js
 x Expected transform error, but transformation succeeded: pragma and pragmaFrag cannot be set when runtime is automatic.
@@ -1938,28 +1934,7 @@ transform-react-jsx-development: unknown field `sourceSelf`, expected one of `ru
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
 
-# babel-plugin-proposal-decorators (0/8)
-* 2023-11-misc/setting-private-method/input.js
-x Expected transform error, but transformation succeeded: Decorated private methods are read-only, but "#x" is updated via this expression.
-
-* 2023-11-misc/setting-private-method-in-body/input.js
-x Expected transform error, but transformation succeeded: Decorated private methods are read-only, but "#x" is updated via this expression.
-
-* 2023-11-misc/setting-private-method-via-array-pattern/input.js
-x Expected transform error, but transformation succeeded: Decorated private methods are read-only, but "#x" is updated via this expression.
-
-* 2023-11-misc/setting-private-method-via-for-of/input.js
-x Expected transform error, but transformation succeeded: Decorated private methods are read-only, but "#x" is updated via this expression.
-
-* 2023-11-misc/setting-private-method-via-object-pattern/input.js
-x Expected transform error, but transformation succeeded: Decorated private methods are read-only, but "#x" is updated via this expression.
-
-* 2023-11-misc/setting-private-method-via-rest/input.js
-x Expected transform error, but transformation succeeded: Decorated private methods are read-only, but "#x" is updated via this expression.
-
-* 2023-11-misc/setting-private-method-via-update/input.js
-x Expected transform error, but transformation succeeded: Decorated private methods are read-only, but "#x" is updated via this expression.
-
+# babel-plugin-proposal-decorators (7/8)
 * legacy-regression/7030/input.js
 x Output mismatch
 

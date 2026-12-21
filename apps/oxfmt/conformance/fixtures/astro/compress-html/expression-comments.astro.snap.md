@@ -33,7 +33,9 @@
   // prettier-ignore
   <div   a="1"><pre>x</pre></div>
 )}
-{list.map((x) => /* prettier-ignore */ <li   a="1">{x}</li>)}
+{list.map((x) => (
+  /* prettier-ignore */ <li   a="1">{x}</li>
+))}
 <p
   a={
     x // note

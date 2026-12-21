@@ -2619,6 +2619,7 @@ pub(crate) const OFFSET_PROGRAM_HASHBANG: usize = offset_of!(Program, hashbang);
 pub(crate) const OFFSET_PROGRAM_DIRECTIVES: usize = offset_of!(Program, directives);
 pub(crate) const OFFSET_PROGRAM_BODY: usize = offset_of!(Program, body);
 pub(crate) const OFFSET_PROGRAM_SCOPE_ID: usize = offset_of!(Program, scope_id);
+pub(crate) const OFFSET_PROGRAM_NEXT_NODE_ID: usize = offset_of!(Program, next_node_id);
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
@@ -2674,6 +2675,13 @@ impl<'a, 't> ProgramWithoutHashbang<'a, 't> {
     pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_PROGRAM_SCOPE_ID) as *const Cell<Option<ScopeId>>)
+        }
+    }
+
+    #[inline]
+    pub fn next_node_id(self) -> &'t NodeIdCounter<'a> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_PROGRAM_NEXT_NODE_ID) as *const NodeIdCounter<'a>)
         }
     }
 }
@@ -2740,6 +2748,13 @@ impl<'a, 't> ProgramWithoutDirectives<'a, 't> {
             &*((self.0 as *const u8).add(OFFSET_PROGRAM_SCOPE_ID) as *const Cell<Option<ScopeId>>)
         }
     }
+
+    #[inline]
+    pub fn next_node_id(self) -> &'t NodeIdCounter<'a> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_PROGRAM_NEXT_NODE_ID) as *const NodeIdCounter<'a>)
+        }
+    }
 }
 
 impl<'a, 't> GetAddress for ProgramWithoutDirectives<'a, 't> {
@@ -2803,6 +2818,13 @@ impl<'a, 't> ProgramWithoutBody<'a, 't> {
     pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_PROGRAM_SCOPE_ID) as *const Cell<Option<ScopeId>>)
+        }
+    }
+
+    #[inline]
+    pub fn next_node_id(self) -> &'t NodeIdCounter<'a> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_PROGRAM_NEXT_NODE_ID) as *const NodeIdCounter<'a>)
         }
     }
 }

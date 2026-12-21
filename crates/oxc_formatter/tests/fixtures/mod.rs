@@ -1,4 +1,4 @@
-use std::{path::Path, str::FromStr};
+use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter::{
@@ -50,12 +50,21 @@ impl FixtureFormatter for JsHarness {
             }
             "quoteProps" => {
                 if let Some(s) = value.as_str() {
-                    options.quote_properties = QuoteProperties::from_str(s).unwrap_or_default();
+                    options.quote_properties = match s {
+                        "as-needed" => QuoteProperties::AsNeeded,
+                        "consistent" => QuoteProperties::Consistent,
+                        "preserve" => QuoteProperties::Preserve,
+                        _ => options.quote_properties,
+                    };
                 }
             }
             "experimentalOperatorPosition" => {
                 if let Some(s) = value.as_str() {
-                    options.operator_position = OperatorPosition::from_str(s).unwrap_or_default();
+                    options.operator_position = match s {
+                        "start" => OperatorPosition::Start,
+                        "end" => OperatorPosition::End,
+                        _ => options.operator_position,
+                    };
                 }
             }
             // NOTE: Not a Prettier option

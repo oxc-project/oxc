@@ -331,7 +331,7 @@ pub(crate) struct ChunkFooter {
     /// - Current chunk:
     ///   Start of the chunk's allocatable region (same as `Arena::start_ptr`).
     ///   Written when the chunk is created.
-    ///   Fixed-size chunks on Windows grow by committing more memory, and `Arena::grow_fixed_size_chunk`
+    ///   Fixed-size chunks on Linux and Windows grow by committing more memory, and `Arena::grow_fixed_size_chunk`
     ///   updates this field when it does.
     ///   Recording it here makes it available to code which has access to the chunk, but not the `Arena`.
     ///   The current chunk's bump cursor is NOT stored here. `Arena::cursor_ptr` is the authoritative cursor.
@@ -352,16 +352,16 @@ pub(crate) struct ChunkFooter {
     /// Set to `true` for chunks created via [`Arena::from_raw_parts`], `false` otherwise.
     is_fixed_size: bool,
 
-    /// `true` if both Rust and JS currently hold references to this fixed-size chunk.
+    /// `true` if this fixed-size chunk currently has 2 owners.
     ///
     /// Only used for fixed-size chunks. Always `false` for other chunks.
     ///
-    /// - `false` initially.
-    /// - Set to `true` when buffer is shared with JS.
-    /// - When JS garbage collector collects the buffer, set back to `false` again.
-    ///   Memory will be freed when the `FixedSizeAllocator` is dropped on Rust side.
-    /// - Also set to `false` if `FixedSizeAllocator` is dropped on Rust side.
-    ///   Memory will be freed in finalizer when JS garbage collector collects the buffer.
+    /// - `false` initially. The chunk has 1 owner.
+    /// - Set to `true` when a 2nd ownership is acquired (`Allocator::acquire_fixed_size`).
+    /// - Set back to `false` when one of the 2 owners releases its ownership (`release_fixed_size_chunk`).
+    ///   The chunk is deallocated when its last owner releases its ownership.
+    ///
+    /// See "Ownership" section of `oxc_allocator::fixed_size` module docs.
     is_double_owned: AtomicBool,
 
     /// ID of the fixed-size allocator which owns this chunk.

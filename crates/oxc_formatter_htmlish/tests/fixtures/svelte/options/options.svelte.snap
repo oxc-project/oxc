@@ -1,0 +1,100 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<script>
+  let a = 1;
+</script>
+<p a={a} {b} bind:value={value} class:active class:a-b={a} let:item={item} on:click={click}></p>
+<style>
+  p { color: red; }
+</style>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<script>
+  let a = 1;
+</script>
+
+<p {a} {b} bind:value class:active class:a-b={a} let:item on:click={click}></p>
+
+<style>
+  p { color: red; }
+</style>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<script>
+  let a = 1;
+</script>
+
+<p {a} {b} bind:value class:active class:a-b={a} let:item on:click={click}></p>
+
+<style>
+  p { color: red; }
+</style>
+
+-----------------------------------------------
+{ printWidth: 80, svelteAllowShorthand: false }
+-----------------------------------------------
+<script>
+  let a = 1;
+</script>
+
+<p
+  a={a}
+  b={b}
+  bind:value={value}
+  class:active={active}
+  class:a-b={a}
+  let:item
+  on:click={click}
+></p>
+
+<style>
+  p { color: red; }
+</style>
+
+------------------------------------------------
+{ printWidth: 100, svelteAllowShorthand: false }
+------------------------------------------------
+<script>
+  let a = 1;
+</script>
+
+<p a={a} b={b} bind:value={value} class:active={active} class:a-b={a} let:item on:click={click}></p>
+
+<style>
+  p { color: red; }
+</style>
+
+-----------------------------------------------------
+{ printWidth: 80, svelteIndentScriptAndStyle: false }
+-----------------------------------------------------
+<script>
+  let a = 1;
+</script>
+
+<p {a} {b} bind:value class:active class:a-b={a} let:item on:click={click}></p>
+
+<style>
+  p { color: red; }
+</style>
+
+------------------------------------------------------
+{ printWidth: 100, svelteIndentScriptAndStyle: false }
+------------------------------------------------------
+<script>
+  let a = 1;
+</script>
+
+<p {a} {b} bind:value class:active class:a-b={a} let:item on:click={click}></p>
+
+<style>
+  p { color: red; }
+</style>
+
+===================== End =====================

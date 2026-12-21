@@ -22,7 +22,7 @@ use super::{
     MarkdownFormatter, format_with,
     inline::{InlineParent, collect_inlines},
     join_pieces,
-    parts::{Atom, Parts},
+    parts::Parts,
     text as words, with_depth,
 };
 
@@ -71,7 +71,7 @@ pub fn collect_image<'a>(
     match &image.kind {
         LinkKind::Inline { .. } | LinkKind::Reference { kind: ReferenceKind::Full, .. } => {
             parts.push_str("![");
-            parts.push_lines(join_pieces(&image.alt, f), Atom::VerbatimLine);
+            parts.push_lines(join_pieces(&image.alt, f));
             push_target(&image.kind, parts, f);
         }
         LinkKind::Reference { kind, label } => {
@@ -96,7 +96,7 @@ fn push_target<'a>(kind: &LinkKind<'a>, parts: &mut Parts<'a>, f: &MarkdownForma
                 let cooked = decode::title(source, title);
                 if !cooked.is_empty() {
                     parts.push_str(" ");
-                    parts.push_lines(print_title(&cooked, f), Atom::VerbatimLine);
+                    parts.push_lines(print_title(&cooked, f));
                 }
             }
             parts.push_str(")");

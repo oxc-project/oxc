@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible YAML formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
+YAML formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
 
 ### Parser
 
@@ -19,9 +19,9 @@ The split between the scalar's own output and the inter-item gap is printer poli
 
 The shared policy applies; YAML specifics:
 
-- `oxc-yaml-parser` is fail-fast (no partial AST), so any syntax error is an `Err`
+- `oxc-yaml-parser` is fail-fast (no partial AST)
 - Under-indented multi-line flow scalars (prettier#8602) are one such error
-  - Prettier 3.9.6 also rejects them since its `yaml@2` upgrade, so the string corruption reported there cannot happen in either implementation
+  - The pinned Prettier also rejects them (since its `yaml@2` upgrade), so the string corruption reported there cannot happen in either implementation
 
 ### Semantics reference
 
@@ -56,7 +56,7 @@ See DIVERGENCES.md#document-marker-content and DIVERGENCES.md#bom-content.
 
 ### Comments
 
-Positional cursor (`Comments` in `src/comments.rs`), same approach as graphql/json, yaml-unist-parser's attach algorithm is NOT ported.
+A `SpanCursor` (`Comments` in `src/comments.rs`, the claim discipline is its module doc); yaml-unist-parser's attach algorithm is NOT ported.
 
 Placement is decided at print sites; the rules live as doc comments on the placement helpers, all in `src/comments.rs`.
 Stream-tail end comments (`write_end_comments`) are the one document-layer exception, in `src/print/document.rs`.

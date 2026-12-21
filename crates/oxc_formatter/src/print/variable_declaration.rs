@@ -3,6 +3,7 @@ use oxc_ast::ast::*;
 use oxc_formatter_core::Format;
 use oxc_span::GetSpan;
 
+use crate::formatter::TopLevelSemicolons;
 use crate::print::semicolon::{
     FormatContentWithSemicolon, semicolon_terminated_expression_content_end,
 };
@@ -34,7 +35,9 @@ fn is_for_head_declaration(decl: &AstNode<'_, '_, VariableDeclaration<'_>>) -> b
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, VariableDeclaration<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let semicolon = !is_for_head_declaration(self);
+        // An embedded program may omit it (`TopLevelSemicolons::Omitted`)
+        let semicolon = !is_for_head_declaration(self)
+            && f.context().top_level_semicolons() != TopLevelSemicolons::Omitted(self.span);
 
         if self.declare() {
             write!(f, ["declare", space()]);

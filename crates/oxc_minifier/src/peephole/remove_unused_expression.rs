@@ -7,6 +7,7 @@ use crate::{
 };
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
     ToPrimitive,
@@ -21,36 +22,24 @@ use super::fold_constants::is_cjs_module_exports_hint;
 impl<'a> PeepholeOptimizations {
     /// `SimplifyUnusedExpr`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L534>
     pub fn remove_unused_expression(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
-        // Routed through `expr_has_specialized_unused_handler` so the
-        // predicate cannot drift from the dispatch (see its doc).
-        if Self::expr_has_specialized_unused_handler(e) {
-            match e {
-                Expression::ArrayExpression(_) => Self::remove_unused_array_expr(e, ctx),
-                Expression::AssignmentExpression(_) => Self::remove_unused_assignment_expr(e, ctx),
-                Expression::BinaryExpression(_) => Self::remove_unused_binary_expr(e, ctx),
-                Expression::CallExpression(_) => Self::remove_unused_call_expr(e, ctx),
-                Expression::ClassExpression(_) => Self::remove_unused_class_expr(e, ctx),
-                Expression::ConditionalExpression(_) => {
-                    Self::remove_unused_conditional_expr(e, ctx)
-                }
-                Expression::LogicalExpression(_) => Self::remove_unused_logical_expr(e, ctx),
-                Expression::NewExpression(_) => Self::remove_unused_new_expr(e, ctx),
-                Expression::ObjectExpression(_) => Self::remove_unused_object_expr(e, ctx),
-                Expression::SequenceExpression(_) => Self::remove_unused_sequence_expr(e, ctx),
-                Expression::TemplateLiteral(_) => Self::remove_unused_template_literal(e, ctx),
-                Expression::UnaryExpression(_) => Self::remove_unused_unary_expr(e, ctx),
-                // In a derived class constructor, accessing `this` before `super()` throws
-                // a `ReferenceError`, so we must keep it. In all other positions (including
-                // non-derived constructors) `this` is always initialized and can be dropped.
-                Expression::ThisExpression(_) => {
-                    Self::derived_constructor_this_scope(ctx).is_none()
-                }
-                _ => unreachable!(
-                    "expr_has_specialized_unused_handler is out of sync with this dispatch"
-                ),
-            }
-        } else {
-            !e.may_have_side_effects(ctx)
+        match e {
+            Expression::ArrayExpression(_) => Self::remove_unused_array_expr(e, ctx),
+            Expression::AssignmentExpression(_) => Self::remove_unused_assignment_expr(e, ctx),
+            Expression::BinaryExpression(_) => Self::remove_unused_binary_expr(e, ctx),
+            Expression::CallExpression(_) => Self::remove_unused_call_expr(e, ctx),
+            Expression::ClassExpression(_) => Self::remove_unused_class_expr(e, ctx),
+            Expression::ConditionalExpression(_) => Self::remove_unused_conditional_expr(e, ctx),
+            Expression::LogicalExpression(_) => Self::remove_unused_logical_expr(e, ctx),
+            Expression::NewExpression(_) => Self::remove_unused_new_expr(e, ctx),
+            Expression::ObjectExpression(_) => Self::remove_unused_object_expr(e, ctx),
+            Expression::SequenceExpression(_) => Self::remove_unused_sequence_expr(e, ctx),
+            Expression::TemplateLiteral(_) => Self::remove_unused_template_literal(e, ctx),
+            Expression::UnaryExpression(_) => Self::remove_unused_unary_expr(e, ctx),
+            // In a derived class constructor, accessing `this` before `super()` throws
+            // a `ReferenceError`, so we must keep it. In all other positions (including
+            // non-derived constructors) `this` is always initialized and can be dropped.
+            Expression::ThisExpression(_) => Self::derived_constructor_this_scope(ctx).is_none(),
+            _ => !e.may_have_side_effects(ctx),
         }
     }
 
@@ -169,19 +158,16 @@ impl<'a> PeepholeOptimizations {
                     | (LogicalOperator::Or, BinaryOperator::Equality)
                         if ctx.supports_feature(ESFeature::ES2020OptionalChaining) =>
                     {
-                        let name_and_id = if let Expression::Identifier(id) = &binary_expr.left {
-                            (!ctx.is_global_reference(id) && binary_expr.right.is_null())
-                                .then_some((id.name, &mut binary_expr.left))
-                        } else if let Expression::Identifier(id) = &binary_expr.right {
-                            (!ctx.is_global_reference(id) && binary_expr.left.is_null())
-                                .then_some((id.name, &mut binary_expr.right))
-                        } else {
-                            None
-                        };
-                        if let Some((name, id)) = name_and_id
+                        if let Some(value_expr) = Self::extract_null_comparison_operand(binary_expr)
+                            && let Some(name) = match value_expr {
+                                Expression::Identifier(id) if !ctx.is_global_reference(id) => {
+                                    Some(id.name)
+                                }
+                                _ => None,
+                            }
                             && Self::inject_optional_chaining_if_matched(
                                 name,
-                                id,
+                                value_expr,
                                 logical_right,
                                 ctx,
                             )
@@ -199,14 +185,9 @@ impl<'a> PeepholeOptimizations {
                     | (LogicalOperator::Or, BinaryOperator::Inequality)
                         if ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator) =>
                     {
-                        let new_left_hand_expr = if binary_expr.right.is_null() {
-                            Some(&mut binary_expr.left)
-                        } else if binary_expr.left.is_null() {
-                            Some(&mut binary_expr.right)
-                        } else {
-                            None
-                        };
-                        if let Some(new_left_hand_expr) = new_left_hand_expr {
+                        if let Some(new_left_hand_expr) =
+                            Self::extract_null_comparison_operand(binary_expr)
+                        {
                             if ctx.supports_feature(ESFeature::ES2021LogicalAssignmentOperators)
                                 && let Expression::AssignmentExpression(assignment_expr) =
                                     logical_right
@@ -218,9 +199,12 @@ impl<'a> PeepholeOptimizations {
                                 )
                             {
                                 assignment_expr.span = *logical_span;
-                                assignment_expr.operator = AssignmentOperator::LogicalNullish;
-                                // `??=` reads the LHS to check for nullish, so update reference flags.
-                                Self::mark_assignment_target_as_read(&assignment_expr.left, ctx);
+                                // `??=` reads the LHS to check for nullish, so this
+                                // also adds `Read` to it.
+                                ctx.set_assignment_operator(
+                                    assignment_expr,
+                                    AssignmentOperator::LogicalNullish,
+                                );
                                 let new_expr = logical_right.take_in(ctx);
                                 ctx.replace_expression(e, new_expr);
                                 return false;
@@ -312,6 +296,18 @@ impl<'a> PeepholeOptimizations {
             ctx,
         );
         Self::replace_with_expressions(e, span, expressions, ctx)
+    }
+
+    fn keep_side_effects(
+        mut expr: Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        if Self::remove_unused_expression(&mut expr, ctx) {
+            ctx.drop_expression(&expr);
+            None
+        } else {
+            Some(expr)
+        }
     }
 
     fn replace_with_expressions(
@@ -428,15 +424,10 @@ impl<'a> PeepholeOptimizations {
         let mut transformed_elements = ArenaVec::new_in(ctx);
         let mut pending_to_string_required_exprs = ArenaVec::new_in(ctx);
 
-        for mut e in temp_lit.expressions.drain(..) {
+        for e in temp_lit.expressions.drain(..) {
             if e.to_primitive(ctx).is_symbol() != Some(false) {
                 pending_to_string_required_exprs.push(e);
-            } else if Self::remove_unused_expression(&mut e, ctx) {
-                // The element collapsed to nothing and is dropped right here
-                // by the `drain` — walk it so refs inside reach `PassChanges`
-                // instead of leaking.
-                ctx.drop_expression(&e);
-            } else {
+            } else if let Some(e) = Self::keep_side_effects(e, ctx) {
                 Self::flush_pending_template_expressions(
                     &mut pending_to_string_required_exprs,
                     &mut transformed_elements,
@@ -500,80 +491,45 @@ impl<'a> PeepholeOptimizations {
                 .any(|property| property.may_have_side_effects(ctx));
         }
 
-        let mut transformed_elements = ArenaVec::new_in(ctx);
-        let mut pending_spread_elements = ArenaVec::new_in(ctx);
-
-        for prop in object_expr.properties.drain(..) {
-            match prop {
-                ObjectPropertyKind::SpreadProperty(_) => {
-                    pending_spread_elements.push(prop);
-                }
-                ObjectPropertyKind::ObjectProperty(_) | ObjectPropertyKind::MethodProperty(_) => {
-                    if !pending_spread_elements.is_empty() {
-                        // flush pending spread elements
-                        transformed_elements.push(Expression::new_object_expression(
-                            prop.span(),
-                            pending_spread_elements,
-                            ctx,
-                        ));
-                        pending_spread_elements = ArenaVec::new_in(ctx);
-                    }
-
-                    let (key, mut value) = match prop {
-                        ObjectPropertyKind::ObjectProperty(prop) => {
-                            let ObjectProperty { key, value, .. } = prop.unbox();
-                            (key, value)
-                        }
-                        ObjectPropertyKind::MethodProperty(prop) => {
-                            let ObjectMethodProperty { key, value, .. } = prop.unbox();
-                            (key, Expression::FunctionExpression(value))
-                        }
-                        ObjectPropertyKind::SpreadProperty(_) => unreachable!(),
-                    };
-                    // ToPropertyKey(key) throws an error when ToPrimitive(key) throws an Error
-                    // But we can ignore that by using the assumption.
-                    match key {
-                        PropertyKey::StaticIdentifier(_)
-                        | PropertyKey::StaticStringLiteral(_)
-                        | PropertyKey::StaticNumericLiteral(_)
-                        | PropertyKey::StaticBigIntLiteral(_)
-                        | PropertyKey::PrivateIdentifier(_) => {}
-                        match_expression!(PropertyKey) => {
-                            let mut prop_key = key.into_expression();
-                            if Self::remove_unused_expression(&mut prop_key, ctx) {
-                                // Mark refs in the dropped key as dead so the per-pass
-                                // scoping refresh removes them; otherwise refs inside
-                                // (e.g. computed-key identifier references) leak.
-                                ctx.drop_expression(&prop_key);
-                            } else {
-                                transformed_elements.push(prop_key);
-                            }
-                        }
-                    }
-
-                    if Self::remove_unused_expression(&mut value, ctx) {
-                        // Same rationale as the key branch above — the property
-                        // value is being dropped without a `replace_*` helper,
-                        // so its references must be walked into
-                        // `pass_changes.removed_references`.
-                        ctx.drop_expression(&value);
-                    } else {
-                        transformed_elements.push(value);
-                    }
-                }
-            }
-        }
-
         let span = object_expr.span;
-        if !pending_spread_elements.is_empty() {
-            transformed_elements.push(Expression::new_object_expression(
-                span,
-                pending_spread_elements,
-                ctx,
-            ));
+        let mut out = ArenaVec::new_in(ctx);
+        let mut spreads = ArenaVec::new_in(ctx);
+        for prop in object_expr.properties.drain(..) {
+            let (prop_span, key, value) = match prop {
+                ObjectPropertyKind::SpreadProperty(_) => {
+                    spreads.push(prop);
+                    continue;
+                }
+                ObjectPropertyKind::ObjectProperty(prop) => {
+                    let ObjectProperty { span, key, value, .. } = prop.unbox();
+                    (span, key, value)
+                }
+                ObjectPropertyKind::MethodProperty(prop) => {
+                    let ObjectMethodProperty { span, key, value, .. } = prop.unbox();
+                    (span, key, Expression::FunctionExpression(value))
+                }
+            };
+            Self::flush_pending_spreads(&mut spreads, &mut out, prop_span, ctx);
+            // ToPropertyKey(key) throws an error when ToPrimitive(key) throws an Error
+            // But we can ignore that by using the assumption.
+            if let Ok(key) = Expression::try_from(key) {
+                out.extend(Self::keep_side_effects(key, ctx));
+            }
+            out.extend(Self::keep_side_effects(value, ctx));
         }
+        Self::flush_pending_spreads(&mut spreads, &mut out, span, ctx);
+        Self::replace_with_expressions(e, span, out, ctx)
+    }
 
-        Self::replace_with_expressions(e, span, transformed_elements, ctx)
+    fn flush_pending_spreads(
+        pending: &mut ArenaVec<'a, ObjectPropertyKind<'a>>,
+        out: &mut ArenaVec<'a, Expression<'a>>,
+        span: Span,
+        ctx: &TraverseCtx<'a>,
+    ) {
+        if !pending.is_empty() {
+            out.push(Expression::new_object_expression(span, pending.take_in(ctx), ctx));
+        }
     }
 
     fn remove_unused_conditional_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
@@ -777,13 +733,9 @@ impl<'a> PeepholeOptimizations {
         args: &mut ArenaVec<'a, Argument<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> ArenaVec<'a, Expression<'a>> {
-        // `args.drain(..)` would silently move owned `Argument`s out and the
-        // filter would drop any whose inner expression `remove_unused_expression`
-        // collapsed to nothing — leaking references in the dropped subtree.
-        // Use a manual loop so we can `drop_expression` before discarding.
         let mut out: ArenaVec<'a, Expression<'a>> = ArenaVec::with_capacity_in(args.len(), ctx);
         for arg in args.drain(..) {
-            let mut expr = match arg {
+            let expr = match arg {
                 Argument::SpreadElement(e) => Expression::new_array_expression(
                     e.span,
                     [ArrayExpressionElement::SpreadElement(e)],
@@ -791,11 +743,7 @@ impl<'a> PeepholeOptimizations {
                 ),
                 match_expression!(Argument) => arg.into_expression(),
             };
-            if Self::remove_unused_expression(&mut expr, ctx) {
-                ctx.drop_expression(&expr);
-            } else {
-                out.push(expr);
-            }
+            out.extend(Self::keep_side_effects(expr, ctx));
         }
         out
     }
@@ -835,10 +783,10 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
         ctx.debug_assert_reference_counts_current(symbol_id);
-        let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {
+        if ctx.state.symbols.value(symbol_id).is_none() {
             return false;
-        };
-        if symbol_value.references.has_reads() {
+        }
+        if ctx.state.symbols.references(symbol_id).has_reads() {
             return false;
         }
         // Eval in the binding's scope can read writes from a nested block or function,
@@ -1066,7 +1014,7 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
         // Check: all references are member write targets (O(1) via pre-computed count).
-        sv.references.has_only_member_write_target_reads()
+        ctx.state.symbols.references(symbol_id).has_only_member_write_target_reads()
     }
 
     fn remove_unused_class_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
@@ -1208,6 +1156,11 @@ impl<'a> PeepholeOptimizations {
                 && let Some(expr) = key.as_expression()
                 && expr.may_have_side_effects(ctx)
             {
+                let mut visitor = PrivateNameDependency { body: &c.body, found: false };
+                visitor.visit_expression(expr);
+                if visitor.found {
+                    return ClassRemovability::Keep;
+                }
                 extracts = true;
             }
         }
@@ -1216,33 +1169,17 @@ impl<'a> PeepholeOptimizations {
         }
         if extracts { ClassRemovability::Extracts } else { ClassRemovability::RemovesClean }
     }
+}
 
-    /// Expression kinds the `remove_unused_expression` dispatch above sends
-    /// to a specialized handler, which may REDUCE the expression (leaving
-    /// residue) instead of dropping it whole (`ThisExpression` counts as
-    /// specialized: its removal depends on traversal position).
-    ///
-    /// The dispatch routes through this predicate, so the two cannot drift
-    /// silently: a new specialized arm without a predicate entry is dead
-    /// code (its author's own tests fail), and a predicate entry without a
-    /// dispatch arm hits the `unreachable!`.
-    pub(crate) fn expr_has_specialized_unused_handler(e: &Expression<'a>) -> bool {
-        matches!(
-            e,
-            Expression::ArrayExpression(_)
-                | Expression::AssignmentExpression(_)
-                | Expression::BinaryExpression(_)
-                | Expression::CallExpression(_)
-                | Expression::ClassExpression(_)
-                | Expression::ConditionalExpression(_)
-                | Expression::LogicalExpression(_)
-                | Expression::NewExpression(_)
-                | Expression::ObjectExpression(_)
-                | Expression::SequenceExpression(_)
-                | Expression::TemplateLiteral(_)
-                | Expression::UnaryExpression(_)
-                | Expression::ThisExpression(_)
-        )
+struct PrivateNameDependency<'body, 'a> {
+    body: &'body ClassBody<'a>,
+    found: bool,
+}
+
+impl<'a> VisitJs<'a> for PrivateNameDependency<'_, 'a> {
+    fn visit_private_identifier(&mut self, id: &PrivateIdentifier<'a>) {
+        self.found |= PeepholeOptimizations::declared_private_member_names(self.body)
+            .any(|name| name == id.name);
     }
 }
 

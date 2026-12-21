@@ -334,7 +334,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 
         // Fixed-size arenas (those created via `Arena::from_raw_parts`, `Arena::new_fixed_size`,
         // or `Arena::from_fixed_size_block`) cannot add further chunks.
-        // On Windows, the existing chunk can grow in place by committing more pages.
+        // On Linux and Windows, the existing chunk can grow in place by committing more pages.
         if let Some(footer_ptr) = current_footer_ptr {
             // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
             let footer = unsafe { footer_ptr.as_ref() };

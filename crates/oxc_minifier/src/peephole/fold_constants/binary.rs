@@ -1,7 +1,7 @@
 use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
-    ToJsString,
+    StringToNumber, ToJsString,
     constant_evaluation::{
         ConstantEvaluation, ConstantValue, DetermineValueType, IsInt32OrUint32, ValueType,
     },
@@ -100,55 +100,9 @@ impl<'a> PeepholeOptimizations {
                 .and_then(|_| ctx.eval_binary(e))
                 .or_else(|| Self::try_fold_int32_add_sub(e, ctx)),
             BinaryOperator::Multiplication
+            | BinaryOperator::Division
             | BinaryOperator::Exponential
-            | BinaryOperator::Remainder => {
-                let shorter_numeric_expression = match e.operator {
-                    BinaryOperator::Multiplication => {
-                        Self::try_fold_shorter_numeric_expression(e, ctx)
-                    }
-                    // Number exponentiation is implementation-approximated, so only fold
-                    // integer-valued operands where the result is an exact safe integer.
-                    BinaryOperator::Exponential => Self::extract_numeric_values(e, ctx)
-                        .filter(|(base, exponent)| base.fract() == 0.0 && exponent.fract() == 0.0)
-                        .and_then(|_| Self::try_fold_safe_integer_numeric_expression(e, ctx)),
-                    BinaryOperator::Remainder => {
-                        Self::try_fold_safe_integer_numeric_expression(e, ctx)
-                    }
-                    _ => None,
-                };
-                shorter_numeric_expression.or_else(|| {
-                    Self::extract_numeric_values(e, ctx)
-                        .filter(|(left, right)| {
-                            *left == 0.0
-                                || left.is_nan()
-                                || left.is_infinite()
-                                || *right == 0.0
-                                || right.is_nan()
-                                || right.is_infinite()
-                                // Small number multiplication.
-                                || (e.operator == BinaryOperator::Multiplication
-                                    && left.abs() <= 255.0
-                                    && left.fract() == 0.0
-                                    && right.abs() <= 255.0
-                                    && right.fract() == 0.0)
-                        })
-                        .and_then(|_| ctx.eval_binary(e))
-                })
-            }
-            BinaryOperator::Division => {
-                Self::try_fold_shorter_numeric_expression(e, ctx).or_else(|| {
-                    Self::extract_numeric_values(e, ctx)
-                        .filter(|(left, right)| {
-                            *left == 0.0
-                                || left.is_nan()
-                                || left.is_infinite()
-                                || *right == 0.0
-                                || right.is_nan()
-                                || right.is_infinite()
-                        })
-                        .and_then(|_| ctx.eval_binary(e))
-                })
-            }
+            | BinaryOperator::Remainder => Self::try_fold_arithmetic(e, ctx),
             BinaryOperator::ShiftLeft | BinaryOperator::ShiftRightZeroFill => {
                 Self::extract_numeric_values(e, ctx).and_then(|(left, right)| {
                     let result = e.evaluate_value(ctx)?.into_number()?;
@@ -231,7 +185,7 @@ impl<'a> PeepholeOptimizations {
         )
     }
 
-    pub(in crate::peephole) fn number_literal_source_len(value: f64) -> Option<usize> {
+    pub(crate) fn number_literal_source_len(value: f64) -> Option<usize> {
         value.is_finite().then(|| {
             usize::from(value.is_sign_negative()) + with_number_literal(value.abs(), str::len)
         })
@@ -247,11 +201,41 @@ impl<'a> PeepholeOptimizations {
             .then(|| ctx.value_to_expr(e.span, ConstantValue::Number(result)))
     }
 
+    fn try_fold_arithmetic(
+        e: &BinaryExpression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        // The size check also handles nested expressions that extract_numeric_values skips.
+        if matches!(e.operator, BinaryOperator::Multiplication | BinaryOperator::Division)
+            && let Some(folded) = Self::try_fold_shorter_numeric_expression(e, ctx)
+        {
+            return Some(folded);
+        }
+
+        let (left, right) = Self::extract_numeric_values(e, ctx)?;
+        if left == 0.0 || right == 0.0 || !left.is_finite() || !right.is_finite() {
+            return ctx.eval_binary(e);
+        }
+
+        let is_small_integer = |n: f64| n.abs() <= 255.0 && n.fract() == 0.0;
+        match e.operator {
+            BinaryOperator::Multiplication if is_small_integer(left) && is_small_integer(right) => {
+                ctx.eval_binary(e)
+            }
+            // Number exponentiation is implementation-approximated, so only fold
+            // integer-valued operands where the result is an exact safe integer.
+            BinaryOperator::Exponential if left.fract() != 0.0 || right.fract() != 0.0 => None,
+            BinaryOperator::Exponential | BinaryOperator::Remainder => {
+                Self::try_fold_safe_integer_numeric_expression(e, ctx)
+            }
+            _ => None,
+        }
+    }
+
     fn try_fold_safe_integer_numeric_expression(
         e: &BinaryExpression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        Self::extract_numeric_values(e, ctx)?;
         let result = e.evaluate_value(ctx)?.into_number()?;
         let is_safe_integer = result.fract() == 0.0 && result.abs() <= MAX_SAFE_INTEGER;
         (is_safe_integer && Self::folded_numeric_expression_is_shorter(e, result) == Some(true))
@@ -337,7 +321,7 @@ impl<'a> PeepholeOptimizations {
         ))
     }
 
-    /// Folds `A - 0`, `A * 1`, `1 * A` and `A / 1`.
+    /// Folds `A - 0`, `A * 1`, `1 * A` and `A / 1`, including equivalent string literals.
     ///
     /// For every number `n`, `n - 0`, `n * 1` and `n / 1` are `n` (including `-0`, `NaN` and the
     /// infinities), so when `A` is a number the operation is dropped. Otherwise each of them is
@@ -351,9 +335,14 @@ impl<'a> PeepholeOptimizations {
         if ctx.is_tree_shake_only() {
             return None;
         }
-        let is_literal = |expr: &Expression<'a>, value: f64| {
-            matches!(expr, Expression::NumericLiteral(lit)
-                if lit.value.to_bits() == value.to_bits())
+        let is_literal = |expr: &Expression<'a>, expected: f64| {
+            let value = match expr {
+                Expression::NumericLiteral(lit) => lit.value,
+                Expression::StringLiteral(lit) => lit.value.string_to_number(),
+                _ => return false,
+            };
+            // Subtracting -0 changes -0 to +0.
+            value.to_bits() == expected.to_bits()
         };
         let operand = match e.operator {
             BinaryOperator::Subtraction if is_literal(&e.right, 0.0) => &mut e.left,

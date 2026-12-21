@@ -1,16 +1,10 @@
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator};
+use oxc_allocator::{Allocator, ArenaVec, GetAllocator};
 use oxc_ast::{
-    ast::{Expression, IdentifierReference, Statement},
+    ast::Statement,
     builder::{AstBuilder, GetAstBuilder},
 };
 use oxc_semantic::Scoping;
-use oxc_span::Span;
-use oxc_str::Ident;
-use oxc_syntax::{
-    reference::{ReferenceFlags, ReferenceId},
-    scope::{ScopeFlags, ScopeId},
-    symbol::SymbolId,
-};
+use oxc_syntax::scope::{ScopeFlags, ScopeId};
 
 use crate::{
     generated::ancestor::{Ancestor, AncestorType},
@@ -20,11 +14,14 @@ use crate::{
 mod ancestry;
 mod dropped_subtree_collector;
 mod ecma_context;
+mod pass_flush;
 mod reusable;
 mod scopes_collector;
 mod scoping;
 use ancestry::PopToken;
 pub use ancestry::TraverseAncestry;
+#[cfg(debug_assertions)]
+pub use dropped_subtree_collector::catch_parameter_symbol;
 pub use dropped_subtree_collector::{RedeclaredBindings, as_direct_eval_call, redeclared_symbols};
 pub use reusable::ReusableTraverseCtx;
 pub use scoping::TraverseScoping;
@@ -38,7 +35,7 @@ pub type ReusableMinifierTraverseCtx<'a> = ReusableTraverseCtx<'a, MinifierState
 ///
 /// Provides ability to:
 /// * Query parent/ancestor of current node via [`parent`], [`ancestor`], [`ancestors`].
-/// * Get scopes tree and symbols table via [`scoping`] and [`scoping_mut`],
+/// * Get scopes tree and symbols table via [`scoping`],
 ///   [`ancestor_scopes`].
 /// * Create AST nodes via AST builder [`ast`].
 ///
@@ -61,7 +58,6 @@ pub type ReusableMinifierTraverseCtx<'a> = ReusableTraverseCtx<'a, MinifierState
 /// [`ancestor`]: `TraverseCtx::ancestor`
 /// [`ancestors`]: `TraverseCtx::ancestors`
 /// [`scoping`]: `TraverseCtx::scoping`
-/// [`scoping_mut`]: `TraverseCtx::scoping_mut`
 /// [`ancestor_scopes`]: `TraverseCtx::ancestor_scopes`
 /// [`ast`]: `TraverseCtx::ast`
 pub struct TraverseCtx<'a, State> {
@@ -154,14 +150,6 @@ impl<'a, State> TraverseCtx<'a, State> {
         self.scoping.scoping()
     }
 
-    /// Get mutable scopes tree.
-    ///
-    /// Shortcut for `ctx.scoping.scopes_mut`.
-    #[inline]
-    pub fn scoping_mut(&mut self) -> &mut Scoping {
-        self.scoping.scoping_mut()
-    }
-
     /// Get iterator over scopes, starting with current scope and working up.
     ///
     /// This is a shortcut for `ctx.scoping.parent_scopes`.
@@ -197,42 +185,8 @@ impl<'a, State> TraverseCtx<'a, State> {
         self.scoping.insert_scope_below_statements(stmts, flags)
     }
 
-    /// Create an unbound reference.
-    ///
-    /// This is a shortcut for `ctx.scoping.create_unbound_reference`.
-    #[inline]
-    pub fn create_unbound_reference(
-        &mut self,
-        name: Ident<'_>,
-        flags: ReferenceFlags,
-    ) -> ReferenceId {
-        self.scoping.create_unbound_reference(name, flags)
-    }
-
-    /// Create a reference optionally bound to a `SymbolId`.
-    ///
-    /// This is a shortcut for `ctx.scoping.create_reference`.
-    #[inline]
-    pub fn create_reference(
-        &mut self,
-        name: Ident<'_>,
-        symbol_id: Option<SymbolId>,
-        flags: ReferenceFlags,
-    ) -> ReferenceId {
-        self.scoping.create_reference(name, symbol_id, flags)
-    }
-
-    /// Create an `Expression::Identifier` optionally bound to a `SymbolId`.
-    pub fn create_ident_expr(
-        &mut self,
-        span: Span,
-        name: Ident<'a>,
-        symbol_id: Option<SymbolId>,
-        flags: ReferenceFlags,
-    ) -> Expression<'a> {
-        let reference_id = self.create_reference(name, symbol_id, flags);
-        let ident = IdentifierReference::new_with_reference_id(span, name, reference_id, self);
-        Expression::Identifier(ArenaBox::new_in(ident, self))
+    pub(crate) fn reparent_scope(&mut self, scope_id: ScopeId, new_parent_id: ScopeId) {
+        self.scoping.scoping_mut().set_scope_parent_id(scope_id, Some(new_parent_id));
     }
 }
 
@@ -245,7 +199,7 @@ impl<'a, State> TraverseCtx<'a, State> {
     pub(crate) fn new(state: State, scoping: Scoping, allocator: &'a Allocator) -> Self {
         let ancestry = TraverseAncestry::new();
         let scoping = TraverseScoping::new(scoping);
-        let ast = AstBuilder::new(allocator);
+        let ast = AstBuilder::new_fresh(allocator);
         Self { state, ancestry, scoping, ast }
     }
 

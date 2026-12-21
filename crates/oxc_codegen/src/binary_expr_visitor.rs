@@ -232,8 +232,11 @@ impl<'a> BinaryExpressionVisitor<'a> {
             }
             BinaryishOperator::Binary(BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd) => {
                 // Without parentheses, `|` or `&` becomes part of the type in
-                // `(value satisfies Type) | other` or `(value satisfies Type) & other`.
-                if matches!(e.left(), Expression::TSSatisfiesExpression(_)) {
+                // `(value as Type) | other` or `(value satisfies Type) & other`.
+                if matches!(
+                    e.left(),
+                    Expression::TSAsExpression(_) | Expression::TSSatisfiesExpression(_)
+                ) {
                     self.left_precedence = Precedence::Compare;
                 }
             }

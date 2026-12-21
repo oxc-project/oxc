@@ -1,7 +1,7 @@
 //! Astro's `jsx` (its default `compressHTML`): the template laid out by JS as JSX, as `prettier-plugin-astro` prints it (Prettier's JSX printer).
 //!
 //! The template is written as one TSX element of the host's children (`JsInAstroExpression::MARKUP_CHILDREN`) and dispatched once,
-//! its expressions' code in it as written; what JSX cannot hold is a markup hole this formats first ([`JsText::hole`]):
+//! its expressions' code and its start-tag comments in it as written; what JSX cannot hold is a markup hole this formats first ([`JsText::hole`]):
 //! - a suppressed node, as in every mode
 //! - an element: one whose content is no markup (`<script>`, `<style>`, `<pre>`, `<textarea>`, `is:raw`),
 //!   one whose name JSX cannot read (as written), a doctype, a comment of its own line
@@ -19,12 +19,12 @@ use oxc_formatter_core::{
 };
 use oxc_htmlish_parser::{
     Span,
-    ast::{AstroElement, AstroExpressionKind, Attribute, AttributeKind, NodeId, NodeKind, Quote},
+    ast::{AstroExpressionKind, Attribute, AttributeKind, NodeId, NodeKind, Quote},
+    js,
 };
 
 use super::{
-    AstroExpressionPosition, JsInAstroExpression, JsText, becomes_shorthand, is_ascii_identifier,
-    markup_ir, spread_head,
+    AstroExpressionPosition, JsInAstroExpression, JsText, becomes_shorthand, markup_ir, spread_head,
 };
 use crate::print::{HtmlishFormatter, attribute, end_with_content, format_ir, write_child};
 use crate::tree::Tree;
@@ -43,9 +43,7 @@ fn children<'a>(s: &mut JsText<'a>, content: impl FnOnce(&mut JsText<'a>)) {
 /// Writes the template, the document's children after the first `skip` (the frontmatter, which `print::write_root` writes), laid out by JS as JSX;
 /// as written with no dispatcher.
 ///
-/// An expression whose code JS cannot parse prints as written (htmlish's AGENTS.md "Embedded languages", rule 2):
-/// the error's position finds it, and the template goes to JS again with it a hole, one more dispatch per such expression;
-/// an error in no expression (this crate's markup) fails the format.
+/// Code JS cannot parse fails the format (htmlish's AGENTS.md "Embedded languages", rule 2).
 pub fn write_template<'a>(t: &'a Tree<'a>, skip: usize, f: &mut HtmlishFormatter<'_, 'a>) {
     let source = t.source();
     let kids = || t.children(NodeId::DOCUMENT).skip(skip);
@@ -55,33 +53,20 @@ pub fn write_template<'a>(t: &'a Tree<'a>, skip: usize, f: &mut HtmlishFormatter
     let to = source.len() as u32;
     let part = JsInAstroExpression {
         position: AstroExpressionPosition::Markup,
-        markup_as_html: false,
         tailwind_classes: false,
+        hugs_tags: false,
     };
-    let mut verbatim = Vec::new();
-    let result = loop {
-        let mut s = JsText::new(source, f.allocator()).with_verbatim(verbatim.clone());
-        children(&mut s, |s| list(t, None, kids(), from, to, s, f));
-        match s.dispatch(part, f) {
-            Err(err) => {
-                let broken = err.labels.first().and_then(|label| t.expression_at(label.offset()));
-                match broken.filter(|id| !verbatim.contains(id)) {
-                    Some(id) => verbatim.push(id),
-                    None => break Err(err),
-                }
-            }
-            done => break done,
-        }
-    };
-    match result {
+    let mut s = JsText::new(source, f.allocator());
+    children(&mut s, |s| list(t, None, kids(), from, to, s, f));
+    match s.dispatch(part, f) {
         // The JS holds this host's markup at its holes (`host_part`)
         Ok(Some(ir)) => write!(f, group(&host_frame(&format_ir(ir)))),
-        Ok(None) => write!(f, text(Span::new(start(t, first), end(t, last)).slice(source))),
+        Ok(None) => write!(f, text(Span::new(t[first].span.start, t[last].span.end).slice(source))),
         Err(err) => f.context_mut().set_syntax_error(err),
     }
 }
 
-/// Writes node `id` as written, a hole: an element whose name JSX cannot read, an expression whose code JS cannot parse ([`write_template`]).
+/// Writes node `id` as written, a hole: an element whose name JSX cannot read.
 fn as_written<'a>(
     t: &'a Tree<'a>,
     id: NodeId,
@@ -129,7 +114,7 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
             // the host's children element's name too, which JS would print without its tags.
             // Not laid out then (the plugin formats it): JS telling the children element by its offset would lay it out
             if name != el.key
-                || !jsx_element_name(name)
+                || !js::is_astro_jsx_element_name(name)
                 || name == JsInAstroExpression::MARKUP_CHILDREN
             {
                 as_written(t, id, s, f);
@@ -143,17 +128,25 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
             let shorthand = f.options().astro_allow_shorthand == Some(true);
             for attribute in &el.attributes {
                 s.push(" ");
-                // One JSX cannot read is a hole this writes (`@click="a"`, `{a}`, `` a=`b` ``, a comment),
-                // and so is one this decides as in every mode: as written (`prettier-ignore-attribute`, or code JS cannot parse),
+                // A start-tag comment is JS's (`//`, `/* */`), which JS places as it places any comment in a tag;
+                // a line comment's line break, which its span ends before, ends it there too
+                if matches!(attribute.kind, AttributeKind::StartTagComment(_)) {
+                    s.copy(attribute.span());
+                    if attribute::is_line_comment(attribute) {
+                        s.push("\n");
+                    }
+                    continue;
+                }
+                // One JSX cannot read is a hole this writes (`@click="a"`, `{a}`, `` a=`b` ``),
+                // and so is one this decides as in every mode: as written (`prettier-ignore-attribute`),
                 // a shorthand (`astro.allowShorthand`)
-                let verbatim = is_ignored(attribute.name.slice(source))
-                    || matches!(attribute.kind, AttributeKind::AstroExpression(e) | AttributeKind::AstroSpread(e) if s.is_verbatim(e));
-                if verbatim
+                let ignored = is_ignored(attribute.name.slice(source));
+                if ignored
                     || !attribute_reads_as_jsx(t, id, attribute)
                     || (shorthand && becomes_shorthand(t, attribute))
                 {
                     let ir = markup_ir(f, |f| {
-                        if verbatim {
+                        if ignored {
                             write!(f, text(attribute.span().slice(source)));
                         } else {
                             attribute::write_attribute(t, id, attribute, f);
@@ -179,17 +172,17 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
                     (_, None) => s.push(attribute_name),
                     (_, Some(value)) => {
                         let value = value.span.slice(source);
-                        // A class list as HTML's, but a component's prop, as written,
+                        // A class list as HTML's, a prop as `attribute::prop_value` prints it,
                         // and one JS's Tailwind sorter collapses (but under `preserveWhitespace`)
                         let js_sorts = attribute_name == "class"
                             && t.tailwind().is_some()
                             && attribute::sorts_classes(value);
-                        let value = if attribute_name == "class"
-                            && t.astro_element(id) != AstroElement::Component
-                            && !js_sorts
-                            && let Some(names) = attribute::class_names(f.allocator(), value)
-                        {
-                            names
+                        let value = if js_sorts {
+                            value
+                        } else if t.element_kind(id).renders_component() {
+                            attribute::prop_value(t, id, attribute_name, value, f.allocator())
+                        } else if attribute_name == "class" {
+                            attribute::class_names(f.allocator(), value).unwrap_or(value)
                         } else {
                             value
                         };
@@ -223,14 +216,13 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
         }
         // `{`, `}`, `<`, `>`, which JSX reads as syntax, masked
         NodeKind::Text(_) => {
-            s.anchor(start(t, id));
+            s.anchor(t[id].span.start);
             s.mask(t.text(id).trim_ascii(), &['{', '}', '<', '>']);
-            s.anchor(end(t, id));
+            s.anchor(t[id].span.end);
         }
         // A comment of one line reads as a word in a text, as JSX's printer lays out one in `prettier-plugin-astro`
         NodeKind::Comment(_) if in_text(t, id) => s.mask_all(t[id].span),
         // Markup up to the `}` too (`{<a/> && b}`, which Astro reads as children): its chunk JSX's children, in no tags
-        NodeKind::AstroExpression(_) if s.is_verbatim(id) => as_written(t, id, s, f),
         NodeKind::AstroExpression(_) => {
             s.anchor(t[id].span.start);
             s.push("{");
@@ -242,20 +234,28 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
     }
 }
 
-/// Comment `id` is on one line with a text next to it on that line (`a <!-- c --> b`).
+/// Comment `id` is on one line with a text next to it on that line (`a <!-- c --> b`),
+/// and no line break to a text or a comment on either side: Astro renders none there, which a word's text would read as a space
+/// (`a⏎<!-- c -->b` renders `a<!-- c -->b`), a hole's JSX as none.
 fn in_text(t: &Tree<'_>, id: NodeId) -> bool {
     let span = t[id].span;
-    let text_on_line = |neighbor: Option<NodeId>, before: bool| {
-        neighbor.is_some_and(|other| {
-            t.is_text(other) && {
-                let (from, to) =
-                    if before { (end(t, other), span.start) } else { (span.end, start(t, other)) };
-                from <= to && t.line_breaks(from, to) == 0
-            }
-        })
+    // The line breaks to a text or a comment next to it, which a word would join in its text (`None`: no such neighbor)
+    let breaks_to = |neighbor: Option<NodeId>, before: bool| {
+        neighbor
+            .filter(|&other| t.is_text(other) || matches!(t.kind(other), NodeKind::Comment(_)))
+            .map(|other| {
+                let (from, to) = if before {
+                    (t[other].span.end, span.start)
+                } else {
+                    (span.end, t[other].span.start)
+                };
+                (t.is_text(other), if from <= to { t.line_breaks(from, to) } else { 0 })
+            })
     };
+    let sides = [breaks_to(t[id].prev, true), breaks_to(t[id].next, false)];
     t.line_breaks(span.start, span.end) == 0
-        && (text_on_line(t[id].prev, true) || text_on_line(t[id].next, false))
+        && sides.contains(&Some((true, 0)))
+        && !sides.iter().flatten().any(|&(_, breaks)| breaks > 0)
 }
 
 /// An attribute of element `element` JSX reads as Astro does: a name JSX reads (`a`, `a-b`, `a:b`), and a string JSX can quote,
@@ -267,20 +267,19 @@ fn attribute_reads_as_jsx(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'
         // nor a sequence in an HTML element's call arguments (`$$addAttribute(a, b, "x")`), which parens would make one
         AttributeKind::AstroExpression(expression) => attribute.value.is_some_and(|value| {
             value.quote == Quote::Brace
-                && jsx_name(attribute.name.slice(source))
+                && js::is_astro_jsx_attribute_name(attribute.name.slice(source))
                 && !matches!(
                     t.kind(*expression),
                     NodeKind::AstroExpression(e) if e.kind == AstroExpressionKind::Empty
                 )
-                && (t.astro_element(element) == AstroElement::Component
-                    || !top_level_comma(t, *expression))
+                && (t.element_kind(element).renders_component() || !top_level_comma(t, *expression))
         }),
         AttributeKind::AstroSpread(expression) => !top_level_comma(t, *expression),
         AttributeKind::Plain => {
             let name = attribute.name.slice(source);
-            let component = t.astro_element(element) == AstroElement::Component;
+            let component = t.element_kind(element).renders_component();
             let formatted = !component && attribute::formats_value(t, element, name);
-            jsx_name(name)
+            js::is_astro_jsx_attribute_name(name)
                 && attribute.value.is_none_or(|value| {
                     let value = value.span.slice(source);
                     let both_quotes = value.contains('"') && value.contains('\'');
@@ -289,22 +288,6 @@ fn attribute_reads_as_jsx(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'
         }
         _ => false,
     }
-}
-
-/// An element's name JSX reads: `a`, `a-b`, `a:b`, `a.b.c` (of identifiers), a fragment's (empty).
-fn jsx_element_name(name: &str) -> bool {
-    if name.contains('.') {
-        name.split('.').all(|part| is_ascii_identifier(part, false))
-    } else {
-        name.is_empty() || jsx_name(name)
-    }
-}
-
-/// An attribute's name JSX reads: `a`, `a-b`, `a:b`.
-fn jsx_name(name: &str) -> bool {
-    let mut parts = name.split(':');
-    let ok = |part: &str| is_ascii_identifier(part, true);
-    parts.next().is_some_and(ok) && parts.next().is_none_or(ok) && parts.next().is_none()
 }
 
 /// The code of Astro expression `id`, its markup chunks written as JSX;
@@ -319,10 +302,8 @@ fn code<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
     if sequence {
         s.push("(");
     }
-    let mut at = expression.code.start;
-    for chunk in t.chunks(id) {
+    s.copy_code(t, id, expression.code, |s, chunk| {
         let span = t[chunk].span;
-        s.copy(Span::new(at, span.start));
         if let Some(only) = t[chunk].first_child.filter(|&only| t[only].next.is_none()) {
             node(t, only, s, f);
         } else {
@@ -331,9 +312,7 @@ fn code<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
             children(s, |s| list(t, None, t.children(chunk), span.start, span.end, s, f));
             s.anchor(span.end);
         }
-        at = span.end;
-    }
-    s.copy(Span::new(at, expression.code.end));
+    });
     if sequence {
         s.push(")");
     }
@@ -360,21 +339,21 @@ fn list<'a>(
 ) {
     // A component's direct text reaches it as written (withastro/compiler-rs#216):
     // the whitespace around it, a line break or none included, as written
-    let raw = parent.is_some_and(|parent| t.astro_element(parent) == AstroElement::Component);
+    let raw = parent.is_some_and(|parent| t.element_kind(parent).renders_component());
     let is_text = |id: Option<NodeId>| id.is_some_and(|id| t.is_text(id));
     let mut prev: Option<NodeId> = None;
     for child in kids {
-        let at = prev.map_or(from, |prev| end(t, prev));
+        let at = prev.map_or(from, |prev| t[prev].span.end);
         if raw && (is_text(prev) || is_text(Some(child))) {
-            raw_gap(t, at, start(t, child), s);
+            raw_gap(t, at, t[child].span.start, s);
         } else {
-            gap(t, at, start(t, child), t[child].leading_sensitive, s);
+            gap(t, at, t[child].span.start, t[child].leading_sensitive, s);
         }
         node(t, child, s, f);
         prev = Some(child);
     }
     if let Some(last) = prev {
-        let at = end(t, last);
+        let at = t[last].span.end;
         if raw && is_text(Some(last)) {
             raw_gap(t, at, to, s);
         } else if t.renders_trailing_space(last) && t.line_breaks(at, to) == 0 {
@@ -404,18 +383,4 @@ fn gap(t: &Tree<'_>, from: u32, to: u32, sensitive: bool, s: &mut JsText<'_>) {
         0 | 1 => "\n",
         _ => "\n\n",
     });
-}
-
-fn start(t: &Tree<'_>, id: NodeId) -> u32 {
-    match t.kind(id) {
-        NodeKind::Text(text) => text.content.start,
-        _ => t[id].span.start,
-    }
-}
-
-fn end(t: &Tree<'_>, id: NodeId) -> u32 {
-    match t.kind(id) {
-        NodeKind::Text(text) => text.content.end,
-        _ => t[id].span.end,
-    }
 }

@@ -1,0 +1,37 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p>Hello {name}, you have {count} new {count === 1 ? 'message' : 'messages'} from {sender} since {date}.</p>
+<p>{a}{b} and {c} {d}{e} then {f}</p>
+
+==================== Output ====================
+------------------
+{ printWidth: 40 }
+------------------
+<p>
+  Hello {name}, you have {count} new
+  {count === 1 ? 'message' : 'messages'}
+  from {sender} since {date}.
+</p>
+<p>{a}{b} and {c} {d}{e} then {f}</p>
+
+------------------
+{ printWidth: 80 }
+------------------
+<p>
+  Hello {name}, you have {count} new {count === 1 ? 'message' : 'messages'} from
+  {sender} since {date}.
+</p>
+<p>{a}{b} and {c} {d}{e} then {f}</p>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<p>
+  Hello {name}, you have {count} new {count === 1 ? 'message' : 'messages'} from {sender} since
+  {date}.
+</p>
+<p>{a}{b} and {c} {d}{e} then {f}</p>
+
+===================== End =====================

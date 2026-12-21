@@ -125,7 +125,7 @@ fn test_strict_type_assertion_assignments() {
                 (format!("[<{annotation}>{name}] = []"), true),
                 (format!("({{ value: <{annotation}>{name} }} = {{}})"), true),
                 (format!("[...<{annotation}>{name}] = []"), true),
-                (format!("[<{annotation}>{name} = value] = []"), true),
+                (format!("[(<{annotation}>{name}) = value] = []"), true),
                 (format!("[<{annotation}><{annotation}>{name}] = []"), true),
                 (format!("for (<{annotation}>{name} of []) {{}}"), true),
                 (format!("(<{annotation}>{name})++"), true),

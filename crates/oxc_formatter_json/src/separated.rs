@@ -43,20 +43,20 @@ impl TrailingSeparator {
 ///
 /// `emit_entry(index, f)` is invoked once per entry; the first call receives no leading separator.
 /// `spans` provides per-entry source spans used for the blank-line detection.
-pub fn write_separated<'a, F>(
+/// `is_hole(index)` tells whether the entry is an array hole (`Elision`).
+pub fn write_separated<'a>(
     f: &mut JsonFormatter<'_, 'a>,
     spans: &[Span],
     trailing: TrailingSeparator,
     upper_bound: u32,
-    mut emit_entry: F,
-) where
-    F: FnMut(usize, &mut JsonFormatter<'_, 'a>),
-{
+    is_hole: impl Fn(usize) -> bool,
+    mut emit_entry: impl FnMut(usize, &mut JsonFormatter<'_, 'a>),
+) {
     let count = spans.len();
     for i in 0..count {
         emit_entry(i, f);
         if i + 1 < count {
-            write_inter_entry_separator(spans[i], spans[i + 1], f);
+            write_inter_entry_separator(spans[i], spans[i + 1], is_hole(i), is_hole(i + 1), f);
         }
     }
 
@@ -120,10 +120,15 @@ fn write_trailing_separator(upper_bound: u32, f: &mut JsonFormatter<'_, '_>) {
 /// A hole has no value, and its span is the `,` itself.
 /// So its trailing comments already sit after that `,` and emit after it,
 /// never crossing the comma that keeps the hole count.
-fn write_inter_entry_separator(prev: Span, curr: Span, f: &mut JsonFormatter<'_, '_>) {
-    let prev_is_hole = is_hole(prev, f);
+fn write_inter_entry_separator(
+    prev: Span,
+    curr: Span,
+    prev_is_hole: bool,
+    curr_is_hole: bool,
+    f: &mut JsonFormatter<'_, '_>,
+) {
     // Prettier drops blank lines around holes (`[1,\n\n,]` -> `[1, ,]`).
-    let keep_blank = !prev_is_hole && !is_hole(curr, f);
+    let keep_blank = !prev_is_hole && !curr_is_hole;
 
     let Some(trailing_end) = trailing_comments_end(curr.start, f) else {
         write!(f, ",");
@@ -167,12 +172,6 @@ fn write_inter_entry_separator(prev: Span, curr: Span, f: &mut JsonFormatter<'_,
     } else {
         write_break_after(trailing_end, curr.start, keep_blank, f);
     }
-}
-
-/// An array hole (`Elision`) spans exactly its own `,`,
-/// no value's source is a bare `,`.
-fn is_hole(span: Span, f: &JsonFormatter<'_, '_>) -> bool {
-    f.context().source_text().bytes_range(span.start, span.end) == b","
 }
 
 /// Returns the end of the last same-line comment before `curr_start` that does not lead the next entry.

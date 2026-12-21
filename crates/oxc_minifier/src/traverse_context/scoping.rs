@@ -1,4 +1,4 @@
-use oxc_allocator::ArenaVec;
+use oxc_allocator::{Allocator, ArenaStringBuilder, ArenaVec};
 use oxc_ast::ast::Statement;
 use oxc_ast_visit::Visit;
 use oxc_semantic::{NodeId, Reference, Scoping};
@@ -19,9 +19,38 @@ use super::scopes_collector::ChildScopeCollector;
 /// `walk_*` functions update this field when entering/exiting a scope.
 pub struct TraverseScoping {
     scoping: Scoping,
+    uid_generator: Option<UidGenerator>,
     current_scope_id: ScopeId,
     current_hoist_scope_id: ScopeId,
     current_block_scope_id: ScopeId,
+}
+
+struct UidGenerator {
+    underscore_count: usize,
+    next_id: usize,
+}
+
+impl UidGenerator {
+    fn new(scoping: &Scoping) -> Self {
+        let max_underscores = scoping
+            .symbol_names()
+            .chain(scoping.root_unresolved_references().keys().map(Ident::as_str))
+            .map(|name| name.bytes().take_while(|&byte| byte == b'_').count())
+            .max()
+            .unwrap_or(0);
+        Self { underscore_count: max_underscores + 1, next_id: 0 }
+    }
+
+    fn create<'a>(&mut self, allocator: &'a Allocator) -> Ident<'a> {
+        let mut buffer = itoa::Buffer::new();
+        let digits = buffer.format(self.next_id);
+        self.next_id += 1;
+        let mut name =
+            ArenaStringBuilder::with_capacity_in(self.underscore_count + digits.len(), allocator);
+        name.push_ascii_byte_repeat(b'_', self.underscore_count);
+        name.push_str(digits);
+        Ident::from(name)
+    }
 }
 
 // Public methods
@@ -56,9 +85,12 @@ impl TraverseScoping {
         &self.scoping
     }
 
-    /// Get mutable scopes tree
+    /// Get mutable scopes tree.
+    ///
+    /// Private to `traverse_context`: other code changes semantic data only
+    /// through the journaling helpers on `TraverseCtx` and the pass flush.
     #[inline]
-    pub fn scoping_mut(&mut self) -> &mut Scoping {
+    pub(super) fn scoping_mut(&mut self) -> &mut Scoping {
         &mut self.scoping
     }
 
@@ -67,10 +99,14 @@ impl TraverseScoping {
         self.scoping.scope_ancestors(self.current_scope_id)
     }
 
+    pub(super) fn generate_uid_name<'a>(&mut self, allocator: &'a Allocator) -> Ident<'a> {
+        self.uid_generator.get_or_insert_with(|| UidGenerator::new(&self.scoping)).create(allocator)
+    }
+
     /// Create new scope as child of provided scope.
     ///
     /// `flags` provided are amended to inherit from parent scope's flags.
-    fn create_child_scope(&mut self, parent_id: ScopeId, flags: ScopeFlags) -> ScopeId {
+    pub(crate) fn create_child_scope(&mut self, parent_id: ScopeId, flags: ScopeFlags) -> ScopeId {
         let flags = self.scoping.get_new_scope_flags(flags, parent_id);
         self.scoping.add_scope(Some(parent_id), NodeId::DUMMY, flags)
     }
@@ -121,7 +157,7 @@ impl TraverseScoping {
     }
 
     /// Create an unbound reference
-    pub fn create_unbound_reference(
+    pub(super) fn create_unbound_reference(
         &mut self,
         name: Ident<'_>,
         flags: ReferenceFlags,
@@ -133,7 +169,9 @@ impl TraverseScoping {
     }
 
     /// Create a reference optionally bound to a `SymbolId`.
-    pub fn create_reference(
+    ///
+    /// Use `TraverseCtx::create_read_reference`, which also counts the reference.
+    pub(super) fn create_reference(
         &mut self,
         name: Ident<'_>,
         symbol_id: Option<SymbolId>,
@@ -153,6 +191,7 @@ impl TraverseScoping {
     pub(super) fn new(scoping: Scoping) -> Self {
         Self {
             scoping,
+            uid_generator: None,
             // Dummy values. Both immediately overwritten in `walk_program`.
             current_scope_id: ScopeId::new(0),
             current_hoist_scope_id: ScopeId::new(0),

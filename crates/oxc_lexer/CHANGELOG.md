@@ -4,6 +4,26 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.163.0] - 2026-12-14
+
+### 🐛 Bug Fixes
+
+- 491c55a lexer: Read using declarations in JavaScript (#31063) (Shanon Jackson)
+- 70df117 lexer: Apply decorators only to the class they decorate (#31062) (Shanon Jackson)
+- bb5a7b8 lexer: Limit export default to the declaration right after it (#31061) (Shanon Jackson)
+- 901e8f0 lexer: Read let in a single-statement body as a name (#31060) (Shanon Jackson)
+- e4205b6 lexer: Read let before a reserved word as a name (#31059) (Shanon Jackson)
+- f17a839 lexer: Read words in import and export clauses as names (#31058) (Shanon Jackson)
+- 268ffd4 lexer: Continue import and export declarations across line breaks (#31057) (Shanon Jackson)
+- 73905fd lexer: End an export clause without from (#31056) (Shanon Jackson)
+- 2c05b32 lexer: End only a bare yield at a line break before a closer (#31055) (Shanon Jackson)
+- e221dce lexer: End the previous keyword at template heads and yield stars (#31054) (Shanon Jackson)
+- b8ee796 lexer: Find no walk anchor in a JSX expression container (#31053) (Shanon Jackson)
+- 524d00f lexer: Find no walk anchor at class members named by keywords (#31052) (Shanon Jackson)
+- 99e77a6 lexer: Find no walk anchor inside a for head (#31051) (Shanon Jackson)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
 ## [0.162.0] - 2026-12-07
 
 ### 🚀 Features

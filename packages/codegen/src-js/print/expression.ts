@@ -406,7 +406,17 @@ function printArguments(
     if (i > 0) write(state, ", ", CAT_OTHER);
 
     // `printExpression` prints a spread too
-    printExpression(args[i], state, PREC_COMMA, CTX_NONE);
+    const arg = args[i];
+    let inner = arg.type === "SpreadElement" ? arg.argument : arg;
+    while (true) {
+      if (inner.type === "ParenthesizedExpression") inner = inner.expression;
+      else if (inner.type === "YieldExpression" && inner.argument) inner = inner.argument;
+      else break;
+    }
+    const destructuring =
+      inner.type === "AssignmentExpression"
+      && (inner.left.type === "ArrayPattern" || inner.left.type === "ObjectPattern");
+    printExpression(arg, state, destructuring ? PREC_ASSIGN : PREC_COMMA, CTX_NONE);
   }
 
   writeWithMapEnd(state, ")", CAT_CLOSE_BRACKET, node.start, node.end, node);

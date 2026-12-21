@@ -14,7 +14,7 @@ export const BUFFER_SIZE = 2147483584;
  * Size of the active data region in bytes - the region where source text and AST live
  * (`BUFFER_SIZE` minus `RawTransferMetadata`).
  */
-export const ACTIVE_SIZE = 2147483568;
+export const ACTIVE_SIZE = 2147483560;
 
 /**
  * Number of bytes which must be free after the source text in the buffer.
@@ -23,21 +23,29 @@ export const ACTIVE_SIZE = 2147483568;
 export const SOURCE_PADDING = 64;
 
 /**
+ * Alignment which start of the source text in the buffer must be aligned on.
+ * Must equal `oxc_parser::Source::ALIGNMENT`.
+ */
+export const SOURCE_ALIGNMENT = 64;
+
+/**
  * Byte offset within the buffer of the pointer to start of the buffer's committed region
  * (`cursor_ptr` field of `ChunkFooter`).
  *
  * Read the bottom 32 bits of the pointer as an `int32`. That's the offset within the buffer
  * of the start of the committed region. Memory before that offset must not be read or written.
  *
- * On Windows, memory is committed lazily, and the committed region grows downwards from end of the buffer.
- * On other platforms, the OS commits memory on demand, so the offset is always 0.
+ * On Linux and Windows, memory is committed lazily, and the committed region grows downwards
+ * from end of the buffer.
+ * On other platforms, the OS commits memory on demand, so the offset is fixed,
+ * close to start of the buffer.
  */
 export const COMMITTED_START_POINTER_POS = 2147483616;
 
 /**
  * Byte offset of the data pointer within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const DATA_POINTER_POS_32 = 536870892;
+export const DATA_POINTER_POS_32 = 536870890;
 
 /**
  * Byte offset of the `is_ts` flag within the buffer.
@@ -57,12 +65,12 @@ export const HAS_BOM_FLAG_POS = 2147483582;
 /**
  * Byte offset of the tokens offset within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const TOKENS_OFFSET_POS_32 = 536870893;
+export const TOKENS_OFFSET_POS_32 = 536870891;
 
 /**
  * Byte offset of the tokens length within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const TOKENS_LEN_POS_32 = 536870894;
+export const TOKENS_LEN_POS_32 = 536870892;
 
 /**
  * Byte offset of the `program` field, relative to start of `RawTransferData`.

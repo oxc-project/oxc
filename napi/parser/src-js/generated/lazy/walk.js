@@ -5117,8 +5117,7 @@ function walkJSDocUnknownType(pos, ast, visitors) {
 }
 
 function walkOptionHashbang(pos, ast, visitors) {
-  if (!(ast.buffer.int32[(pos >> 2) + 4] === 0 && ast.buffer.int32[(pos >> 2) + 5] === 0))
-    walkHashbang(pos, ast, visitors);
+  if (!(ast.buffer.int32[(pos >> 2) + 4] === 0)) walkHashbang(pos, ast, visitors);
 }
 
 function walkVecDirective(pos, ast, visitors) {
@@ -5380,8 +5379,7 @@ function walkBoxTSTypeParameterInstantiation(pos, ast, visitors) {
 }
 
 function walkOptionBoxTSTypeParameterInstantiation(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxTSTypeParameterInstantiation(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxTSTypeParameterInstantiation(pos, ast, visitors);
 }
 
 function walkBoxComputedMemberExpression(pos, ast, visitors) {
@@ -5431,8 +5429,7 @@ function walkBoxAssignmentTargetRest(pos, ast, visitors) {
 }
 
 function walkOptionBoxAssignmentTargetRest(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxAssignmentTargetRest(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxAssignmentTargetRest(pos, ast, visitors);
 }
 
 function walkVecAssignmentTargetProperty(pos, ast, visitors) {
@@ -5582,8 +5579,7 @@ function walkBoxTSTypeAnnotation(pos, ast, visitors) {
 }
 
 function walkOptionBoxTSTypeAnnotation(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxTSTypeAnnotation(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxTSTypeAnnotation(pos, ast, visitors);
 }
 
 function walkOptionStatement(pos, ast, visitors) {
@@ -5595,8 +5591,7 @@ function walkOptionForStatementInit(pos, ast, visitors) {
 }
 
 function walkOptionLabelIdentifier(pos, ast, visitors) {
-  if (!(ast.buffer.int32[(pos >> 2) + 4] === 0 && ast.buffer.int32[(pos >> 2) + 5] === 0))
-    walkLabelIdentifier(pos, ast, visitors);
+  if (!(ast.buffer.int32[(pos >> 2) + 4] === 0)) walkLabelIdentifier(pos, ast, visitors);
 }
 
 function walkVecSwitchCase(pos, ast, visitors) {
@@ -5615,13 +5610,11 @@ function walkBoxCatchClause(pos, ast, visitors) {
 }
 
 function walkOptionBoxCatchClause(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxCatchClause(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxCatchClause(pos, ast, visitors);
 }
 
 function walkOptionBoxBlockStatement(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxBlockStatement(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxBlockStatement(pos, ast, visitors);
 }
 
 function walkOptionCatchParameter(pos, ast, visitors) {
@@ -5660,8 +5653,7 @@ function walkBoxBindingRestElement(pos, ast, visitors) {
 }
 
 function walkOptionBoxBindingRestElement(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxBindingRestElement(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxBindingRestElement(pos, ast, visitors);
 }
 
 function walkVecArrayPatternElement(pos, ast, visitors) {
@@ -5676,8 +5668,7 @@ function walkVecArrayPatternElement(pos, ast, visitors) {
 }
 
 function walkOptionBindingIdentifier(pos, ast, visitors) {
-  if (!(ast.buffer.int32[(pos >> 2) + 4] === 0 && ast.buffer.int32[(pos >> 2) + 5] === 0))
-    walkBindingIdentifier(pos, ast, visitors);
+  if (!(ast.buffer.int32[(pos >> 2) + 4] === 0)) walkBindingIdentifier(pos, ast, visitors);
 }
 
 function walkBoxTSTypeParameterDeclaration(pos, ast, visitors) {
@@ -5685,8 +5676,7 @@ function walkBoxTSTypeParameterDeclaration(pos, ast, visitors) {
 }
 
 function walkOptionBoxTSTypeParameterDeclaration(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxTSTypeParameterDeclaration(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxTSTypeParameterDeclaration(pos, ast, visitors);
 }
 
 function walkBoxTSThisParameter(pos, ast, visitors) {
@@ -5694,8 +5684,7 @@ function walkBoxTSThisParameter(pos, ast, visitors) {
 }
 
 function walkOptionBoxTSThisParameter(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxTSThisParameter(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxTSThisParameter(pos, ast, visitors);
 }
 
 function walkBoxFormalParameters(pos, ast, visitors) {
@@ -5707,8 +5696,7 @@ function walkBoxFunctionBody(pos, ast, visitors) {
 }
 
 function walkOptionBoxFunctionBody(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxFunctionBody(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxFunctionBody(pos, ast, visitors);
 }
 
 function walkVecFormalParameter(pos, ast, visitors) {
@@ -5727,8 +5715,7 @@ function walkBoxFormalParameterRest(pos, ast, visitors) {
 }
 
 function walkOptionBoxFormalParameterRest(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxFormalParameterRest(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxFormalParameterRest(pos, ast, visitors);
 }
 
 function walkVecDecorator(pos, ast, visitors) {
@@ -5747,8 +5734,7 @@ function walkBoxExpression(pos, ast, visitors) {
 }
 
 function walkOptionBoxExpression(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxExpression(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxExpression(pos, ast, visitors);
 }
 
 function walkOptionClassHeritage(pos, ast, visitors) {
@@ -5845,8 +5831,7 @@ function walkVecImportDeclarationSpecifier(pos, ast, visitors) {
 }
 
 function walkOptionVecImportDeclarationSpecifier(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkVecImportDeclarationSpecifier(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkVecImportDeclarationSpecifier(pos, ast, visitors);
 }
 
 function walkBoxWithClause(pos, ast, visitors) {
@@ -5854,8 +5839,7 @@ function walkBoxWithClause(pos, ast, visitors) {
 }
 
 function walkOptionBoxWithClause(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxWithClause(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxWithClause(pos, ast, visitors);
 }
 
 function walkBoxImportSpecifier(pos, ast, visitors) {
@@ -5916,8 +5900,7 @@ function walkBoxJSXClosingElement(pos, ast, visitors) {
 }
 
 function walkOptionBoxJSXClosingElement(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxJSXClosingElement(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxJSXClosingElement(pos, ast, visitors);
 }
 
 function walkVecJSXAttributeItem(pos, ast, visitors) {
@@ -6226,8 +6209,7 @@ function walkBoxTSModuleBlock(pos, ast, visitors) {
 }
 
 function walkOptionBoxTSModuleBlock(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxTSModuleBlock(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxTSModuleBlock(pos, ast, visitors);
 }
 
 function walkBoxTSTypeParameter(pos, ast, visitors) {
@@ -6235,8 +6217,7 @@ function walkBoxTSTypeParameter(pos, ast, visitors) {
 }
 
 function walkOptionBoxObjectExpression(pos, ast, visitors) {
-  if (!(ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0))
-    walkBoxObjectExpression(pos, ast, visitors);
+  if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxObjectExpression(pos, ast, visitors);
 }
 
 function walkOptionTSImportTypeQualifier(pos, ast, visitors) {

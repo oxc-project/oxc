@@ -1,4 +1,7 @@
-use oxc_ast::ast::{Comment, Declaration, ExportDefaultDeclarationKind, Expression, Statement};
+use oxc_ast::ast::{
+    ArrowFunctionExpression, Comment, Declaration, ExportDefaultDeclarationKind, Expression,
+    Statement,
+};
 use oxc_formatter_core::Format;
 use oxc_span::GetSpan;
 
@@ -10,8 +13,11 @@ use crate::{
     },
     options::Semicolons,
     utils::{
+        conditional::is_jsx_chain,
         format_node_without_trailing_comments::format_content_without_comments_after,
-        statement_span, suppressed::write_suppressed_content, typecast::cast_target_end,
+        statement_span,
+        suppressed::write_suppressed_content,
+        typecast::{cast_target_end, is_cast_target},
     },
     write,
 };
@@ -114,38 +120,70 @@ pub fn keeps_trailing_comment_inside_parens(expr: &Expression<'_>, gated: bool) 
 /// The opposite outcome of [`keeps_trailing_comment_inside_parens`]:
 /// where that table says the parentheses do NOT survive, the semicolon directly follows the content,
 /// so trailing comments move behind it even from inside the dropped parentheses.
-/// Those parentheses are excluded from the chain's rightmost leaf's span but included in the chain's,
+/// Those parentheses are excluded from the rightmost leaf's span but included in its ancestors',
 /// so the leaf's end bounds the content (prettier#19893):
 ///
 /// ```js
 /// assigned = (a = c /* c */);
+/// sum = a + (b // c
+/// );
 /// // ->
 /// assigned = a = c; /* c */
+/// sum = a + b; // c
 /// ```
 ///
 /// Bounds the content at every semicolon-terminated content site
-/// (expression statements, export defaults, variable declarations, class property values, return arguments).
-/// The chain also passes through arrow expression bodies (prettier#19930 family);
-/// bodies matching [`arrow_body_keeps_trailing_comment_inside_parens`] stop the walk.
-///
-/// A JSDoc cast target leaf ends past its cast parens (`cast_target_end`), like the keeps above;
+/// (expression statements, export defaults, variable declarations, class property values, return arguments),
+/// and a JSX container's inline decision (`container_inlines`).
+/// The walk goes down the right edge, where nothing is printed after the leaf:
+/// assignment right-hand sides, arrow expression bodies (prettier#19930 family),
+/// conditional alternates and binary/logical right operands.
+/// Their printers leave the comments there to the outermost node's trailing pass
+/// (`write_right_edge`), so a line comment does not break their groups on the first pass only.
+/// It stops where the comment stays inside re-added parens:
+/// bodies matching [`arrow_body_keeps_trailing_comment_inside_parens`],
+/// a JSX right operand, a conditional printed as a JSX chain, and a JSDoc cast target,
+/// which ends past its cast parens (`cast_target_end`), like the keeps above;
 /// not via `end_including_source_parens`: the walk has no `node_end` bound,
 /// and the cast's matching `)` is counted, not the last one in a window.
-pub fn assignment_chain_leaf_end(expr: &Expression<'_>, f: &JsFormatter<'_, '_>) -> u32 {
+/// It also stops at a suppressed node, which prints its comments as written.
+pub fn right_edge_leaf_end(expr: &Expression<'_>, f: &JsFormatter<'_, '_>) -> u32 {
     let mut leaf = expr;
+    // The chain's root decided it is no JSX chain, which holds for its nested conditionals
+    let mut in_conditional_chain = false;
     loop {
-        match leaf {
-            Expression::AssignmentExpression(assignment) => leaf = &assignment.right,
-            Expression::ArrowFunctionExpression(arrow) => match arrow.get_expression() {
-                Some(body) if !arrow_body_keeps_trailing_comment_inside_parens(body) => {
-                    leaf = body;
-                }
-                _ => break,
+        let next = match leaf {
+            Expression::AssignmentExpression(assignment) => &assignment.right,
+            Expression::ArrowFunctionExpression(arrow) => match arrow_right_edge_body(arrow) {
+                Some(body) => body,
+                None => break,
             },
+            Expression::ConditionalExpression(conditional)
+                if in_conditional_chain
+                    || !(f.context().source_type().is_jsx() && is_jsx_chain(conditional)) =>
+            {
+                &conditional.alternate
+            }
+            Expression::BinaryExpression(binary) if !binary.right.is_jsx() => &binary.right,
+            Expression::LogicalExpression(logical) if !logical.right.is_jsx() => &logical.right,
             _ => break,
+        };
+        // Asked only of a node stepped through, the AST check above being the cheaper one
+        if is_cast_target(leaf.span(), f) || f.comments().is_suppressed(leaf.span().start) {
+            break;
         }
+        in_conditional_chain = matches!(leaf, Expression::ConditionalExpression(_))
+            && matches!(next, Expression::ConditionalExpression(_));
+        leaf = next;
     }
     cast_target_end(leaf.span(), f).unwrap_or(leaf.span().end)
+}
+
+/// An arrow's expression body the [`right_edge_leaf_end`] walk goes down to.
+pub fn arrow_right_edge_body<'b, 'a>(
+    arrow: &'b ArrowFunctionExpression<'a>,
+) -> Option<&'b Expression<'a>> {
+    arrow.get_expression().filter(|body| !arrow_body_keeps_trailing_comment_inside_parens(body))
 }
 
 /// Content end for a semicolon-terminated expression site, pairing the two functions above:
@@ -163,12 +201,12 @@ pub fn semicolon_terminated_expression_content_end(
     if keeps_trailing_comment_inside_parens(expr, gated) {
         f.context().comments().end_including_source_parens(paren_scan_start, node_end)
     } else {
-        assignment_chain_leaf_end(expr, f)
+        right_edge_leaf_end(expr, f)
     }
 }
 
 /// Whether an arrow expression body's printer re-adds the parentheses
-/// AND keeps a trailing comment inside them, stopping the [`assignment_chain_leaf_end`] walk:
+/// AND keeps a trailing comment inside them, stopping the [`right_edge_leaf_end`] walk:
 ///
 /// - sequence/assignment: the [`keeps_trailing_comment_inside_parens`] table
 ///   (`write_trailing_comments_inside_parens` prints the comment inside)
