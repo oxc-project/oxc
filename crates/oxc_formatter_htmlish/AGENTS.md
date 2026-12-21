@@ -109,6 +109,8 @@ How a Vue / Angular `{{ }}`, an Astro `{}` and a Svelte `{}` among children lay 
 - Each edge of a node is free (whitespace is there, or would render nothing), glued to a sibling, glued to its parent's tag, or glued to an Angular block marker
   (DIVERGENCES.md#angular-glued-block-markers); whether whitespace renders is the node's `leading_sensitive` / `trailing_sensitive`
   (the element's display by its name, `htmlWhitespaceSensitivity`, Astro's `compressHTML`, Svelte's trimming of a fragment's edges: `DialectRules::fragment_edges_trimmed`).
+  A line break at an edge glued to the parent's tag goes in the tag's marker the child borrows (`<b⏎  >x`);
+  where none can go in, it stays glued: an Astro `<>`'s content (it lends none), a Svelte block (it borrows none).
 - A hug is an element whose only child is an interpolation glued to both its tags (`Tree::hugged_child`), wherever htmlish lays the element out
   (in Astro `jsx`, only in `pre` / `textarea`: JS lays out the rest of the template, where nothing is glued to a tag).
   It is a choice, Prettier's for `{{ }}` (`shouldHugContent`), made for every interpolation in every dialect, not a consequence of whitespace:
