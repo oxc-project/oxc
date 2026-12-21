@@ -39,6 +39,13 @@ fn test_comments_preserved_once_and_idempotent() {
         "const [\n/* one */\nx\n/* two */,\n/* three */\n] /* four */ = [];",
         "const { x, // tail\n} = obj;",
         "function f(x, // tail\n) // body\n{}",
+        "class /* a */ C // b\n extends /* c */ (/* d */ B) // e\n {}",
+        "class C extends (/* inside */ B) {}",
+        "(/* a */ class /* body */ { @d // b\n @e /* c */ #x = /* d */ 1; });",
+        "class C { constructor(@d /* a */ public /* b */ readonly x: X, @e // c\n ...xs: X[]) {} }",
+        "class C { static // a\n readonly [x] // b\n = 1; public /* c */ readonly y? /* d */; }",
+        "class C { @d /* a */ accessor x /* b */ = /* c */ y /* d */; }",
+        "class C { static async /* a */ * /* b */ m /* c */(arg /* d */) /* e */ {} }",
         "({ x /* key */: y /* name */ = /* value */ 1, ...rest /* last */ } = obj);",
         "'use strict'; var _defer; /* istanbul ignore file */\nif (next) run();",
         "foo(); // v8 ignore file\nbar();",
@@ -97,6 +104,12 @@ fn minify_keeps_comments_in_place() {
         ("const [a, , // hole\nb] = xs;", "const[a,,// hole\nb]=xs;"),
         ("const f = (x /* a */) /* b */ => x;", "const f=(x/* a */)/* b */=>x;"),
         ("function f(.../* a */ xs /* b */) {}", "function f(.../* a */xs/* b */){}"),
+        (
+            "@dec /* a */ @other // b\n class C { @d // c\n m(@e // p\n ...xs) {} }",
+            "@dec /* a */@other// b\nclass C{@d// c\nm(@e// p\n...xs){}}",
+        ),
+        ("class C { static // a\n async m() {} }", "class C{static// a\nasync m(){}}"),
+        ("class C { [x] /* end */; }", "class C{[x]/* end */;}"),
         (r#"import { a /* x */ as b } from "m";"#, r#"import{a/* x */as b}from"m";"#),
         ("export { a as /* same */ a };", "export{a as/* same */a};"),
         (
@@ -169,6 +182,17 @@ fn parameter_list_comments() {
     test_same("function f(...xs: T[] /* type */) /* body */ {}\n");
     test_same("const f = (x /* param */) /* arrow */ => x;\n");
     test_same("const f = ({ x /* a */ }, [y /* b */]) => x;\n");
+}
+
+#[test]
+fn class_comments() {
+    test_same("class /* name */ C /* base */ extends /* expr */ B /* body */ {}\n");
+    test_same("class C {\n\t@d /* key */ m /* params */(a /* arg */) /* body */ {}\n}\n");
+    test_same(
+        "class C {\n\tstatic /* open */ [/* key */ x /* end */] /* close */ = /* init */ 1;\n}\n",
+    );
+    test_same("class C {\n\tstatic // keep\n\tasync m() {}\n}\n");
+    test_same("class C {\n\tconstructor(@d /* a */ public /* b */ readonly x: X) {}\n}\n");
 }
 
 #[test]

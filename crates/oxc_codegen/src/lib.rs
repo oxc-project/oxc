@@ -1241,7 +1241,7 @@ impl<'a> Codegen<'a> {
             decorator.print(self, ctx);
             // Only separate from the following token when the decorator ends in an
             // identifier char (`@dec class`); `@dec() class` can be `@dec()class`.
-            self.print_soft_space();
+            self.print_soft_space_after_comments();
             self.print_space_before_identifier();
         }
     }
