@@ -209,7 +209,9 @@ fn generate_deserializers(
         const {{ fromCharCode }} = String,
             {{ utf8Slice, latin1Slice }} = Buffer.prototype;
 
-        const STRING_DECODE_CROSSOVER = 64;
+        // Strings of up to this many bytes are decoded with `fromCharCode`, and longer strings
+        // with `utf8Slice`. See `deserializeStrSlow` for how this value was chosen.
+        const STRING_DECODE_CROSSOVER = 30;
 
         // Arrays used by `deserializeStrSlow` for passing to `String.fromCharCode`.
         // These arrays are reused over and over, avoiding allocating a new temporary array for each string.
@@ -1543,6 +1545,17 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
 
     pos = int32[pos32];
 
+    // `STRING_DECODE_CROSSOVER` is the length above which `utf8Slice` is faster than the loop below
+    // plus `fromCharCode`. `utf8Slice` has a high fixed cost (it calls into C++), but is cheap
+    // per byte. The loop is the opposite.
+    //
+    // The value was chosen with a microbenchmark which replays every string which takes this
+    // slow path when parsing the T3 Code repo (8,662 files), on Apple Silicon with Node.js 26:
+    // - For all-ASCII strings, the loop and `utf8Slice` cost the same at about 31 bytes.
+    // - About 5% of strings which the loop scans contain non-ASCII bytes. They fall through
+    //   to `utf8Slice`, so pay for both. That moves the optimum down to about 30.
+    // - All values from 24 to 48 performed the same, within noise. 16 and 64 were slower.
+    //
     // Strings which start before `nonAsciiStrsEndPos` are copies of strings from source text
     // which contain non-ASCII characters. Don't check their bytes, as they'd fail the check.
     // Use `utf8Slice` for them instead (below).
@@ -1575,7 +1588,7 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
         if (bits < 128) return fromCharCode.apply(null, arr);
     }
 
-    // Fall back to `utf8Slice` for strings longer than 64 bytes, or containing non-ASCII bytes
+    // Fall back to `utf8Slice` for strings longer than 30 bytes, or containing non-ASCII bytes
     // (including copies of strings from source text)
     return utf8Slice.call(uint8, pos, (pos + len) | 0);
 ";
