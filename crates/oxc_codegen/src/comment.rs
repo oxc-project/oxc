@@ -193,6 +193,12 @@ impl Codegen<'_> {
         kind: AnnotationKind,
         newline_after: bool,
     ) {
+        // Avoid turning a preceding division operator into a line comment.
+        // A preceding `*/` is a comment end: `*//*` re-lexes as `*/` then `/*`,
+        // so it needs no space.
+        if self.last_byte() == Some(b'/') && self.code.peek_nth_byte_back(1) != Some(b'*') {
+            self.print_hard_space();
+        }
         // `entry` probes the map once, and the comment is moved out of it rather than cloned.
         // `entry` reserves capacity when the key is absent, which allocates if the map is empty,
         // so check for that first. `annotation_comments` being empty is a common case.

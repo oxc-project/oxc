@@ -1014,6 +1014,42 @@ delete /* @__PURE__ */ (() => {})();",
         }
     }
 
+    /// <https://github.com/oxc-project/oxc/issues/31804>
+    /// A pure annotation printed after a division operator must not glue to the
+    /// `/`: `10//* @__PURE__ */ …` starts a single-line comment that swallows
+    /// the rest of the line, so the output no longer parses.
+    #[test]
+    fn pure_annotation_after_division_operator() {
+        use oxc_codegen::{CodegenOptions, CommentOptions};
+
+        let minified_with_annotations = CodegenOptions {
+            comments: CommentOptions { normal: false, ..CommentOptions::default() },
+            ..CodegenOptions::minify()
+        };
+
+        // Verbatim annotation recovered from the source.
+        crate::tester::test_options(
+            "console.log(10 / /* @__PURE__ */ new Number(2));",
+            "console.log(10/ /* @__PURE__ */ new Number(2));",
+            minified_with_annotations.clone(),
+        );
+        // A line-comment annotation falls back to the canonical literal at this
+        // inline emission site; it must keep the space as well.
+        crate::tester::test_options(
+            "console.log(10 / // @__PURE__\nnew Number(2));",
+            "console.log(10/ /* @__PURE__ */ new Number(2));",
+            minified_with_annotations.clone(),
+        );
+        crate::test_idempotency_options(
+            "console.log(10 / /* @__PURE__ */ new Number(2));",
+            &minified_with_annotations,
+        );
+        crate::test_idempotency_options(
+            "console.log(10 / // @__PURE__\nnew Number(2));",
+            &minified_with_annotations,
+        );
+    }
+
     fn applied_annotations(source_text: &str) -> usize {
         let allocator = Allocator::default();
         let ret = Source::from_str(source_text, SourceType::tsx(), &allocator).parse();
