@@ -2,11 +2,7 @@ use oxc_allocator::{Allocator, ArenaVec};
 use oxc_formatter_core::spec::is_suppression_marker;
 use oxc_htmlish_parser::{
     Span,
-    ast::{
-        AstroExpressionKind, AttributeKind, Content, Element, Namespace, Node, NodeId, NodeKind,
-        Root, Whitespace,
-    },
-    js,
+    ast::{Content, Element, Namespace, Node, NodeId, NodeKind, Root, Whitespace},
 };
 
 use super::{Borrows, Facts, TailwindAttributes, Tree, display::display_comment};
@@ -16,6 +12,7 @@ use crate::{
     rules::{DialectRules, TemplateExpressions},
 };
 
+mod astro;
 mod merge;
 mod sensitivity;
 mod svelte;
@@ -51,7 +48,7 @@ impl<'a> Tree<'a> {
                 source,
                 facts,
                 merged_texts: ArenaVec::new_in(&allocator),
-                vue_script_language: "js",
+                code_language: "js",
                 tailwind: tailwind
                     .map(|listed| TailwindAttributes::new(allocator, listed, variant)),
                 svelte_parts: ArenaVec::new_in(&allocator),
@@ -59,9 +56,13 @@ impl<'a> Tree<'a> {
             },
             sensitivity,
         };
-        if builder.tree.rules.vue_sfc {
-            builder.tree.vue_script_language = builder.vue_script_language();
-        }
+        builder.tree.code_language = match variant {
+            HtmlishVariant::Vue => builder.vue_script_language(),
+            HtmlishVariant::Svelte if root.svelte.typescript => "ts",
+            HtmlishVariant::Astro => "tsx",
+            HtmlishVariant::Angular => "ts",
+            _ => "js",
+        };
         builder.facts(NodeId::DOCUMENT).display = builder.display(NodeId::DOCUMENT);
         if let Some(order) = builder.tree.rules.svelte_sort_order {
             builder.take_svelte_parts(order);
@@ -80,7 +81,7 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    /// See [`Tree::vue_script_language`].
+    /// A Vue file's [`Tree::code_language`].
     fn vue_script_language(&self) -> &'static str {
         let t = &self.tree;
         let languages = t.root.children(NodeId::DOCUMENT).filter_map(|(id, _)| {
@@ -141,7 +142,7 @@ impl Builder<'_> {
                     // Where the compiler keeps a whitespace text, `{" "}` renders as one; a component's slot is not
                     || (self.tree.rules.jsx_template
                         && !self.tree.drops_lone_whitespace(parent)
-                        && is_jsx_space(node, self.tree.source()))
+                        && astro::is_jsx_space(node, self.tree.source()))
             });
         if first.is_none() || only_whitespace {
             let dropped = first.is_some() && self.tree.drops_lone_whitespace(parent);
@@ -216,14 +217,7 @@ impl Builder<'_> {
             pending_space = trailing;
         }
         self.facts(parent).last_child = prev;
-        // Astro's `<pre>⏎{x}`: the line break the parser drops after the start tag is whitespace before the `{}`,
-        // which its compiler puts in the HTML (`<pre>⏎${x}`), where the browser drops it and not one `x` starts with
-        if let Some(first) = self.tree[parent].first_child
-            && matches!(root[first].kind, NodeKind::AstroExpression(_))
-            && self.tree.element(parent).is_some_and(|el| el.leading_lf)
-        {
-            self.facts(first).has_leading_spaces = true;
-        }
+        self.space_after_pre_lf(parent);
         self.side_sensitivities(parent, any_hidden);
         let mut next = self.tree[parent].first_child;
         while let Some(id) = next {
@@ -265,14 +259,9 @@ impl Builder<'_> {
     /// What the comment `prev` before node `id` tells of it: a suppression, a display.
     fn after_marker(&mut self, id: NodeId, prev: NodeId) {
         match &self.tree.root[prev].kind {
-            // Astro's JSX form of the comment, a `{}` of it only (`{/* prettier-ignore */}`)
-            NodeKind::AstroExpression(expression)
-                if expression.kind == AstroExpressionKind::Empty =>
-            {
-                // Its code a JS comment only, `/* … */` or `// …`
-                self.facts(id).suppressed =
-                    js::lone_comment(expression.code.slice(self.tree.source))
-                        .is_some_and(is_suppression_marker);
+            // Astro's JSX form of the comment (`{/* prettier-ignore */}`)
+            NodeKind::AstroExpression(expression) => {
+                self.facts(id).suppressed = self.is_jsx_suppression(expression);
             }
             NodeKind::Comment(comment) if !comment.bogus => {
                 let content = comment.content.slice(self.tree.source);
@@ -285,32 +274,6 @@ impl Builder<'_> {
                 }
             }
             _ => {}
-        }
-    }
-
-    /// The markup chunks of Astro expression `id`, or of its attributes' expressions (`a={<b/>}`):
-    /// each a flow of its own, as the document is, printed before the code holding it.
-    fn astro_chunks(&mut self, id: NodeId) {
-        let root = self.tree.root;
-        match &root[id].kind {
-            NodeKind::AstroExpression(_) => self.expression_chunks(id),
-            NodeKind::Element(el) => {
-                for attribute in &el.attributes {
-                    if let AttributeKind::AstroExpression(expression)
-                    | AttributeKind::AstroSpread(expression) = attribute.kind
-                    {
-                        self.expression_chunks(expression);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn expression_chunks(&mut self, expression: NodeId) {
-        for chunk in self.tree.chunks(expression) {
-            self.facts(chunk).display = self.display(chunk);
-            self.children(chunk);
         }
     }
 
@@ -439,12 +402,6 @@ impl Builder<'_> {
 
 fn is_whitespace_text(node: &Node<'_>) -> bool {
     matches!(&node.kind, NodeKind::Text(text) if text.is_whitespace_only())
-}
-
-/// `{" "}`: an Astro expression of a string whose value is one space (`js::is_space_string`), which JSX reads, and JS prints, as whitespace (Astro's `jsx`).
-/// It must agree with JS's test (`oxc_formatter`'s `utils::jsx::is_whitespace_jsx_expression`), or a space JS prints is read otherwise on the next pass.
-fn is_jsx_space(node: &Node<'_>, source: &str) -> bool {
-    matches!(&node.kind, NodeKind::AstroExpression(expression) if js::is_space_string(expression.code.slice(source)))
 }
 
 /// An HTML element whose default style is `white-space: pre*`.

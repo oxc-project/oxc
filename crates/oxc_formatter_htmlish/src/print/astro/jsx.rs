@@ -303,10 +303,8 @@ fn code<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
     if sequence {
         s.push("(");
     }
-    let mut at = expression.code.start;
-    for chunk in t.chunks(id) {
+    s.copy_code(t, id, expression.code, |s, chunk| {
         let span = t[chunk].span;
-        s.copy(Span::new(at, span.start));
         if let Some(only) = t[chunk].first_child.filter(|&only| t[only].next.is_none()) {
             node(t, only, s, f);
         } else {
@@ -315,9 +313,7 @@ fn code<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
             children(s, |s| list(t, None, t.children(chunk), span.start, span.end, s, f));
             s.anchor(span.end);
         }
-        at = span.end;
-    }
-    s.copy(Span::new(at, expression.code.end));
+    });
     if sequence {
         s.push(")");
     }

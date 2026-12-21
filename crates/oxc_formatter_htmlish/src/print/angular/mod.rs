@@ -16,20 +16,24 @@ use oxc_formatter_core::{
     dispatch_fragment_ir, format_args, write,
 };
 use oxc_htmlish_parser::{
-    Span,
+    Dialect, Span,
     ast::{
-        AngularAction, AngularBlock, AngularBlockKind, AngularBlockParameterKind, AngularCode,
-        AngularExpression, AngularLetDeclaration, AngularNestedPipe, AngularTemplateBinding,
-        AngularValueInterpolation, Attribute,
+        AngularAction, AngularAttribute, AngularBlock, AngularBlockKind, AngularBlockParameterKind,
+        AngularCode, AngularExpression, AngularLetDeclaration, AngularNestedPipe,
+        AngularTemplateBinding, AngularValueInterpolation, Attribute, AttributeKind, Interpolation,
+        NodeId,
     },
 };
 
 use super::{
-    HtmlishFormatter,
-    attribute::{quoted_piece, unescaped},
-    embed, format_ir, format_once, format_with,
+    HtmlishFormatter, embed, format_ir, format_once, format_with,
+    quote::{self, quoted_piece, unescaped},
 };
-use crate::context::HtmlishFormatContext;
+use crate::{context::HtmlishFormatContext, tree::Tree};
+
+mod block;
+
+pub use block::write_block;
 
 /// Parent→child context for a JS fragment of an Angular template, dispatched as TS: what it is.
 ///
@@ -103,32 +107,83 @@ impl JsInAngularTemplate {
     /// `piece` formatted as TS, an attribute value's quote entities read back.
     fn dispatch<'a>(self, piece: &'a str, f: &HtmlishFormatter<'_, 'a>) -> Option<Ir<'a>> {
         if self.in_html_attribute() {
-            embed::dispatch_attribute_value("ts", &self, unescaped(piece, f), f)
+            embed::dispatch_attribute_value(code_language(f), &self, unescaped(piece, f), f)
         } else {
-            dispatch_fragment_ir(f, "ts", piece, Some(&self))
+            dispatch_fragment_ir(f, code_language(f), piece, Some(&self))
         }
     }
 
     /// Writes an attribute's whole `value` formatted as TS, quoted; `false` to print it as written.
     fn write_attribute_value<'a>(self, value: &'a str, f: &mut HtmlishFormatter<'_, 'a>) -> bool {
-        embed::write_attribute_value("ts", &self, value, f)
+        embed::write_attribute_value(code_language(f), &self, value, f)
     }
+}
+
+/// TS ([`Tree::code_language`]).
+fn code_language(f: &HtmlishFormatter<'_, '_>) -> &'static str {
+    f.context().tree().code_language()
 }
 
 type Ir<'a> = ArenaVec<'a, FormatElement<'a>>;
 
-/// `{{ }}`'s expression formatted; `None` to print it as written.
+/// `{{ }}`'s expression (`source`, parsed as `expression`) formatted; `None` to print it as written:
+/// Angular decodes a character reference before it reads the code, as Vue does (`vue::dispatch_interpolation`).
 pub fn format_interpolation<'a>(
+    source: &str,
     expression: Option<&AngularExpression<'_>>,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<impl Format<'a, HtmlishFormatContext<'a>> + use<'a>> {
+    if Interpolation::decodes_quote(source, Dialect::Angular) {
+        return None;
+    }
     let part = JsInAngularTemplate::Interpolation;
     Some(Parts::dispatch(expression?, part, f)?.format())
 }
 
+/// An Angular binding's, action's or interpolated value, written formatted (`Some(true)`)
+/// or for the caller to print as written (`Some(false)`), as Prettier prints one that does not format; `None` for no such value.
+pub fn write_value<'a>(
+    t: &'a Tree<'a>,
+    element: NodeId,
+    attribute: &'a Attribute<'a>,
+    raw: &'a str,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) -> Option<bool> {
+    let AttributeKind::Angular(kind) = &attribute.kind else { return None };
+    Some(match kind {
+        // No code, which a binding reads alike however much whitespace (an action reports it)
+        AngularAttribute::Property(..) | AngularAttribute::TwoWay(..)
+            if raw.trim_ascii().is_empty() =>
+        {
+            write!(f, "\"\"");
+            true
+        }
+        AngularAttribute::Property(expression, _) => {
+            let tailwind = t.tailwind().is_some_and(|tailwind| {
+                tailwind.binds(kind.target(attribute.name).slice(t.source()))
+            });
+            write_binding(expression.as_deref(), raw, tailwind, f)
+        }
+        // A two-way binding's value reads as a property binding's
+        AngularAttribute::TwoWay(expression, _) => {
+            write_binding(expression.as_deref(), raw, false, f)
+        }
+        AngularAttribute::Event(action, _) => write_action(action.as_deref(), f),
+        AngularAttribute::Template(bindings) => {
+            write_template_bindings(bindings.as_deref().map(|b| b.as_slice()), raw, f)
+        }
+        AngularAttribute::Interpolation(interpolations) => {
+            !t.keeps_angular_value(element, attribute)
+                && write_value_interpolations(attribute, interpolations, f)
+        }
+        // `i18n` / `i18n-x`, a translation marker whose value is HTML's
+        AngularAttribute::I18n => return None,
+    })
+}
+
 /// Writes a binding's (unescaped) `value` formatted, quoted; `false` to print it as written.
 /// `tailwind_classes`: its strings are Tailwind classes.
-pub fn write_binding<'a>(
+fn write_binding<'a>(
     expression: Option<&AngularExpression<'_>>,
     value: &'a str,
     tailwind_classes: bool,
@@ -146,9 +201,9 @@ pub fn write_binding<'a>(
     let Some(parts) = Parts::dispatch(expression, part, f) else { return false };
     // Pipes (in parens all of the code too: `(a | p)`) or a comment lay out around the code
     if expression.pipes.is_empty() && parts.comment.is_none() {
-        embed::write_quoted(&parts.format(), f);
+        quote::write_quoted(&parts.format(), f);
     } else {
-        embed::write_quoted(&soft_block_indent(&parts.format()), f);
+        quote::write_quoted(&soft_block_indent(&parts.format()), f);
     }
     true
 }
@@ -156,7 +211,7 @@ pub fn write_binding<'a>(
 /// Writes an action's (`(a)`'s) statements formatted, quoted, `; ` between them (none after the last, which Angular reads alike),
 /// each on a line of its own when they break; `false` to print it as written.
 /// An object or an array does not hug the quotes (as Prettier prints it).
-pub fn write_action(action: Option<&AngularAction<'_>>, f: &mut HtmlishFormatter<'_, '_>) -> bool {
+fn write_action(action: Option<&AngularAction<'_>>, f: &mut HtmlishFormatter<'_, '_>) -> bool {
     let Some(action) = action else { return false };
     let source = f.context().tree().source();
     let Some(statements) = action
@@ -178,13 +233,13 @@ pub fn write_action(action: Option<&AngularAction<'_>>, f: &mut HtmlishFormatter
         write!(f, group(&chain));
         write_comment(comment, f);
     });
-    embed::write_quoted(&soft_block_indent(&statements), f);
+    quote::write_quoted(&soft_block_indent(&statements), f);
     true
 }
 
 /// Writes another attribute's value (`title="Hi {{ name }}"`) quoted: its text as written, each `{{ }}` formatted,
 /// on lines of its own when it breaks (as Prettier prints it); `false` to print it as written, where none formats.
-pub fn write_value_interpolations<'a>(
+fn write_value_interpolations<'a>(
     attribute: &Attribute<'_>,
     interpolations: &[AngularValueInterpolation<'_>],
     f: &mut HtmlishFormatter<'_, 'a>,
@@ -230,7 +285,7 @@ pub fn write_value_interpolations<'a>(
 /// each key as written (apps/oxfmt/DIVERGENCES.md#js-in-angular-microsyntax-keys-as-written);
 /// the directive's own expression alone as a binding's value (`value`, its quote entities read back);
 /// `false` to print it as written.
-pub fn write_template_bindings<'a>(
+fn write_template_bindings<'a>(
     bindings: Option<&'a [AngularTemplateBinding<'a>]>,
     value: &'a str,
     f: &mut HtmlishFormatter<'_, 'a>,
@@ -267,7 +322,7 @@ pub fn write_template_bindings<'a>(
             let part =
                 JsInAngularTemplate::Binding { tailwind_classes: false, alias: Some(*alias) };
             if let Some(parts) = Parts::dispatch(angular, part, f) {
-                embed::write_quoted(&parts.format(), f);
+                quote::write_quoted(&parts.format(), f);
                 return true;
             }
         }
@@ -341,7 +396,7 @@ pub fn write_template_bindings<'a>(
         }
     });
     // The items break with the value's group, every one on a line of its own (as Prettier prints them)
-    embed::write_quoted(&soft_block_indent(&bindings), f);
+    quote::write_quoted(&soft_block_indent(&bindings), f);
     true
 }
 
