@@ -142,6 +142,10 @@ const _: fn() = || {
     assert_send_sync::<CompiledEnvironmentTemplate<'static>>();
 };
 
+fn uses_builtin_reanimated_type(config: &EnvironmentConfig, module_name: &str) -> bool {
+    config.enable_custom_type_definition_for_reanimated && module_name == "react-native-reanimated"
+}
+
 impl<'a> CompiledEnvironmentTemplate<'a> {
     /// Build a per-file template, optionally deferring `module_type_provider`
     /// installation to first-use on small files so unused provider modules cost
@@ -196,6 +200,10 @@ impl<'a> CompiledEnvironmentTemplate<'a> {
         let mut module_type_errors: IdentHashMap<'a, Vec<String>> = IdentHashMap::default();
         if has_provider && let Some(provider) = &config.module_type_provider {
             for (module_name, type_config) in provider {
+                // Don't cache errors from a provider that `resolve_module_type` won't use.
+                if uses_builtin_reanimated_type(&config, module_name) {
+                    continue;
+                }
                 let mut type_errors = Vec::new();
                 let ty = globals::install_type_config(
                     &mut shapes,
@@ -908,9 +916,7 @@ impl<'a> Environment<'a> {
     /// `config.module_type_provider` (when not pre-installed), and finally static
     /// built-in `defaultModuleTypeProvider` entries.
     fn resolve_module_type(&mut self, module_name: &str) -> Option<Global<'a>> {
-        if module_name == "react-native-reanimated"
-            && self.config.enable_custom_type_definition_for_reanimated
-        {
+        if uses_builtin_reanimated_type(&self.config, module_name) {
             return Some(globals::reanimated_module_type().clone());
         }
 

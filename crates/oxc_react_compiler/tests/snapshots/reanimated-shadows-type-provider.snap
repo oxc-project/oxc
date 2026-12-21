@@ -1,0 +1,19 @@
+---
+source: crates/oxc_react_compiler/tests/snapshot.rs
+input_file: crates/oxc_react_compiler/fixtures/reanimated-shadows-type-provider.js
+---
+// @outputMode:"lint" @invalidReanimatedTypeProvider @enableCustomTypeDefinitionForReanimated
+import { useSharedValue } from "react-native-reanimated";
+function useValue() {
+	return useSharedValue(0);
+}
+// Four queued functions trigger eager installation of provider types.
+function A() {
+	return null;
+}
+function B() {
+	return null;
+}
+function C() {
+	return null;
+}

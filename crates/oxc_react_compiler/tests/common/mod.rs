@@ -130,6 +130,13 @@ fn set_environment_directive(env: &mut EnvironmentConfig, camel_key: &str, value
                 env.custom_macros = Some(vec![name]);
             }
         }
+        "invalid_reanimated_type_provider" => {
+            // A hook typed as `Any` is invalid if the configured provider wins.
+            env.module_type_provider.get_or_insert_default().insert(
+                "react-native-reanimated".to_string(),
+                object([("useSharedValue", type_ref())]),
+            );
+        }
         // Configs with fixed test defaults (upstream `testComplexConfigDefaults`).
         "enable_emit_instrument_forget" => {
             env.enable_emit_instrument_forget = Some(InstrumentationConfig {
