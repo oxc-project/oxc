@@ -1166,7 +1166,28 @@ impl<'a> Codegen<'a> {
                     .iter()
                     .any(|item| self.has_leading_or_trailing_comments(item.node_id())));
         if !multiline && quoted_argument.is_none() {
-            self.print_list(arguments, ctx);
+            // The scan above ruled out comments on each argument. Spread and parentheses
+            // can have comments on the inner expression. JSX and assignments (including
+            // those inside yield) have their own printing or precedence rules.
+            for (index, argument) in arguments.iter().enumerate() {
+                if index != 0 {
+                    self.print_comma();
+                    self.print_soft_space();
+                }
+                match argument {
+                    Argument::SpreadElement(_)
+                    | Argument::JSXElement(_)
+                    | Argument::JSXFragment(_)
+                    | Argument::ParenthesizedExpression(_)
+                    | Argument::YieldExpression(_)
+                    | Argument::AssignmentExpression(_) => argument.print(self, ctx),
+                    _ => argument.to_expression().print_expr(
+                        self,
+                        Precedence::Comma,
+                        Context::empty(),
+                    ),
+                }
+            }
         } else {
             if multiline {
                 self.indent();
