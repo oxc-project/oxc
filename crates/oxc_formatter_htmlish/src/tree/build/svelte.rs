@@ -187,15 +187,24 @@ impl Builder<'_> {
         t.is_text(first)
             && t.element(parent).is_some_and(|el| el.key == "pre")
             // The text runs on past what the compiler takes out of the fragment (a comment, `{@debug}`)
-            && std::iter::successors(Some(first), |&id| t[id].next)
-                .take_while(|&id| {
-                    t.is_text(id)
-                        || is_expression(id)
-                        || t.is_svelte_hidden_tag(id)
-                        || matches!(t.kind(id), NodeKind::Comment(_))
-                        || matches!(t.kind(id), NodeKind::SvelteBlock(block) if block.kind == SvelteBlockKind::Snippet)
-                })
+            && t.children(parent)
+                .take_while(|&id| t.is_text(id) || is_expression(id) || self.taken_out_of_fragment(id))
                 .any(is_expression)
+    }
+
+    /// What Svelte's compiler takes out of the fragment, rendering nothing where it is written:
+    /// a comment, `{@const}` / `{@debug}` / a declaration tag, a snippet, `svelte:head`, `svelte:window`, …, a root `<script>` / `<style>`.
+    fn taken_out_of_fragment(&self, id: NodeId) -> bool {
+        let t = &self.tree;
+        match t.kind(id) {
+            NodeKind::Comment(_) => true,
+            NodeKind::SvelteTag(_) => t.is_svelte_hidden_tag(id),
+            NodeKind::SvelteBlock(block) => block.kind == SvelteBlockKind::Snippet,
+            NodeKind::Element(_) => {
+                matches!(t.element_kind(id), ElementKind::SvelteRootMeta | ElementKind::RootBlock)
+            }
+            _ => false,
+        }
     }
 
     /// Svelte's compiler trims the whitespace on that side of `id`, a child of `parent_id` (`DialectRules::fragment_edges_trimmed`):
@@ -211,16 +220,7 @@ impl Builder<'_> {
         leading: bool,
     ) -> bool {
         let t = &self.tree;
-        let hoisted = |n: NodeId| match t.kind(n) {
-            NodeKind::Comment(_) => true,
-            NodeKind::SvelteTag(_) => t.is_svelte_hidden_tag(n),
-            NodeKind::SvelteBlock(block) => block.kind == SvelteBlockKind::Snippet,
-            // What renders nothing where it is written (`svelte:head`, `svelte:window`, …, a root `<script>` / `<style>`)
-            NodeKind::Element(_) => {
-                matches!(t.element_kind(n), ElementKind::SvelteRootMeta | ElementKind::RootBlock)
-            }
-            _ => false,
-        };
+        let hoisted = |n: NodeId| self.taken_out_of_fragment(n);
         if !t.rules.fragment_edges_trimmed
             || t[parent_id].keeps_fragment_edges
             // `flow_item` is past `id`, not `id` or in it (a block's content)

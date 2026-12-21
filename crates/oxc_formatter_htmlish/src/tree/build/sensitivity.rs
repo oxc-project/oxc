@@ -97,13 +97,6 @@ impl Builder<'_> {
         let glued_comments =
             !self.tree[parent].display.edges_sensitive() && self.holds_only_glued_comments(parent);
         self.facts(parent).glued_comments = glued_comments;
-        // Runs meet the nodes that render around them, past hidden ones (Angular's blocks look past them themselves):
-        // the one before is the last seen, the one ahead is looked up again on reaching it, so each child is read once
-        let look_past = past_hidden && !self.tree.rules.has_blocks;
-        let mut before: Option<NodeId> = None;
-        let mut ahead =
-            if look_past { self.flow_past(self.tree[parent].first_child, true) } else { None };
-
         // What the compiler leaves out where it is written: whitespace with only that up to one edge, one at least, renders nothing
         // (`DialectRules::left_out`); the children before a gap are counted against all of them
         let mut left_out = (self.tree.rules.left_out != LeftOut::Nothing
@@ -118,9 +111,10 @@ impl Builder<'_> {
             .filter(|all| all.left_out > 0)
             .map(|all| (EdgeCounts::default(), all));
 
-        // Across blocks, the run meets the content at the near edge, past those that may render nothing:
-        // each child's flow item each way, read in one pass each way, as a run of such blocks would be read again for every gap
-        let flows = if self.tree.rules.has_blocks && !look_past {
+        // Runs meet the nodes that render around them, past hidden ones and into blocks (`Builder::flows`);
+        // a Svelte block's branches are alternatives, so the run on a branch's side reaches no other branch
+        let branches = matches!(self.tree.kind(parent), NodeKind::SvelteBlock(_));
+        let flows = if !branches && (self.tree.rules.has_blocks || past_hidden) {
             self.flows(parent)
         } else {
             ArenaVec::new_in(&self.tree.allocator)
@@ -132,22 +126,14 @@ impl Builder<'_> {
         let mut index = 0;
         while let Some(id) = next {
             let (prev, after) = (self.tree[id].prev, self.tree[id].next);
-            let (mut leading, mut trailing) = if look_past {
-                let own = (ahead == Some(id)).then_some(id);
-                if own.is_some() {
-                    ahead = self.flow_past(after, true);
-                }
-                let sides = (
-                    self.side_sensitive_through(id, parent, own.or(ahead), before, true),
-                    self.side_sensitive_through(id, parent, own.or(before), ahead, false),
-                );
-                before = own.or(before);
-                sides
-            } else if let Some(&Flows { forward, backward, branches }) = flows.get(index) {
-                // A Svelte block's branches are alternatives: the run on a branch's side reaches no other branch
-                let before =
-                    index.checked_sub(1).and_then(|i| flows[i].backward).filter(|_| !branches);
-                let ahead = flows.get(index + 1).and_then(|f| f.forward).filter(|_| !branches);
+            let (mut leading, mut trailing) = if branches {
+                (
+                    self.side_sensitive_through(id, parent, self.flow_edge(id, true), None, true),
+                    self.side_sensitive_through(id, parent, self.flow_edge(id, false), None, false),
+                )
+            } else if let Some(&Flows { forward, backward }) = flows.get(index) {
+                let before = index.checked_sub(1).and_then(|i| flows[i].backward);
+                let ahead = flows.get(index + 1).and_then(|f| f.forward);
                 (
                     self.side_sensitive_through(id, parent, forward, before, true),
                     self.side_sensitive_through(id, parent, backward, ahead, false),
@@ -296,6 +282,8 @@ impl Builder<'_> {
     /// `None` for a block without content, a hidden element or a Svelte snippet, which the run passes.
     /// A Svelte block renders one of its branches or none, so the run meets any branch's edge or passes the block:
     /// the one that makes whitespace there render stands for them all, whitespace rendering where any renders it.
+    /// Known ceiling: each ancestor's `flows` reads down into nested blocks again, O(nodes in nested blocks × nesting depth);
+    /// a per-block memo of its two edges by `NodeId` lifts it if deep nesting ever shows in a profile.
     fn flow_edge(&self, id: NodeId, start: bool) -> Option<NodeId> {
         if self.is_hidden(id) {
             return None;
@@ -311,7 +299,7 @@ impl Builder<'_> {
         }
         let children = self.tree.root.children(id).filter(|(_, node)| !is_whitespace_text(node));
         if let NodeKind::SvelteBlock(block) = self.tree.kind(id) {
-            let mut passes = self.may_render_no_branch(id, block.kind);
+            let mut passes = false;
             let mut quiet = None;
             for (branch, _) in children {
                 match self.flow_edge(branch, start) {
@@ -321,7 +309,7 @@ impl Builder<'_> {
                     None => passes = true,
                 }
             }
-            return if passes { None } else { quiet };
+            return if passes || self.may_render_no_branch(id, block.kind) { None } else { quiet };
         }
         let mut edges = children.filter_map(|(child, _)| self.flow_edge(child, start));
         if start { edges.next() } else { edges.last() }
@@ -352,16 +340,10 @@ impl Builder<'_> {
 
     /// The document's child holding `id`, `id` itself at the root: a block's content is read before it is linked.
     fn root_child(&self, id: NodeId) -> NodeId {
-        std::iter::successors(Some(id), |&n| self.tree.root[n].parent)
+        std::iter::once(id)
+            .chain(self.tree.ancestors(id))
             .find(|&n| self.tree.root[n].parent == Some(NodeId::DOCUMENT))
             .unwrap_or(id)
-    }
-
-    /// The node a whitespace run meets from `sibling` on, going forward (`forward`) or back, past empty blocks.
-    fn flow_past(&self, sibling: Option<NodeId>, forward: bool) -> Option<NodeId> {
-        let t = &self.tree;
-        std::iter::successors(sibling, |&id| if forward { t[id].next } else { t[id].prev })
-            .find_map(|id| self.flow_edge(id, forward))
     }
 
     /// An element with `display: none` renders nothing, so the whitespace on both its sides is one run
@@ -404,37 +386,30 @@ impl Builder<'_> {
 }
 
 impl<'a> Builder<'a> {
-    /// For each of `parent`'s children, in order, the node a whitespace run meets from it on each way (`flow_past` of it), where blocks are transparent:
-    /// a whitespace run continues past their markers, and past what renders nothing (an empty block, a hidden element, a block that may render no branch).
-    /// One pass each way, each child's `flow_edge` read once, where `flow_past` per gap would read a run of such blocks again for every gap.
+    /// For each of `parent`'s children, in order, the node a whitespace run meets from it on each way:
+    /// itself, or past what renders nothing (a hidden element, an empty block, a block that may render no branch) the next one that renders,
+    /// looking into blocks (`flow_edge`). One pass each way, as a run of such blocks would be read again for every gap.
     fn flows(&self, parent: NodeId) -> ArenaVec<'a, Flows> {
         let t = &self.tree;
-        let branches = matches!(t.kind(parent), NodeKind::SvelteBlock(_));
         let mut flows = ArenaVec::new_in(&t.allocator);
-        // Last to first, then turned
-        let (mut forward, mut backward) = (None, None);
-        let mut child = t[parent].last_child;
-        while let Some(id) = child {
-            let edge = self.flow_edge(id, true);
-            // A branch's run stays in it
-            forward = if branches { edge } else { edge.or(forward) };
-            flows.push(Flows { forward, backward: None, branches });
-            child = t[id].prev;
+        let mut backward = None;
+        for id in t.children(parent) {
+            backward = self.flow_edge(id, false).or(backward);
+            flows.push(Flows { forward: None, backward });
         }
-        flows.reverse();
-        for (flow, id) in flows.iter_mut().zip(t.children(parent)) {
-            let edge = self.flow_edge(id, false);
-            backward = if branches { edge } else { edge.or(backward) };
-            flow.backward = backward;
+        let mut forward = None;
+        let last_to_first = std::iter::successors(t[parent].last_child, |&id| t[id].prev);
+        for (flow, id) in flows.iter_mut().rev().zip(last_to_first) {
+            forward = self.flow_edge(id, true).or(forward);
+            flow.forward = forward;
         }
         flows
     }
 }
 
-/// A child's flow items each way (`Builder::flows`); `branches`: it is a Svelte block's branch, whose run reaches no other branch.
+/// A child's flow items each way (`Builder::flows`).
 #[derive(Clone, Copy)]
 struct Flows {
     forward: Option<NodeId>,
     backward: Option<NodeId>,
-    branches: bool,
 }
