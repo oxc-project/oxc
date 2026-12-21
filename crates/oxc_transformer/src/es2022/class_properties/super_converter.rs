@@ -566,7 +566,7 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
 
         let arguments = if is_callee {
             // `(_Class, prop, _Class, 2)`
-            let two = Expression::new_numeric_literal(SPAN, 2.0, None, NumberBase::Decimal, ctx);
+            let two = Expression::new_numeric_literal(SPAN, 2.0, None, ctx);
             ArenaVec::from_array_in([class, property, receiver, Argument::from(two)], ctx)
         } else {
             // `(_Class, prop, _Class)`
@@ -592,13 +592,20 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
                 Argument::from(property),
                 Argument::from(value),
                 receiver,
-                Argument::new_numeric_literal(SPAN, 1.0, None, NumberBase::Decimal, ctx),
+                Argument::new_numeric_literal(SPAN, 1.0, None, ctx),
             ],
             ctx,
         );
         helper_call_expr(Helper::SuperPropSet, arguments, ctx)
     }
 
+    /// Arguments identifying the home object for `super` lookup and the call receiver.
+    ///
+    /// If a class decorator replaces `_Class`, the first argument uses the saved original
+    /// constructor instead. Static initializers still use the replacement as their receiver.
+    ///
+    /// Without class replacement:
+    ///
     /// * [`ClassPropertiesSuperConverterMode::Static`]
     ///   (_Class, _Class)
     ///
@@ -611,9 +618,13 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
         &mut self,
         ctx: &mut TraverseCtx<'a>,
     ) -> (Argument<'a>, Argument<'a>) {
+        let original_class = self
+            .class_properties
+            .get_or_init_original_class_for_super(ctx)
+            .map(|binding| binding.create_read_expression(ctx));
         let temp_binding =
             self.class_properties.current_class_mut().bindings.get_or_init_static_binding(ctx);
-        let mut class = temp_binding.create_read_expression(ctx);
+        let mut class = original_class.unwrap_or_else(|| temp_binding.create_read_expression(ctx));
         let receiver = match self.mode {
             ClassPropertiesSuperConverterMode::Static => temp_binding.create_read_expression(ctx),
             ClassPropertiesSuperConverterMode::PrivateMethod => {

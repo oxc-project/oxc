@@ -1,6 +1,6 @@
 use oxc_ast::ast::*;
 
-use crate::DetermineValueType;
+use crate::{DetermineValueType, ToBoolean};
 
 use super::{MayHaveSideEffects, PropertyReadSideEffects, context::MayHaveSideEffectsContext};
 
@@ -42,7 +42,9 @@ impl<'a> MayHaveSideEffects<'a> for BlockStatement<'a> {
 
 impl<'a> MayHaveSideEffects<'a> for DoWhileStatement<'a> {
     fn may_have_side_effects(&self, ctx: &impl MayHaveSideEffectsContext<'a>) -> bool {
-        self.test.may_have_side_effects(ctx) || self.body.may_have_side_effects(ctx)
+        self.test.to_boolean(ctx) != Some(false)
+            || self.test.may_have_side_effects(ctx)
+            || self.body.may_have_side_effects(ctx)
     }
 }
 
@@ -80,7 +82,7 @@ impl<'a> MayHaveSideEffects<'a> for TryStatement<'a> {
 
 impl<'a> MayHaveSideEffects<'a> for WhileStatement<'a> {
     fn may_have_side_effects(&self, ctx: &impl MayHaveSideEffectsContext<'a>) -> bool {
-        self.test.may_have_side_effects(ctx) || self.body.may_have_side_effects(ctx)
+        self.test.to_boolean(ctx) != Some(false) || self.test.may_have_side_effects(ctx)
     }
 }
 
@@ -124,7 +126,11 @@ impl<'a> MayHaveSideEffects<'a> for BindingPattern<'a> {
         match &self {
             BindingPattern::ArrayPattern(array_pattern) => {
                 ctx.property_read_side_effects() != PropertyReadSideEffects::None
-                    || array_pattern.elements.iter().any(|el| el.may_have_side_effects(ctx))
+                    || array_pattern
+                        .elements
+                        .iter()
+                        .filter_map(ArrayPatternElement::as_binding_pattern)
+                        .any(|el| el.may_have_side_effects(ctx))
             }
             BindingPattern::ObjectPattern(object_pattern) => {
                 ctx.property_read_side_effects() != PropertyReadSideEffects::None

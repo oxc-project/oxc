@@ -199,6 +199,7 @@
 
 use indexmap::IndexMap;
 use rustc_hash::FxHashMap;
+
 use serde::Deserialize;
 
 use oxc_ast::ast::*;
@@ -206,22 +207,32 @@ use oxc_str::{Ident, IdentBuildHasher};
 use oxc_syntax::symbol::SymbolId;
 use oxc_traverse::Traverse;
 
-use crate::{context::TraverseCtx, state::TransformState};
+use crate::{
+    common::class_lowering::ClassLowering,
+    context::TraverseCtx,
+    decorator::{DecoratorMode, standard::StandardDecoratorState},
+    state::TransformState,
+};
 
 mod class;
 mod class_bindings;
 mod class_details;
+mod class_name;
 mod computed_key;
 mod constructor;
+mod decorators;
 mod instance_prop_init;
 mod private_field;
 mod private_method;
 mod prop_decl;
 mod static_block_and_prop_init;
 mod super_converter;
+mod unlowered_class;
 mod utils;
-use class_bindings::ClassBindings;
-use class_details::{ClassDetails, ClassesStack, PrivateProp, ResolvedPrivateProp};
+use class_bindings::{ClassBindings, ClassIdentity};
+use class_details::{
+    ClassDetails, ClassesStack, PrivateProp, PrivateProps, ResolvedPrivateName, ResolvedPrivateProp,
+};
 
 type IdentIndexMap<'a, V> = IndexMap<Ident<'a>, V, IdentBuildHasher>;
 
@@ -251,6 +262,9 @@ pub struct ClassProperties<'a> {
     ///
     /// This option is controlled by [`crate::TypeScriptOptions::remove_class_fields_without_initializer`].
     remove_class_fields_without_initializer: bool,
+    /// If `true`, the legacy decorators transform is enabled, so decorated fields must keep a
+    /// readable copy of their key when their initializers are moved out of the class.
+    legacy_decorators: bool,
 
     // ----- State used during all phases of transform -----
     //
@@ -283,6 +297,9 @@ pub struct ClassProperties<'a> {
     insert_after_exprs: Vec<Expression<'a>>,
     /// Statements to insert after class declaration
     insert_after_stmts: Vec<Statement<'a>>,
+
+    /// Standard decorator options, metadata, and exit-phase scratch state.
+    decorator_state: StandardDecoratorState<'a>,
 }
 
 impl ClassProperties<'_> {
@@ -291,12 +308,14 @@ impl ClassProperties<'_> {
         options: ClassPropertiesOptions,
         transform_static_blocks: bool,
         remove_class_fields_without_initializer: bool,
+        decorator_mode: DecoratorMode,
     ) -> Self {
         Self {
             set_public_class_fields: options.loose,
             private_fields_as_properties: options.loose,
             transform_static_blocks,
             remove_class_fields_without_initializer,
+            legacy_decorators: decorator_mode.is_legacy(),
             classes_stack: ClassesStack::new(),
             private_field_count: 0,
             // `Vec`s and `FxHashMap`s which are reused for every class being transformed
@@ -304,15 +323,32 @@ impl ClassProperties<'_> {
             insert_before: vec![],
             insert_after_exprs: vec![],
             insert_after_stmts: vec![],
+            decorator_state: StandardDecoratorState::new(decorator_mode),
         }
     }
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for ClassProperties<'a> {
+    // `#[inline]` because this runs on every statement and is a no-op unless standard decorator
+    // lowering is enabled
+    #[inline]
+    fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        self.transform_anonymous_export_default_class(stmt, ctx);
+        self.decorator_state.wrap_decorated_loop_body(stmt, ctx);
+    }
+
+    fn enter_decorator(&mut self, decorator: &mut Decorator<'a>, ctx: &mut TraverseCtx<'a>) {
+        self.decorator_state.capture_decorator_receiver(decorator, ctx);
+    }
+
     #[expect(clippy::inline_always)]
     #[inline(always)] // Because this is a no-op in release mode
     fn exit_program(&mut self, _program: &mut Program<'a>, _ctx: &mut TraverseCtx<'a>) {
         debug_assert_eq!(self.private_field_count, 0);
+        debug_assert!(
+            !self.decorator_state.has_leftover_class_entries(),
+            "per-class decorator data outlived its class"
+        );
     }
 
     fn enter_class_body(&mut self, body: &mut ClassBody<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -329,6 +365,13 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassProperties<'a> {
         self.transform_class_declaration_on_exit(class, ctx);
     }
 
+    #[inline]
+    fn exit_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        if self.decorator_state.has_pending_declaration_rewrite() {
+            self.decorator_state.rewrite_decorated_class_statement(stmt, ctx);
+        }
+    }
+
     // `#[inline]` for fast exit for expressions which are not `Class`es
     #[inline]
     fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -337,12 +380,11 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassProperties<'a> {
         }
     }
 
-    // `#[inline]` for fast exit for expressions which are not any of the transformed types
+    // `#[inline]` for fast exit for expressions which are not any of the transformed types.
+    // Class expressions are entered through `ES2022`, see `enter_class_expression`.
     #[inline]
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        // All of transforms below only act on `PrivateFieldExpression`s or `PrivateInExpression`s.
-        // If we're not inside a class which has private fields, `#prop` can't be present here,
-        // so skip the slow path - fast path for common case.
+        // Private field transforms only act inside a class with private fields
         if self.private_field_count != 0 {
             self.enter_expression_with_private_fields(expr, ctx);
         }
@@ -355,6 +397,11 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassProperties<'a> {
         target: &mut AssignmentTarget<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if let AssignmentTarget::PrivateFieldExpression(field) = target
+            && !self.private_field_needs_lowering(&field.field)
+        {
+            return;
+        }
         self.transform_assignment_target(target, ctx);
     }
 
@@ -392,7 +439,67 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassProperties<'a> {
 }
 
 impl<'a> ClassProperties<'a> {
-    // Keep the rare private-field transform body out of the hot expression visitor.
+    /// Whether the private name is owned by a class which lowers its private properties.
+    fn private_field_needs_lowering(&mut self, ident: &PrivateIdentifier<'a>) -> bool {
+        matches!(
+            self.classes_stack.resolve_private_name(ident),
+            ResolvedPrivateName::Lowered { .. }
+        )
+    }
+
+    /// Private identifier directly referenced by an expression which this transform rewrites.
+    fn direct_private_ident<'e>(expr: &'e Expression<'a>) -> Option<&'e PrivateIdentifier<'a>> {
+        match expr {
+            Expression::PrivateFieldExpression(field) => Some(&field.field),
+            Expression::PrivateInExpression(expr) => Some(&expr.left),
+            Expression::CallExpression(call) => match &call.callee {
+                Expression::PrivateFieldExpression(field) => Some(&field.field),
+                _ => None,
+            },
+            Expression::AssignmentExpression(assign) => match &assign.left {
+                AssignmentTarget::PrivateFieldExpression(field) => Some(&field.field),
+                _ => None,
+            },
+            Expression::UpdateExpression(update) => match &update.argument {
+                SimpleAssignmentTarget::PrivateFieldExpression(field) => Some(&field.field),
+                _ => None,
+            },
+            Expression::TaggedTemplateExpression(tagged) => match &tagged.tag {
+                Expression::PrivateFieldExpression(field) => Some(&field.field),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Whether standard decorators are lowered, so class expressions may need entering.
+    pub fn lowers_standard_decorators(&self) -> bool {
+        self.decorator_state.enabled()
+    }
+
+    /// Capture the names that classes in an object literal's property values receive through
+    /// named evaluation, when standard decorators are lowered.
+    pub fn enter_object_expression(
+        &mut self,
+        object: &mut ObjectExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if self.decorator_state.enabled() {
+            self.decorator_state.capture_object_class_names(object, ctx);
+        }
+    }
+
+    /// Enter a class expression whose fields this transform lowers.
+    pub fn enter_class_expression(
+        &mut self,
+        expr: &mut Expression<'a>,
+        lowering: ClassLowering,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        self.decorator_state.wrap_class_in_initializer(expr, lowering, ctx);
+    }
+
+    // Keep the rare transform bodies out of the hot expression visitor.
     // Rust 1.97 otherwise inlines these large branches into the generated walker.
     #[inline(never)]
     fn enter_expression_with_private_fields(
@@ -400,6 +507,12 @@ impl<'a> ClassProperties<'a> {
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        // A lowered class can still access a preserved enclosing class's private names.
+        if let Some(ident) = Self::direct_private_ident(expr)
+            && !self.private_field_needs_lowering(ident)
+        {
+            return;
+        }
         match expr {
             // `object.#prop`
             Expression::PrivateFieldExpression(_) => {

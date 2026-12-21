@@ -1,6 +1,7 @@
 // oxlint-disable typescript/restrict-template-expressions
 
 import assert from "node:assert";
+import { inspect } from "node:util";
 
 import type { Plugin } from "#oxlint/plugins";
 
@@ -38,10 +39,17 @@ const plugin: Plugin = {
             visits.push(`${decl.type}: (init: ${decl.init?.type})`);
           },
           Identifier(ident) {
+            const keysBefore = Object.keys(ident);
+
             // Check `loc` property returns same object each time it's accessed
             const { loc } = ident;
             const loc2 = ident.loc;
             assert(loc2 === loc);
+
+            // Check own enumerable keys, `constructor`, and `util.inspect` output
+            assert.deepEqual(Object.keys(ident), keysBefore);
+            assert.equal(ident.constructor, Object);
+            assert(/^(?:<ref \*\d+> )?\{/.test(inspect(ident)));
 
             // Check node can be converted to a string without an error
             // oxlint-disable-next-line typescript/no-base-to-string

@@ -32,6 +32,7 @@ pub fn check<'a>(kind: AstKind<'a>, ctx: &SemanticBuilder<'a>) {
             js::check_identifier_reference(ident, ctx);
         }
         AstKind::LabelIdentifier(ident) => js::check_identifier(&ident.name, ident.span, ctx),
+        AstKind::TSIndexSignatureName(ident) => js::check_index_signature_name(ident, ctx),
         AstKind::PrivateIdentifier(ident) => js::check_private_identifier_outside_class(ident, ctx),
         AstKind::NumericLiteral(lit) => js::check_number_literal(lit, ctx),
         AstKind::StringLiteral(lit) => js::check_string_literal(lit, ctx),
@@ -99,7 +100,9 @@ pub fn check<'a>(kind: AstKind<'a>, ctx: &SemanticBuilder<'a>) {
         AstKind::VariableDeclarator(decl) if !ctx.source_type.is_typescript() => {
             js::check_variable_declarator_redeclaration(decl, ctx);
         }
-        AstKind::TSTypeAnnotation(annot) => ts::check_ts_type_annotation(annot, ctx),
+        AstKind::JSDocNullableType(ty) => ts::check_jsdoc_nullable_type(ty, ctx),
+        AstKind::JSDocNonNullableType(ty) => ts::check_jsdoc_non_nullable_type(ty, ctx),
+        AstKind::JSDocUnknownType(ty) => ts::check_jsdoc_unknown_type(ty, ctx),
         AstKind::TSTypePredicate(predicate) => ts::check_ts_type_predicate(predicate, ctx),
         AstKind::TSExternalModuleDeclaration(decl) => {
             ts::check_ts_external_module_declaration(decl, ctx);

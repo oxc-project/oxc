@@ -874,6 +874,47 @@ where
 }
 
 #[cold]
+pub fn todo_build_hir_lower_expression_handle_big_int_literal_expressions<L, T>(
+    labels: T,
+) -> OxcDiagnostic
+where
+    L: Into<oxc_diagnostics::LabeledSpan>,
+    T: IntoIterator<Item = L>,
+{
+    diagnostic(ErrorCategory::Todo, "(BuildHIR::lowerExpression) Handle BigIntLiteral expressions")
+        .with_labels(labels)
+}
+
+#[cold]
+pub fn todo_build_hir_lower_expression_handle_tagged_template_with_interpolations<L, T>(
+    labels: T,
+) -> OxcDiagnostic
+where
+    L: Into<oxc_diagnostics::LabeledSpan>,
+    T: IntoIterator<Item = L>,
+{
+    diagnostic(
+        ErrorCategory::Todo,
+        "(BuildHIR::lowerExpression) Handle tagged template with interpolations",
+    )
+    .with_labels(labels)
+}
+
+#[cold]
+pub fn todo_build_hir_lower_expression_handle_tagged_template_where_cooked_value_different_from_raw_value<
+    L,
+    T,
+>(
+    labels: T,
+) -> OxcDiagnostic
+where
+    L: Into<oxc_diagnostics::LabeledSpan>,
+    T: IntoIterator<Item = L>,
+{
+    diagnostic(ErrorCategory::Todo, "(BuildHIR::lowerExpression) Handle tagged template where cooked value is different from raw value").with_labels(labels)
+}
+
+#[cold]
 pub fn todo_build_hir_lower_expression_handle_yield_expression_expressions<L, T>(
     labels: T,
 ) -> OxcDiagnostic
@@ -981,19 +1022,6 @@ where
 {
     diagnostic(ErrorCategory::Todo, "UpdateExpression with unsupported argument type")
         .with_labels(labels)
-}
-
-#[cold]
-pub fn todo_logical_assignment_operators_not_yet_supported<L, T>(labels: T) -> OxcDiagnostic
-where
-    L: Into<oxc_diagnostics::LabeledSpan>,
-    T: IntoIterator<Item = L>,
-{
-    diagnostic(
-        ErrorCategory::Todo,
-        "Logical assignment operators (||=, &&=, ??=) are not yet supported",
-    )
-    .with_labels(labels)
 }
 
 #[cold]
@@ -1543,6 +1571,22 @@ pub fn unsupported_implicit_arguments(span: Span) -> OxcDiagnostic {
             "React Compiler does not support compiling functions that reference the implicit arguments object",
         )
         .with_label(span.primary_label("Implicit 'arguments' is not supported"))
+}
+
+/// Logical assignment to a `const` binding. The store is conditional, so this
+/// is not the unconditional [`const_reassignment`] Syntax error: `const v = 1;
+/// v ??= 2` never assigns. The compiler also cannot keep the binding `const`
+/// and still throw when the store is taken, so the function is skipped.
+#[cold]
+pub fn todo_logical_assignment_to_const(name: &str, span: Span) -> OxcDiagnostic {
+    diagnostic(
+        ErrorCategory::Todo,
+        format!("Logical assignment to `const` variable `{name}` is not supported"),
+    )
+    .with_help(format!(
+        "Declare `{name}` with `let` if it may be assigned, or write a nullish/logical expression instead of a logical assignment"
+    ))
+    .with_label(span.primary_label(format!("Cannot compile logical assignment to const `{name}`")))
 }
 
 #[cold]
@@ -2538,9 +2582,18 @@ pub fn immutable_value(
     variable: &str,
     mutation_span: Option<Span>,
     declaration_span: Option<Span>,
+    is_assigning_current_property: bool,
 ) -> OxcDiagnostic {
+    let help = if is_assigning_current_property {
+        format!(
+            "{}\n\nHint: If this value is a Ref (value returned by `useRef()`), rename the variable to end in \"Ref\".",
+            reason.as_ref()
+        )
+    } else {
+        reason.as_ref().to_string()
+    };
     let mut diagnostic = diagnostic(ErrorCategory::Immutability, "This value cannot be modified")
-        .with_help(reason.as_ref().to_string())
+        .with_help(help)
         .with_labels(
             mutation_span.map(|span| span.primary_label(format!("{variable} cannot be modified"))),
         );

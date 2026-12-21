@@ -1,9 +1,9 @@
 //! The walk: its frame stack and flags, the operations the token steps use on them, the
 //! jump plan a bounded walk follows, and what a query reads off the state.
 
-use crate::cpu::{BASELINE, Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{BASELINE, Cpu, cpu_multiversion, cpu_version};
 
-use crate::pipeline::disambiguate::common::Tokens;
+use crate::pipeline::disambiguate::common::TokensView;
 
 use super::{
     After, Site,
@@ -18,7 +18,7 @@ pub(super) struct Jump {
 }
 
 /// What may come next at the walk's position.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub(super) enum Expect {
     /// A statement may start here, so an operand may too.
     #[default]
@@ -42,6 +42,13 @@ impl Walk {
     #[inline]
     pub(super) fn at_stmt_start(&self) -> bool {
         self.expect == Expect::Statement
+    }
+
+    /// Does a `function`, `class` or decorator here begin an expression rather than a declaration?
+    #[cpu_version(Generic)]
+    #[inline]
+    pub(super) fn expression_start(&self) -> bool {
+        !self.at_stmt_start() && !self.export_default && self.operand_allowed()
     }
 }
 
@@ -73,10 +80,11 @@ pub(super) struct Walk {
     /// Previous token closed a Group (`)`), and whether `async` preceded it.
     pub(super) closed_group: bool,
     pub(super) closed_group_async: bool,
-    /// `export default` was just seen.
+    /// Previous token was the `default` of `export default`, or an `async` after it.
     pub(super) export_default: bool,
-    /// Decorator at statement level / operand level (0 none).
-    pub(super) decorator: u8,
+    /// Previous token began a single-statement body (`if (a)`, `else`, `do`, a label), where
+    /// JavaScript reads `let` then a line break as a name.
+    pub(super) stmt_body: bool,
     /// A closing JSX tag is being skipped until its tk!(JsxTagEnd).
     pub(super) jsx_closing: bool,
     /// Set by the last processed token when the statement it completed cannot be continued by
@@ -259,8 +267,7 @@ impl Walk {
         f.declarator = Declarator::None;
         f.reg = StmtReg::None;
         f.open_questions = 0;
-        self.export_default = false;
-        self.decorator = 0;
+        f.decorated = false;
     }
 
     /// Statement boundary reached (`;`, ASI, block end).
@@ -268,6 +275,12 @@ impl Walk {
     pub(super) fn end_statement(&mut self) {
         // Bodiless signatures and open type regions end with the statement.
         self.pop_virtual();
+        if self.top_kind() == FrameKind::ClassBody {
+            // A class body holds members, so the next one starts.
+            self.top_mut().next_member();
+            self.set_operand();
+            return;
+        }
         self.after_statement();
     }
 
@@ -296,7 +309,7 @@ impl Walk {
     }
 
     #[cpu_version(Generic)]
-    pub(super) fn advance(&mut self, tokens: &Tokens, limit: usize) {
+    pub(super) fn advance(&mut self, tokens: &TokensView, limit: usize) {
         let cpu = BASELINE;
 
         let mut pos = self.walked_to;
@@ -335,7 +348,7 @@ impl Walk {
 
     /// What the token at pos leaves behind: it is stepped unless it is the tail of the last one.
     #[cpu_version(Generic)]
-    pub(super) fn after_token(&mut self, tokens: &Tokens, pos: usize) -> After {
+    pub(super) fn after_token(&mut self, tokens: &TokensView, pos: usize) -> After {
         if pos >= self.walked_to {
             let end = self.step(tokens, pos);
             self.walked_to = end.max(self.walked_to);
@@ -392,12 +405,7 @@ impl Walk {
 
     #[cpu_version(Generic)]
     pub(super) fn site(&self) -> Site {
-        let in_type = self.in_type();
-        Site {
-            in_type,
-            operand: self.operand_allowed() && !in_type && !self.stmt_done,
-            type_params: self.type_params_expected(),
-        }
+        Site { in_type: self.in_type(), type_params: self.type_params_expected() }
     }
 
     /// Would a `<` at the next token open a type-parameter list of a declaration head or member?
@@ -444,6 +452,8 @@ impl Walk {
         self.prev_arrow = false;
         self.arrow_async = false;
         self.closed_group = false;
+        self.export_default = false;
+        self.stmt_body = false;
     }
 
     #[cpu_version(Generic)]

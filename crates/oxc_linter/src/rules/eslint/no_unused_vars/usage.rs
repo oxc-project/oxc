@@ -2,6 +2,7 @@
 //! [`Symbol`] are considered a usage.
 
 use itertools::Itertools;
+
 use oxc_ast::{AstKind, AstType, ast::*};
 use oxc_semantic::{AstNode, NodeId, Reference, ScopeId, SymbolFlags, SymbolId};
 use oxc_span::{GetSpan, Span};
@@ -97,6 +98,7 @@ impl<'a> Symbol<'_, 'a> {
         // Use symbol flags to skip the usage checks we are certain don't need
         // to be run.
         let do_reassignment_checks = self.is_possibly_reassignable();
+        let mut has_writes = None;
         let do_type_self_usage_checks = self.could_have_type_reference_within_own_decl();
         let do_self_call_check = self.is_maybe_callable();
         let do_discarded_read_checks = self.is_definitely_reassignable_variable();
@@ -163,6 +165,21 @@ impl<'a> Symbol<'_, 'a> {
 
             // ======================= Read usage checks =======================
 
+            // A read outside a variable's only declaration cannot be part of a
+            // self-assignment or recursive initializer unless the binding is written.
+            if do_reassignment_checks
+                && !self.flags().is_function()
+                && !self.flags().is_class()
+                && !self.declaration().span().contains_inclusive(self.get_ref_span(reference))
+                && self.scoping().symbol_redeclarations(self.id()).is_empty()
+                && !*has_writes.get_or_insert_with(|| self.references().any(Reference::is_write))
+            {
+                if do_discarded_read_checks && self.is_discarded_read(reference) {
+                    continue;
+                }
+                return true;
+            }
+
             // e.g. `let a = 0; a = a + 1`
             if do_reassignment_checks && self.is_self_reassignment(reference) {
                 continue;
@@ -207,10 +224,7 @@ impl<'a> Symbol<'_, 'a> {
                 | AstKind::IdentifierReference(_)
                 | AstKind::ComputedMemberExpression(_)
                 | AstKind::StaticMemberExpression(_)
-                | AstKind::PrivateFieldExpression(_)
-                | AstKind::AssignmentTargetPropertyIdentifier(_)
-                | AstKind::ArrayAssignmentTarget(_)
-                | AstKind::ObjectAssignmentTarget(_) => {}
+                | AstKind::PrivateFieldExpression(_) => {}
                 AstKind::ForInStatement(ForInStatement { body, .. })
                 | AstKind::ForOfStatement(ForOfStatement { body, .. }) => match body {
                     Statement::ReturnStatement(_) => return true,
@@ -455,6 +469,7 @@ impl<'a> Symbol<'_, 'a> {
         // symbol, or for some other logically-relevant purpose?
         let mut is_used_by_others = true;
         let mut saw_self_update = false;
+        let mut is_discarded_self_update = false;
         let ref_span = self.get_ref_span(reference);
 
         for node in self.nodes().ancestors(reference.node_id()) {
@@ -503,11 +518,14 @@ impl<'a> Symbol<'_, 'a> {
                         if !is_member_expr {
                             is_used_by_others = false;
                             saw_self_update = true;
+                            if self.is_unused_expression(node.id()) {
+                                is_discarded_self_update = true;
+                            }
                         }
                     }
                 // RHS usage when LHS != reference's symbol is definitely used by
                 // others
-                AstKind::AssignmentExpression(AssignmentExpression { left, .. }) => {
+                AstKind::AssignmentExpression(AssignmentExpression { left, operator, .. }) => {
                     match left {
                         AssignmentTarget::AssignmentTargetIdentifier(id) => {
                             if self.scoping().get_reference(id.reference_id()).symbol_id()
@@ -530,7 +548,20 @@ impl<'a> Symbol<'_, 'a> {
                                 //   cancel = cancel?.();  // `cancel` is used
                                 // }
                                 // ```
-                                if self.get_parent_variable_scope(Symbol::get_ref_scope(reference))
+                                //
+                                // The left side of a compound assignment such as `a += 1;` reads `a`
+                                // only to update `a`. If the result is discarded, this read is not a
+                                // usage in any variable scope. ESLint does the same. A logical
+                                // assignment such as `a ||= 1` keeps the variable scope check.
+                                let is_discarded_compound_self_update = id.node_id()
+                                    == reference.node_id()
+                                    && !operator.is_assign()
+                                    && !operator.is_logical()
+                                    && self.is_unused_expression(node.id());
+                                if is_discarded_compound_self_update {
+                                    is_discarded_self_update = true;
+                                } else if self
+                                    .get_parent_variable_scope(Symbol::get_ref_scope(reference))
                                     != self.get_parent_variable_scope(self.scope_id())
                                 {
                                     return false;
@@ -607,12 +638,10 @@ impl<'a> Symbol<'_, 'a> {
                 AstKind::ForInStatement(_)
                 | AstKind::ForOfStatement(_)
                 | AstKind::WhileStatement(_) => break,
-                // this is needed to handle `return () => foo++`
+                // An expression statement discards its value, so stop here. This is also
+                // true in a returned callback, such as `return () => { foo++; }`.
                 AstKind::ExpressionStatement(_) => {
-                    if self.is_in_loop_body(node.id()) {
-                        return false;
-                    }
-                    if self.is_in_return_statement(node.id()) {
+                    if !is_discarded_self_update && self.is_in_loop_body(node.id()) {
                         return false;
                     }
                     break;
@@ -643,6 +672,37 @@ impl<'a> Symbol<'_, 'a> {
         }
 
         !is_used_by_others
+    }
+
+    /// Returns `true` if the value of the expression at `node_id` is discarded:
+    /// the expression is an expression statement, an item of a sequence
+    /// expression that is not the last item, or the last item of a sequence
+    /// expression whose own value is discarded. This follows
+    /// `isUnusedExpression` in ESLint.
+    ///
+    /// ```ts
+    /// a += 1;          // discarded
+    /// (a += 1, 0);     // discarded
+    /// (0, a += 1);     // discarded
+    /// f(a += 1);       // used
+    /// x = (0, a += 1); // used
+    /// ```
+    fn is_unused_expression(&self, node_id: NodeId) -> bool {
+        let mut span = self.nodes().get_node(node_id).span();
+        for parent in self.nodes().ancestors(node_id) {
+            match parent.kind() {
+                AstKind::ExpressionStatement(_) => return true,
+                AstKind::ParenthesizedExpression(_) => {}
+                AstKind::SequenceExpression(seq) => {
+                    if seq.expressions.last().is_none_or(|last| last.span() != span) {
+                        return true;
+                    }
+                }
+                _ => return false,
+            }
+            span = parent.span();
+        }
+        false
     }
 
     /// Check if a [`AstNode`] is within the test or update section of a for loop.
@@ -690,23 +750,6 @@ impl<'a> Symbol<'_, 'a> {
                 AstKind::Function(_)
                 | AstKind::ArrowFunctionExpression(_)
                 | AstKind::Program(_) => return false,
-                _ => {}
-            }
-        }
-        false
-    }
-
-    /// Check if a [`AstNode`] is within a return statement or implicit return.
-    fn is_in_return_statement(&self, node_id: NodeId) -> bool {
-        for parent in self.iter_relevant_parents_of(node_id).map(AstNode::kind) {
-            match parent {
-                AstKind::ReturnStatement(_) => return true,
-                AstKind::ExpressionStatement(_) => {}
-                AstKind::Function(f) if f.is_expression() => {}
-                AstKind::ArrowFunctionExpression(f) if f.is_expression() => {
-                    return true;
-                }
-                x if x.is_statement() => return false,
                 _ => {}
             }
         }
@@ -881,24 +924,18 @@ impl<'a> Symbol<'_, 'a> {
     /// class Foo { bar() { return new Foo() } }
     /// ```
     fn is_self_call(&self, reference: &Reference) -> bool {
-        let Some(ref_node) = self.get_ref_relevant_node(reference) else {
-            return false;
-        };
-
-        // Do the easy/fast path if possible. If we know its a class/fn from
-        // flags, that means it's declared within this file in an understandable
-        // way, and we can get a container scope id for it. This isn't possible
-        // for parameters, e.g. `function foo(cb) { cb = function() { cb() } }`
         if self.flags().is_function() || self.flags().is_class() {
             return self.is_self_call_simple(reference);
         }
 
-        // check for assignment/declaration of a function expression to a variable
-        if self.is_self_function_expr_assignment(ref_node) {
-            return true;
+        // A function expression assigned to this binding introduces a child scope.
+        // A read in the binding's own scope cannot be inside that function.
+        if reference.scope_id() == self.scope_id() {
+            return false;
         }
 
-        false
+        self.get_ref_relevant_node(reference)
+            .is_some_and(|node| self.is_self_function_expr_assignment(node))
     }
 
     fn is_self_function_expr_assignment(&self, ref_node: &AstNode<'a>) -> bool {

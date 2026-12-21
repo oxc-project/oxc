@@ -1,5 +1,3 @@
-#[cfg(feature = "ruledocs")]
-use std::borrow::Cow;
 use std::{fmt, hash::Hash};
 
 use bitflags::bitflags;
@@ -556,11 +554,6 @@ pub enum RuleFixMeta {
 
 impl RuleFixMeta {
     #[inline]
-    pub fn is_none(self) -> bool {
-        matches!(self, Self::None)
-    }
-
-    #[inline]
     pub const fn fix_kind(self) -> FixKind {
         match self {
             Self::Conditional(kind) | Self::Fixable(kind) => {
@@ -584,45 +577,6 @@ impl RuleFixMeta {
 
     pub fn supports_fix(self, kind: FixKind) -> bool {
         matches!(self, Self::Fixable(fix_kind) | Self::Conditional(fix_kind) if fix_kind.can_apply(kind))
-    }
-
-    #[cfg(feature = "ruledocs")]
-    pub fn description(self) -> Cow<'static, str> {
-        match self {
-            Self::None => Cow::Borrowed("No auto-fix is available for this rule."),
-            Self::FixPending => Cow::Borrowed(
-                "An auto-fix is planned for this rule, but not implemented at this time.",
-            ),
-            Self::Fixable(kind) | Self::Conditional(kind) => {
-                // e.g. an auto-fix is available for this rule
-                // e.g. a suggestion is available for this rule
-                // e.g. a dangerous auto-fix is available for this rule
-                // e.g. an auto-fix is available for this rule for some violations
-                // e.g. an auto-fix and a suggestion are available for this rule
-                let noun = match (kind.contains(FixKind::Fix), kind.contains(FixKind::Suggestion)) {
-                    (true, true) => "auto-fix and a suggestion are available for this rule",
-                    (true, false) => "auto-fix is available for this rule",
-                    (false, true) => "suggestion is available for this rule",
-                    _ => unreachable!(
-                        "Fix kinds must contain Fix and/or Suggestion, but {self:?} has neither."
-                    ),
-                };
-                let mut message =
-                    if kind.is_dangerous() { format!("dangerous {noun}") } else { noun.into() };
-
-                let article = match message.chars().next() {
-                    Some('a' | 'e' | 'i' | 'o' | 'u') => "An",
-                    Some(_) => "A",
-                    None => unreachable!(),
-                };
-
-                if matches!(self, Self::Conditional(_)) {
-                    message += " for some violations";
-                }
-
-                Cow::Owned(format!("{article} {message}."))
-            }
-        }
     }
 
     pub fn emoji(self) -> Option<&'static str> {

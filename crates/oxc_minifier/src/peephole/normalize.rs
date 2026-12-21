@@ -2,10 +2,12 @@ use crate::generated::ancestor::Ancestor;
 use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
-    constant_evaluation::{ConstantValue, DetermineValueType, ValueType},
-    side_effects::{is_typed_array_constructor, is_valid_regexp},
+    GlobalContext,
+    constant_evaluation::ConstantValue,
+    side_effects::{MayHaveSideEffects, is_pure_global_constructor},
 };
 use oxc_semantic::IsGlobalReference;
+use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 
 use super::PeepholeOptimizations;
@@ -47,7 +49,12 @@ pub struct Normalize {
 
 impl<'a> Normalize {
     pub fn build(&mut self, program: &mut Program<'a>, ctx: &mut ReusableTraverseCtx<'a>) {
+        // Debug-only: remember where every reference starts, so the semantic
+        // oracle can still name the span of one dropped without a helper.
+        #[cfg(debug_assertions)]
+        crate::semantic_oracle::record_reference_spans(program, ctx.get_mut());
         traverse_mut_with_ctx(self, program, ctx);
+        ctx.get_mut().state.preserved_comments.sort_lists();
     }
 }
 
@@ -98,6 +105,14 @@ impl<'a> Traverse<'a> for Normalize {
         symbol_liveness::register_default_export(node, ctx);
     }
 
+    fn enter_statements(
+        &mut self,
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        ctx.state.preserved_comments.record_list(ctx.ancestry.parent(), stmts);
+    }
+
     fn exit_statements(
         &mut self,
         stmts: &mut ArenaVec<'a, Statement<'a>>,
@@ -135,6 +150,7 @@ impl<'a> Traverse<'a> for Normalize {
         if matches!(expr, Expression::ParenthesizedExpression(_)) {
             expr.replace_with(|expr| {
                 let Expression::ParenthesizedExpression(paren_expr) = expr else { unreachable!() };
+                ctx.state.move_comments(paren_expr.node_id(), paren_expr.expression.node_id());
                 paren_expr.unbox().expression
             });
         }
@@ -143,10 +159,16 @@ impl<'a> Traverse<'a> for Normalize {
         // argument subtrees may contain resolved references) into `PassChanges`.
         if ctx.options().drop_console
             && let Expression::CallExpression(call_expr) = &*expr
-            && Self::is_console_call_expression(call_expr)
+            && Self::is_console_call_expression(call_expr, ctx)
         {
             let new_expr = Expression::new_void_0(call_expr.span, ctx);
             ctx.replace_expression(expr, new_expr);
+            return;
+        }
+        if ctx.options().drop_console
+            && let Expression::CallExpression(call_expr) = &mut *expr
+            && Self::replace_bound_console_method(call_expr, ctx)
+        {
             return;
         }
         if let Some(e) = match expr {
@@ -167,6 +189,7 @@ impl<'a> Traverse<'a> for Normalize {
             Expression::StaticMemberExpression(e) => Self::fold_number_nan_to_nan(e, ctx),
             _ => None,
         } {
+            e.set_node_id(expr.node_id());
             *expr = e;
         }
     }
@@ -249,11 +272,47 @@ impl<'a> Normalize {
         Self { options }
     }
 
-    fn is_console_call_expression(call_expr: &CallExpression<'_>) -> bool {
-        let Some(member_expr) = call_expr.callee.as_member_expression() else { return false };
-        let obj = member_expr.object();
-        let Some(ident) = obj.get_identifier_reference() else { return false };
-        ident.name == "console"
+    fn is_console_call_expression(call_expr: &CallExpression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        call_expr
+            .callee
+            .as_member_expression()
+            .is_some_and(|member_expr| ctx.is_global_expr("console", member_expr.object()))
+    }
+
+    fn replace_bound_console_method(
+        call_expr: &mut CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        let Some(bind_member) = call_expr.callee.as_member_expression_mut() else {
+            return false;
+        };
+        if !bind_member.static_property_name().is_some_and(|name| name == "bind") {
+            return false;
+        }
+        let bound_method = bind_member.object_mut();
+        let Some(console_member) = bound_method.as_member_expression() else {
+            return false;
+        };
+        if !ctx.is_global_expr("console", console_member.object()) {
+            return false;
+        }
+
+        let span = bound_method.span();
+        let params = FormalParameters::boxed(
+            span,
+            FormalParameterKind::ArrowFormalParameters,
+            [],
+            None,
+            ctx,
+        );
+        let body = ArrowFunctionBody::new_function_body(span, [], [], ctx);
+        let scope_id = ctx.create_child_scope_of_current(ScopeFlags::Arrow | ScopeFlags::Function);
+        let empty_function =
+            Expression::new_arrow_function_expression_with_scope_id_and_pure_and_pife(
+                span, false, None, params, None, body, scope_id, true, false, ctx,
+            );
+        ctx.replace_expression(bound_method, empty_function);
+        true
     }
 
     fn convert_while_to_for(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -301,39 +360,21 @@ impl<'a> Normalize {
         ident: &IdentifierReference<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        match ident.name.as_str() {
-            "undefined" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete undefined` returns `false`
-                // `delete void 0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_void_0(ident.span, ctx))
-            }
-            "Infinity" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete Infinity` returns `false`
-                // `delete 1/0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_numeric_literal(
-                    ident.span,
-                    f64::INFINITY,
-                    None,
-                    NumberBase::Decimal,
-                    ctx,
-                ))
-            }
-            "NaN" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete NaN` returns `false`
-                // `delete 0/0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_nan(ident.span, ctx))
-            }
-            _ => None,
+        let name = ident.name.as_str();
+        if !matches!(name, "undefined" | "Infinity" | "NaN")
+            || !ident.is_global_reference(ctx.scoping())
+            // `delete undefined` / `delete Infinity` / `delete NaN` returns `false`,
+            // whereas `delete void 0` / `delete (1/0)` / `delete (0/0)` returns `true`.
+            || Self::is_unary_delete_ancestor(ctx.ancestors())
+        {
+            return None;
         }
+        Some(match name {
+            "undefined" => Expression::new_void_0(ident.span, ctx),
+            "Infinity" => Expression::new_numeric_literal(ident.span, f64::INFINITY, None, ctx),
+            "NaN" => Expression::new_nan(ident.span, ctx),
+            _ => unreachable!(),
+        })
     }
 
     fn is_unary_delete_ancestor<'t>(ancestors: impl Iterator<Item = Ancestor<'a, 't>>) -> bool {
@@ -367,38 +408,34 @@ impl<'a> Normalize {
         e: &StaticMemberExpression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        let Expression::Identifier(ident) = &e.object else { return None };
-        if ident.name != "Number" {
-            return None;
-        }
-        if e.property.name != "NaN" {
-            return None;
-        }
-        if !ctx.is_global_reference(ident) {
+        if e.property.name != "NaN" || !ctx.is_global_expr("Number", &e.object) {
             return None;
         }
         // `delete Number.NaN` is false (or throws in strict mode), but `delete NaN` is true.
         if Self::is_unary_delete_ancestor(ctx.ancestors()) {
             return None;
         }
-        Some(Expression::new_nan(ident.span, ctx))
+        Some(ctx.value_to_expr(e.object.span(), ConstantValue::Number(f64::NAN)))
     }
 
     pub(crate) fn set_no_side_effects_to_call_expr(
         call_expr: &mut CallExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) {
-        if call_expr.pure {
-            return;
-        }
-        let Some(ident) = call_expr.callee.get_identifier_reference() else {
-            return;
-        };
-        if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
-            // Apply `/* #__NO_SIDE_EFFECTS__ */`
-            if ctx.scoping().no_side_effects().contains(&symbol_id) {
-                call_expr.pure = true;
-            }
+        let scoping = ctx.scoping();
+        let no_side_effects = scoping.no_side_effects();
+        // Apply `/* #__NO_SIDE_EFFECTS__ */`
+        // The annotation only describes the function value at declaration, so a call
+        // cannot be treated as pure when the binding is reassigned to another value.
+        if !call_expr.pure
+            && !no_side_effects.is_empty()
+            && let Some(ident) = call_expr.callee.get_identifier_reference()
+            && let Some(symbol_id) = scoping.get_reference(ident.reference_id()).symbol_id()
+            && no_side_effects.contains(&symbol_id)
+            && !scoping.symbol_is_mutated(symbol_id)
+        {
+            call_expr.pure = true;
+            ctx.notice_change();
         }
     }
 
@@ -406,7 +443,7 @@ impl<'a> Normalize {
     /// `PC` or `PC_WITH_ARRAY` in <https://github.com/rollup/rollup/blob/v4.42.0/src/ast/nodes/shared/knownGlobals.ts>
     pub(crate) fn set_pure_or_no_side_effects_to_new_expr(
         new_expr: &mut NewExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) {
         if new_expr.pure {
             return;
@@ -414,175 +451,21 @@ impl<'a> Normalize {
         let Some(ident) = new_expr.callee.get_identifier_reference() else {
             return;
         };
-        if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
-            // Apply `/* #__NO_SIDE_EFFECTS__ */`
-            if ctx.scoping().no_side_effects().contains(&symbol_id) {
-                new_expr.pure = true;
-            }
-            return;
-        }
-        // callee is a global reference.
-        let len = new_expr.arguments.len();
-
-        let (zero_arg_throws_error, one_arg_array_throws_error, one_arg_throws_error): (
-            bool,
-            bool,
-            &'static [ValueType],
-        ) = match ident.name.as_str() {
-            "AggregateError" => (
-                true,
-                false,
-                &[
-                    ValueType::Undefined,
-                    ValueType::Null,
-                    ValueType::Number,
-                    ValueType::BigInt,
-                    ValueType::Boolean,
-                    ValueType::Object,
-                ],
-            ),
-            "DataView" => (
-                true,
-                true,
-                &[
-                    ValueType::Undefined,
-                    ValueType::Null,
-                    ValueType::Number,
-                    ValueType::Boolean,
-                    ValueType::BigInt,
-                    ValueType::String,
-                    ValueType::Boolean,
-                    ValueType::Object,
-                ],
-            ),
-            // `Set` accepts any iterable of values, so a string argument is pure.
-            "Set" => (
-                false,
-                false,
-                &[ValueType::Number, ValueType::Boolean, ValueType::BigInt, ValueType::Object],
-            ),
-            // `Map`/`WeakSet`/`WeakMap` need `[k, v]` entries / object keys, so a string
-            // argument throws (`new Map("ab")` — `"a"` is not an entry; `new WeakSet("a")`
-            // — `"a"` is not an object). Only `null`/`undefined` (empty) and the
-            // array-literal forms handled above are pure for these.
-            "Map" | "WeakSet" | "WeakMap" => (
-                false,
-                false,
-                &[
-                    ValueType::Number,
-                    ValueType::Boolean,
-                    ValueType::BigInt,
-                    ValueType::String,
-                    ValueType::Object,
-                ],
-            ),
-            "ArrayBuffer" | "Date" => (false, false, &[ValueType::BigInt]),
-            "Boolean" | "Error" | "EvalError" | "RangeError" | "ReferenceError" | "SyntaxError"
-            | "TypeError" | "URIError" | "Number" | "Object" | "String" => (false, false, &[]),
-            // RegExp needs special validation using the regex parser
-            "RegExp" => {
-                if Self::can_set_pure(ident, ctx) && is_valid_regexp(&new_expr.arguments, ctx) {
-                    new_expr.pure = true;
-                }
-                return;
-            }
-            // Typed arrays allocate a zeroed buffer and run no user code when the
-            // length argument is a non-negative numeric literal: it is either a valid
-            // length (pure) or too large, which throws a maximum-length `RangeError`
-            // that the minifier is allowed to drop (see `docs/ASSUMPTIONS.md`). The
-            // value must be checked explicitly because constant folding can turn `-1`
-            // into a negative-valued `NumericLiteral`. Other arguments are kept:
-            // `new Int8Array(-1)` throws a negative-length `RangeError`,
-            // `new Int8Array(0n)` throws a `TypeError` (BigInt), and an object argument
-            // can run user code via `Symbol.iterator` / `valueOf`. The 0-arg and
-            // `0`-literal forms (the latter folded to 0-arg by
-            // `substitute_typed_array_constructor`) are both covered, so the result is
-            // idempotent regardless of fold order.
-            name if is_typed_array_constructor(name) => {
-                let safe_length = new_expr.arguments.is_empty()
-                    || (new_expr.arguments.len() == 1
-                        && matches!(
-                            new_expr.arguments[0].as_expression(),
-                            Some(Expression::NumericLiteral(lit)) if lit.value >= 0.0
-                        ));
-                if safe_length && Self::can_set_pure(ident, ctx) {
-                    new_expr.pure = true;
-                }
-                return;
-            }
-            _ => return,
+        let scoping = ctx.scoping();
+        let pure = if let Some(symbol_id) = scoping.get_reference(ident.reference_id()).symbol_id()
+        {
+            scoping.no_side_effects().contains(&symbol_id) && !scoping.symbol_is_mutated(symbol_id)
+        } else {
+            let name = ident.name.as_str();
+            let args = &new_expr.arguments;
+            !matches!(ctx.parent(), Ancestor::ThrowStatementArgument(_))
+                && is_pure_global_constructor(name, args, ctx)
+                && (name != "ArrayBuffer" || !args.iter().any(|arg| arg.may_have_side_effects(ctx)))
         };
-
-        if !Self::can_set_pure(ident, ctx) {
-            return;
-        }
-
-        if match len {
-            0 if !zero_arg_throws_error => true,
-            1 => match new_expr.arguments[0].as_expression() {
-                Some(Expression::ArrayExpression(array_expr)) => {
-                    if one_arg_array_throws_error {
-                        false
-                    } else if array_expr.elements.is_empty() {
-                        true
-                    } else {
-                        // A non-empty array literal is iterated via the built-in
-                        // array iterator (side-effect-free; element side effects are
-                        // preserved when the call is dropped). Only `Set`/`Map` accept
-                        // arbitrary entries: `Set` takes any values; `Map` requires
-                        // every entry to be an array literal (`new Map([1])` throws —
-                        // `1` is not iterable). `WeakSet`/`WeakMap` are excluded —
-                        // their keys must be objects, so `new WeakSet([1])` /
-                        // `new WeakMap([[1, 2]])` throw.
-                        match ident.name.as_str() {
-                            "Set" => true,
-                            "Map" => array_expr
-                                .elements
-                                .iter()
-                                .all(|el| matches!(el, ArrayExpressionElement::ArrayExpression(_))),
-                            _ => false,
-                        }
-                    }
-                }
-                Some(Expression::StringLiteral(str_lit)) => {
-                    // A string is an iterable of its characters. For constructors that
-                    // don't list `String` as throwing (e.g. `Set`, `AggregateError`,
-                    // `Number`) it is pure. `Map`/`WeakSet`/`WeakMap` list `String`
-                    // because their entries must be `[k, v]` pairs / object keys, so a
-                    // non-empty string throws -- but an empty string yields no entries
-                    // and is still pure. (`DataView` also lists `String` and throws even
-                    // on the empty string, as it needs an `ArrayBuffer`.)
-                    if one_arg_throws_error.contains(&ValueType::String) {
-                        str_lit.value.is_empty()
-                            && matches!(ident.name.as_str(), "Map" | "WeakSet" | "WeakMap")
-                    } else {
-                        true
-                    }
-                }
-                Some(e) => {
-                    if let Expression::NewExpression(new_expr) = e {
-                        new_expr.pure
-                    } else {
-                        let value_type = e.value_type(&ctx);
-                        if value_type.is_undetermined() {
-                            false
-                        } else {
-                            !one_arg_throws_error.contains(&value_type)
-                        }
-                    }
-                }
-                _ => false,
-            },
-            _ => false,
-        } {
+        if pure {
             new_expr.pure = true;
+            ctx.notice_change();
         }
-    }
-
-    fn can_set_pure(ident: &IdentifierReference<'a>, ctx: &TraverseCtx<'a>) -> bool {
-        ctx.is_global_reference(ident)
-            // Throw is never pure.
-            && !matches!(ctx.parent(), Ancestor::ThrowStatementArgument(_))
     }
 
     /// Extract the member-write parts of a (simple) assignment target and

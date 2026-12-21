@@ -1,0 +1,15 @@
+# AGENTS.md
+
+## Adding or changing a lint rule
+
+Run commands from the repository root.
+
+- For a new rule, run `just new-rule <name> [plugin]` (default: `eslint`). For example, `just new-ts-rule <name>` selects `typescript`. Check the rule category and registration in `src/rules.rs`.
+- For an existing rule, edit its module under `src/rules/` directly. Follow the visitor pattern used by nearby rules.
+- Add inline `Tester` pass/fail cases and expected fixes where applicable. See [no_debugger.rs](src/rules/eslint/no_debugger.rs) and run its test with `cargo test -p oxc_linter --lib rules::eslint::no_debugger::test -- --exact`.
+- For React Compiler lint rules, use [compiler fixtures](../oxc_react_compiler/AGENTS.md#tests) instead of inline `Tester` cases.
+
+## Rule code generation
+
+- After adding or modifying a rule, run `cargo lintgen` to regenerate the rule enum and runner implementations.
+- When changing the generator in `tasks/linter_codegen/` or the generated rule runners in `crates/oxc_linter/src/generated/`, run `cargo lintgen` followed by `cargo lint-timings` to keep rule metadata and timings in sync.

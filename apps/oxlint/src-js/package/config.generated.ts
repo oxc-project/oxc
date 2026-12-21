@@ -109,6 +109,13 @@ export type TestCaseName = "it" | "test";
 export type JestFnType = "hook" | "describe" | "test" | "expect" | "jest" | "unknown";
 export type SnapshotHintMode = "always" | "multi";
 export type DummyRule = AllowWarnDeny | [AllowWarnDeny, ...unknown[]];
+export type AsteriskPrefixStyle = "always" | "never" | "any";
+export type HyphenTags =
+  | {
+      [k: string]: AlwaysNever | undefined;
+    }
+  | HyphenTagKeyword;
+export type HyphenTagKeyword = "any";
 export type AltTextElements = "img" | "object" | "area" | 'input[type="image"]';
 export type AnchorIsValidAspect = "noHref" | "invalidHref" | "preferButton";
 export type Assert = "htmlFor" | "nesting" | "both" | "either";
@@ -303,6 +310,8 @@ export type PackageFrom = "package";
 export type AllowInterfaces = "never" | "always" | "with-single-extends";
 export type AllowObjectTypes = "never" | "always";
 export type AllowInGenericTypeArguments = boolean | string[];
+export type ChecksConditionals = boolean | ChecksConditionalsOptions;
+export type ChecksConditionalsFlagUnions = "none" | "strict" | "all";
 export type ChecksVoidReturn = boolean | ChecksVoidReturnOptions;
 /**
  * Represents the different ways a ban config can be specified in JSON.
@@ -833,7 +842,7 @@ export interface OxlintOptions {
    */
   typeAware?: boolean;
   /**
-   * Enable experimental type checking (includes TypeScript compiler diagnostics).
+   * Enable type checking (includes TypeScript compiler diagnostics).
    *
    * Equivalent to passing `--type-check` on the CLI.
    *
@@ -852,15 +861,13 @@ export interface OxlintOverride {
    * Files matching these patterns are not globally ignored; this override
    * simply does not apply to them.
    *
-   * ## Example
-   * `[ "*.generated.ts", "fixtures/**" ]`
+   * Example: `[ "*.generated.ts", "fixtures/**" ]`
    */
   excludeFiles?: GlobSet;
   /**
    * A list of glob patterns to override.
    *
-   * ## Example
-   * `[ "*.test.ts", "*.spec.ts" ]`
+   * Example: `[ "*.test.ts", "*.spec.ts" ]`
    */
   files: GlobSet;
   /**
@@ -992,6 +999,12 @@ export interface DummyRuleMap {
   "jest/no-unneeded-async-expect-function"?: RuleNoConfig;
   "jest/no-untyped-mock-factory"?: RuleNoConfig;
   "jest/padding-around-after-all-blocks"?: RuleNoConfig;
+  "jest/padding-around-after-each-blocks"?: RuleNoConfig;
+  "jest/padding-around-all"?: RuleNoConfig;
+  "jest/padding-around-before-all-blocks"?: RuleNoConfig;
+  "jest/padding-around-before-each-blocks"?: RuleNoConfig;
+  "jest/padding-around-describe-blocks"?: RuleNoConfig;
+  "jest/padding-around-expect-groups"?: RuleNoConfig;
   "jest/padding-around-test-blocks"?: RuleNoConfig;
   "jest/prefer-called-with"?: RuleNoConfig;
   "jest/prefer-comparison-matcher"?: RuleNoConfig;
@@ -1028,8 +1041,13 @@ export interface DummyRuleMap {
   "jsdoc/check-tag-names"?: RuleNoConfig | [AllowWarnDeny, CheckTagNamesConfig];
   "jsdoc/empty-tags"?: RuleNoConfig | [AllowWarnDeny, EmptyTagsConfig];
   "jsdoc/implements-on-classes"?: RuleNoConfig;
+  "jsdoc/no-bad-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBadBlocksConfig];
   "jsdoc/no-blank-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBlankBlocks];
   "jsdoc/no-defaults"?: RuleNoConfig | [AllowWarnDeny, NoDefaultsConfig];
+  "jsdoc/require-asterisk-prefix"?:
+    RuleNoConfig | [AllowWarnDeny, AsteriskPrefixStyle] | [AllowWarnDeny, AsteriskPrefixStyle, AsteriskPrefixOptions];
+  "jsdoc/require-hyphen-before-param-description"?:
+    RuleNoConfig | [AllowWarnDeny, AlwaysNever] | [AllowWarnDeny, AlwaysNever, HyphenTagOptions];
   "jsdoc/require-param"?: RuleNoConfig | [AllowWarnDeny, RequireParamConfig];
   "jsdoc/require-param-description"?: RuleNoConfig | [AllowWarnDeny, RequireParamDescriptionConfig];
   "jsdoc/require-param-name"?: RuleNoConfig;
@@ -1041,6 +1059,7 @@ export interface DummyRuleMap {
   "jsdoc/require-returns"?: RuleNoConfig | [AllowWarnDeny, RequireReturnsConfig];
   "jsdoc/require-returns-description"?: RuleNoConfig;
   "jsdoc/require-returns-type"?: RuleNoConfig;
+  "jsdoc/require-template-description"?: RuleNoConfig;
   "jsdoc/require-throws-description"?: RuleNoConfig;
   "jsdoc/require-throws-type"?: RuleNoConfig;
   "jsdoc/require-yields"?: RuleNoConfig | [AllowWarnDeny, RequireYieldsConfig];
@@ -1491,6 +1510,7 @@ export interface DummyRuleMap {
   "typescript/no-unsafe-argument"?: RuleNoConfig;
   "typescript/no-unsafe-assignment"?: RuleNoConfig;
   "typescript/no-unsafe-call"?: RuleNoConfig;
+  "typescript/no-unsafe-class-instance-assignment"?: RuleNoConfig;
   "typescript/no-unsafe-declaration-merging"?: RuleNoConfig;
   "typescript/no-unsafe-enum-assignment"?: RuleNoConfig;
   "typescript/no-unsafe-enum-comparison"?: RuleNoConfig;
@@ -1710,6 +1730,12 @@ export interface DummyRuleMap {
   "vitest/no-test-return-statement"?: RuleNoConfig;
   "vitest/no-unneeded-async-expect-function"?: RuleNoConfig;
   "vitest/padding-around-after-all-blocks"?: RuleNoConfig;
+  "vitest/padding-around-after-each-blocks"?: RuleNoConfig;
+  "vitest/padding-around-all"?: RuleNoConfig;
+  "vitest/padding-around-before-all-blocks"?: RuleNoConfig;
+  "vitest/padding-around-before-each-blocks"?: RuleNoConfig;
+  "vitest/padding-around-describe-blocks"?: RuleNoConfig;
+  "vitest/padding-around-expect-groups"?: RuleNoConfig;
   "vitest/padding-around-test-blocks"?: RuleNoConfig;
   "vitest/prefer-called-exactly-once-with"?: RuleNoConfig;
   "vitest/prefer-called-once"?: RuleNoConfig;
@@ -1872,8 +1898,13 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, ValidExpectConfig]
     | [AllowWarnDeny, CheckTagNamesConfig]
     | [AllowWarnDeny, EmptyTagsConfig]
+    | [AllowWarnDeny, NoBadBlocksConfig]
     | [AllowWarnDeny, NoBlankBlocks]
     | [AllowWarnDeny, NoDefaultsConfig]
+    | [AllowWarnDeny, AsteriskPrefixStyle]
+    | [AllowWarnDeny, AsteriskPrefixStyle, AsteriskPrefixOptions]
+    | [AllowWarnDeny, AlwaysNever]
+    | [AllowWarnDeny, AlwaysNever, HyphenTagOptions]
     | [AllowWarnDeny, RequireParamConfig]
     | [AllowWarnDeny, RequireParamDescriptionConfig]
     | [AllowWarnDeny, RequireParamTypeConfig]
@@ -2941,6 +2972,17 @@ export interface EmptyTagsConfig {
    */
   tags?: string[];
 }
+export interface NoBadBlocksConfig {
+  /**
+   * Tags which exempt a block from this rule. By default TypeScript directives,
+   * license tags, and bundler/Vite annotations are ignored.
+   */
+  ignore?: string[];
+  /**
+   * Also report comments with three or more opening asterisks that contain no tags.
+   */
+  preventAllMultiAsteriskBlocks?: boolean;
+}
 export interface NoBlankBlocks {
   /**
    * Whether to automatically remove blank JSDoc blocks.
@@ -2953,9 +2995,35 @@ export interface NoDefaultsConfig {
    */
   noOptionalParamNames?: boolean;
 }
+export interface AsteriskPrefixOptions {
+  /**
+   * Override the default for a tag (without `@`) or the block's `*description`.
+   */
+  tags?: AsteriskPrefixTags;
+}
+export interface AsteriskPrefixTags {
+  /**
+   * Require an asterisk on the lines of these tags.
+   */
+  always?: string[];
+  /**
+   * Allow either style on the lines of these tags.
+   */
+  any?: string[];
+  /**
+   * Forbid an asterisk on the lines of these tags.
+   */
+  never?: string[];
+}
+export interface HyphenTagOptions {
+  /**
+   * Map tag names to `"always"` or `"never"`. Use `"*"` as a fallback for other tags.
+   */
+  tags?: HyphenTags;
+}
 export interface RequireParamConfig {
   /**
-   * Whether to check constructor methods.
+   * Whether to check constructor methods. Defaults to `true`.
    */
   checkConstructors?: boolean;
   /**
@@ -2970,7 +3038,7 @@ export interface RequireParamConfig {
    */
   checkDestructuredRoots?: boolean;
   /**
-   * Whether to check getter methods.
+   * Whether to check getter methods. Defaults to `false`.
    */
   checkGetters?: boolean;
   /**
@@ -2978,7 +3046,7 @@ export interface RequireParamConfig {
    */
   checkRestProperty?: boolean;
   /**
-   * Whether to check setter methods.
+   * Whether to check setter methods. Defaults to `false`.
    */
   checkSetters?: boolean;
   /**
@@ -4788,7 +4856,8 @@ export interface PreferRegexLiteralsConfig {
 }
 export interface PreserveCaughtErrorOptions {
   /**
-   * When set to `true`, requires that catch clauses always have a parameter.
+   * When set to `true`, requires catch clauses that throw a new error to have a
+   * caught error parameter, so the caught error is not discarded when re-throwing.
    */
   requireCatchParameter?: boolean;
 }
@@ -6064,9 +6133,9 @@ export interface NoMeaninglessVoidOperatorConfig {
 export interface NoMisusedPromisesConfig {
   /**
    * Whether to check if Promises are used in conditionals.
-   * When true, disallows using Promises in conditions where a boolean is expected.
+   * Can be a boolean to enable/disable the check, or an object to control union types.
    */
-  checksConditionals?: boolean;
+  checksConditionals?: ChecksConditionals;
   /**
    * Whether to check if Promises are used in spread syntax.
    * When true, disallows spreading Promise values.
@@ -6077,6 +6146,16 @@ export interface NoMisusedPromisesConfig {
    * Can be a boolean to enable/disable all checks, or an object for granular control.
    */
   checksVoidReturn?: ChecksVoidReturn;
+}
+export interface ChecksConditionalsOptions {
+  /**
+   * Controls which union types are reported in conditionals.
+   * - `"none"` only reports values that are always Promise-like.
+   * - `"strict"` also reports unions where the non-Promise types match the awaited Promise types,
+   * such as `Promise<number> | number`.
+   * - `"all"` reports any union containing a Promise-like type.
+   */
+  flagUnions?: ChecksConditionalsFlagUnions;
 }
 export interface ChecksVoidReturnOptions {
   /**

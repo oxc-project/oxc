@@ -1,0 +1,30 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<svelte:options preserveWhitespace />
+<span>some text here that is long enough to break a<script></script></span>
+<span>some text here that is long enough to break a<style></style></span>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<svelte:options preserveWhitespace />
+
+<span
+  >some text here that is long enough to break a<script
+  ></script></span>
+<span>some text here that is long enough to break a<style></style></span>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<svelte:options preserveWhitespace />
+
+<span
+  >some text here that is long enough to break a<script
+  ></script></span>
+<span>some text here that is long enough to break a<style></style></span>
+
+===================== End =====================

@@ -1,0 +1,27 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<span>a{@debug v}</span>
+<span>{@debug}</span>
+<span>t{let q = 1}</span>
+{#if a}x{@const y = 1}{/if}
+
+==================== Output ====================
+-------------------------------------------------------
+{ htmlWhitespaceSensitivity: "strict", printWidth: 80 }
+-------------------------------------------------------
+<span>a{@debug v}</span>
+<span>{@debug}</span>
+<span>t{let q = 1}</span>
+{#if a}x{@const y = 1}{/if}
+
+--------------------------------------------------------
+{ htmlWhitespaceSensitivity: "strict", printWidth: 100 }
+--------------------------------------------------------
+<span>a{@debug v}</span>
+<span>{@debug}</span>
+<span>t{let q = 1}</span>
+{#if a}x{@const y = 1}{/if}
+
+===================== End =====================

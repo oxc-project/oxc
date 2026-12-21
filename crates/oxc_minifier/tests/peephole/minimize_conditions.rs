@@ -1,4 +1,9 @@
-use crate::{test, test_same, test_target, test_target_same};
+use oxc_span::SourceType;
+
+use crate::{
+    default_options, test, test_options_source_type, test_same, test_same_options_source_type,
+    test_same_smallest, test_smallest, test_target, test_target_same,
+};
 
 /** Check that removing blocks with 1 child works */
 #[test]
@@ -77,7 +82,7 @@ fn test_fold_one_child_blocks() {
     );
 
     test_same("function f(){foo()}");
-    test_same("switch(x){case y: foo()}");
+    test("switch(x){case y: foo()}", "x === y && foo();");
     test(
         "try{foo()}catch(ex){bar()}finally{baz()}",
         "try { foo(); } catch { bar(); } finally { baz(); }",
@@ -143,6 +148,31 @@ fn test_combine_ifs3() {
     test(
         "function f() {if (x) return 1; if (y) {g();f()}}",
         "function f() { if (x) return 1; y && (g(), f()) }",
+    );
+}
+
+#[test]
+fn test_minimize_returned_assignment() {
+    test_smallest("export function f(x,y){return x+=y}", "export function f(x,y){return x+y}");
+    test_smallest("export const f=(x,y)=>x*=y", "export const f=(x,y)=>x*y");
+    test_smallest("export function f(){let x=1;return x+=2}", "export function f(){return 3}");
+    test_smallest("export function f(x){return x^=g()}", "export function f(x){return x^g()}");
+
+    test_same_smallest("export function f(y){return x+=y}");
+    test_same_smallest("export function f(x,y){return x.p+=y}");
+    test_same_smallest("export function f(y){const x=g();return x+=y}");
+    test_same_smallest("export function f(x){return y=>x+=y}");
+    test_same_smallest("export function f(x){return x+=g(()=>x)}");
+    test_same_smallest("export function f(x){return x+=eval('()=>x')}");
+    test_same_smallest("export function f(x){for(;;)try{return x+=y}finally{if(g())continue}}");
+    test_same_smallest("export function f(x,y,z){return x+=y+z}");
+    test_same("function f(x,y){return x+=y}");
+
+    // In sloppy mode an escaped arguments object can observe a parameter write.
+    crate::test_same_options_source_type(
+        "function f(x){return x+=g(arguments)}",
+        oxc_span::SourceType::cjs().with_script(true),
+        &crate::CompressOptions::smallest(),
     );
 }
 
@@ -477,16 +507,16 @@ fn test_fold_loop_break() {
 }
 
 #[test]
-#[ignore = "TODO: Conditional variable declaration folding not yet implemented"]
 fn test_fold_conditional_var_declaration() {
     test("if(x) var y=1;else y=2", "var y=x?1:2");
     test("if(x) y=1;else var y=2", "var y=x?1:2");
 
+    test_same("if(x) var y = function() {}; else y = function() {};");
     test_same("if(x) var y = 1; z = 2");
-    test_same("if(x||y) y = 1; var z = 2");
+    test("if(x||y) y = 1; var z = 2", "(x || y) && (y = 1); var z = 2");
 
     test_same("if(x) { var y = 1; print(y)} else y = 2 ");
-    test_same("if(x) var y = 1; else {y = 2; print(y)}");
+    test("if(x) var y = 1; else {y = 2; print(y)}", "if(x) var y = 1; else y = 2, print(y)");
 }
 
 #[test]
@@ -905,7 +935,10 @@ fn test_coercion_substitution_unknown_type() {
 
 #[test]
 fn test_coercion_substitution_all_type() {
-    test_same("export var x = /** @type {*} */ ({});\nif (x != null) throw 'a';\n");
+    test(
+        "export var x = /** @type {*} */ ({});\nif (x != null) throw 'a';\n",
+        "export var x = (/** @type {*} */ {});\nif (x != null) throw 'a';",
+    );
     test_same("export var x = /** @type {*} */ (1);\nif (x != 0) throw 'a';\n");
 }
 
@@ -1071,10 +1104,9 @@ fn test_compress_conditional_expression_inside() {
         const promise = f();
         await promise, console.log(a.b);",
         "var a = {};
-        async function f(p) {
+        await async function(p) {
             a.b = +!await p;
-        }
-        await f(), console.log(a.b);",
+        }(), console.log(a.b);",
     );
     test(
         "x ? a = function foo() { return 'a' } : a = function bar() { return 'b' }",
@@ -1098,7 +1130,7 @@ fn test_compress_conditional_expression_inside() {
     // outputs `0 1`, but `1 0` if merged
     test_same(
         "let a = { b: 0 }, saved = a;
-        function f() {
+        export function f() {
             return a = { b: 0 }, !0;
         }
         f() ? a.b = 1 : a.b = 2, console.log(saved.b, a.b);",
@@ -1106,7 +1138,7 @@ fn test_compress_conditional_expression_inside() {
     // outputs `[0,8]`, but `[8,0]` if merged
     test_same(
         "let a = [0, 0], i = 0;
-        function f() {
+        export function f() {
             return i = 1, !0;
         }
         f() ? a[i] = 8 : a[i] = 9, console.log(a);",
@@ -1115,22 +1147,33 @@ fn test_compress_conditional_expression_inside() {
     test_same("let a = []; x() ? a[g()] = 1 : a[g()] = 2, console.log(a)");
     // outputs `1`, but throws a TDZ ReferenceError if merged
     // (merging reads `a` before the `await` suspension during which `let a` is initialized)
-    test_same(
+    test(
         "async function f(p) {
             await p ? a.b = 0 : a.b = 1;
         }
         const promise = f();
         let a = {};
         await promise, console.log(a.b);",
+        "const promise = async function(p) {
+            await p ? a.b = 0 : a.b = 1;
+        }();
+        let a = {};
+        await promise, console.log(a.b);",
     );
     // outputs `{ x: 'f' }`, but throws a TDZ ReferenceError if merged
     // (same hazard for a closed-over computed key)
-    test_same(
+    test(
         "var a = {};
         async function f(p) {
             await p ? a[k] = 't' : a[k] = 'f';
         }
         const promise = f();
+        let k = 'x';
+        await promise, console.log(a);",
+        "var a = {};
+        const promise = async function(p) {
+            await p ? a[k] = 't' : a[k] = 'f';
+        }();
         let k = 'x';
         await promise, console.log(a);",
     );
@@ -1158,7 +1201,7 @@ fn test_compress_conditional_expression_inside() {
     // outputs `3`, but outputs `1` if merged
     test_same(
         "let a = 0;
-        function f() {
+        export function f() {
             return a = 2, !0;
         }
         f() ? a += 1 : a += 2, console.log(a);",
@@ -1175,7 +1218,7 @@ fn test_compress_conditional_expression_inside() {
     // logs `f called` and `1`, but only `1` if merged
     test_same(
         "let a = 1;
-        function f() {
+        export function f() {
             return console.log('f called'), !0;
         }
         f() ? a ||= 1 : a ||= 2, console.log(a);",
@@ -1325,6 +1368,30 @@ fn test_fold_is_null_or_undefined() {
         "v = _foo === 1 || (_foo = foo) == null",
     );
     test_same("v = (_foo = foo) === void 0 || bar === null");
+}
+
+#[test]
+fn test_fold_identical_logical_operands() {
+    test(
+        "function f(x) { return [x && x, x || x, x ?? x, ++x] }",
+        "function f(x) { return [x, x, x, ++x] }",
+    );
+    test("import { x } from 'mod'; use(x ?? x)", "import { x } from 'mod'; use(x)");
+    test("function f(x) { return delete (x || x) }", "function f(x) { return !0 }");
+    test_options_source_type(
+        "function f(eval, code) { return (eval && eval)(code) }",
+        "function f(eval, code) { return (0, eval)(code) }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same("function f(x, y) { return [x && y, x.key || x.key, x() ?? x()] }");
+    test_same("use(unknown && unknown, unknown || unknown, unknown ?? unknown)");
+    test_same_options_source_type(
+        "function f(x) { with (obj) return x && x }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type("var x; use(x || x)", SourceType::script(), &default_options());
 }
 
 #[test]
@@ -1493,4 +1560,19 @@ fn test_fold_equal_branches_keeps_indirect_access() {
     test("var c; (c ? foo : foo)('x')", "var c; foo('x')");
     // A side-effectful test folds to a sequence, which stays indirect.
     test("(c() ? eval : eval)('x')", "(c(), eval)('x')");
+}
+
+#[test]
+fn test_rotate_logical_out_of_sequence() {
+    // "a op (b, c op d)" => "a op (b, c) op d" when `c` would need parentheses.
+    test("function f(){if(a){b();if(c||d)e()}}", "function f(){a&&(b(),c||d)&&e()}");
+    test("function f(){if(a){b();if(c=d)e()}}", "function f(){a&&(b(),c=d)&&e()}");
+    // Otherwise nothing is saved, so the shape is left alone.
+    test("function f(){if(a){b();if(c)e()}}", "function f(){a&&(b(),c&&e())}");
+    // Reduced from yaml's parse-cst.js: the single-use `msg` declaration is removed
+    // in the same pass, so the inner `if` folds before the outer one.
+    test_smallest(
+        "export function f(s,o,l,i,c){if(o<=l+i){c=s[o];if(o<l+i||c!==']'){const msg='m';this.e=new E(this,msg)}}}",
+        "export function f(s,o,l,i,c){o<=l+i&&(c=s[o],o<l+i||c!==']')&&(this.e=new E(this,'m'))}",
+    );
 }

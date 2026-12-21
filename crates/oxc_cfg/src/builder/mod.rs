@@ -93,7 +93,7 @@ impl<'a> ControlFlowGraphBuilder<'a> {
         if matches!(weight, EdgeType::NewFunction) {
             self.basic_block_mut(b).mark_as_reachable();
         } else if matches!(weight, EdgeType::Unreachable) || self.basic_block(a).is_unreachable() {
-            if self.graph.edges_directed(b, Direction::Incoming).count() == 0 {
+            if self.graph.edges_directed(b, Direction::Incoming).next().is_none() {
                 self.basic_block_mut(b).mark_as_unreachable();
             }
         } else if !self
@@ -208,7 +208,11 @@ impl<'a> ControlFlowGraphBuilder<'a> {
         self.push_instruction(InstructionKind::Continue(kind), Some(node));
         self.append_unreachable();
 
-        self.ctx(label).r#continue(bb);
+        if let Some(label) = label {
+            self.append_labeled_continue(label, bb);
+        } else {
+            self.ctx(None).r#continue(bb);
+        }
     }
 
     pub fn append_unreachable(&mut self) {

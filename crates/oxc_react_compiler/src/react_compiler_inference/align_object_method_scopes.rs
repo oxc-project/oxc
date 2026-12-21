@@ -9,17 +9,18 @@
 //!
 //! Ported from TypeScript `src/ReactiveScopes/AlignObjectMethodScopes.ts`.
 
-use rustc_hash::{FxHashMap, FxHashSet};
-use std::cmp;
-use std::mem::replace;
+use std::{cmp, mem::replace};
 
-use crate::react_compiler_hir::MutableRangeId;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    EvaluationOrder, HirFunction, IdentifierId, InstructionValue, ObjectPropertyOrSpread, ScopeId,
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use crate::{
+    react_compiler_hir::{
+        EvaluationOrder, HirFunction, IdentifierId, InstructionValue, MutableRangeId,
+        ObjectPropertyOrSpread, ScopeId, environment::Environment,
+    },
+    react_compiler_ssa::enter_ssa::placeholder_function,
+    react_compiler_utils::DisjointSet,
 };
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
-use crate::react_compiler_utils::DisjointSet;
 
 // =============================================================================
 // findScopesToMerge

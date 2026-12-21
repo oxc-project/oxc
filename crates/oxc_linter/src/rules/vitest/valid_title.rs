@@ -1,7 +1,8 @@
+use serde_json::Value;
+
 use oxc_ast::AstKind;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::AstNode;
-use serde_json::Value;
 
 use crate::{
     context::{ContextHost, LintContext},
@@ -60,6 +61,12 @@ fn test() {
         (
             "it('correctly sets the value', () => {});",
             Some(serde_json::json!([{ "mustMatch": {} }])),
+        ),
+        (
+            "it('should work', () => {});",
+            Some(
+                serde_json::json!([{ "mustMatch": { "it": ["^should", "Title must start with should"] } }]),
+            ),
         ),
         (
             "it('correctly sets the value', () => {});",
@@ -223,7 +230,7 @@ fn test() {
                 ],
             })
 
-            test('', () => {})",
+            test('foo', () => {})",
             None,
         ),
         // https://github.com/oxc-project/oxc/issues/22268
@@ -300,6 +307,26 @@ fn test() {
             Some(
                 serde_json::json!([{ "disallowedWords": ["should"], "mustNotMatch": { "it": "^never" } }]),
             ),
+        ),
+        (
+            "it('derives a thing', () => {});",
+            Some(
+                serde_json::json!([{ "mustMatch": { "it": ["^should", "Title must start with should"] } }]),
+            ),
+        ),
+        (
+            "it('never matches', () => {});",
+            Some(
+                serde_json::json!([{ "mustNotMatch": { "it": ["^never", "Title must not start with never"] } }]),
+            ),
+        ),
+        (
+            "it('derives a thing', () => {});",
+            Some(serde_json::json!([{ "mustMatch": { "it": ["^should"] } }])),
+        ),
+        (
+            "it('derives a thing', () => {});",
+            Some(serde_json::json!([{ "mustMatch": { "it": ["^should", ""] } }])),
         ),
         (
             "it(' leading space', () => {});",
@@ -658,6 +685,24 @@ fn test() {
         // https://github.com/oxc-project/oxc/issues/22268
         ("it(Object.raw`foo`, () => {})", None),
         ("it(String.raw(`foo`), () => {})", None),
+        // Vitest-specific tests with .extend()
+        (
+            "import { it } from 'vitest'
+
+            const test = it.extend({
+                fixture: [
+                    async ({}, use) => {
+                        setup()
+                        await use()
+                        teardown()
+                    },
+                    { auto: true }
+                ],
+            })
+
+            test('', () => {})",
+            None,
+        ),
     ];
 
     let fix = vec![

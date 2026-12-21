@@ -1,0 +1,41 @@
+## Code
+
+var _reactJsxRuntime = require("react/jsx-runtime");
+const { c: _c } = require("react/compiler-runtime");
+// 🧪 Check positions in UTF-16 code units.
+function ZeroSlots() {
+	return 42;
+}
+function Unsupported({ value }) {
+	using resource = null;
+	return /* @__PURE__ */ _reactJsxRuntime.jsx("div", { children: value });
+}
+function OptedOut({ value }) {
+	"use no memo";
+	return /* @__PURE__ */ _reactJsxRuntime.jsx("div", { children: value });
+}
+function Bailout({ value }) {
+	var local = value;
+	return /* @__PURE__ */ _reactJsxRuntime.jsx("div", { children: local });
+}
+function CompiledSibling(t0) {
+	const $ = _c(2);
+	const { value } = t0;
+	let t1;
+	if ($[0] !== value) {
+		t1 = /* @__PURE__ */ _reactJsxRuntime.jsx("div", { children: value });
+		$[0] = value;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	return t1;
+}
+
+## Errors
+
+(none)
+
+## Fatal
+
+false

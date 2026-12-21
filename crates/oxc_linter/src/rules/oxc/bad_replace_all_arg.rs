@@ -6,7 +6,7 @@ use oxc_span::Span;
 use crate::{
     AstNode,
     ast_util::{is_method_call, resolve_regex_flags},
-    context::LintContext,
+    context::{ContextHost, LintContext},
     rule::Rule,
 };
 
@@ -47,11 +47,16 @@ declare_oxc_lint!(
     BadReplaceAllArg,
     oxc,
     correctness,
+    recommended,
     version = "0.0.22",
     short_description = "This rule warns when the `replaceAll` method is called with a regular expression that does not have the global flag (g).",
 );
 
 impl Rule for BadReplaceAllArg {
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        crate::utils::has_regex_nodes(ctx)
+    }
+
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::CallExpression(call_expr) = node.kind()
             && is_method_call(call_expr, None, Some(&["replaceAll"]), Some(1), None)
@@ -81,6 +86,8 @@ fn test() {
         r"withSpaces();",
         // new RegExp
         r"withSpaces.replaceAll(new RegExp('\s+', 'g'), ',');",
+        r"withSpaces.replaceAll(new RegExp(/\s+/g), ',');",
+        r"function test(pattern) { withSpaces.replaceAll(new RegExp(pattern), ','); }",
         // new replaceAll
         r"new replaceAll(/\s+/, ',');",
         // resolved vars
@@ -90,6 +97,10 @@ fn test() {
         // resolved vars
         r"const foo = new RegExp('\s+', 'g'); withSpaces.replaceAll(foo, ',');",
         r"const foo = new RegExp('\s+', isWindows ? 'g' : 'gi'); withSpaces.replaceAll(foo, ',');",
+        r"withSpaces.replaceAll(new RegExp((/\s+/g)), ',');",
+        r"withSpaces.replaceAll(RegExp(/\s+/g), ',');",
+        r"withSpaces.replaceAll(new RegExp(/\s+/, 'g'), ',');",
+        r"function test(pattern) { withSpaces.replaceAll(RegExp(pattern), ','); }",
     ];
 
     let fail = vec![
@@ -97,6 +108,7 @@ fn test() {
         r"withSpaces.replaceAll(/\s+/i, ',');",
         r"withSpaces.replaceAll(new RegExp('\s+'), ',');",
         r"withSpaces.replaceAll(new RegExp('\s+','i'), ',');",
+        r"withSpaces.replaceAll(new RegExp(/\s+/), ',');",
         // resolved vars
         r"
             const foo = /\s+/;
@@ -113,6 +125,10 @@ fn test() {
 
             withSpaces.replaceAll(foo, ',');
         ",
+        r"withSpaces.replaceAll(new RegExp((/\s+/)), ',');",
+        r"withSpaces.replaceAll(RegExp(1), ',');",
+        r"withSpaces.replaceAll(new RegExp(), ',');",
+        r"withSpaces.replaceAll(new RegExp(/\s+/g, 'i'), ',');",
     ];
 
     Tester::new(BadReplaceAllArg::NAME, BadReplaceAllArg::PLUGIN, pass, fail).test_and_snapshot();

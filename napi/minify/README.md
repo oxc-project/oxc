@@ -2,18 +2,19 @@
 
 See [usage instructions](https://oxc.rs/docs/guide/usage/minifier).
 
-This is alpha software and may yield incorrect results, feel free to [submit a bug report](https://github.com/oxc-project/oxc/issues/new?assignees=&labels=C-bug&projects=&template=bug_report.md).
+If you encounter incorrect output, [submit a bug report](https://github.com/oxc-project/oxc/issues/new?assignees=&labels=C-bug&projects=&template=bug_report.md).
 
 ### Performance and Compression Size
 
 See [minification-benchmarks](https://github.com/privatenumber/minification-benchmarks) for details.
 
-The current version already outperforms `esbuild`,
-but it still lacks a few key minification techniques
-such as constant inlining and dead code removal,
-which we plan to implement next.
+The minifier implements constant folding, variable inlining, dead code elimination,
+and name mangling. See the benchmarks for current speed and compression comparisons.
 
 ## Caveats
+
+Transform TypeScript, TSX, and JSX to JavaScript before minification. `oxc-minify` does not
+run those transforms for you.
 
 To maximize performance, `oxc-minify` assumes the input code is semantically correct.
 It uses `oxc-parser`'s fast mode to parse the input code,
@@ -67,6 +68,27 @@ console.log(result.code);
 console.log(result.map);
 ```
 
+### Preserving comments
+
+Comments are removed by default. Use `codegen.comments.annotation` to keep annotations such as
+`@__PURE__` and `@__NO_SIDE_EFFECTS__` for downstream bundlers:
+
+```javascript
+const result = minifySync("library.mjs", source, {
+  codegen: {
+    comments: { annotation: true },
+  },
+});
+```
+
+Set `codegen.comments.jsdoc` to preserve JSDoc comments, or `codegen.comments: true` to enable
+both kinds. Regular comments are always removed. Legal comments are controlled separately by
+`codegen.legalComments`. These options preserve comments on surviving code; compression can
+still remove annotated code.
+
+Preserved JSDoc comments aren't rewritten by mangling, so they can still refer to parameter,
+variable or property names that have been renamed.
+
 ### Property-name mangling
 
 Property mangling is opt-in and independent from identifier mangling. `include` is a JavaScript
@@ -112,7 +134,7 @@ host APIs must also be excluded or reserved.
 
 `oxc-minify` makes some assumptions about the source code.
 
-See https://github.com/oxc-project/oxc/blob/main/crates/oxc_minifier/README.md#assumptions for details.
+See https://github.com/oxc-project/oxc/blob/main/crates/oxc_minifier/docs/ASSUMPTIONS.md for details.
 
 ### Supports WASM
 

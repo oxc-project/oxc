@@ -2,7 +2,101 @@ use oxc_ast::ast::*;
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_traverse::BoundIdentifier;
 
+use oxc_syntax::{scope::ScopeId, symbol::SymbolFlags};
+
+use crate::{
+    context::TraverseCtx,
+    decorator::standard::ClassDecoratorState,
+    utils::ast_builder::{create_let_declaration, create_variable_declaration},
+};
+
 use super::{ClassBindings, ClassProperties, IdentIndexMap};
+
+/// Where a lowered class declares its temporaries: class temp var, private property bindings,
+/// brand, and so on. Decided once when the class is entered.
+#[derive(Clone, Copy)]
+pub(super) enum ClassTemps {
+    /// `var`s in the enclosing hoist scope.
+    Hoisted(ScopeId),
+    /// `let`s in the enclosing block scope.
+    ///
+    /// Used for classes with per-evaluation standard decorator state (decorator context, or
+    /// auto-accessor storage), so each evaluation of the class, e.g. in a loop body, keeps its
+    /// own temporaries. Such a class also lowers its own static blocks.
+    Block(ScopeId),
+}
+
+impl ClassTemps {
+    pub fn new(per_evaluation: bool, ctx: &TraverseCtx<'_>) -> Self {
+        if per_evaluation {
+            Self::Block(ctx.current_block_scope_id())
+        } else {
+            Self::Hoisted(ctx.current_hoist_scope_id())
+        }
+    }
+
+    pub fn is_per_evaluation(self) -> bool {
+        matches!(self, Self::Block(_))
+    }
+
+    /// Create a temporary binding named after `name`.
+    pub fn create_binding<'a>(self, name: &str, ctx: &mut TraverseCtx<'a>) -> BoundIdentifier<'a> {
+        match self {
+            Self::Hoisted(scope_id) => {
+                ctx.generate_uid(name, scope_id, SymbolFlags::FunctionScopedVariable)
+            }
+            Self::Block(scope_id) => {
+                ctx.generate_uid(name, scope_id, SymbolFlags::BlockScopedVariable)
+            }
+        }
+    }
+
+    /// Create the temp var holding the class, named after the class or `Class`.
+    pub fn create_class_binding<'a>(
+        self,
+        class_name: Option<&BoundIdentifier<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> BoundIdentifier<'a> {
+        self.create_binding(class_name.map_or("Class", |binding| binding.name.as_str()), ctx)
+    }
+
+    /// Scope and flags for a lowered private method's function binding.
+    pub fn private_method_scope(
+        self,
+        in_class_sequence: bool,
+        ctx: &TraverseCtx<'_>,
+    ) -> (ScopeId, SymbolFlags) {
+        match self {
+            _ if !in_class_sequence => (ctx.current_block_scope_id(), SymbolFlags::Function),
+            Self::Hoisted(scope_id) => (scope_id, SymbolFlags::FunctionScopedVariable),
+            Self::Block(scope_id) => (scope_id, SymbolFlags::BlockScopedVariable),
+        }
+    }
+
+    /// Declare `binding` without an initializer.
+    pub fn declare<'a>(self, binding: &BoundIdentifier<'a>, ctx: &mut TraverseCtx<'a>) {
+        if self.is_per_evaluation() {
+            ctx.state.var_declarations.insert_let(binding, None, &ctx.ast);
+        } else {
+            ctx.state.var_declarations.insert_var(binding, &ctx.ast);
+        }
+    }
+
+    /// `var binding = init` or `let binding = init`.
+    pub fn declaration<'a>(
+        self,
+        binding: &BoundIdentifier<'a>,
+        init: Expression<'a>,
+        span: Span,
+        ctx: &TraverseCtx<'a>,
+    ) -> Statement<'a> {
+        if self.is_per_evaluation() {
+            create_let_declaration(binding, init, span, ctx)
+        } else {
+            create_variable_declaration(binding, init, span, ctx)
+        }
+    }
+}
 
 /// Details of a class.
 ///
@@ -14,28 +108,55 @@ pub(super) struct ClassDetails<'a> {
     pub private_method_helpers_in_class_sequence: bool,
     /// `true` if class requires no transformation
     pub is_transform_required: bool,
-    /// Private properties.
-    /// Mapping private prop name to binding for temp var.
-    /// This is then used as lookup when transforming e.g. `this.#x`.
-    /// `None` if class has no private properties.
-    pub private_props: Option<IdentIndexMap<'a, PrivateProp<'a>>>,
+    /// Native private names or bindings used to lower this class's private properties.
+    pub private_props: PrivateProps<'a>,
     /// Bindings for class name and temp var for class
     pub bindings: ClassBindings<'a>,
+    /// Standard decorators state. `Some` if class is decorated.
+    ///
+    /// Boxed because decorated classes are rare, and this keeps `ClassDetails` small.
+    pub decorators: Option<Box<ClassDecoratorState<'a>>>,
 }
 
 impl ClassDetails<'_> {
     /// Create dummy `ClassDetails`.
     ///
-    /// Used for dummy entry at top of `ClassesStack`.
-    pub fn dummy(is_declaration: bool) -> Self {
+    /// Used for the first entry in `ClassesStack`.
+    fn dummy() -> Self {
         Self {
-            is_declaration,
+            is_declaration: false,
             private_method_helpers_in_class_sequence: false,
             is_transform_required: false,
-            private_props: None,
-            bindings: ClassBindings::dummy(),
+            private_props: PrivateProps::Lowered(IdentIndexMap::default()),
+            bindings: ClassBindings::dummy(false),
+            decorators: None,
         }
     }
+}
+
+/// Private names belonging to one class. Native names only participate in lexical resolution.
+pub(super) enum PrivateProps<'a> {
+    Native(IdentIndexMap<'a, ()>),
+    Lowered(IdentIndexMap<'a, PrivateProp<'a>>),
+}
+
+impl<'a> PrivateProps<'a> {
+    pub fn lowered(&self) -> Option<&IdentIndexMap<'a, PrivateProp<'a>>> {
+        match self {
+            Self::Native(_) => None,
+            Self::Lowered(props) => Some(props),
+        }
+    }
+}
+
+/// A private name resolved to its owning class, including that class's effective storage mode.
+pub(super) enum ResolvedPrivateName<'a, 'b> {
+    Native,
+    Lowered {
+        prop: &'b PrivateProp<'a>,
+        class_bindings: &'b mut ClassBindings<'a>,
+        is_declaration: bool,
+    },
 }
 
 /// Details of a private property.
@@ -44,9 +165,15 @@ pub(super) struct PrivateProp<'a> {
     pub is_static: bool,
     pub method_kind: Option<MethodDefinitionKind>,
     pub is_accessor: bool,
+    /// Store a static field in a WeakMap, initialized on the final decorated constructor.
+    /// Source staticness is retained in `is_static`; private uses take the instance-field path.
+    pub uses_weakmap: bool,
     // For accessor methods, they have two bindings,
     // one for getter and another for setter.
     pub binding2: Option<BoundIdentifier<'a>>,
+    /// Span of the class element declaring the private name, which the storage declaration
+    /// (`var _prop = new WeakMap()`) maps to.
+    pub span: Span,
 }
 
 impl<'a> PrivateProp<'a> {
@@ -55,8 +182,17 @@ impl<'a> PrivateProp<'a> {
         is_static: bool,
         method_kind: Option<MethodDefinitionKind>,
         is_accessor: bool,
+        span: Span,
     ) -> Self {
-        Self { binding, is_static, method_kind, is_accessor, binding2: None }
+        Self {
+            binding,
+            is_static,
+            method_kind,
+            is_accessor,
+            uses_weakmap: false,
+            binding2: None,
+            span,
+        }
     }
 
     pub fn is_method(&self) -> bool {
@@ -65,6 +201,12 @@ impl<'a> PrivateProp<'a> {
 
     pub fn is_accessor(&self) -> bool {
         self.is_accessor || self.method_kind.is_some_and(MethodDefinitionKind::is_accessor)
+    }
+
+    /// Whether uses of this private name need static lowering (a static box or the class as
+    /// brand). Static fields stored in a WeakMap take the instance-field path instead.
+    pub fn uses_static_lowering(&self) -> bool {
+        self.is_static && !self.uses_weakmap
     }
 
     pub fn set_binding2(&mut self, binding: BoundIdentifier<'a>) {
@@ -91,7 +233,7 @@ impl<'a> ClassesStack<'a> {
     /// Create new `ClassesStack`.
     pub fn new() -> Self {
         // Default stack capacity is 4. That's is probably good. More than 4 nested classes is rare.
-        Self { stack: NonEmptyStack::new(ClassDetails::dummy(false)) }
+        Self { stack: NonEmptyStack::new(ClassDetails::dummy()) }
     }
 
     /// Push an entry to stack.
@@ -118,6 +260,34 @@ impl<'a> ClassesStack<'a> {
         self.stack.last_mut()
     }
 
+    /// Resolve the nearest private name without inventing bindings for untouched classes.
+    pub fn resolve_private_name<'b>(
+        &'b mut self,
+        ident: &PrivateIdentifier<'a>,
+    ) -> ResolvedPrivateName<'a, 'b> {
+        // Skip the dummy entry and search the closest class first.
+        for class in self.stack[1..].iter_mut().rev() {
+            match &class.private_props {
+                PrivateProps::Native(names) => {
+                    if names.contains_key(&ident.name) {
+                        return ResolvedPrivateName::Native;
+                    }
+                }
+                PrivateProps::Lowered(props) => {
+                    if let Some(prop) = props.get(&ident.name) {
+                        return ResolvedPrivateName::Lowered {
+                            prop,
+                            class_bindings: &mut class.bindings,
+                            is_declaration: class.is_declaration,
+                        };
+                    }
+                }
+            }
+        }
+        // Native names need not be registered when there is no enclosing lowered name to shadow.
+        ResolvedPrivateName::Native
+    }
+
     fn lookup_private_prop<
         'b,
         Ret,
@@ -127,17 +297,19 @@ impl<'a> ClassesStack<'a> {
         ident: &PrivateIdentifier<'a>,
         ret_fn: RetFn,
     ) -> Ret {
-        // Check for binding in closest class first, then enclosing classes.
-        // We skip the first, because this is a `NonEmptyStack` with dummy first entry.
-        // TODO: Check there are tests for bindings in enclosing classes.
-        for class in self.stack[1..].iter_mut().rev() {
-            if let Some(private_props) = &mut class.private_props
-                && let Some(prop) = private_props.get(&ident.name)
-            {
-                return ret_fn(prop, &mut class.bindings, class.is_declaration);
-            }
-        }
-        unreachable!();
+        let ResolvedPrivateName::Lowered { prop, class_bindings, is_declaration } =
+            self.resolve_private_name(ident)
+        else {
+            unreachable!("native private names do not have lowered bindings");
+        };
+        ret_fn(prop, class_bindings, is_declaration)
+    }
+
+    /// Use the owning class's effective private-storage mode.
+    pub fn private_fields_as_properties(&mut self, ident: &PrivateIdentifier<'a>) -> bool {
+        self.lookup_private_prop(ident, |_, class_bindings, _| {
+            class_bindings.private_fields_as_properties()
+        })
     }
 
     /// Lookup details of private property referred to by `ident`.
@@ -149,7 +321,7 @@ impl<'a> ClassesStack<'a> {
             ResolvedPrivateProp {
                 prop_binding: &prop.binding,
                 class_bindings,
-                is_static: prop.is_static,
+                uses_static_lowering: prop.uses_static_lowering(),
                 is_method: prop.is_method(),
                 is_accessor: prop.is_accessor(),
                 is_declaration,
@@ -171,7 +343,7 @@ impl<'a> ClassesStack<'a> {
             prop_binding.map(|prop_binding| ResolvedPrivateProp {
                 prop_binding,
                 class_bindings,
-                is_static: prop.is_static,
+                uses_static_lowering: prop.uses_static_lowering(),
                 is_method: prop.is_method(),
                 is_accessor: prop.is_accessor(),
                 is_declaration,
@@ -195,7 +367,7 @@ impl<'a> ClassesStack<'a> {
             prop_binding.map(|prop_binding| ResolvedPrivateProp {
                 prop_binding,
                 class_bindings,
-                is_static: prop.is_static,
+                uses_static_lowering: prop.uses_static_lowering(),
                 is_method: prop.is_method(),
                 is_accessor: prop.is_accessor(),
                 is_declaration,
@@ -218,7 +390,7 @@ impl<'a> ClassesStack<'a> {
                 get_binding,
                 set_binding,
                 class_bindings,
-                is_static: prop.is_static,
+                uses_static_lowering: prop.uses_static_lowering(),
                 is_method: prop.is_method(),
                 is_accessor: prop.is_accessor(),
                 is_declaration,
@@ -237,8 +409,9 @@ pub(super) struct ResolvedPrivateProp<'a, 'b> {
     pub prop_binding: &'b BoundIdentifier<'a>,
     /// Bindings for class name and temp var for class
     pub class_bindings: &'b mut ClassBindings<'a>,
-    /// `true` if is a static property
-    pub is_static: bool,
+    /// `true` if uses need static lowering (a static box or the class as brand). Static fields
+    /// stored in a WeakMap ([`PrivateProp::uses_weakmap`]) take the instance-field path instead.
+    pub uses_static_lowering: bool,
     /// `true` if is a private method or accessor property
     pub is_method: bool,
     /// `true` if is a private accessor property or [`PrivateProp::method_kind`] is
@@ -258,8 +431,9 @@ pub(super) struct ResolvedGetSetPrivateProp<'a, 'b> {
     pub set_binding: Option<&'b BoundIdentifier<'a>>,
     /// Bindings for class name and temp var for class
     pub class_bindings: &'b mut ClassBindings<'a>,
-    /// `true` if is a static property
-    pub is_static: bool,
+    /// `true` if uses need static lowering (a static box or the class as brand). Static fields
+    /// stored in a WeakMap ([`PrivateProp::uses_weakmap`]) take the instance-field path instead.
+    pub uses_static_lowering: bool,
     /// `true` if is a private method or accessor property
     pub is_method: bool,
     /// `true` if is a private accessor property or [`PrivateProp::method_kind`] is

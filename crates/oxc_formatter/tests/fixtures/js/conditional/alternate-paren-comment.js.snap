@@ -1,0 +1,50 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// An own-line comment in a nested conditional's dropped alternate parens
+// is deferred to what follows, as without the parens
+a ? (b ? c : (d
+// c
+)) : e;
+
+(a ? b : (c
+// c
+)) ? d : e;
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// An own-line comment in a nested conditional's dropped alternate parens
+// is deferred to what follows, as without the parens
+a
+  ? b
+    ? c
+    : d
+  : // c
+    e;
+
+(a ? b : c)
+  ? // c
+    d
+  : e;
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// An own-line comment in a nested conditional's dropped alternate parens
+// is deferred to what follows, as without the parens
+a
+  ? b
+    ? c
+    : d
+  : // c
+    e;
+
+(a ? b : c)
+  ? // c
+    d
+  : e;
+
+===================== End =====================

@@ -1,4 +1,4 @@
-use std::{fmt, str::FromStr};
+use std::sync::Arc;
 
 use oxc_formatter_core::{
     CoreFormatOptions, Format, IndentStyle, IndentWidth, LineEnding, LineWidth,
@@ -24,26 +24,26 @@ pub struct JsFormatOptions {
     /// What's the max width of a line. Defaults to 100.
     pub line_width: LineWidth,
 
-    /// The style for quotes. Defaults to double.
+    /// Prettier's `singleQuote`: the preferred quote for strings. Defaults to double.
     pub quote_style: QuoteStyle,
-    /// The style for JSX quotes. Defaults to double.
+    /// Prettier's `jsxSingleQuote`: the preferred quote for JSX attributes. Defaults to double.
     pub jsx_quote_style: QuoteStyle,
     /// When properties in objects are quoted. Defaults to as-needed.
     pub quote_properties: QuoteProperties,
     /// Print trailing commas wherever possible in multi-line comma-separated syntactic structures. Defaults to "all".
     pub trailing_commas: TrailingCommas,
-    /// Whether the formatter prints semicolons for all statements, class members, and type members or only when necessary because of [ASI](https://tc39.es/ecma262/multipage/ecmascript-language-lexical-grammar.html#sec-automatic-semicolon-insertion).
+    /// Prettier's `semi`: whether the formatter prints semicolons for all statements, class members, and type members or only when necessary because of [ASI](https://tc39.es/ecma262/multipage/ecmascript-language-lexical-grammar.html#sec-automatic-semicolon-insertion).
     pub semicolons: Semicolons,
     /// Whether to add non-necessary parentheses to arrow functions. Defaults to "always".
     pub arrow_parentheses: ArrowParentheses,
     /// Whether to insert spaces around brackets in object literals. Defaults to true.
     pub bracket_spacing: BracketSpacing,
     /// Whether to hug the closing bracket of multiline HTML/JSX tags to the end of the last line, rather than being alone on the following line. Defaults to false.
-    pub bracket_same_line: BracketSameLine,
-    /// Attribute position style. By default auto.
-    pub attribute_position: AttributePosition,
-    /// Whether to expand object and array literals to multiple lines. Defaults to "auto".
-    pub expand: Expand,
+    pub bracket_same_line: bool,
+    /// Whether to put each JSX attribute on its own line. Defaults to false.
+    pub single_attribute_per_line: bool,
+    /// Whether objects keep their authored multi-line shape. Defaults to "preserve".
+    pub object_wrap: ObjectWrap,
     /// Whether HTML whitespace sensitivity is set to "ignore".
     /// When true, HTML-in-JS templates always use hard line breaks for wrapping.
     pub html_whitespace_sensitivity_ignore: bool,
@@ -54,19 +54,14 @@ pub struct JsFormatOptions {
     /// - `"start"`: Places the operator at the beginning of the next line.
     /// - `"end"`: Places the operator at the end of the current line (default).
     pub operator_position: OperatorPosition,
-    /// Try prettier's new ternary formatting before it becomes the default behavior. [**NOT SUPPORTED YET**]
-    ///
-    /// Valid options:
-    /// - `true` - Use curious ternaries, with the question mark after the condition.
-    /// - `false` - Retain the default behavior of ternaries; keep question marks on the same line as the consequent.
-    pub experimental_ternaries: bool,
 
     /// Sort import statements. By default disabled.
     pub sort_imports: Option<SortImportsOptions>,
     /// Enable Tailwind CSS class sorting in JSX class/className attributes.
     /// When enabled, class strings will be collected and passed to a callback for sorting.
     /// Defaults to None (disabled).
-    pub sort_tailwindcss: Option<SortTailwindcssOptions>,
+    /// Behind an `Arc`: the options are cloned per embedded part (each value of a Vue template), the lists need not be.
+    pub sort_tailwindcss: Option<Arc<SortTailwindcssOptions>>,
     /// Enable JSDoc comment formatting.
     /// When enabled, JSDoc comments will be normalized and reformatted.
     /// Defaults to None (disabled).
@@ -206,29 +201,6 @@ impl oxc_formatter_core::FormatOptions for JsFormatOptions {
     }
 }
 
-impl fmt::Display for JsFormatOptions {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "Indent style: {}", self.indent_style)?;
-        writeln!(f, "Indent width: {}", self.indent_width.value())?;
-        writeln!(f, "Line ending: {}", self.line_ending)?;
-        writeln!(f, "Line width: {}", self.line_width.value())?;
-        writeln!(f, "Quote style: {} Quotes", self.quote_style)?;
-        writeln!(f, "JSX quote style: {} Quotes", self.jsx_quote_style)?;
-        writeln!(f, "Quote properties: {}", self.quote_properties)?;
-        writeln!(f, "Trailing commas: {}", self.trailing_commas)?;
-        writeln!(f, "Semicolons: {}", self.semicolons)?;
-        writeln!(f, "Arrow parentheses: {}", self.arrow_parentheses)?;
-        writeln!(f, "Bracket spacing: {}", self.bracket_spacing.value())?;
-        writeln!(f, "Bracket same line: {}", self.bracket_same_line.value())?;
-        writeln!(f, "Attribute Position: {}", self.attribute_position)?;
-        writeln!(f, "Expand lists: {}", self.expand)?;
-        writeln!(f, "Operator position: {}", self.operator_position)?;
-        writeln!(f, "Sort imports: {:?}", self.sort_imports)?;
-        writeln!(f, "Sort tailwindcss: {:?}", self.sort_tailwindcss)?;
-        writeln!(f, "JSDoc: {:?}", self.jsdoc)
-    }
-}
-
 /// Which ASCII quote character delimits a string literal — JS/TS's public quote option.
 ///
 /// Owned by this crate: each language formatter owns its own quote-style vocabulary.
@@ -276,19 +248,6 @@ impl QuoteStyle {
             Self::Single => Self::Double,
         }
     }
-
-    pub const fn is_double(self) -> bool {
-        matches!(self, Self::Double)
-    }
-}
-
-impl fmt::Display for QuoteStyle {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Double => "Double",
-            Self::Single => "Single",
-        })
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -305,30 +264,6 @@ pub enum QuoteProperties {
 impl QuoteProperties {
     pub const fn is_consistent(self) -> bool {
         matches!(self, Self::Consistent)
-    }
-}
-
-impl FromStr for QuoteProperties {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "as-needed" => Ok(Self::AsNeeded),
-            "preserve" => Ok(Self::Preserve),
-            "consistent" => Ok(Self::Consistent),
-            _ => Err("Value not supported for QuoteProperties"),
-        }
-    }
-}
-
-impl fmt::Display for QuoteProperties {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let s = match self {
-            QuoteProperties::AsNeeded => "As needed",
-            QuoteProperties::Preserve => "Preserve",
-            QuoteProperties::Consistent => "Consistent",
-        };
-        f.write_str(s)
     }
 }
 
@@ -361,70 +296,11 @@ impl TrailingCommas {
     }
 }
 
-impl FromStr for TrailingCommas {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "es5" => Ok(Self::Es5),
-            "all" => Ok(Self::All),
-            "none" => Ok(Self::None),
-            // TODO: replace this error with a diagnostic
-            _ => Err("Value not supported for TrailingCommas"),
-        }
-    }
-}
-
-impl fmt::Display for TrailingCommas {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let s = match self {
-            TrailingCommas::Es5 => "ES5",
-            TrailingCommas::All => "All",
-            TrailingCommas::None => "None",
-        };
-        f.write_str(s)
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum Semicolons {
     #[default]
     Always,
     AsNeeded,
-}
-
-impl Semicolons {
-    pub const fn is_as_needed(self) -> bool {
-        matches!(self, Self::AsNeeded)
-    }
-
-    pub const fn is_always(self) -> bool {
-        matches!(self, Self::Always)
-    }
-}
-
-impl FromStr for Semicolons {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "as-needed" => Ok(Self::AsNeeded),
-            "always" => Ok(Self::Always),
-            _ => Err(
-                "Value not supported for Semicolons. Supported values are 'as-needed' and 'always'.",
-            ),
-        }
-    }
-}
-
-impl fmt::Display for Semicolons {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let s = match self {
-            Semicolons::AsNeeded => "As needed",
-            Semicolons::Always => "Always",
-        };
-        f.write_str(s)
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -437,34 +313,6 @@ pub enum ArrowParentheses {
 impl ArrowParentheses {
     pub const fn is_as_needed(self) -> bool {
         matches!(self, Self::AsNeeded)
-    }
-
-    pub const fn is_always(self) -> bool {
-        matches!(self, Self::Always)
-    }
-}
-
-impl FromStr for ArrowParentheses {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "as-needed" => Ok(Self::AsNeeded),
-            "always" => Ok(Self::Always),
-            _ => Err(
-                "Value not supported for Arrow parentheses. Supported values are 'as-needed' and 'always'.",
-            ),
-        }
-    }
-}
-
-impl fmt::Display for ArrowParentheses {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let s = match self {
-            ArrowParentheses::AsNeeded => "As needed",
-            ArrowParentheses::Always => "Always",
-        };
-        f.write_str(s)
     }
 }
 
@@ -523,71 +371,16 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingCommas {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub enum AttributePosition {
-    #[default]
-    Auto,
-    Multiline,
-}
-
-impl fmt::Display for AttributePosition {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let s = match self {
-            AttributePosition::Auto => "Auto",
-            AttributePosition::Multiline => "Multiline",
-        };
-        f.write_str(s)
-    }
-}
-
-impl FromStr for AttributePosition {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "multiline" => Ok(Self::Multiline),
-            "auto" => Ok(Self::Auto),
-            _ => Err(
-                "Value not supported for attribute_position. Supported values are 'auto' and 'multiline'.",
-            ),
-        }
-    }
-}
-
 /// Whether objects keep their authored multi-line shape or collapse to one line when they fit.
 /// Mirrors Prettier's `objectWrap` option.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub enum Expand {
-    /// `objectWrap: "preserve"`.
+pub enum ObjectWrap {
     /// An object stays multi-line when there is a newline right after `{` in the source;
     /// otherwise it collapses when it fits.
     #[default]
-    Auto,
-    /// `objectWrap: "collapse"`.
+    Preserve,
     /// Objects collapse when they fit regardless of the authored shape.
-    Never,
-}
-
-impl FromStr for Expand {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "auto" => Ok(Self::Auto),
-            "never" => Ok(Self::Never),
-            _ => Err(std::format!("unknown expand literal: {s}")),
-        }
-    }
-}
-
-impl fmt::Display for Expand {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let s = match self {
-            Expand::Auto => "Auto",
-            Expand::Never => "Never",
-        };
-        f.write_str(s)
-    }
+    Collapse,
 }
 
 /// Whether to insert spaces around brackets in object.
@@ -612,42 +405,6 @@ impl From<bool> for BracketSpacing {
     }
 }
 
-/// Put the `>` of a multi-line HTML or JSX element at the end of the last line instead of being alone on the next line (does not apply to self closing elements).
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub struct BracketSameLine(bool);
-
-impl BracketSameLine {
-    /// Return the boolean value for this [BracketSameLine]
-    pub fn value(self) -> bool {
-        self.0
-    }
-}
-
-impl From<bool> for BracketSameLine {
-    fn from(value: bool) -> Self {
-        Self(value)
-    }
-}
-
-impl fmt::Display for BracketSameLine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        fmt::Display::fmt(&self.value(), f)
-    }
-}
-
-impl FromStr for BracketSameLine {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match bool::from_str(s) {
-            Ok(value) => Ok(Self(value)),
-            Err(_) => Err(
-                "Value not supported for BracketSameLine. Supported values are 'true' and 'false'.",
-            ),
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum OperatorPosition {
     /// When binary expressions wrap lines, print operators at the start of new lines.
@@ -664,27 +421,5 @@ impl OperatorPosition {
 
     pub const fn is_end(self) -> bool {
         matches!(self, Self::End)
-    }
-}
-
-impl FromStr for OperatorPosition {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "start" => Ok(Self::Start),
-            "end" => Ok(Self::End),
-            _ => Err("Value not supported for OperatorPosition"),
-        }
-    }
-}
-
-impl fmt::Display for OperatorPosition {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let s = match self {
-            OperatorPosition::Start => "Start",
-            OperatorPosition::End => "End",
-        };
-        f.write_str(s)
     }
 }

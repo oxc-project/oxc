@@ -1,20 +1,16 @@
-commit: b835f0c6
+commit: 3b0ad9e9
 
 parser_babel Summary:
-AST Parsed     : 2304/2304 (100.00%)
-Positive Passed: 2283/2304 (99.09%)
-Negative Passed: 1828/1843 (99.19%)
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts
-
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-type-assertion-and-assign/input.ts
-
+AST Parsed     : 2383/2386 (99.87%)
+Positive Passed: 2358/2386 (98.83%)
+Negative Passed: 1941/1958 (99.13%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/invalid-declare-name-eval-arguments/input.ts
 
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-ambiguity/input.ts
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous/input.ts
 
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-like/input.ts
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous-async-rest/input.ts
 
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-param/input.ts
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous-optional/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/decorators/type-arguments-invalid/input.ts
 
@@ -33,6 +29,14 @@ Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/ty
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/invalid-global-redeclare-block-level-variable-in-module/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/module-identifier-invalid/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/export-import-from-closed-module/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/export-import-in-declare-module-after/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-exported-import-across-modules/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-private-import-forward-export/input.ts
 
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 
@@ -63,6 +67,45 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-
    ·                   ╰── `g` has already been declared here
    ╰────
 
+Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-await-after-async-do/input.js
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-await-after-async-do/input.js:1:16]
+ 1 │ const p = async do {};
+   ·                ▲
+ 2 │ const result = do { await p; };
+   ╰────
+  help: Try inserting a semicolon here
+
+Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-import-meta-in-async-do/input.js
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-import-meta-in-async-do/input.js:1:16]
+ 1 │ const p = async do {
+   ·                ▲
+ 2 │   await import.meta;
+   ╰────
+  help: Try inserting a semicolon here
+
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-using/input.js
+
+  × 'using' declarations are not allowed at the top level of a script
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-using/input.js:1:1]
+ 1 │ using x = y;
+   · ────────────
+   ╰────
+  help: Wrap this code in a block or use a module
+
+Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/script-await-in-async-do/input.js
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/script-await-in-async-do/input.js:1:16]
+ 1 │ const p = async do {
+   ·                ▲
+ 2 │   for await (const x of xs) {}
+   ╰────
+  help: Try inserting a semicolon here
+
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/es2015/let/export-default-let-with-linebreak-and-keyword/input.js
 
   × Cannot use export statement outside a module
@@ -80,6 +123,16 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree
  2 │   abstract #foo(name: string): boolean;
    ·            ────
  3 │ }
+   ╰────
+
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/class-private-property/typescript/input.js
+
+  × TS(18019): 'declare' modifier cannot be used with a private identifier.
+   ╭─[babel/packages/babel-parser/test/fixtures/estree/class-private-property/typescript/input.js:4:3]
+ 3 │   static #bar = foo;
+ 4 │   declare #qux: Array<string>;
+   ·   ───────
+ 5 │ }
    ╰────
 
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/constructor-with-modifier-names/input.ts
@@ -333,6 +386,25 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·                         ──
    ╰────
 
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/interface/eval-arguments/input.ts
+
+  × Cannot assign to 'eval' in strict mode
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/eval-arguments/input.ts:1:11]
+ 1 │ interface eval {}
+   ·           ────
+ 2 │ export interface arguments {
+   ╰────
+  note: Modules are always strict mode code
+
+  × Cannot assign to 'arguments' in strict mode
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/eval-arguments/input.ts:2:18]
+ 1 │ interface eval {}
+ 2 │ export interface arguments {
+   ·                  ─────────
+ 3 │   x: eval;
+   ╰────
+  note: Modules are always strict mode code
+
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/head/input.ts
 
   × TS(1035): Only ambient modules can use quoted names.
@@ -360,6 +432,24 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  5 │ ╰─▶   }
  6 │     }
    ╰────
+
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/type-alias/eval-arguments/input.ts
+
+  × Cannot assign to 'eval' in strict mode
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-alias/eval-arguments/input.ts:1:6]
+ 1 │ type eval = 1;
+   ·      ────
+ 2 │ export type arguments<T> = eval | T;
+   ╰────
+  note: Modules are always strict mode code
+
+  × Cannot assign to 'arguments' in strict mode
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-alias/eval-arguments/input.ts:2:13]
+ 1 │ type eval = 1;
+ 2 │ export type arguments<T> = eval | T;
+   ·             ─────────
+   ╰────
+  note: Modules are always strict mode code
 
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/types/const-type-parameters/input.ts
 
@@ -592,6 +682,38 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·                 ╰── `f` has already been declared here
    ╰────
 
+  × for-in loop variable declaration may not have an initializer
+   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in-let/input.js:2:8]
+ 1 │ function* g() {
+ 2 │   for (let x = yield in z);
+   ·        ─────────────
+ 3 │ }
+   ╰────
+
+  × for-in loop variable declaration may not have an initializer
+   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in-strict/input.js:3:8]
+ 2 │ function* g() {
+ 3 │   for (var x = yield in z);
+   ·        ─────────────
+ 4 │ }
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-binary-in-before-in/input.js:2:23]
+ 1 │ function* g() {
+ 2 │   for (var x = (yield in y) in z);
+   ·                       ──
+ 3 │ }
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-star-before-in/input.js:2:23]
+ 1 │ function* g() {
+ 2 │   for (var x = yield* in z);
+   ·                       ──
+ 3 │ }
+   ╰────
+
   × Cannot assign to this expression
    ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/invalid-assignment-target-type/input.js:3:2]
  2 │ 
@@ -600,13 +722,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  4 │ ({ a: async() } = {});
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/invalid-call-expression-arrow-param/input.js:1:6]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/invalid-call-expression-arrow-param/input.js:1:2]
  1 │ (a()) => 1;
-   ·      ▲
+   ·  ───
  2 │ (a.b()) => 1;
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Expected `;` but found `Identifier`
    ╭─[babel/packages/babel-parser/test/fixtures/core/categorized/for-missing-semicolons/input.js:3:3]
@@ -665,6 +787,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·  ────────────
    ╰────
 
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/core/categorized/invalid-elided-call-argument/input.js:1:5]
+ 1 │ f(a,,b);
+   ·     ─
+   ╰────
+
   × Invalid function declaration
    ╭─[babel/packages/babel-parser/test/fixtures/core/categorized/invalid-fn-decl-inside-loop/input.js:1:11]
  1 │ while (1) function foo(){}
@@ -685,6 +813,42 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·                     ────────────────
    ╰────
   help: In non-strict mode code, functions can only be declared at top level, inside a block, or as the body of an if statement
+
+  × Label `l` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/core/categorized/invalid-label-redeclaration-nested/input.js:1:4]
+ 1 │ l: l: l: ;
+   ·    ┬  ┬
+   ·    │  ╰── It can not be redeclared here
+   ·    ╰── `l` has already been declared here
+ 2 │ a: b: a: b: ;
+   ╰────
+
+  × Label `l` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/core/categorized/invalid-label-redeclaration-nested/input.js:1:1]
+ 1 │ l: l: l: ;
+   · ┬  ┬
+   · │  ╰── It can not be redeclared here
+   · ╰── `l` has already been declared here
+ 2 │ a: b: a: b: ;
+   ╰────
+
+  × Label `b` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/core/categorized/invalid-label-redeclaration-nested/input.js:2:4]
+ 1 │ l: l: l: ;
+ 2 │ a: b: a: b: ;
+   ·    ┬     ┬
+   ·    │     ╰── It can not be redeclared here
+   ·    ╰── `b` has already been declared here
+   ╰────
+
+  × Label `a` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/core/categorized/invalid-label-redeclaration-nested/input.js:2:1]
+ 1 │ l: l: l: ;
+ 2 │ a: b: a: b: ;
+   · ┬     ┬
+   · │     ╰── It can not be redeclared here
+   · ╰── `a` has already been declared here
+   ╰────
 
   × Cannot assign to this expression
    ╭─[babel/packages/babel-parser/test/fixtures/core/categorized/invalid-left-hand-side-in-postfix-operation/input.js:1:1]
@@ -789,12 +953,20 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·  ──
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/core/create-parenthesized-expressions/invalid-pattern-in-rest-binding/input.js:1:11]
- 1 │ ([...(a)]) => {}
-   ·           ▲
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/core/create-parenthesized-expressions/invalid-parenthesized-lhs-in-param-pattern/input.js:1:3]
+ 1 │ ((a) = 1) => {};
+   ·   ─
+ 2 │ ([((a))] = 1) => {};
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/core/create-parenthesized-expressions/invalid-pattern-in-rest-binding/input.js:1:6]
+ 1 │ ([...(a)]) => {}
+   ·      ───
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
 
   × Delete of an unqualified identifier in strict mode.
    ╭─[babel/packages/babel-parser/test/fixtures/core/create-parenthesized-expressions/invalid-strict-delete-parenthesized-identifier/input.js:2:9]
@@ -817,12 +989,48 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·  ─────
    ╰────
 
+  × Invalid Unicode escape sequence
+   ╭─[babel/packages/babel-parser/test/fixtures/core/escape-identifier/invalid-code-point/input.js:1:3]
+ 1 │ a\u{110000}b;
+   ·   ────────
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/core/escape-identifier/invalid-code-point/input.js:1:11]
+ 1 │ a\u{110000}b;
+   ·           ─
+   ╰────
+
+  × Invalid Unicode escape sequence
+   ╭─[babel/packages/babel-parser/test/fixtures/core/escape-identifier/invalid-code-point-private-name/input.js:1:13]
+ 1 │ class C { #\u{110000}; }
+   ·             ────────
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/core/escape-identifier/invalid-code-point-private-name/input.js:1:24]
+ 1 │ class C { #\u{110000}; }
+   ·                        ─
+   ╰────
+
   × Expected `:` but found `}`
    ╭─[babel/packages/babel-parser/test/fixtures/core/escape-keyword/invalid/input.js:3:1]
  2 │   br\u{65}ak
  3 │ };
    · ┬
    · ╰── `:` expected
+   ╰────
+
+  × Invalid escape sequence
+   ╭─[babel/packages/babel-parser/test/fixtures/core/escape-string/invalid-code-point/input.js:1:6]
+ 1 │ x = "\u{110000}";
+   ·      ─────────
+   ╰────
+
+  × Invalid escape sequence
+   ╭─[babel/packages/babel-parser/test/fixtures/core/escape-string/invalid-code-point-huge/input.js:1:6]
+ 1 │ x = "\u{FFFFFFFFFFFFFFFFF}";
+   ·      ─────────
    ╰────
 
   × '0'-prefixed octal literals and octal escape sequences are deprecated
@@ -930,6 +1138,20 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  21 │ }
     ╰────
   help: for octal literals use the '0o' prefix instead
+
+  × Invalid escape sequence
+   ╭─[babel/packages/babel-parser/test/fixtures/core/escape-string/invalid-unterminated-code-point-escape/input.js:1:2]
+ 1 │ "\u{";
+   ·  ───
+ 2 │ "\u{61";
+   ╰────
+
+  × Invalid escape sequence
+   ╭─[babel/packages/babel-parser/test/fixtures/core/escape-string/invalid-unterminated-code-point-escape/input.js:2:2]
+ 1 │ "\u{";
+ 2 │ "\u{61";
+   ·  ─────
+   ╰────
 
   × Invalid escape sequence
    ╭─[babel/packages/babel-parser/test/fixtures/core/escape-string/non-octal-eight-and-nine/input.js:4:3]
@@ -2747,59 +2969,108 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Remove the trailing comma here
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens/input.js:1:18]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens/input.js:1:12]
  1 │ var foo = ((foo)) => {};
-   ·                  ▲
+   ·            ─────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-2/input.js:1:9]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-2/input.js:1:5]
  1 │ (a, (b)) => 42
-   ·         ▲
+   ·     ───
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-array-pattern/input.js:1:8]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-array-pattern/input.js:1:3]
  1 │ ([(a)]) => {}
-   ·        ▲
+   ·   ───
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-array-pattern-2/input.js:1:22]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-array-pattern-2/input.js:1:6]
  1 │ ([ [(a)] = [] ] = []) => {}
-   ·                      ▲
+   ·      ─
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-array-pattern-3/input.js:1:19]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-array-pattern-3/input.js:1:4]
  1 │ ([(a) = [] ] = []) => {}
-   ·                   ▲
+   ·    ─
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-object-pattern/input.js:1:20]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-object-pattern/input.js:1:7]
  1 │ ({ a: (foo) } = {}) => {}
-   ·                    ▲
+   ·       ─────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-object-pattern-member/input.js:1:24]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/inner-parens-object-pattern-member/input.js:1:7]
  1 │ ({ a: (foo.qux) } = {}) => {}
-   ·                        ▲
+   ·       ─────────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-arrow-before-in/input.js:1:9]
  1 │ () => {} in x
    ·         ▲
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-binary-argument-after-arrow-in-array/input.js:1:19]
+ 1 │ a + [() => {}] + b => c
+   ·                   ▲
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-binary-argument-after-arrow-in-template/input.js:1:22]
+ 1 │ a + `${() => {}}` + b => c
+   ·                      ▲
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-binary-argument-after-parenthesized-arrow/input.js:1:19]
+ 1 │ a + (() => {}) + b => c
+   ·                   ▲
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-binary-argument-async-after-parenthesized-arrow/input.js:1:23]
+ 1 │ a + (() => {}) + async b => c
+   ·                       ▲
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-binary-argument-async-parens-after-parenthesized-arrow/input.js:1:27]
+ 1 │ a + (() => {}) + async (b) => c
+   ·                           ▲
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-binary-argument-parens-after-parenthesized-arrow/input.js:1:21]
+ 1 │ a + (() => {}) + (b) => c
+   ·                     ▲
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-exponent-argument-after-parenthesized-arrow/input.js:1:21]
+ 1 │ a ** (() => {}) ** b => c
+   ·                     ▲
    ╰────
   help: Try inserting a semicolon here
 
@@ -2816,6 +3087,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  2 │ /=/;
    ·   ───
    ╰────
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-logical-argument-after-arrow-in-call/input.js:1:22]
+ 1 │ a || f(() => {}) || b => c
+   ·                      ▲
+   ╰────
+  help: Try inserting a semicolon here
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-no-asi-before-regexp-starting-with-equals/input.js:1:9]
@@ -2869,6 +3147,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  2 │ /=/;
    ╰────
 
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-parenthesized-assignment-param/input.js:1:2]
+ 1 │ (((a) = 1)) => {};
+   ·  ─────────
+ 2 │ ((([a]) = 1)) => {};
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
   × Cannot assign to this expression
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-parenthesized-before-regexp-starting-with-equals/input.js:1:2]
  1 │ (() => {})
@@ -2876,11 +3162,42 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  2 │ /=/;
    ╰────
 
-  × Unexpected token
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-parenthesized-member-param-with-default/input.js:1:3]
+ 1 │ ((a.b) = 1) => {};
+   ·   ───
+ 2 │ ({ a: (b.c) = 1 }) => {};
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-parenthesized-param-error-order/input.js:1:2]
+ 1 │ ((a)) => { with (x) {} };
+   ·  ───
+ 2 │ ([(a)] = 1) => { with (x) {} };
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-parenthesized-param-error-order-errorRecovery-false/input.js:1:3]
+ 1 │ ([(a)] = 1, (b.c)) => { with (x) {} };
+   ·   ───
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-parenthesized-param-with-parenthesized-lhs-in-initializer/input.js:1:3]
+ 1 │ ((a) = (b) = 1) => {};
+   ·   ─
+ 2 │ ([(a)] = [(b)] = 1) => {};
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × A rest parameter must be last in a parameter list
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/arrow-functions/invalid-rest-in-params/input.js:3:5]
  2 │     first,
  3 │     ...second,
-   ·     ───
+   ·     ─────────
  4 │     third
    ╰────
 
@@ -3245,6 +3562,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
 
   × Cannot assign to this expression
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/destructuring/invalid-parenthesized-pattern-with-default/input.js:1:2]
+ 1 │ [([a]) = 1] = 2;
+   ·  ─────
+ 2 │ ({ x: ({ a }) = 1 } = 2);
+   ╰────
+
+  × Cannot assign to this expression
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/destructuring/parenthesized-lhs-array/input.js:1:1]
  1 │ ([a]) = 2;
    · ─────
@@ -3497,6 +3821,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/identifiers/invalid-escape-seq-true/input.js:1:1]
  1 │ \u0074rue
    · ─────────
+   ╰────
+
+  × Invalid Unicode escape sequence
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/identifiers/invalid-unterminated-code-point-escape/input.js:1:3]
+ 1 │ a\u{
+   ·   ──
    ╰────
 
   × Identifier expected. 'if' is a reserved word that cannot be used here.
@@ -4286,6 +4616,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    · ────
    ╰────
 
+  × Invalid Character `2`
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/numeric-literals/invalid-digit-radix-above-max-safe-integer/input.js:1:3]
+ 1 │ 0b2111111111111111111111111111111111111111111111111111111111111;
+   ·   ▲
+ 2 │ 0b1111111111111111111111111111111111111111111111111111111111112;
+   ╰────
+
   × Expected `,` or `}` but found `Identifier`
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/object/async-method-linebreak/input.js:3:5]
  1 │ ({
@@ -4443,6 +4780,65 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  4 │ (a = [{b=1}].x = 1) => 1;
  5 │ [{a=1}.x = 1] = 0;
    ·   ───
+   ╰────
+  help: Did you mean to use a ':'? An '=' can only follow a property name when the containing object literal is part of a destructuring pattern.
+
+  × Cannot assign to this expression
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/object/invalid-property-initializer-in-operand/input.js:6:8]
+ 5 │ [delete {a = 1}].x = 0;
+ 6 │ for (++{a = 1} in arr);
+   ·        ───────
+   ╰────
+
+  × Invalid assignment in object literal
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/object/invalid-property-initializer-in-operand/input.js:6:9]
+ 5 │ [delete {a = 1}].x = 0;
+ 6 │ for (++{a = 1} in arr);
+   ·         ─────
+   ╰────
+  help: Did you mean to use a ':'? An '=' can only follow a property name when the containing object literal is part of a destructuring pattern.
+
+  × Invalid assignment in object literal
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/object/invalid-property-initializer-in-operand/input.js:1:6]
+ 1 │ 1 < {a = 1};
+   ·      ─────
+ 2 │ typeof {a = 1};
+   ╰────
+  help: Did you mean to use a ':'? An '=' can only follow a property name when the containing object literal is part of a destructuring pattern.
+
+  × Invalid assignment in object literal
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/object/invalid-property-initializer-in-operand/input.js:2:9]
+ 1 │ 1 < {a = 1};
+ 2 │ typeof {a = 1};
+   ·         ─────
+ 3 │ 1 + {a = 1};
+   ╰────
+  help: Did you mean to use a ':'? An '=' can only follow a property name when the containing object literal is part of a destructuring pattern.
+
+  × Invalid assignment in object literal
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/object/invalid-property-initializer-in-operand/input.js:3:6]
+ 2 │ typeof {a = 1};
+ 3 │ 1 + {a = 1};
+   ·      ─────
+ 4 │ class C extends {a = 1} {}
+   ╰────
+  help: Did you mean to use a ':'? An '=' can only follow a property name when the containing object literal is part of a destructuring pattern.
+
+  × Invalid assignment in object literal
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/object/invalid-property-initializer-in-operand/input.js:5:10]
+ 4 │ class C extends {a = 1} {}
+ 5 │ [delete {a = 1}].x = 0;
+   ·          ─────
+ 6 │ for (++{a = 1} in arr);
+   ╰────
+  help: Did you mean to use a ':'? An '=' can only follow a property name when the containing object literal is part of a destructuring pattern.
+
+  × Invalid assignment in object literal
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/object/invalid-property-initializer-in-operand/input.js:4:18]
+ 3 │ 1 + {a = 1};
+ 4 │ class C extends {a = 1} {}
+   ·                  ─────
+ 5 │ [delete {a = 1}].x = 0;
    ╰────
   help: Did you mean to use a ':'? An '=' can only follow a property name when the containing object literal is part of a destructuring pattern.
 
@@ -4906,19 +5302,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    · ──
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/251/input.js:1:5]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/251/input.js:1:2]
  1 │ (10) => 00
-   ·     ▲
+   ·  ──
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/252/input.js:1:9]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/252/input.js:1:2]
  1 │ (10, 20) => 00
-   ·         ▲
+   ·  ──
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Expected `]` but found `,`
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/255/input.js:1:10]
@@ -5041,12 +5437,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·  ────
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/284/input.js:1:8]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/284/input.js:1:4]
  1 │ ([ 5 ]) => {}
-   ·        ▲
+   ·    ─
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Expected `:` but found `}`
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/285/input.js:1:6]
@@ -5056,9 +5452,9 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
 
   × Unexpected token
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/286/input.js:1:2]
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/286/input.js:1:7]
  1 │ (...[ 5 ]) => {}
-   ·  ───
+   ·       ─
    ╰────
 
   × Cannot assign to 'eval' in strict mode
@@ -5074,7 +5470,7 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·                       ───
    ╰────
 
-  × Cannot use import statement outside a module
+  × 'import statement' declaration can only be used at the top level of a module
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/291/input.js:1:8]
  1 │ if (1) import "acorn";
    ·        ──────
@@ -5086,10 +5482,9 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·       ───
    ╰────
 
-  × Unexpected token
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/294/input.js:1:5]
+  × Expected `=>` but found `EOF`
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/294/input.js:1:10]
  1 │ (b, ...a)
-   ·     ───
    ╰────
 
   × Expected `}` but found `EOF`
@@ -5113,26 +5508,24 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   note: This is strict mode code
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/298/input.js:1:21]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/298/input.js:1:4]
  1 │ ({ get test() { } }) => 42
-   ·                     ▲
+   ·    ──────────────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Missing initializer in destructuring declaration
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/324/input.js:1:5]
  1 │ let [x]
    ·     ───
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/325/input.js:1:5]
  1 │ var [x]
    ·     ───
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Invalid Character `𖫵`
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/326/input.js:1:6]
@@ -5340,12 +5733,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    · ────
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/37/input.js:1:8]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/37/input.js:1:3]
  1 │ ([a.a]) => 42
-   ·        ▲
+   ·   ───
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Identifier expected. 'enum' is a reserved word that cannot be used here.
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/370/input.js:1:7]
@@ -5454,12 +5847,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·             ╰── Opened here
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/395/input.js:1:8]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/395/input.js:1:3]
  1 │ ([a.a]) => 42
-   ·        ▲
+   ·   ───
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Expected `from` but found `EOF`
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/84/input.js:1:9]
@@ -5684,14 +6077,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  3 │ }
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2015/yield/parameter-name-arrow-inside-generator-2/input.js:2:13]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/yield/parameter-name-arrow-inside-generator-2/input.js:2:4]
  1 │ function* fn() {
  2 │   (yield fn) => {};
-   ·             ▲
+   ·    ────────
  3 │ }
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Cannot use `yield` as an identifier in a generator context
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/yield/parameter-name-arrow-inside-generator-3/input.js:2:10]
@@ -5735,6 +6128,50 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·             ─────
    ╰────
   note: This identifier is reserved in strict mode code
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/yield/parenthesized-lhs-before-yield-in-arrow-params/input.js:1:19]
+ 1 │ function* g() { ([(a)] = 1, b = yield) => {} }
+   ·                   ───
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/yield/parenthesized-lhs-before-yield-in-arrow-params-errorRecovery-false/input.js:1:19]
+ 1 │ function* g() { ([(a)] = 1, b = yield) => {} }
+   ·                   ───
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/yield/parenthesized-lhs-before-yield-in-same-arrow-param/input.js:1:19]
+ 1 │ function* g() { ([(a)] = yield) => {} }
+   ·                   ───
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/yield/parenthesized-lhs-before-yield-in-same-arrow-param-errorRecovery-false/input.js:1:19]
+ 1 │ function* g() { ([(a)] = yield) => {} }
+   ·                   ───
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × yield expression not allowed in formal parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/yield/yield-inside-nested-initializer-of-parameters/input.js:1:26]
+ 1 │ function* g() { (x = y = yield) => {}; }
+   ·                          ──┬──
+   ·                            ╰── yield expression not allowed in formal parameter
+ 2 │ function* h() { ([x = y = yield]) => {}; }
+   ╰────
+
+  × yield expression not allowed in formal parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2015/yield/yield-inside-nested-initializer-of-parameters/input.js:2:27]
+ 1 │ function* g() { (x = y = yield) => {}; }
+ 2 │ function* h() { ([x = y = yield]) => {}; }
+   ·                           ──┬──
+   ·                             ╰── yield expression not allowed in formal parameter
+   ╰────
 
   × yield expression not allowed in formal parameter
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/yield/yield-star-parameter-default-inside-generator/input.js:1:25]
@@ -5940,6 +6377,38 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:1:36]
+ 1 │ function f(a, a) { "use strict" } 1_;
+   ·                                    ─
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ╰────
+  help: Remove the separator or place it between two digits
+
+  × Invalid characters after number
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:2:39]
+ 1 │ function f(a, a) { "use strict" } 1_;
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ·                                       ─
+   ╰────
+
+  × Identifier `a` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:1:12]
+ 1 │ function f(a, a) { "use strict" } 1_;
+   ·            ┬  ┬
+   ·            │  ╰── It can not be redeclared here
+   ·            ╰── `a` has already been declared here
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ╰────
+
+  × Illegal 'use strict' directive in function with non-simple parameter list
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:2:21]
+ 1 │ function f(a, a) { "use strict" } 1_;
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ·                     ────────────
+   ╰────
+  help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/invalid-parens-await-argument/input.js:1:36]
  1 │ async function f() { await async () => {} }
@@ -6011,54 +6480,82 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Try inserting a semicolon here
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-array-pattern-nested/input.js:1:28]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-array-pattern-nested/input.js:1:12]
  1 │ async ([ [(a)] = [] ] = []) => {};
-   ·                            ▲
+   ·            ─
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-array-pattern-nested-2/input.js:1:24]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-array-pattern-nested-2/input.js:1:10]
  1 │ async ([(a) = []] = []) => {}
-   ·                        ▲
+   ·          ─
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-binding-identifier/input.js:1:24]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-binding-identifier/input.js:1:18]
  1 │ var foo = async ((foo)) => {};
-   ·                        ▲
+   ·                  ─────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-binding-member-expression/input.js:1:26]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-binding-member-expression/input.js:1:10]
  1 │ async ([(a.b) = []] = []) => {}
-   ·                          ▲
+   ·          ───
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-binding-pattern/input.js:1:26]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-binding-pattern/input.js:1:19]
  1 │ var foo = async ([(foo)]) => {};
-   ·                          ▲
+   ·                   ─────
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-lhs-before-await-binding/input.js:1:25]
+ 1 │ async ([(a)] = 1, await) => {};
+   ·                         ▲
    ╰────
   help: Try inserting a semicolon here
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-rest-array/input.js:1:29]
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-lhs-before-await-binding-errorRecovery-false/input.js:1:25]
+ 1 │ async ([(a)] = 1, await) => {};
+   ·                         ▲
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-lhs-before-await-binding-in-same-param/input.js:1:22]
+ 1 │ async ([(a)] = await) => {};
+   ·                      ▲
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-lhs-before-await-binding-in-same-param-errorRecovery-false/input.js:1:22]
+ 1 │ async ([(a)] = await) => {};
+   ·                      ▲
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-rest-array/input.js:1:22]
  1 │ var foo = async ([...(foo)]) => {};
-   ·                             ▲
+   ·                      ─────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-rest-object/input.js:1:29]
+  × Invalid rest element target in destructuring pattern
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-arrow/parenthesized-rest-object/input.js:1:22]
  1 │ var foo = async ({...(foo)}) => {};
-   ·                             ▲
+   ·                      ─────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier, like `...rest`.
 
   × Identifier `__proto__` has already been declared
    ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-call/parenthesized-argument-object-double-proto/input.js:1:9]
@@ -6075,12 +6572,10 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Did you mean to use a ':'? An '=' can only follow a property name when the containing object literal is part of a destructuring pattern.
 
-  × Expected `,` or `)` but found `?`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-call/with-optional-operator/input.js:1:8]
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-call/with-optional-operator/input.js:1:9]
  1 │ async(x?)
-   ·      ┬ ┬
-   ·      │ ╰── `,` or `)` expected
-   ·      ╰── Opened here
+   ·         ─
    ╰────
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
@@ -6234,6 +6729,15 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/await-inside-nested-initializer-of-parameters/input.js:2:22]
+ 1 │ async function f() { (x = y = await 1) => {}; }
+ 2 │ async (x = y = await) => {};
+   ·                      ▲
+ 3 │ async ({ x = y = await }) => {};
+   ╰────
+  help: Try inserting a semicolon here
+
   × await expression not allowed in formal parameter
    ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/await-inside-parameters/input.js:1:23]
  1 │ async function fn(x = await 2) {}
@@ -6305,6 +6809,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  3 │ }
    ╰────
   help: Try inserting a semicolon here
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/invalid-elided-arrow-param/input.js:1:7]
+ 1 │ async(,) => 1;
+   ·       ─
+   ╰────
 
   × Expected `;` but found `Identifier`
    ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/invalid-escape-async-class-method/input.js:1:22]
@@ -6382,6 +6892,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ (\u0061sync function() { await x })
    ·  ──────────
    ╰────
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/invalid-escaped-function-after-async/input.js:1:6]
+ 1 │ async function\u{61} f() {}
+   ·      ▲
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/invalid-escaped-function-after-export-async/input.js:1:8]
+ 1 │ export async function\u{61} () {}
+   ·        ─────
+   ╰────
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/invalid-escaped-function-after-export-default-async/input.js:1:21]
+ 1 │ export default async function\u{61} () {}
+   ·                     ▲
+   ╰────
+  help: Try inserting a semicolon here
 
   × Keywords cannot contain escape characters
    ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/invalid-for-await-expression-init/input.js:1:12]
@@ -6488,6 +7018,34 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·            ─
    ╰────
   help: Remove the trailing comma here
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/parenthesized-lhs-before-await-in-arrow-params/input.js:1:24]
+ 1 │ async function f() { ([(a)] = 1, b = await 1) => {} }
+   ·                        ───
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/parenthesized-lhs-before-await-in-arrow-params-errorRecovery-false/input.js:1:24]
+ 1 │ async function f() { ([(a)] = 1, b = await 1) => {} }
+   ·                        ───
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/parenthesized-lhs-before-await-in-same-arrow-param/input.js:1:24]
+ 1 │ async function f() { ([(a)] = await 1) => {} }
+   ·                        ───
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/es2017/async-functions/parenthesized-lhs-before-await-in-same-arrow-param-errorRecovery-false/input.js:1:24]
+ 1 │ async function f() { ([(a)] = await 1) => {} }
+   ·                        ───
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
 
   × Unexpected token
    ╭─[babel/packages/babel-parser/test/fixtures/es2017/trailing-function-commas/5/input.js:1:5]
@@ -6857,6 +7415,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
 
   × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/es2020/dynamic-import/invalid-elided-argument/input.js:1:8]
+ 1 │ import(,);
+   ·        ─
+   ╰────
+
+  × Unexpected token
    ╭─[babel/packages/babel-parser/test/fixtures/es2020/dynamic-import/invalid-lone-import/input.js:1:8]
  1 │ (import)
    ·        ─
@@ -7123,68 +7687,61 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·               ─
    ╰────
 
-  × Invalid Character `
-  │ `
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-0/input.js:1:3]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-0/input.js:1:2]
  1 │ 1_
-   ·   ▲
+   ·  ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `
-  │ `
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-1/input.js:1:5]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-1/input.js:1:4]
  1 │ 1_1_
-   ·     ▲
-   ╰────
-
-  × Invalid Character `
-  │ `
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-10/input.js:1:7]
- 1 │ 0x1_1_
-   ·       ▲
-   ╰────
-
-  × Invalid Character `)`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-100/input.js:1:4]
- 1 │ (1_)
-   ·    ▲
-   ╰────
-
-  × Invalid Character `)`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-101/input.js:1:6]
- 1 │ (1_1_)
-   ·      ▲
-   ╰────
-
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-102/input.js:1:6]
- 1 │ (1_1__)
-   ·      ▲
-   ╰────
-
-  × Invalid characters after number
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-102/input.js:1:6]
- 1 │ (1_1__)
-   ·      ─
-   ╰────
-
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-103/input.js:1:4]
- 1 │ (1__1)
-   ·    ▲
-   ╰────
-
-  × Invalid characters after number
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-103/input.js:1:4]
- 1 │ (1__1)
    ·    ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `.`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-104/input.js:1:6]
- 1 │ (1_1_.1_1)
-   ·      ▲
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-10/input.js:1:6]
+ 1 │ 0x1_1_
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
+
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-100/input.js:1:3]
+ 1 │ (1_)
+   ·   ─
+   ╰────
+  help: Remove the separator or place it between two digits
+
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-101/input.js:1:5]
+ 1 │ (1_1_)
+   ·     ─
+   ╰────
+  help: Remove the separator or place it between two digits
+
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-102/input.js:1:5]
+ 1 │ (1_1__)
+   ·     ─
+   ╰────
+  help: Remove the separator or place it between two digits
+
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-103/input.js:1:3]
+ 1 │ (1__1)
+   ·   ─
+   ╰────
+  help: Remove the separator or place it between two digits
+
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-104/input.js:1:5]
+ 1 │ (1_1_.1_1)
+   ·     ─
+   ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-105/input.js:1:6]
@@ -7192,28 +7749,24 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·      ─
    ╰────
 
-  × Invalid Character `e`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-106/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-106/input.js:1:7]
  1 │ (1_1.1_e1)
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `E`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-107/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-107/input.js:1:7]
  1 │ (1_1.1_E1)
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-108/input.js:1:8]
  1 │ (1_1.1e_1)
    ·        ▲
-   ╰────
-
-  × Invalid characters after number
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-108/input.js:1:8]
- 1 │ (1_1.1e_1)
-   ·        ─
    ╰────
 
   × Invalid Character `_`
@@ -7222,30 +7775,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·        ▲
    ╰────
 
-  × Invalid characters after number
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-109/input.js:1:8]
- 1 │ (1_1.1E_1)
-   ·        ─
-   ╰────
-
-  × Invalid Character `
-  │ `
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-11/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-11/input.js:1:6]
  1 │ 0xa_1_
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `)`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-110/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-110/input.js:1:7]
  1 │ (0x1_1_)
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `)`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-111/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-111/input.js:1:7]
  1 │ (0xa_1_)
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-112/input.js:1:4]
@@ -7307,17 +7856,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·    ▲
    ╰────
 
-  × Invalid Character `)`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-121/input.js:1:9]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-121/input.js:1:8]
  1 │ (0b01_1_)
-   ·         ▲
+   ·        ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `)`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-122/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-122/input.js:1:7]
  1 │ (0o1_1_)
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-123/input.js:1:4]
@@ -7325,23 +7876,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·    ▲
    ╰────
 
-  × Invalid Character `}`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-124/input.js:1:4]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-124/input.js:1:3]
  1 │ {1_}
-   ·    ▲
+   ·   ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `}`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-125/input.js:1:6]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-125/input.js:1:5]
  1 │ {1_1_}
-   ·      ▲
+   ·     ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-126/input.js:1:6]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-126/input.js:1:5]
  1 │ {1_1__}
-   ·      ▲
+   ·     ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-126/input.js:1:6]
@@ -7349,11 +7903,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·      ─
    ╰────
 
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-127/input.js:1:4]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-127/input.js:1:3]
  1 │ {1__1}
-   ·    ▲
+   ·   ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-127/input.js:1:4]
@@ -7361,11 +7916,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·    ─
    ╰────
 
-  × Invalid Character `.`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-128/input.js:1:6]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-128/input.js:1:5]
  1 │ {1_1_.1_1}
-   ·      ▲
+   ·     ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-129/input.js:1:6]
@@ -7379,17 +7935,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ▲
    ╰────
 
-  × Invalid Character `e`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-130/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-130/input.js:1:7]
  1 │ {1_1.1_e1}
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `E`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-131/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-131/input.js:1:7]
  1 │ {1_1.1_E1}
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-132/input.js:1:8]
@@ -7415,17 +7973,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·        ─
    ╰────
 
-  × Invalid Character `}`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-134/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-134/input.js:1:7]
  1 │ {0x1_1_}
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `}`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-135/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-135/input.js:1:7]
  1 │ {0xa_1_}
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-136/input.js:1:4]
@@ -7487,17 +8047,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·    ▲
    ╰────
 
-  × Invalid Character `}`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-145/input.js:1:9]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-145/input.js:1:8]
  1 │ {0b01_1_}
-   ·         ▲
+   ·        ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `}`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-146/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-146/input.js:1:7]
  1 │ {0o1_1_}
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-147/input.js:1:4]
@@ -7535,11 +8097,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ▲
    ╰────
 
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-2/input.js:1:5]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-2/input.js:1:4]
  1 │ 1_1__
-   ·     ▲
+   ·    ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-2/input.js:1:5]
@@ -7553,19 +8116,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ▲
    ╰────
 
-  × Invalid Character `
-  │ `
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-21/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-21/input.js:1:7]
  1 │ 0b01_1_
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `
-  │ `
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-22/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-22/input.js:1:6]
  1 │ 0o1_1_
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-23/input.js:1:3]
@@ -7579,11 +8142,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    · ─
    ╰────
 
-  × Invalid Character `8`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-25/input.js:1:6]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-25/input.js:1:5]
  1 │ 0o01_8
-   ·      ▲
+   ·     ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `2`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-26/input.js:1:3]
@@ -7597,23 +8161,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ▲
    ╰────
 
-  × Invalid Character `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-28/input.js:1:3]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-28/input.js:1:2]
  1 │ 1_;
-   ·   ▲
+   ·  ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-29/input.js:1:5]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-29/input.js:1:4]
  1 │ 1_1_;
-   ·     ▲
+   ·    ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-3/input.js:1:3]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-3/input.js:1:2]
  1 │ 1__1
-   ·   ▲
+   ·  ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-3/input.js:1:3]
@@ -7621,11 +8188,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ─
    ╰────
 
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-30/input.js:1:5]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-30/input.js:1:4]
  1 │ 1_1__;
-   ·     ▲
+   ·    ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-30/input.js:1:5]
@@ -7633,11 +8201,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·     ─
    ╰────
 
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-31/input.js:1:3]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-31/input.js:1:2]
  1 │ 1__1;
-   ·   ▲
+   ·  ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-31/input.js:1:3]
@@ -7645,11 +8214,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ─
    ╰────
 
-  × Invalid Character `.`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-32/input.js:1:5]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-32/input.js:1:4]
  1 │ 1_1_.1_1;
-   ·     ▲
+   ·    ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-33/input.js:1:5]
@@ -7657,17 +8227,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·     ─
    ╰────
 
-  × Invalid Character `e`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-34/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-34/input.js:1:6]
  1 │ 1_1.1_e1;
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `E`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-35/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-35/input.js:1:6]
  1 │ 1_1.1_E1;
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-36/input.js:1:7]
@@ -7693,23 +8265,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·       ─
    ╰────
 
-  × Invalid Character `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-38/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-38/input.js:1:6]
  1 │ 0x1_1_;
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-39/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-39/input.js:1:6]
  1 │ 0xa_1_;
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `.`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-4/input.js:1:5]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-4/input.js:1:4]
  1 │ 1_1_.1_1
-   ·     ▲
+   ·    ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-40/input.js:1:3]
@@ -7765,11 +8340,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ▲
    ╰────
 
-  × Invalid Character `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-49/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-49/input.js:1:7]
  1 │ 0b01_1_;
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-5/input.js:1:5]
@@ -7777,11 +8353,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·     ─
    ╰────
 
-  × Invalid Character `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-50/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-50/input.js:1:6]
  1 │ 0o1_1_;
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-51/input.js:1:3]
@@ -7789,23 +8366,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ▲
    ╰────
 
-  × Invalid Character `,`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-52/input.js:1:3]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-52/input.js:1:2]
  1 │ 1_, 0
-   ·   ▲
+   ·  ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `,`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-53/input.js:1:5]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-53/input.js:1:4]
  1 │ 1_1_, 0
-   ·     ▲
+   ·    ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-54/input.js:1:5]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-54/input.js:1:4]
  1 │ 1_1__, 0
-   ·     ▲
+   ·    ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-54/input.js:1:5]
@@ -7813,11 +8393,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·     ─
    ╰────
 
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-55/input.js:1:3]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-55/input.js:1:2]
  1 │ 1__1, 0
-   ·   ▲
+   ·  ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-55/input.js:1:3]
@@ -7825,11 +8406,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ─
    ╰────
 
-  × Invalid Character `.`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-56/input.js:1:5]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-56/input.js:1:4]
  1 │ 1_1_.1_1, 0
-   ·     ▲
+   ·    ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-57/input.js:1:5]
@@ -7837,23 +8419,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·     ─
    ╰────
 
-  × Invalid Character `e`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-58/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-58/input.js:1:6]
  1 │ 1_1.1_e1, 0
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `E`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-59/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-59/input.js:1:6]
  1 │ 1_1.1_E1, 0
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `e`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-6/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-6/input.js:1:6]
  1 │ 1_1.1_e1
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-60/input.js:1:7]
@@ -7879,17 +8464,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·       ─
    ╰────
 
-  × Invalid Character `,`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-62/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-62/input.js:1:6]
  1 │ 0x1_1_, 0
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `,`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-63/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-63/input.js:1:6]
  1 │ 0xa_1_, 0
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-64/input.js:1:3]
@@ -7927,11 +8514,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ▲
    ╰────
 
-  × Invalid Character `E`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-7/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-7/input.js:1:6]
  1 │ 1_1.1_E1
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-70/input.js:1:3]
@@ -7951,17 +8539,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ▲
    ╰────
 
-  × Invalid Character `,`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-73/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-73/input.js:1:7]
  1 │ 0b01_1_, 0
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `,`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-74/input.js:1:7]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-74/input.js:1:6]
  1 │ 0o1_1_, 0
-   ·       ▲
+   ·      ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-75/input.js:1:3]
@@ -7969,23 +8559,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·   ▲
    ╰────
 
-  × Invalid Character `]`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-76/input.js:1:4]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-76/input.js:1:3]
  1 │ [1_]
-   ·    ▲
+   ·   ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `]`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-77/input.js:1:6]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-77/input.js:1:5]
  1 │ [1_1_]
-   ·      ▲
+   ·     ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-78/input.js:1:6]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-78/input.js:1:5]
  1 │ [1_1__]
-   ·      ▲
+   ·     ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-78/input.js:1:6]
@@ -7993,11 +8586,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·      ─
    ╰────
 
-  × Invalid Character `_`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-79/input.js:1:4]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-79/input.js:1:3]
  1 │ [1__1]
-   ·    ▲
+   ·   ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-79/input.js:1:4]
@@ -8017,11 +8611,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·       ─
    ╰────
 
-  × Invalid Character `.`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-80/input.js:1:6]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-80/input.js:1:5]
  1 │ [1_1_.1_1]
-   ·      ▲
+   ·     ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-81/input.js:1:6]
@@ -8029,17 +8624,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·      ─
    ╰────
 
-  × Invalid Character `e`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-82/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-82/input.js:1:7]
  1 │ [1_1.1_e1]
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `E`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-83/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-83/input.js:1:7]
  1 │ [1_1.1_E1]
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-84/input.js:1:8]
@@ -8065,17 +8662,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·        ─
    ╰────
 
-  × Invalid Character `]`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-86/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-86/input.js:1:7]
  1 │ [0x1_1_]
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `]`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-87/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-87/input.js:1:7]
  1 │ [0xa_1_]
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-88/input.js:1:4]
@@ -8143,17 +8742,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·    ▲
    ╰────
 
-  × Invalid Character `]`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-97/input.js:1:9]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-97/input.js:1:8]
  1 │ [0b01_1_]
-   ·         ▲
+   ·        ─
    ╰────
+  help: Remove the separator or place it between two digits
 
-  × Invalid Character `]`
-   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-98/input.js:1:8]
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-98/input.js:1:7]
  1 │ [0o1_1_]
-   ·        ▲
+   ·       ─
    ╰────
+  help: Remove the separator or place it between two digits
 
   × Invalid Character `_`
    ╭─[babel/packages/babel-parser/test/fixtures/es2021/numeric-separator/invalid-99/input.js:1:4]
@@ -9408,12 +10009,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  4 │ 
    ╰────
 
-  × Unexpected token
-   ╭─[babel/packages/babel-parser/test/fixtures/es2022/class-static-block/await-binding-in-async-arrow-function-in-static-block/input.js:5:38]
+  × Cannot use `await` as an identifier in an async context
+   ╭─[babel/packages/babel-parser/test/fixtures/es2022/class-static-block/await-binding-in-async-arrow-function-in-static-block/input.js:5:33]
  4 │ 
  5 │ C = class { static { async (x = await) => {} } };
-   ·                                      ─
+   ·                                 ─────
  6 │ 
+   ╰────
+
+  × Cannot use `await` as an identifier in an async context
+   ╭─[babel/packages/babel-parser/test/fixtures/es2022/class-static-block/await-binding-in-async-arrow-function-in-static-block/input.js:7:32]
+ 6 │ 
+ 7 │ C = class { static { async ({ [await]: x }) => {} } };
+   ·                                ─────
    ╰────
 
   × Unexpected token
@@ -9899,6 +10507,15 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·                 ╰── It can not be redeclared here
  8 │   }
    ╰────
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/es2026/async-explicit-resource-management/invalid-escaped-identifier-after-await-using/input.js:2:20]
+ 1 │ async function f() {
+ 2 │   await using\u{61} x = y;
+   ·                    ▲
+ 3 │ }
+   ╰────
+  help: Try inserting a semicolon here
 
   × Using declarations cannot be exported directly.
    ╭─[babel/packages/babel-parser/test/fixtures/es2026/async-explicit-resource-management/invalid-export-await-using/input.js:1:8]
@@ -10782,39 +11399,40 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   note: This is strict mode code
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/non-arrow-param-followed-by-arrow/input.js:1:6]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/non-arrow-param-followed-by-arrow/input.js:1:2]
  1 │ ((a)) => 0
-   ·      ▲
+   ·  ───
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Unexpected token
-   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/non-arrow-param-followed-by-rest/input.js:1:6]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/non-arrow-param-followed-by-rest/input.js:1:2]
  1 │ ((a),...b) => 0;
-   ·      ───
+   ·  ───
    ╰────
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/object-binding-pattern-invalid-member-expr/input.js:1:11]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/object-binding-pattern-invalid-member-expr/input.js:1:5]
  1 │ ({a:b[0]})=>0
-   ·           ▲
+   ·     ────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/object-binding-pattern-invalid-method-in-pattern/input.js:1:14]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/object-binding-pattern-invalid-method-in-pattern/input.js:1:3]
  1 │ ({get a(){}}) => 0;
-   ·              ▲
+   ·   ─────────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/object-binding-pattern-invalid-nested-param/input.js:1:51]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/object-binding-pattern-invalid-nested-param/input.js:1:25]
  1 │ ([[[[[[[[[[[[[[[[[[[[{a:b[0]}]]]]]]]]]]]]]]]]]]]])=>0;
-   ·                                                   ▲
+   ·                         ────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Expected `,` or `)` but found `=>`
    ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/object-binding-pattern-invalid-pattern-without-parenthesis/input.js:1:4]
@@ -10824,10 +11442,11 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    · ╰── Opened here
    ╰────
 
-  × Unexpected token
-   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/param-with-rest-without-arrow/input.js:1:5]
+  × Expected `=>` but found `+`
+   ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-arrow-function/param-with-rest-without-arrow/input.js:1:11]
  1 │ (b, ...a) + 1
-   ·     ───
+   ·           ┬
+   ·           ╰── `=>` expected
    ╰────
 
   × Expected `=>` but found `+`
@@ -11255,7 +11874,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ let []
    ·     ──
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × for-in loop variable declaration may not have an initializer
    ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-lexical-declaration/invalid_const_forin/input.js:1:6]
@@ -12397,19 +13015,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    · ──
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/esprima/invalid-syntax/migrated_0098/input.js:1:5]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/esprima/invalid-syntax/migrated_0098/input.js:1:2]
  1 │ (10) => 00
-   ·     ▲
+   ·  ──
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/esprima/invalid-syntax/migrated_0099/input.js:1:9]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/esprima/invalid-syntax/migrated_0099/input.js:1:2]
  1 │ (10, 20) => 00
-   ·         ▲
+   ·  ──
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Cannot assign to 'eval' in strict mode
    ╭─[babel/packages/babel-parser/test/fixtures/esprima/invalid-syntax/migrated_0100/input.js:1:16]
@@ -13581,7 +14199,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ var []
    ·     ──
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/estree/bigInt/invalid-float/input.js:1:4]
@@ -13659,6 +14276,18 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
   × Unexpected token
    ╭─[babel/packages/babel-parser/test/fixtures/flow/expect-plugin/export-type/input.js:1:8]
  1 │ export type Foo = number;
+   ·        ────
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/flow/expect-plugin/export-type-escaped-from/input.js:1:8]
+ 1 │ export type from\u{61} = number;
+   ·        ────
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/flow/expect-plugin/export-type-from-prefixed-name/input.js:1:8]
+ 1 │ export type fromage = number;
    ·        ────
    ╰────
 
@@ -13791,7 +14420,7 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
 
   × Unexpected token. Did you mean `{'>'}` or `&gt;`?
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/arrow-function/generic-tsx/input.ts:2:15]
- 1 │ // Generics without trailing comma are disallowed in JSX
+ 1 │ // One bare type parameter needs a trailing comma in TSX
  2 │ <T>(a: T): T => a;
    ·               ▲
  3 │ 
@@ -13812,6 +14441,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·                      ─┬
    ·                       ╰── `{` expected
    ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/arrow-function/invalid-parenthesized-lhs-after-mapped-type-in-param-type/input.ts:1:27]
+ 1 │ (x: ({ [K in A[]]: 1 }), [(b)] = []) => {};
+   ·                           ─
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/arrow-function/invalid-parenthesized-lhs-after-mapped-type-in-param-type-errorRecovery-false/input.ts:1:27]
+ 1 │ (x: ({ [K in A[]]: 1 }), [(b)] = []) => {};
+   ·                           ─
+   ╰────
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/arrow-function/invalid-parenthesized-lhs-in-annotated-param/input.ts:1:5]
+ 1 │ ([[(a)] = []]: T) => {};
+   ·     ─
+ 2 │ ({ a: [(b)] = [] }: T) => {};
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
 
   × Keywords cannot contain escape characters
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/assert-predicate/invalid-escaped-asserts-keyword/input.ts:1:50]
@@ -13844,33 +14493,40 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ async(x?)
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/arrow-async-parameter-as/input.ts:1:15]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/arrow-async-parameter-as/input.ts:1:8]
  1 │ async (a as T) => {};
-   ·               ▲
+   ·        ──────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/arrow-async-parameter-assertion/input.ts:1:14]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/arrow-async-parameter-assertion/input.ts:1:8]
  1 │ async (<T> a) => {};
-   ·              ▲
+   ·        ─────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/arrow-parameter-as/input.ts:1:9]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/arrow-parameter-as/input.ts:1:2]
  1 │ (a as T) => {};
-   ·         ▲
+   ·  ──────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/arrow-parameter-assertion/input.ts:1:8]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/arrow-parameter-assertion/input.ts:1:2]
  1 │ (<T> a) => {};
-   ·        ▲
+   ·  ─────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
+
+  × Decimals with leading zeros are not allowed in strict mode
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/as-negative-legacy-octal/input.ts:1:7]
+ 1 │ x as -08;
+   ·       ──
+   ╰────
+  help: remove the leading zero
 
   × Invalid rest element target in destructuring assignment
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/destructuring-assignent-rest-invalid/input.ts:1:9]
@@ -13885,6 +14541,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ 0, { ...{} as T} = b;
    ·         ───────
  2 │ [...[] as T] = b;
+   ╰────
+
+  × Dynamic imports can only accept a module specifier and an optional set of attributes as arguments
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/fail-in-import-call/input.ts:1:1]
+ 1 │ import(x: any);
+   · ────────
+ 2 │ import(x, y: any);
    ╰────
 
   × Expected `=>` but found `;`
@@ -13905,6 +14568,22 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/invalid-new-callee-lt-sequence/input.ts:1:6]
  1 │ (new < a, 1);
    ·      ─
+   ╰────
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/invalid-parenthesized-type-cast-assignment-param/input.ts:1:3]
+ 1 │ ((a as T) = 1) => {};
+   ·   ──────
+ 2 │ (((a as T) = 1)) => {};
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Expected `in` but found `as`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/invalid-private-name-as-or-satisfies/input.ts:1:6]
+ 1 │ #foo as any;
+   ·      ─┬
+   ·       ╰── `in` expected
+ 2 │ #foo satisfies any;
    ╰────
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
@@ -13928,13 +14607,21 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Try inserting a semicolon here
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/null-assertion-invalid-arrow-param/input.ts:1:5]
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/invalid-type-cast-param-error-order/input.ts:1:2]
+ 1 │ (a as T) => { with (x) {} };
+   ·  ──────
+ 2 │ ([(a as T)] = 1, (b.c)) => {};
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/null-assertion-invalid-arrow-param/input.ts:1:2]
  1 │ (a!) => b;
-   ·     ▲
+   ·  ──
  2 │ (a! = b) => c;
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Expected `,` or `)` but found `:`
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/parameter-typecast/input.ts:1:7]
@@ -13943,6 +14630,35 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·     │ ╰── `,` or `)` expected
    ·     ╰── Opened here
  2 │ func<T>(a: T);
+   ╰────
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/parenthesized-type-cast-in-param-create-parenthesized-expressions/input.ts:3:3]
+ 2 │ (x = [((a)!)] = 1) => {};
+ 3 │ ([((a) as T)] = 1) => {};
+   ·   ──────────
+ 4 │ ([((a as T))] = 1) => {};
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
+
+  × Cannot assign to this expression
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts:1:1]
+ 1 │ foo as any = 10;
+   · ──────────
+ 2 │ ({ a: b as any = 2000 } = x);
+   ╰────
+
+  × Cannot assign to this expression
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts:2:7]
+ 1 │ foo as any = 10;
+ 2 │ ({ a: b as any = 2000 } = x);
+   ·       ────────
+   ╰────
+
+  × Cannot assign to this expression
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-type-assertion-and-assign/input.ts:1:1]
+ 1 │ <string>foo = '100';
+   · ───────────
    ╰────
 
   × TS(1244): Abstract methods can only appear within an abstract class.
@@ -14049,6 +14765,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  6 │   abstract accessor #s;
    ╰────
 
+  × TS(18019): 'abstract' modifier cannot be used with a private identifier.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:6:3]
+ 5 │   accessor a!;
+ 6 │   abstract accessor #s;
+   ·   ────────
+ 7 │   accessor #d?;
+   ╰────
+
   × TS(1276): An 'accessor' property cannot be declared optional.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:7:14]
  6 │   abstract accessor #s;
@@ -14058,6 +14782,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Remove this `?`
 
+  × TS(1267): Property 'f' cannot have an initializer because it is marked abstract.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:8:21]
+ 7 │   accessor #d?;
+ 8 │   abstract accessor f = 1;
+   ·                     ─
+ 9 │   readonly accessor g;
+   ╰────
+
   × TS(1243): 'accessor' modifier cannot be used with 'readonly' modifier.
     ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:9:3]
   8 │   abstract accessor f = 1;
@@ -14066,6 +14798,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  10 │ }
     ╰────
   help: Allowed modifiers are: private, protected, public, static, abstract, override
+
+  × TS(1039): Initializers are not allowed in ambient contexts.
+    ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:13:16]
+ 12 │ declare class C {
+ 13 │   accessor x = 1;
+    ·                ─
+ 14 │   #y = 1;
+    ╰────
 
   × TS(1039): Initializers are not allowed in ambient contexts.
     ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:14:8]
@@ -14989,6 +15729,298 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  4 │ }
    ╰────
 
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-ambiguous-not-followed-by-colon/input.ts:3:23]
+ 2 │ // type that is not followed by `:`, like in TypeScript.
+ 3 │ a ? ({ b }: T): c => d;
+   ·   ┬                   ┬
+   ·   │                   ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Identifier `b` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-argument-clash/input.ts:2:6]
+ 1 │ // Followed by `:`: keep the arrow function and its error
+ 2 │ a ? (b, b): c => d : e;
+   ·      ┬  ┬
+   ·      │  ╰── It can not be redeclared here
+   ·      ╰── `b` has already been declared here
+ 3 │ // Not followed by `:`: the error is discarded when parsing again
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-argument-clash-async-error-recovery-false/input.ts:1:33]
+ 1 │ a ? b ? async(x, x) : c => d : e;
+   ·   ┬                             ┬
+   ·   │                             ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-argument-clash-block-body-error-recovery-false/input.ts:1:34]
+ 1 │ a ? b ? async(x, x) : c => {} : e;
+   ·   ┬                              ┬
+   ·   │                              ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-argument-clash-error-recovery-false/input.ts:1:28]
+ 1 │ a ? b ? (x, x) : c => d : e;
+   ·   ┬                        ┬
+   ·   │                        ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Cannot use `await` as an identifier in an async context
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-await-binding-error-recovery-false/input.ts:1:15]
+ 1 │ a ? b ? async(await) : c => d : e;
+   ·               ─────
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-await-binding-error-recovery-false/input.ts:1:34]
+ 1 │ a ? b ? async(await) : c => d : e;
+   ·   ┬                              ┬
+   ·   │                              ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Expected `:` but found `}`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-await-in-params-error-recovery-false/input.ts:1:57]
+ 1 │ async function f() { a ? b ? (x = await y) : c => d : e }
+   ·                        ┬                                ┬
+   ·                        │                                ╰── `:` expected
+   ·                        ╰── Conditional starts here
+   ╰────
+
+  × Expected `,` or `)` but found `Identifier`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-deeply-nested-error/input.ts:3:128]
+ 2 │ // exponential time.
+ 3 │ a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (a ? (x x) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y) : y;
+   ·                                                                                                                             ┬  ┬
+   ·                                                                                                                             │  ╰── `,` or `)` expected
+   ·                                                                                                                             ╰── Opened here
+   ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-error-recovery/input.ts:13:21]
+ 12 │ a ? b ? async((x) = 1) : c => d : e;
+ 13 │ a ? (b): c => { let x; let x; } : e;
+    ·                     ┬      ┬
+    ·                     │      ╰── It can not be redeclared here
+    ·                     ╰── `x` has already been declared here
+    ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-argument-clash-async-error-recovery-false/input.ts:1:35]
+ 1 │ a ? b ? async<T>(x, x): U => d : e;
+   ·   ┬                               ┬
+   ·   │                               ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Identifier `x` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-argument-clash-error-recovery-false/input.ts:1:9]
+ 1 │ a ? <T>(x, x): U => d : e;
+   ·         ┬  ┬
+   ·         │  ╰── It can not be redeclared here
+   ·         ╰── `x` has already been declared here
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-argument-clash-nested/input.ts:1:30]
+ 1 │ a ? b ? <T>(x, x): U => d : e;
+   ·   ┬                          ┬
+   ·   │                          ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-argument-clash-nested-error-recovery-false/input.ts:1:30]
+ 1 │ a ? b ? <T>(x, x): U => d : e;
+   ·   ┬                          ┬
+   ·   │                          ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-followed-by-colon/input.ts:2:28]
+ 1 │ // Followed by `:`: this is an arrow function with a return type
+ 2 │ a ? b ? <T>(c) : d => e : f;
+   ·   ┬                        ┬
+   ·   │                        ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Identifier `x` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-jsx-argument-clash-error-recovery-false/input.tsx:1:10]
+ 1 │ a ? <T,>(x, x): U => d : e;
+   ·          ┬  ┬
+   ·          │  ╰── It can not be redeclared here
+   ·          ╰── `x` has already been declared here
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-jsx-invalid-params-error-recovery-false/input.tsx:1:16]
+ 1 │ a ? b => <T,>([(x)]): U => d : e;
+   ·                ─
+   ╰────
+
+  × Cannot assign to 'eval' in strict mode
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-jsx-strict-binding-error-recovery-false/input.tsx:1:14]
+ 1 │ a ? b ? <T,>(eval): U => d : c : e;
+   ·              ────
+   ╰────
+  note: Modules are always strict mode code
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-jsx-unambiguous/input.tsx:2:27]
+ 1 │ // JSX makes `<T,>` unambiguous, so this can't be a call with type arguments
+ 2 │ a ? async <T,>(b) : c => d;
+   ·   ┬                       ┬
+   ·   │                       ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Identifier `x` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-kept-errors/input.ts:2:9]
+ 1 │ // Followed by `:`: keep the arrow function and its error
+ 2 │ a ? <T>(x, x): U => d : e;
+   ·         ┬  ┬
+   ·         │  ╰── It can not be redeclared here
+   ·         ╰── `x` has already been declared here
+ 3 │ a ? <T>(x): U => { let y; let y; } : e;
+   ╰────
+
+  × Identifier `y` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-kept-errors/input.ts:3:24]
+ 2 │ a ? <T>(x, x): U => d : e;
+ 3 │ a ? <T>(x): U => { let y; let y; } : e;
+   ·                        ┬      ┬
+   ·                        │      ╰── It can not be redeclared here
+   ·                        ╰── `y` has already been declared here
+ 4 │ // Not followed by `:`: the error is discarded when parsing again
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-kept-errors-nested/input.ts:1:43]
+ 1 │ a ? b ? <T>(x): U => { let y; let y; } : e;
+   ·   ┬                                       ┬
+   ·   │                                       ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-strict-binding-error-recovery-false/input.ts:1:30]
+ 1 │ a ? b ? <T>(eval): U => d : e;
+   ·   ┬                          ┬
+   ·   │                          ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-use-strict-non-simple-error-recovery-false/input.ts:1:52]
+ 1 │ a ? b ? async<T>(x = 1): U => { "use strict"; } : e;
+   ·   ┬                                                ┬
+   ·   │                                                ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Identifier `x` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-kept-errors/input.ts:2:6]
+ 1 │ // Followed by `:`: keep the arrow function and its error
+ 2 │ a ? (x) : c => { let x; } : e;
+   ·      ┬               ┬
+   ·      │               ╰── It can not be redeclared here
+   ·      ╰── `x` has already been declared here
+ 3 │ a ? async(x) : c => { let x; } : e;
+   ╰────
+
+  × Identifier `x` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-kept-errors/input.ts:3:11]
+ 2 │ a ? (x) : c => { let x; } : e;
+ 3 │ a ? async(x) : c => { let x; } : e;
+   ·           ┬               ┬
+   ·           │               ╰── It can not be redeclared here
+   ·           ╰── `x` has already been declared here
+ 4 │ a ? (x = 1) : c => { "use strict"; } : e;
+   ╰────
+
+  × Illegal 'use strict' directive in function with non-simple parameter list
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-kept-errors/input.ts:4:22]
+ 3 │ a ? async(x) : c => { let x; } : e;
+ 4 │ a ? (x = 1) : c => { "use strict"; } : e;
+   ·                      ─────────────
+ 5 │ // Not followed by `:`: the error is discarded when parsing again
+   ╰────
+  help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Cannot assign to 'eval' in strict mode
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-strict-binding/input.ts:3:6]
+ 2 │ // Followed by `:`: keep the arrow function and its error
+ 3 │ a ? (eval): b => c : d;
+   ·      ────
+   ╰────
+  note: Modules are always strict mode code
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-strict-binding-error-recovery-false/input.ts:1:33]
+ 1 │ a ? b ? async(eval) : c => d : e;
+   ·   ┬                             ┬
+   ·   │                             ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous-not-followed-by-colon/input.ts:3:19]
+ 2 │ // if it is not followed by `:`, like in TypeScript.
+ 3 │ a ? (b: B): c => d;
+   ·   ┬               ┬
+   ·   │               ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × TS(2730): An arrow function cannot have a `this` parameter.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous-this/input.ts:3:6]
+ 2 │ // type even if it is not followed by `:`, like in TypeScript.
+ 3 │ a ? (this: T) => (c) : d => e;
+   ·      ───────
+   ╰────
+  help: Arrow function does not bind `this` and inherits `this` from the outer scope
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-use-strict-non-simple-error-recovery-false/input.ts:1:45]
+ 1 │ a ? b ? (x = 1) : c => { "use strict"; } : e;
+   ·   ┬                                         ┬
+   ·   │                                         ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-var-redeclaration-async-error-recovery-false/input.ts:1:39]
+ 1 │ a ? b ? async(x) : c => { let x; } : e;
+   ·   ┬                                   ┬
+   ·   │                                   ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Expected `:` but found `;`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-var-redeclaration-error-recovery-false/input.ts:1:34]
+ 1 │ a ? b ? (x) : c => { let x; } : e;
+   ·   ┬                              ┬
+   ·   │                              ╰── `:` expected
+   ·   ╰── Conditional starts here
+   ╰────
+
+  × Expected `:` but found `}`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-yield-in-params-error-recovery-false/input.ts:1:50]
+ 1 │ function* g() { a ? b ? (x = yield) : c => d : e }
+   ·                   ┬                              ┬
+   ·                   │                              ╰── `:` expected
+   ·                   ╰── Conditional starts here
+   ╰────
+
   × Unexpected token
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/const/invalid-initializer-ambient-context/input.ts:2:35]
  1 │ declare namespace N {
@@ -15017,7 +16049,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  2 │ const { x, y }: { x: number, y: number };
    ·       ────────
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × TS(1183): An implementation cannot be declared in ambient contexts.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/function/input.ts:1:24]
@@ -15175,10 +16206,10 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:2:15]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:2:3]
  1 │ declare namespace invalid_namespace_var {
  2 │   await using A;
-   ·               ─
+   ·   ─────────────
  3 │   await using A1 = 0;
    ╰────
 
@@ -15192,10 +16223,10 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:3:15]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:3:3]
  2 │   await using A;
  3 │   await using A1 = 0;
-   ·               ──
+   ·   ──────────────────
  4 │   await using A2: number = 0;
    ╰────
 
@@ -15209,10 +16240,10 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:4:15]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:4:3]
  3 │   await using A1 = 0;
  4 │   await using A2: number = 0;
-   ·               ──
+   ·   ──────────────────────────
  5 │   await using B, C;
    ╰────
 
@@ -15226,10 +16257,10 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:5:15]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:5:3]
  4 │   await using A2: number = 0;
  5 │   await using B, C;
-   ·               ─
+   ·   ────────────────
  6 │ }
    ╰────
 
@@ -15242,34 +16273,34 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:2:9]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:2:3]
  1 │ declare namespace invalid_namespace_var {
  2 │   using A;
-   ·         ─
+   ·   ───────
  3 │   using A1 = 0;
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:3:9]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:3:3]
  2 │   using A;
  3 │   using A1 = 0;
-   ·         ──
+   ·   ────────────
  4 │   using A2: number = 0;
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:4:9]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:4:3]
  3 │   using A1 = 0;
  4 │   using A2: number = 0;
-   ·         ──
+   ·   ────────────────────
  5 │   using B, C;
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:5:9]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:5:3]
  4 │   using A2: number = 0;
  5 │   using B, C;
-   ·         ─
+   ·   ──────────
  6 │ }
    ╰────
 
@@ -15418,6 +16449,22 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·                ───────
    ╰────
   help: Remove the duplicate modifier.
+
+  × A string literal cannot be used as an exported binding without `from`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/export/export-type-string-without-from/input.ts:1:15]
+ 1 │ export type { "a" };
+   ·               ───
+ 2 │ export type { "b" as c };
+   ╰────
+  help: Did you mean `export { "a" as "a" } from 'some-module'`?
+
+  × A string literal cannot be used as an exported binding without `from`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/export/export-type-string-without-from/input.ts:2:15]
+ 1 │ export type { "a" };
+ 2 │ export type { "b" as c };
+   ·               ───
+   ╰────
+  help: Did you mean `export { "b" as c } from 'some-module'`?
 
   × Expected `from` but found `{`
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/export/invalid-export-type-star-as-and-named/input.ts:1:21]
@@ -16155,6 +17202,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  4 │ type T = typeof var.bar;
    ╰────
 
+  × Identifier expected. 'if' is a reserved word that cannot be used here.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/regression/keyword-qualified-type-disallowed/input.ts:1:14]
+ 1 │ import X = Y.if;
+   ·              ──
+ 2 │ import A = this.A;
+   ╰────
+
   × Identifier expected. 'this' is a reserved word that cannot be used here.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/regression/keyword-qualified-type-disallowed/input.ts:2:12]
  1 │ import X = Y.if;
@@ -16162,13 +17216,25 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·            ────
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/regression/keyword-qualified-type-disallowed/input.ts:2:16]
- 1 │ import X = Y.if;
- 2 │ import A = this.A;
-   ·                ▲
+  × Illegal break statement
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/function-labels-after-backtracking/input.ts:6:1]
+ 5 │ }
+ 6 │ break;
+   · ──────
    ╰────
-  help: Try inserting a semicolon here
+  help: A `break` statement can only be used within an enclosing iteration or switch statement.
+
+  × Identifier `Collator` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-import-alias-errors/input.ts:4:10]
+ 3 │ declare global {
+ 4 │   import Collator = Intl.Collator;
+   ·          ────┬───
+   ·              ╰── `Collator` has already been declared here
+ 5 │   import Collator = Intl.Collator;
+   ·          ────┬───
+   ·              ╰── It can not be redeclared here
+ 6 │ }
+   ╰────
 
   × Identifier `A` has already been declared
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-class-class/input.ts:1:7]
@@ -16537,6 +17603,21 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  2 │   yield 2;
    ╰────
 
+  × Expected corresponding JSX closing tag for 'a'.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/tsx/await-in-async-arrow-param-before-recoverable-jsx-error/input.ts:1:24]
+ 1 │ async (x = <a>{await}</b>) => {};
+   ·             ┬          ┬
+   ·             │          ╰── Expected `</a>`
+   ·             ╰── Opened here
+   ╰────
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/tsx/await-in-async-arrow-param-before-recoverable-jsx-error/input.ts:1:27]
+ 1 │ async (x = <a>{await}</b>) => {};
+   ·                           ▲
+   ╰────
+  help: Try inserting a semicolon here
+
   × Expected `,` or `]` but found `:`
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/tsx/cast-invalid/input.tsx:3:22]
  2 │   return (
@@ -16552,6 +17633,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ <T>() => {}</T>;
    ·        ▲
    ╰────
+
+  × Invalid arrow function parameter
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/tsx/parenthesized-lhs-in-arrow-param-after-generic-arrow/input.ts:1:21]
+ 1 │ (x = <T,>(y) => y, [(b)] = 1) => {};
+   ·                     ───
+   ╰────
+  help: Expected an identifier or a destructuring pattern.
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-alias/declare-new-line/input.ts:1:8]
@@ -16641,14 +17729,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
 
   × TS(1477): An instantiation expression cannot be followed by a property access.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-arguments/instantiation-expression-property-access/input.ts:4:1]
- 3 │ a<b>?.c;
- 4 │ a<b>?.[c];
-   · ──────
- 5 │ 
-   ╰────
-
-  × TS(1477): An instantiation expression cannot be followed by a property access.
     ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-arguments/instantiation-expression-property-access/input.ts:13:1]
  12 │ // longer, invalid
  13 │ a?.b<c>.d
@@ -16676,6 +17756,35 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  2 │ export { type if };
    ╰────
 
+  × TS(2207): The 'type' modifier cannot be used on a named export when 'export type' is used on its export statement.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/export-invalid-type-only-string-in-type-export/input.ts:1:15]
+ 1 │ export type { type "a" } from "m";
+   ·               ────
+   ╰────
+  help: Remove this 'type' modifier
+
+  × An export name cannot include a unicode lone surrogate
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/export-invalid-type-only-string-lone-surrogate/input.ts:1:15]
+ 1 │ export { type "\uD83D" as a } from "m";
+   ·               ────────
+   ╰────
+
+  × A string literal cannot be used as an exported binding without `from`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/export-invalid-type-only-string-without-from/input.ts:1:15]
+ 1 │ export { type "a" };
+   ·               ───
+ 2 │ export { type "b" as c };
+   ╰────
+  help: Did you mean `export { "a" as "a" } from 'some-module'`?
+
+  × A string literal cannot be used as an exported binding without `from`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/export-invalid-type-only-string-without-from/input.ts:2:15]
+ 1 │ export { type "a" };
+ 2 │ export { type "b" as c };
+   ·               ───
+   ╰────
+  help: Did you mean `export { "b" as c } from 'some-module'`?
+
   × Keywords cannot contain escape characters
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/expport-invalid-escaped-type-only/input.ts:1:10]
  1 │ export { typ\u0065 as } from "x";
@@ -16692,6 +17801,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/import-invalid-named-type-as-keyword/input.ts:1:18]
  1 │ import { type as if } from "mod";
    ·                  ──
+   ╰────
+
+  × Identifier expected.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/import-invalid-type-as-string/input.ts:1:18]
+ 1 │ import { type as "a" } from "m";
+   ·                  ───
    ╰────
 
   × TS(2206): The 'type' modifier cannot be used on a named import when 'import type' is used on its import statement.
@@ -16717,6 +17832,38 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/import-invalid-type-only-as-string/input.ts:1:22]
  1 │ import { type foo as "bar" } from "mod";
    ·                      ─────
+   ╰────
+
+  × Identifier expected.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/import-invalid-type-only-string/input.ts:1:15]
+ 1 │ import { type "a" } from "m";
+   ·               ───
+   ╰────
+
+  × Identifier expected.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/import-invalid-type-only-string-as-string/input.ts:1:22]
+ 1 │ import { type "a" as "b" } from "m";
+   ·                      ───
+   ╰────
+
+  × TS(2206): The 'type' modifier cannot be used on a named import when 'import type' is used on its import statement.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/import-invalid-type-only-string-in-type-import/input.ts:1:15]
+ 1 │ import type { type "a" as b } from "m";
+   ·               ────
+   ╰────
+  help: Remove this 'type' modifier
+
+  × An export name cannot include a unicode lone surrogate
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-only-import-export-specifiers/import-invalid-type-only-string-lone-surrogate/input.ts:1:15]
+ 1 │ import { type "\uD83D" as a } from "m";
+   ·               ────────
+   ╰────
+
+  × Identifier expected. 'const' is a reserved word that cannot be used here.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/const-type-parameter-lookahead-strict-error/input.ts:1:8]
+ 1 │ type X<const
+   ·        ─────
+ 2 │ 01> = T;
    ╰────
 
   × TS(1277): 'const' modifier can only appear on a type parameter of a function, method or class
@@ -16819,9 +17966,40 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
 
   × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-invalid-decrement/input.ts:1:10]
+ 1 │ type T = --0["toString"][];
+   ·          ──
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-negative-invalid-escape/input.ts:1:10]
+ 1 │ type T = -\u0030;
+   ·          ─
+   ╰────
+
+  × '0'-prefixed octal literals and octal escape sequences are deprecated
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-negative-legacy-octal/input.ts:1:9]
+ 1 │ let x: -01;
+   ·         ──
+   ╰────
+  help: for octal literals use the '0o' prefix instead
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-negative-legacy-octal-separator/input.ts:1:8]
+ 1 │ let x: -01_0;
+   ·        ─
+   ╰────
+
+  × Unexpected token
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-string-3/input.ts:1:19]
  1 │ let x: `foo-${bar + baz}`;
    ·                   ─
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-string-negative-legacy-octal-escape/input.ts:1:10]
+ 1 │ type T = -"\8";
+   ·          ─
    ╰────
 
   × Unexpected token
@@ -16941,6 +18119,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  98 │ type T23<out in T> = T;  // Error
     ╰────
   help: Remove the duplicate modifier.
+
+  × TS(1029): 'in' modifier must precede 'out' modifier.
+    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/variance-annotations/input.ts:98:14]
+ 97 │ type T22<in out out T> = T;  // Error
+ 98 │ type T23<out in T> = T;  // Error
+    ·              ──
+ 99 │ 
+    ╰────
 
   × TS(1274): 'in' modifier can only appear on a type parameter of a class, interface or type alias.
      ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/variance-annotations/input.ts:100:21]
@@ -17074,7 +18260,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·               ──
  3 │ }
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Using declarations may not have binding patterns.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/variable-declarator/invalid-definite-pattern-assignment-await-using/input.ts:2:15]
@@ -17098,7 +18283,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ const {}! = {};
    ·       ──
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/variable-declarator/invalid-definite-pattern-assignment-const/input.ts:1:9]
@@ -17112,7 +18296,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ let {}! = {};
    ·     ──
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/variable-declarator/invalid-definite-pattern-assignment-let/input.ts:1:7]
@@ -17128,7 +18311,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·         ──
  3 │ }
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Using declarations may not have binding patterns.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/variable-declarator/invalid-definite-pattern-assignment-using/input.ts:2:9]
@@ -17152,7 +18334,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ var {}! = {};
    ·     ──
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/variable-declarator/invalid-definite-pattern-assignment-var/input.ts:1:7]

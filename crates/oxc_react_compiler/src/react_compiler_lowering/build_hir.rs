@@ -1,21 +1,7 @@
 use rustc_hash::FxHashSet;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::*;
-use crate::react_compiler_utils::{FxIndexMap, FxIndexSet, IdentIndexMap};
-use crate::scope::BindingKind as AstBindingKind;
-use crate::scope::DeclKind;
-use crate::scope::ScopeId;
-use crate::scope::ScopeKind;
-use crate::scope::ScopeResolver;
-use crate::scope::SymbolId;
-
-use oxc_allocator::Allocator;
-use oxc_allocator::CloneIn;
-use oxc_allocator::Vec as ArenaVec;
-use oxc_ast::ast as oxc;
-use oxc_ast::ast::BinaryOperator;
+use oxc_allocator::{Allocator, ArenaVec, CloneIn};
+use oxc_ast::{ast as oxc, ast::BinaryOperator};
 use oxc_ast_visit::Visit;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_ecmascript::BoundNames;
@@ -23,15 +9,24 @@ use oxc_span::{GetSpan, Span};
 use oxc_str::{Ident, JSChar, JSStr, JSStrBuilder, Str, format_ident, static_ident};
 use oxc_syntax::xml_entities::{decode_entities, decode_entity};
 
-use crate::react_compiler_lowering::FunctionNode;
-use crate::react_compiler_lowering::find_context_identifiers::find_context_identifiers;
-use crate::react_compiler_lowering::hir_builder::HirBuilder;
-use crate::react_compiler_lowering::hir_builder::is_always_reserved_word;
-use crate::react_compiler_lowering::identifier_loc_index::IdentifierLocIndex;
-use crate::react_compiler_lowering::identifier_loc_index::build_identifier_loc_index;
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        environment::{Environment, OutputMode},
+        *,
+    },
+    react_compiler_lowering::{
+        FunctionNode,
+        find_context_identifiers::build_lowering_indices,
+        hir_builder::{HirBuilder, LowerSharedState, is_always_reserved_word},
+        identifier_loc_index::IdentifierLocIndex,
+    },
+    react_compiler_utils::{FxIndexMap, FxIndexSet},
+    scope::{BindingKind as AstBindingKind, DeclKind, ScopeId, ScopeKind, ScopeResolver, SymbolId},
+};
 
 fn validate_ts_this_parameter(
-    scope: &ScopeResolver<'_, '_>,
+    scope: &ScopeResolver<'_>,
     function_scope: ScopeId,
 ) -> Result<(), OxcDiagnostic> {
     let Some(symbol_id) = scope.get_binding(function_scope, "this") else {
@@ -39,26 +34,6 @@ fn validate_ts_this_parameter(
     };
     if matches!(scope.binding_kind(symbol_id), AstBindingKind::Param) {
         return Err(diagnostics::reserved_identifier("this", Some(scope.symbol_span(symbol_id))));
-    }
-    Ok(())
-}
-
-fn is_class_scope_descendant(scope: &ScopeResolver<'_, '_>, scope_id: ScopeId) -> bool {
-    scope.ancestors(scope_id).skip(1).any(|s| scope.scope_kind(s) == ScopeKind::Class)
-}
-
-fn validate_ts_this_parameters_within(
-    scope: &ScopeResolver<'_, '_>,
-    function_scope: ScopeId,
-) -> Result<(), OxcDiagnostic> {
-    for scope_id in scope.function_scopes() {
-        if !scope.ancestors(scope_id).any(|s| s == function_scope) {
-            continue;
-        }
-        if is_class_scope_descendant(scope, scope_id) {
-            continue;
-        }
-        validate_ts_this_parameter(scope, scope_id)?;
     }
     Ok(())
 }
@@ -157,7 +132,7 @@ fn statement_end(stmt: &oxc::Statement) -> Option<u32> {
 fn resolve_declared_binding(
     id: &oxc::BindingIdentifier,
     scope_id: ScopeId,
-    scope: &ScopeResolver<'_, '_>,
+    scope: &ScopeResolver<'_>,
 ) -> Option<SymbolId> {
     id.symbol_id.get().or_else(|| scope.get_binding(scope_id, id.name.as_str()))
 }
@@ -166,7 +141,7 @@ fn resolve_declared_binding(
 fn collect_binding_names_from_pattern(
     pattern: &oxc::BindingPattern,
     scope_id: ScopeId,
-    scope: &ScopeResolver<'_, '_>,
+    scope: &ScopeResolver<'_>,
     out: &mut FxHashSet<SymbolId>,
 ) {
     pattern.bound_names(&mut |id| {
@@ -241,6 +216,16 @@ fn lower_block_statement_inner<'a>(
         }
     };
 
+    // Without any nested function inside the compiled function, neither
+    // `FunctionDeclaration` (`AstBindingKind::Hoisted`) nor nested-function
+    // forward references can exist, so hoisting is a guaranteed no-op.
+    if !builder.identifier_spans().has_nested_functions() {
+        for body_stmt in statements {
+            lower_statement(builder, body_stmt, None, Some(scope_id))?;
+        }
+        return Ok(());
+    }
+
     // Collect hoistable bindings from this scope AND direct child block scopes.
     // In Babel, a function body BlockStatement shares the function's scope, so
     // all bindings (var, const, let) are in one scope. But our scope extraction
@@ -274,7 +259,10 @@ fn lower_block_statement_inner<'a>(
                 )
                 && !matches!(
                     scope.decl_kind(sid),
-                    DeclKind::FunctionExpression
+                    // Unlike the TS implementation, don't hoist catch parameters. They are
+                    // already initialized, so hoisting can turn a local into a context mid-block.
+                    DeclKind::CatchClause
+                        | DeclKind::FunctionExpression
                         | DeclKind::TSTypeAliasDeclaration
                         | DeclKind::TSEnumDeclaration
                 )
@@ -282,7 +270,7 @@ fn lower_block_statement_inner<'a>(
         .map(|sid| {
             (
                 sid,
-                scope.symbol_ident(sid),
+                scope.symbol_ident_in(sid, builder.environment().allocator),
                 scope.binding_kind(sid),
                 scope.decl_kind(sid),
                 scope.declaration_ident(sid).map(|id| id.span.start),
@@ -298,6 +286,9 @@ fn lower_block_statement_inner<'a>(
         return Ok(());
     }
 
+    let has_any_hoisted_fn =
+        hoistable.iter().any(|(_, _, kind, _, _)| matches!(kind, AstBindingKind::Hoisted));
+
     // Track which bindings have been "declared" (their declaration statement has been seen)
     let mut declared: FxHashSet<SymbolId> = FxHashSet::default();
 
@@ -306,20 +297,12 @@ fn lower_block_statement_inner<'a>(
         let stmt_end = statement_end(body_stmt).unwrap_or(u32::MAX);
         let is_function_decl = matches!(body_stmt, oxc::Statement::FunctionDeclaration(_));
 
-        // Collect ranges of nested function scopes within this statement.
-        // Used to check per-reference whether a reference is inside a nested function,
-        // rather than checking once per-statement.
-        let nested_function_ranges: Vec<(u32, u32)> = if is_function_decl {
-            // For function declarations, fnDepth starts at 1 (all refs are inside)
-            vec![(stmt_start, stmt_end)]
+        // Zero-allocation slice of nested function scopes strictly within this statement.
+        let single_fn_range = [(stmt_start, stmt_end)];
+        let nested_function_ranges: &[(u32, u32)] = if is_function_decl {
+            &single_fn_range
         } else {
-            builder
-                .scope()
-                .function_scope_ranges()
-                .iter()
-                .copied()
-                .filter(|&(pos, _)| pos > stmt_start && pos < stmt_end)
-                .collect()
+            builder.identifier_spans().function_ranges_within(stmt_start, stmt_end)
         };
 
         // Find references to not-yet-declared hoistable bindings within this statement
@@ -332,97 +315,75 @@ fn lower_block_statement_inner<'a>(
         }
         let mut will_hoist: Vec<HoistInfo> = Vec::new();
 
-        for (binding_id, name, kind, decl_type, decl_start) in &hoistable {
-            if declared.contains(binding_id) {
-                continue;
-            }
-
-            // Find the first reference to this binding in the statement's range.
-            // Exclude JSX identifier references: while Babel's scope system links JSX
-            // tag names to local bindings (and the context capture pass includes them),
-            // the TS hoisting analysis does NOT traverse JSX elements. This mismatch
-            // is intentional — it matches the TS behavior where <colgroup> adds
-            // "colgroup" to the context but does NOT trigger hoisting, causing
-            // EnterSSA to error with "Expected identifier to be defined before use".
-            let mut refs_in_stmt: Vec<Span> = scope
-                .reference_ids(*binding_id)
-                .iter()
-                .filter_map(|&ref_id| {
-                    let entry = builder.identifier_spans().reference(ref_id)?;
-                    let ref_start = entry.span.start;
-                    if ref_start < stmt_start || ref_start >= stmt_end {
-                        return None;
-                    }
-                    if entry.is_jsx() {
-                        return None;
-                    }
-                    Some(entry.span)
-                })
-                .collect();
-            // For hoisted bindings (function declarations) outside their own
-            // declaration statement, the declaration site itself counts as a
-            // reference (Babel's binding references include the declaration).
-            let decl_counts_as_ref = matches!(kind, AstBindingKind::Hoisted) && !is_function_decl;
-            if decl_counts_as_ref
-                && let Some(decl_span) = builder.identifier_spans().declaration_span(*binding_id)
-                && decl_span.start >= stmt_start
-                && decl_span.start < stmt_end
-            {
-                refs_in_stmt.push(decl_span);
-            }
-
-            if refs_in_stmt.is_empty() {
-                continue;
-            }
-
-            let first_ref_span = *refs_in_stmt.iter().min_by_key(|s| s.start).unwrap();
-
-            // Hoist if: (1) binding is "hoisted" kind (function declaration), or
-            // (2) any reference to this binding is inside a nested function scope.
-            // Check per-reference rather than per-statement to correctly handle
-            // statements that contain both nested functions and top-level code.
-            let is_hoisted_kind = matches!(kind, AstBindingKind::Hoisted);
-            let refs_in_nested_fn: Vec<Span> = refs_in_stmt
-                .iter()
-                .copied()
-                .filter(|s| {
-                    nested_function_ranges
-                        .iter()
-                        .any(|&(fn_start, fn_end)| s.start >= fn_start && s.start < fn_end)
-                })
-                .collect();
-            let should_hoist = is_hoisted_kind || !refs_in_nested_fn.is_empty();
-            if should_hoist {
-                // Bindings pulled in from CHILD block scopes (the
-                // scope_bindings_with_children descent compensates for scope
-                // splitting) only hoist when declared as a direct statement of
-                // THIS block; ones declared inside nested control-flow blocks
-                // are handled when those blocks are recursively lowered. TS
-                // never sees child-block bindings here (Babel's
-                // stmt.scope.bindings holds only the block's own scope), so the
-                // guard must NOT apply to own-scope bindings: catch params and
-                // for-in/for-of head vars belong to the block's scope without
-                // being declared by any direct statement, and TS hoists them.
-                if scope.symbol_scope(*binding_id) != scope_id
-                    && !is_binding_in_block_direct_statements(*decl_start, statements)
+        if has_any_hoisted_fn || !nested_function_ranges.is_empty() {
+            let ident_spans = builder.identifier_spans();
+            for (binding_id, name, kind, decl_type, decl_start) in &hoistable {
+                let is_hoisted_kind = matches!(kind, AstBindingKind::Hoisted);
+                if (!is_hoisted_kind && nested_function_ranges.is_empty())
+                    || declared.contains(binding_id)
                 {
                     continue;
                 }
-                // For hoisted bindings (function declarations), use the first reference
-                // overall. For non-hoisted bindings, use the first reference inside a
-                // nested function.
-                let first_ref_span = if is_hoisted_kind {
-                    first_ref_span
-                } else {
-                    *refs_in_nested_fn.iter().min_by_key(|s| s.start).unwrap()
+
+                // Stream references in [stmt_start, stmt_end) without allocating Vecs,
+                // excluding JSX identifier references (matching TS hoisting traversal).
+                let mut first_ref_span: Option<Span> = None;
+                let mut first_nested_ref_span: Option<Span> = None;
+                let mut record_span = |s: Span| {
+                    if first_ref_span.is_none_or(|cur| s.start < cur.start) {
+                        first_ref_span = Some(s);
+                    }
+                    if !is_hoisted_kind
+                        && nested_function_ranges
+                            .iter()
+                            .any(|&(fn_start, fn_end)| s.start >= fn_start && s.start < fn_end)
+                        && first_nested_ref_span.is_none_or(|cur| s.start < cur.start)
+                    {
+                        first_nested_ref_span = Some(s);
+                    }
                 };
-                will_hoist.push(HoistInfo {
-                    binding_id: *binding_id,
-                    name: *name,
-                    kind: *kind,
-                    declaration_type: *decl_type,
-                    first_ref_span,
-                });
+
+                for &ref_id in scope.reference_ids(*binding_id) {
+                    let Some(entry) = ident_spans.reference(ref_id) else {
+                        continue;
+                    };
+                    let ref_start = entry.span.start;
+                    if ref_start < stmt_start || ref_start >= stmt_end || entry.is_jsx() {
+                        continue;
+                    }
+                    record_span(entry.span);
+                }
+
+                // For hoisted bindings (function declarations) outside their own
+                // declaration statement, the declaration site itself counts as a
+                // reference (Babel's binding references include the declaration).
+                if is_hoisted_kind
+                    && !is_function_decl
+                    && let Some(decl_span) = ident_spans.declaration_span(*binding_id)
+                    && decl_span.start >= stmt_start
+                    && decl_span.start < stmt_end
+                {
+                    record_span(decl_span);
+                }
+
+                let chosen_span =
+                    if is_hoisted_kind { first_ref_span } else { first_nested_ref_span };
+                if let Some(first_ref_span) = chosen_span {
+                    // Bindings pulled in from CHILD block scopes only hoist when
+                    // declared as a direct statement of THIS block.
+                    if scope.symbol_scope(*binding_id) != scope_id
+                        && !is_binding_in_block_direct_statements(*decl_start, statements)
+                    {
+                        continue;
+                    }
+                    will_hoist.push(HoistInfo {
+                        binding_id: *binding_id,
+                        name: *name,
+                        kind: *kind,
+                        declaration_type: *decl_type,
+                        first_ref_span,
+                    });
+                }
             }
         }
 
@@ -518,17 +479,14 @@ enum FunctionBody<'b, 'a> {
     Expression(&'b oxc::Expression<'a>),
 }
 
-type LowerInnerResult<'a> = Result<
-    (HirFunction<'a>, IdentIndexMap<'a, SymbolId>, FxIndexMap<SymbolId, IdentifierId>),
-    OxcDiagnostic,
->;
+type LowerInnerResult<'a> = Result<HirFunction<'a>, OxcDiagnostic>;
 
 /// Main entry point: lower a function AST node into HIR.
 ///
 /// Receives a `FunctionNode` (discovered by the entrypoint) and lowers it to HIR.
 pub fn lower<'a>(
     func: &FunctionNode<'_, 'a>,
-    scope: &ScopeResolver<'_, 'a>,
+    scope: &ScopeResolver<'_>,
     env: &mut Environment<'a>,
 ) -> Result<HirFunction<'a>, OxcDiagnostic> {
     // Extract params, body, generator, is_async, span, scope_id, and the AST function's own id
@@ -568,18 +526,29 @@ pub fn lower<'a>(
 
     let scope_id = func.scope_id().unwrap_or_else(|| scope.program_scope());
 
-    validate_ts_this_parameters_within(scope, scope_id)?;
+    // Single fused AST walk: identifier locations, context identifiers, nested
+    // function ranges, per-closure captured context, and TS `this`-param detection.
+    let indices = build_lowering_indices(func, scope)?;
+    if let Some(this_scope) = indices.first_ts_this_param_scope {
+        validate_ts_this_parameter(scope, this_scope)?;
+    }
 
-    // Build identifier location index from the AST (replaces serialized referenceLocs/jsxReferencePositions)
-    let identifier_spans = build_identifier_loc_index(func);
+    // Unlike the TS implementation, we support updates to captured parameters.
+    // A nested factory can return a closure that mutates its own parameter cell,
+    // though: caching that factory call would retain the cell across renders.
+    // Preserve the source until inference can model these fresh mutable cells.
+    if env.output_mode != OutputMode::Lint
+        && indices.context_identifiers.iter().any(|&symbol| {
+            scope.binding_kind(symbol) == AstBindingKind::Param
+                && scope.symbol_scope(symbol) != scope_id
+        })
+    {
+        env.skip_compilation_reason.get_or_insert("Nested mutable parameter capture");
+    }
 
-    // Pre-compute context identifiers: variables captured across function boundaries
-    let context_identifiers = find_context_identifiers(func, scope, &identifier_spans)?;
+    let mut shared = LowerSharedState::new(indices.context_identifiers);
 
-    // For top-level functions, context is empty (no captured refs)
-    let context_map: FxIndexMap<SymbolId, Option<Span>> = FxIndexMap::default();
-
-    let (hir_func, _used_names, _child_bindings) = lower_inner(
+    lower_inner(
         params,
         body,
         ast_id,
@@ -589,17 +558,13 @@ pub fn lower<'a>(
         span,
         scope,
         env,
-        None, // no pre-existing bindings for top-level
-        None, // no pre-existing used_names for top-level
-        context_map,
+        &mut shared,
+        FxIndexMap::default(),
         scope_id,
         scope_id, // component_scope = function_scope for top-level
-        &context_identifiers,
-        true, // is_top_level
-        &identifier_spans,
-    )?;
-
-    Ok(hir_func)
+        true,     // is_top_level
+        &indices.identifier_spans,
+    )
 }
 
 // =============================================================================
@@ -616,14 +581,12 @@ fn lower_inner<'a>(
     generator: bool,
     is_async: bool,
     span: Span,
-    scope: &ScopeResolver<'_, 'a>,
+    scope: &ScopeResolver<'_>,
     env: &mut Environment<'a>,
-    parent_bindings: Option<FxIndexMap<SymbolId, IdentifierId>>,
-    parent_used_names: Option<IdentIndexMap<'a, SymbolId>>,
+    shared: &mut LowerSharedState<'a>,
     context_map: FxIndexMap<SymbolId, Option<Span>>,
     function_scope: ScopeId,
     component_scope: ScopeId,
-    context_identifiers: &FxHashSet<SymbolId>,
     is_top_level: bool,
     identifier_spans: &IdentifierLocIndex,
 ) -> LowerInnerResult<'a> {
@@ -632,27 +595,28 @@ fn lower_inner<'a>(
     let mut builder = HirBuilder::new(
         env,
         scope,
+        shared,
         function_scope,
         component_scope,
-        context_identifiers.clone(),
-        parent_bindings,
-        Some(context_map.clone()),
+        context_map,
         None,
-        parent_used_names,
         identifier_spans,
     );
 
     let alloc = builder.environment().allocator;
 
-    // Build context places from the captured refs
-    let mut context = ArenaVec::new_in(&alloc);
-    for (&symbol_id, ctx_span) in &context_map {
-        let identifier = builder.resolve_binding(scope.symbol_ident(symbol_id), symbol_id)?;
+    // Build context places from the captured refs without cloning `context_map`.
+    let context_len = builder.context().len();
+    let mut context = ArenaVec::with_capacity_in(context_len, &alloc);
+    for idx in 0..context_len {
+        let (&symbol_id, &ctx_span) = builder.context().get_index(idx).unwrap();
+        let identifier =
+            builder.resolve_binding(scope.symbol_ident_in(symbol_id, alloc), symbol_id)?;
         context.push(Place {
             identifier,
             effect: Effect::Unknown,
             reactive: false,
-            span: *ctx_span,
+            span: ctx_span,
         });
     }
 
@@ -734,7 +698,24 @@ fn lower_inner<'a>(
         promote_temporary(&mut builder, place.identifier);
         hir_params.push(ParamPattern::Place(Place { span: None, ..place }));
         let value = if let Some(initializer) = &param.initializer {
-            lower_default_to_temp(&mut builder, param_span, initializer, place)?
+            if builder.environment().output_mode != OutputMode::Lint
+                && matches!(
+                    &**initializer,
+                    oxc::Expression::JSXElement(_) | oxc::Expression::JSXFragment(_)
+                )
+            {
+                // Unlike the TS implementation, retain JSX defaults in their
+                // parameter environment. Moving them into the body can change
+                // which binding a tag resolves to (including fbt/fbs imports).
+                // Lint still lowers the default and validates the function.
+                builder
+                    .environment_mut()
+                    .skip_compilation_reason
+                    .get_or_insert("JSX parameter default");
+                place
+            } else {
+                lower_default_to_temp(&mut builder, param_span, initializer, place)?
+            }
         } else {
             place
         };
@@ -817,36 +798,42 @@ fn lower_inner<'a>(
 
     // Build the HIR
     let has_outer_lexical_reference = builder.has_outer_lexical_reference();
-    let (hir_body, instructions, used_names, child_bindings) = builder.build()?;
+    let (hir_body, instructions) = builder.build()?;
     let instructions = ArenaVec::from_iter_in(instructions, &env.allocator);
 
     // Create the returns place
     let returns =
         crate::react_compiler_lowering::hir_builder::create_temporary_place(env, Some(span));
 
-    Ok((
-        HirFunction {
-            span: Some(span),
-            body_span,
-            id,
-            id_span,
-            self_binding,
-            name_hint: None,
-            fn_type: if is_top_level { env.fn_type } else { ReactFunctionType::Other },
-            params: hir_params,
-            returns,
-            context,
-            has_outer_lexical_reference,
-            body: hir_body,
-            instructions,
-            generator,
-            is_async,
-            directives,
-            aliasing_effects: None,
-        },
-        used_names,
-        child_bindings,
-    ))
+    let features =
+        HirFeatures::scan(&hir_body, &instructions, &hir_params, &context, &env.identifiers);
+    env.all_fn_features.insert(features);
+    if !is_top_level {
+        env.nested_fn_features.insert(features);
+    }
+
+    Ok(HirFunction {
+        span: Some(span),
+        body_span,
+        id,
+        id_span,
+        self_binding,
+        name_hint: None,
+        fn_type: if is_top_level { env.fn_type } else { ReactFunctionType::Other },
+        params: hir_params,
+        returns,
+        context,
+        has_outer_lexical_reference,
+        body: hir_body,
+        instructions,
+        generator,
+        is_async,
+        is_memo_callback: false,
+        preserve_memo_callback_scope: false,
+        directives,
+        aliasing_effects: None,
+        features,
+    })
 }
 
 // =============================================================================
@@ -1172,20 +1159,25 @@ fn bind_temporary(
 /// twice, once for the load and once for the store. Codegen inlines
 /// temporaries at each use, so anything but a plain identifier or literal is
 /// first bound to a constant and evaluated once.
+///
+/// `capture_identifiers` snapshots identifier operands too. Logical assignment
+/// needs that: the reference (base + key) is fixed before `GetValue`, and
+/// codegen re-reads an unbound identifier at each use.
 fn lower_reused_operand<'a>(
     builder: &mut HirBuilder<'a, '_>,
     expr: &oxc::Expression<'a>,
+    capture_identifiers: bool,
 ) -> Result<Place, OxcDiagnostic> {
     let value = lower_expression_to_temporary(builder, expr)?;
-    if matches!(
+    let is_literal = matches!(
         expr,
-        oxc::Expression::Identifier(_)
-            | oxc::Expression::StringLiteral(_)
+        oxc::Expression::StringLiteral(_)
             | oxc::Expression::NumericLiteral(_)
             | oxc::Expression::BigIntLiteral(_)
             | oxc::Expression::BooleanLiteral(_)
             | oxc::Expression::NullLiteral(_)
-    ) {
+    );
+    if is_literal || (!capture_identifiers && matches!(expr, oxc::Expression::Identifier(_))) {
         return Ok(value);
     }
     let span = Some(expr.span());
@@ -1199,11 +1191,29 @@ fn lower_member_expression_for_update<'a>(
     builder: &mut HirBuilder<'a, '_>,
     target: &oxc::MemberExpression<'a>,
 ) -> Result<LoweredMemberExpression<'a>, OxcDiagnostic> {
+    lower_member_expression_for_read_write(builder, target, false)
+}
+
+/// Lower the target of a logical assignment. The base and computed key form a
+/// reference that must be fixed before `GetValue` (the initial property load):
+/// a getter may reassign an identifier operand before the conditional store.
+fn lower_member_expression_for_logical_assignment<'a>(
+    builder: &mut HirBuilder<'a, '_>,
+    target: &oxc::MemberExpression<'a>,
+) -> Result<LoweredMemberExpression<'a>, OxcDiagnostic> {
+    lower_member_expression_for_read_write(builder, target, true)
+}
+
+fn lower_member_expression_for_read_write<'a>(
+    builder: &mut HirBuilder<'a, '_>,
+    target: &oxc::MemberExpression<'a>,
+    capture_identifiers: bool,
+) -> Result<LoweredMemberExpression<'a>, OxcDiagnostic> {
     match target {
         oxc::MemberExpression::StaticMemberExpression(m) => {
             let span = Some(m.span);
             let property_span = Some(m.property.span);
-            let object = lower_reused_operand(builder, &m.object)?;
+            let object = lower_reused_operand(builder, &m.object, capture_identifiers)?;
             let prop_literal = PropertyLiteral::String(m.property.name);
             let value = InstructionValue::PropertyLoad {
                 object,
@@ -1222,7 +1232,7 @@ fn lower_member_expression_for_update<'a>(
         }
         oxc::MemberExpression::ComputedMemberExpression(m) => {
             let span = Some(m.span);
-            let object = lower_reused_operand(builder, &m.object)?;
+            let object = lower_reused_operand(builder, &m.object, capture_identifiers)?;
             if let oxc::Expression::NumericLiteral(lit) = &m.expression {
                 let property_span = Some(lit.span);
                 let prop_literal = PropertyLiteral::Number(FloatValue::new(lit.value));
@@ -1241,7 +1251,7 @@ fn lower_member_expression_for_update<'a>(
                     value,
                 });
             }
-            let property = lower_reused_operand(builder, &m.expression)?;
+            let property = lower_reused_operand(builder, &m.expression, capture_identifiers)?;
             let value = InstructionValue::ComputedLoad { object, property, span };
             Ok(LoweredMemberExpression {
                 object,
@@ -1462,7 +1472,7 @@ fn lower_binding_assignment<'a>(
             let mut followups: Vec<(Place, &oxc::BindingPattern)> = Vec::new();
 
             for element in &pattern.elements {
-                match element {
+                match element.as_binding_pattern() {
                     None => {
                         items.push(ArrayPatternElement::Hole);
                     }
@@ -1488,7 +1498,7 @@ fn lower_binding_assignment<'a>(
                                     let temp = build_temporary_place(builder, Some(id.span));
                                     promote_temporary(builder, temp.identifier);
                                     items.push(ArrayPatternElement::Place(temp));
-                                    followups.push((temp, element.as_ref().unwrap()));
+                                    followups.push((temp, element.to_binding_pattern()));
                                 }
                                 None => {
                                     items.push(ArrayPatternElement::Hole);
@@ -1498,7 +1508,7 @@ fn lower_binding_assignment<'a>(
                             let temp = build_temporary_place(builder, Some(id.span));
                             promote_temporary(builder, temp.identifier);
                             items.push(ArrayPatternElement::Place(temp));
-                            followups.push((temp, element.as_ref().unwrap()));
+                            followups.push((temp, element.to_binding_pattern()));
                         }
                     }
                     Some(other) => {
@@ -1598,14 +1608,14 @@ fn lower_binding_assignment<'a>(
                 // Computed string literals can be normalized to static property keys. Other
                 // computed keys need to remain expressions, which destructuring does not support
                 // yet.
-                if prop.computed && !is_static_property_key(&prop.key) {
+                if prop.key.is_computed() && !is_static_property_key(&prop.key) {
                     builder.record_error(
                         diagnostics::todo_build_hir_lower_assignment_handle_computed_properties_object_pattern(prop.span),
                     )?;
                     continue;
                 }
 
-                let key = match lower_object_property_key(builder, &prop.key, prop.computed)? {
+                let key = match lower_object_property_key(builder, &prop.key)? {
                     Some(k) => k,
                     None => continue,
                 };
@@ -2116,7 +2126,7 @@ fn lower_assignment_target<'a>(
                 }
                 if !found {
                     for elem in &pattern.elements {
-                        match elem {
+                        match elem.as_assignment_target_maybe_default() {
                             Some(maybe) => {
                                 if !assignment_target_is_local_identifier(builder, maybe)? {
                                     found = true;
@@ -2136,7 +2146,7 @@ fn lower_assignment_target<'a>(
             };
 
             for element in &pattern.elements {
-                match element {
+                match element.as_assignment_target_maybe_default() {
                     None => {
                         items.push(ArrayPatternElement::Hole);
                     }
@@ -2164,7 +2174,9 @@ fn lower_assignment_target<'a>(
                                     items.push(ArrayPatternElement::Place(temp));
                                     followups.push((
                                         temp,
-                                        FollowupTarget::MaybeDefault(element.as_ref().unwrap()),
+                                        FollowupTarget::MaybeDefault(
+                                            element.to_assignment_target_maybe_default(),
+                                        ),
                                     ));
                                 }
                                 None => {
@@ -2177,7 +2189,9 @@ fn lower_assignment_target<'a>(
                             items.push(ArrayPatternElement::Place(temp));
                             followups.push((
                                 temp,
-                                FollowupTarget::MaybeDefault(element.as_ref().unwrap()),
+                                FollowupTarget::MaybeDefault(
+                                    element.to_assignment_target_maybe_default(),
+                                ),
                             ));
                         }
                     }
@@ -2384,13 +2398,13 @@ fn lower_assignment_target<'a>(
                         }
                     }
                     oxc::AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => {
-                        if p.computed && !is_static_property_key(&p.name) {
+                        if p.name.is_computed() && !is_static_property_key(&p.name) {
                             builder.record_error(
                                 diagnostics::todo_build_hir_lower_assignment_handle_computed_properties_object_pattern_2(p.span),
                             )?;
                             continue;
                         }
-                        let key = match lower_object_property_key(builder, &p.name, p.computed)? {
+                        let key = match lower_object_property_key(builder, &p.name)? {
                             Some(k) => k,
                             None => continue,
                         };
@@ -3243,26 +3257,13 @@ fn lower_function<'a>(
 
     let component_scope = builder.component_scope();
     let scope = builder.scope();
-
-    let parent_bindings = builder.bindings().clone();
-    let parent_used_names = builder.used_names().clone();
-    let context_ids = builder.context_identifiers().clone();
     let ident_spans = builder.identifier_spans();
 
-    // Gather captured context
-    let captured_context =
-        gather_captured_context(scope, function_scope, component_scope, ident_spans);
-    let merged_context: FxIndexMap<SymbolId, Option<Span>> = {
-        let parent_context = builder.context().clone();
-        let mut merged = parent_context;
-        for (k, v) in captured_context {
-            merged.insert(k, v);
-        }
-        merged
-    };
+    let captured_context = ident_spans.captured_context_for(function_scope);
+    let merged_context = merge_parent_and_captured_context(builder.context(), captured_context);
 
-    let env = builder.environment_mut();
-    let (hir_func, child_used_names, child_bindings) = lower_inner(
+    let (env, shared) = builder.split_for_nested();
+    let hir_func = lower_inner(
         params,
         body,
         id,
@@ -3272,12 +3273,10 @@ fn lower_function<'a>(
         func_span,
         scope,
         env,
-        Some(parent_bindings),
-        Some(parent_used_names),
+        shared,
         merged_context,
         function_scope,
         component_scope,
-        &context_ids,
         false, // nested function
         ident_spans,
     )?;
@@ -3285,8 +3284,6 @@ fn lower_function<'a>(
     if hir_func.has_outer_lexical_reference {
         builder.note_outer_lexical_reference();
     }
-    builder.merge_used_names(child_used_names);
-    builder.merge_bindings(child_bindings);
 
     let func_id = builder.environment_mut().add_function(hir_func);
     Ok(LoweredFunction { func: func_id })
@@ -3307,27 +3304,14 @@ fn lower_function_declaration<'a>(
 
     let component_scope = builder.component_scope();
     let scope = builder.scope();
-
-    let parent_bindings = builder.bindings().clone();
-    let parent_used_names = builder.used_names().clone();
-    let context_ids = builder.context_identifiers().clone();
     let ident_spans = builder.identifier_spans();
 
-    // Gather captured context
-    let captured_context =
-        gather_captured_context(scope, function_scope, component_scope, ident_spans);
-    let merged_context: FxIndexMap<SymbolId, Option<Span>> = {
-        let parent_context = builder.context().clone();
-        let mut merged = parent_context;
-        for (k, v) in captured_context {
-            merged.insert(k, v);
-        }
-        merged
-    };
+    let captured_context = ident_spans.captured_context_for(function_scope);
+    let merged_context = merge_parent_and_captured_context(builder.context(), captured_context);
 
     let body_ref = func_decl.body.as_deref().expect("function declaration has a body");
-    let env = builder.environment_mut();
-    let (hir_func, child_used_names, child_bindings) = lower_inner(
+    let (env, shared) = builder.split_for_nested();
+    let hir_func = lower_inner(
         func_decl.params.as_ref(),
         FunctionBody::Block(body_ref),
         func_decl.id.as_ref().map(|id| id.name),
@@ -3337,12 +3321,10 @@ fn lower_function_declaration<'a>(
         span,
         scope,
         env,
-        Some(parent_bindings),
-        Some(parent_used_names),
+        shared,
         merged_context,
         function_scope,
         component_scope,
-        &context_ids,
         false, // nested function
         ident_spans,
     )?;
@@ -3350,8 +3332,6 @@ fn lower_function_declaration<'a>(
     if hir_func.has_outer_lexical_reference {
         builder.note_outer_lexical_reference();
     }
-    builder.merge_used_names(child_used_names);
-    builder.merge_bindings(child_bindings);
 
     let func_id = builder.environment_mut().add_function(hir_func);
     let lowered_func = LoweredFunction { func: func_id };
@@ -3481,25 +3461,13 @@ fn lower_function_for_object_method<'a>(
 
     let component_scope = builder.component_scope();
     let scope = builder.scope();
-
-    let parent_bindings = builder.bindings().clone();
-    let parent_used_names = builder.used_names().clone();
-    let context_ids = builder.context_identifiers().clone();
     let ident_spans = builder.identifier_spans();
 
-    let captured_context =
-        gather_captured_context(scope, function_scope, component_scope, ident_spans);
-    let merged_context: FxIndexMap<SymbolId, Option<Span>> = {
-        let parent_context = builder.context().clone();
-        let mut merged = parent_context;
-        for (k, v) in captured_context {
-            merged.insert(k, v);
-        }
-        merged
-    };
+    let captured_context = ident_spans.captured_context_for(function_scope);
+    let merged_context = merge_parent_and_captured_context(builder.context(), captured_context);
 
-    let env = builder.environment_mut();
-    let (hir_func, child_used_names, child_bindings) = lower_inner(
+    let (env, shared) = builder.split_for_nested();
+    let hir_func = lower_inner(
         params,
         FunctionBody::Block(body),
         None,
@@ -3509,12 +3477,10 @@ fn lower_function_for_object_method<'a>(
         func_span,
         scope,
         env,
-        Some(parent_bindings),
-        Some(parent_used_names),
+        shared,
         merged_context,
         function_scope,
         component_scope,
-        &context_ids,
         false, // nested function
         ident_spans,
     )?;
@@ -3522,104 +3488,26 @@ fn lower_function_for_object_method<'a>(
     if hir_func.has_outer_lexical_reference {
         builder.note_outer_lexical_reference();
     }
-    builder.merge_used_names(child_used_names);
-    builder.merge_bindings(child_bindings);
 
     let func_id = builder.environment_mut().add_function(hir_func);
     Ok(LoweredFunction { func: func_id })
 }
 
-fn gather_captured_context(
-    scope: &ScopeResolver<'_, '_>,
-    function_scope: ScopeId,
-    component_scope: ScopeId,
-    identifier_spans: &IdentifierLocIndex,
+fn merge_parent_and_captured_context(
+    parent_context: &FxIndexMap<SymbolId, Option<Span>>,
+    captured_context: FxIndexMap<SymbolId, Option<Span>>,
 ) -> FxIndexMap<SymbolId, Option<Span>> {
-    let root_node = scope.capture_root_node(function_scope);
-    let parent_scope = scope.scope_parent(function_scope);
-    let pure_scopes = match parent_scope {
-        Some(parent) => capture_scopes(scope, parent, component_scope),
-        None => FxIndexSet::default(),
-    };
-
-    // Collect the earliest (lowest source position) reference location for each
-    // captured binding. Using the minimum position makes the result independent of
-    // reference iteration order, matching the behavior the TS compiler gets from
-    // Babel's position-ordered traversal.
-    let mut captured: rustc_hash::FxHashMap<
-        SymbolId,
-        (u32, Option<Span>), // (min_position, span)
-    > = rustc_hash::FxHashMap::default();
-
-    for symbol_id in scope.symbols() {
-        if !pure_scopes.contains(&scope.symbol_scope(symbol_id)) {
-            continue;
-        }
-        if scope.is_ambient_binding(symbol_id) {
-            continue;
-        }
-        // Inline enums are opaque pass-through nodes, matching upstream's
-        // `UnsupportedNode`, so their bindings are not context operands.
-        if matches!(
-            scope.decl_kind(symbol_id),
-            DeclKind::TSTypeAliasDeclaration | DeclKind::TSEnumDeclaration
-        ) {
-            continue;
-        }
-        let declaration_start = scope.declaration_ident(symbol_id).map(|id| id.span.start);
-        for &ref_id in scope.reference_ids(symbol_id) {
-            // Only references the identifier walk recorded participate; the walk
-            // covers exactly the compiled function's subtree.
-            let Some(entry) = identifier_spans.reference(ref_id) else { continue };
-            let ref_start = entry.span.start;
-            // Skip type-annotation references: TS's gatherCapturedContext traverse
-            // skips TypeAnnotation/TSTypeAnnotation/TypeAlias/TSTypeAliasDeclaration
-            // subtrees, so identifiers there never become captures (they DO still
-            // feed FindContextIdentifiers and the hoisting analysis, which have no
-            // such skip in TS).
-            if entry.in_type_annotation {
-                continue;
-            }
-            if !scope.node_within(scope.reference_node_id(ref_id), root_node) {
-                continue;
-            }
-            // Skip references whose start offset aliases the binding's own
-            // declaration offset. Hermes desugars (component syntax) reuse the
-            // original source offsets for generated nodes, so a sibling
-            // reference structurally OUTSIDE this function (e.g. the forwardRef
-            // argument naming the desugared inner function) can fall inside the
-            // function's position range and alias the declaration position. In
-            // real source a non-declaration reference can never share its
-            // declaration's offset, so this only filters desugared aliases.
-            if declaration_start == Some(ref_start) {
-                continue;
-            }
-            let span = Some(entry.opening_element_span.unwrap_or(entry.span));
-            captured
-                .entry(symbol_id)
-                .and_modify(|(min_pos, existing_span)| {
-                    if ref_start < *min_pos {
-                        *min_pos = ref_start;
-                        *existing_span = span;
-                    }
-                })
-                .or_insert((ref_start, span));
-        }
+    if parent_context.is_empty() {
+        return captured_context;
     }
-
-    // Sort captured entries by source position so context declarations appear
-    // in source order, matching the TS compiler's position-ordered traversal.
-    let mut sorted: Vec<_> = captured.into_iter().collect();
-    sorted.sort_unstable_by_key(|(_, (pos, _))| *pos);
-
-    sorted.into_iter().map(|(sid, (_, span))| (sid, span)).collect()
+    let mut merged = parent_context.clone();
+    for (k, v) in captured_context {
+        merged.insert(k, v);
+    }
+    merged
 }
 
-fn capture_scopes(
-    scope: &ScopeResolver<'_, '_>,
-    from: ScopeId,
-    to: ScopeId,
-) -> FxIndexSet<ScopeId> {
+fn capture_scopes(scope: &ScopeResolver<'_>, from: ScopeId, to: ScopeId) -> FxIndexSet<ScopeId> {
     let mut result = FxIndexSet::default();
     let mut current = Some(from);
     while let Some(scope_id) = current {
@@ -3632,13 +3520,13 @@ fn capture_scopes(
     result
 }
 
-struct TSEnumCaptureVisitor<'b, 'a> {
-    scope: &'b ScopeResolver<'b, 'a>,
+struct TSEnumCaptureVisitor<'b> {
+    scope: &'b ScopeResolver<'b>,
     captured_scopes: FxIndexSet<ScopeId>,
     found: bool,
 }
 
-impl<'a> Visit<'a> for TSEnumCaptureVisitor<'_, 'a> {
+impl<'a> Visit<'a> for TSEnumCaptureVisitor<'_> {
     fn visit_identifier_reference(&mut self, ident: &oxc::IdentifierReference<'a>) {
         if self.found {
             return;
@@ -3649,23 +3537,19 @@ impl<'a> Visit<'a> for TSEnumCaptureVisitor<'_, 'a> {
     }
 }
 
-/// Whether preserving an enum as an opaque node would hide a capture from the
-/// nested function's HIR. Top-level component enums cannot capture component
-/// state, and module bindings are outside the captured scope range.
+/// Whether an opaque enum would hide reads or writes of function-local bindings
+/// from HIR analysis. Module bindings remain outside the captured scope range.
 fn ts_enum_has_captured_reference<'a>(
     builder: &HirBuilder<'a, '_>,
     declaration: &oxc::TSEnumDeclaration<'a>,
 ) -> bool {
     let function_scope = builder.function_scope();
-    if function_scope == builder.component_scope() {
-        return false;
-    }
-    let Some(parent_scope) = builder.scope().scope_parent(function_scope) else {
-        return false;
-    };
     let mut visitor = TSEnumCaptureVisitor {
         scope: builder.scope(),
-        captured_scopes: capture_scopes(builder.scope(), parent_scope, builder.component_scope()),
+        // Unlike the TS implementation, include the current function's locals:
+        // opaque enum initializers can read or write them, and HIR optimization
+        // must not erase those bindings or fold values across hidden writes.
+        captured_scopes: capture_scopes(builder.scope(), function_scope, builder.component_scope()),
         found: false,
     };
     visitor.visit_ts_enum_declaration(declaration);
@@ -3706,10 +3590,21 @@ fn lower_expression<'a>(
             value: PrimitiveValue::String(lit.value),
             span: Some(lit.span),
         }),
-        oxc::Expression::BigIntLiteral(lit) => Ok(InstructionValue::Primitive {
-            value: PrimitiveValue::BigInt { value: lit.value, raw: lit.raw, base: lit.base },
-            span: Some(lit.span),
-        }),
+        oxc::Expression::BigIntLiteral(lit) => {
+            // Unlike the TS implementation, Oxc lowers BigInt literals. Oxlint opts
+            // into reporting the upstream Todo while continuing to analyze the literal.
+            if builder.environment().config.report_upstream_syntax_todos {
+                builder.record_error(
+                    diagnostics::todo_build_hir_lower_expression_handle_big_int_literal_expressions(
+                        Some(lit.span),
+                    ),
+                )?;
+            }
+            Ok(InstructionValue::Primitive {
+                value: PrimitiveValue::BigInt { value: lit.value, raw: lit.raw },
+                span: Some(lit.span),
+            })
+        }
         oxc::Expression::RegExpLiteral(regexp) => Ok(InstructionValue::RegExpLiteral {
             pattern: regexp.regex.pattern.text,
             flags: Str::from_str_in(
@@ -4027,6 +3922,23 @@ fn lower_expression<'a>(
             // instead lowers the tag plus every quasi and every `${...}`
             // subexpression (mirroring `TemplateLiteral`). This is a deliberate
             // divergence from the TS reference.
+            // Unlike the TS implementation, this also compiles templates whose cooked
+            // and raw values differ. Oxlint opts into reporting the upstream Todos
+            // for both forms while continuing to analyze the template.
+            if builder.environment().config.report_upstream_syntax_todos {
+                if !tagged.quasi.expressions.is_empty() {
+                    builder.record_error(
+                        diagnostics::todo_build_hir_lower_expression_handle_tagged_template_with_interpolations(span),
+                    )?;
+                } else if tagged.quasi.quasis.first().is_some_and(|quasi| {
+                    quasi.value.cooked.and_then(|cooked| cooked.as_str())
+                        != Some(quasi.value.raw.as_str())
+                }) {
+                    builder.record_error(
+                        diagnostics::todo_build_hir_lower_expression_handle_tagged_template_where_cooked_value_different_from_raw_value(span),
+                    )?;
+                }
+            }
             // Evaluation order: the tag is evaluated first, then each interpolated
             // subexpression left-to-right.
             let tag = lower_expression_to_temporary(builder, &tagged.tag)?;
@@ -4332,20 +4244,13 @@ fn lower_expression<'a>(
             let mut properties = ArenaVec::new_in(&alloc);
             for prop in &obj.properties {
                 match prop {
-                    oxc::ObjectPropertyKind::ObjectProperty(p) => {
-                        // In oxc, getters/setters/methods are encoded as an
-                        // `ObjectProperty` whose value is a `FunctionExpression`
-                        // (the Babel AST instead carried a separate `ObjectMethod`
-                        // node). Route those through `lower_object_method`.
-                        if p.method
-                            || matches!(p.kind, oxc::PropertyKind::Get | oxc::PropertyKind::Set)
-                        {
-                            if let Some(method_prop) = lower_object_method(builder, p)? {
-                                properties.push(ObjectPropertyOrSpread::Property(method_prop));
-                            }
-                            continue;
+                    oxc::ObjectPropertyKind::MethodProperty(p) => {
+                        if let Some(method_prop) = lower_object_method(builder, p)? {
+                            properties.push(ObjectPropertyOrSpread::Property(method_prop));
                         }
-                        let key = lower_object_property_key(builder, &p.key, p.computed)?;
+                    }
+                    oxc::ObjectPropertyKind::ObjectProperty(p) => {
+                        let key = lower_object_property_key(builder, &p.key)?;
                         let key = match key {
                             Some(k) => k,
                             None => continue,
@@ -4574,36 +4479,27 @@ fn lower_assignment_expression<'a>(
                 }
             }
         }
+    } else if let Some(operator) = assign.operator.to_logical_operator() {
+        lower_logical_assignment_expression(builder, assign, operator)
     } else {
         // Compound assignment operators
         let binary_op = match assign.operator {
-            oxc::AssignmentOperator::Addition => Some(BinaryOperator::Addition),
-            oxc::AssignmentOperator::Subtraction => Some(BinaryOperator::Subtraction),
-            oxc::AssignmentOperator::Multiplication => Some(BinaryOperator::Multiplication),
-            oxc::AssignmentOperator::Division => Some(BinaryOperator::Division),
-            oxc::AssignmentOperator::Remainder => Some(BinaryOperator::Remainder),
-            oxc::AssignmentOperator::Exponential => Some(BinaryOperator::Exponential),
-            oxc::AssignmentOperator::ShiftLeft => Some(BinaryOperator::ShiftLeft),
-            oxc::AssignmentOperator::ShiftRight => Some(BinaryOperator::ShiftRight),
-            oxc::AssignmentOperator::ShiftRightZeroFill => Some(BinaryOperator::ShiftRightZeroFill),
-            oxc::AssignmentOperator::BitwiseOR => Some(BinaryOperator::BitwiseOR),
-            oxc::AssignmentOperator::BitwiseXOR => Some(BinaryOperator::BitwiseXOR),
-            oxc::AssignmentOperator::BitwiseAnd => Some(BinaryOperator::BitwiseAnd),
+            oxc::AssignmentOperator::Addition => BinaryOperator::Addition,
+            oxc::AssignmentOperator::Subtraction => BinaryOperator::Subtraction,
+            oxc::AssignmentOperator::Multiplication => BinaryOperator::Multiplication,
+            oxc::AssignmentOperator::Division => BinaryOperator::Division,
+            oxc::AssignmentOperator::Remainder => BinaryOperator::Remainder,
+            oxc::AssignmentOperator::Exponential => BinaryOperator::Exponential,
+            oxc::AssignmentOperator::ShiftLeft => BinaryOperator::ShiftLeft,
+            oxc::AssignmentOperator::ShiftRight => BinaryOperator::ShiftRight,
+            oxc::AssignmentOperator::ShiftRightZeroFill => BinaryOperator::ShiftRightZeroFill,
+            oxc::AssignmentOperator::BitwiseOR => BinaryOperator::BitwiseOR,
+            oxc::AssignmentOperator::BitwiseXOR => BinaryOperator::BitwiseXOR,
+            oxc::AssignmentOperator::BitwiseAnd => BinaryOperator::BitwiseAnd,
             oxc::AssignmentOperator::LogicalOr
             | oxc::AssignmentOperator::LogicalAnd
-            | oxc::AssignmentOperator::LogicalNullish => {
-                builder.record_error(
-                    diagnostics::todo_logical_assignment_operators_not_yet_supported(span),
-                )?;
-                return Ok(InstructionValue::Primitive { value: PrimitiveValue::Undefined, span });
-            }
-            oxc::AssignmentOperator::Assign => unreachable!(),
-        };
-        let binary_op = match binary_op {
-            Some(op) => op,
-            None => {
-                return Ok(InstructionValue::Primitive { value: PrimitiveValue::Undefined, span });
-            }
+            | oxc::AssignmentOperator::LogicalNullish
+            | oxc::AssignmentOperator::Assign => unreachable!(),
         };
 
         match simple_assignment_target_ref(&assign.left) {
@@ -4722,6 +4618,207 @@ fn lower_assignment_expression<'a>(
             }
         }
     }
+}
+
+enum LogicalAssignmentTarget<'b, 'a> {
+    Identifier(&'b oxc::IdentifierReference<'a>),
+    /// `const` binding. The conditional store is not emitted: lowering it as
+    /// a reassignment reports a false Syntax error when the store is dead,
+    /// and emitting the store rewrites `const` to `let`, which swallows the
+    /// runtime TypeError when the store is taken.
+    ConstIdentifier,
+    Member {
+        object: Place,
+        property: MemberProperty<'a>,
+        computed: bool,
+        property_span: Option<Span>,
+        span: Option<Span>,
+    },
+}
+
+/// Lower `a ??= b` as `a ?? (a = b)`, and likewise `&&=` and `||=`, with the
+/// value blocks of `LogicalExpression` lowering so that the right side and the
+/// store only evaluate when the assignment is taken. The target, including the
+/// object and computed key of a member target, is evaluated once before the
+/// logical terminal. Identifier receivers and computed keys are snapshotted
+/// so the store keeps the reference created before the property load.
+///
+/// Unlike the TS implementation, which reports logical assignment as a Todo
+/// and skips the function, this compiles it: the desugaring has the same
+/// evaluation order and short-circuiting as the original expression.
+/// `ref.current ??=` is still treated as lazy initialization by
+/// `validate_no_ref_access_in_render` (the same allowance as
+/// `if (ref.current == null)`), not as a render-time ref access.
+fn lower_logical_assignment_expression<'a>(
+    builder: &mut HirBuilder<'a, '_>,
+    assign: &oxc::AssignmentExpression<'a>,
+    operator: oxc::LogicalOperator,
+) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+    let span = Some(assign.span);
+    let left_span = Some(assign.left.span());
+
+    let (target, previous_value) = match simple_assignment_target_ref(&assign.left) {
+        Some(SimpleAssignmentTargetRef::Identifier(ident)) => {
+            let ident_span = Some(ident.span);
+            let symbol = builder.scope().resolve_reference(ident);
+            let place = lower_identifier(builder, ident.name, ident.span, symbol)?;
+            let value = if builder.is_context_identifier(symbol) {
+                InstructionValue::LoadContext {
+                    place,
+                    span: ident_span,
+                    is_compound_assignment_result: false,
+                }
+            } else {
+                InstructionValue::LoadLocal { place, span: ident_span }
+            };
+            let previous_value = lower_value_to_temporary(builder, value)?;
+            // A const target's store is conditional. `lower_identifier_for_assignment`
+            // would reject it as Syntax even when the store never executes
+            // (`const v = 1; v ??= 2`). Emitting the store anyway is also wrong:
+            // the pipeline treats the binding as reassigned and prints `let`,
+            // so `const v = null; v ??= 2` would assign instead of throwing.
+            let target = if symbol
+                .is_some_and(|symbol| builder.scope().binding_kind(symbol) == AstBindingKind::Const)
+            {
+                builder.record_error(diagnostics::todo_logical_assignment_to_const(
+                    ident.name.as_str(),
+                    ident.span,
+                ))?;
+                LogicalAssignmentTarget::ConstIdentifier
+            } else {
+                LogicalAssignmentTarget::Identifier(ident)
+            };
+            (target, previous_value)
+        }
+        Some(SimpleAssignmentTargetRef::Member(member)) => {
+            let LoweredMemberExpression { object, property, computed, property_span, value } =
+                lower_member_expression_for_logical_assignment(builder, member)?;
+            let target = LogicalAssignmentTarget::Member {
+                object,
+                property,
+                computed,
+                property_span,
+                span: Some(member.span()),
+            };
+            (target, lower_value_to_temporary(builder, value)?)
+        }
+        None => {
+            builder.record_error(
+                diagnostics::todo_compound_assignment_complex_pattern_not_yet_supported(span),
+            )?;
+            return Ok(InstructionValue::Primitive { value: PrimitiveValue::Undefined, span });
+        }
+    };
+
+    let continuation_block = builder.reserve(builder.current_block_kind());
+    let continuation_id = continuation_block.id;
+    let test_block = builder.reserve(BlockKind::Value);
+    let test_block_id = test_block.id;
+    let place = build_temporary_place(builder, span);
+    let previous_value_place = build_temporary_place(builder, left_span);
+
+    let consequent_block = builder.try_enter(BlockKind::Value, |builder, _block_id| {
+        lower_value_to_temporary(
+            builder,
+            InstructionValue::StoreLocal {
+                lvalue: LValue { kind: InstructionKind::Const, place },
+                value: previous_value_place,
+                span: left_span,
+            },
+        )?;
+        Ok(Terminal::Goto {
+            block: continuation_id,
+            variant: GotoVariant::Break,
+            id: EvaluationOrder::UNSET,
+            span: left_span,
+        })
+    });
+
+    let alternate_block = builder.try_enter(BlockKind::Value, |builder, _block_id| {
+        let right = lower_expression_to_temporary(builder, &assign.right)?;
+        let assigned_value = match target {
+            LogicalAssignmentTarget::Identifier(ident) => lower_identifier_assignment_target(
+                builder,
+                ident.span,
+                InstructionKind::Reassign,
+                ident,
+                right,
+            )?
+            .unwrap_or(right),
+            // The Todo is already recorded. Do not store to the const binding.
+            LogicalAssignmentTarget::ConstIdentifier => right,
+            LogicalAssignmentTarget::Member {
+                object,
+                property,
+                computed,
+                property_span,
+                span: member_span,
+            } => {
+                let store = match property {
+                    MemberProperty::Literal(property) => InstructionValue::PropertyStore {
+                        object,
+                        property,
+                        computed,
+                        property_span,
+                        value: right,
+                        span: member_span,
+                    },
+                    MemberProperty::Computed(property) => InstructionValue::ComputedStore {
+                        object,
+                        property,
+                        value: right,
+                        span: member_span,
+                    },
+                };
+                lower_value_to_temporary(builder, store)?
+            }
+        };
+        lower_value_to_temporary(
+            builder,
+            InstructionValue::StoreLocal {
+                lvalue: LValue { kind: InstructionKind::Const, place },
+                value: assigned_value,
+                span,
+            },
+        )?;
+        Ok(Terminal::Goto {
+            block: continuation_id,
+            variant: GotoVariant::Break,
+            id: EvaluationOrder::UNSET,
+            span,
+        })
+    });
+
+    builder.terminate_with_continuation(
+        Terminal::Logical {
+            operator,
+            test: test_block_id,
+            fallthrough: continuation_id,
+            id: EvaluationOrder::UNSET,
+            span,
+        },
+        test_block,
+    );
+    builder.push(Instruction {
+        id: EvaluationOrder::UNSET,
+        lvalue: previous_value_place,
+        value: InstructionValue::LoadLocal { place: previous_value, span: left_span },
+        effects: None,
+        span: left_span,
+    });
+    builder.terminate_with_continuation(
+        Terminal::Branch {
+            test: previous_value_place,
+            consequent: consequent_block?,
+            alternate: alternate_block?,
+            fallthrough: continuation_id,
+            id: EvaluationOrder::UNSET,
+            span,
+        },
+        continuation_block,
+    );
+
+    Ok(InstructionValue::LoadLocal { place, span: place.span })
 }
 
 /// Lower a JSX element expression. Faithful translation of the original Babel
@@ -5594,24 +5691,21 @@ fn expression_type_name(expr: &oxc::Expression) -> &'static str {
     }
 }
 
-/// Lower an oxc object getter/setter/method (`ObjectProperty` whose value is a
-/// `FunctionExpression`). Faithful to the original `lower_object_method`:
-/// `get`/`set` record a Todo error and are skipped. The `method` case lowers the
-/// key and the nested function (`lower_function_for_object_method`) and emits an
-/// `ObjectMethod` instruction value.
+/// Lower an oxc object getter/setter/method. Faithful to the original
+/// `lower_object_method`: `get`/`set` record a Todo error and are skipped. The
+/// `method` case lowers the key and the nested function
+/// (`lower_function_for_object_method`) and emits an `ObjectMethod` instruction
+/// value.
 fn lower_object_method<'a>(
     builder: &mut HirBuilder<'a, '_>,
-    method: &oxc::ObjectProperty<'a>,
+    method: &oxc::ObjectMethodProperty<'a>,
 ) -> Result<Option<ObjectProperty<'a>>, OxcDiagnostic> {
-    // In oxc, a shorthand method is encoded as `kind: Init, method: true`; only
-    // getters/setters carry a non-`Init` `PropertyKind`.
-    let is_method = method.method && matches!(method.kind, oxc::PropertyKind::Init);
-    if !is_method {
-        let kind_str = match method.kind {
-            oxc::PropertyKind::Get => "get",
-            oxc::PropertyKind::Set => "set",
-            oxc::PropertyKind::Init => "method",
-        };
+    let kind_str = match method.kind {
+        oxc::ObjectMethodKind::Method => None,
+        oxc::ObjectMethodKind::Get => Some("get"),
+        oxc::ObjectMethodKind::Set => Some("set"),
+    };
+    if let Some(kind_str) = kind_str {
         let kind_span = Span::new(
             method.span.start,
             method.span.start.saturating_add(kind_str.len() as u32).min(method.span.end),
@@ -5620,13 +5714,10 @@ fn lower_object_method<'a>(
         return Ok(None);
     }
 
-    let key = lower_object_property_key(builder, &method.key, method.computed)?
+    let key = lower_object_property_key(builder, &method.key)?
         .unwrap_or(ObjectPropertyKey::String { name: Ident::empty(), span: None });
 
-    let func = match &method.value {
-        oxc::Expression::FunctionExpression(func) => func,
-        _ => unreachable!("object method value is always a FunctionExpression in oxc"),
-    };
+    let func = &method.value;
     let body = func.body.as_ref().expect("object method always has a body");
     let lowered_func = lower_function_for_object_method(
         builder,
@@ -5649,12 +5740,13 @@ fn lower_object_method<'a>(
 fn lower_object_property_key<'a>(
     builder: &mut HirBuilder<'a, '_>,
     key: &oxc::PropertyKey<'a>,
-    computed: bool,
 ) -> Result<Option<ObjectPropertyKey<'a>>, OxcDiagnostic> {
     match key {
         // `{ ["__proto__"]: v }` defines an own property, while the non-computed
         // `"__proto__": v` sets the prototype, so the key must stay computed.
-        oxc::PropertyKey::StringLiteral(lit) if !(computed && lit.value == "__proto__") => {
+        oxc::PropertyKey::StaticStringLiteral(lit) | oxc::PropertyKey::StringLiteral(lit)
+            if !(key.is_computed() && lit.value == "__proto__") =>
+        {
             let Some(name) = lit.value.as_str() else {
                 // Record the diagnostic so the compiler discards this function's partial HIR.
                 let error =
@@ -5664,37 +5756,29 @@ fn lower_object_property_key<'a>(
             };
             Ok(Some(ObjectPropertyKey::String { name: Ident::from(name), span: Some(lit.span) }))
         }
-        oxc::PropertyKey::StaticIdentifier(ident) if !computed => {
+        oxc::PropertyKey::StaticIdentifier(ident) => {
             Ok(Some(ObjectPropertyKey::Identifier { name: ident.name, span: Some(ident.span) }))
         }
-        oxc::PropertyKey::Identifier(ident) if !computed => {
-            Ok(Some(ObjectPropertyKey::Identifier { name: ident.name, span: Some(ident.span) }))
-        }
-        oxc::PropertyKey::NumericLiteral(lit) if !computed => {
-            Ok(Some(ObjectPropertyKey::Identifier {
-                name: format_ident!(builder.environment().allocator, "{}", lit.value),
-                span: Some(lit.span),
-            }))
-        }
+        oxc::PropertyKey::StaticNumericLiteral(lit) => Ok(Some(ObjectPropertyKey::Identifier {
+            name: format_ident!(builder.environment().allocator, "{}", lit.value),
+            span: Some(lit.span),
+        })),
         // BigInt property keys are coerced to their canonical decimal string at
         // runtime. Preserve that value rather than the source spelling so keys
         // such as `0x10n` and `16n` remain equivalent.
-        oxc::PropertyKey::BigIntLiteral(lit) if !computed => Ok(Some(ObjectPropertyKey::String {
+        oxc::PropertyKey::StaticBigIntLiteral(lit) => Ok(Some(ObjectPropertyKey::String {
             name: Ident::from(lit.value.as_str()),
             span: Some(lit.span),
         })),
-        _ if computed => {
-            let place = lower_expression_to_temporary(builder, key.to_expression())?;
-            Ok(Some(ObjectPropertyKey::Computed { name: place, span: Some(key.span()) }))
+        oxc::PropertyKey::PrivateIdentifier(_) => {
+            builder.record_error(diagnostics::todo_unsupported_key_type_object_expression(
+                None::<Span>,
+            ))?;
+            Ok(None)
         }
         _ => {
-            let span = match key {
-                oxc::PropertyKey::StaticIdentifier(i) => Some(i.span),
-                oxc::PropertyKey::Identifier(i) => Some(i.span),
-                _ => None,
-            };
-            builder.record_error(diagnostics::todo_unsupported_key_type_object_expression(span))?;
-            Ok(None)
+            let place = lower_expression_to_temporary(builder, key.to_expression())?;
+            Ok(Some(ObjectPropertyKey::Computed { name: place, span: Some(key.span()) }))
         }
     }
 }
@@ -5790,9 +5874,7 @@ fn is_reorderable_expression(
         }),
         oxc::Expression::ObjectExpression(obj) => obj.properties.iter().all(|prop| match prop {
             oxc::ObjectPropertyKind::ObjectProperty(p) => {
-                !p.computed
-                    && !p.method
-                    && matches!(p.kind, oxc::PropertyKind::Init)
+                !p.key.is_computed()
                     && is_reorderable_expression(builder, &p.value, allow_local_identifiers)
             }
             _ => false,
@@ -6536,10 +6618,12 @@ fn lower_statement<'a>(
             let handler_param_span = handler_clause.param.as_ref().map(|p| p.pattern.span());
             let handler_block = builder.try_enter(BlockKind::Catch, |builder, _block_id| {
                 if let Some((ref place, pattern)) = handler_binding_for_block {
+                    // Unlike the TS implementation, reserve `Catch` for the handler temporary.
+                    // Codegen skips `Catch` stores, leaving captured, reassigned bindings undeclared.
                     lower_binding_assignment(
                         builder,
                         handler_param_span.unwrap_or(handler_span),
-                        InstructionKind::Catch,
+                        InstructionKind::Let,
                         pattern,
                         *place,
                         AssignmentStyle::Assignment,
@@ -6710,7 +6794,10 @@ fn lower_statement<'a>(
             // This retains upstream's operand-free UnsupportedNode representation
             // without changing the source program's runtime semantics.
             if loses_lexical_scope || ts_enum_has_captured_reference(builder, enum_decl) {
-                builder.environment_mut().skip_compilation = true;
+                builder
+                    .environment_mut()
+                    .skip_compilation_reason
+                    .get_or_insert("TypeScript enum scope or capture");
             }
 
             // Upstream preserves inline enums as an opaque `UnsupportedNode`.
@@ -6762,7 +6849,10 @@ fn lower_variable_declaration<'a>(
         // rather than miscompiling it. It's still lowered as `const` below so the HIR
         // stays valid until the pipeline checks the flag. Other functions in the file
         // are unaffected.
-        builder.environment_mut().skip_compilation = true;
+        builder
+            .environment_mut()
+            .skip_compilation_reason
+            .get_or_insert("using or await using declaration");
     }
     let kind = match var_decl.kind {
         VK::Let | VK::Var => InstructionKind::Let,
@@ -6911,7 +7001,8 @@ fn collect_catch_pattern_identifier_spans(pat: &oxc::BindingPattern, locs: &mut 
             }
         }
         oxc::BindingPattern::ArrayPattern(arr) => {
-            for elem in arr.elements.iter().flatten() {
+            for elem in arr.elements.iter().filter_map(oxc::ArrayPatternElement::as_binding_pattern)
+            {
                 collect_catch_pattern_identifier_spans(elem, locs);
             }
             if let Some(rest) = &arr.rest {

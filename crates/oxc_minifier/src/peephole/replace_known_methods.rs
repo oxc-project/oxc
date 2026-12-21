@@ -1,23 +1,31 @@
 use std::{borrow::Cow, fmt::Write, mem};
 
-use cow_utils::CowUtils;
-
 use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, StringBuilder, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    ArrayJoin, ToBigInt, ToIntegerIndex, ToJsString,
-    constant_evaluation::{ConstantEvaluation, DetermineValueType, ValueType},
+    ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString, ToUint32,
+    constant_evaluation::{
+        ConstantEvaluation, ConstantValue, DetermineValueType, IsLiteralValue, ValueType,
+    },
     side_effects::{MayHaveSideEffects, is_regexp_syntax_supported},
 };
-use oxc_span::SPAN;
-use oxc_str::{JSStr, JSStrBuilder};
+use oxc_span::{GetSpan, SPAN};
+use oxc_str::{JSChar, JSStr, JSStrBuilder};
+use rustc_hash::FxHashSet;
 
 use crate::{TraverseCtx, generated::ancestor::Ancestor};
 
 use super::PeepholeOptimizations;
 
 type Arguments<'a> = ArenaVec<'a, Argument<'a>>;
+
+enum ConcatAction<'a> {
+    Keep,
+    FoldInner,
+    Merge,
+    Template(JSStr<'a>, usize),
+}
 
 /// Minimize With Known Methods
 /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/PeepholeReplaceKnownMethods.java>
@@ -27,6 +35,12 @@ impl<'a> PeepholeOptimizations {
 
         // Use constant evaluation for known method calls
         if let Some(constant_value) = ce.evaluate_value(ctx) {
+            // A folded string can print longer than the call, e.g. `'aa'.replaceAll('a', 'aaaa')`.
+            if let ConstantValue::String(s) = &constant_value
+                && s.len() + 2 > Self::call_size_lower_bound(ce)
+            {
+                return;
+            }
             let new_expr = ctx.value_to_expr(ce.span, constant_value);
             ctx.replace_expression(node, new_expr);
             return;
@@ -34,15 +48,15 @@ impl<'a> PeepholeOptimizations {
 
         // Handle special cases not suitable for constant evaluation
         let CallExpression { span, callee, arguments, .. } = ce.as_mut();
-        let (name, object) = match &callee {
+        let (name, object) = match &mut *callee {
             Expression::StaticMemberExpression(member) if !member.optional => {
-                (member.property.name.as_str(), &member.object)
+                (member.property.name.as_str(), &mut member.object)
             }
             Expression::ComputedMemberExpression(member) if !member.optional => {
                 match &member.expression {
                     Expression::StringLiteral(s) => {
                         let Some(name) = s.value.as_str() else { return };
-                        (name, &member.object)
+                        (name, &mut member.object)
                     }
                     _ => return,
                 }
@@ -52,13 +66,41 @@ impl<'a> PeepholeOptimizations {
         let replacement = match name {
             "concat" => Self::try_fold_concat(*span, arguments, callee, ctx),
             "join" => Self::try_fold_array_join(*span, arguments, object, ctx),
+            "reverse" if arguments.is_empty() => Self::try_fold_array_reverse(object, ctx),
             "pow" => Self::try_fold_pow(*span, arguments, object, ctx),
-            "of" => Self::try_fold_array_of(*span, arguments, name, object, ctx),
+            "of" => Self::try_fold_array_of(*span, arguments, object, ctx),
+            "keys" if ctx.is_global_expr("Object", object) => {
+                Self::try_fold_object_keys(*span, arguments, ctx)
+            }
             _ => None,
         };
         if let Some(replacement) = replacement {
             ctx.replace_expression(node, replacement);
         }
+    }
+
+    /// Lower bound for the minified size of a call, measured from its parts rather than its
+    /// span, which is stale after an operand is inlined and includes source whitespace.
+    pub(super) fn call_size_lower_bound(ce: &CallExpression<'a>) -> usize {
+        fn size(e: &Expression) -> usize {
+            match e {
+                Expression::StringLiteral(s) => s.value.len() + 2,
+                Expression::NumericLiteral(n) => {
+                    PeepholeOptimizations::number_literal_source_len(n.value).unwrap_or(1)
+                }
+                Expression::Identifier(ident) => ident.name.len(),
+                Expression::StaticMemberExpression(m) => {
+                    size(&m.object) + 1 + m.property.name.len()
+                }
+                Expression::ComputedMemberExpression(m) => {
+                    size(&m.object) + 2 + size(&m.expression)
+                }
+                _ => e.span().size() as usize,
+            }
+        }
+        let args =
+            ce.arguments.iter().map(|arg| arg.as_expression().map_or(1, size)).sum::<usize>();
+        size(&ce.callee) + 2 + args + ce.arguments.len().saturating_sub(1)
     }
 
     /// `Math.pow(a, b)` -> `+(a) ** +b`
@@ -71,9 +113,7 @@ impl<'a> PeepholeOptimizations {
         if !ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) {
             return None;
         }
-        if !Self::validate_global_reference(object, "Math", ctx)
-            || !Self::validate_arguments(arguments, 2)
-        {
+        if !ctx.is_global_expr("Math", object) || !Self::validate_arguments(arguments, 2) {
             return None;
         }
 
@@ -101,14 +141,10 @@ impl<'a> PeepholeOptimizations {
     fn try_fold_array_of(
         span: Span,
         arguments: &mut Arguments<'a>,
-        name: &str,
         object: &Expression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        if !Self::validate_global_reference(object, "Array", ctx) {
-            return None;
-        }
-        if name != "of" {
+        if !ctx.is_global_expr("Array", object) {
             return None;
         }
         Some(Expression::new_array_expression(
@@ -118,157 +154,159 @@ impl<'a> PeepholeOptimizations {
         ))
     }
 
+    /// `Object.keys({ b: 0, 1: 0 })` -> `["1", "b"]`
+    fn try_fold_object_keys(
+        span: Span,
+        arguments: &Arguments<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let [arg] = arguments.as_slice() else { return None };
+        let arg = arg.as_expression()?;
+        let elements = match arg {
+            Expression::ObjectExpression(object) => Self::object_literal_keys(object, ctx)?,
+            Expression::ArrayExpression(array) => {
+                if array.elements.iter().any(|e| e.is_spread() || e.may_have_side_effects(ctx)) {
+                    return None;
+                }
+                let mut buffer = itoa::Buffer::new();
+                let mut keys = ArenaVec::with_capacity_in(array.elements.len(), ctx);
+                for (i, element) in array.elements.iter().enumerate() {
+                    if !element.is_elision() {
+                        let name = Str::from_str_in(buffer.format(i), ctx);
+                        keys.push(ArrayExpressionElement::new_string_literal(
+                            SPAN, name, None, ctx,
+                        ));
+                    }
+                }
+                keys
+            }
+            Expression::RegExpLiteral(_) => ArenaVec::new_in(ctx),
+            _ if matches!(
+                arg.value_type(ctx),
+                ValueType::Number | ValueType::BigInt | ValueType::Boolean
+            ) && arg.is_literal_value(false, ctx)
+                && !arg.may_have_side_effects(ctx) =>
+            {
+                ArenaVec::new_in(ctx)
+            }
+            _ => return None,
+        };
+        Some(Expression::new_array_expression(span, elements, ctx))
+    }
+
+    fn object_literal_keys(
+        object: &ObjectExpression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<ArenaVec<'a, ArrayExpressionElement<'a>>> {
+        let mut seen = FxHashSet::default();
+        let mut keys = Vec::new();
+        for property in &object.properties {
+            let key = property.key()?;
+            if property.may_have_side_effects(ctx) {
+                return None;
+            }
+            let name = if let Some(expr) = key.as_expression() {
+                expr.evaluate_value(ctx)?.into_js_str(ctx)?
+            } else {
+                key.literal_name()?.into_js_str_in(ctx)
+            };
+            // Only a non-computed colon definition sets the prototype.
+            if name == "__proto__"
+                && !key.is_computed()
+                && matches!(property, ObjectPropertyKind::ObjectProperty(prop) if !prop.shorthand)
+            {
+                continue;
+            }
+            if !seen.insert(name) {
+                continue;
+            }
+            // Array indices precede other names, which retain their first insertion order.
+            // 2^32 - 1 is not an array index, so it can also stand for all non-index names.
+            let index = match name.as_bytes() {
+                [b'0'] => 0,
+                [b'1'..=b'9', ..] => name.as_str().and_then(|s| s.parse().ok()).unwrap_or(u32::MAX),
+                _ => u32::MAX,
+            };
+            keys.push((index, name));
+        }
+        keys.sort_by_key(|&(index, _)| index);
+        Some(ArenaVec::from_iter_in(
+            keys.into_iter()
+                .map(|(_, name)| ArrayExpressionElement::new_string_literal(SPAN, name, None, ctx)),
+            ctx,
+        ))
+    }
+
     /// `[].concat(a).concat(b)` -> `[].concat(a, b)`
     /// `"".concat(a).concat(b)` -> `"".concat(a, b)`
     pub fn replace_concat_chain(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let original_span = if let Expression::CallExpression(root_call_expr) = node {
-            root_call_expr.span
-        } else {
-            return;
-        };
-
         if matches!(ctx.parent(), Ancestor::StaticMemberExpressionObject(member) if member.property().name == "concat")
         {
             return;
         }
 
-        let mut current_node: &mut Expression = node;
-        let mut collected_arguments = ArenaVec::new_in(ctx);
-        let new_root_callee: &mut Expression<'a>;
-        loop {
-            let Expression::CallExpression(ce) = current_node else {
-                return;
-            };
-            let Expression::StaticMemberExpression(member) = &ce.callee else {
-                return;
-            };
+        let span = node.span();
+        let mut current = &mut *node;
+        let mut calls: ArenaVec<'_, &mut Arguments<'a>> = ArenaVec::new_in(ctx);
+        let action = loop {
+            let Expression::CallExpression(call) = &*current else { return };
+            let Expression::StaticMemberExpression(member) = &call.callee else { return };
             if member.optional || member.property.name != "concat" {
                 return;
             }
-
-            // For arrays, creating the intermediate result can throw when it is too long.
-            // With the compressor assumption, that error can be moved.
-            //
-            // For example, if we have `[].concat(a).concat(b)`, the steps before the compression is:
-            // 1. evaluate `a`
-            // 2. `[].concat(a)` creates `[a]`
-            // 3. evaluate `b`
-            // 4. `.concat(b)` creates `[a, b]`
-            //
-            // The steps after the compression (`[].concat(a, b)`) is:
-            // 1. evaluate `a`
-            // 2. evaluate `b`
-            // 3. `[].concat(a, b)` creates `[a, b]`
-            //
-            // The error that has to be thrown in the second step before the compression will be thrown in the third step.
-
-            let CallExpression { callee, arguments, .. } = ce.as_mut();
-            collected_arguments.push(arguments);
-
-            // [].concat() or "".concat()
-            let is_root_expr_concat = {
-                let Expression::StaticMemberExpression(member) = callee else { unreachable!() };
-                matches!(
-                    &member.object,
-                    Expression::ArrayExpression(_) | Expression::StringLiteral(_)
-                )
-            };
-            if is_root_expr_concat {
-                new_root_callee = callee;
-                break;
+            let ordered =
+                std::iter::once(&call.arguments).chain(calls.iter().rev().map(|args| &**args));
+            match &member.object {
+                Expression::CallExpression(_) => {
+                    let Expression::CallExpression(call) = current else { unreachable!() };
+                    let CallExpression { arguments, callee, .. } = call.as_mut();
+                    let Expression::StaticMemberExpression(member) = callee else { unreachable!() };
+                    calls.push(arguments);
+                    current = &mut member.object;
+                }
+                _ if calls.is_empty() => return,
+                Expression::ArrayExpression(_) => {
+                    if Self::array_concat_calls_can_merge(ordered, ctx) {
+                        break ConcatAction::Merge;
+                    }
+                    break ConcatAction::FoldInner;
+                }
+                Expression::StringLiteral(base) => {
+                    break Self::string_concat_action(base.value, ordered, ctx);
+                }
+                _ => return,
             }
-
-            let Expression::StaticMemberExpression(member) = callee else { unreachable!() };
-            current_node = &mut member.object;
-        }
-
-        if collected_arguments.len() <= 1 {
-            return;
-        }
-
-        let Expression::StaticMemberExpression(member) = &*new_root_callee else { unreachable!() };
-        // Convert the chain directly when each call can interleave its own argument
-        // evaluations and coercions. Keeping the calls' coercion boundaries permits
-        // later calls to mutate earlier arguments, even when flattening is unsafe.
-        if let Expression::StringLiteral(base) = &member.object
-            && ctx.supports_feature(ESFeature::ES2015TemplateLiterals)
-            && collected_arguments
-                .iter()
-                .all(|args| Self::string_concat_can_interleave(args.iter(), ctx))
-        {
-            let argument_count = collected_arguments.iter().map(|args| args.len()).sum::<usize>();
-            let expression_count = collected_arguments
-                .iter()
-                .flat_map(|args| args.iter())
-                .filter(|arg| !matches!(arg, Argument::StringLiteral(_)))
-                .count();
-            // If flattening is unsafe, the alternative is the whole original chain.
-            let call_count = if Self::string_concat_can_interleave(
-                collected_arguments.iter().rev().flat_map(|args| args.iter()),
-                ctx,
-            ) {
-                1
-            } else {
-                collected_arguments.len()
-            };
-            if Self::string_concat_prefers_template(argument_count, expression_count, call_count) {
-                let replacement = Self::fold_string_concat(
-                    original_span,
-                    base.value,
-                    collected_arguments.into_iter().rev().flat_map(|args| args.take_in(ctx)),
-                    expression_count,
-                    ctx,
-                );
-                ctx.replace_expression(node, replacement);
+        };
+        let Expression::CallExpression(call) = current else { unreachable!() };
+        let CallExpression { span: inner_span, callee, arguments, .. } = call.as_mut();
+        let flatten = |arguments| {
+            std::iter::once(arguments)
+                .chain(calls.into_iter().rev())
+                .flat_map(|args| args.take_in(ctx))
+        };
+        let replacement = match action {
+            ConcatAction::Keep => return,
+            ConcatAction::FoldInner => {
+                if let Some(replacement) =
+                    Self::try_fold_concat(*inner_span, arguments, callee, ctx)
+                {
+                    ctx.replace_expression(current, replacement);
+                }
                 return;
             }
-        }
-        if matches!(member.object, Expression::StringLiteral(_))
-            && !Self::string_concat_can_interleave(
-                collected_arguments.iter().rev().flat_map(|args| args.iter()),
-                ctx,
-            )
-        {
-            return;
-        }
-        if matches!(member.object, Expression::ArrayExpression(_))
-            && !Self::array_concat_calls_can_merge(
-                collected_arguments.iter().rev().map(|args| &**args),
-                ctx,
-            )
-        {
-            Self::fold_innermost_array_concat(node, ctx);
-            return;
-        }
-
-        let new_expr = Expression::new_call_expression(
-            original_span,
-            new_root_callee.take_in(ctx),
-            None,
-            ArenaVec::from_iter_in(
-                collected_arguments.into_iter().rev().flat_map(|arg| arg.take_in(ctx)),
+            ConcatAction::Merge => Expression::new_call_expression(
+                span,
+                callee.take_in(ctx),
+                None,
+                ArenaVec::from_iter_in(flatten(arguments), ctx),
+                false,
                 ctx,
             ),
-            false,
-            ctx,
-        );
-        ctx.replace_expression(node, new_expr);
-    }
-
-    /// When a chain cannot merge, its innermost call can still fold into the array literal it is
-    /// called on: `[1].concat(1, a).concat(b())` -> `[1, 1].concat(a).concat(b())`.
-    /// [`Self::try_fold_concat`] leaves that call to the chain, so fold it here.
-    fn fold_innermost_array_concat(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Expression::CallExpression(call) = node else { return };
-        let Expression::StaticMemberExpression(member) = &mut call.callee else { return };
-        if !matches!(member.object, Expression::ArrayExpression(_)) {
-            Self::fold_innermost_array_concat(&mut member.object, ctx);
-            return;
-        }
-        let CallExpression { span, callee, arguments, .. } = call.as_mut();
-        if let Some(replacement) = Self::try_fold_concat(*span, arguments, callee, ctx) {
-            ctx.replace_expression(node, replacement);
-        }
+            ConcatAction::Template(base, count) => {
+                Self::fold_string_concat(span, base, flatten(arguments), count, ctx)
+            }
+        };
+        ctx.replace_expression(node, replacement);
     }
 
     /// `[].concat(1, 2)` -> `[1, 2]`
@@ -293,40 +331,25 @@ impl<'a> PeepholeOptimizations {
         };
         match object {
             Expression::ArrayExpression(array_expr) => {
-                let can_merge_until = args
+                let prefix = args
                     .iter()
-                    .enumerate()
-                    .take_while(|(_, argument)| match argument {
-                        Argument::SpreadElement(_) => false,
-                        match_expression!(Argument) => {
-                            let argument = argument.to_expression();
-                            if argument.is_literal() {
-                                true
-                            } else {
-                                matches!(argument, Expression::ArrayExpression(_))
-                            }
-                        }
+                    .take_while(|arg| {
+                        arg.as_expression().is_some_and(|expr| {
+                            expr.is_literal() || matches!(expr, Expression::ArrayExpression(_))
+                        })
                     })
-                    .map(|(i, _)| i)
-                    .last();
-
-                if let Some(can_merge_until) = can_merge_until {
-                    for argument in args.drain(..=can_merge_until) {
-                        let argument = argument.into_expression();
-                        if argument.is_literal() {
-                            array_expr.elements.push(ArrayExpressionElement::from(argument));
-                        } else {
-                            let Expression::ArrayExpression(mut argument_array) = argument else {
-                                unreachable!()
-                            };
-                            array_expr.elements.append(&mut argument_array.elements);
+                    .count();
+                for argument in args.drain(..prefix) {
+                    match argument.into_expression() {
+                        Expression::ArrayExpression(mut array) => {
+                            array_expr.elements.append(&mut array.elements);
                         }
+                        literal => array_expr.elements.push(ArrayExpressionElement::from(literal)),
                     }
                 }
-
                 if args.is_empty() {
                     Some(object.take_in(ctx))
-                } else if can_merge_until.is_some() {
+                } else if prefix > 0 {
                     Some(Expression::new_call_expression(
                         span,
                         callee.take_in(ctx),
@@ -340,26 +363,12 @@ impl<'a> PeepholeOptimizations {
                 }
             }
             Expression::StringLiteral(base_str) => {
-                if !ctx.supports_feature(ESFeature::ES2015TemplateLiterals)
-                    || args.is_empty()
-                    || !Self::string_concat_can_interleave(args.iter(), ctx)
-                {
+                let ConcatAction::Template(base, expression_count) =
+                    Self::string_concat_action(base_str.value, std::iter::once(&*args), ctx)
+                else {
                     return None;
-                }
-
-                let expression_count =
-                    args.iter().filter(|arg| !matches!(arg, Argument::StringLiteral(_))).count();
-                if !Self::string_concat_prefers_template(args.len(), expression_count, 1) {
-                    return None;
-                }
-
-                Some(Self::fold_string_concat(
-                    span,
-                    base_str.value,
-                    args.drain(..),
-                    expression_count,
-                    ctx,
-                ))
+                };
+                Some(Self::fold_string_concat(span, base, args.drain(..), expression_count, ctx))
             }
             _ => None,
         }
@@ -411,25 +420,52 @@ impl<'a> PeepholeOptimizations {
     /// `concat` evaluates every argument before coercing any of them. Templates interleave
     /// evaluation and coercion, and flattening a chain delays the inner calls' coercions.
     /// An earlier object's coercion can observe mutations made by a later argument.
-    fn string_concat_can_interleave<'b>(
-        arguments: impl Iterator<Item = &'b Argument<'a>>,
+    fn string_concat_action<'b>(
+        base: JSStr<'a>,
+        calls: impl Iterator<Item = &'b Arguments<'a>>,
         ctx: &TraverseCtx<'a>,
-    ) -> bool
+    ) -> ConcatAction<'a>
     where
         'a: 'b,
     {
-        // Coercion methods are assumed pure, so an earlier coercion cannot change
-        // a binding read by a later argument.
-        let mut may_coerce_object = false;
-        for argument in arguments {
-            let Some(argument) = argument.as_expression() else { return false };
-            if may_coerce_object && argument.may_have_side_effects(ctx) {
-                return false;
+        let mut call_count = 0;
+        let mut argument_count = 0;
+        let mut expression_count = 0;
+        let mut earlier_call_may_coerce = false;
+        let mut can_merge = true;
+        for args in calls {
+            call_count += 1;
+            argument_count += args.len();
+            let mut may_coerce_object = false;
+            for arg in args {
+                let Some(expr) = arg.as_expression() else { return ConcatAction::Keep };
+                expression_count += usize::from(!matches!(arg, Argument::StringLiteral(_)));
+                if (may_coerce_object || earlier_call_may_coerce) && expr.may_have_side_effects(ctx)
+                {
+                    if may_coerce_object {
+                        return ConcatAction::Keep;
+                    }
+                    can_merge = false;
+                }
+                may_coerce_object |=
+                    matches!(expr.value_type(ctx), ValueType::Object | ValueType::Undetermined);
             }
-            may_coerce_object |=
-                matches!(argument.value_type(ctx), ValueType::Object | ValueType::Undetermined);
+            earlier_call_may_coerce |= may_coerce_object;
         }
-        true
+        if (argument_count > 0 || call_count > 1)
+            && ctx.supports_feature(ESFeature::ES2015TemplateLiterals)
+            && Self::string_concat_prefers_template(
+                argument_count,
+                expression_count,
+                if can_merge { 1 } else { call_count },
+            )
+        {
+            ConcatAction::Template(base, expression_count)
+        } else if can_merge && call_count > 1 {
+            ConcatAction::Merge
+        } else {
+            ConcatAction::Keep
+        }
     }
 
     /// Each call in an array `concat` chain reads its arguments' elements before the next call
@@ -466,6 +502,20 @@ impl<'a> PeepholeOptimizations {
             });
         }
         true
+    }
+
+    fn try_fold_array_reverse(
+        object: &mut Expression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let Expression::ArrayExpression(array) = object else { return None };
+        for element in &array.elements {
+            if !element.as_expression()?.is_literal_value(false, ctx) {
+                return None;
+            }
+        }
+        array.elements.reverse();
+        Some(object.take_in(ctx))
     }
 
     /// `['a','b'].join()` -> `'a,b'`
@@ -567,37 +617,99 @@ impl<'a> PeepholeOptimizations {
         Str::from(raw.into_str())
     }
 
+    /// Characters other than `$` that [`Self::template_literal_raw_pieces`] escapes.
+    const TEMPLATE_LITERAL_ESCAPED_CHARS: [char; 12] = [
+        '\\', '`', '\r', '\0', '\x07', '\x08', '\x0B', '\x0C', '\x1B', '\u{A0}', '\u{2028}',
+        '\u{2029}',
+    ];
+
     /// Escape a string value as template literal raw text.
-    /// Raw text is source, so a lone surrogate is written as a `\u` escape.
-    pub fn escape_string_for_template_literal(value: JSStr<'_>) -> Cow<'_, str> {
-        let Some(s) = value.as_str() else {
-            let mut raw = String::with_capacity(value.len());
-            for c in value.chars() {
-                match c.to_char() {
-                    Some(c @ ('\\' | '`' | '$')) => {
-                        raw.push('\\');
-                        raw.push(c);
-                    }
-                    Some('\r') => raw.push_str("\\r"),
-                    Some(c) => raw.push(c),
-                    None => {
-                        let _ = write!(raw, "\\u{:04x}", c.to_u32());
+    /// Raw text is source, so it is escaped as `oxc_codegen` escapes a string literal:
+    /// a lone surrogate is written as a `\u` escape, and control and line separator
+    /// characters are escaped rather than written raw.
+    pub fn escape_string_for_template_literal(value: JSStr<'a>) -> Cow<'a, str> {
+        if let Some(s) = value.as_str()
+            && !s.contains(Self::TEMPLATE_LITERAL_ESCAPED_CHARS)
+            && !s.contains("${")
+        {
+            return Cow::Borrowed(s);
+        }
+        let len =
+            Self::template_literal_raw_pieces(value).map(Self::template_literal_raw_len).sum();
+        let mut raw = String::with_capacity(len);
+        for (c, escape) in Self::template_literal_raw_pieces(value) {
+            if let Some(escape) = escape {
+                raw.push_str(escape);
+            } else if let Some(c) = c.to_char() {
+                raw.push(c);
+            } else {
+                let _ = write!(raw, "\\u{:04x}", c.to_u32());
+            }
+        }
+        Cow::Owned(raw)
+    }
+
+    /// Return the raw-text length when `value` is printed as a template literal.
+    pub fn escaped_template_literal_len(value: JSStr<'a>) -> usize {
+        Self::template_literal_raw_pieces(value).map(Self::template_literal_raw_len).sum()
+    }
+
+    /// Whether escaping `value` as template literal raw text yields fewer than `limit` bytes.
+    /// Stops counting once the length reaches `limit`.
+    pub fn is_escaped_template_literal_shorter(value: JSStr<'a>, limit: usize) -> bool {
+        Self::template_literal_raw_pieces(value)
+            .map(Self::template_literal_raw_len)
+            .try_fold(0, |len, piece_len| {
+                let len = len + piece_len;
+                (len < limit).then_some(len)
+            })
+            // An empty value skips the closure, so check the limit here too.
+            .is_some_and(|len| len < limit)
+    }
+
+    /// Each code unit of `value`, with the escape sequence that replaces it in raw text.
+    fn template_literal_raw_pieces(
+        value: JSStr<'a>,
+    ) -> impl Iterator<Item = (JSChar, Option<&'static str>)> + 'a {
+        let mut chars = value.chars().peekable();
+        std::iter::from_fn(move || {
+            let c = chars.next()?;
+            let escape = match c.to_char() {
+                Some('\\') => Some("\\\\"),
+                Some('`') => Some("\\`"),
+                Some('\r') => Some("\\r"),
+                // A raw NUL truncates the output for consumers that read it as a C string.
+                // A digit after `\0` would form a legacy octal escape, which is a syntax error
+                // in a template literal, so `\x00` keeps the digit separate.
+                Some('\0') => {
+                    if chars
+                        .peek()
+                        .is_some_and(|next| next.to_char().is_some_and(|c| c.is_ascii_digit()))
+                    {
+                        Some("\\x00")
+                    } else {
+                        Some("\\0")
                     }
                 }
-            }
-            return Cow::Owned(raw);
-        };
-        if s.contains(['\\', '`', '$', '\r']) {
-            Cow::Owned(
-                s.cow_replace("\\", "\\\\")
-                    .cow_replace("`", "\\`")
-                    .cow_replace("$", "\\$")
-                    .cow_replace('\r', "\\r")
-                    .into_owned(),
-            )
-        } else {
-            Cow::Borrowed(s)
-        }
+                Some('\x07') => Some("\\x07"),
+                Some('\x08') => Some("\\b"),
+                Some('\x0B') => Some("\\v"),
+                Some('\x0C') => Some("\\f"),
+                Some('\x1B') => Some("\\x1B"),
+                Some('\u{A0}') => Some("\\xA0"),
+                Some('\u{2028}') => Some("\\u2028"),
+                Some('\u{2029}') => Some("\\u2029"),
+                Some('$') if chars.peek().is_some_and(|&next| next == '{') => Some("\\$"),
+                _ => None,
+            };
+            Some((c, escape))
+        })
+    }
+
+    /// Byte length of one piece from [`Self::template_literal_raw_pieces`].
+    fn template_literal_raw_len((c, escape): (JSChar, Option<&'static str>)) -> usize {
+        // A lone surrogate is written as `\uXXXX`.
+        escape.map_or_else(|| c.to_char().map_or(6, char::len_utf8), str::len)
     }
 
     pub fn replace_known_property_access(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -610,96 +722,64 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let (name, object, span) = match node {
-            Expression::StaticMemberExpression(member) if !member.optional => {
-                let span = member.span;
-                (member.property.name.as_str(), &mut member.object, span)
-            }
-            Expression::ComputedMemberExpression(member) if !member.optional => {
-                match &member.expression {
-                    Expression::StringLiteral(s) => {
-                        let span = member.span;
-                        let Some(name) = s.value.as_str() else { return };
-                        (name, &mut member.object, span)
-                    }
-                    Expression::NumericLiteral(n) => {
-                        if let Some(integer_index) = n.value.to_integer_index() {
-                            let span = member.span;
-                            if let Some(replacement) = Self::try_fold_integer_index_access(
-                                &mut member.object,
-                                integer_index,
-                                span,
-                                ctx,
-                            ) {
-                                ctx.replace_expression(node, replacement);
-                            }
-                        }
-                        return;
-                    }
-                    Expression::BigIntLiteral(b) => {
-                        if !b.is_negative()
-                            && let Some(integer_index) =
-                                b.to_big_int(ctx).and_then(ToIntegerIndex::to_integer_index)
-                        {
-                            let span = member.span;
-                            if let Some(replacement) = Self::try_fold_integer_index_access(
-                                &mut member.object,
-                                integer_index,
-                                span,
-                                ctx,
-                            ) {
-                                ctx.replace_expression(node, replacement);
-                            }
-                        }
-                        return;
-                    }
-                    _ => return,
-                }
-            }
-            _ => return,
-        };
-
-        let replacement = match object {
-            Expression::Identifier(ident) => {
-                if !ctx.is_global_reference(ident) {
-                    return;
-                }
-                match ident.name.as_str() {
-                    "Number" => Self::try_fold_number_constants(name, span, ctx),
-                    _ => None,
-                }
-            }
-            Expression::RegExpLiteral(regex) => match name {
-                "source" => {
-                    if regex.regex.pattern.pattern.is_none()
-                        && let Ok(pattern) = regex.parse_pattern(ctx.allocator())
-                    {
-                        regex.regex.pattern.pattern = Some(ArenaBox::new_in(pattern, ctx));
-                    }
-                    if let Some(pattern) = &regex.regex.pattern.pattern
-                        && is_regexp_syntax_supported(
-                            pattern,
-                            regex.regex.flags.to_inline_string().as_str(),
-                            ctx,
-                        )
-                    {
-                        Some(Expression::new_string_literal(
-                            span,
-                            regex.regex.pattern.text,
-                            None,
-                            ctx,
-                        ))
-                    } else {
-                        // the pattern might be invalid, keep it as-is to preserve the error
-                        None
-                    }
-                }
-                _ => None,
-            },
-            _ => return,
-        };
-        if let Some(replacement) = replacement {
+        if let Some(replacement) = Self::try_fold_property_access(node, ctx) {
             ctx.replace_expression(node, replacement);
+        }
+    }
+
+    fn try_fold_property_access(
+        node: &mut Expression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let span = node.span();
+        let member = node.as_member_expression_mut()?;
+        if member.optional() {
+            return None;
+        }
+        if matches!(member.object(), Expression::ObjectExpression(_)) {
+            return Self::try_fold_object_property_access(member, ctx);
+        }
+        let (name, object) = match member {
+            MemberExpression::StaticMemberExpression(member) => {
+                (member.property.name.as_str(), &mut member.object)
+            }
+            MemberExpression::ComputedMemberExpression(member) => {
+                let ComputedMemberExpression { expression, object, .. } = member.as_mut();
+                if let Expression::StringLiteral(string) = expression {
+                    (string.value.as_str()?, object)
+                } else {
+                    let index = match expression {
+                        Expression::NumericLiteral(number) => number.value.to_integer_index()?,
+                        Expression::BigIntLiteral(bigint) if !bigint.is_negative() => {
+                            bigint.to_big_int(ctx)?.to_integer_index()?
+                        }
+                        _ => return None,
+                    };
+                    return Self::try_fold_integer_index_access(object, index, span, ctx);
+                }
+            }
+            MemberExpression::PrivateFieldExpression(_) => return None,
+        };
+        match object {
+            Expression::Identifier(ident)
+                if ident.name == "Number" && ctx.is_global_reference(ident) =>
+            {
+                Self::try_fold_number_constants(name, span, ctx)
+            }
+            Expression::RegExpLiteral(regex) if name == "source" => {
+                if regex.regex.pattern.pattern.is_none() {
+                    let pattern = regex.parse_pattern(ctx.allocator()).ok()?;
+                    regex.regex.pattern.pattern = Some(ArenaBox::new_in(pattern, ctx));
+                }
+                let pattern = regex.regex.pattern.pattern.as_ref()?;
+                is_regexp_syntax_supported(
+                    pattern,
+                    regex.regex.flags.to_inline_string().as_str(),
+                    ctx,
+                )
+                .then(|| Expression::new_string_literal(span, regex.regex.pattern.text, None, ctx))
+            }
+            _ => None,
         }
     }
 
@@ -709,64 +789,41 @@ impl<'a> PeepholeOptimizations {
         span: Span,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        let num = |span: Span, n: f64| {
-            Expression::new_numeric_literal(span, n, None, NumberBase::Decimal, ctx)
+        let num = |span, value| Expression::new_numeric_literal(span, value, None, ctx);
+        let power_of_two = |span, exponent| {
+            Expression::new_binary_expression(
+                span,
+                num(SPAN, 2.0),
+                BinaryOperator::Exponential,
+                num(SPAN, exponent),
+                ctx,
+            )
         };
-        // [neg] base ** exponent [op] a
-        let pow_with_expr =
-            |span: Span, base: f64, exponent: f64, op: BinaryOperator, a: f64| -> Expression<'a> {
-                Expression::new_binary_expression(
-                    span,
-                    Expression::new_binary_expression(
-                        SPAN,
-                        num(SPAN, base),
-                        BinaryOperator::Exponential,
-                        num(SPAN, exponent),
-                        ctx,
-                    ),
-                    op,
-                    num(SPAN, a),
-                    ctx,
-                )
-            };
-
         Some(match name {
             "POSITIVE_INFINITY" => num(span, f64::INFINITY),
             "NEGATIVE_INFINITY" => num(span, f64::NEG_INFINITY),
-            "NaN" => num(span, f64::NAN),
-            "MAX_SAFE_INTEGER" => {
-                if ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) {
-                    // 2**53 - 1
-                    pow_with_expr(span, 2.0, 53.0, BinaryOperator::Subtraction, 1.0)
-                } else {
-                    num(span, 2.0f64.powi(53) - 1.0)
-                }
-            }
-            "MIN_SAFE_INTEGER" => {
-                if ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) {
-                    // -(2**53 - 1)
-                    Expression::new_unary_expression(
-                        span,
-                        UnaryOperator::UnaryNegation,
-                        pow_with_expr(SPAN, 2.0, 53.0, BinaryOperator::Subtraction, 1.0),
-                        ctx,
-                    )
-                } else {
-                    num(span, -(2.0f64.powi(53) - 1.0))
-                }
-            }
-            "EPSILON" => {
+            "NaN" => ctx.value_to_expr(span, ConstantValue::Number(f64::NAN)),
+            "MAX_SAFE_INTEGER" | "MIN_SAFE_INTEGER" => {
+                let negative = name == "MIN_SAFE_INTEGER";
                 if !ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) {
-                    return None;
+                    let max = 2.0f64.powi(53) - 1.0;
+                    return Some(num(span, if negative { -max } else { max }));
                 }
-                // 2**-52
-                Expression::new_binary_expression(
-                    span,
-                    num(SPAN, 2.0),
-                    BinaryOperator::Exponential,
-                    num(SPAN, -52.0),
+                let max = Expression::new_binary_expression(
+                    if negative { SPAN } else { span },
+                    power_of_two(SPAN, 53.0),
+                    BinaryOperator::Subtraction,
+                    num(SPAN, 1.0),
                     ctx,
-                )
+                );
+                if negative {
+                    Expression::new_unary_expression(span, UnaryOperator::UnaryNegation, max, ctx)
+                } else {
+                    max
+                }
+            }
+            "EPSILON" if ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) => {
+                power_of_two(span, -52.0)
             }
             _ => return None,
         })
@@ -779,58 +836,76 @@ impl<'a> PeepholeOptimizations {
         span: Span,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        if object.may_have_side_effects(ctx) {
-            return None;
-        }
-
+        let index = property as usize;
         match object {
             Expression::StringLiteral(s) => {
-                let index = property as usize;
-                // std's UTF-8 decoder is faster for ordinary strings.
-                let unit = match s.value.as_str() {
-                    Some(value) => value.encode_utf16().nth(index),
-                    None => s.value.encode_utf16().nth(index),
-                };
                 // An index past the end reads `String.prototype`, which has no index properties.
-                let Some(unit) = unit else {
+                let Some(value) = Self::string_code_unit_at(s.value, index, ctx) else {
                     return Some(Expression::new_void_0(span, ctx));
                 };
-                let mut builder = JSStrBuilder::new_in(ctx);
-                builder.push_code_unit(unit);
                 s.span = span;
-                s.value = builder.into_js_str();
+                s.value = value;
                 s.raw = None;
                 Some(object.take_in(ctx))
             }
-            Expression::ArrayExpression(array_expr) => {
-                let length_until_spread =
-                    array_expr.elements.iter().take_while(|el| !el.is_spread()).count();
-                if (property as usize) < length_until_spread {
-                    match &array_expr.elements[property as usize] {
-                        ArrayExpressionElement::SpreadElement(_) => unreachable!(),
-                        ArrayExpressionElement::Elision(_) => {
-                            Some(Expression::new_void_0(span, ctx))
-                        }
-                        match_expression!(ArrayExpressionElement) => {
-                            let element = array_expr.elements.swap_remove(property as usize);
-                            Some(element.into_expression())
-                        }
-                    }
-                } else {
-                    None
+            Expression::CallExpression(call) => {
+                let value = Self::try_fold_string_split_index(call, property, ctx)?;
+                Some(Expression::new_string_literal(span, value, None, ctx))
+            }
+            Expression::ArrayExpression(array_expr) if !array_expr.may_have_side_effects(ctx) => {
+                let prefix = array_expr.elements.get(..=index)?;
+                if prefix.iter().any(ArrayExpressionElement::is_spread) {
+                    return None;
                 }
+                if matches!(array_expr.elements[index], ArrayExpressionElement::Elision(_)) {
+                    return Some(Expression::new_void_0(span, ctx));
+                }
+                Some(array_expr.elements.swap_remove(index).into_expression())
             }
             _ => None,
         }
     }
 
-    fn validate_global_reference(
-        expr: &Expression<'a>,
-        target: &str,
+    fn try_fold_string_split_index(
+        call: &CallExpression<'a>,
+        property: u32,
         ctx: &TraverseCtx<'a>,
-    ) -> bool {
-        let Expression::Identifier(ident) = expr else { return false };
-        ctx.is_global_reference(ident) && ident.name == target
+    ) -> Option<JSStr<'a>> {
+        let member = call.callee.as_member_expression()?;
+        if call.optional || member.optional() || member.static_property_name()? != "split" {
+            return None;
+        }
+        let Expression::StringLiteral(string) = member.object() else { return None };
+        let separator = match call.arguments.as_slice() {
+            [] if property == 0 => return Some(string.value),
+            [Argument::StringLiteral(separator)] => separator.value,
+            [Argument::StringLiteral(separator), Argument::NumericLiteral(limit)]
+                if property < limit.value.to_uint_32() =>
+            {
+                separator.value
+            }
+            _ => return None,
+        };
+        let index = property as usize;
+        if separator.is_empty() {
+            return Self::string_code_unit_at(string.value, index, ctx);
+        }
+        string.value.as_str()?.split(separator.as_str()?).nth(index).map(JSStr::from)
+    }
+
+    fn string_code_unit_at(
+        value: JSStr<'a>,
+        index: usize,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<JSStr<'a>> {
+        // std's UTF-8 decoder is faster for ordinary strings.
+        let unit = match value.as_str() {
+            Some(value) => value.encode_utf16().nth(index),
+            None => value.encode_utf16().nth(index),
+        }?;
+        let mut builder = JSStrBuilder::with_capacity_in(3, ctx);
+        builder.push_code_unit(unit);
+        Some(builder.into_js_str())
     }
 
     fn validate_arguments(args: &Arguments, expected_len: usize) -> bool {

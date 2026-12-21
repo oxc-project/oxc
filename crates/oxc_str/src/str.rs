@@ -1,16 +1,20 @@
 use std::{
     borrow::{Borrow, Cow},
-    fmt, hash,
+    fmt::{self, Debug, Display},
+    hash::{Hash, Hasher},
     ops::Deref,
 };
 
-use oxc_allocator::{
-    Allocator, ArenaStringBuilder, CloneIn, CloneInSemanticIds, Dummy, FromIn, GetAllocator,
-};
-#[cfg(feature = "serialize")]
-use oxc_estree::{ESTree, Serializer as ESTreeSerializer};
 #[cfg(feature = "serialize")]
 use serde::{Serialize, Serializer as SerdeSerializer};
+
+use oxc_allocator::{
+    Allocator, ArenaStringBuilder, CloneIn, CloneInOptions, Dummy, FromIn, GetAllocator,
+};
+use oxc_span::ContentEq;
+
+#[cfg(feature = "serialize")]
+use oxc_estree::{ESTree, Serializer as ESTreeSerializer};
 
 use crate::CompactStr;
 
@@ -121,10 +125,18 @@ impl<'new_alloc> CloneIn<'new_alloc> for Str<'_> {
     #[inline]
     fn clone_in_impl(
         &self,
-        _with_semantic_ids: CloneInSemanticIds,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
-        Str::from_in(self.as_str(), allocator)
+        match options.shared_str(self.as_str()) {
+            Some(s) => Str::from(s),
+            None => Str::from_in(self.as_str(), allocator),
+        }
+    }
+
+    #[inline]
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        self.as_str().clone_in_size(options)
     }
 }
 
@@ -271,22 +283,29 @@ impl PartialEq<Str<'_>> for Cow<'_, str> {
     }
 }
 
-impl hash::Hash for Str<'_> {
+impl Hash for Str<'_> {
     #[inline]
-    fn hash<H: hash::Hasher>(&self, hasher: &mut H) {
+    fn hash<H: Hasher>(&self, hasher: &mut H) {
         self.as_str().hash(hasher);
     }
 }
 
-impl fmt::Debug for Str<'_> {
+impl Debug for Str<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(self.as_str(), f)
+        Debug::fmt(self.as_str(), f)
     }
 }
 
-impl fmt::Display for Str<'_> {
+impl Display for Str<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(self.as_str(), f)
+        Display::fmt(self.as_str(), f)
+    }
+}
+
+impl ContentEq for Str<'_> {
+    #[inline]
+    fn content_eq(&self, other: &Self) -> bool {
+        self == other
     }
 }
 

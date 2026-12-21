@@ -1,15 +1,20 @@
-use oxc_ast::{AstKind, ast::Expression};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use oxc_ast::{
+    AstKind,
+    ast::{BinaryExpression, Expression},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use oxc_str::JSStr;
+use oxc_str::{JSStr, static_ident};
 use oxc_syntax::operator::BinaryOperator;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
     context::LintContext,
+    fixer::{RuleFix, RuleFixer},
     rule::{DefaultRuleConfig, Rule},
 };
 
@@ -95,7 +100,7 @@ declare_oxc_lint!(
     eslint,
     correctness,
     recommended,
-    conditional_fix,
+    conditional_suggestion,
     config = UseIsnan,
     version = "0.0.3",
     short_description = "Disallows checking against `NaN` without using `isNaN()` call.",
@@ -105,43 +110,42 @@ impl Rule for UseIsnan {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::BinaryExpression(expr) if expr.operator.is_compare() => {
-                if is_nan_identifier(&expr.left) {
+                if is_nan_identifier(&expr.left, ctx) {
                     ctx.diagnostic(comparison_with_nan(expr.left.span(), expr.operator));
                 }
-                if is_nan_identifier(&expr.right) {
+                if is_nan_identifier(&expr.right, ctx) {
                     ctx.diagnostic(comparison_with_nan(expr.right.span(), expr.operator));
                 }
             }
             AstKind::BinaryExpression(expr) if expr.operator.is_equality() => {
-                let negate = matches!(
-                    expr.operator,
-                    BinaryOperator::Inequality | BinaryOperator::StrictInequality
-                );
-                if is_nan_identifier(&expr.left) {
-                    ctx.diagnostic_with_fix(
-                        comparison_with_nan(expr.left.span(), expr.operator),
-                        |fixer| {
-                            fixer.replace(expr.span, make_equality_fix(&expr.right, negate, ctx))
-                        },
-                    );
-                }
-                if is_nan_identifier(&expr.right) {
-                    ctx.diagnostic_with_fix(
-                        comparison_with_nan(expr.right.span(), expr.operator),
-                        |fixer| {
-                            fixer.replace(expr.span, make_equality_fix(&expr.left, negate, ctx))
-                        },
-                    );
+                for (nan, compared) in [(&expr.left, &expr.right), (&expr.right, &expr.left)] {
+                    if !is_nan_identifier(nan, ctx) {
+                        continue;
+                    }
+                    let diagnostic = comparison_with_nan(nan.span(), expr.operator);
+                    if matches!(nan.get_inner_expression(), Expression::SequenceExpression(_))
+                        || ctx
+                            .scoping()
+                            .find_binding(node.scope_id(), static_ident!("Number"))
+                            .is_some()
+                    {
+                        ctx.diagnostic(diagnostic);
+                    } else {
+                        ctx.diagnostic_with_suggestions(
+                            diagnostic,
+                            equality_suggestions(expr, compared, ctx),
+                        );
+                    }
                 }
             }
             AstKind::SwitchCase(case) if self.enforce_for_switch_case => {
                 let Some(test) = &case.test else { return };
-                if is_nan_identifier(test) {
+                if is_nan_identifier(test, ctx) {
                     ctx.diagnostic(case_nan(test.span()));
                 }
             }
             AstKind::SwitchStatement(switch)
-                if self.enforce_for_switch_case && is_nan_identifier(&switch.discriminant) =>
+                if self.enforce_for_switch_case && is_nan_identifier(&switch.discriminant, ctx) =>
             {
                 ctx.diagnostic(switch_nan(switch.discriminant.span()));
             }
@@ -153,9 +157,9 @@ impl Rule for UseIsnan {
                 // Match target array prototype methods whose first argument is NaN
                 let Some(method) = is_target_callee(&call.callee) else { return };
                 if let Some(expr) = call.arguments[0].as_expression()
-                    && let Some((span, _)) = get_nan_in_expression(expr)
+                    && is_nan_identifier(expr, ctx)
                 {
-                    ctx.diagnostic(index_of_nan(method, span));
+                    ctx.diagnostic(index_of_nan(method, final_operand(expr).span()));
                 }
             }
             _ => (),
@@ -167,32 +171,40 @@ impl Rule for UseIsnan {
     }
 }
 
-fn is_nan_identifier<'a>(expr: &'a Expression<'a>) -> bool {
-    let expr = expr.get_inner_expression();
-    expr.is_specific_id("NaN") || expr.is_specific_member_access("Number", "NaN")
+/// `NaN` or `Number.NaN`, where `NaN` / `Number` is the global and not a local binding.
+/// A sequence expression matches when its final operand does.
+fn is_nan_identifier<'a>(expr: &'a Expression<'a>, ctx: &LintContext<'a>) -> bool {
+    let is_global = |name: &str, expr: &Expression<'a>| {
+        matches!(
+            expr.get_inner_expression(),
+            Expression::Identifier(ident)
+                if ident.name == name && ctx.is_reference_to_global_variable(ident)
+        )
+    };
+    let expr = final_operand(expr);
+    if is_global("NaN", expr) {
+        return true;
+    }
+    let member = match expr {
+        Expression::ChainExpression(chain) => chain.expression.as_member_expression(),
+        expr => expr.as_member_expression(),
+    };
+    member.is_some_and(|member| {
+        member.static_property_name().is_some_and(|name| name == "NaN")
+            && is_global("Number", member.object())
+    })
 }
 
-/// Check if an expression evaluates to NaN, handling sequence expressions.
-/// Returns the span of the NaN identifier and the expression itself if found.
-fn get_nan_in_expression<'a>(expr: &'a Expression<'a>) -> Option<(Span, &'a Expression<'a>)> {
+/// The final operand of a sequence expression, or the expression itself, with parentheses and
+/// TypeScript wrappers removed.
+fn final_operand<'a>(expr: &'a Expression<'a>) -> &'a Expression<'a> {
     let expr = expr.get_inner_expression();
-
-    // Handle sequence expressions like (1, NaN) - the result is the last expression
-    if let Expression::SequenceExpression(seq) = expr {
-        if let Some(last) = seq.expressions.last() {
-            let last = last.get_inner_expression();
-            if is_nan_identifier(last) {
-                return Some((last.span(), last));
-            }
-        }
-        return None;
+    if let Expression::SequenceExpression(sequence) = expr
+        && let Some(last) = sequence.expressions.last()
+    {
+        return last.get_inner_expression();
     }
-
-    if is_nan_identifier(expr) {
-        return Some((expr.span(), expr));
-    }
-
-    None
+    expr
 }
 
 /// If callee is calling the `indexOf` or `lastIndexOf` function.
@@ -218,16 +230,37 @@ fn is_target_callee<'a>(callee: &'a Expression) -> Option<&'a str> {
     None
 }
 
-fn make_equality_fix<'a>(non_nan: &Expression<'a>, negate: bool, ctx: &LintContext<'a>) -> String {
-    let non_nan = non_nan.span().source_text(ctx.source_text());
-    let maybe_bang = if negate { "!" } else { "" };
-
-    format!("{maybe_bang}isNaN({non_nan})")
+fn equality_suggestions<'a>(
+    expr: &BinaryExpression<'a>,
+    compared: &Expression<'a>,
+    ctx: &LintContext<'a>,
+) -> Vec<RuleFix> {
+    let fixer = RuleFixer::new(FixKind::Suggestion, ctx);
+    let negation =
+        if matches!(expr.operator, BinaryOperator::Inequality | BinaryOperator::StrictInequality) {
+            "!"
+        } else {
+            ""
+        };
+    let compared = compared.span().source_text(ctx.source_text());
+    let mut suggestions = vec![
+        fixer
+            .replace(expr.span, format!("{negation}Number.isNaN({compared})"))
+            .with_message("Replace with `Number.isNaN`."),
+    ];
+    if matches!(expr.operator, BinaryOperator::Equality | BinaryOperator::Inequality) {
+        suggestions.push(
+            fixer
+                .replace(expr.span, format!("{negation}Number.isNaN(Number({compared}))"))
+                .with_message("Replace with `Number.isNaN` and cast to a number."),
+        );
+    }
+    suggestions
 }
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
+    use crate::tester::{ExpectFixTestCase, Tester};
 
     let pass = vec![
         ("var x = NaN;", None),
@@ -424,6 +457,19 @@ fn test() {
             "foo.lastIndexOf((Number.NaN, 1))",
             Some(serde_json::json!([{ "enforceForIndexOf": true }])),
         ),
+        ("let Number; if (x === Number.NaN) {}", None),
+        ("function f(NaN) { return x === NaN; }", None),
+        ("function f(Number) { return x === Number.NaN; }", None),
+        ("let Number; if (x === Number?.NaN) {}", None),
+        ("function f(Number) { return x === Number?.NaN; }", None),
+        (
+            "function f(NaN) { switch (NaN) { case NaN: break; } }",
+            Some(serde_json::json!([{ "enforceForSwitchCase": true }])),
+        ),
+        (
+            "function f(NaN) { return [1].indexOf(NaN); }",
+            Some(serde_json::json!([{ "enforceForIndexOf": true }])),
+        ),
     ];
 
     let fail = vec![
@@ -468,10 +514,12 @@ fn test() {
             None,
         ),
         ("(1, 2) === NaN;", None),
-        // ("x === (doStuff(), NaN);", None),
-        // ("x === (doStuff(), Number.NaN);", None),
-        // ("x == (doStuff(), NaN);", None),
-        // ("x == (doStuff(), Number.NaN);", None),
+        ("x === (doStuff(), NaN);", None),
+        ("x === (doStuff(), Number.NaN);", None),
+        ("x == (doStuff(), NaN);", None),
+        ("x == (doStuff(), Number.NaN);", None),
+        ("x < (doStuff(), NaN);", None),
+        ("function f(Number) { return x === NaN; }", None),
         ("switch(NaN) { case foo: break; }", None),
         ("switch(foo) { case NaN: break; }", None),
         ("switch(NaN) { case foo: break; }", Some(serde_json::json!([{}]))),
@@ -559,14 +607,18 @@ fn test() {
             "switch(Number.NaN) { case Number.NaN: break; }",
             Some(serde_json::json!([{ "enforceForSwitchCase": true }])),
         ),
-        // (
-        //     "switch((doStuff(), NaN)) {}",
-        //     Some(serde_json::json!([{ "enforceForSwitchCase": true }])),
-        // ),
-        // (
-        //     "switch((doStuff(), Number.NaN)) {}",
-        //     Some(serde_json::json!([{ "enforceForSwitchCase": true }])),
-        // ),
+        (
+            "switch((doStuff(), NaN)) {}",
+            Some(serde_json::json!([{ "enforceForSwitchCase": true }])),
+        ),
+        (
+            "switch((doStuff(), Number.NaN)) {}",
+            Some(serde_json::json!([{ "enforceForSwitchCase": true }])),
+        ),
+        (
+            "switch(foo) { case (doStuff(), NaN): break; }",
+            Some(serde_json::json!([{ "enforceForSwitchCase": true }])),
+        ),
         ("foo.indexOf(NaN)", Some(serde_json::json!([{ "enforceForIndexOf": true }]))),
         ("foo.lastIndexOf(NaN)", Some(serde_json::json!([{ "enforceForIndexOf": true }]))),
         ("foo['indexOf'](NaN)", Some(serde_json::json!([{ "enforceForIndexOf": true }]))),
@@ -612,19 +664,30 @@ fn test() {
         ("foo.indexOf((1, NaN), 1)", Some(serde_json::json!([{ "enforceForIndexOf": true }]))), // { "ecmaVersion": 2020 }
     ];
 
-    let fix = vec![
-        ("1 == NaN", "isNaN(1)", None),
-        ("1 === NaN", "isNaN(1)", None),
-        ("1 != NaN", "!isNaN(1)", None),
-        ("1 !== NaN", "!isNaN(1)", None),
-        ("NaN == 'foo'", "isNaN('foo')", None),
-        ("NaN === 'foo'", "isNaN('foo')", None),
-        ("NaN != 'foo'", "!isNaN('foo')", None),
-        ("NaN !== 'foo'", "!isNaN('foo')", None),
-        ("1 == Number.NaN", "isNaN(1)", None),
-        ("1 === Number.NaN", "isNaN(1)", None),
-        ("1 != Number.NaN", "!isNaN(1)", None),
-        ("1 !== Number.NaN", "!isNaN(1)", None),
+    let fix: Vec<ExpectFixTestCase> = vec![
+        ("1 == NaN", ("Number.isNaN(1)", "Number.isNaN(Number(1))")).into(),
+        ("1 === NaN", "Number.isNaN(1)", None, FixKind::Suggestion).into(),
+        ("1 != NaN", ("!Number.isNaN(1)", "!Number.isNaN(Number(1))")).into(),
+        ("1 !== NaN", "!Number.isNaN(1)", None, FixKind::Suggestion).into(),
+        ("NaN == 'foo'", ("Number.isNaN('foo')", "Number.isNaN(Number('foo'))")).into(),
+        ("NaN === 'foo'", "Number.isNaN('foo')", None, FixKind::Suggestion).into(),
+        ("NaN != 'foo'", ("!Number.isNaN('foo')", "!Number.isNaN(Number('foo'))")).into(),
+        ("NaN !== 'foo'", "!Number.isNaN('foo')", None, FixKind::Suggestion).into(),
+        ("1 == Number.NaN", ("Number.isNaN(1)", "Number.isNaN(Number(1))")).into(),
+        ("1 === Number.NaN", "Number.isNaN(1)", None, FixKind::Suggestion).into(),
+        ("1 != Number.NaN", ("!Number.isNaN(1)", "!Number.isNaN(Number(1))")).into(),
+        ("1 !== Number.NaN", "!Number.isNaN(1)", None, FixKind::Suggestion).into(),
+        ("(1, 2) === NaN", "Number.isNaN((1, 2))", None, FixKind::Suggestion).into(),
+        ("value === NaN", "value === NaN", None, FixKind::SafeFix).into(),
+        ("x === (doStuff(), NaN)", "x === (doStuff(), NaN)", None, FixKind::Suggestion).into(),
+        (
+            "function f(Number) { return x === NaN; }",
+            "function f(Number) { return x === NaN; }",
+            None,
+            FixKind::Suggestion,
+        )
+            .into(),
+        ("let Number; x == NaN", "let Number; x == NaN", None, FixKind::Suggestion).into(),
     ];
 
     Tester::new(UseIsnan::NAME, UseIsnan::PLUGIN, pass, fail).expect_fix(fix).test_and_snapshot();

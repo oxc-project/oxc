@@ -1,13 +1,17 @@
+use rustc_hash::FxHashMap;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
-    ast::{BindingPattern, Expression, MethodDefinitionKind},
+    ast::{
+        BindingPattern, Expression, FunctionType, MethodDefinitionKind, TSType, TSTypeAnnotation,
+        TSTypeName, TSTypeParameterInstantiation, TSTypeReference,
+    },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use rustc_hash::FxHashMap;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     context::LintContext,
@@ -116,7 +120,12 @@ impl Rule for RequireReturns {
         'visit_node: for node in ctx.nodes() {
             match node.kind() {
                 AstKind::Function(func) => {
-                    functions_to_check.insert(node.id(), (node, func.span, (func.r#async, false)));
+                    let attrs = if func.r#type == FunctionType::TSDeclareFunction {
+                        declared_return_attrs(func.return_type.as_deref(), func.r#async)
+                    } else {
+                        (func.r#async, false)
+                    };
+                    functions_to_check.insert(node.id(), (node, func.span, attrs));
                 }
                 AstKind::ArrowFunctionExpression(arrow_func) => {
                     functions_to_check.insert(
@@ -244,9 +253,12 @@ fn default_exempted_by() -> Vec<String> {
 /// - None: Not a `Promise` but some other expression
 fn is_promise_resolve_with_value(expr: &Expression, ctx: &LintContext) -> Option<bool> {
     // `return new Promise(...)`
-    if let Expression::NewExpression(new_expr) = expr
+    if let Expression::NewExpression(new_expr) = expr.without_parentheses()
         && new_expr.callee.is_specific_id("Promise")
     {
+        if is_void_type_arguments(new_expr.type_arguments.as_deref()) {
+            return Some(false);
+        }
         return new_expr
             .arguments
             // Get `new Promise(HERE, ...)`
@@ -291,6 +303,35 @@ fn is_promise_resolve_with_value(expr: &Expression, ctx: &LintContext) -> Option
     // Tests do not cover `return Promise.xxx()`, but should be...?
 
     None
+}
+
+/// Returns `(is_async, has_return_value)` derived from a `TSDeclareFunction`'s return type.
+fn declared_return_attrs(
+    return_type: Option<&TSTypeAnnotation<'_>>,
+    is_async: bool,
+) -> (bool, bool) {
+    let Some(annotation) = return_type else {
+        return (is_async, false);
+    };
+    match &annotation.type_annotation {
+        TSType::TSVoidKeyword(_) | TSType::TSUndefinedKeyword(_) | TSType::TSNeverKeyword(_) => {
+            (is_async, false)
+        }
+        TSType::TSTypePredicate(predicate) if predicate.asserts => (is_async, false),
+        TSType::TSTypeReference(type_ref) if is_void_promise_type(type_ref) => (true, false),
+        _ => (is_async, true),
+    }
+}
+
+fn is_void_type_arguments(type_arguments: Option<&TSTypeParameterInstantiation<'_>>) -> bool {
+    type_arguments.is_some_and(|args| matches!(args.params.first(), Some(TSType::TSVoidKeyword(_))))
+}
+
+fn is_void_promise_type(type_ref: &TSTypeReference<'_>) -> bool {
+    matches!(
+        &type_ref.type_name,
+        TSTypeName::IdentifierReference(ident) if ident.name == "Promise"
+    ) && is_void_type_arguments(type_ref.type_arguments.as_deref())
 }
 
 #[test]
@@ -1168,6 +1209,85 @@ fn test() {
 			       * Reads a test fixture.
 			       */
 			      export function readFixture(path: string);
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * @param ms time in millis
+			       */
+			      export const sleep = (ms: number) =>
+			        new Promise<void>((res) => setTimeout(res, ms));
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * @param ms time in millis
+			       */
+			      export const sleep = (ms: number) => {
+			        return new Promise<void>((res) => setTimeout(res, ms));
+			      };
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * @param ms time in millis
+			       */
+			      export const sleep = (ms: number) =>
+			        (new Promise<void>((res) => setTimeout(res, ms)));
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * Does it.
+			       * @param val The value.
+			       */
+			      export declare function quux(val: unknown): asserts val is string;
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * Does it.
+			       * @param val The value.
+			       */
+			      export declare function quux(val: unknown): asserts val;
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * Does it.
+			       * @param val The value.
+			       */
+			      export function quux(val: unknown): asserts val is string;
+			      export function quux(val: unknown) {}
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * Does it.
+			       * @param val The value.
+			       */
+			      export declare function quux(val: unknown): Promise<void>;
 			      ",
             None,
             None,
@@ -2270,6 +2390,79 @@ fn test() {
             Some(serde_json::json!([
               {
                 "forceRequireReturn": true,
+              },
+            ])),
+            None,
+        ),
+        (
+            "
+			      /**
+			       * Reads a test fixture.
+			       */
+			      export function readFixture(path: string): Promise<Buffer>;
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * Does it.
+			       * @param val The value.
+			       */
+			      export declare function quux(val: unknown): val is string;
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * Does it.
+			       * @param val The value.
+			       */
+			      export declare function quux(val: unknown): Promise<void>;
+			      ",
+            Some(serde_json::json!([
+              {
+                "forceReturnsWithAsync": true,
+              },
+            ])),
+            None,
+        ),
+        (
+            "
+			      /**
+			       * Does it.
+			       * @param val The value.
+			       */
+			      export declare function quux(val: unknown): Observable<void>;
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * Does it.
+			       * @param val The value.
+			       */
+			      export declare function quux(val: unknown): Lib.Promise<void>;
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * @param ms time in millis
+			       */
+			      export const sleep = (ms: number) =>
+			        new Promise<void>((res) => setTimeout(res, ms));
+			      ",
+            Some(serde_json::json!([
+              {
+                "forceReturnsWithAsync": true,
               },
             ])),
             None,

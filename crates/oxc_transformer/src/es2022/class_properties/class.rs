@@ -6,9 +6,7 @@ use oxc_ast::ast::*;
 use oxc_span::SPAN;
 use oxc_str::{Ident, static_ident};
 use oxc_syntax::{
-    node::NodeId,
     reference::ReferenceFlags,
-    scope::ScopeFlags,
     symbol::{SymbolFlags, SymbolId},
 };
 use oxc_traverse::{Ancestor, BoundIdentifier};
@@ -16,13 +14,13 @@ use oxc_traverse::{Ancestor, BoundIdentifier};
 use crate::{
     common::helper_loader::{Helper, helper_call_expr},
     context::TraverseCtx,
-    utils::ast_builder::create_assignment,
+    decorator::standard::StandardDecoratorState,
+    utils::ast_builder::{create_assignment, create_new_weakset, create_variable_declaration},
 };
 
 use super::{
-    ClassBindings, ClassDetails, ClassProperties, IdentIndexMap, PrivateProp,
-    constructor::InstanceInitsInsertLocation,
-    utils::{create_variable_declaration, exprs_into_stmts},
+    ClassBindings, ClassDetails, ClassIdentity, ClassProperties, IdentIndexMap, PrivateProp,
+    PrivateProps, utils::exprs_into_stmts,
 };
 
 // TODO(improve-on-babel): If outer scope is sloppy mode, all code which is moved to outside
@@ -45,7 +43,8 @@ use super::{
 impl<'a> ClassProperties<'a> {
     /// Perform first phase of transformation of class.
     ///
-    /// This is the only entry point into the transform upon entering class body.
+    /// This is the only entry point into the transform upon entering class body. Only called for
+    /// classes whose fields this transform lowers (see `unlowered_class` for the others).
     ///
     /// First we check if any transforms are necessary, and exit if not.
     ///
@@ -70,11 +69,23 @@ impl<'a> ClassProperties<'a> {
 
         // Get basic details about class
         let is_declaration = *class.r#type() == ClassType::ClassDeclaration;
+        // `export default class {}` converted to a class expression
+        let is_anonymous_default_export = !is_declaration
+            && class.id().is_none()
+            && matches!(ctx.ancestor(1), Ancestor::ExportDefaultDeclarationDeclaration(_));
         let mut class_name_binding = class.id().as_ref().map(BoundIdentifier::from_binding_ident);
         let class_scope_id = class.scope_id().get().unwrap();
         let has_super_class = class.heritage().is_some();
         let private_method_helpers_in_class_sequence =
             !is_declaration && Self::should_emit_private_method_helpers_in_class_sequence(ctx);
+
+        let lowering = ctx.state.class_lowering_of(class_scope_id);
+        let mut entry =
+            self.on_body_entry(body, &mut class_name_binding, class_scope_id, lowering, ctx);
+        let temps = entry.temps;
+        let instance_method_extras =
+            entry.state.as_ref().is_some_and(|state| state.instance_method_extras);
+        let transform_static_blocks = self.transform_static_blocks || temps.is_per_evaluation();
 
         // Check if class has any properties, private methods, or static blocks
         let mut instance_prop_count = 0;
@@ -97,9 +108,11 @@ impl<'a> ClassProperties<'a> {
                     // Create binding for private property key
                     if let Some(name) = prop.key.private_name() {
                         // Note: Current scope is outside class.
-                        let binding = ctx.generate_uid_in_current_hoist_scope(&name);
-                        private_props
-                            .insert(name, PrivateProp::new(binding, prop.r#static, None, false));
+                        let binding = temps.create_binding(&name, ctx);
+                        private_props.insert(
+                            name,
+                            PrivateProp::new(binding, prop.r#static, None, false, prop.span),
+                        );
                     }
 
                     if prop.r#static {
@@ -110,7 +123,7 @@ impl<'a> ClassProperties<'a> {
                 }
                 ClassElement::StaticBlock(_) => {
                     // Static block only necessitates transforming class if it's being transformed
-                    if self.transform_static_blocks {
+                    if transform_static_blocks {
                         has_static_private_method_or_static_block = true;
                     }
                 }
@@ -128,11 +141,8 @@ impl<'a> ClassProperties<'a> {
                             MethodDefinitionKind::Set => &format!("set_{private_name}"),
                             MethodDefinitionKind::Constructor => unreachable!(),
                         };
-                        let (scope_id, flags) = if private_method_helpers_in_class_sequence {
-                            (ctx.current_hoist_scope_id(), SymbolFlags::FunctionScopedVariable)
-                        } else {
-                            (ctx.current_block_scope_id(), SymbolFlags::Function)
-                        };
+                        let (scope_id, flags) = temps
+                            .private_method_scope(private_method_helpers_in_class_sequence, ctx);
                         let binding = ctx.generate_uid(name, scope_id, flags);
 
                         if let Some(prop) = private_props.get_mut(&private_name) {
@@ -147,6 +157,7 @@ impl<'a> ClassProperties<'a> {
                                     method.r#static,
                                     Some(method.kind),
                                     false,
+                                    method.span,
                                 ),
                             );
                         }
@@ -159,7 +170,7 @@ impl<'a> ClassProperties<'a> {
                         let dummy_binding = BoundIdentifier::new(Ident::empty(), SymbolId::new(0));
                         private_props.insert(
                             name,
-                            PrivateProp::new(dummy_binding, prop.r#static, None, true),
+                            PrivateProp::new(dummy_binding, prop.r#static, None, true, prop.span),
                         );
                     }
                 }
@@ -169,6 +180,7 @@ impl<'a> ClassProperties<'a> {
             }
         }
 
+        entry.configure_private_props(&mut private_props);
         self.private_field_count += private_props.len();
 
         // Exit if nothing to transform
@@ -176,13 +188,15 @@ impl<'a> ClassProperties<'a> {
             && !has_static_prop
             && !has_static_private_method_or_static_block
             && !has_instance_private_method
+            && !entry.is_decorated()
         {
             self.classes_stack.push(ClassDetails {
                 is_declaration,
                 private_method_helpers_in_class_sequence,
                 is_transform_required: false,
-                private_props: if private_props.is_empty() { None } else { Some(private_props) },
-                bindings: ClassBindings::dummy(),
+                private_props: PrivateProps::Lowered(private_props),
+                bindings: ClassBindings::dummy(self.private_fields_as_properties),
+                decorators: None,
             });
             return;
         }
@@ -190,16 +204,22 @@ impl<'a> ClassProperties<'a> {
         // Initialize class binding vars.
         // Static prop in class expression or anonymous `export default class {}` always require
         // temp var for class. Static prop in class declaration doesn't.
-        let need_temp_var = has_static_prop && (!is_declaration || class_name_binding.is_none());
+        // Anonymous `export default class {}` with static elements always has a temp var,
+        // so that static blocks are evaluated after the class is defined. A decorated class
+        // declaration is decorated through its name binding; it needs a temp var only for the
+        // reasons an undecorated class does.
+        let need_temp_var = ((entry.is_decorated() || has_static_prop)
+            && (!is_declaration || class_name_binding.is_none()))
+            || entry.static_accessor_binding.is_some()
+            || (is_anonymous_default_export
+                && (has_static_prop || has_static_private_method_or_static_block));
 
-        let outer_hoist_scope_id = ctx.current_hoist_scope_id();
         let class_temp_binding = if need_temp_var {
-            let temp_binding = ClassBindings::create_temp_binding(
-                class_name_binding.as_ref(),
-                outer_hoist_scope_id,
-                ctx,
-            );
-            if is_declaration {
+            let temp_binding = entry
+                .static_accessor_binding
+                .take()
+                .unwrap_or_else(|| temps.create_class_binding(class_name_binding.as_ref(), ctx));
+            if is_declaration && class_name_binding.is_none() {
                 // Anonymous `export default class {}`. Set class name binding to temp var.
                 // Actual class name will be set to this later.
                 class_name_binding = Some(temp_binding.clone());
@@ -208,7 +228,7 @@ impl<'a> ClassProperties<'a> {
                 // TODO(improve-on-babel): Inserting the temp var `var _Class` statement here is only
                 // to match Babel's output. It'd be simpler just to insert it at the end and get rid of
                 // `temp_var_is_created` that tracks whether it's done already or not.
-                ctx.state.var_declarations.insert_var(&temp_binding, &ctx.ast);
+                temps.declare(&temp_binding, ctx);
             }
             Some(temp_binding)
         } else {
@@ -219,30 +239,44 @@ impl<'a> ClassProperties<'a> {
             // `_Class_brand`
             let name = class_name_binding.as_ref().map_or_else(|| "Class", |binding| &binding.name);
             let name = &format!("_{name}_brand");
-            ctx.generate_uid_in_current_hoist_scope(name)
+            temps.create_binding(name, ctx)
         });
 
         let static_private_fields_use_temp = !is_declaration;
-        let class_bindings = ClassBindings::new(
+        // A decorated class ignores the `privateFieldsAsProperties` assumption: the decorator
+        // context's `access` object is built from the brand and WeakMap bindings created here
+        // (see `PrivateDecoratorAccess`). Each class records its own storage mode, which private
+        // uses look up.
+        let private_fields_as_properties =
+            self.private_fields_as_properties && !entry.is_decorated();
+        let mut class_bindings = ClassBindings::new(
             class_name_binding,
             class_temp_binding,
             class_brand_binding,
-            outer_hoist_scope_id,
+            temps,
             static_private_fields_use_temp,
             need_temp_var,
+            private_fields_as_properties,
         );
+        if lowering.class_binding_is_reassigned() {
+            class_bindings.identity = ClassIdentity::NameReassigned;
+        }
+
+        entry.configure_bindings(&mut class_bindings, &private_props, ctx);
+        entry.rewrite_expression_name(body, &class_bindings, is_declaration, ctx);
 
         // Add entry to `classes_stack`
         self.classes_stack.push(ClassDetails {
             is_declaration,
             private_method_helpers_in_class_sequence,
             is_transform_required: true,
-            private_props: if private_props.is_empty() { None } else { Some(private_props) },
+            private_props: PrivateProps::Lowered(private_props),
             bindings: class_bindings,
+            decorators: entry.state,
         });
 
         // Exit if no instance properties (public or private)
-        if instance_prop_count == 0 && !has_instance_private_method {
+        if instance_prop_count == 0 && !has_instance_private_method && !instance_method_extras {
             return;
         }
 
@@ -260,27 +294,28 @@ impl<'a> ClassProperties<'a> {
         let mut instance_inits =
             Vec::with_capacity(instance_prop_count + usize::from(has_instance_private_method));
 
-        // `_classPrivateMethodInitSpec(this, _C_brand);`
+        // Install private methods before extra initializers can access them.
         if has_instance_private_method {
             instance_inits.push(self.create_class_private_method_init_spec(ctx));
         }
+        self.push_instance_method_initializers(&mut instance_inits, ctx);
 
-        let mut constructor = None;
-        for element in &mut body.body {
+        let mut constructor_index = None;
+        for (index, element) in body.body.iter_mut().enumerate() {
             #[expect(clippy::match_same_arms)]
             match element {
                 ClassElement::PropertyDefinition(prop) => {
                     // Ignore `declare` properties as they don't have any runtime effect,
                     // and will be removed in the TypeScript transform later
                     if !prop.r#static && !prop.declare {
-                        self.convert_instance_property(prop, &mut instance_inits, ctx);
+                        self.on_instance_field_entry(prop, &mut instance_inits, ctx);
                     }
                 }
                 ClassElement::MethodDefinition(method) => {
                     if method.kind == MethodDefinitionKind::Constructor
                         && method.value.body.is_some()
                     {
-                        constructor = Some(method.value.as_mut());
+                        constructor_index = Some(index);
                     }
                 }
                 ClassElement::AccessorProperty(_) | ClassElement::TSIndexSignature(_) => {
@@ -290,101 +325,14 @@ impl<'a> ClassProperties<'a> {
             }
         }
 
-        // When `self.set_public_class_fields` and `self.remove_class_fields_without_initializer` are both true,
-        // we don't need to convert properties without initializers, that means `instance_prop_count != 0` but `instance_inits` may be empty.
-        if instance_inits.is_empty() {
-            return;
-        }
-
-        // Scope that instance property initializers will be inserted into.
-        // This is usually class constructor, but can also be a `_super` function which is created.
-        let instance_inits_scope_id;
-        // Scope of class constructor, if instance property initializers will be inserted into constructor.
-        // Used for checking for variable name clashes.
-        // e.g. `class C { prop = x(); constructor(x) {} }`
-        // - `x` in constructor needs to be renamed when `x()` is moved into constructor body.
-        // `None` if class has no existing constructor, as then there can't be any clashes.
-        let mut instance_inits_constructor_scope_id = None;
-
-        // Determine where to insert instance property initializers in constructor
-        let instance_inits_insert_location = if let Some(constructor) = constructor.as_deref_mut() {
-            if has_super_class {
-                let (insert_scopes, insert_location) =
-                    Self::replace_super_in_constructor(constructor, ctx);
-                instance_inits_scope_id = insert_scopes.insert_in_scope_id;
-                instance_inits_constructor_scope_id = insert_scopes.constructor_scope_id;
-                insert_location
-            } else {
-                let constructor_scope_id = constructor.scope_id();
-                instance_inits_scope_id = constructor_scope_id;
-                // Only record `constructor_scope_id` if constructor's scope has some bindings.
-                // If it doesn't, no need to check for shadowed symbols in instance prop initializers,
-                // because no bindings to clash with.
-                instance_inits_constructor_scope_id =
-                    if ctx.scoping().get_bindings(constructor_scope_id).is_empty() {
-                        None
-                    } else {
-                        Some(constructor_scope_id)
-                    };
-                InstanceInitsInsertLocation::ExistingConstructor(0)
-            }
-        } else {
-            // No existing constructor - create scope for one
-            let constructor_scope_id = ctx.scoping_mut().add_scope(
-                Some(class_scope_id),
-                NodeId::DUMMY,
-                ScopeFlags::Function | ScopeFlags::Constructor | ScopeFlags::StrictMode,
-            );
-            instance_inits_scope_id = constructor_scope_id;
-            InstanceInitsInsertLocation::NewConstructor
-        };
-
-        // Reparent property initializers scope to `instance_inits_scope_id`.
-        self.reparent_initializers_scope(
-            instance_inits.as_slice(),
-            instance_inits_scope_id,
-            instance_inits_constructor_scope_id,
+        self.insert_instance_initializers(
+            body,
+            instance_inits,
+            constructor_index,
+            class_scope_id,
+            has_super_class,
             ctx,
         );
-
-        // Insert instance initializers into constructor.
-        // Create a constructor if there isn't one.
-        match instance_inits_insert_location {
-            InstanceInitsInsertLocation::NewConstructor => {
-                Self::insert_constructor(
-                    body,
-                    instance_inits,
-                    has_super_class,
-                    instance_inits_scope_id,
-                    ctx,
-                );
-            }
-            InstanceInitsInsertLocation::ExistingConstructor(stmt_index) => {
-                self.insert_inits_into_constructor_as_statements(
-                    constructor.as_mut().unwrap(),
-                    instance_inits,
-                    stmt_index,
-                    ctx,
-                );
-            }
-            InstanceInitsInsertLocation::SuperFnInsideConstructor(super_binding) => {
-                self.create_super_function_inside_constructor(
-                    constructor.as_mut().unwrap(),
-                    instance_inits,
-                    &super_binding,
-                    instance_inits_scope_id,
-                    ctx,
-                );
-            }
-            InstanceInitsInsertLocation::SuperFnOutsideClass(super_binding) => {
-                self.create_super_function_outside_constructor(
-                    instance_inits,
-                    &super_binding,
-                    instance_inits_scope_id,
-                    ctx,
-                );
-            }
-        }
     }
 
     /// Transform class declaration on exit.
@@ -431,7 +379,11 @@ impl<'a> ClassProperties<'a> {
         }
         // Pop off stack. We're done!
         let class_details = self.classes_stack.pop();
-        if let Some(private_props) = &class_details.private_props {
+        if let Some(rewrite) = class_details.decorators.and_then(|state| state.declaration_rewrite)
+        {
+            self.decorator_state.schedule_declaration_rewrite(class.unstable_address(), rewrite);
+        }
+        if let Some(private_props) = class_details.private_props.lowered() {
             // Note: `private_props` can be non-empty even if `is_transform_required == false`,
             // if class contains private accessors, which we don't transform yet
             self.private_field_count -= private_props.len();
@@ -446,21 +398,66 @@ impl<'a> ClassProperties<'a> {
         // Static properties and static blocks
         self.current_class_mut().bindings.static_private_fields_use_temp = true;
 
-        // Transform static properties, remove static and instance properties, and move computed keys
-        // to before class
-        self.transform_class_elements(class, ctx);
+        self.on_class_exit(class, ctx);
 
         // Insert temp var for class if required. Name class if required.
         let class_details = self.classes_stack.last_mut();
+        let shadowed_name_declaration = if let Some(binding) = &class_details.bindings.shadowed_name
+        {
+            // Computed keys run before the class exists. Start with `undefined` so brand checks
+            // in keys can reject other objects without reading an uninitialized lexical binding.
+            // The `let` must be fresh for each evaluation of a declaration in a loop.
+            let declarator = VariableDeclarator::new(
+                SPAN,
+                binding.create_binding_pattern(ctx),
+                None,
+                None,
+                false,
+                ctx,
+            );
+            let declaration = Statement::new_variable_declaration(
+                SPAN,
+                VariableDeclarationKind::Let,
+                [declarator],
+                false,
+                ctx,
+            );
+
+            // A preserved static block runs during class evaluation, before after-class statements.
+            // Initialize the alias at the start of the first block, before its user code can call
+            // a method that uses it. Otherwise initialize before the extracted static initializers.
+            if let Some(block) = class.body.body.iter_mut().find_map(|element| match element {
+                ClassElement::StaticBlock(block) => Some(block),
+                _ => None,
+            }) {
+                let init = Expression::new_this_expression(SPAN, ctx);
+                let expr = create_assignment(binding, init, SPAN, ctx);
+                block.body.insert(0, Statement::new_expression_statement(SPAN, expr, ctx));
+            } else {
+                let init =
+                    class_details.bindings.name.as_ref().unwrap().create_read_expression(ctx);
+                let expr = create_assignment(binding, init, SPAN, ctx);
+                let stmt = Statement::new_expression_statement(SPAN, expr, ctx);
+                self.insert_after_stmts.insert(0, stmt);
+            }
+            Some(declaration)
+        } else {
+            None
+        };
         if let Some(temp_binding) = &class_details.bindings.temp {
             // Binding for class name is required
             if let Some(ident) = &class.id {
                 // For an anonymous class, `temp_var_is_created` assumes the class itself will bind
                 // the temp. If another transform changed the class ID, declare the temp separately.
                 if !class_details.bindings.temp_var_is_created
-                    || ident.symbol_id() != temp_binding.symbol_id
+                    || (class_details
+                        .bindings
+                        .name
+                        .as_ref()
+                        .is_some_and(|name| name.symbol_id == temp_binding.symbol_id)
+                        && ident.symbol_id() != temp_binding.symbol_id)
                 {
-                    ctx.state.var_declarations.insert_var(temp_binding, &ctx.ast);
+                    class_details.bindings.temps.declare(temp_binding, ctx);
                 }
 
                 // Insert `_Class = Class` after class.
@@ -498,14 +495,16 @@ impl<'a> ClassProperties<'a> {
         };
 
         if !self.insert_before.is_empty() {
+            // Computed keys move to before the class, in the scope containing the class
+            ctx.move_scopes_of_expressions(&self.insert_before, ctx.current_scope_id());
             ctx.state.statement_injector.insert_many_before(
                 &stmt_address,
                 exprs_into_stmts(self.insert_before.drain(..), &ctx.ast),
             );
         }
 
-        if let Some(private_props) = &class_details.private_props {
-            if self.private_fields_as_properties {
+        if let Some(private_props) = class_details.private_props.lowered() {
+            if class_details.bindings.private_fields_as_properties() {
                 let props_to_init: Vec<_> = private_props
                     .iter()
                     .filter_map(|(&name, prop)| {
@@ -513,15 +512,15 @@ impl<'a> ClassProperties<'a> {
                         if prop.is_method() || prop.is_accessor {
                             return None;
                         }
-                        Some((name, prop.binding.clone()))
+                        Some((name, prop.binding.clone(), prop.span))
                     })
                     .collect();
                 if !props_to_init.is_empty() {
                     let mut stmts = Vec::with_capacity(props_to_init.len());
-                    for (name, binding) in props_to_init {
+                    for (name, binding, span) in props_to_init {
                         // `var _prop = _classPrivateFieldLooseKey("prop");`
                         let value = Self::create_private_prop_key_loose(name, ctx);
-                        stmts.push(create_variable_declaration(&binding, value, ctx));
+                        stmts.push(create_variable_declaration(&binding, value, span, ctx));
                     }
                     ctx.state.statement_injector.insert_many_before(&stmt_address, stmts);
                 }
@@ -530,7 +529,10 @@ impl<'a> ClassProperties<'a> {
                 let mut has_method = false;
                 let mut stmts = Vec::new();
                 for prop in private_props.values() {
-                    if prop.is_static || (prop.is_method() && has_method) || prop.is_accessor {
+                    if prop.uses_static_lowering()
+                        || (prop.is_method() && has_method)
+                        || prop.is_accessor
+                    {
                         continue;
                     }
                     if prop.is_method() {
@@ -538,17 +540,32 @@ impl<'a> ClassProperties<'a> {
                         has_method = true;
                         let binding = class_details.bindings.brand();
                         let value = create_new_weakset(ctx);
-                        stmts.push(create_variable_declaration(binding, value, ctx));
+                        stmts.push(
+                            class_details
+                                .bindings
+                                .temps
+                                .declaration(binding, value, prop.span, ctx),
+                        );
                     } else {
                         // `var _prop = new WeakMap();`
                         let value = create_new_weakmap(&mut weakmap_symbol_id, ctx);
-                        stmts.push(create_variable_declaration(&prop.binding, value, ctx));
+                        stmts.push(class_details.bindings.temps.declaration(
+                            &prop.binding,
+                            value,
+                            prop.span,
+                            ctx,
+                        ));
                     }
                 }
                 if !stmts.is_empty() {
                     ctx.state.statement_injector.insert_many_before(&stmt_address, stmts);
                 }
             }
+        }
+
+        if let Some(declaration) = shadowed_name_declaration {
+            // `insert_many_before` prepends, so do this after inserting computed key evaluations.
+            ctx.state.statement_injector.insert_many_before(&stmt_address, [declaration]);
         }
 
         if !self.insert_after_stmts.is_empty() {
@@ -601,7 +618,7 @@ impl<'a> ClassProperties<'a> {
 
         // Pop off stack. We're done!
         let class_details = self.classes_stack.pop();
-        if let Some(private_props) = &class_details.private_props {
+        if let Some(private_props) = class_details.private_props.lowered() {
             // Note: `private_props` can be non-empty even if `is_transform_required == false`,
             // if class contains private accessors, which we don't transform yet
             self.private_field_count -= private_props.len();
@@ -614,10 +631,7 @@ impl<'a> ClassProperties<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Expression::ClassExpression(class) = expr else { unreachable!() };
-
-        // Transform static properties, remove static and instance properties, and move computed keys
-        // to before class
-        self.transform_class_elements(class, ctx);
+        let inferred_name = self.on_class_exit(class, ctx);
 
         // Insert expressions before / after class.
         // `C = class { [x()] = 1; static y = 2 };`
@@ -643,7 +657,7 @@ impl<'a> ClassProperties<'a> {
             // Private method helpers are emitted into the class-expression sequence (see below).
             expr_count += self.insert_after_stmts.len();
         }
-        if let Some(private_props) = &class_details.private_props {
+        if let Some(private_props) = class_details.private_props.lowered() {
             expr_count += private_props.len();
         }
 
@@ -660,12 +674,12 @@ impl<'a> ClassProperties<'a> {
         // (or `_prop = _classPrivateFieldLooseKey("prop")` if loose mode).
         // Babel has these always go first, regardless of order of class elements.
         // Also insert `var _prop;` temp var declarations for private static props.
-        if let Some(private_props) = &class_details.private_props {
+        if let Some(private_props) = class_details.private_props.lowered() {
             // Insert `var _prop;` declarations here rather than when binding was created to maintain
             // same order of `var` declarations as Babel.
             // `c = class C { #x = 1; static y = 2; }` -> `var _C, _x;`
             // TODO(improve-on-babel): Simplify this.
-            if self.private_fields_as_properties {
+            if class_details.bindings.private_fields_as_properties() {
                 exprs.extend(private_props.iter().filter_map(|(&name, prop)| {
                     // TODO: Output `_C_brand = new WeakSet()` for private instance method
                     if prop.is_method() || prop.is_accessor {
@@ -677,7 +691,7 @@ impl<'a> ClassProperties<'a> {
 
                     // `_prop = _classPrivateFieldLooseKey("prop")`
                     let value = Self::create_private_prop_key_loose(name, ctx);
-                    Some(create_assignment(&prop.binding, value, SPAN, ctx))
+                    Some(create_assignment(&prop.binding, value, prop.span, ctx))
                 }));
             } else {
                 let mut weakmap_symbol_id = None;
@@ -694,21 +708,21 @@ impl<'a> ClassProperties<'a> {
                         has_method = true;
                         // `_C_brand = new WeakSet()`
                         let binding = class_details.bindings.brand();
-                        ctx.state.var_declarations.insert_var(binding, &ctx.ast);
+                        class_details.bindings.temps.declare(binding, ctx);
                         let value = create_new_weakset(ctx);
-                        return Some(create_assignment(binding, value, SPAN, ctx));
+                        return Some(create_assignment(binding, value, prop.span, ctx));
                     }
 
                     // Insert `var _prop;` declaration
-                    ctx.state.var_declarations.insert_var(&prop.binding, &ctx.ast);
+                    class_details.bindings.temps.declare(&prop.binding, ctx);
 
-                    if prop.is_static {
+                    if prop.uses_static_lowering() {
                         return None;
                     }
 
                     // `_prop = new WeakMap()`
                     let value = create_new_weakmap(&mut weakmap_symbol_id, ctx);
-                    Some(create_assignment(&prop.binding, value, SPAN, ctx))
+                    Some(create_assignment(&prop.binding, value, prop.span, ctx))
                 }));
             }
         }
@@ -726,7 +740,7 @@ impl<'a> ClassProperties<'a> {
                 };
                 let id = func.id.take().expect("private method binding always has an id");
                 let binding = BoundIdentifier::from_binding_ident(&id);
-                ctx.state.var_declarations.insert_var(&binding, &ctx.ast);
+                class_details.bindings.temps.declare(&binding, ctx);
                 func.r#type = FunctionType::FunctionExpression;
                 let assignment =
                     create_assignment(&binding, Expression::FunctionExpression(func), SPAN, ctx);
@@ -747,7 +761,9 @@ impl<'a> ClassProperties<'a> {
                 .insert_many_after(&stmt_address, self.insert_after_stmts.drain(..));
         }
 
-        // Insert computed key initializers
+        // Insert computed key initializers.
+        // They move out of the class, into the scope containing the class expression.
+        ctx.move_scopes_of_expressions(&self.insert_before, ctx.current_scope_id());
         exprs.extend(self.insert_before.drain(..));
 
         // Insert class + static property assignments + static blocks
@@ -758,7 +774,12 @@ impl<'a> ClassProperties<'a> {
             }
 
             // `_Class = class {}`
-            let class_expr = expr.take_in(ctx);
+            let class_expr = match inferred_name {
+                Some(name) => {
+                    StandardDecoratorState::set_inferred_class_name(expr.take_in(ctx), name, ctx)
+                }
+                None => Self::preserve_anonymous_class_name(expr.take_in(ctx), true, ctx),
+            };
             let assignment = create_assignment(binding, class_expr, SPAN, ctx);
 
             if exprs.is_empty() && self.insert_after_exprs.is_empty() {
@@ -787,7 +808,12 @@ impl<'a> ClassProperties<'a> {
                 return;
             }
 
-            let class_expr = expr.take_in(ctx);
+            let class_expr = match inferred_name {
+                Some(name) => {
+                    StandardDecoratorState::set_inferred_class_name(expr.take_in(ctx), name, ctx)
+                }
+                None => Self::preserve_anonymous_class_name(expr.take_in(ctx), false, ctx),
+            };
             exprs.push(class_expr);
         }
 
@@ -810,7 +836,15 @@ impl<'a> ClassProperties<'a> {
     /// * Transform private methods and insert after class.
     /// * Extract computed key assignments and insert them before class.
     /// * Remove all properties, private methods and static blocks from class body.
-    fn transform_class_elements(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn transform_class_elements(
+        &mut self,
+        class: &mut Class<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> usize {
+        let details = self.current_class();
+        let transform_static_blocks =
+            self.transform_static_blocks || details.bindings.temps.is_per_evaluation();
+
         let mut class_methods = vec![];
         class.body.body.retain_mut(|element| {
             match element {
@@ -820,21 +854,20 @@ impl<'a> ClassProperties<'a> {
                         "`declare` property should have been removed in the TypeScript plugin's `exit_class`"
                     );
                     if prop.r#static {
-                        self.convert_static_property(prop, ctx);
-                    } else if prop.computed {
-                        self.extract_instance_prop_computed_key(prop, ctx);
+                        self.on_static_field(prop, ctx);
+                    } else {
+                        self.on_instance_field_exit(prop, ctx);
                     }
                     return false;
                 }
                 ClassElement::StaticBlock(block) => {
-                    if self.transform_static_blocks {
+                    if transform_static_blocks {
                         self.convert_static_block(block, ctx);
                         return false;
                     }
                 }
                 ClassElement::MethodDefinition(method) => {
-                    self.substitute_temp_var_for_method_computed_key(method, ctx);
-                    if let Some(statement) = self.convert_private_method(method, ctx) {
+                    if let Some(statement) = self.on_method(method, ctx) {
                         class_methods.push(statement);
                         return false;
                     }
@@ -850,7 +883,10 @@ impl<'a> ClassProperties<'a> {
         // All methods are moved to after the class, but need to be before static properties
         // TODO(improve-on-babel): Insertion order doesn't matter, and it more clear to insert according to
         // definition order.
+        let class_methods_count = class_methods.len();
         self.insert_after_stmts.splice(0..0, class_methods);
+
+        class_methods_count
     }
 
     /// Flag that static private fields should be transpiled using temp binding,
@@ -928,13 +964,5 @@ fn create_new_weakmap<'a>(
     let symbol_id = *symbol_id
         .get_or_insert_with(|| ctx.scoping().find_binding(ctx.current_scope_id(), weak_map));
     let ident = ctx.create_ident_expr(SPAN, weak_map, symbol_id, ReferenceFlags::Read);
-    Expression::new_new_expression_with_pure(SPAN, ident, None, [], true, ctx)
-}
-
-/// Create `new WeakSet()` expression.
-fn create_new_weakset<'a>(ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
-    let weak_set = static_ident!("WeakSet");
-    let symbol_id = ctx.scoping().find_binding(ctx.current_scope_id(), weak_set);
-    let ident = ctx.create_ident_expr(SPAN, weak_set, symbol_id, ReferenceFlags::Read);
     Expression::new_new_expression_with_pure(SPAN, ident, None, [], true, ctx)
 }

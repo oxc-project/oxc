@@ -19,7 +19,6 @@ pub fn is_valid_lone_unicode_property_of_strings(name_or_value: &str) -> bool {
     BINARY_UNICODE_PROPERTIES_OF_STRINGS.contains(name_or_value)
 }
 
-// spellchecker:off
 // # General_Category (gc)
 // https://unicode.org/Public/UCD/latest/ucd/PropertyValueAliases.txt
 static GC_PROPERTY_VALUES: Set<&'static str> = phf_set! {
@@ -126,6 +125,7 @@ static SC_PROPERTY_VALUES: Set<&'static str> = phf_set! {
     "Hung", "Old_Hungarian",
     "Ital", "Old_Italic",
     "Java", "Javanese",
+    "Jurc", "Jurchen",
     "Kali", "Kayah_Li",
     "Kana", "Katakana",
     "Kawi",
@@ -179,6 +179,7 @@ static SC_PROPERTY_VALUES: Set<&'static str> = phf_set! {
     "Ougr", "Old_Uyghur",
     "Palm", "Palmyrene",
     "Pauc", "Pau_Cin_Hau",
+    "Pcun", "Proto_Cuneiform",
     "Perm", "Old_Permic",
     "Phag", "Phags_Pa",
     "Phli", "Inscriptional_Pahlavi",
@@ -192,6 +193,7 @@ static SC_PROPERTY_VALUES: Set<&'static str> = phf_set! {
     "Samr", "Samaritan",
     "Sarb", "Old_South_Arabian",
     "Saur", "Saurashtra",
+    "Seal",
     "Sgnw", "SignWriting",
     "Shaw", "Shavian",
     "Shrd", "Sharada",
@@ -356,4 +358,3 @@ static BINARY_UNICODE_PROPERTIES_OF_STRINGS: Set<&'static str> = phf_set! {
     "RGI_Emoji_ZWJ_Sequence",
     "RGI_Emoji",
 };
-// spellchecker:on

@@ -14,17 +14,14 @@ use crate::{
         trivia::{FormatTrailingComments, is_alignable_block_comment},
     },
     print::{
-        BinaryLikeExpression, alias_union_breaks_after_operator, embed_hug,
-        is_line_ending_trailing_jsdoc_comment, type_alias_left_end, union_prints_itself,
+        BinaryLikeExpression, alias_union_breaks_after_operator, alias_union_owns_break, embed_hug,
+        is_line_ending_trailing_jsdoc_comment, type_alias_left_end,
     },
     utils::{
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
         object::{format_property_key, write_member_name},
-        tailwindcss::{
-            collapsed_class_list_width, tailwind_collapses_template_line_breaks,
-            tailwind_context_for_callee,
-        },
+        tailwindcss::{collapsed_class_list_width, tailwind_context_for_callee},
         typecast::is_cast_target,
     },
     write,
@@ -202,7 +199,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     (f.options().indent_width.value() + MIN_OVERLAP_FOR_BREAK) as usize;
 
                 // Handle computed properties
-                if property.computed {
+                if property.key.is_computed() {
                     write!(f, ["[", property.key(), "]"]);
                     f.source_text().text_for(&property.key).width() + 2 < text_width_for_break
                 } else if property.shorthand {
@@ -232,7 +229,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     (f.options().indent_width.value() + MIN_OVERLAP_FOR_BREAK) as usize;
 
                 // Handle computed properties
-                if property.computed {
+                if property.key.is_computed() {
                     write!(f, ["[", property.key(), "]"]);
                     f.source_text().text_for(&property.key).width() + 2 < text_width_for_break
                 } else {
@@ -245,7 +242,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 let text_width_for_break =
                     (f.options().indent_width.value() + MIN_OVERLAP_FOR_BREAK) as usize;
 
-                if property.computed {
+                if property.name.is_computed() {
                     write!(f, ["[", property.name(), "]"]);
                     f.source_text().text_for(&property.name).width() + 2 < text_width_for_break
                 } else {
@@ -275,7 +272,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 if property.readonly {
                     write!(f, ["readonly", space()]);
                 }
-                format_property_key(&property.key(), property.computed, f);
+                format_property_key(&property.key(), f);
                 if property.optional {
                     write!(f, "?");
                 }
@@ -304,7 +301,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     write!(f, ["override", space()]);
                 }
                 write!(f, ["accessor", space()]);
-                format_property_key(&property.key(), property.computed, f);
+                format_property_key(&property.key(), f);
                 if property.definite {
                     write!(f, "!");
                 }
@@ -433,22 +430,24 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
             return AssignmentLikeLayout::BreakLeftHandSide;
         }
 
-        // An alias-level union that runs its own printer owns the break and indentation under the `=`;
-        // a suppressed one prints verbatim and is laid out like any other type.
-        let alias_union_prints_itself = matches!(
+        // Before the alias union's predicates: they read the comments still to print,
+        // and only this layout prints any between here and the union (the operator's line run, after a line comment)
+        if has_line_comment_on_operator_line {
+            return AssignmentLikeLayout::BreakAfterOperator;
+        }
+
+        let alias_union_owns_break = matches!(
             self,
             AssignmentLike::TSTypeAliasDeclaration(decl)
-                if union_prints_itself(&decl.type_annotation, f.comments())
+                if alias_union_owns_break(&decl.type_annotation(), f)
         );
 
-        if has_line_comment_on_operator_line
-            || self.should_break_after_operator(
-                self.get_right_expression(),
-                is_left_short,
-                alias_union_prints_itself,
-                f,
-            )
-        {
+        if self.should_break_after_operator(
+            self.get_right_expression(),
+            is_left_short,
+            alias_union_owns_break,
+            f,
+        ) {
             return AssignmentLikeLayout::BreakAfterOperator;
         }
 
@@ -459,7 +458,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
         // The union's leading soft line break per member and one indent level;
         // the fluid group would stack a second indent on top when a long left-hand side makes it break before the union does.
         // (The end-of-line-comment case takes `BreakAfterOperator` above.)
-        if alias_union_prints_itself {
+        if alias_union_owns_break {
             return AssignmentLikeLayout::NeverBreakAfterOperator;
         }
 
@@ -693,7 +692,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
         &self,
         right_expression: Option<AstNode<'_, 'a, Expression<'a>>>,
         is_left_short: bool,
-        alias_union_prints_itself: bool,
+        alias_union_owns_break: bool,
         f: &mut JsFormatter<'_, 'a>,
     ) -> bool {
         let comments = f.context().comments();
@@ -707,6 +706,9 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     let is_generic = |ts_type: &TSType<'a>| -> bool {
                         match ts_type {
                             TSType::TSFunctionType(function) => function.type_parameters.is_some(),
+                            TSType::TSConstructorType(constructor) => {
+                                constructor.type_parameters.is_some()
+                            }
                             TSType::TSTypeReference(reference) => {
                                 reference.type_arguments.is_some()
                             }
@@ -719,7 +721,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 }
                 // `TSUnionType` has its own indentation logic,
                 // EXCEPT when the union suppresses it and relies on the operator-side break + indent instead.
-                TSType::TSUnionType(_) if alias_union_prints_itself => {
+                TSType::TSUnionType(_) if alias_union_owns_break => {
                     alias_union_breaks_after_operator(
                         decl,
                         comments
@@ -1251,6 +1253,10 @@ fn is_short_argument(
     callee: &Expression,
     f: &JsFormatter,
 ) -> bool {
+    // Decided by `callee` alone: a Tailwind one pushes its context, a non-Tailwind one hides an outer one
+    let collapses_tailwind_whitespace =
+        || tailwind_context_for_callee(callee, f).is_some_and(|ctx| !ctx.preserve_whitespace);
+
     match argument {
         Expression::Identifier(identifier) => identifier.name.width() <= threshold as usize,
         Expression::UnaryExpression(unary_expression) => {
@@ -1265,9 +1271,7 @@ fn is_short_argument(
             );
             let text = formatter.clean_text(f);
 
-            let width = if tailwind_context_for_callee(callee, f)
-                .is_some_and(|ctx| !ctx.preserve_whitespace)
-            {
+            let width = if collapses_tailwind_whitespace() {
                 // Opening and closing quotes, and the classes
                 2 + collapsed_class_list_width(&text[1..text.len() - 1])
             } else {
@@ -1281,7 +1285,7 @@ fn is_short_argument(
             // Prettier: https://github.com/prettier/prettier/blob/a043ac0d733c4d53f980aa73807a63fc914f23bd/src/language-js/print/assignment.js#L402-L405
             literal.quasis.len() == 1 && {
                 let raw = literal.quasis[0].value.raw;
-                if tailwind_collapses_template_line_breaks(Some(callee), f) {
+                if collapses_tailwind_whitespace() {
                     collapsed_class_list_width(&raw) <= threshold as usize
                 } else {
                     raw.width() <= threshold as usize && !raw.contains('\n')

@@ -7,7 +7,9 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, ast_util::variable_declaration_kind, context::LintContext,
+    AstNode,
+    ast_util::{is_method_call, variable_declaration_kind},
+    context::LintContext,
     rule::Rule,
 };
 
@@ -56,6 +58,7 @@ declare_oxc_lint!(
     BadCharAtComparison,
     oxc,
     correctness,
+    recommended,
     version = "0.0.22",
     short_description = "Warns when a single-character string access is compared with a string of length greater than 1.",
 );

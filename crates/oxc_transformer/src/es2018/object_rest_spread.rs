@@ -34,13 +34,16 @@ use serde::Deserialize;
 use oxc_allocator::{Address, ArenaBox, ArenaVec, GetAddress, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_diagnostics::OxcDiagnostic;
-use oxc_ecmascript::{BoundNames, ToJsString, WithoutGlobalReferenceInformation};
+use oxc_ecmascript::{BoundNames, PropName, ToJsString, WithoutGlobalReferenceInformation};
 use oxc_semantic::{ScopeFlags, ScopeId, SymbolFlags};
 use oxc_span::{GetSpan, SPAN};
-use oxc_traverse::{Ancestor, MaybeBoundIdentifier, Traverse};
+use oxc_traverse::{Ancestor, BoundIdentifier, MaybeBoundIdentifier, Traverse};
 
 use crate::{
-    common::helper_loader::{Helper, helper_call, helper_call_expr, helper_load},
+    common::{
+        duplicate::duplicate_expression,
+        helper_loader::{Helper, helper_call, helper_call_expr, helper_load},
+    },
     context::TraverseCtx,
     state::TransformState,
     utils::ast_builder::arrow_function_body_as_function_body_mut,
@@ -202,7 +205,7 @@ impl<'a> ObjectRestSpread<'a> {
         // If not an top `({ ...y })`, walk the pattern and create references for all the objects with a rest.
         if !matches!(&assign_expr.left, AssignmentTarget::ObjectAssignmentTarget(t) if t.rest.is_some())
         {
-            self.walk_and_replace_nested_object_target(expr, ctx);
+            Self::walk_and_replace_nested_object_target(expr, ctx);
             return;
         }
 
@@ -221,8 +224,6 @@ impl<'a> ObjectRestSpread<'a> {
 
         let data = Self::walk_assignment_target(&mut assign_expr.left, &mut new_decls, state, ctx);
 
-        Self::insert_var_declaration_before_containing_statement(new_decls, ctx);
-
         // Make an sequence expression.
         let mut expressions = ArenaVec::new_in(ctx);
         let op = AssignmentOperator::Assign;
@@ -237,6 +238,22 @@ impl<'a> ObjectRestSpread<'a> {
                 ctx,
             ));
         }
+
+        // Computed keys run after the RHS, and only when this assignment is evaluated.
+        for decl in &mut new_decls {
+            if let Some(init) = decl.init.take() {
+                let BindingPattern::BindingIdentifier(ident) = &decl.id else { unreachable!() };
+                let binding = BoundIdentifier::from_binding_ident(ident);
+                expressions.push(Expression::new_assignment_expression(
+                    SPAN,
+                    op,
+                    binding.create_write_target(ctx),
+                    init,
+                    ctx,
+                ));
+            }
+        }
+        Self::insert_var_declaration_before_containing_statement(new_decls, ctx);
 
         // Insert `{} = _foo`
         expressions.push(Expression::new_assignment_expression(
@@ -261,11 +278,7 @@ impl<'a> ObjectRestSpread<'a> {
 
         // Insert final read `_foo` only if the expression result is consumed.
         // e.g. remove for `({ a2, ...b2 } = c2)`, keep for `(x, ({ a2, ...b2 } = c2))`.
-        let is_expression_statement = ctx
-            .ancestors()
-            .find(|a| !matches!(a, Ancestor::ParenthesizedExpressionExpression(_)))
-            .is_some_and(|a| matches!(a, Ancestor::ExpressionStatementExpression(_)));
-        if !is_expression_statement {
+        if !Self::is_expression_statement(ctx) {
             expressions.push(reference_builder.create_read_expression(ctx));
         }
 
@@ -361,34 +374,59 @@ impl<'a> ObjectRestSpread<'a> {
                     })
             }
             AssignmentTarget::ArrayAssignmentTarget(t) => {
-                t.elements.iter().flatten().any(|e| match e {
-                    AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(t) => {
-                        Self::has_nested_target_rest(&t.binding)
-                    }
-                    _ => Self::has_nested_target_rest(e.to_assignment_target()),
-                }) || t.rest.as_ref().is_some_and(|r| Self::has_nested_target_rest(&r.target))
+                t.elements
+                    .iter()
+                    .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+                    .any(|e| match e {
+                        AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(t) => {
+                            Self::has_nested_target_rest(&t.binding)
+                        }
+                        _ => Self::has_nested_target_rest(e.to_assignment_target()),
+                    })
+                    || t.rest.as_ref().is_some_and(|r| Self::has_nested_target_rest(&r.target))
             }
             _ => false,
         }
     }
 
-    #[expect(clippy::unused_self)]
-    fn walk_and_replace_nested_object_target(
-        &self,
-        expr: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
+    fn walk_and_replace_nested_object_target(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::AssignmentExpression(assign_expr) = expr else {
             return;
         };
         let mut decls = vec![];
         let mut exprs = vec![];
         Self::recursive_walk_assignment_target(&mut assign_expr.left, &mut decls, &mut exprs, ctx);
+        // The extracted object-rest assignments must not replace the original assignment's value.
+        let result = (!Self::is_expression_statement(ctx)).then(|| {
+            let result = ctx.generate_uid_in_current_hoist_scope("ref");
+            let id = result.create_binding_pattern(ctx);
+            decls.push(VariableDeclarator::new(SPAN, id, None, None, false, ctx));
+            result
+        });
         Self::insert_var_declaration_before_containing_statement(decls, ctx);
         expr.replace_with(|expr| {
-            let expressions = ArenaVec::from_iter_in(iter::chain([expr], exprs), ctx);
+            let expr = if let Some(result) = &result {
+                Expression::new_assignment_expression(
+                    SPAN,
+                    AssignmentOperator::Assign,
+                    result.create_write_target(ctx),
+                    expr,
+                    ctx,
+                )
+            } else {
+                expr
+            };
+            let result = result.map(|result| result.create_read_expression(ctx));
+            let expressions =
+                ArenaVec::from_iter_in(iter::once(expr).chain(exprs).chain(result), ctx);
             Expression::new_sequence_expression(SPAN, expressions, ctx)
         });
+    }
+
+    fn is_expression_statement(ctx: &TraverseCtx<'a>) -> bool {
+        ctx.ancestors()
+            .find(|a| !matches!(a, Ancestor::ParenthesizedExpressionExpression(_)))
+            .is_some_and(|a| matches!(a, Ancestor::ExpressionStatementExpression(_)))
     }
 
     // Insert `var _foo` before the statement that contains the transformed assignment.
@@ -437,8 +475,13 @@ impl<'a> ObjectRestSpread<'a> {
     ) {
         match pat {
             AssignmentTarget::ArrayAssignmentTarget(t) => {
-                for e in t.elements.iter_mut().flatten() {
+                for e in t.elements.iter_mut().filter_map(
+                    ArrayAssignmentTargetElement::as_assignment_target_maybe_default_mut,
+                ) {
                     Self::recursive_walk_assignment_target_maybe_default(e, decls, exprs, ctx);
+                }
+                if let Some(rest) = &mut t.rest {
+                    Self::recursive_walk_assignment_target(&mut rest.target, decls, exprs, ctx);
                 }
             }
             AssignmentTarget::ObjectAssignmentTarget(t) => {
@@ -511,16 +554,15 @@ impl<'a> ObjectRestSpread<'a> {
 
         for prop in obj_expr.properties.drain(..) {
             if let ObjectPropertyKind::SpreadProperty(mut spread_prop) = prop {
-                Self::make_object_spread(&mut call_expr, &mut props, ctx);
                 let arg = spread_prop.argument.take_in(ctx);
-                call_expr.as_mut().unwrap().arguments.push(Argument::from(arg));
+                call_expr = Some(Self::make_object_spread(call_expr, &mut props, Some(arg), ctx));
             } else {
                 props.push(prop);
             }
         }
 
         if !props.is_empty() {
-            Self::make_object_spread(&mut call_expr, &mut props, ctx);
+            call_expr = Some(Self::make_object_spread(call_expr, &mut props, None, ctx));
         }
 
         let mut final_call = call_expr.unwrap();
@@ -529,34 +571,65 @@ impl<'a> ObjectRestSpread<'a> {
     }
 
     fn make_object_spread(
-        expr: &mut Option<ArenaBox<'a, CallExpression<'a>>>,
+        expr: Option<ArenaBox<'a, CallExpression<'a>>>,
         props: &mut ArenaVec<'a, ObjectPropertyKind<'a>>,
+        spread: Option<Expression<'a>>,
         ctx: &mut TraverseCtx<'a>,
-    ) {
-        let had_props = !props.is_empty();
+    ) -> ArenaBox<'a, CallExpression<'a>> {
+        let has_proto = expr.is_some()
+            && props.iter().any(|prop| {
+                matches!(prop, ObjectPropertyKind::ObjectProperty(_))
+                    && matches!(prop.prop_name(), Some(("__proto__", _)))
+            });
+        let len = props.len();
         let obj = Expression::new_object_expression(
             SPAN,
-            // Reserve maximize might be used space for new vec
-            mem::replace(props, ArenaVec::with_capacity_in(props.capacity() - props.len(), ctx)),
+            mem::replace(props, ArenaVec::with_capacity_in(props.capacity() - len, ctx)),
             ctx,
         );
-        let arguments = if let Some(call_expr) = expr.take() {
-            let arg = Expression::CallExpression(call_expr);
-            let arg = Argument::from(arg);
-            if had_props {
-                let empty_object = Expression::new_object_expression(SPAN, [], ctx);
-                ArenaVec::from_array_in(
-                    [arg, Argument::from(empty_object), Argument::from(obj)],
+        let (target, descriptors) = match expr {
+            None => (obj, None),
+            Some(call) if len == 0 => (Expression::CallExpression(call), None),
+            Some(call) if has_proto => {
+                // Keep the literal intact so accessor pairs and methods using `super` share
+                // a home object. Only reuse it for descriptors if it has other properties.
+                let (obj, descriptors) = if len == 1 {
+                    (obj, None)
+                } else {
+                    let (assignment, reference) = duplicate_expression(obj, false, ctx);
+                    (assignment, Some(reference))
+                };
+                // Reading the literal's prototype handles both null and ignored primitive values.
+                let proto = helper_call_expr(
+                    Helper::GetPrototypeOf,
+                    ArenaVec::from_value_in(Argument::from(obj), ctx),
                     ctx,
-                )
-            } else {
-                ArenaVec::from_value_in(arg, ctx)
+                );
+                let args = ArenaVec::from_array_in(
+                    [Argument::CallExpression(call), Argument::from(proto)],
+                    ctx,
+                );
+                let call = helper_call(Helper::SetPrototypeOf, args, ctx);
+                if descriptors.is_none() && spread.is_none() {
+                    return call;
+                }
+                (Expression::CallExpression(call), descriptors)
             }
-        } else {
-            ArenaVec::from_value_in(Argument::from(obj), ctx)
+            Some(call) => (Expression::CallExpression(call), Some(obj)),
         };
-        let new_expr = helper_call(Helper::ObjectSpread2, arguments, ctx);
-        expr.replace(new_expr);
+        // objectSpread2 copies descriptors at even indices and spreads values at odd indices.
+        let capacity = if descriptors.is_some() { 3 } else { 1 };
+        let mut arguments =
+            ArenaVec::with_capacity_in(capacity + usize::from(spread.is_some()), ctx);
+        arguments.push(Argument::from(target));
+        if let Some(obj) = descriptors {
+            arguments.push(Argument::new_object_expression(SPAN, [], ctx));
+            arguments.push(Argument::from(obj));
+        }
+        if let Some(arg) = spread {
+            arguments.push(Argument::from(arg));
+        }
+        helper_call(Helper::ObjectSpread2, arguments, ctx)
     }
 }
 
@@ -569,6 +642,7 @@ impl<'a> ObjectRestSpread<'a> {
             if Self::has_nested_object_rest(&param.pattern) {
                 Self::replace_rest_element(
                     VariableDeclarationKind::Var,
+                    VariableDeclarationKind::Let,
                     &mut param.pattern,
                     &mut body.statements,
                     scope_id,
@@ -587,6 +661,7 @@ impl<'a> ObjectRestSpread<'a> {
                 let body = arrow_function_body_as_function_body_mut(&mut arrow.body, ctx);
                 Self::replace_rest_element(
                     VariableDeclarationKind::Var,
+                    VariableDeclarationKind::Let,
                     &mut param.pattern,
                     &mut body.statements,
                     scope_id,
@@ -598,22 +673,42 @@ impl<'a> ObjectRestSpread<'a> {
 
     // Transform `try {} catch ({...x}) {}`.
     fn transform_catch_clause(clause: &mut CatchClause<'a>, ctx: &mut TraverseCtx<'a>) {
+        // The new `_ref` parameter is bound in the catch clause scope.
+        let scope_id = clause.scope_id();
         let Some(param) = &mut clause.param else { unreachable!() };
         if Self::has_nested_object_rest(&param.pattern) {
-            let scope_id = clause.body.scope_id();
             // Remove `SymbolFlags::CatchVariable`.
             param.pattern.bound_names(&mut |ident| {
                 ctx.scoping_mut()
                     .symbol_flags_mut(ident.symbol_id())
                     .remove(SymbolFlags::CatchVariable);
             });
+            let body_len = clause.body.body.len();
             Self::replace_rest_element(
                 VariableDeclarationKind::Var,
+                VariableDeclarationKind::Let,
                 &mut param.pattern,
                 &mut clause.body.body,
                 scope_id,
                 ctx,
             );
+            // The patterns moved out of the parameter are now `let` declarations inserted at the
+            // start of the catch body, so their bindings belong to the body scope.
+            let body_scope_id = clause.body.scope_id();
+            let inserted = clause.body.body.len() - body_len;
+            for stmt in &clause.body.body[..inserted] {
+                let Statement::VariableDeclaration(decl) = stmt else { unreachable!() };
+                decl.bound_names(&mut |ident| {
+                    ctx.scoping_mut().move_binding_by_symbol_id(
+                        scope_id,
+                        body_scope_id,
+                        ident.symbol_id(),
+                    );
+                });
+            }
+            // Scopes within the moved patterns (e.g. functions in default values) now live in
+            // the body scope too.
+            ctx.move_scopes_of_statements(&clause.body.body[..inserted], body_scope_id);
         }
     }
 
@@ -634,21 +729,37 @@ impl<'a> ObjectRestSpread<'a> {
                 let old_scope_id =
                     if decl.kind.is_var() { ctx.current_hoist_scope_id() } else { scope_id };
 
+                // The names of `for (var { a, ...b } of c)` belong to the enclosing
+                // function, so they stay `var` in the loop body and in its scope.
+                let is_var = decl.kind.is_var();
+                let binding_kind = if is_var {
+                    VariableDeclarationKind::Var
+                } else {
+                    VariableDeclarationKind::Let
+                };
+                let body_len = block.body.len();
                 Self::replace_rest_element(
                     decl.kind,
+                    binding_kind,
                     &mut declarator.id,
                     &mut block.body,
                     old_scope_id,
                     ctx,
                 );
+                // The patterns moved out of the loop head are inserted at the start of the body,
+                // so scopes within them (e.g. functions in default values) now live in the body scope.
+                let inserted = block.body.len() - body_len;
+                ctx.move_scopes_of_statements(&block.body[..inserted], new_scope_id);
 
                 // Move the bindings from the for init scope to scope of the loop body.
-                for symbol_id in bound_symbol_ids {
-                    ctx.scoping_mut().move_binding_by_symbol_id(
-                        old_scope_id,
-                        new_scope_id,
-                        symbol_id,
-                    );
+                if !is_var {
+                    for symbol_id in bound_symbol_ids {
+                        ctx.scoping_mut().move_binding_by_symbol_id(
+                            old_scope_id,
+                            new_scope_id,
+                            symbol_id,
+                        );
+                    }
                 }
             }
         }
@@ -677,7 +788,7 @@ impl<'a> ObjectRestSpread<'a> {
             ArenaVec::from_value_in(VariableDeclarator::new(SPAN, id, None, None, false, ctx), ctx);
         let decl = VariableDeclaration::boxed(SPAN, kind, declarations, false, ctx);
         *left = ForStatementLeft::VariableDeclaration(decl);
-        Self::try_replace_statement_with_block(body, scope_id, ctx);
+        let body_scope_id = Self::try_replace_statement_with_block(body, scope_id, ctx);
         let Statement::BlockStatement(block) = body else {
             unreachable!();
         };
@@ -686,6 +797,9 @@ impl<'a> ObjectRestSpread<'a> {
         let expr = Expression::new_assignment_expression(SPAN, operator, assign_left, right, ctx);
         let stmt = Statement::new_expression_statement(SPAN, expr, ctx);
         block.body.insert(0, stmt);
+        // The assignment target moved out of the loop head is now in the body, so scopes within
+        // it (e.g. functions in default values) now live in the body scope.
+        ctx.move_scopes_of_statements(&block.body[..1], body_scope_id);
     }
 
     fn try_replace_statement_with_block(
@@ -706,6 +820,10 @@ impl<'a> ObjectRestSpread<'a> {
             };
             Statement::new_block_statement_with_scope_id(span, stmts, scope_id, ctx)
         });
+        // The original body statement is now inside the new block, so its scopes are children
+        // of the block scope.
+        let Statement::BlockStatement(block) = stmt else { unreachable!() };
+        ctx.move_scopes_of_statements(&block.body, scope_id);
         scope_id
     }
 
@@ -717,7 +835,10 @@ impl<'a> ObjectRestSpread<'a> {
                     || pat.properties.iter().any(|p| Self::has_nested_object_rest(&p.value))
             }
             BindingPattern::ArrayPattern(pat) => {
-                pat.elements.iter().any(|e| e.as_ref().is_some_and(Self::has_nested_object_rest))
+                pat.elements
+                    .iter()
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
+                    .any(Self::has_nested_object_rest)
                     || pat.rest.as_ref().is_some_and(|e| Self::has_nested_object_rest(&e.argument))
             }
             BindingPattern::AssignmentPattern(pat) => Self::has_nested_object_rest(&pat.left),
@@ -727,8 +848,11 @@ impl<'a> ObjectRestSpread<'a> {
 
     /// Move the binding to the body if it contains an object rest.
     /// The object pattern will be transform by `transform_object_pattern` afterwards.
+    /// `kind` gives the symbol flags of the reference that replaces the pattern, and
+    /// `binding_kind` declares the moved pattern.
     fn replace_rest_element(
         kind: VariableDeclarationKind,
+        binding_kind: VariableDeclarationKind,
         pattern: &mut BindingPattern<'a>,
         body: &mut ArenaVec<'a, Statement<'a>>,
         scope_id: ScopeId,
@@ -738,12 +862,18 @@ impl<'a> ObjectRestSpread<'a> {
             // Replace the object pattern, no need to walk the object properties.
             BindingPattern::ObjectPattern(_) => {
                 Self::replace_object_pattern_and_insert_into_block_body(
-                    kind, pattern, body, scope_id, ctx,
+                    kind,
+                    binding_kind,
+                    pattern,
+                    body,
+                    scope_id,
+                    ctx,
                 );
             }
             BindingPattern::AssignmentPattern(pat) => {
                 Self::replace_object_pattern_and_insert_into_block_body(
                     kind,
+                    binding_kind,
                     &mut pat.left,
                     body,
                     scope_id,
@@ -752,31 +882,43 @@ impl<'a> ObjectRestSpread<'a> {
             }
             // Or replace all occurrences of object pattern inside array pattern.
             BindingPattern::ArrayPattern(pat) => {
-                for element in pat.elements.iter_mut().flatten() {
-                    Self::replace_rest_element(kind, element, body, scope_id, ctx);
+                for element in
+                    pat.elements.iter_mut().filter_map(ArrayPatternElement::as_binding_pattern_mut)
+                {
+                    Self::replace_rest_element(kind, binding_kind, element, body, scope_id, ctx);
                 }
                 if let Some(element) = &mut pat.rest {
-                    Self::replace_rest_element(kind, &mut element.argument, body, scope_id, ctx);
+                    Self::replace_rest_element(
+                        kind,
+                        binding_kind,
+                        &mut element.argument,
+                        body,
+                        scope_id,
+                        ctx,
+                    );
                 }
             }
             BindingPattern::BindingIdentifier(_) => {}
         }
     }
 
-    // Add `let {...x} = _ref` to body.
+    // Add `let {...x} = _ref` (or `var`, see `binding_kind`) to body.
     fn replace_object_pattern_and_insert_into_block_body(
         kind: VariableDeclarationKind,
+        binding_kind: VariableDeclarationKind,
         pat: &mut BindingPattern<'a>,
         body: &mut ArenaVec<'a, Statement<'a>>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let decl = Self::create_temporary_reference_for_binding(kind, pat, scope_id, ctx);
+        let decl =
+            Self::create_temporary_reference_for_binding(kind, binding_kind, pat, scope_id, ctx);
         body.insert(0, Statement::VariableDeclaration(decl));
     }
 
     fn create_temporary_reference_for_binding(
         kind: VariableDeclarationKind,
+        binding_kind: VariableDeclarationKind,
         pat: &mut BindingPattern<'a>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
@@ -788,18 +930,21 @@ impl<'a> ObjectRestSpread<'a> {
             flags |= SymbolFlags::CatchVariable;
         }
         let bound_identifier = ctx.generate_uid("ref", scope_id, flags);
-        let kind = VariableDeclarationKind::Let;
         let id = mem::replace(pat, bound_identifier.create_binding_pattern(ctx));
-        id.bound_names(&mut |ident| {
-            *ctx.scoping_mut().symbol_flags_mut(ident.symbol_id()) =
-                SymbolFlags::BlockScopedVariable;
-        });
+        // A `var` binding keeps its flags, which may also hold those of a redeclaration
+        // such as a function of the same name. Other bindings become block-scoped.
+        if binding_kind != VariableDeclarationKind::Var {
+            let binding_flags = kind_to_symbol_flags(binding_kind);
+            id.bound_names(&mut |ident| {
+                *ctx.scoping_mut().symbol_flags_mut(ident.symbol_id()) = binding_flags;
+            });
+        }
         let init = bound_identifier.create_read_expression(ctx);
         let declarations = ArenaVec::from_value_in(
             VariableDeclarator::new(SPAN, id, None, Some(init), false, ctx),
             ctx,
         );
-        VariableDeclaration::boxed(SPAN, kind, declarations, false, ctx)
+        VariableDeclaration::boxed(SPAN, binding_kind, declarations, false, ctx)
     }
 }
 
@@ -839,17 +984,11 @@ impl<'a> ObjectRestSpread<'a> {
         // It is syntax error or inside for loop if missing initializer in destructuring pattern.
         let init = decl.init.as_mut().unwrap();
 
-        // Use the scope of the identifier, scope is different for
-        // `for (var {...x} = {};;);` and `for (let {...x} = {};;);`
-        // TODO: improve this by getting the value only once.
-        let mut scope_id = ctx.current_scope_id();
-        let mut symbol_flags = kind_to_symbol_flags(kind);
-        let symbols = ctx.scoping();
-        decl.id.bound_names(&mut |ident| {
-            let symbol_id = ident.symbol_id();
-            scope_id = symbols.symbol_scope_id(symbol_id);
-            symbol_flags.insert(symbols.symbol_flags(symbol_id));
-        });
+        // The temporaries are declared alongside the pattern, but do not share its
+        // redeclarations. A `var` temporary is hoisted even if the pattern binds a catch parameter.
+        let scope_id =
+            if kind.is_var() { ctx.current_hoist_scope_id() } else { ctx.current_scope_id() };
+        let symbol_flags = kind_to_symbol_flags(kind);
 
         let state = State::new(kind, symbol_flags, scope_id);
         let mut new_decls = vec![];
@@ -960,7 +1099,7 @@ impl<'a> ObjectRestSpread<'a> {
             BindingPattern::ArrayPattern(array_pat) => array_pat
                 .elements
                 .iter_mut()
-                .flatten()
+                .filter_map(ArrayPatternElement::as_binding_pattern_mut)
                 .flat_map(|p| self.recursive_walk_binding_pattern(p, state, ctx))
                 .collect::<Vec<_>>(),
             BindingPattern::AssignmentPattern(assign_pat) => {
@@ -1008,7 +1147,7 @@ impl<'a> ObjectRestSpread<'a> {
             }
             // `let { 'a', ... rest }`
             // `let { ['a'], ... rest }`
-            PropertyKey::StringLiteral(lit) => {
+            PropertyKey::StaticStringLiteral(lit) | PropertyKey::StringLiteral(lit) => {
                 let name = lit.value;
                 let expr = Expression::new_string_literal(lit.span, name, None, ctx);
                 Some(ArrayExpressionElement::from(expr))
@@ -1017,6 +1156,20 @@ impl<'a> ObjectRestSpread<'a> {
             PropertyKey::TemplateLiteral(lit) if lit.is_no_substitution_template() => {
                 let quasis = ArenaVec::from_value_in(lit.quasis[0].clone(), ctx);
                 let expr = Expression::new_template_literal(lit.span, quasis, [], ctx);
+                Some(ArrayExpressionElement::from(expr))
+            }
+            // `let { 1: a, ... rest }`
+            PropertyKey::StaticNumericLiteral(lit) => {
+                let s = lit.to_js_string(&WithoutGlobalReferenceInformation {}).unwrap();
+                let s = Str::from_cow_in(&s, ctx);
+                let expr = Expression::new_string_literal(lit.span, s, None, ctx);
+                Some(ArrayExpressionElement::from(expr))
+            }
+            // `let { 1n: a, ... rest }`
+            PropertyKey::StaticBigIntLiteral(lit) => {
+                let s = lit.to_js_string(&WithoutGlobalReferenceInformation {}).unwrap();
+                let s = Str::from_cow_in(&s, ctx);
+                let expr = Expression::new_string_literal(lit.span, s, None, ctx);
                 Some(ArrayExpressionElement::from(expr))
             }
             PropertyKey::PrivateIdentifier(_) => {

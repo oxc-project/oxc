@@ -1,9 +1,11 @@
 use lazy_regex::Regex;
+
 use oxc_ast::{
     AstKind,
     ast::{
-        ArrayAssignmentTarget, AssignmentTarget, AssignmentTargetMaybeDefault,
-        AssignmentTargetProperty, BindingPattern, ClassElement, ObjectAssignmentTarget,
+        ArrayAssignmentTarget, ArrayAssignmentTargetElement, ArrayPatternElement, AssignmentTarget,
+        AssignmentTargetMaybeDefault, AssignmentTargetProperty, BindingPattern, ClassElement,
+        ObjectAssignmentTarget,
     },
 };
 
@@ -283,23 +285,19 @@ impl NoUnusedVars {
                 })
             }
             BindingPattern::ArrayPattern(arr) => {
-                for el in arr.elements.iter().flatten() {
+                for el in arr.elements.iter().filter_map(ArrayPatternElement::as_binding_pattern) {
                     let status = self.search_binding_pattern(target, el);
-                    match el.get_binding_identifier() {
+                    match el {
                         // el is a simple pattern for the symbol we're looking
                         // for. Check if it is ignored.
-                        Some(id) if target == id => {
+                        BindingPattern::BindingIdentifier(id) if target == id.as_ref() => {
                             return status.ignore(self.is_ignored_array_destructured(&id.name));
                         }
-                        // el is a destructuring pattern containing the target
-                        // symbol; our search is done, propegate it upwards
-                        None if status.is_found() => {
-                            debug_assert!(el.is_destructuring_pattern());
-                            return status;
-                        }
-                        // el is a simple pattern for a different symbol, or is
-                        // a destructuring pattern that doesn't contain the target. Keep looking
-                        Some(_) | None => {}
+                        // el is a defaulted or destructuring pattern containing
+                        // the target symbol; our search is done, propagate it upwards
+                        _ if status.is_found() => return status,
+                        // el is a pattern that doesn't contain the target. Keep looking
+                        _ => {}
                     }
                 }
 
@@ -374,7 +372,11 @@ impl NoUnusedVars {
         arr: &ArrayAssignmentTarget<'a>,
     ) -> FoundStatus {
         // check each element in the array spread assignment
-        for el in arr.elements.iter().flatten() {
+        for el in arr
+            .elements
+            .iter()
+            .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+        {
             let status = self.search_assignment_maybe_default(target, el);
 
             // if we found the target symbol and it's not nested in some
@@ -463,8 +465,7 @@ impl NoUnusedVars {
 mod test {
     use oxc_str::Str;
 
-    use super::super::NoUnusedVars;
-    use super::{IgnoreReason, Ignored};
+    use super::{super::NoUnusedVars, IgnoreReason, Ignored};
     use crate::rule::Rule as _;
 
     impl std::cmp::PartialEq for super::Ignored {

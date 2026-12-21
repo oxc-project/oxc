@@ -2,7 +2,7 @@ use std::cell::Cell;
 
 use bitflags::bitflags;
 
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds};
+use oxc_allocator::CloneIn;
 use oxc_ast_macros::ast;
 use oxc_estree::ESTree;
 use oxc_span::{ContentEq, GetSpan, Span};
@@ -121,11 +121,16 @@ pub enum CommentContent {
     /// `/* @__KEY__ */` or `/* #__KEY__ */`
     /// <https://esbuild.github.io/api/#mangle-key>
     PropertyKey = 13,
+
+    /// Prevents inlining the following call, e.g. `/* @__NOINLINE__ */ f()`.
+    NoInline = 14,
 }
 
 bitflags! {
-    #[derive(Default, Debug, Clone, Copy, Eq, PartialEq)]
     /// State of newlines around a comment.
+    #[ast]
+    #[derive(Default, Debug, Clone, Copy, Eq, PartialEq)]
+    #[generate_derive(CloneIn, ContentEq)]
     pub struct CommentNewlines: u8 {
         /// Preceded by a newline
         const Leading = 1 << 0;
@@ -133,29 +138,6 @@ bitflags! {
         const Trailing = 1 << 1;
         /// No newlines before or after
         const None = 0;
-    }
-}
-
-/// Dummy type to communicate the content of `CommentFlags` to `oxc_ast_tools`.
-#[ast(foreign = CommentNewlines)]
-#[expect(dead_code)]
-struct CommentNewlinesAlias(u8);
-
-impl ContentEq for CommentNewlines {
-    fn content_eq(&self, other: &Self) -> bool {
-        self == other
-    }
-}
-
-impl<'alloc> CloneIn<'alloc> for CommentNewlines {
-    type Cloned = Self;
-
-    fn clone_in_impl(
-        &self,
-        _with_semantic_ids: CloneInSemanticIds,
-        _: &'alloc Allocator,
-    ) -> Self::Cloned {
-        *self
     }
 }
 
@@ -222,9 +204,10 @@ pub struct Comment {
     #[estree(skip)]
     pub attached_to: u32,
 
-    /// ID of the owning node, remapped by semantic analysis through a shared reference.
+    /// ID of the owning node, or `None` if unassigned or orphaned.
+    /// Remapped by semantic analysis through a shared reference.
     #[estree(skip)]
-    pub node_id: Cell<NodeId>,
+    pub node_id: Cell<Option<NodeId>>,
 
     /// Where to print the comment relative to its owner.
     #[estree(skip)]
@@ -260,7 +243,7 @@ impl Comment {
             position: CommentPosition::Trailing,
             newlines: CommentNewlines::None,
             content: CommentContent::None,
-            node_id: Cell::new(NodeId::DUMMY),
+            node_id: Cell::new(None),
             placement: CommentPlacement::Leading,
         }
     }
@@ -358,6 +341,12 @@ impl Comment {
     #[inline]
     pub fn is_property_key_annotation(&self) -> bool {
         self.content == CommentContent::PropertyKey && self.is_leading()
+    }
+
+    /// Is a leading `/* @__NOINLINE__ */` or `/* #__NOINLINE__ */` annotation.
+    #[inline]
+    pub fn is_no_inline_annotation(&self) -> bool {
+        self.content == CommentContent::NoInline && self.is_leading()
     }
 
     /// Is webpack magic comment.
