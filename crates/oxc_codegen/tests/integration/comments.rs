@@ -365,7 +365,7 @@ fn restricted_operand_comments() {
 }
 
 #[test]
-fn catch_comments_after_removing_finally() {
+fn trailing_comments_after_removing_else_or_finally() {
     use oxc_allocator::Allocator;
     use oxc_ast::ast::Statement;
     use oxc_codegen::Codegen;
@@ -373,14 +373,16 @@ fn catch_comments_after_removing_finally() {
     use oxc_span::SourceType;
 
     let allocator = Allocator::default();
-    let source = "try {} catch {} /* keep */ finally {} /* end */";
+    let source = "if (x) {} /* if */ else {}\ntry {} catch {} /* keep */ finally {} /* end */";
     let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
-    let Statement::TryStatement(stmt) = &mut program.body[0] else { unreachable!() };
+    let Statement::IfStatement(stmt) = &mut program.body[0] else { unreachable!() };
+    stmt.alternate = None;
+    let Statement::TryStatement(stmt) = &mut program.body[1] else { unreachable!() };
     stmt.finalizer = None;
 
     for (minify, expected) in [
-        (false, "try {} catch {}\n/* keep */\n/* end */\n"),
-        (true, "try{}catch{}\n/* keep */\n/* end */\n"),
+        (false, "if (x) {}\n/* if */\ntry {} catch {}\n/* keep */\n/* end */\n"),
+        (true, "if(x){}\n/* if */\ntry{}catch{}\n/* keep */\n/* end */\n"),
     ] {
         let mut options = crate::default_options();
         options.minify = minify;
@@ -1313,6 +1315,24 @@ pub mod legal {
     #[test]
     fn legal_inline_comment() {
         snapshot("legal_inline_comments", &cases());
+    }
+
+    #[test]
+    fn inline_licenses_survive_removed_and_missing_owners_in_source_order() {
+        use oxc_allocator::Allocator;
+        use oxc_codegen::Codegen;
+        use oxc_parser::Source;
+        use oxc_span::SourceType;
+
+        let allocator = Allocator::default();
+        let source = "/*! first */\n// gone\na();\n/*! second */\nb();\n/*! third */\nc();";
+        let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+        program.body.remove(0);
+        program.comments[2].node_id.set(None);
+        assert_eq!(
+            Codegen::new().build(&program).code,
+            "b();\n/*! third */\nc();\n/*! first */\n/*! second */\n"
+        );
     }
 
     #[test]

@@ -7,8 +7,6 @@ use oxc_ast::{
     Comment, CommentContent, CommentKind, CommentPlacement,
     ast::{Expression, Program, Statement},
 };
-#[cfg(debug_assertions)]
-use oxc_ast_visit::{Visit, walk};
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
 use oxc_syntax::node::NodeId;
 
@@ -22,7 +20,6 @@ pub enum Slot {
     Trailing,
     Dangling,
     Annotation,
-    End,
 }
 
 impl Slot {
@@ -32,42 +29,6 @@ impl Slot {
 }
 
 pub type CommentsMap = FxHashMap<(NodeId, Slot), CommentList>;
-
-struct LiveOwners<'slots>(&'slots mut [u8]);
-
-impl LiveOwners<'_> {
-    const LIVE: u8 = 1 << 7;
-
-    fn mark(&mut self, id: NodeId) {
-        if let Some(slots) = self.0.get_mut(id.index()) {
-            *slots |= Self::LIVE;
-        }
-    }
-
-    fn contains(&self, id: NodeId) -> bool {
-        self.0.get(id.index()).is_some_and(|slots| slots & Self::LIVE != 0)
-    }
-}
-
-#[cfg(debug_assertions)]
-impl<'a> Visit<'a> for LiveOwners<'_> {
-    fn enter_node(&mut self, kind: oxc_ast::AstKind<'a>) {
-        self.mark(kind.node_id());
-    }
-
-    fn visit_expression(&mut self, mut expr: &Expression<'a>) {
-        loop {
-            let (left, right) = match expr {
-                Expression::BinaryExpression(binary) => (&binary.left, &binary.right),
-                Expression::LogicalExpression(logical) => (&logical.left, &logical.right),
-                _ => return walk::walk_expression(self, expr),
-            };
-            self.mark(expr.node_id());
-            self.visit_expression(right);
-            expr = left;
-        }
-    }
-}
 
 /// Whether [`Codegen::print_comments`] breaks the line between two adjacent comments.
 fn breaks_line_between(prev: &Comment, comment: &Comment) -> bool {
@@ -164,7 +125,7 @@ impl Codegen<'_> {
                 };
                 (owner, slot)
             } else if comment.is_legal() {
-                (NodeId::ROOT, Slot::End)
+                (NodeId::ROOT, Slot::Trailing)
             } else {
                 continue;
             };
@@ -363,7 +324,6 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_leading_comments(&mut self, id: NodeId) {
-        self.mark_comment_owner(id);
         if let Some(comments) = self.take_comments(id, Slot::Leading) {
             self.print_comments(&comments);
         }
@@ -382,26 +342,12 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn mark_comment_owner(&mut self, id: NodeId) {
-        LiveOwners(&mut self.comment_slots).mark(id);
-    }
-
-    pub(crate) fn mark_expression_owners(&mut self, mut expression: &Expression<'_>) {
-        while let Expression::ParenthesizedExpression(paren) = expression {
-            self.mark_comment_owner(paren.node_id());
-            expression = &paren.expression;
-        }
-        self.mark_comment_owner(expression.node_id());
-    }
-
-    #[inline]
     pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>) {
         let id = stmt.node_id();
-        if let Some(bits) = self.comment_slots.get_mut(id.index()) {
-            *bits |= LiveOwners::LIVE;
-            if *bits & (Slot::Leading.mask() | Slot::Dangling.mask()) == 0 {
-                return;
-            }
+        if let Some(bits) = self.comment_slots.get(id.index())
+            && bits & (Slot::Leading.mask() | Slot::Dangling.mask()) == 0
+        {
+            return;
         }
         let prints_dangling = match stmt {
             Statement::BlockStatement(_)
@@ -431,40 +377,21 @@ impl Codegen<'_> {
         }
     }
 
-    pub(crate) fn print_remaining_comments(&mut self, program: &Program<'_>) {
-        if !self.comments.is_empty() && self.has_slot(Slot::Annotation) {
-            self.comments.retain(|&(_, slot), _| slot != Slot::Annotation);
-        }
+    pub(crate) fn print_program_trailing_comments(&mut self) {
         if self.comments.is_empty() {
             return;
         }
-        if self.comments.iter().any(|(&(owner, _), group)| {
-            owner != NodeId::ROOT && group.iter().any(|comment| !comment.is_legal())
-        }) {
-            let mut live = LiveOwners(&mut self.comment_slots);
-            live.mark(program.node_id());
-            #[cfg(debug_assertions)]
-            {
-                let mut visited = vec![0; live.0.len()];
-                let mut checked = LiveOwners(&mut visited);
-                checked.visit_program(program);
-                for &(owner, _) in self.comments.keys() {
-                    debug_assert_eq!(live.contains(owner), checked.contains(owner), "{owner:?}");
-                }
-            }
-            self.comments.retain(|(owner, _), group| {
-                if !live.contains(*owner) {
-                    group.retain(|comment| comment.is_legal());
-                }
-                !group.is_empty()
-            });
-            if self.comments.is_empty() {
-                return;
-            }
+        let mut trailing = self.take_comments(NodeId::ROOT, Slot::Trailing).unwrap_or_default();
+        // Inline licenses must survive even when a transform removes their owner.
+        if self.options.comments.legal.is_inline() && !self.comments.is_empty() {
+            trailing.extend(
+                self.comments.drain().flat_map(|(_, group)| group).filter(Comment::is_legal),
+            );
+            trailing.sort_unstable_by_key(|comment| comment.span.start);
         }
-        let mut remaining: Vec<_> = self.comments.drain().flat_map(|(_, group)| group).collect();
-        remaining.sort_unstable_by_key(|comment| comment.span.start);
-        self.print_standalone_comments(&remaining);
+        if !trailing.is_empty() {
+            self.print_standalone_comments(&trailing);
+        }
     }
 
     #[inline]
@@ -521,7 +448,6 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_leading_comments_anchored_to_self(&mut self, id: NodeId) {
-        self.mark_comment_owner(id);
         if let Some(comments) = self.take_comments(id, Slot::Leading) {
             self.print_comments_anchored_to_self(&comments);
         }
