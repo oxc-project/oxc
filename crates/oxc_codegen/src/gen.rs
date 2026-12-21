@@ -221,6 +221,14 @@ impl Gen for IfStatement<'_> {
     }
 }
 
+impl Codegen<'_> {
+    fn print_control_flow_expression(&mut self, expr: &Expression<'_>, precedence: Precedence) {
+        self.print_leading_comments_before_expression(expr);
+        expr.print_expr(self, precedence, Context::empty());
+        self.print_inline_trailing_comments(expr.node_id());
+    }
+}
+
 fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
     p.print_space_before_identifier();
     // A synthetic condition can contain source expressions, such as the props
@@ -237,11 +245,7 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
     p.print_str("if");
     p.print_soft_space();
     p.print_ascii_byte(b'(');
-    p.print_leading_comments_before_expression(&if_stmt.test);
-    p.print_expression(&if_stmt.test);
-    if !p.comments.is_empty() {
-        p.print_inline_trailing_comments(if_stmt.test.node_id());
-    }
+    p.print_control_flow_expression(&if_stmt.test, Precedence::Lowest);
     p.print_ascii_byte(b')');
     #[cfg(feature = "sourcemap")]
     if let Some(builder) = synthetic_sourcemap {
@@ -253,7 +257,8 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
             p.print_soft_space();
             p.print_block_statement(block, ctx);
             if if_stmt.alternate.is_some() {
-                p.print_soft_space();
+                p.print_inline_trailing_comments(block.node_id());
+                p.print_soft_space_after_comments();
             } else {
                 p.print_soft_newline();
             }
@@ -291,9 +296,10 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
                 p.print_soft_newline();
             }
             Statement::IfStatement(if_stmt) => {
-                p.mark_comment_owner(if_stmt.node_id());
                 p.print_hard_space();
+                p.print_leading_comments_anchored_to_self(if_stmt.node_id());
                 print_if(if_stmt, p, ctx);
+                p.print_trailing_comments(if_stmt.node_id());
             }
             stmt => p.print_body(stmt, ctx),
         }
@@ -348,14 +354,14 @@ impl Gen for ForStatement<'_> {
 
         if let Some(test) = self.test.as_ref() {
             p.print_soft_space();
-            p.print_expression(test);
+            p.print_control_flow_expression(test, Precedence::Lowest);
         }
 
         p.print_semicolon();
 
         if let Some(update) = self.update.as_ref() {
             p.print_soft_space();
-            p.print_expression(update);
+            p.print_control_flow_expression(update, Precedence::Lowest);
         }
 
         p.print_ascii_byte(b')');
@@ -372,11 +378,11 @@ impl Gen for ForInStatement<'_> {
         p.print_soft_space();
         p.print_ascii_byte(b'(');
         self.left.print(p, Context::FORBID_IN);
-        p.print_soft_space();
+        p.print_soft_space_after_comments();
         p.print_space_before_identifier();
         p.print_str("in");
         p.print_soft_space();
-        p.print_expression(&self.right);
+        p.print_control_flow_expression(&self.right, Precedence::Lowest);
         p.print_ascii_byte(b')');
         p.print_body(&self.body, ctx);
     }
@@ -436,11 +442,11 @@ impl Gen for ForOfStatement<'_> {
             || (!self.r#await
                 && matches!(&self.left, ForStatementLeft::AssignmentTargetIdentifier(id) if p.get_identifier_reference_name(id) == "async"));
         p.wrap(wrap, |p| self.left.print(p, ctx));
-        p.print_soft_space();
+        p.print_soft_space_after_comments();
         p.print_space_before_identifier();
         p.print_str("of");
         p.print_soft_space();
-        self.right.print_expr(p, Precedence::Comma, Context::empty());
+        p.print_control_flow_expression(&self.right, Precedence::Comma);
         p.print_ascii_byte(b')');
         p.print_body(&self.body, ctx);
     }
@@ -448,23 +454,25 @@ impl Gen for ForOfStatement<'_> {
 
 impl Gen for ForStatementInit<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.mark_comment_owner(self.node_id());
+        p.print_leading_comments_anchored_to_self(self.node_id());
         match self {
             Self::VariableDeclaration(var) => var.print(p, ctx),
             _ => self.to_expression().print_expr(p, Precedence::Lowest, ctx),
         }
+        p.print_inline_trailing_comments(self.node_id());
     }
 }
 
 impl Gen for ForStatementLeft<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.mark_comment_owner(self.node_id());
+        p.print_leading_comments_anchored_to_self(self.node_id());
         match self {
             ForStatementLeft::VariableDeclaration(var) => var.print(p, ctx),
             match_assignment_target!(ForStatementLeft) => {
                 self.to_assignment_target().print(p, ctx);
             }
         }
+        p.print_inline_trailing_comments(self.node_id());
     }
 }
 
@@ -476,7 +484,7 @@ impl Gen for WhileStatement<'_> {
         p.print_str("while");
         p.print_soft_space();
         p.print_ascii_byte(b'(');
-        p.print_expression(&self.test);
+        p.print_control_flow_expression(&self.test, Precedence::Lowest);
         p.print_ascii_byte(b')');
         p.print_body(&self.body, ctx);
     }
@@ -492,13 +500,11 @@ impl Gen for DoWhileStatement<'_> {
             Statement::BlockStatement(block) => {
                 p.print_soft_space();
                 p.print_block_statement(block, ctx);
-                p.print_soft_space();
+                p.print_inline_trailing_comments(block.node_id());
+                p.print_soft_space_after_comments();
             }
             Statement::EmptyStatement(s) => {
-                p.print_leading_comments(s.node_id());
-                p.add_source_mapping(s.span);
-                p.print_semicolon();
-                p.print_soft_newline();
+                p.print_empty_body(s, true);
                 p.print_indent();
             }
             _ => {
@@ -513,7 +519,7 @@ impl Gen for DoWhileStatement<'_> {
         p.print_str("while");
         p.print_soft_space();
         p.print_ascii_byte(b'(');
-        p.print_expression(&self.test);
+        p.print_control_flow_expression(&self.test, Precedence::Lowest);
         p.print_ascii_byte(b')');
         p.print_semicolon_after_statement();
     }
@@ -564,12 +570,16 @@ impl Gen for SwitchStatement<'_> {
         p.print_str("switch");
         p.print_soft_space();
         p.print_ascii_byte(b'(');
-        p.print_expression(&self.discriminant);
+        p.print_control_flow_expression(&self.discriminant, Precedence::Lowest);
         p.print_ascii_byte(b')');
         p.print_soft_space();
-        p.print_curly_braces(self.span, self.cases.is_empty(), |p| {
+        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
+        p.print_curly_braces(self.span, self.cases.is_empty() && dangling.is_none(), |p| {
             for case in &self.cases {
                 case.print(p, ctx);
+            }
+            if let Some(comments) = dangling {
+                p.print_standalone_comments(&comments);
             }
         });
         p.print_soft_newline();
@@ -587,7 +597,7 @@ impl Gen for SwitchCase<'_> {
             Some(test) => {
                 p.print_str("case");
                 p.print_soft_space();
-                p.print_expression(test);
+                p.print_control_flow_expression(test, Precedence::Lowest);
             }
             None => p.print_str("default"),
         }
@@ -648,11 +658,19 @@ impl Gen for TryStatement<'_> {
         p.print_str("try");
         p.print_soft_space();
         p.print_block_statement(&self.block, ctx);
+        p.print_inline_trailing_comments(self.block.node_id());
         if let Some(handler) = &self.handler {
             handler.r#gen(p, ctx);
+            if self.finalizer.is_none() {
+                // If compression removed `finally`, the comment now trails the whole statement.
+                p.print_soft_newline();
+                p.print_trailing_comments(handler.node_id());
+                return;
+            }
+            p.print_inline_trailing_comments(handler.node_id());
         }
         if let Some(finalizer) = &self.finalizer {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             p.print_str("finally");
             p.print_soft_space();
             p.print_block_statement(finalizer, ctx);
@@ -663,17 +681,18 @@ impl Gen for TryStatement<'_> {
 
 impl Gen for CatchClause<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_soft_space();
+        p.print_soft_space_after_comments();
         p.print_leading_comments_anchored_to_self(self.node_id());
         p.print_str("catch");
         if let Some(param) = &self.param {
-            p.mark_comment_owner(param.node_id());
             p.print_soft_space();
             p.print_ascii_byte(b'(');
+            p.print_leading_comments_anchored_to_self(param.node_id());
             param.pattern.print(p, ctx);
             if let Some(type_annotation) = &param.type_annotation {
                 p.print_type_annotation(type_annotation, ctx);
             }
+            p.print_inline_trailing_comments(param.node_id());
             p.print_ascii_byte(b')');
         }
         p.print_soft_space_before_comments(self.body.node_id());
@@ -700,7 +719,7 @@ impl Gen for WithStatement<'_> {
         p.add_source_mapping(self.span);
         p.print_str("with");
         p.print_ascii_byte(b'(');
-        p.print_expression(&self.object);
+        p.print_control_flow_expression(&self.object, Precedence::Lowest);
         p.print_ascii_byte(b')');
         p.print_body(&self.body, ctx);
     }
@@ -1454,11 +1473,12 @@ impl Gen for BindingIdentifier<'_> {
 
 impl Gen for LabelIdentifier<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.mark_comment_owner(self.node_id());
+        p.print_leading_comments_anchored_to_self(self.node_id());
         let name = p.get_label_name(self);
         p.print_space_before_identifier();
         p.add_source_mapping_for_name(self.span, name);
         p.print_name(name);
+        p.print_inline_trailing_comments(self.node_id());
     }
 }
 

@@ -410,13 +410,15 @@ impl Codegen<'_> {
                 return;
             }
         }
-        self.print_statement_comment_groups(id, matches!(stmt, Statement::BlockStatement(_)));
+        let prints_dangling = matches!(stmt, Statement::BlockStatement(_))
+            || matches!(stmt, Statement::SwitchStatement(s) if s.cases.is_empty());
+        self.print_statement_comment_groups(id, prints_dangling);
     }
 
     #[cold]
-    fn print_statement_comment_groups(&mut self, id: NodeId, block: bool) {
+    fn print_statement_comment_groups(&mut self, id: NodeId, prints_dangling: bool) {
         let mut leading = self.take_comments(id, Slot::Leading);
-        if !block && let Some(dangling) = self.take_comments(id, Slot::Dangling) {
+        if !prints_dangling && let Some(dangling) = self.take_comments(id, Slot::Dangling) {
             leading.get_or_insert_default().extend(dangling);
         }
         if let Some(comments) = leading {
