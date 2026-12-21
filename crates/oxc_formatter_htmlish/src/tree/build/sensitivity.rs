@@ -127,9 +127,24 @@ impl Builder<'_> {
         while let Some(id) = next {
             let (prev, after) = (self.tree[id].prev, self.tree[id].next);
             let (mut leading, mut trailing) = if branches {
+                // A branch's edges are its fragment's, which Svelte trims but where it keeps them (`preserveWhitespace`, `"strict"`, a `pre`)
+                let kept = !self.tree.rules.fragment_edges_trimmed
+                    || self.tree[parent].keeps_fragment_edges;
                 (
-                    self.side_sensitive_through(id, parent, self.flow_edge(id, true), None, true),
-                    self.side_sensitive_through(id, parent, self.flow_edge(id, false), None, false),
+                    kept && self.side_sensitive_through(
+                        id,
+                        parent,
+                        self.flow_edge(id, true),
+                        None,
+                        true,
+                    ),
+                    kept && self.side_sensitive_through(
+                        id,
+                        parent,
+                        self.flow_edge(id, false),
+                        None,
+                        false,
+                    ),
                 )
             } else if let Some(&Flows { forward, backward }) = flows.get(index) {
                 let before = index.checked_sub(1).and_then(|i| flows[i].backward);
