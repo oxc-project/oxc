@@ -186,10 +186,15 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn has_comment(&self, id: NodeId) -> bool {
-        self.has_slot(Slot::Leading)
+        self.has_comment_in_slot(id, Slot::Leading)
+    }
+
+    #[inline]
+    pub(crate) fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
+        self.has_slot(slot)
             && self.comment_slots.get(id.index()).map_or_else(
-                || self.comments.contains_key(&(id, Slot::Leading)),
-                |bits| bits & Slot::Leading.mask() != 0,
+                || self.comments.contains_key(&(id, slot)),
+                |bits| bits & slot.mask() != 0,
             )
     }
 
@@ -218,7 +223,7 @@ impl Codegen<'_> {
     }
 
     pub(crate) fn ts_trailing_comment_breaks_line(&self, id: NodeId) -> bool {
-        !self.options.minify && self.comments_break_line(id, Slot::Trailing)
+        self.comments_break_line(id, Slot::Trailing)
     }
 
     pub(crate) fn annotation_breaks_line(&self, id: NodeId) -> bool {
@@ -254,9 +259,7 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_jsx_comments(&mut self, id: NodeId, slot: Slot) {
-        if !self.options.minify
-            && let Some(comments) = self.take_comments(id, slot)
-        {
+        if let Some(comments) = self.take_comments(id, slot) {
             if slot == Slot::Trailing {
                 self.print_after_token(&comments);
             } else {
@@ -270,21 +273,22 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_ts_leading_comments(&mut self, id: NodeId) {
-        if !self.options.minify
-            && let Some(comments) = self.take_comments(id, Slot::Leading)
-        {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
             self.print_comments_anchored_to_self(&comments);
         }
     }
 
     pub(crate) fn print_ts_member_end(&mut self, id: NodeId) {
-        if !self.options.minify
-            && let Some(comments) = self.take_comments(id, Slot::Trailing)
+        if let Some(comments) = self.take_comments(id, Slot::Trailing)
             && let Some((last, rest)) = comments.split_last()
         {
             self.print_after_token(rest);
             self.print_soft_space();
             self.print_comment(last);
+            if last.is_line() {
+                self.print_hard_newline();
+                return;
+            }
         }
         self.print_soft_newline();
     }
@@ -302,9 +306,7 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_ts_comments_after_token(&mut self, id: NodeId, slot: Slot) {
-        if !self.options.minify
-            && let Some(comments) = self.take_comments(id, slot)
-        {
+        if let Some(comments) = self.take_comments(id, slot) {
             if slot == Slot::Leading && comments[0].preceded_by_newline() {
                 self.print_comments_anchored_to_self(&comments);
             } else {
@@ -315,7 +317,7 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_ts_trailing_comments(&mut self, id: NodeId) {
-        self.print_ts_comments_after_token(id, Slot::Trailing);
+        self.print_inline_trailing_comments(id);
     }
 
     #[inline]
@@ -433,9 +435,8 @@ impl Codegen<'_> {
             owner != NodeId::ROOT && group.iter().any(|comment| !comment.is_legal())
         }) {
             let mut live = LiveOwners(&mut self.comment_slots);
-            if program.source_type.is_typescript()
-                || program.source_type.is_jsx()
-                || self.options.minify
+            if !self.options.minify
+                && (program.source_type.is_typescript() || program.source_type.is_jsx())
             {
                 live.visit_program(program);
             } else {
@@ -481,6 +482,7 @@ impl Codegen<'_> {
     pub(crate) fn print_inline_trailing_comments(&mut self, id: NodeId) {
         if let Some(comments) = self.take_comments(id, Slot::Trailing) {
             self.print_after_token(&comments);
+            self.inline_comment_end = self.code_len();
         }
     }
 

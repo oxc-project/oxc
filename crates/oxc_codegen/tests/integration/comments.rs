@@ -1,6 +1,6 @@
 use crate::{
     test_idempotency, test_idempotency_options,
-    tester::{test, test_same, test_ts, test_with_parse_options},
+    tester::{test, test_options, test_same, test_ts, test_with_parse_options},
 };
 
 #[test]
@@ -61,6 +61,32 @@ fn test_comments_preserved_once_and_idempotent() {
     }
     test("function f(){return (// c\nx);}", "function f() {\n\treturn (\n\t// c\n\tx);\n}\n");
     test("export /* keep */ default 1; // trailing", "/* keep */ export default 1;\n// trailing\n");
+}
+
+#[test]
+fn minify_keeps_comments_in_place() {
+    let mut options = crate::default_options();
+    options.minify = true;
+    for (source, expected) in [
+        ("{ const x = 1 /* end */; }", "{const x=1/* end */;}"),
+        ("new X(/* args */);", "new X(\n/* args */\n);"),
+        ("type T = A /* end */ | B;", "type T=A/* end */|B;"),
+        ("type T = number[/* inner */];", "type T=number[/* inner */];"),
+        ("const v = (x! // c\n)!;", "const v=(x!// c\n)!;"),
+        (
+            "interface I { a: number; // note\n b: string; }",
+            "interface I{a:number;// note\nb:string;}",
+        ),
+        ("interface I { [Q.x /* key */]?: number; }", "interface I{[Q.x/* key */]?:number;}"),
+        ("enum E { A, // first\n B = /* init */ 1 }", "enum E{A,// first\nB=/* init */1}"),
+        ("<Box a /* key */={v} />;", "<Box a/* key */={v}/>;"),
+        ("<Box {.../* spread */ props} />;", "<Box{.../* spread */props}/>;"),
+        (r#"import X = require(/* path */ "x");"#, r#"import X=require(/* path */"x");"#),
+        (r#"type T = typeof /* type */ import("m");"#, r#"type T=typeof /* type */import("m");"#),
+    ] {
+        test_options(source, expected, options.clone());
+        test_options(expected, expected, options.clone());
+    }
 }
 
 #[test]
@@ -186,7 +212,7 @@ fn jsx_attribute_and_expression_comments() {
 #[test]
 fn only_drop_comments_on_removed_nodes() {
     use oxc_allocator::Allocator;
-    use oxc_codegen::Codegen;
+    use oxc_codegen::{Codegen, CodegenOptions};
     use oxc_parser::Source;
     use oxc_semantic::SemanticBuilder;
     use oxc_span::SourceType;
@@ -194,20 +220,34 @@ fn only_drop_comments_on_removed_nodes() {
     let allocator = Allocator::default();
     for (source_type, survivor) in [
         (SourceType::ts(), "enum F { A /* live */ = 1 }"),
+        (SourceType::ts(), "interface I { /* live */ }"),
+        (SourceType::ts(), "type Box</* live */ T> = T;"),
+        (SourceType::ts(), "import Alias = /* live */ A.B;"),
+        (SourceType::ts(), "import M = require(/* live */ 'm');"),
+        (SourceType::ts(), "type T = typeof /* live */ import('m');"),
+        (SourceType::jsx(), "const el = <Box /* live */ />;"),
+        (SourceType::tsx(), "const el = < /* live */ ></>;"),
         (SourceType::mjs(), "import { a /* live */ as b } from 'mod';"),
         (SourceType::mjs(), "if (x) {} /* live */\nelse {}"),
         (SourceType::mjs(), "const x = a + (b /* live */ * c);"),
         (SourceType::mjs(), "const { x /* live */ } = obj;"),
     ] {
         let source = format!("// gone\nconst dead = /* #__PURE__ */ f(); {survivor}");
-        let mut program = Source::from_str(&source, source_type, &allocator).parse().program;
-        program.body.remove(0);
-        let code = Codegen::new().build(&program).code;
-        assert!(!code.contains("gone"));
-        assert!(!code.contains("PURE"));
-        assert_eq!(code.matches("/* live */").count(), 1, "{survivor}");
-        SemanticBuilder::new().with_build_nodes(true).build(&program);
-        assert_eq!(Codegen::new().build(&program).code, code);
+        for minify in [false, true] {
+            let ret = Source::from_str(&source, source_type, &allocator).parse();
+            assert!(ret.diagnostics.is_empty(), "Invalid source: {source}");
+            let mut program = ret.program;
+            program.body.remove(0);
+            let codegen = || {
+                Codegen::new().with_options(CodegenOptions { minify, ..CodegenOptions::default() })
+            };
+            let code = codegen().build(&program).code;
+            assert!(!code.contains("gone"));
+            assert!(!code.contains("PURE"));
+            assert_eq!(code.matches("/* live */").count(), 1, "{survivor}");
+            SemanticBuilder::new().with_build_nodes(true).build(&program);
+            assert_eq!(codegen().build(&program).code, code);
+        }
     }
 }
 
