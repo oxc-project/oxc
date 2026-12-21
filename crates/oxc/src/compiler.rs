@@ -79,7 +79,7 @@ pub trait CompilerInterface {
     }
 
     fn parse_options(&self) -> ParseOptions {
-        ParseOptions { build_module_record: false, ..ParseOptions::default() }
+        ParseOptions::default()
     }
 
     fn isolated_declaration_options(&self) -> Option<IsolatedDeclarationsOptions> {
