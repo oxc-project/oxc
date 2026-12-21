@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 💥 BREAKING CHANGES
 
+- 4c3aa93 parser: [**BREAKING**] Skip module records by default (#31819) (Dunqing)
 - 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
 - 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
 - 2390e12 syntax,ast: [**BREAKING**] Add arena-backed `NodeIdCounter` to Program (#31021) (Cameron)
@@ -15,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🚀 Features
 
+- 779b214 ast: Add `TSEnumMemberName::is_computed` (#31831) (Cameron)
 - 5a74bcf minifier: Merge consecutive exported declarations (#31708) (Dunqing)
 - df042a8 parser: Recognize `@__NOINLINE__` annotations on call expressions (#31678) (Cameron)
 - dd5bd52 parser: Check in debug builds that AST pointers are in arena or source text (#31457) (overlookmotel)
@@ -27,6 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🐛 Bug Fixes
 
+- 58a65e2 parser: Keep comments before assignment operators with the target (#31889) (Cameron)
+- 8d992cb codegen: Preserve comments using node IDs (#31578) (Cameron)
 - e068cac parser: Reject line breaks before definite assignment assertions in class fields (#31485) (Cameron)
 - 3a94375 parser,semantic: Respect await and strict mode in interface signatures (#31497) (Cameron)
 - 4b6ce9c parser: Reject misplaced import and export declarations in TypeScript (#31649) (Cameron)

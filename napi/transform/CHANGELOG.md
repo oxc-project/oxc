@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🐛 Bug Fixes
 
+- 8d992cb codegen: Preserve comments using node IDs (#31578) (Cameron)
 - 14a70e6 transformer/object-rest-spread: Preserve `__proto__` after a spread (#31733) (Cameron)
 - 1cd09d8 transformer/optional-chaining: Isolate temporaries in parameter defaults (#23641) (Jerry Zhao)
 - 5e0ed6d transformer/module_runner: Preserve unbound calls through wrappers (#28143) (Max Schwenk)

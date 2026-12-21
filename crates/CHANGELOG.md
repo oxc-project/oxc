@@ -50,6 +50,7 @@ Each package has its own changelog with only the changes relevant to it:
 
 ### 💥 BREAKING CHANGES
 
+- 4c3aa93 parser: [**BREAKING**] Skip module records by default (#31819) (Dunqing)
 - d2991ec transformer/decorators: [**BREAKING**] Lower decorators by default when a target is set (4/4) (#28882) (Dunqing)
 - 1ef5475 transformer/decorators: [**BREAKING**] Handle class decorators that replace the class (3/4) (#29751) (Dunqing)
 - 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
@@ -60,6 +61,7 @@ Each package has its own changelog with only the changes relevant to it:
 
 ### 🚀 Features
 
+- 779b214 ast: Add `TSEnumMemberName::is_computed` (#31831) (Cameron)
 - b2a46fc minifier: Fold common conditional expressions (#31731) (Dunqing)
 - 5a74bcf minifier: Merge consecutive exported declarations (#31708) (Dunqing)
 - e2b1c2c minifier: Avoid duplicating retained constants (#31706) (Dunqing)
@@ -134,6 +136,40 @@ Each package has its own changelog with only the changes relevant to it:
 
 ### 🐛 Bug Fixes
 
+- baa39c2 codegen: Preserve comments in TypeScript conditional types (#31895) (Cameron)
+- 636ae91 codegen: Preserve operand comments when parentheses are stripped (#31893) (Cameron)
+- 57362f9 codegen: Print leading comments on assignment targets (#31887) (Cameron)
+- 58a65e2 parser: Keep comments before assignment operators with the target (#31889) (Cameron)
+- b4ae628 codegen: Preserve comments in prefix and postfix update expressions (#31884) (Cameron)
+- 9fff07d codegen: Preserve comments between `abstract` and `new` in constructor types (#31880) (Cameron)
+- c4c7353 codegen: Keep comments from turning class modifiers into fields (#31878) (Cameron)
+- ef3486e codegen: Preserve comments in function expressions and meta properties (#31872) (Cameron)
+- 93cf16b codegen: Keep comments with expressions, declarations, and signatures (#31869) (Cameron)
+- 731acf4 codegen: Keep comments with return, throw, and yield operands (#31866) (Cameron)
+- 1e401e4 codegen: Preserve comments around assignments and expression statements (#31865) (Cameron)
+- e3b5380 codegen: Keep comments between expression operands (#31864) (Cameron)
+- c9cbb0e codegen: Preserve comments in member access and calls (#31862) (Cameron)
+- 067f85c codegen: Keep comments with classes and decorators (#31861) (Cameron)
+- 9109a36 codegen: Preserve comments in destructuring patterns and parameter lists (#31859) (Cameron)
+- 8717dc4 codegen: Print comments inside imports and exports (#31858) (Cameron)
+- f6f5551 codegen: Keep comments in control-flow statements and loop headers (#31857) (Cameron)
+- 072aa35 codegen: Keep comments with directives and the first string statement (#31855) (Cameron)
+- c20e1d8 codegen: Keep trailing comments inside parenthesized expressions (#31854) (Cameron)
+- 50016ac codegen: Retain type annotation comments when parentheses are stripped (#31849) (Cameron)
+- 821590b codegen: Keep trailing comments with JSX elements and fragments (#31848) (Cameron)
+- 1eac2aa codegen: Keep comments in TypeScript signatures and named tuple members (#31844) (Cameron)
+- 4add02e codegen: Keep retained comments in place when minifying whitespace (#31843) (Cameron)
+- 3a8ccb0 codegen: Keep comments in place in TypeScript declarations, types and assertions (#31841) (Cameron)
+- b456467 minifier: Preserve bundler annotations when inlining dynamic import arguments (#31839) (Cameron)
+- 23146c2 codegen: Keep comments inside JSX fragments, tags and expressions (#31838) (Cameron)
+- e7ddc4b codegen: Keep trailing comments inside JSX opening tags (#31835) (Cameron)
+- c7b2bac codegen: Keep comments in TypeScript module `with` clauses (#31834) (Cameron)
+- b4fba99 codegen: Print comments inside TypeScript declarations and members (#31832) (Cameron)
+- c90007b codegen: Keep comments inline in TypeScript types (#31830) (Cameron)
+- 682e1d0 codegen: Print TypeScript type annotation comments in place (#31829) (Cameron)
+- 8d992cb codegen: Preserve comments using node IDs (#31578) (Cameron)
+- b81cae9 react_compiler: Fixes a bug in CowRadixTree that suppresses validations (#31791) (Joe Savona)
+- 02eb3e2 minifier: Preserve leading legal comments when removing statements (#31643) (Cameron)
 - 6fd356c minifier: Preserve shorthand `__proto__` when folding object spreads (#31810) (Cameron)
 - 14a70e6 transformer/object-rest-spread: Preserve `__proto__` after a spread (#31733) (Cameron)
 - 3f081c9 ecmascript: Preserve throwing coercions and `Error` cause getters (#31766) (Cameron)
@@ -182,6 +218,17 @@ Each package has its own changelog with only the changes relevant to it:
 
 ### ⚡ Performance
 
+- 9a1ea31 codegen: Avoid duplicate postfix source mappings during expression dispatch (#31888) (Cameron)
+- 3fdf7be codegen: Skip redundant trailing comment checks in call and member chains (#31886) (Cameron)
+- d70f940 codegen: Avoid redundant comment checks when printing arguments (#31885) (Cameron)
+- 49fcf22 codegen: Skip parentheses handling for plain binary operands (#31883) (Cameron)
+- 38d4d47 codegen: Move ASCII-only identifier escaping out of the inline printer (#31881) (Cameron)
+- c309c4f codegen: Skip callee span traversal when source maps are disabled (#31879) (Cameron)
+- f2906b1 codegen: Print uncommented object keys directly (#31876) (Cameron)
+- 2de6b7c codegen: Skip comment handling for plain call and member operands (#31875) (Cameron)
+- b6443b5 codegen: Move uncommon comment lookups and printing off the hot path (#31874) (Cameron)
+- a70a393 codegen: Track live comment owners during printing (#31624) (Cameron)
+- 826a5bc jsdoc: Reserve one slot per JSDoc attachment point (#31816) (Cameron)
 - 4746699 minifier: Bound string fold allocation (#31707) (Dunqing)
 - 4af604d semantic: Avoid quadratic CFG edges for literal switches without fallthrough (#31775) (Cameron)
 - f2db88c cfg: Stop at the first incoming edge when checking reachability (#31760) (Cameron)

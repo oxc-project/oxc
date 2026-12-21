@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 - 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
 
+### 🐛 Bug Fixes
+
+- 8d992cb codegen: Preserve comments using node IDs (#31578) (Cameron)
+
 ### ⚡ Performance
 
 - 137146c isolated_declarations: Limit expando checks to names with property assignments (#31633) (Cameron)

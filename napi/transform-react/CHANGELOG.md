@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🐛 Bug Fixes
 
+- b81cae9 react_compiler: Fixes a bug in CowRadixTree that suppresses validations (#31791) (Joe Savona)
 - 14a70e6 transformer/object-rest-spread: Preserve `__proto__` after a spread (#31733) (Cameron)
 - 1cd09d8 transformer/optional-chaining: Isolate temporaries in parameter defaults (#23641) (Jerry Zhao)
 - 2f1d600 transformer/typescript: Keep decorated field key IDs on emitted assignments (#31646) (Cameron)

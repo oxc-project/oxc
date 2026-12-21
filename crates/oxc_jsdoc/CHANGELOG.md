@@ -6,7 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ## [0.164.0] - 2026-12-21
 
-No significant changes.
+### ⚡ Performance
+
+- 826a5bc jsdoc: Reserve one slot per JSDoc attachment point (#31816) (Cameron)
 
 Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
 

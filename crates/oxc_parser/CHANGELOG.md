@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 💥 BREAKING CHANGES
 
+- 4c3aa93 parser: [**BREAKING**] Skip module records by default (#31819) (Dunqing)
 - 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
 - 0f5195f ast,parser: [**BREAKING**] Change `Comment::node_id` to `Cell<Option<NodeId>>` (#31020) (Cameron)
 
@@ -21,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🐛 Bug Fixes
 
+- 58a65e2 parser: Keep comments before assignment operators with the target (#31889) (Cameron)
 - e068cac parser: Reject line breaks before definite assignment assertions in class fields (#31485) (Cameron)
 - 3a94375 parser,semantic: Respect await and strict mode in interface signatures (#31497) (Cameron)
 - 4b6ce9c parser: Reject misplaced import and export declarations in TypeScript (#31649) (Cameron)

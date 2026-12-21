@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🚀 Features
 
+- 779b214 ast: Add `TSEnumMemberName::is_computed` (#31831) (Cameron)
 - df042a8 parser: Recognize `@__NOINLINE__` annotations on call expressions (#31678) (Cameron)
 - cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
 

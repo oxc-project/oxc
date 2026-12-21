@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🐛 Bug Fixes
 
+- b81cae9 react_compiler: Fixes a bug in CowRadixTree that suppresses validations (#31791) (Joe Savona)
 - e99efb7 react-compiler: Outline captured closures across reactive scopes to prevent V8 context leaks (#31541) (lauren)
 - 0f85391 codegen: Parenthesize destructuring assignments in argument lists (#31477) (Cameron)
 - 30535c8 react_compiler: Preserve use() reads in nested callbacks (#31372) (Joe Savona)

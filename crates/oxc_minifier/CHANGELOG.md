@@ -69,6 +69,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🐛 Bug Fixes
 
+- b456467 minifier: Preserve bundler annotations when inlining dynamic import arguments (#31839) (Cameron)
+- 8d992cb codegen: Preserve comments using node IDs (#31578) (Cameron)
+- 02eb3e2 minifier: Preserve leading legal comments when removing statements (#31643) (Cameron)
 - 6fd356c minifier: Preserve shorthand `__proto__` when folding object spreads (#31810) (Cameron)
 - 3f081c9 ecmascript: Preserve throwing coercions and `Error` cause getters (#31766) (Cameron)
 - 247327b minifier: Check the outer constructor in nested `new` expressions (#31765) (Cameron)
