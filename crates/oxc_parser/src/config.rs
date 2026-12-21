@@ -44,6 +44,22 @@ pub trait ParserConfig: Default + 'static {
 
     /// Get [`LexerConfig`] for this [`ParserConfig`].
     fn lexer_config(&self) -> Self::LexerConfig;
+
+    /// `true` only for [`NoTokensParserConfig`].
+    ///
+    /// These flags let the parser's entry points select a non-generic parser instance with
+    /// a *constant* condition. Unlike a runtime `Any` check, a constant condition lets rustc
+    /// skip the generic fallback branch entirely when collecting monomorphizations, so crates
+    /// using a built-in config do not instantiate (and then optimize away) the whole parser.
+    /// Custom configs must leave these as `false`.
+    #[doc(hidden)]
+    const IS_NO_TOKENS: bool = false;
+    /// `true` only for [`TokensParserConfig`]. See [`ParserConfig::IS_NO_TOKENS`].
+    #[doc(hidden)]
+    const IS_TOKENS: bool = false;
+    /// `true` only for [`RuntimeParserConfig`]. See [`ParserConfig::IS_NO_TOKENS`].
+    #[doc(hidden)]
+    const IS_RUNTIME: bool = false;
 }
 
 /// Parser config for parsing without tokens (default).
@@ -54,6 +70,8 @@ pub struct NoTokensParserConfig;
 
 impl ParserConfig for NoTokensParserConfig {
     type LexerConfig = NoTokensLexerConfig;
+
+    const IS_NO_TOKENS: bool = true;
 
     #[inline(always)]
     fn lexer_config(&self) -> NoTokensLexerConfig {
@@ -69,6 +87,8 @@ pub struct TokensParserConfig;
 
 impl ParserConfig for TokensParserConfig {
     type LexerConfig = TokensLexerConfig;
+
+    const IS_TOKENS: bool = true;
 
     #[inline(always)]
     fn lexer_config(&self) -> TokensLexerConfig {
@@ -94,6 +114,8 @@ impl RuntimeParserConfig {
 
 impl ParserConfig for RuntimeParserConfig {
     type LexerConfig = RuntimeLexerConfig;
+
+    const IS_RUNTIME: bool = true;
 
     #[inline(always)]
     fn lexer_config(&self) -> RuntimeLexerConfig {
