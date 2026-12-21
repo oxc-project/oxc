@@ -4,12 +4,12 @@
 # stdout
 ```
   x react(immutability): Cannot modify local variables after render completes
-   ,-[files/non-imported.jsx:5:34]
+   ,-[files/non-imported.jsx:5:27]
  4 |   const sharedVal = useSharedValue(0);
  5 |   return <Button onPress={() => (sharedVal.value = Math.random())} title="Randomize" />;
-   :                           ^|     ^^^^|^^^^
-   :                            |         `-- This modifies `sharedVal`
-   :                            `-- This function may (indirectly) reassign or modify `sharedVal` after render
+   :                           ^^^^^^^^^^^^^^^^^^^|^^^^^^^^^^^^^^^^^^^|
+   :                                              |                   `-- This modifies `sharedVal`
+   :                                              `-- This function may (indirectly) reassign or modify `sharedVal` after render
  6 | }
    `----
   help: This argument is a function which may reassign or mutate `sharedVal` after render, which can cause inconsistent behavior on subsequent renders. Consider using state instead

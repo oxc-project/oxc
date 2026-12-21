@@ -4,15 +4,15 @@
 # stdout
 ```
   x react(immutability): Cannot modify local variables after render completes
-    ,-[files/hooks.ts:52:5]
- 50 |   let count = 0;
- 51 |   useEffect(() => {
-    :             ^^^|^^^
-    :                `-- This function may (indirectly) reassign or modify `count` after render
- 52 |     count = 1;
-    :     ^^|^^
-    :       `-- This modifies `count`
- 53 |   });
+    ,-[files/hooks.ts:51:13]
+ 50 |       let count = 0;
+ 51 | ,->   useEffect(() => {
+ 52 | |       count = 1;
+    : |       ^^|^^
+    : |         `-- This modifies `count`
+ 53 | |->   });
+    : `---- This function may (indirectly) reassign or modify `count` after render
+ 54 |       return count;
     `----
   help: This argument is a function which may reassign or mutate `count` after render, which can cause inconsistent behavior on subsequent renders. Consider using state instead
   note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/immutability

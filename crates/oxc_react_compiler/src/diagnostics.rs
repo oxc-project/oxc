@@ -2149,7 +2149,11 @@ pub fn known_mutable_function(
     function_span: Option<Span>,
     value_span: Option<Span>,
 ) -> OxcDiagnostic {
-    let mut diagnostic = diagnostic(
+    // Match upstream's detail order: the first error detail — where the mutating
+    // function escapes — is the primary location, and the mutation is secondary.
+    // ESLint reports the diagnostic at the escape site, so disable comments there
+    // suppress it.
+    let diagnostic = diagnostic(
         ErrorCategory::Immutability,
         "Cannot modify local variables after render completes",
     )
@@ -2158,31 +2162,13 @@ pub fn known_mutable_function(
          which can cause inconsistent behavior on subsequent renders. \
          Consider using state instead",
     ));
-    diagnostic.labels.extend(
-        value_span.map(|span| span.primary_label(format!("This modifies {variable_name}"))),
-    );
-    // Do not add an enclosing callback as a second label: it can cover a large
-    // function body without identifying anything beyond the mutation above.
-    diagnostic.labels.extend(
-        function_span
-            .filter(|function_span| {
-                value_span.is_none_or(|value_span| {
-                    function_span.start > value_span.start || function_span.end < value_span.end
-                })
-            })
-            .map(|span| {
-                if value_span.is_some() {
-                    span.label(format!(
-                        "This function may (indirectly) reassign or modify {variable_name} after render"
-                    ))
-                } else {
-                    span.primary_label(format!(
-                        "This function may (indirectly) reassign or modify {variable_name} after render"
-                    ))
-                }
-            }),
-    );
     diagnostic
+        .with_labels(function_span.map(|span| {
+            span.primary_label(format!(
+                "This function may (indirectly) reassign or modify {variable_name} after render"
+            ))
+        }))
+        .and_labels(value_span.map(|span| span.label(format!("This modifies {variable_name}"))))
 }
 
 #[cold]
