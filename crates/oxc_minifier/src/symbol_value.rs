@@ -241,7 +241,6 @@ impl<'a> SymbolValue<'a> {
         &self,
         references: ReferenceCounts,
         retained_name_len: Option<usize>,
-        retained_value_extra_len: usize,
     ) -> bool {
         if matches!(self.origin, ValueOrigin::IifeArgument)
             || references.has_writes()
@@ -250,15 +249,17 @@ impl<'a> SymbolValue<'a> {
             return false;
         }
         let Some(constant) = self.initialized_constant() else { return false };
-        Self::can_inline_constant(constant, references, retained_name_len, retained_value_extra_len)
+        Self::can_inline_constant(constant, references, retained_name_len)
     }
 
     pub fn can_inline_constant(
         constant: &ConstantValue<'_>,
         references: ReferenceCounts,
         retained_name_len: Option<usize>,
-        retained_value_extra_len: usize,
     ) -> bool {
+        if retained_name_len.is_none() && references.has_single_read() {
+            return true;
+        }
         let cheap = match constant {
             ConstantValue::Number(value) => Self::can_inline_number(*value, references),
             ConstantValue::BigInt(_) => false,
@@ -267,12 +268,13 @@ impl<'a> SymbolValue<'a> {
             ConstantValue::Boolean(_) | ConstantValue::Undefined | ConstantValue::Null => true,
         };
         match retained_name_len {
-            None => cheap || references.has_single_read(),
+            None => cheap,
             // The declaration is retained, so the value has to be no longer
             // than the name at every read. The cheap-constant exception is only
             // valid when the declaration can be removed.
-            Some(name_len) => Self::printed_len_upper_bound(constant)
-                .is_some_and(|len| len + retained_value_extra_len <= name_len),
+            Some(name_len) => {
+                Self::printed_len_upper_bound(constant).is_some_and(|len| len <= name_len)
+            }
         }
     }
 
