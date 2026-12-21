@@ -340,10 +340,10 @@ oxc/bad-array-method-on-arguments                       |      7
 oxc/bad-bitwise-operator                                |  33609
 oxc/bad-char-at-comparison                              |  20604
 oxc/bad-comparison-sequence                             |  20604
-oxc/bad-match-all-arg                                   |  62606
+oxc/bad-match-all-arg                                   |  61552
 oxc/bad-min-max-func                                    |  62606
 oxc/bad-object-literal-comparison                       |  20604
-oxc/bad-replace-all-arg                                 |  62606
+oxc/bad-replace-all-arg                                 |  61552
 oxc/branches-sharing-code                               |  13190
 oxc/const-comparisons                                   |  32723
 oxc/double-comparisons                                  |  12119
