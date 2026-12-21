@@ -1853,6 +1853,7 @@ fn test_fold_object_spread_drop_walks_argument_refs() {
 mod bigint {
     use super::{
         MAX_SAFE_FLOAT, MAX_SAFE_INT, NEG_MAX_SAFE_FLOAT, NEG_MAX_SAFE_INT, fold, fold_same,
+        test_smallest,
     };
 
     #[test]
@@ -2019,6 +2020,11 @@ mod bigint {
         fold("({ a: 0, ...{ a: 1 } })", "({ a: 0, a: 1 })"); // can be fold to `({ a: 1 })`
         fold("({ a: foo(), ...{ a: bar() } })", "({ a: foo(), a: bar() })"); // can be fold to `({ a: (foo(), bar()) })`
         fold_same("({ ...{ get a() { return 0 } } })");
+        test_smallest(
+            "const __proto__ = 'foo'; const foo = { ...{ __proto__ } }; console.log(foo)",
+            "console.log({ ['__proto__']: 'foo' })",
+        );
+        fold("({ ...{ __proto__: null, __proto__ } })", "({ __proto__ })");
         fold("({ ...{ __proto__: null } })", "({})");
         fold("({ ...{ '__proto__': null } })", "({})");
         fold_same("({ a: foo(), ...{ __proto__: bar() }, b: baz() })"); // can be folded to `({ a: foo(), b: (bar(), baz()) })`
