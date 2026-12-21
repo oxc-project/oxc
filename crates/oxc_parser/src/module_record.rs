@@ -75,14 +75,16 @@ impl<'a> ModuleRecordBuilder<'a> {
         } = self;
 
         if !build_module_record {
+            let mut empty_record = ModuleRecord::new(allocator);
+            empty_record.has_module_syntax = has_module_syntax;
             let errors = Self::errors(
                 source_type,
                 exported_bindings.as_ref().unwrap(),
                 &exported_bindings_duplicated,
+                &empty_record,
                 default_export_spans.as_deref().map_or(&[][..], |v| v),
+                false,
             );
-            let mut empty_record = ModuleRecord::new(allocator);
-            empty_record.has_module_syntax = has_module_syntax;
             return (empty_record, errors);
         }
 
@@ -102,7 +104,9 @@ impl<'a> ModuleRecordBuilder<'a> {
             source_type,
             &module_record.exported_bindings,
             &exported_bindings_duplicated,
+            &module_record,
             default_export_spans.as_deref().map_or(&[][..], |v| v),
+            true,
         );
         (module_record, errors)
     }
@@ -239,9 +243,11 @@ impl<'a> ModuleRecordBuilder<'a> {
 
     fn errors(
         source_type: SourceType,
-        exported_bindings: &ArenaHashMap<'a, Str<'a>, Span>,
+        _exported_bindings: &ArenaHashMap<'a, Str<'a>, Span>,
         exported_bindings_duplicated: &[DuplicateExport<'a>],
+        module_record: &ModuleRecord<'a>,
         default_export_spans: &[Span],
+        build_module_record: bool,
     ) -> Vec<OxcDiagnostic> {
         let mut errors = vec![];
 
@@ -250,8 +256,6 @@ impl<'a> ModuleRecordBuilder<'a> {
             // It is a Syntax Error if the ExportedNames of ModuleItemList contains any duplicate entries.
             for duplicate in exported_bindings_duplicated {
                 if duplicate.name == "default" {
-                    let _ = exported_bindings;
-
                     continue;
                 }
                 errors.push(diagnostics::duplicate_export(
@@ -264,9 +268,23 @@ impl<'a> ModuleRecordBuilder<'a> {
             // Multiple default exports
             // `export default foo`
             // `export { default }`
-            let default_exports = default_export_spans.iter().copied();
-            if default_exports.clone().count() > 1 {
-                errors.push(diagnostics::duplicate_default_export(default_exports.collect()));
+            let default_exports = if build_module_record {
+                module_record
+                    .local_export_entries
+                    .iter()
+                    .filter_map(|entry| entry.export_name.default_export_span())
+                    .chain(
+                        module_record
+                            .indirect_export_entries
+                            .iter()
+                            .filter_map(|entry| entry.export_name.default_export_span()),
+                    )
+                    .collect::<Vec<_>>()
+            } else {
+                default_export_spans.to_vec()
+            };
+            if default_exports.len() > 1 {
+                errors.push(diagnostics::duplicate_default_export(default_exports));
             }
         }
 
@@ -765,6 +783,25 @@ mod module_record_tests {
         assert!(ret.module_record.import_metas.is_empty());
         assert_eq!(ret.diagnostics.len(), 1);
         ret.diagnostics[0].message.to_string()
+    }
+
+    #[test]
+    fn full_module_record_keeps_duplicate_default_diagnostic() {
+        for source in [
+            "export default 1; export default 2;",
+            "export { default } from \"x\"; export { default } from \"y\";",
+        ] {
+            let allocator = Allocator::default();
+            let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse_with_options(
+                ParseOptions { build_module_record: true, ..ParseOptions::default() },
+            );
+            assert_eq!(ret.diagnostics.len(), 1, "{source}");
+            assert_eq!(
+                ret.diagnostics[0].message.to_string(),
+                "A module cannot have multiple default exports.",
+                "{source}"
+            );
+        }
     }
 
     #[test]
