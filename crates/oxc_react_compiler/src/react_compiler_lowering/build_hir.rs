@@ -805,13 +805,6 @@ fn lower_inner<'a>(
     let returns =
         crate::react_compiler_lowering::hir_builder::create_temporary_place(env, Some(span));
 
-    let features =
-        HirFeatures::scan(&hir_body, &instructions, &hir_params, &context, &env.identifiers);
-    env.all_fn_features.insert(features);
-    if !is_top_level {
-        env.nested_fn_features.insert(features);
-    }
-
     Ok(HirFunction {
         span: Some(span),
         body_span,
@@ -832,7 +825,6 @@ fn lower_inner<'a>(
         preserve_memo_callback_scope: false,
         directives,
         aliasing_effects: None,
-        features,
     })
 }
 

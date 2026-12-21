@@ -7,24 +7,21 @@
 //!
 //! Corresponds to `src/ReactiveScopes/BuildReactiveFunction.ts`.
 
-use std::{cell::Cell, mem::discriminant};
-
-use rustc_hash::FxHashSet;
-use smallvec::SmallVec;
+use std::mem::discriminant;
 
 use oxc_allocator::{ArenaBox, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
+use rustc_hash::FxHashSet;
 
 use crate::{
     diagnostics,
     react_compiler_hir::{
         BasicBlock, BlockId, EvaluationOrder, GotoVariant, HirFunction, InstructionId,
-        InstructionKind, InstructionValue, Place, PrimitiveValue, PrunedReactiveScopeBlock,
-        ReactiveBlock, ReactiveFunction, ReactiveFunctionFeatures, ReactiveInstruction,
-        ReactiveLabel, ReactiveScopeBlock, ReactiveStatement, ReactiveSwitchCase, ReactiveTerminal,
-        ReactiveTerminalStatement, ReactiveTerminalTargetKind, ReactiveValue, Terminal,
-        environment::Environment,
+        InstructionValue, Place, PrimitiveValue, PrunedReactiveScopeBlock, ReactiveBlock,
+        ReactiveFunction, ReactiveInstruction, ReactiveLabel, ReactiveScopeBlock,
+        ReactiveStatement, ReactiveSwitchCase, ReactiveTerminal, ReactiveTerminalStatement,
+        ReactiveTerminalTargetKind, ReactiveValue, Terminal, environment::Environment,
     },
 };
 
@@ -35,18 +32,11 @@ pub fn build_reactive_function<'a>(
 ) -> Result<ReactiveFunction<'a>, OxcDiagnostic> {
     let alloc = env.allocator;
     let mut ctx = Context::new(hir);
-    let mut driver = Driver {
-        cx: &mut ctx,
-        hir,
-        env,
-        features: Cell::new(ReactiveFunctionFeatures::empty()),
-        scope_depth: 0,
-    };
+    let mut driver = Driver { cx: &mut ctx, hir, env };
 
     let entry_block_id = hir.body.entry;
     let mut body = ArenaVec::new_in(&alloc);
     driver.visit_block(entry_block_id, &mut body)?;
-    let features = driver.features.get();
 
     Ok(ReactiveFunction {
         span: hir.span,
@@ -60,7 +50,6 @@ pub fn build_reactive_function<'a>(
         is_async: hir.is_async,
         body,
         directives: hir.directives.iter().copied().collect(),
-        features,
     })
 }
 
@@ -292,8 +281,6 @@ struct Driver<'a, 'b, 'h> {
     cx: &'b mut Context<'a, 'h>,
     hir: &'h HirFunction<'a>,
     env: &'h Environment<'a>,
-    features: Cell<ReactiveFunctionFeatures>,
-    scope_depth: u32,
 }
 
 impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
@@ -301,47 +288,6 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
     #[inline]
     fn box_in<T>(&self, value: T) -> ArenaBox<'a, T> {
         ArenaBox::new_in(value, &self.env.allocator)
-    }
-
-    #[inline]
-    fn insert_feature(&self, flag: ReactiveFunctionFeatures) {
-        self.features.update(|features| features | flag);
-    }
-
-    #[inline]
-    fn make_label(&self, fallthrough_id: Option<BlockId>) -> Option<ReactiveLabel> {
-        if let Some(ft) = fallthrough_id {
-            self.insert_feature(ReactiveFunctionFeatures::HAS_LABELS);
-            Some(ReactiveLabel { id: ft, implicit: false })
-        } else {
-            None
-        }
-    }
-
-    #[inline]
-    fn record_instruction_value(&self, value: &InstructionValue<'_>) {
-        match value {
-            InstructionValue::Destructure { .. } => {
-                self.insert_feature(ReactiveFunctionFeatures::HAS_DESTRUCTURING);
-            }
-            InstructionValue::StartMemoize { .. } => {
-                self.insert_feature(ReactiveFunctionFeatures::HAS_START_MEMOIZE);
-            }
-            InstructionValue::DeclareContext { lvalue, .. }
-                if matches!(
-                    lvalue.kind,
-                    InstructionKind::HoistedConst
-                        | InstructionKind::HoistedLet
-                        | InstructionKind::HoistedFunction
-                ) =>
-            {
-                self.insert_feature(ReactiveFunctionFeatures::HAS_HOISTED_CTX);
-            }
-            InstructionValue::StoreContext { .. } if self.scope_depth > 0 => {
-                self.insert_feature(ReactiveFunctionFeatures::HAS_HOISTED_CTX);
-            }
-            _ => {}
-        }
     }
 
     fn traverse_block(&mut self, block_id: BlockId) -> Result<ReactiveBlock<'a>, OxcDiagnostic> {
@@ -359,10 +305,11 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
         // Each terminal that would tail-call visit_block(fallthrough, block_value)
         // instead sets next_block and continues the loop.
         loop {
+            // Extract data from block before any mutable operations
             let block = &self.hir.body.blocks[&block_id];
             let block_id_val = block.id;
-            let instructions = &block.instructions[..];
-            let terminal = &block.terminal;
+            let instructions: Vec<_> = block.instructions.iter().copied().collect();
+            let terminal = block.terminal.clone_in(self.env.allocator);
             let terminal_source_span = terminal.span().copied().unwrap_or_default();
 
             if !self.cx.emitted.insert(block_id_val) {
@@ -370,9 +317,8 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
             }
 
             // Emit instructions
-            for instr_id in instructions {
+            for instr_id in &instructions {
                 let instr = &self.hir.instructions[instr_id.index()];
-                self.record_instruction_value(&instr.value);
                 block_value.push(ReactiveStatement::Instruction(ReactiveInstruction {
                     id: instr.id,
                     lvalue: Some(instr.lvalue),
@@ -382,10 +328,10 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
             }
 
             // Process terminal
-            let mut schedule_ids: SmallVec<[u32; 2]> = SmallVec::new();
+            let mut schedule_ids: Vec<u32> = Vec::new();
             let mut next_block: Option<BlockId> = None;
 
-            match terminal {
+            match &terminal {
                 Terminal::If {
                     test,
                     consequent,
@@ -440,7 +386,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                                 alternate_span: *alternate_span,
                                 id: *id,
                             },
-                            label: self.make_label(fallthrough_id),
+                            label: make_label(fallthrough_id),
                             span: terminal_source_span,
                         },
                     )));
@@ -495,7 +441,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                                 cases: reactive_cases,
                                 id: *id,
                             },
-                            label: self.make_label(fallthrough_id),
+                            label: make_label(fallthrough_id),
                             span: terminal_source_span,
                         },
                     )));
@@ -538,7 +484,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                                 test: test_result.value,
                                 id: *id,
                             },
-                            label: self.make_label(fallthrough_id),
+                            label: make_label(fallthrough_id),
                             span: terminal_source_span,
                         },
                     )));
@@ -586,7 +532,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                                 loop_block_span: *loop_block_span,
                                 id: *id,
                             },
-                            label: self.make_label(fallthrough_id),
+                            label: make_label(fallthrough_id),
                             span: terminal_source_span,
                         },
                     )));
@@ -651,7 +597,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                                 loop_block_span: *loop_block_span,
                                 id: *id,
                             },
-                            label: self.make_label(fallthrough_id),
+                            label: make_label(fallthrough_id),
                             span: terminal_source_span,
                         },
                     )));
@@ -712,7 +658,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                                 id: *id,
                                 span: *span,
                             },
-                            label: self.make_label(fallthrough_id),
+                            label: make_label(fallthrough_id),
                             span: terminal_source_span,
                         },
                     )));
@@ -767,7 +713,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                                 id: *id,
                                 span: *span,
                             },
-                            label: self.make_label(fallthrough_id),
+                            label: make_label(fallthrough_id),
                             span: terminal_source_span,
                         },
                     )));
@@ -795,7 +741,6 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                     let label_body = self.traverse_block(*label_block)?;
 
                     self.cx.unschedule_all(&schedule_ids)?;
-                    self.insert_feature(ReactiveFunctionFeatures::HAS_LABELS);
                     block_value.push(ReactiveStatement::Terminal(self.box_in(
                         ReactiveTerminalStatement {
                             terminal: ReactiveTerminal::Label {
@@ -803,7 +748,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                                 block_span: *block_span,
                                 id: *id,
                             },
-                            label: self.make_label(fallthrough_id),
+                            label: make_label(fallthrough_id),
                             span: terminal_source_span,
                         },
                     )));
@@ -828,13 +773,13 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                         schedule_ids.push(self.cx.schedule(ft, "if")?);
                     }
 
-                    let result = self.visit_value_block_terminal(terminal)?;
+                    let result = self.visit_value_block_terminal(&terminal)?;
                     self.cx.unschedule_all(&schedule_ids)?;
                     block_value.push(ReactiveStatement::Instruction(ReactiveInstruction {
                         id: result.id,
                         lvalue: Some(result.place),
                         value: result.value,
-                        span: *terminal_span(terminal),
+                        span: *terminal_span(&terminal),
                     }));
 
                     next_block = fallthrough_id;
@@ -901,7 +846,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                                 handler_span: *handler_span,
                                 id: *id,
                             },
-                            label: self.make_label(fallthrough_id),
+                            label: make_label(fallthrough_id),
                             span: terminal_source_span,
                         },
                     )));
@@ -922,14 +867,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                             diagnostics::invariant_unexpected_scope_where_block_already_scheduled(),
                         );
                     }
-                    if self.features.get().contains(ReactiveFunctionFeatures::HAS_SCOPES) {
-                        self.insert_feature(ReactiveFunctionFeatures::HAS_MULTI_SCOPES);
-                    } else {
-                        self.insert_feature(ReactiveFunctionFeatures::HAS_SCOPES);
-                    }
-                    self.scope_depth += 1;
                     let scope_body = self.traverse_block(*scope_block)?;
-                    self.scope_depth -= 1;
 
                     self.cx.unschedule_all(&schedule_ids)?;
                     block_value.push(ReactiveStatement::Scope(ReactiveScopeBlock {
@@ -966,9 +904,6 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                 }
 
                 Terminal::Return { value, id, .. } => {
-                    if self.scope_depth > 0 {
-                        self.insert_feature(ReactiveFunctionFeatures::HAS_EARLY_RETURNS_IN_SCOPE);
-                    }
                     block_value.push(ReactiveStatement::Terminal(self.box_in(
                         ReactiveTerminalStatement {
                             terminal: ReactiveTerminal::Return { value: *value, id: *id },
@@ -1112,17 +1047,18 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
 
                 // Combine block instructions + init instruction, then wrap
                 let alloc = self.env.allocator;
-                let mut all_instrs = ArenaVec::with_capacity_in(instructions.len() + 1, &alloc);
-                for iid in instructions {
-                    let instr = &self.hir.instructions[iid.index()];
-                    self.record_instruction_value(&instr.value);
-                    all_instrs.push(ReactiveInstruction {
-                        id: instr.id,
-                        lvalue: Some(instr.lvalue),
-                        value: ReactiveValue::Instruction(instr.value.clone_in(alloc)),
-                        span: instr.span,
-                    });
-                }
+                let mut all_instrs: ArenaVec<'a, ReactiveInstruction<'a>> = ArenaVec::from_iter_in(
+                    instructions.iter().map(|iid| {
+                        let instr = &self.hir.instructions[iid.index()];
+                        ReactiveInstruction {
+                            id: instr.id,
+                            lvalue: Some(instr.lvalue),
+                            value: ReactiveValue::Instruction(instr.value.clone_in(alloc)),
+                            span: instr.span,
+                        }
+                    }),
+                    &alloc,
+                );
                 all_instrs.push(init_instr);
 
                 if all_instrs.is_empty() {
@@ -1269,18 +1205,18 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
         let last_instr = &self.hir.instructions[last_id.index()];
 
         let alloc = self.env.allocator;
-        let mut remaining =
-            ArenaVec::with_capacity_in(instructions.len().saturating_sub(1), &alloc);
-        for iid in &instructions[..instructions.len() - 1] {
-            let instr = &self.hir.instructions[iid.index()];
-            self.record_instruction_value(&instr.value);
-            remaining.push(ReactiveInstruction {
-                id: instr.id,
-                lvalue: Some(instr.lvalue),
-                value: ReactiveValue::Instruction(instr.value.clone_in(alloc)),
-                span: instr.span,
-            });
-        }
+        let remaining: ArenaVec<'a, ReactiveInstruction<'a>> = ArenaVec::from_iter_in(
+            instructions[..instructions.len() - 1].iter().map(|iid| {
+                let instr = &self.hir.instructions[iid.index()];
+                ReactiveInstruction {
+                    id: instr.id,
+                    lvalue: Some(instr.lvalue),
+                    value: ReactiveValue::Instruction(instr.value.clone_in(alloc)),
+                    span: instr.span,
+                }
+            }),
+            &alloc,
+        );
 
         // If the last instruction is a StoreLocal to a temporary (unnamed identifier),
         // convert it to a LoadLocal of the value being stored, matching the TS behavior.
@@ -1296,20 +1232,16 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                         lvalue.place,
                     )
                 } else {
-                    self.record_instruction_value(&last_instr.value);
                     (
                         ReactiveValue::Instruction(last_instr.value.clone_in(self.env.allocator)),
                         last_instr.lvalue,
                     )
                 }
             }
-            _ => {
-                self.record_instruction_value(&last_instr.value);
-                (
-                    ReactiveValue::Instruction(last_instr.value.clone_in(self.env.allocator)),
-                    last_instr.lvalue,
-                )
-            }
+            _ => (
+                ReactiveValue::Instruction(last_instr.value.clone_in(self.env.allocator)),
+                last_instr.lvalue,
+            ),
         };
         let id = last_instr.id;
 
@@ -1339,17 +1271,18 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
         }
 
         let alloc = self.env.allocator;
-        let mut reactive_instrs = ArenaVec::with_capacity_in(instructions.len(), &alloc);
-        for iid in instructions {
-            let instr = &self.hir.instructions[iid.index()];
-            self.record_instruction_value(&instr.value);
-            reactive_instrs.push(ReactiveInstruction {
-                id: instr.id,
-                lvalue: Some(instr.lvalue),
-                value: ReactiveValue::Instruction(instr.value.clone_in(alloc)),
-                span: instr.span,
-            });
-        }
+        let reactive_instrs: ArenaVec<'a, ReactiveInstruction<'a>> = ArenaVec::from_iter_in(
+            instructions.iter().map(|iid| {
+                let instr = &self.hir.instructions[iid.index()];
+                ReactiveInstruction {
+                    id: instr.id,
+                    lvalue: Some(instr.lvalue),
+                    value: ReactiveValue::Instruction(instr.value.clone_in(alloc)),
+                    span: instr.span,
+                }
+            }),
+            &alloc,
+        );
 
         ValueBlockResult {
             block: continuation.block,
@@ -1432,7 +1365,6 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
             }
             return Ok(None);
         }
-        self.insert_feature(ReactiveFunctionFeatures::HAS_BREAK_OR_CONTINUE);
         Ok(Some(ReactiveStatement::Terminal(self.box_in(ReactiveTerminalStatement {
             terminal: ReactiveTerminal::Break { target: target_block, id, target_kind },
             label: None,
@@ -1453,7 +1385,6 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
             }
         };
 
-        self.insert_feature(ReactiveFunctionFeatures::HAS_BREAK_OR_CONTINUE);
         Ok(ReactiveStatement::Terminal(self.box_in(ReactiveTerminalStatement {
             terminal: ReactiveTerminal::Continue { target: target_block, id, target_kind },
             label: None,
@@ -1512,4 +1443,8 @@ fn terminal_span<'t>(terminal: &'t Terminal<'_>) -> &'t Option<Span> {
         | Terminal::PrunedScope { span, .. }
         | Terminal::Try { span, .. } => span,
     }
+}
+
+fn make_label(fallthrough_id: Option<BlockId>) -> Option<ReactiveLabel> {
+    fallthrough_id.map(|id| ReactiveLabel { id, implicit: false })
 }

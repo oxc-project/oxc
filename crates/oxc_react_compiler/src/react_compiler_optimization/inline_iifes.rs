@@ -361,14 +361,6 @@ pub fn inline_immediately_invoked_function_expressions<'a>(
         mark_instruction_ids(&mut func.body, &mut func.instructions);
         mark_predecessors(&mut func.body);
         merge_consecutive_blocks(func, &mut env.functions, env.allocator)?;
-        func.features = crate::react_compiler_hir::HirFeatures::scan(
-            &func.body,
-            &func.instructions,
-            &func.params,
-            &func.context,
-            &env.identifiers,
-        );
-        env.all_fn_features.insert(func.features);
     }
     Ok(())
 }
