@@ -1850,7 +1850,9 @@ impl GenExpr for CallExpression<'_> {
             if pure {
                 p.add_source_mapping(self.span);
                 p.print_annotation_comment(self.node_id(), AnnotationKind::Pure, false);
-            } else if callee_start_span(&self.callee).is_empty() {
+            } else if p.options.source_map_path.is_some()
+                && callee_start_span(&self.callee).is_empty()
+            {
                 // A callee that starts with a generated node, such as a helper reference or
                 // `Math` in `Math.pow(a, b)`, prints no mapping at the start of the call. A stack
                 // trace reports a call at its callee, so map the call's own span there instead.
