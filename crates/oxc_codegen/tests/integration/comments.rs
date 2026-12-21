@@ -48,6 +48,7 @@ fn test_comments_preserved_once_and_idempotent() {
         r#"declare module "m" with /* attrs */ { type: "css"; /* inside */ } /* end */;"#,
         "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
         "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
+        "<Foo // name\n id={x} /* last */ />;",
     ] {
         for minify in [false, true] {
             let (first, original) = print_and_collect_comments(source, minify);
@@ -109,6 +110,18 @@ fn typescript_module_attribute_comments() {
         r#"declare module "m" with { type: "css" /* entry */; /* inside */ } {}"#,
         "declare module \"m\" with {\n\ttype: \"css\" /* entry */;\n\t/* inside */\n} {}\n",
     );
+}
+
+#[test]
+fn jsx_opening_element_trailing_comments() {
+    test("<Foo\n  // name\n>x</Foo>;", "<Foo // name\n>x</Foo>;\n");
+    test("<div\n  // name\n/>;", "<div // name\n/>;\n");
+    test_same("<div-- /* name */ />;\n");
+    test_same("<Foo.Bar /* name */>x</Foo.Bar>;\n");
+    test_same("<Foo a // attr\n>x</Foo>;\n");
+    test_same("<Foo id={x} /* attr */ />;\n");
+    test_same("<Foo {...props} // spread\n/>;\n");
+    test_same("<Foo // name\na // attr\nb />;\n");
 }
 
 #[test]
