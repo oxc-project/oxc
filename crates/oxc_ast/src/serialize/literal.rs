@@ -180,8 +180,8 @@ impl ESTree for RegExpFlagsConverter<'_> {
         type: 'TemplateElement',
         value,
         tail: tail !== 0,
-        start: start = IS_TS ? DESER[i32](POS_OFFSET.span.start) - 1 : DESER[i32](POS_OFFSET.span.start),
-        end: end = IS_TS ? DESER[i32](POS_OFFSET.span.end) + 2 - tail : DESER[i32](POS_OFFSET.span.end),
+        start: start = IS_TS ? ((DESER[i32](POS_OFFSET.span.start) - 1) | 0) : DESER[i32](POS_OFFSET.span.start),
+        end: end = IS_TS ? ((DESER[i32](POS_OFFSET.span.end) + 2 - tail) | 0) : DESER[i32](POS_OFFSET.span.end),
         ...(RANGE && { range: [start, end] }),
         ...(PARENT && { parent })
     };

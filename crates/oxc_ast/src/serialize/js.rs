@@ -32,7 +32,7 @@ impl ESTree for ClassSuperClass<'_, '_> {
 #[ast_meta]
 #[estree(
     ts_type = "TSTypeParameterInstantiation | null",
-    raw_deser = "THIS.superClass === null ? null : DESER[Option<Box<TSTypeParameterInstantiation>>](POS + (OFFSET.heritage + OFFSET<ClassHeritage>.type_arguments))"
+    raw_deser = "THIS.superClass === null ? null : DESER[Option<Box<TSTypeParameterInstantiation>>]((POS + (OFFSET.heritage + OFFSET<ClassHeritage>.type_arguments)) | 0)"
 )]
 #[ts]
 pub struct ClassSuperTypeArguments<'a, 'b>(pub &'b Class<'a>);
@@ -56,7 +56,7 @@ impl ESTree for ClassSuperTypeArguments<'_, '_> {
     ts_type = "IdentifierName",
     raw_deser = "
         var importStart = DESER[i32](POS_OFFSET.span.start);
-        var importEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : importStart + 6;
+        var importEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : ((importStart + 6) | 0);
         INLINING_BARRIER();
         var importIdent = {
             type: 'Identifier',
@@ -93,7 +93,7 @@ impl ESTree for ImportMetaMeta<'_> {
     ts_type = "IdentifierName",
     raw_deser = "
         var metaEnd = DESER[i32](POS_OFFSET.span.end);
-        var metaStart = metaEnd === 0 ? 0 : metaEnd - 4;
+        var metaStart = metaEnd === 0 ? 0 : ((metaEnd - 4) | 0);
         INLINING_BARRIER();
         var metaIdent = {
             type: 'Identifier',
@@ -130,7 +130,7 @@ impl ESTree for ImportMetaProperty<'_> {
     ts_type = "IdentifierName",
     raw_deser = "
         var newStart = DESER[i32](POS_OFFSET.span.start);
-        var newEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : newStart + 3;
+        var newEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : ((newStart + 3) | 0);
         INLINING_BARRIER();
         var newIdent = {
             type: 'Identifier',
@@ -167,7 +167,7 @@ impl ESTree for NewTargetMeta<'_> {
     ts_type = "IdentifierName",
     raw_deser = "
         var targetEnd = DESER[i32](POS_OFFSET.span.end);
-        var targetStart = targetEnd === 0 ? 0 : targetEnd - 6;
+        var targetStart = targetEnd === 0 ? 0 : ((targetEnd - 6) | 0);
         INLINING_BARRIER();
         var targetIdent = {
             type: 'Identifier',
@@ -786,7 +786,7 @@ impl ESTree for ImportDeclarationSpecifiers<'_, '_> {
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
         var withClausePos = DESER[i32](POS_OFFSET.with_clause);
-        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>](withClausePos + OFFSET<WithClause>.with_entries)
+        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0)
     "
 )]
 pub struct ImportDeclarationWithClause<'a, 'b>(pub &'b ImportDeclaration<'a>);
@@ -806,7 +806,7 @@ impl ESTree for ImportDeclarationWithClause<'_, '_> {
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
         var withClausePos = DESER[i32](POS_OFFSET.with_clause);
-        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>](withClausePos + OFFSET<WithClause>.with_entries)
+        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0)
     "
 )]
 pub struct ExportFromDeclarationWithClause<'a, 'b>(pub &'b ExportFromDeclaration<'a>);
@@ -841,7 +841,7 @@ impl ESTree for ExportDeclarationExportKind<'_, '_> {
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
         var withClausePos = DESER[i32](POS_OFFSET.with_clause);
-        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>](withClausePos + OFFSET<WithClause>.with_entries)
+        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0)
     "
 )]
 pub struct ExportAllDeclarationWithClause<'a, 'b>(pub &'b ExportAllDeclaration<'a>);

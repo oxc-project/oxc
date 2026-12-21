@@ -206,9 +206,9 @@ function walkProgram(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionHashbang(pos + 56, ast, visitors);
-  walkVecDirective(pos + 88, ast, visitors);
-  walkVecStatement(pos + 112, ast, visitors);
+  walkOptionHashbang((pos + 56) | 0, ast, visitors);
+  walkVecDirective((pos + 88) | 0, ast, visitors);
+  walkVecStatement((pos + 112) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -216,136 +216,136 @@ function walkProgram(pos, ast, visitors) {
 function walkExpression(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBooleanLiteral(pos + 8, ast, visitors);
+      walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxNullLiteral(pos + 8, ast, visitors);
+      walkBoxNullLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxNumericLiteral(pos + 8, ast, visitors);
+      walkBoxNumericLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxBigIntLiteral(pos + 8, ast, visitors);
+      walkBoxBigIntLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxRegExpLiteral(pos + 8, ast, visitors);
+      walkBoxRegExpLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 6:
-      walkBoxTemplateLiteral(pos + 8, ast, visitors);
+      walkBoxTemplateLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 7:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxSuper(pos + 8, ast, visitors);
+      walkBoxSuper((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxArrayExpression(pos + 8, ast, visitors);
+      walkBoxArrayExpression((pos + 8) | 0, ast, visitors);
       return;
     case 10:
-      walkBoxArrowFunctionExpression(pos + 8, ast, visitors);
+      walkBoxArrowFunctionExpression((pos + 8) | 0, ast, visitors);
       return;
     case 11:
-      walkBoxAssignmentExpression(pos + 8, ast, visitors);
+      walkBoxAssignmentExpression((pos + 8) | 0, ast, visitors);
       return;
     case 12:
-      walkBoxAwaitExpression(pos + 8, ast, visitors);
+      walkBoxAwaitExpression((pos + 8) | 0, ast, visitors);
       return;
     case 13:
-      walkBoxBinaryExpression(pos + 8, ast, visitors);
+      walkBoxBinaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 14:
-      walkBoxCallExpression(pos + 8, ast, visitors);
+      walkBoxCallExpression((pos + 8) | 0, ast, visitors);
       return;
     case 15:
-      walkBoxChainExpression(pos + 8, ast, visitors);
+      walkBoxChainExpression((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxClass(pos + 8, ast, visitors);
+      walkBoxClass((pos + 8) | 0, ast, visitors);
       return;
     case 17:
-      walkBoxConditionalExpression(pos + 8, ast, visitors);
+      walkBoxConditionalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 18:
-      walkBoxFunction(pos + 8, ast, visitors);
+      walkBoxFunction((pos + 8) | 0, ast, visitors);
       return;
     case 19:
-      walkBoxImportExpression(pos + 8, ast, visitors);
+      walkBoxImportExpression((pos + 8) | 0, ast, visitors);
       return;
     case 20:
-      walkBoxLogicalExpression(pos + 8, ast, visitors);
+      walkBoxLogicalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 21:
-      walkBoxNewExpression(pos + 8, ast, visitors);
+      walkBoxNewExpression((pos + 8) | 0, ast, visitors);
       return;
     case 22:
-      walkBoxObjectExpression(pos + 8, ast, visitors);
+      walkBoxObjectExpression((pos + 8) | 0, ast, visitors);
       return;
     case 23:
-      walkBoxParenthesizedExpression(pos + 8, ast, visitors);
+      walkBoxParenthesizedExpression((pos + 8) | 0, ast, visitors);
       return;
     case 24:
-      walkBoxSequenceExpression(pos + 8, ast, visitors);
+      walkBoxSequenceExpression((pos + 8) | 0, ast, visitors);
       return;
     case 25:
-      walkBoxTaggedTemplateExpression(pos + 8, ast, visitors);
+      walkBoxTaggedTemplateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 26:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     case 27:
-      walkBoxUnaryExpression(pos + 8, ast, visitors);
+      walkBoxUnaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 28:
-      walkBoxUpdateExpression(pos + 8, ast, visitors);
+      walkBoxUpdateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 29:
-      walkBoxYieldExpression(pos + 8, ast, visitors);
+      walkBoxYieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 30:
-      walkBoxPrivateInExpression(pos + 8, ast, visitors);
+      walkBoxPrivateInExpression((pos + 8) | 0, ast, visitors);
       return;
     case 31:
-      walkBoxImportMeta(pos + 8, ast, visitors);
+      walkBoxImportMeta((pos + 8) | 0, ast, visitors);
       return;
     case 32:
-      walkBoxNewTarget(pos + 8, ast, visitors);
+      walkBoxNewTarget((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxJSXElement(pos + 8, ast, visitors);
+      walkBoxJSXElement((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxJSXFragment(pos + 8, ast, visitors);
+      walkBoxJSXFragment((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 38:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 39:
-      walkBoxTSInstantiationExpression(pos + 8, ast, visitors);
+      walkBoxTSInstantiationExpression((pos + 8) | 0, ast, visitors);
       return;
     case 40:
-      walkBoxV8IntrinsicExpression(pos + 8, ast, visitors);
+      walkBoxV8IntrinsicExpression((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Expression`);
@@ -388,7 +388,7 @@ function walkArrayExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecArrayExpressionElement(pos + 16, ast, visitors);
+  walkVecArrayExpressionElement((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -396,142 +396,142 @@ function walkArrayExpression(pos, ast, visitors) {
 function walkArrayExpressionElement(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBooleanLiteral(pos + 8, ast, visitors);
+      walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxNullLiteral(pos + 8, ast, visitors);
+      walkBoxNullLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxNumericLiteral(pos + 8, ast, visitors);
+      walkBoxNumericLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxBigIntLiteral(pos + 8, ast, visitors);
+      walkBoxBigIntLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxRegExpLiteral(pos + 8, ast, visitors);
+      walkBoxRegExpLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 6:
-      walkBoxTemplateLiteral(pos + 8, ast, visitors);
+      walkBoxTemplateLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 7:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxSuper(pos + 8, ast, visitors);
+      walkBoxSuper((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxArrayExpression(pos + 8, ast, visitors);
+      walkBoxArrayExpression((pos + 8) | 0, ast, visitors);
       return;
     case 10:
-      walkBoxArrowFunctionExpression(pos + 8, ast, visitors);
+      walkBoxArrowFunctionExpression((pos + 8) | 0, ast, visitors);
       return;
     case 11:
-      walkBoxAssignmentExpression(pos + 8, ast, visitors);
+      walkBoxAssignmentExpression((pos + 8) | 0, ast, visitors);
       return;
     case 12:
-      walkBoxAwaitExpression(pos + 8, ast, visitors);
+      walkBoxAwaitExpression((pos + 8) | 0, ast, visitors);
       return;
     case 13:
-      walkBoxBinaryExpression(pos + 8, ast, visitors);
+      walkBoxBinaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 14:
-      walkBoxCallExpression(pos + 8, ast, visitors);
+      walkBoxCallExpression((pos + 8) | 0, ast, visitors);
       return;
     case 15:
-      walkBoxChainExpression(pos + 8, ast, visitors);
+      walkBoxChainExpression((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxClass(pos + 8, ast, visitors);
+      walkBoxClass((pos + 8) | 0, ast, visitors);
       return;
     case 17:
-      walkBoxConditionalExpression(pos + 8, ast, visitors);
+      walkBoxConditionalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 18:
-      walkBoxFunction(pos + 8, ast, visitors);
+      walkBoxFunction((pos + 8) | 0, ast, visitors);
       return;
     case 19:
-      walkBoxImportExpression(pos + 8, ast, visitors);
+      walkBoxImportExpression((pos + 8) | 0, ast, visitors);
       return;
     case 20:
-      walkBoxLogicalExpression(pos + 8, ast, visitors);
+      walkBoxLogicalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 21:
-      walkBoxNewExpression(pos + 8, ast, visitors);
+      walkBoxNewExpression((pos + 8) | 0, ast, visitors);
       return;
     case 22:
-      walkBoxObjectExpression(pos + 8, ast, visitors);
+      walkBoxObjectExpression((pos + 8) | 0, ast, visitors);
       return;
     case 23:
-      walkBoxParenthesizedExpression(pos + 8, ast, visitors);
+      walkBoxParenthesizedExpression((pos + 8) | 0, ast, visitors);
       return;
     case 24:
-      walkBoxSequenceExpression(pos + 8, ast, visitors);
+      walkBoxSequenceExpression((pos + 8) | 0, ast, visitors);
       return;
     case 25:
-      walkBoxTaggedTemplateExpression(pos + 8, ast, visitors);
+      walkBoxTaggedTemplateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 26:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     case 27:
-      walkBoxUnaryExpression(pos + 8, ast, visitors);
+      walkBoxUnaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 28:
-      walkBoxUpdateExpression(pos + 8, ast, visitors);
+      walkBoxUpdateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 29:
-      walkBoxYieldExpression(pos + 8, ast, visitors);
+      walkBoxYieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 30:
-      walkBoxPrivateInExpression(pos + 8, ast, visitors);
+      walkBoxPrivateInExpression((pos + 8) | 0, ast, visitors);
       return;
     case 31:
-      walkBoxImportMeta(pos + 8, ast, visitors);
+      walkBoxImportMeta((pos + 8) | 0, ast, visitors);
       return;
     case 32:
-      walkBoxNewTarget(pos + 8, ast, visitors);
+      walkBoxNewTarget((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxJSXElement(pos + 8, ast, visitors);
+      walkBoxJSXElement((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxJSXFragment(pos + 8, ast, visitors);
+      walkBoxJSXFragment((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 38:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 39:
-      walkBoxTSInstantiationExpression(pos + 8, ast, visitors);
+      walkBoxTSInstantiationExpression((pos + 8) | 0, ast, visitors);
       return;
     case 40:
-      walkBoxV8IntrinsicExpression(pos + 8, ast, visitors);
+      walkBoxV8IntrinsicExpression((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 64:
-      walkBoxSpreadElement(pos + 8, ast, visitors);
+      walkBoxSpreadElement((pos + 8) | 0, ast, visitors);
       return;
     case 65:
-      walkBoxElision(pos + 8, ast, visitors);
+      walkBoxElision((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayExpressionElement`);
@@ -554,7 +554,7 @@ function walkObjectExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecObjectPropertyKind(pos + 16, ast, visitors);
+  walkVecObjectPropertyKind((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -562,13 +562,13 @@ function walkObjectExpression(pos, ast, visitors) {
 function walkObjectPropertyKind(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxObjectProperty(pos + 8, ast, visitors);
+      walkBoxObjectProperty((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxObjectMethodProperty(pos + 8, ast, visitors);
+      walkBoxObjectMethodProperty((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxSpreadElement(pos + 8, ast, visitors);
+      walkBoxSpreadElement((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ObjectPropertyKind`);
@@ -586,8 +586,8 @@ function walkObjectProperty(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkPropertyKey(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
+  walkPropertyKey((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -603,8 +603,8 @@ function walkObjectMethodProperty(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkPropertyKey(pos + 16, ast, visitors);
-  walkBoxFunction(pos + 32, ast, visitors);
+  walkPropertyKey((pos + 16) | 0, ast, visitors);
+  walkBoxFunction((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -612,151 +612,151 @@ function walkObjectMethodProperty(pos, ast, visitors) {
 function walkPropertyKey(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBooleanLiteral(pos + 8, ast, visitors);
+      walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxNullLiteral(pos + 8, ast, visitors);
+      walkBoxNullLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxNumericLiteral(pos + 8, ast, visitors);
+      walkBoxNumericLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxBigIntLiteral(pos + 8, ast, visitors);
+      walkBoxBigIntLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxRegExpLiteral(pos + 8, ast, visitors);
+      walkBoxRegExpLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 6:
-      walkBoxTemplateLiteral(pos + 8, ast, visitors);
+      walkBoxTemplateLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 7:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxSuper(pos + 8, ast, visitors);
+      walkBoxSuper((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxArrayExpression(pos + 8, ast, visitors);
+      walkBoxArrayExpression((pos + 8) | 0, ast, visitors);
       return;
     case 10:
-      walkBoxArrowFunctionExpression(pos + 8, ast, visitors);
+      walkBoxArrowFunctionExpression((pos + 8) | 0, ast, visitors);
       return;
     case 11:
-      walkBoxAssignmentExpression(pos + 8, ast, visitors);
+      walkBoxAssignmentExpression((pos + 8) | 0, ast, visitors);
       return;
     case 12:
-      walkBoxAwaitExpression(pos + 8, ast, visitors);
+      walkBoxAwaitExpression((pos + 8) | 0, ast, visitors);
       return;
     case 13:
-      walkBoxBinaryExpression(pos + 8, ast, visitors);
+      walkBoxBinaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 14:
-      walkBoxCallExpression(pos + 8, ast, visitors);
+      walkBoxCallExpression((pos + 8) | 0, ast, visitors);
       return;
     case 15:
-      walkBoxChainExpression(pos + 8, ast, visitors);
+      walkBoxChainExpression((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxClass(pos + 8, ast, visitors);
+      walkBoxClass((pos + 8) | 0, ast, visitors);
       return;
     case 17:
-      walkBoxConditionalExpression(pos + 8, ast, visitors);
+      walkBoxConditionalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 18:
-      walkBoxFunction(pos + 8, ast, visitors);
+      walkBoxFunction((pos + 8) | 0, ast, visitors);
       return;
     case 19:
-      walkBoxImportExpression(pos + 8, ast, visitors);
+      walkBoxImportExpression((pos + 8) | 0, ast, visitors);
       return;
     case 20:
-      walkBoxLogicalExpression(pos + 8, ast, visitors);
+      walkBoxLogicalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 21:
-      walkBoxNewExpression(pos + 8, ast, visitors);
+      walkBoxNewExpression((pos + 8) | 0, ast, visitors);
       return;
     case 22:
-      walkBoxObjectExpression(pos + 8, ast, visitors);
+      walkBoxObjectExpression((pos + 8) | 0, ast, visitors);
       return;
     case 23:
-      walkBoxParenthesizedExpression(pos + 8, ast, visitors);
+      walkBoxParenthesizedExpression((pos + 8) | 0, ast, visitors);
       return;
     case 24:
-      walkBoxSequenceExpression(pos + 8, ast, visitors);
+      walkBoxSequenceExpression((pos + 8) | 0, ast, visitors);
       return;
     case 25:
-      walkBoxTaggedTemplateExpression(pos + 8, ast, visitors);
+      walkBoxTaggedTemplateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 26:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     case 27:
-      walkBoxUnaryExpression(pos + 8, ast, visitors);
+      walkBoxUnaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 28:
-      walkBoxUpdateExpression(pos + 8, ast, visitors);
+      walkBoxUpdateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 29:
-      walkBoxYieldExpression(pos + 8, ast, visitors);
+      walkBoxYieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 30:
-      walkBoxPrivateInExpression(pos + 8, ast, visitors);
+      walkBoxPrivateInExpression((pos + 8) | 0, ast, visitors);
       return;
     case 31:
-      walkBoxImportMeta(pos + 8, ast, visitors);
+      walkBoxImportMeta((pos + 8) | 0, ast, visitors);
       return;
     case 32:
-      walkBoxNewTarget(pos + 8, ast, visitors);
+      walkBoxNewTarget((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxJSXElement(pos + 8, ast, visitors);
+      walkBoxJSXElement((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxJSXFragment(pos + 8, ast, visitors);
+      walkBoxJSXFragment((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 38:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 39:
-      walkBoxTSInstantiationExpression(pos + 8, ast, visitors);
+      walkBoxTSInstantiationExpression((pos + 8) | 0, ast, visitors);
       return;
     case 40:
-      walkBoxV8IntrinsicExpression(pos + 8, ast, visitors);
+      walkBoxV8IntrinsicExpression((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 64:
-      walkBoxIdentifierName(pos + 8, ast, visitors);
+      walkBoxIdentifierName((pos + 8) | 0, ast, visitors);
       return;
     case 65:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 66:
-      walkBoxNumericLiteral(pos + 8, ast, visitors);
+      walkBoxNumericLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 67:
-      walkBoxBigIntLiteral(pos + 8, ast, visitors);
+      walkBoxBigIntLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 68:
-      walkBoxPrivateIdentifier(pos + 8, ast, visitors);
+      walkBoxPrivateIdentifier((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for PropertyKey`);
@@ -774,8 +774,8 @@ function walkTemplateLiteral(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTemplateElement(pos + 16, ast, visitors);
-  walkVecExpression(pos + 40, ast, visitors);
+  walkVecTemplateElement((pos + 16) | 0, ast, visitors);
+  walkVecExpression((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -791,9 +791,9 @@ function walkTaggedTemplateExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 32, ast, visitors);
-  walkTemplateLiteral(pos + 40, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation((pos + 32) | 0, ast, visitors);
+  walkTemplateLiteral((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -814,8 +814,8 @@ function walkComputedMemberExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -831,8 +831,8 @@ function walkStaticMemberExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkIdentifierName(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkIdentifierName((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -848,8 +848,8 @@ function walkPrivateFieldExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkPrivateIdentifier(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkPrivateIdentifier((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -865,9 +865,9 @@ function walkCallExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 32, ast, visitors);
-  walkVecArgument(pos + 40, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation((pos + 32) | 0, ast, visitors);
+  walkVecArgument((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -883,9 +883,9 @@ function walkNewExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 32, ast, visitors);
-  walkVecArgument(pos + 40, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation((pos + 32) | 0, ast, visitors);
+  walkVecArgument((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -911,7 +911,7 @@ function walkSpreadElement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -919,139 +919,139 @@ function walkSpreadElement(pos, ast, visitors) {
 function walkArgument(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBooleanLiteral(pos + 8, ast, visitors);
+      walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxNullLiteral(pos + 8, ast, visitors);
+      walkBoxNullLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxNumericLiteral(pos + 8, ast, visitors);
+      walkBoxNumericLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxBigIntLiteral(pos + 8, ast, visitors);
+      walkBoxBigIntLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxRegExpLiteral(pos + 8, ast, visitors);
+      walkBoxRegExpLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 6:
-      walkBoxTemplateLiteral(pos + 8, ast, visitors);
+      walkBoxTemplateLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 7:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxSuper(pos + 8, ast, visitors);
+      walkBoxSuper((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxArrayExpression(pos + 8, ast, visitors);
+      walkBoxArrayExpression((pos + 8) | 0, ast, visitors);
       return;
     case 10:
-      walkBoxArrowFunctionExpression(pos + 8, ast, visitors);
+      walkBoxArrowFunctionExpression((pos + 8) | 0, ast, visitors);
       return;
     case 11:
-      walkBoxAssignmentExpression(pos + 8, ast, visitors);
+      walkBoxAssignmentExpression((pos + 8) | 0, ast, visitors);
       return;
     case 12:
-      walkBoxAwaitExpression(pos + 8, ast, visitors);
+      walkBoxAwaitExpression((pos + 8) | 0, ast, visitors);
       return;
     case 13:
-      walkBoxBinaryExpression(pos + 8, ast, visitors);
+      walkBoxBinaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 14:
-      walkBoxCallExpression(pos + 8, ast, visitors);
+      walkBoxCallExpression((pos + 8) | 0, ast, visitors);
       return;
     case 15:
-      walkBoxChainExpression(pos + 8, ast, visitors);
+      walkBoxChainExpression((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxClass(pos + 8, ast, visitors);
+      walkBoxClass((pos + 8) | 0, ast, visitors);
       return;
     case 17:
-      walkBoxConditionalExpression(pos + 8, ast, visitors);
+      walkBoxConditionalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 18:
-      walkBoxFunction(pos + 8, ast, visitors);
+      walkBoxFunction((pos + 8) | 0, ast, visitors);
       return;
     case 19:
-      walkBoxImportExpression(pos + 8, ast, visitors);
+      walkBoxImportExpression((pos + 8) | 0, ast, visitors);
       return;
     case 20:
-      walkBoxLogicalExpression(pos + 8, ast, visitors);
+      walkBoxLogicalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 21:
-      walkBoxNewExpression(pos + 8, ast, visitors);
+      walkBoxNewExpression((pos + 8) | 0, ast, visitors);
       return;
     case 22:
-      walkBoxObjectExpression(pos + 8, ast, visitors);
+      walkBoxObjectExpression((pos + 8) | 0, ast, visitors);
       return;
     case 23:
-      walkBoxParenthesizedExpression(pos + 8, ast, visitors);
+      walkBoxParenthesizedExpression((pos + 8) | 0, ast, visitors);
       return;
     case 24:
-      walkBoxSequenceExpression(pos + 8, ast, visitors);
+      walkBoxSequenceExpression((pos + 8) | 0, ast, visitors);
       return;
     case 25:
-      walkBoxTaggedTemplateExpression(pos + 8, ast, visitors);
+      walkBoxTaggedTemplateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 26:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     case 27:
-      walkBoxUnaryExpression(pos + 8, ast, visitors);
+      walkBoxUnaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 28:
-      walkBoxUpdateExpression(pos + 8, ast, visitors);
+      walkBoxUpdateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 29:
-      walkBoxYieldExpression(pos + 8, ast, visitors);
+      walkBoxYieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 30:
-      walkBoxPrivateInExpression(pos + 8, ast, visitors);
+      walkBoxPrivateInExpression((pos + 8) | 0, ast, visitors);
       return;
     case 31:
-      walkBoxImportMeta(pos + 8, ast, visitors);
+      walkBoxImportMeta((pos + 8) | 0, ast, visitors);
       return;
     case 32:
-      walkBoxNewTarget(pos + 8, ast, visitors);
+      walkBoxNewTarget((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxJSXElement(pos + 8, ast, visitors);
+      walkBoxJSXElement((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxJSXFragment(pos + 8, ast, visitors);
+      walkBoxJSXFragment((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 38:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 39:
-      walkBoxTSInstantiationExpression(pos + 8, ast, visitors);
+      walkBoxTSInstantiationExpression((pos + 8) | 0, ast, visitors);
       return;
     case 40:
-      walkBoxV8IntrinsicExpression(pos + 8, ast, visitors);
+      walkBoxV8IntrinsicExpression((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 64:
-      walkBoxSpreadElement(pos + 8, ast, visitors);
+      walkBoxSpreadElement((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Argument`);
@@ -1069,7 +1069,7 @@ function walkUpdateExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkSimpleAssignmentTarget(pos + 16, ast, visitors);
+  walkSimpleAssignmentTarget((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1085,7 +1085,7 @@ function walkUnaryExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1101,8 +1101,8 @@ function walkBinaryExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1118,8 +1118,8 @@ function walkPrivateInExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkPrivateIdentifier(pos + 16, ast, visitors);
-  walkExpression(pos + 48, ast, visitors);
+  walkPrivateIdentifier((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1135,8 +1135,8 @@ function walkLogicalExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1152,9 +1152,9 @@ function walkConditionalExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
-  walkExpression(pos + 48, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
+  walkExpression((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1170,8 +1170,8 @@ function walkAssignmentExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkAssignmentTarget(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
+  walkAssignmentTarget((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1179,34 +1179,34 @@ function walkAssignmentExpression(pos, ast, visitors) {
 function walkAssignmentTarget(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxArrayAssignmentTarget(pos + 8, ast, visitors);
+      walkBoxArrayAssignmentTarget((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxObjectAssignmentTarget(pos + 8, ast, visitors);
+      walkBoxObjectAssignmentTarget((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTarget`);
@@ -1216,28 +1216,28 @@ function walkAssignmentTarget(pos, ast, visitors) {
 function walkSimpleAssignmentTarget(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for SimpleAssignmentTarget`);
@@ -1255,8 +1255,8 @@ function walkArrayAssignmentTarget(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecArrayAssignmentTargetElement(pos + 16, ast, visitors);
-  walkOptionBoxAssignmentTargetRest(pos + 40, ast, visitors);
+  walkVecArrayAssignmentTargetElement((pos + 16) | 0, ast, visitors);
+  walkOptionBoxAssignmentTargetRest((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1272,8 +1272,8 @@ function walkObjectAssignmentTarget(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecAssignmentTargetProperty(pos + 16, ast, visitors);
-  walkOptionBoxAssignmentTargetRest(pos + 40, ast, visitors);
+  walkVecAssignmentTargetProperty((pos + 16) | 0, ast, visitors);
+  walkOptionBoxAssignmentTargetRest((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1289,7 +1289,7 @@ function walkAssignmentTargetRest(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkAssignmentTarget(pos + 16, ast, visitors);
+  walkAssignmentTarget((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1297,40 +1297,40 @@ function walkAssignmentTargetRest(pos, ast, visitors) {
 function walkArrayAssignmentTargetElement(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxArrayAssignmentTarget(pos + 8, ast, visitors);
+      walkBoxArrayAssignmentTarget((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxObjectAssignmentTarget(pos + 8, ast, visitors);
+      walkBoxObjectAssignmentTarget((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxAssignmentTargetWithDefault(pos + 8, ast, visitors);
+      walkBoxAssignmentTargetWithDefault((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 65:
-      walkBoxElision(pos + 8, ast, visitors);
+      walkBoxElision((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(
@@ -1342,37 +1342,37 @@ function walkArrayAssignmentTargetElement(pos, ast, visitors) {
 function walkAssignmentTargetMaybeDefault(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxArrayAssignmentTarget(pos + 8, ast, visitors);
+      walkBoxArrayAssignmentTarget((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxObjectAssignmentTarget(pos + 8, ast, visitors);
+      walkBoxObjectAssignmentTarget((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxAssignmentTargetWithDefault(pos + 8, ast, visitors);
+      walkBoxAssignmentTargetWithDefault((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(
@@ -1392,8 +1392,8 @@ function walkAssignmentTargetWithDefault(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkAssignmentTarget(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
+  walkAssignmentTarget((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1401,10 +1401,10 @@ function walkAssignmentTargetWithDefault(pos, ast, visitors) {
 function walkAssignmentTargetProperty(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxAssignmentTargetPropertyIdentifier(pos + 8, ast, visitors);
+      walkBoxAssignmentTargetPropertyIdentifier((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxAssignmentTargetPropertyProperty(pos + 8, ast, visitors);
+      walkBoxAssignmentTargetPropertyProperty((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetProperty`);
@@ -1422,8 +1422,8 @@ function walkAssignmentTargetPropertyIdentifier(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkIdentifierReference(pos + 16, ast, visitors);
-  walkOptionExpression(pos + 48, ast, visitors);
+  walkIdentifierReference((pos + 16) | 0, ast, visitors);
+  walkOptionExpression((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1439,8 +1439,8 @@ function walkAssignmentTargetPropertyProperty(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkPropertyKey(pos + 16, ast, visitors);
-  walkAssignmentTargetMaybeDefault(pos + 32, ast, visitors);
+  walkPropertyKey((pos + 16) | 0, ast, visitors);
+  walkAssignmentTargetMaybeDefault((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1456,7 +1456,7 @@ function walkSequenceExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecExpression(pos + 16, ast, visitors);
+  walkVecExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1477,7 +1477,7 @@ function walkAwaitExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1493,7 +1493,7 @@ function walkChainExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkChainElement(pos + 16, ast, visitors);
+  walkChainElement((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1501,19 +1501,19 @@ function walkChainExpression(pos, ast, visitors) {
 function walkChainElement(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxCallExpression(pos + 8, ast, visitors);
+      walkBoxCallExpression((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ChainElement`);
@@ -1531,7 +1531,7 @@ function walkParenthesizedExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1539,112 +1539,112 @@ function walkParenthesizedExpression(pos, ast, visitors) {
 function walkStatement(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBlockStatement(pos + 8, ast, visitors);
+      walkBoxBlockStatement((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxBreakStatement(pos + 8, ast, visitors);
+      walkBoxBreakStatement((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxContinueStatement(pos + 8, ast, visitors);
+      walkBoxContinueStatement((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxDebuggerStatement(pos + 8, ast, visitors);
+      walkBoxDebuggerStatement((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxDoWhileStatement(pos + 8, ast, visitors);
+      walkBoxDoWhileStatement((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxEmptyStatement(pos + 8, ast, visitors);
+      walkBoxEmptyStatement((pos + 8) | 0, ast, visitors);
       return;
     case 6:
-      walkBoxExpressionStatement(pos + 8, ast, visitors);
+      walkBoxExpressionStatement((pos + 8) | 0, ast, visitors);
       return;
     case 7:
-      walkBoxForInStatement(pos + 8, ast, visitors);
+      walkBoxForInStatement((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxForOfStatement(pos + 8, ast, visitors);
+      walkBoxForOfStatement((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxForStatement(pos + 8, ast, visitors);
+      walkBoxForStatement((pos + 8) | 0, ast, visitors);
       return;
     case 10:
-      walkBoxIfStatement(pos + 8, ast, visitors);
+      walkBoxIfStatement((pos + 8) | 0, ast, visitors);
       return;
     case 11:
-      walkBoxLabeledStatement(pos + 8, ast, visitors);
+      walkBoxLabeledStatement((pos + 8) | 0, ast, visitors);
       return;
     case 12:
-      walkBoxReturnStatement(pos + 8, ast, visitors);
+      walkBoxReturnStatement((pos + 8) | 0, ast, visitors);
       return;
     case 13:
-      walkBoxSwitchStatement(pos + 8, ast, visitors);
+      walkBoxSwitchStatement((pos + 8) | 0, ast, visitors);
       return;
     case 14:
-      walkBoxThrowStatement(pos + 8, ast, visitors);
+      walkBoxThrowStatement((pos + 8) | 0, ast, visitors);
       return;
     case 15:
-      walkBoxTryStatement(pos + 8, ast, visitors);
+      walkBoxTryStatement((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxWhileStatement(pos + 8, ast, visitors);
+      walkBoxWhileStatement((pos + 8) | 0, ast, visitors);
       return;
     case 17:
-      walkBoxWithStatement(pos + 8, ast, visitors);
+      walkBoxWithStatement((pos + 8) | 0, ast, visitors);
       return;
     case 32:
-      walkBoxVariableDeclaration(pos + 8, ast, visitors);
+      walkBoxVariableDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxFunction(pos + 8, ast, visitors);
+      walkBoxFunction((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxClass(pos + 8, ast, visitors);
+      walkBoxClass((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxTSTypeAliasDeclaration(pos + 8, ast, visitors);
+      walkBoxTSTypeAliasDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxTSInterfaceDeclaration(pos + 8, ast, visitors);
+      walkBoxTSInterfaceDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxTSEnumDeclaration(pos + 8, ast, visitors);
+      walkBoxTSEnumDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 38:
-      walkBoxTSExternalModuleDeclaration(pos + 8, ast, visitors);
+      walkBoxTSExternalModuleDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 39:
-      walkBoxTSNamespaceDeclaration(pos + 8, ast, visitors);
+      walkBoxTSNamespaceDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 40:
-      walkBoxTSGlobalDeclaration(pos + 8, ast, visitors);
+      walkBoxTSGlobalDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 41:
-      walkBoxTSImportEqualsDeclaration(pos + 8, ast, visitors);
+      walkBoxTSImportEqualsDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 64:
-      walkBoxImportDeclaration(pos + 8, ast, visitors);
+      walkBoxImportDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 65:
-      walkBoxExportAllDeclaration(pos + 8, ast, visitors);
+      walkBoxExportAllDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 66:
-      walkBoxExportDefaultDeclaration(pos + 8, ast, visitors);
+      walkBoxExportDefaultDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 67:
-      walkBoxExportDeclaration(pos + 8, ast, visitors);
+      walkBoxExportDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 68:
-      walkBoxExportNamedDeclaration(pos + 8, ast, visitors);
+      walkBoxExportNamedDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 69:
-      walkBoxExportFromDeclaration(pos + 8, ast, visitors);
+      walkBoxExportFromDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 70:
-      walkBoxTSExportAssignment(pos + 8, ast, visitors);
+      walkBoxTSExportAssignment((pos + 8) | 0, ast, visitors);
       return;
     case 71:
-      walkBoxTSNamespaceExportDeclaration(pos + 8, ast, visitors);
+      walkBoxTSNamespaceExportDeclaration((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Statement`);
@@ -1662,7 +1662,7 @@ function walkDirective(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkStringLiteral(pos + 16, ast, visitors);
+  walkStringLiteral((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1683,7 +1683,7 @@ function walkBlockStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecStatement(pos + 16, ast, visitors);
+  walkVecStatement((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1691,34 +1691,34 @@ function walkBlockStatement(pos, ast, visitors) {
 function walkDeclaration(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 32:
-      walkBoxVariableDeclaration(pos + 8, ast, visitors);
+      walkBoxVariableDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxFunction(pos + 8, ast, visitors);
+      walkBoxFunction((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxClass(pos + 8, ast, visitors);
+      walkBoxClass((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxTSTypeAliasDeclaration(pos + 8, ast, visitors);
+      walkBoxTSTypeAliasDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxTSInterfaceDeclaration(pos + 8, ast, visitors);
+      walkBoxTSInterfaceDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxTSEnumDeclaration(pos + 8, ast, visitors);
+      walkBoxTSEnumDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 38:
-      walkBoxTSExternalModuleDeclaration(pos + 8, ast, visitors);
+      walkBoxTSExternalModuleDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 39:
-      walkBoxTSNamespaceDeclaration(pos + 8, ast, visitors);
+      walkBoxTSNamespaceDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 40:
-      walkBoxTSGlobalDeclaration(pos + 8, ast, visitors);
+      walkBoxTSGlobalDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 41:
-      walkBoxTSImportEqualsDeclaration(pos + 8, ast, visitors);
+      walkBoxTSImportEqualsDeclaration((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Declaration`);
@@ -1736,7 +1736,7 @@ function walkVariableDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecVariableDeclarator(pos + 16, ast, visitors);
+  walkVecVariableDeclarator((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1752,9 +1752,9 @@ function walkVariableDeclarator(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingPattern(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 32, ast, visitors);
-  walkOptionExpression(pos + 40, ast, visitors);
+  walkBindingPattern((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 32) | 0, ast, visitors);
+  walkOptionExpression((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1775,7 +1775,7 @@ function walkExpressionStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1791,9 +1791,9 @@ function walkIfStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkStatement(pos + 32, ast, visitors);
-  walkOptionStatement(pos + 48, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkStatement((pos + 32) | 0, ast, visitors);
+  walkOptionStatement((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1809,8 +1809,8 @@ function walkDoWhileStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkStatement(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
+  walkStatement((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1826,8 +1826,8 @@ function walkWhileStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkStatement(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkStatement((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1843,10 +1843,10 @@ function walkForStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionForStatementInit(pos + 16, ast, visitors);
-  walkOptionExpression(pos + 32, ast, visitors);
-  walkOptionExpression(pos + 48, ast, visitors);
-  walkStatement(pos + 64, ast, visitors);
+  walkOptionForStatementInit((pos + 16) | 0, ast, visitors);
+  walkOptionExpression((pos + 32) | 0, ast, visitors);
+  walkOptionExpression((pos + 48) | 0, ast, visitors);
+  walkStatement((pos + 64) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1854,139 +1854,139 @@ function walkForStatement(pos, ast, visitors) {
 function walkForStatementInit(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBooleanLiteral(pos + 8, ast, visitors);
+      walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxNullLiteral(pos + 8, ast, visitors);
+      walkBoxNullLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxNumericLiteral(pos + 8, ast, visitors);
+      walkBoxNumericLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxBigIntLiteral(pos + 8, ast, visitors);
+      walkBoxBigIntLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxRegExpLiteral(pos + 8, ast, visitors);
+      walkBoxRegExpLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 6:
-      walkBoxTemplateLiteral(pos + 8, ast, visitors);
+      walkBoxTemplateLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 7:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxSuper(pos + 8, ast, visitors);
+      walkBoxSuper((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxArrayExpression(pos + 8, ast, visitors);
+      walkBoxArrayExpression((pos + 8) | 0, ast, visitors);
       return;
     case 10:
-      walkBoxArrowFunctionExpression(pos + 8, ast, visitors);
+      walkBoxArrowFunctionExpression((pos + 8) | 0, ast, visitors);
       return;
     case 11:
-      walkBoxAssignmentExpression(pos + 8, ast, visitors);
+      walkBoxAssignmentExpression((pos + 8) | 0, ast, visitors);
       return;
     case 12:
-      walkBoxAwaitExpression(pos + 8, ast, visitors);
+      walkBoxAwaitExpression((pos + 8) | 0, ast, visitors);
       return;
     case 13:
-      walkBoxBinaryExpression(pos + 8, ast, visitors);
+      walkBoxBinaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 14:
-      walkBoxCallExpression(pos + 8, ast, visitors);
+      walkBoxCallExpression((pos + 8) | 0, ast, visitors);
       return;
     case 15:
-      walkBoxChainExpression(pos + 8, ast, visitors);
+      walkBoxChainExpression((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxClass(pos + 8, ast, visitors);
+      walkBoxClass((pos + 8) | 0, ast, visitors);
       return;
     case 17:
-      walkBoxConditionalExpression(pos + 8, ast, visitors);
+      walkBoxConditionalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 18:
-      walkBoxFunction(pos + 8, ast, visitors);
+      walkBoxFunction((pos + 8) | 0, ast, visitors);
       return;
     case 19:
-      walkBoxImportExpression(pos + 8, ast, visitors);
+      walkBoxImportExpression((pos + 8) | 0, ast, visitors);
       return;
     case 20:
-      walkBoxLogicalExpression(pos + 8, ast, visitors);
+      walkBoxLogicalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 21:
-      walkBoxNewExpression(pos + 8, ast, visitors);
+      walkBoxNewExpression((pos + 8) | 0, ast, visitors);
       return;
     case 22:
-      walkBoxObjectExpression(pos + 8, ast, visitors);
+      walkBoxObjectExpression((pos + 8) | 0, ast, visitors);
       return;
     case 23:
-      walkBoxParenthesizedExpression(pos + 8, ast, visitors);
+      walkBoxParenthesizedExpression((pos + 8) | 0, ast, visitors);
       return;
     case 24:
-      walkBoxSequenceExpression(pos + 8, ast, visitors);
+      walkBoxSequenceExpression((pos + 8) | 0, ast, visitors);
       return;
     case 25:
-      walkBoxTaggedTemplateExpression(pos + 8, ast, visitors);
+      walkBoxTaggedTemplateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 26:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     case 27:
-      walkBoxUnaryExpression(pos + 8, ast, visitors);
+      walkBoxUnaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 28:
-      walkBoxUpdateExpression(pos + 8, ast, visitors);
+      walkBoxUpdateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 29:
-      walkBoxYieldExpression(pos + 8, ast, visitors);
+      walkBoxYieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 30:
-      walkBoxPrivateInExpression(pos + 8, ast, visitors);
+      walkBoxPrivateInExpression((pos + 8) | 0, ast, visitors);
       return;
     case 31:
-      walkBoxImportMeta(pos + 8, ast, visitors);
+      walkBoxImportMeta((pos + 8) | 0, ast, visitors);
       return;
     case 32:
-      walkBoxNewTarget(pos + 8, ast, visitors);
+      walkBoxNewTarget((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxJSXElement(pos + 8, ast, visitors);
+      walkBoxJSXElement((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxJSXFragment(pos + 8, ast, visitors);
+      walkBoxJSXFragment((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 38:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 39:
-      walkBoxTSInstantiationExpression(pos + 8, ast, visitors);
+      walkBoxTSInstantiationExpression((pos + 8) | 0, ast, visitors);
       return;
     case 40:
-      walkBoxV8IntrinsicExpression(pos + 8, ast, visitors);
+      walkBoxV8IntrinsicExpression((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 64:
-      walkBoxVariableDeclaration(pos + 8, ast, visitors);
+      walkBoxVariableDeclaration((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ForStatementInit`);
@@ -2004,9 +2004,9 @@ function walkForInStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkForStatementLeft(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
-  walkStatement(pos + 48, ast, visitors);
+  walkForStatementLeft((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
+  walkStatement((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2014,37 +2014,37 @@ function walkForInStatement(pos, ast, visitors) {
 function walkForStatementLeft(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxArrayAssignmentTarget(pos + 8, ast, visitors);
+      walkBoxArrayAssignmentTarget((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxObjectAssignmentTarget(pos + 8, ast, visitors);
+      walkBoxObjectAssignmentTarget((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxVariableDeclaration(pos + 8, ast, visitors);
+      walkBoxVariableDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ForStatementLeft`);
@@ -2062,9 +2062,9 @@ function walkForOfStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkForStatementLeft(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
-  walkStatement(pos + 48, ast, visitors);
+  walkForStatementLeft((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
+  walkStatement((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2080,7 +2080,7 @@ function walkContinueStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionLabelIdentifier(pos + 16, ast, visitors);
+  walkOptionLabelIdentifier((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2096,7 +2096,7 @@ function walkBreakStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionLabelIdentifier(pos + 16, ast, visitors);
+  walkOptionLabelIdentifier((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2112,7 +2112,7 @@ function walkReturnStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionExpression(pos + 16, ast, visitors);
+  walkOptionExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2128,8 +2128,8 @@ function walkWithStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkStatement(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkStatement((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2145,8 +2145,8 @@ function walkSwitchStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkVecSwitchCase(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkVecSwitchCase((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2162,8 +2162,8 @@ function walkSwitchCase(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionExpression(pos + 16, ast, visitors);
-  walkVecStatement(pos + 32, ast, visitors);
+  walkOptionExpression((pos + 16) | 0, ast, visitors);
+  walkVecStatement((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2179,8 +2179,8 @@ function walkLabeledStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkLabelIdentifier(pos + 16, ast, visitors);
-  walkStatement(pos + 48, ast, visitors);
+  walkLabelIdentifier((pos + 16) | 0, ast, visitors);
+  walkStatement((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2196,7 +2196,7 @@ function walkThrowStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2212,9 +2212,9 @@ function walkTryStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBoxBlockStatement(pos + 16, ast, visitors);
-  walkOptionBoxCatchClause(pos + 24, ast, visitors);
-  walkOptionBoxBlockStatement(pos + 32, ast, visitors);
+  walkBoxBlockStatement((pos + 16) | 0, ast, visitors);
+  walkOptionBoxCatchClause((pos + 24) | 0, ast, visitors);
+  walkOptionBoxBlockStatement((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2230,15 +2230,15 @@ function walkCatchClause(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionCatchParameter(pos + 16, ast, visitors);
-  walkBoxBlockStatement(pos + 56, ast, visitors);
+  walkOptionCatchParameter((pos + 16) | 0, ast, visitors);
+  walkBoxBlockStatement((pos + 56) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
 
 function walkCatchParameter(pos, ast, visitors) {
-  walkBindingPattern(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 32, ast, visitors);
+  walkBindingPattern((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 32) | 0, ast, visitors);
 }
 
 function walkDebuggerStatement(pos, ast, visitors) {
@@ -2249,16 +2249,16 @@ function walkDebuggerStatement(pos, ast, visitors) {
 function walkBindingPattern(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBindingIdentifier(pos + 8, ast, visitors);
+      walkBoxBindingIdentifier((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxObjectPattern(pos + 8, ast, visitors);
+      walkBoxObjectPattern((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxArrayPattern(pos + 8, ast, visitors);
+      walkBoxArrayPattern((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxAssignmentPattern(pos + 8, ast, visitors);
+      walkBoxAssignmentPattern((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for BindingPattern`);
@@ -2276,8 +2276,8 @@ function walkAssignmentPattern(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingPattern(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
+  walkBindingPattern((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2293,8 +2293,8 @@ function walkObjectPattern(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecBindingProperty(pos + 16, ast, visitors);
-  walkOptionBoxBindingRestElement(pos + 40, ast, visitors);
+  walkVecBindingProperty((pos + 16) | 0, ast, visitors);
+  walkOptionBoxBindingRestElement((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2310,8 +2310,8 @@ function walkBindingProperty(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkPropertyKey(pos + 16, ast, visitors);
-  walkBindingPattern(pos + 32, ast, visitors);
+  walkPropertyKey((pos + 16) | 0, ast, visitors);
+  walkBindingPattern((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2327,8 +2327,8 @@ function walkArrayPattern(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecArrayPatternElement(pos + 16, ast, visitors);
-  walkOptionBoxBindingRestElement(pos + 40, ast, visitors);
+  walkVecArrayPatternElement((pos + 16) | 0, ast, visitors);
+  walkOptionBoxBindingRestElement((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2336,19 +2336,19 @@ function walkArrayPattern(pos, ast, visitors) {
 function walkArrayPatternElement(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBindingIdentifier(pos + 8, ast, visitors);
+      walkBoxBindingIdentifier((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxObjectPattern(pos + 8, ast, visitors);
+      walkBoxObjectPattern((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxArrayPattern(pos + 8, ast, visitors);
+      walkBoxArrayPattern((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxAssignmentPattern(pos + 8, ast, visitors);
+      walkBoxAssignmentPattern((pos + 8) | 0, ast, visitors);
       return;
     case 65:
-      walkBoxElision(pos + 8, ast, visitors);
+      walkBoxElision((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayPatternElement`);
@@ -2366,7 +2366,7 @@ function walkBindingRestElement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingPattern(pos + 16, ast, visitors);
+  walkBindingPattern((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2382,12 +2382,12 @@ function walkFunction(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionBindingIdentifier(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterDeclaration(pos + 48, ast, visitors);
-  walkOptionBoxTSThisParameter(pos + 56, ast, visitors);
-  walkBoxFormalParameters(pos + 64, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 72, ast, visitors);
-  walkOptionBoxFunctionBody(pos + 80, ast, visitors);
+  walkOptionBindingIdentifier((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterDeclaration((pos + 48) | 0, ast, visitors);
+  walkOptionBoxTSThisParameter((pos + 56) | 0, ast, visitors);
+  walkBoxFormalParameters((pos + 64) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 72) | 0, ast, visitors);
+  walkOptionBoxFunctionBody((pos + 80) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2403,23 +2403,23 @@ function walkFormalParameters(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecFormalParameter(pos + 16, ast, visitors);
-  walkOptionBoxFormalParameterRest(pos + 40, ast, visitors);
+  walkVecFormalParameter((pos + 16) | 0, ast, visitors);
+  walkOptionBoxFormalParameterRest((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
 
 function walkFormalParameter(pos, ast, visitors) {
-  walkVecDecorator(pos + 16, ast, visitors);
-  walkBindingPattern(pos + 40, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 56, ast, visitors);
-  walkOptionBoxExpression(pos + 64, ast, visitors);
+  walkVecDecorator((pos + 16) | 0, ast, visitors);
+  walkBindingPattern((pos + 40) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 56) | 0, ast, visitors);
+  walkOptionBoxExpression((pos + 64) | 0, ast, visitors);
 }
 
 function walkFormalParameterRest(pos, ast, visitors) {
-  walkVecDecorator(pos + 16, ast, visitors);
-  walkBindingRestElement(pos + 40, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 72, ast, visitors);
+  walkVecDecorator((pos + 16) | 0, ast, visitors);
+  walkBindingRestElement((pos + 40) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 72) | 0, ast, visitors);
 }
 
 function walkFunctionBody(pos, ast, visitors) {
@@ -2433,8 +2433,8 @@ function walkFunctionBody(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecDirective(pos + 16, ast, visitors);
-  walkVecStatement(pos + 40, ast, visitors);
+  walkVecDirective((pos + 16) | 0, ast, visitors);
+  walkVecStatement((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2442,139 +2442,139 @@ function walkFunctionBody(pos, ast, visitors) {
 function walkArrowFunctionBody(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBooleanLiteral(pos + 8, ast, visitors);
+      walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxNullLiteral(pos + 8, ast, visitors);
+      walkBoxNullLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxNumericLiteral(pos + 8, ast, visitors);
+      walkBoxNumericLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxBigIntLiteral(pos + 8, ast, visitors);
+      walkBoxBigIntLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxRegExpLiteral(pos + 8, ast, visitors);
+      walkBoxRegExpLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 6:
-      walkBoxTemplateLiteral(pos + 8, ast, visitors);
+      walkBoxTemplateLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 7:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxSuper(pos + 8, ast, visitors);
+      walkBoxSuper((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxArrayExpression(pos + 8, ast, visitors);
+      walkBoxArrayExpression((pos + 8) | 0, ast, visitors);
       return;
     case 10:
-      walkBoxArrowFunctionExpression(pos + 8, ast, visitors);
+      walkBoxArrowFunctionExpression((pos + 8) | 0, ast, visitors);
       return;
     case 11:
-      walkBoxAssignmentExpression(pos + 8, ast, visitors);
+      walkBoxAssignmentExpression((pos + 8) | 0, ast, visitors);
       return;
     case 12:
-      walkBoxAwaitExpression(pos + 8, ast, visitors);
+      walkBoxAwaitExpression((pos + 8) | 0, ast, visitors);
       return;
     case 13:
-      walkBoxBinaryExpression(pos + 8, ast, visitors);
+      walkBoxBinaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 14:
-      walkBoxCallExpression(pos + 8, ast, visitors);
+      walkBoxCallExpression((pos + 8) | 0, ast, visitors);
       return;
     case 15:
-      walkBoxChainExpression(pos + 8, ast, visitors);
+      walkBoxChainExpression((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxClass(pos + 8, ast, visitors);
+      walkBoxClass((pos + 8) | 0, ast, visitors);
       return;
     case 17:
-      walkBoxConditionalExpression(pos + 8, ast, visitors);
+      walkBoxConditionalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 18:
-      walkBoxFunction(pos + 8, ast, visitors);
+      walkBoxFunction((pos + 8) | 0, ast, visitors);
       return;
     case 19:
-      walkBoxImportExpression(pos + 8, ast, visitors);
+      walkBoxImportExpression((pos + 8) | 0, ast, visitors);
       return;
     case 20:
-      walkBoxLogicalExpression(pos + 8, ast, visitors);
+      walkBoxLogicalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 21:
-      walkBoxNewExpression(pos + 8, ast, visitors);
+      walkBoxNewExpression((pos + 8) | 0, ast, visitors);
       return;
     case 22:
-      walkBoxObjectExpression(pos + 8, ast, visitors);
+      walkBoxObjectExpression((pos + 8) | 0, ast, visitors);
       return;
     case 23:
-      walkBoxParenthesizedExpression(pos + 8, ast, visitors);
+      walkBoxParenthesizedExpression((pos + 8) | 0, ast, visitors);
       return;
     case 24:
-      walkBoxSequenceExpression(pos + 8, ast, visitors);
+      walkBoxSequenceExpression((pos + 8) | 0, ast, visitors);
       return;
     case 25:
-      walkBoxTaggedTemplateExpression(pos + 8, ast, visitors);
+      walkBoxTaggedTemplateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 26:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     case 27:
-      walkBoxUnaryExpression(pos + 8, ast, visitors);
+      walkBoxUnaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 28:
-      walkBoxUpdateExpression(pos + 8, ast, visitors);
+      walkBoxUpdateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 29:
-      walkBoxYieldExpression(pos + 8, ast, visitors);
+      walkBoxYieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 30:
-      walkBoxPrivateInExpression(pos + 8, ast, visitors);
+      walkBoxPrivateInExpression((pos + 8) | 0, ast, visitors);
       return;
     case 31:
-      walkBoxImportMeta(pos + 8, ast, visitors);
+      walkBoxImportMeta((pos + 8) | 0, ast, visitors);
       return;
     case 32:
-      walkBoxNewTarget(pos + 8, ast, visitors);
+      walkBoxNewTarget((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxJSXElement(pos + 8, ast, visitors);
+      walkBoxJSXElement((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxJSXFragment(pos + 8, ast, visitors);
+      walkBoxJSXFragment((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 38:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 39:
-      walkBoxTSInstantiationExpression(pos + 8, ast, visitors);
+      walkBoxTSInstantiationExpression((pos + 8) | 0, ast, visitors);
       return;
     case 40:
-      walkBoxV8IntrinsicExpression(pos + 8, ast, visitors);
+      walkBoxV8IntrinsicExpression((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 64:
-      walkBoxFunctionBody(pos + 8, ast, visitors);
+      walkBoxFunctionBody((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrowFunctionBody`);
@@ -2592,10 +2592,10 @@ function walkArrowFunctionExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionBoxTSTypeParameterDeclaration(pos + 16, ast, visitors);
-  walkBoxFormalParameters(pos + 24, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 32, ast, visitors);
-  walkArrowFunctionBody(pos + 40, ast, visitors);
+  walkOptionBoxTSTypeParameterDeclaration((pos + 16) | 0, ast, visitors);
+  walkBoxFormalParameters((pos + 24) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 32) | 0, ast, visitors);
+  walkArrowFunctionBody((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2611,7 +2611,7 @@ function walkYieldExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionExpression(pos + 16, ast, visitors);
+  walkOptionExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2627,19 +2627,19 @@ function walkClass(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecDecorator(pos + 16, ast, visitors);
-  walkOptionBindingIdentifier(pos + 40, ast, visitors);
-  walkOptionBoxTSTypeParameterDeclaration(pos + 72, ast, visitors);
-  walkOptionClassHeritage(pos + 80, ast, visitors);
-  walkVecTSClassImplements(pos + 104, ast, visitors);
-  walkBoxClassBody(pos + 128, ast, visitors);
+  walkVecDecorator((pos + 16) | 0, ast, visitors);
+  walkOptionBindingIdentifier((pos + 40) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterDeclaration((pos + 72) | 0, ast, visitors);
+  walkOptionClassHeritage((pos + 80) | 0, ast, visitors);
+  walkVecTSClassImplements((pos + 104) | 0, ast, visitors);
+  walkBoxClassBody((pos + 128) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
 
 function walkClassHeritage(pos, ast, visitors) {
   walkExpression(pos, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 16, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation((pos + 16) | 0, ast, visitors);
 }
 
 function walkClassBody(pos, ast, visitors) {
@@ -2653,7 +2653,7 @@ function walkClassBody(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecClassElement(pos + 16, ast, visitors);
+  walkVecClassElement((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2661,19 +2661,19 @@ function walkClassBody(pos, ast, visitors) {
 function walkClassElement(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxStaticBlock(pos + 8, ast, visitors);
+      walkBoxStaticBlock((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxMethodDefinition(pos + 8, ast, visitors);
+      walkBoxMethodDefinition((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxPropertyDefinition(pos + 8, ast, visitors);
+      walkBoxPropertyDefinition((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxAccessorProperty(pos + 8, ast, visitors);
+      walkBoxAccessorProperty((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxTSIndexSignature(pos + 8, ast, visitors);
+      walkBoxTSIndexSignature((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ClassElement`);
@@ -2691,9 +2691,9 @@ function walkMethodDefinition(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecDecorator(pos + 16, ast, visitors);
-  walkPropertyKey(pos + 40, ast, visitors);
-  walkBoxFunction(pos + 56, ast, visitors);
+  walkVecDecorator((pos + 16) | 0, ast, visitors);
+  walkPropertyKey((pos + 40) | 0, ast, visitors);
+  walkBoxFunction((pos + 56) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2709,10 +2709,10 @@ function walkPropertyDefinition(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecDecorator(pos + 16, ast, visitors);
-  walkPropertyKey(pos + 40, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 56, ast, visitors);
-  walkOptionExpression(pos + 64, ast, visitors);
+  walkVecDecorator((pos + 16) | 0, ast, visitors);
+  walkPropertyKey((pos + 40) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 56) | 0, ast, visitors);
+  walkOptionExpression((pos + 64) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2733,7 +2733,7 @@ function walkStaticBlock(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecStatement(pos + 16, ast, visitors);
+  walkVecStatement((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2749,10 +2749,10 @@ function walkAccessorProperty(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecDecorator(pos + 16, ast, visitors);
-  walkPropertyKey(pos + 40, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 56, ast, visitors);
-  walkOptionExpression(pos + 64, ast, visitors);
+  walkVecDecorator((pos + 16) | 0, ast, visitors);
+  walkPropertyKey((pos + 40) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 56) | 0, ast, visitors);
+  walkOptionExpression((pos + 64) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2768,8 +2768,8 @@ function walkImportExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkOptionExpression(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkOptionExpression((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2785,9 +2785,9 @@ function walkImportDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionVecImportDeclarationSpecifier(pos + 16, ast, visitors);
-  walkStringLiteral(pos + 40, ast, visitors);
-  walkOptionBoxWithClause(pos + 88, ast, visitors);
+  walkOptionVecImportDeclarationSpecifier((pos + 16) | 0, ast, visitors);
+  walkStringLiteral((pos + 40) | 0, ast, visitors);
+  walkOptionBoxWithClause((pos + 88) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2795,13 +2795,13 @@ function walkImportDeclaration(pos, ast, visitors) {
 function walkImportDeclarationSpecifier(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxImportSpecifier(pos + 8, ast, visitors);
+      walkBoxImportSpecifier((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxImportDefaultSpecifier(pos + 8, ast, visitors);
+      walkBoxImportDefaultSpecifier((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxImportNamespaceSpecifier(pos + 8, ast, visitors);
+      walkBoxImportNamespaceSpecifier((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportDeclarationSpecifier`);
@@ -2819,8 +2819,8 @@ function walkImportSpecifier(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkModuleExportName(pos + 16, ast, visitors);
-  walkBindingIdentifier(pos + 72, ast, visitors);
+  walkModuleExportName((pos + 16) | 0, ast, visitors);
+  walkBindingIdentifier((pos + 72) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2836,7 +2836,7 @@ function walkImportDefaultSpecifier(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 16, ast, visitors);
+  walkBindingIdentifier((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2852,13 +2852,13 @@ function walkImportNamespaceSpecifier(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 16, ast, visitors);
+  walkBindingIdentifier((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
 
 function walkWithClause(pos, ast, visitors) {
-  walkVecImportAttribute(pos + 16, ast, visitors);
+  walkVecImportAttribute((pos + 16) | 0, ast, visitors);
 }
 
 function walkImportAttribute(pos, ast, visitors) {
@@ -2872,8 +2872,8 @@ function walkImportAttribute(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkImportAttributeKey(pos + 16, ast, visitors);
-  walkStringLiteral(pos + 72, ast, visitors);
+  walkImportAttributeKey((pos + 16) | 0, ast, visitors);
+  walkStringLiteral((pos + 72) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2881,10 +2881,10 @@ function walkImportAttribute(pos, ast, visitors) {
 function walkImportAttributeKey(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkIdentifierName(pos + 8, ast, visitors);
+      walkIdentifierName((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkStringLiteral(pos + 8, ast, visitors);
+      walkStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportAttributeKey`);
@@ -2902,7 +2902,7 @@ function walkExportDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkDeclaration(pos + 16, ast, visitors);
+  walkDeclaration((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2918,7 +2918,7 @@ function walkExportNamedDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecExportSpecifier(pos + 16, ast, visitors);
+  walkVecExportSpecifier((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2934,9 +2934,9 @@ function walkExportFromDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecExportSpecifier(pos + 16, ast, visitors);
-  walkStringLiteral(pos + 40, ast, visitors);
-  walkOptionBoxWithClause(pos + 88, ast, visitors);
+  walkVecExportSpecifier((pos + 16) | 0, ast, visitors);
+  walkStringLiteral((pos + 40) | 0, ast, visitors);
+  walkOptionBoxWithClause((pos + 88) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2952,7 +2952,7 @@ function walkExportDefaultDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExportDefaultDeclarationKind(pos + 16, ast, visitors);
+  walkExportDefaultDeclarationKind((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2968,9 +2968,9 @@ function walkExportAllDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionModuleExportName(pos + 16, ast, visitors);
-  walkStringLiteral(pos + 72, ast, visitors);
-  walkOptionBoxWithClause(pos + 120, ast, visitors);
+  walkOptionModuleExportName((pos + 16) | 0, ast, visitors);
+  walkStringLiteral((pos + 72) | 0, ast, visitors);
+  walkOptionBoxWithClause((pos + 120) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2986,8 +2986,8 @@ function walkExportSpecifier(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkModuleExportName(pos + 16, ast, visitors);
-  walkModuleExportName(pos + 72, ast, visitors);
+  walkModuleExportName((pos + 16) | 0, ast, visitors);
+  walkModuleExportName((pos + 72) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2995,145 +2995,145 @@ function walkExportSpecifier(pos, ast, visitors) {
 function walkExportDefaultDeclarationKind(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBooleanLiteral(pos + 8, ast, visitors);
+      walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxNullLiteral(pos + 8, ast, visitors);
+      walkBoxNullLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxNumericLiteral(pos + 8, ast, visitors);
+      walkBoxNumericLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxBigIntLiteral(pos + 8, ast, visitors);
+      walkBoxBigIntLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxRegExpLiteral(pos + 8, ast, visitors);
+      walkBoxRegExpLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 6:
-      walkBoxTemplateLiteral(pos + 8, ast, visitors);
+      walkBoxTemplateLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 7:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxSuper(pos + 8, ast, visitors);
+      walkBoxSuper((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxArrayExpression(pos + 8, ast, visitors);
+      walkBoxArrayExpression((pos + 8) | 0, ast, visitors);
       return;
     case 10:
-      walkBoxArrowFunctionExpression(pos + 8, ast, visitors);
+      walkBoxArrowFunctionExpression((pos + 8) | 0, ast, visitors);
       return;
     case 11:
-      walkBoxAssignmentExpression(pos + 8, ast, visitors);
+      walkBoxAssignmentExpression((pos + 8) | 0, ast, visitors);
       return;
     case 12:
-      walkBoxAwaitExpression(pos + 8, ast, visitors);
+      walkBoxAwaitExpression((pos + 8) | 0, ast, visitors);
       return;
     case 13:
-      walkBoxBinaryExpression(pos + 8, ast, visitors);
+      walkBoxBinaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 14:
-      walkBoxCallExpression(pos + 8, ast, visitors);
+      walkBoxCallExpression((pos + 8) | 0, ast, visitors);
       return;
     case 15:
-      walkBoxChainExpression(pos + 8, ast, visitors);
+      walkBoxChainExpression((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxClass(pos + 8, ast, visitors);
+      walkBoxClass((pos + 8) | 0, ast, visitors);
       return;
     case 17:
-      walkBoxConditionalExpression(pos + 8, ast, visitors);
+      walkBoxConditionalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 18:
-      walkBoxFunction(pos + 8, ast, visitors);
+      walkBoxFunction((pos + 8) | 0, ast, visitors);
       return;
     case 19:
-      walkBoxImportExpression(pos + 8, ast, visitors);
+      walkBoxImportExpression((pos + 8) | 0, ast, visitors);
       return;
     case 20:
-      walkBoxLogicalExpression(pos + 8, ast, visitors);
+      walkBoxLogicalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 21:
-      walkBoxNewExpression(pos + 8, ast, visitors);
+      walkBoxNewExpression((pos + 8) | 0, ast, visitors);
       return;
     case 22:
-      walkBoxObjectExpression(pos + 8, ast, visitors);
+      walkBoxObjectExpression((pos + 8) | 0, ast, visitors);
       return;
     case 23:
-      walkBoxParenthesizedExpression(pos + 8, ast, visitors);
+      walkBoxParenthesizedExpression((pos + 8) | 0, ast, visitors);
       return;
     case 24:
-      walkBoxSequenceExpression(pos + 8, ast, visitors);
+      walkBoxSequenceExpression((pos + 8) | 0, ast, visitors);
       return;
     case 25:
-      walkBoxTaggedTemplateExpression(pos + 8, ast, visitors);
+      walkBoxTaggedTemplateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 26:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     case 27:
-      walkBoxUnaryExpression(pos + 8, ast, visitors);
+      walkBoxUnaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 28:
-      walkBoxUpdateExpression(pos + 8, ast, visitors);
+      walkBoxUpdateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 29:
-      walkBoxYieldExpression(pos + 8, ast, visitors);
+      walkBoxYieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 30:
-      walkBoxPrivateInExpression(pos + 8, ast, visitors);
+      walkBoxPrivateInExpression((pos + 8) | 0, ast, visitors);
       return;
     case 31:
-      walkBoxImportMeta(pos + 8, ast, visitors);
+      walkBoxImportMeta((pos + 8) | 0, ast, visitors);
       return;
     case 32:
-      walkBoxNewTarget(pos + 8, ast, visitors);
+      walkBoxNewTarget((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxJSXElement(pos + 8, ast, visitors);
+      walkBoxJSXElement((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxJSXFragment(pos + 8, ast, visitors);
+      walkBoxJSXFragment((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 38:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 39:
-      walkBoxTSInstantiationExpression(pos + 8, ast, visitors);
+      walkBoxTSInstantiationExpression((pos + 8) | 0, ast, visitors);
       return;
     case 40:
-      walkBoxV8IntrinsicExpression(pos + 8, ast, visitors);
+      walkBoxV8IntrinsicExpression((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 64:
-      walkBoxFunction(pos + 8, ast, visitors);
+      walkBoxFunction((pos + 8) | 0, ast, visitors);
       return;
     case 65:
-      walkBoxClass(pos + 8, ast, visitors);
+      walkBoxClass((pos + 8) | 0, ast, visitors);
       return;
     case 66:
-      walkBoxTSInterfaceDeclaration(pos + 8, ast, visitors);
+      walkBoxTSInterfaceDeclaration((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(
@@ -3145,13 +3145,13 @@ function walkExportDefaultDeclarationKind(pos, ast, visitors) {
 function walkModuleExportName(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkIdentifierName(pos + 8, ast, visitors);
+      walkIdentifierName((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkIdentifierReference(pos + 8, ast, visitors);
+      walkIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkStringLiteral(pos + 8, ast, visitors);
+      walkStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ModuleExportName`);
@@ -3169,8 +3169,8 @@ function walkV8IntrinsicExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkIdentifierName(pos + 16, ast, visitors);
-  walkVecArgument(pos + 48, ast, visitors);
+  walkIdentifierName((pos + 16) | 0, ast, visitors);
+  walkVecArgument((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3216,9 +3216,9 @@ function walkJSXElement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBoxJSXOpeningElement(pos + 16, ast, visitors);
-  walkVecJSXChild(pos + 24, ast, visitors);
-  walkOptionBoxJSXClosingElement(pos + 48, ast, visitors);
+  walkBoxJSXOpeningElement((pos + 16) | 0, ast, visitors);
+  walkVecJSXChild((pos + 24) | 0, ast, visitors);
+  walkOptionBoxJSXClosingElement((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3234,9 +3234,9 @@ function walkJSXOpeningElement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkJSXElementName(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 32, ast, visitors);
-  walkVecJSXAttributeItem(pos + 40, ast, visitors);
+  walkJSXElementName((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation((pos + 32) | 0, ast, visitors);
+  walkVecJSXAttributeItem((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3252,7 +3252,7 @@ function walkJSXClosingElement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkJSXElementName(pos + 16, ast, visitors);
+  walkJSXElementName((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3268,9 +3268,9 @@ function walkJSXFragment(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkJSXOpeningFragment(pos + 16, ast, visitors);
-  walkVecJSXChild(pos + 32, ast, visitors);
-  walkJSXClosingFragment(pos + 56, ast, visitors);
+  walkJSXOpeningFragment((pos + 16) | 0, ast, visitors);
+  walkVecJSXChild((pos + 32) | 0, ast, visitors);
+  walkJSXClosingFragment((pos + 56) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3288,19 +3288,19 @@ function walkJSXClosingFragment(pos, ast, visitors) {
 function walkJSXElementName(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxJSXIdentifier(pos + 8, ast, visitors);
+      walkBoxJSXIdentifier((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxJSXNamespacedName(pos + 8, ast, visitors);
+      walkBoxJSXNamespacedName((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxJSXMemberExpression(pos + 8, ast, visitors);
+      walkBoxJSXMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXElementName`);
@@ -3318,8 +3318,8 @@ function walkJSXNamespacedName(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkJSXIdentifier(pos + 16, ast, visitors);
-  walkJSXIdentifier(pos + 48, ast, visitors);
+  walkJSXIdentifier((pos + 16) | 0, ast, visitors);
+  walkJSXIdentifier((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3335,8 +3335,8 @@ function walkJSXMemberExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkJSXMemberExpressionObject(pos + 16, ast, visitors);
-  walkJSXIdentifier(pos + 32, ast, visitors);
+  walkJSXMemberExpressionObject((pos + 16) | 0, ast, visitors);
+  walkJSXIdentifier((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3344,13 +3344,13 @@ function walkJSXMemberExpression(pos, ast, visitors) {
 function walkJSXMemberExpressionObject(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxJSXMemberExpression(pos + 8, ast, visitors);
+      walkBoxJSXMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXMemberExpressionObject`);
@@ -3368,7 +3368,7 @@ function walkJSXExpressionContainer(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkJSXExpression(pos + 16, ast, visitors);
+  walkJSXExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3376,139 +3376,139 @@ function walkJSXExpressionContainer(pos, ast, visitors) {
 function walkJSXExpression(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBooleanLiteral(pos + 8, ast, visitors);
+      walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxNullLiteral(pos + 8, ast, visitors);
+      walkBoxNullLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxNumericLiteral(pos + 8, ast, visitors);
+      walkBoxNumericLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxBigIntLiteral(pos + 8, ast, visitors);
+      walkBoxBigIntLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxRegExpLiteral(pos + 8, ast, visitors);
+      walkBoxRegExpLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 6:
-      walkBoxTemplateLiteral(pos + 8, ast, visitors);
+      walkBoxTemplateLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 7:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxSuper(pos + 8, ast, visitors);
+      walkBoxSuper((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxArrayExpression(pos + 8, ast, visitors);
+      walkBoxArrayExpression((pos + 8) | 0, ast, visitors);
       return;
     case 10:
-      walkBoxArrowFunctionExpression(pos + 8, ast, visitors);
+      walkBoxArrowFunctionExpression((pos + 8) | 0, ast, visitors);
       return;
     case 11:
-      walkBoxAssignmentExpression(pos + 8, ast, visitors);
+      walkBoxAssignmentExpression((pos + 8) | 0, ast, visitors);
       return;
     case 12:
-      walkBoxAwaitExpression(pos + 8, ast, visitors);
+      walkBoxAwaitExpression((pos + 8) | 0, ast, visitors);
       return;
     case 13:
-      walkBoxBinaryExpression(pos + 8, ast, visitors);
+      walkBoxBinaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 14:
-      walkBoxCallExpression(pos + 8, ast, visitors);
+      walkBoxCallExpression((pos + 8) | 0, ast, visitors);
       return;
     case 15:
-      walkBoxChainExpression(pos + 8, ast, visitors);
+      walkBoxChainExpression((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxClass(pos + 8, ast, visitors);
+      walkBoxClass((pos + 8) | 0, ast, visitors);
       return;
     case 17:
-      walkBoxConditionalExpression(pos + 8, ast, visitors);
+      walkBoxConditionalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 18:
-      walkBoxFunction(pos + 8, ast, visitors);
+      walkBoxFunction((pos + 8) | 0, ast, visitors);
       return;
     case 19:
-      walkBoxImportExpression(pos + 8, ast, visitors);
+      walkBoxImportExpression((pos + 8) | 0, ast, visitors);
       return;
     case 20:
-      walkBoxLogicalExpression(pos + 8, ast, visitors);
+      walkBoxLogicalExpression((pos + 8) | 0, ast, visitors);
       return;
     case 21:
-      walkBoxNewExpression(pos + 8, ast, visitors);
+      walkBoxNewExpression((pos + 8) | 0, ast, visitors);
       return;
     case 22:
-      walkBoxObjectExpression(pos + 8, ast, visitors);
+      walkBoxObjectExpression((pos + 8) | 0, ast, visitors);
       return;
     case 23:
-      walkBoxParenthesizedExpression(pos + 8, ast, visitors);
+      walkBoxParenthesizedExpression((pos + 8) | 0, ast, visitors);
       return;
     case 24:
-      walkBoxSequenceExpression(pos + 8, ast, visitors);
+      walkBoxSequenceExpression((pos + 8) | 0, ast, visitors);
       return;
     case 25:
-      walkBoxTaggedTemplateExpression(pos + 8, ast, visitors);
+      walkBoxTaggedTemplateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 26:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     case 27:
-      walkBoxUnaryExpression(pos + 8, ast, visitors);
+      walkBoxUnaryExpression((pos + 8) | 0, ast, visitors);
       return;
     case 28:
-      walkBoxUpdateExpression(pos + 8, ast, visitors);
+      walkBoxUpdateExpression((pos + 8) | 0, ast, visitors);
       return;
     case 29:
-      walkBoxYieldExpression(pos + 8, ast, visitors);
+      walkBoxYieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 30:
-      walkBoxPrivateInExpression(pos + 8, ast, visitors);
+      walkBoxPrivateInExpression((pos + 8) | 0, ast, visitors);
       return;
     case 31:
-      walkBoxImportMeta(pos + 8, ast, visitors);
+      walkBoxImportMeta((pos + 8) | 0, ast, visitors);
       return;
     case 32:
-      walkBoxNewTarget(pos + 8, ast, visitors);
+      walkBoxNewTarget((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxJSXElement(pos + 8, ast, visitors);
+      walkBoxJSXElement((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxJSXFragment(pos + 8, ast, visitors);
+      walkBoxJSXFragment((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      walkBoxTSAsExpression((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      walkBoxTSSatisfiesExpression((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      walkBoxTSTypeAssertion((pos + 8) | 0, ast, visitors);
       return;
     case 38:
-      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      walkBoxTSNonNullExpression((pos + 8) | 0, ast, visitors);
       return;
     case 39:
-      walkBoxTSInstantiationExpression(pos + 8, ast, visitors);
+      walkBoxTSInstantiationExpression((pos + 8) | 0, ast, visitors);
       return;
     case 40:
-      walkBoxV8IntrinsicExpression(pos + 8, ast, visitors);
+      walkBoxV8IntrinsicExpression((pos + 8) | 0, ast, visitors);
       return;
     case 48:
-      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      walkBoxComputedMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 49:
-      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      walkBoxStaticMemberExpression((pos + 8) | 0, ast, visitors);
       return;
     case 50:
-      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     case 64:
-      walkBoxJSXEmptyExpression(pos + 8, ast, visitors);
+      walkBoxJSXEmptyExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXExpression`);
@@ -3523,10 +3523,10 @@ function walkJSXEmptyExpression(pos, ast, visitors) {
 function walkJSXAttributeItem(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxJSXAttribute(pos + 8, ast, visitors);
+      walkBoxJSXAttribute((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxJSXSpreadAttribute(pos + 8, ast, visitors);
+      walkBoxJSXSpreadAttribute((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeItem`);
@@ -3544,8 +3544,8 @@ function walkJSXAttribute(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkJSXAttributeName(pos + 16, ast, visitors);
-  walkOptionJSXAttributeValue(pos + 32, ast, visitors);
+  walkJSXAttributeName((pos + 16) | 0, ast, visitors);
+  walkOptionJSXAttributeValue((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3561,7 +3561,7 @@ function walkJSXSpreadAttribute(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3569,10 +3569,10 @@ function walkJSXSpreadAttribute(pos, ast, visitors) {
 function walkJSXAttributeName(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxJSXIdentifier(pos + 8, ast, visitors);
+      walkBoxJSXIdentifier((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxJSXNamespacedName(pos + 8, ast, visitors);
+      walkBoxJSXNamespacedName((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeName`);
@@ -3582,16 +3582,16 @@ function walkJSXAttributeName(pos, ast, visitors) {
 function walkJSXAttributeValue(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxJSXExpressionContainer(pos + 8, ast, visitors);
+      walkBoxJSXExpressionContainer((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxJSXElement(pos + 8, ast, visitors);
+      walkBoxJSXElement((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxJSXFragment(pos + 8, ast, visitors);
+      walkBoxJSXFragment((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeValue`);
@@ -3606,19 +3606,19 @@ function walkJSXIdentifier(pos, ast, visitors) {
 function walkJSXChild(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxJSXText(pos + 8, ast, visitors);
+      walkBoxJSXText((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxJSXElement(pos + 8, ast, visitors);
+      walkBoxJSXElement((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxJSXFragment(pos + 8, ast, visitors);
+      walkBoxJSXFragment((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxJSXExpressionContainer(pos + 8, ast, visitors);
+      walkBoxJSXExpressionContainer((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxJSXSpreadChild(pos + 8, ast, visitors);
+      walkBoxJSXSpreadChild((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXChild`);
@@ -3636,7 +3636,7 @@ function walkJSXSpreadChild(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3657,7 +3657,7 @@ function walkTSThisParameter(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionBoxTSTypeAnnotation(pos + 24, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 24) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3673,8 +3673,8 @@ function walkTSEnumDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 16, ast, visitors);
-  walkTSEnumBody(pos + 48, ast, visitors);
+  walkBindingIdentifier((pos + 16) | 0, ast, visitors);
+  walkTSEnumBody((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3690,7 +3690,7 @@ function walkTSEnumBody(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTSEnumMember(pos + 16, ast, visitors);
+  walkVecTSEnumMember((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3706,8 +3706,8 @@ function walkTSEnumMember(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSEnumMemberName(pos + 16, ast, visitors);
-  walkOptionExpression(pos + 32, ast, visitors);
+  walkTSEnumMemberName((pos + 16) | 0, ast, visitors);
+  walkOptionExpression((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3715,16 +3715,16 @@ function walkTSEnumMember(pos, ast, visitors) {
 function walkTSEnumMemberName(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxIdentifierName(pos + 8, ast, visitors);
+      walkBoxIdentifierName((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxTemplateLiteral(pos + 8, ast, visitors);
+      walkBoxTemplateLiteral((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSEnumMemberName`);
@@ -3742,7 +3742,7 @@ function walkTSTypeAnnotation(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSType(pos + 16, ast, visitors);
+  walkTSType((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3758,7 +3758,7 @@ function walkTSLiteralType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSLiteral(pos + 16, ast, visitors);
+  walkTSLiteral((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3766,22 +3766,22 @@ function walkTSLiteralType(pos, ast, visitors) {
 function walkTSLiteral(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxBooleanLiteral(pos + 8, ast, visitors);
+      walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxNumericLiteral(pos + 8, ast, visitors);
+      walkBoxNumericLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxBigIntLiteral(pos + 8, ast, visitors);
+      walkBoxBigIntLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxStringLiteral(pos + 8, ast, visitors);
+      walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxTemplateLiteral(pos + 8, ast, visitors);
+      walkBoxTemplateLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxUnaryExpression(pos + 8, ast, visitors);
+      walkBoxUnaryExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSLiteral`);
@@ -3791,115 +3791,115 @@ function walkTSLiteral(pos, ast, visitors) {
 function walkTSType(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxTSAnyKeyword(pos + 8, ast, visitors);
+      walkBoxTSAnyKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSBigIntKeyword(pos + 8, ast, visitors);
+      walkBoxTSBigIntKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxTSBooleanKeyword(pos + 8, ast, visitors);
+      walkBoxTSBooleanKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxTSIntrinsicKeyword(pos + 8, ast, visitors);
+      walkBoxTSIntrinsicKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxTSNeverKeyword(pos + 8, ast, visitors);
+      walkBoxTSNeverKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxTSNullKeyword(pos + 8, ast, visitors);
+      walkBoxTSNullKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 6:
-      walkBoxTSNumberKeyword(pos + 8, ast, visitors);
+      walkBoxTSNumberKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 7:
-      walkBoxTSObjectKeyword(pos + 8, ast, visitors);
+      walkBoxTSObjectKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxTSStringKeyword(pos + 8, ast, visitors);
+      walkBoxTSStringKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxTSSymbolKeyword(pos + 8, ast, visitors);
+      walkBoxTSSymbolKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 10:
-      walkBoxTSThisType(pos + 8, ast, visitors);
+      walkBoxTSThisType((pos + 8) | 0, ast, visitors);
       return;
     case 11:
-      walkBoxTSUndefinedKeyword(pos + 8, ast, visitors);
+      walkBoxTSUndefinedKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 12:
-      walkBoxTSUnknownKeyword(pos + 8, ast, visitors);
+      walkBoxTSUnknownKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 13:
-      walkBoxTSVoidKeyword(pos + 8, ast, visitors);
+      walkBoxTSVoidKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 14:
-      walkBoxTSArrayType(pos + 8, ast, visitors);
+      walkBoxTSArrayType((pos + 8) | 0, ast, visitors);
       return;
     case 15:
-      walkBoxTSConditionalType(pos + 8, ast, visitors);
+      walkBoxTSConditionalType((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxTSConstructorType(pos + 8, ast, visitors);
+      walkBoxTSConstructorType((pos + 8) | 0, ast, visitors);
       return;
     case 17:
-      walkBoxTSFunctionType(pos + 8, ast, visitors);
+      walkBoxTSFunctionType((pos + 8) | 0, ast, visitors);
       return;
     case 18:
-      walkBoxTSImportType(pos + 8, ast, visitors);
+      walkBoxTSImportType((pos + 8) | 0, ast, visitors);
       return;
     case 19:
-      walkBoxTSIndexedAccessType(pos + 8, ast, visitors);
+      walkBoxTSIndexedAccessType((pos + 8) | 0, ast, visitors);
       return;
     case 20:
-      walkBoxTSInferType(pos + 8, ast, visitors);
+      walkBoxTSInferType((pos + 8) | 0, ast, visitors);
       return;
     case 21:
-      walkBoxTSIntersectionType(pos + 8, ast, visitors);
+      walkBoxTSIntersectionType((pos + 8) | 0, ast, visitors);
       return;
     case 22:
-      walkBoxTSLiteralType(pos + 8, ast, visitors);
+      walkBoxTSLiteralType((pos + 8) | 0, ast, visitors);
       return;
     case 23:
-      walkBoxTSMappedType(pos + 8, ast, visitors);
+      walkBoxTSMappedType((pos + 8) | 0, ast, visitors);
       return;
     case 24:
-      walkBoxTSNamedTupleMember(pos + 8, ast, visitors);
+      walkBoxTSNamedTupleMember((pos + 8) | 0, ast, visitors);
       return;
     case 26:
-      walkBoxTSTemplateLiteralType(pos + 8, ast, visitors);
+      walkBoxTSTemplateLiteralType((pos + 8) | 0, ast, visitors);
       return;
     case 27:
-      walkBoxTSTupleType(pos + 8, ast, visitors);
+      walkBoxTSTupleType((pos + 8) | 0, ast, visitors);
       return;
     case 28:
-      walkBoxTSTypeLiteral(pos + 8, ast, visitors);
+      walkBoxTSTypeLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 29:
-      walkBoxTSTypeOperator(pos + 8, ast, visitors);
+      walkBoxTSTypeOperator((pos + 8) | 0, ast, visitors);
       return;
     case 30:
-      walkBoxTSTypePredicate(pos + 8, ast, visitors);
+      walkBoxTSTypePredicate((pos + 8) | 0, ast, visitors);
       return;
     case 31:
-      walkBoxTSTypeQuery(pos + 8, ast, visitors);
+      walkBoxTSTypeQuery((pos + 8) | 0, ast, visitors);
       return;
     case 32:
-      walkBoxTSTypeReference(pos + 8, ast, visitors);
+      walkBoxTSTypeReference((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxTSUnionType(pos + 8, ast, visitors);
+      walkBoxTSUnionType((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxTSParenthesizedType(pos + 8, ast, visitors);
+      walkBoxTSParenthesizedType((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxJSDocNullableType(pos + 8, ast, visitors);
+      walkBoxJSDocNullableType((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxJSDocNonNullableType(pos + 8, ast, visitors);
+      walkBoxJSDocNonNullableType((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxJSDocUnknownType(pos + 8, ast, visitors);
+      walkBoxJSDocUnknownType((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSType`);
@@ -3917,10 +3917,10 @@ function walkTSConditionalType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSType(pos + 16, ast, visitors);
-  walkTSType(pos + 32, ast, visitors);
-  walkTSType(pos + 48, ast, visitors);
-  walkTSType(pos + 64, ast, visitors);
+  walkTSType((pos + 16) | 0, ast, visitors);
+  walkTSType((pos + 32) | 0, ast, visitors);
+  walkTSType((pos + 48) | 0, ast, visitors);
+  walkTSType((pos + 64) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3936,7 +3936,7 @@ function walkTSUnionType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTSType(pos + 16, ast, visitors);
+  walkVecTSType((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3952,7 +3952,7 @@ function walkTSIntersectionType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTSType(pos + 16, ast, visitors);
+  walkVecTSType((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3968,7 +3968,7 @@ function walkTSParenthesizedType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSType(pos + 16, ast, visitors);
+  walkTSType((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3984,7 +3984,7 @@ function walkTSTypeOperator(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSType(pos + 16, ast, visitors);
+  walkTSType((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4000,7 +4000,7 @@ function walkTSArrayType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSType(pos + 16, ast, visitors);
+  walkTSType((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4016,8 +4016,8 @@ function walkTSIndexedAccessType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSType(pos + 16, ast, visitors);
-  walkTSType(pos + 32, ast, visitors);
+  walkTSType((pos + 16) | 0, ast, visitors);
+  walkTSType((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4033,7 +4033,7 @@ function walkTSTupleType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTSTupleElement(pos + 16, ast, visitors);
+  walkVecTSTupleElement((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4049,8 +4049,8 @@ function walkTSNamedTupleMember(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkIdentifierName(pos + 16, ast, visitors);
-  walkTSTupleElement(pos + 48, ast, visitors);
+  walkIdentifierName((pos + 16) | 0, ast, visitors);
+  walkTSTupleElement((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4066,7 +4066,7 @@ function walkTSOptionalType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSType(pos + 16, ast, visitors);
+  walkTSType((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4082,7 +4082,7 @@ function walkTSRestType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSType(pos + 16, ast, visitors);
+  walkTSType((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4090,121 +4090,121 @@ function walkTSRestType(pos, ast, visitors) {
 function walkTSTupleElement(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxTSAnyKeyword(pos + 8, ast, visitors);
+      walkBoxTSAnyKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSBigIntKeyword(pos + 8, ast, visitors);
+      walkBoxTSBigIntKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxTSBooleanKeyword(pos + 8, ast, visitors);
+      walkBoxTSBooleanKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxTSIntrinsicKeyword(pos + 8, ast, visitors);
+      walkBoxTSIntrinsicKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxTSNeverKeyword(pos + 8, ast, visitors);
+      walkBoxTSNeverKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 5:
-      walkBoxTSNullKeyword(pos + 8, ast, visitors);
+      walkBoxTSNullKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 6:
-      walkBoxTSNumberKeyword(pos + 8, ast, visitors);
+      walkBoxTSNumberKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 7:
-      walkBoxTSObjectKeyword(pos + 8, ast, visitors);
+      walkBoxTSObjectKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 8:
-      walkBoxTSStringKeyword(pos + 8, ast, visitors);
+      walkBoxTSStringKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 9:
-      walkBoxTSSymbolKeyword(pos + 8, ast, visitors);
+      walkBoxTSSymbolKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 10:
-      walkBoxTSThisType(pos + 8, ast, visitors);
+      walkBoxTSThisType((pos + 8) | 0, ast, visitors);
       return;
     case 11:
-      walkBoxTSUndefinedKeyword(pos + 8, ast, visitors);
+      walkBoxTSUndefinedKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 12:
-      walkBoxTSUnknownKeyword(pos + 8, ast, visitors);
+      walkBoxTSUnknownKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 13:
-      walkBoxTSVoidKeyword(pos + 8, ast, visitors);
+      walkBoxTSVoidKeyword((pos + 8) | 0, ast, visitors);
       return;
     case 14:
-      walkBoxTSArrayType(pos + 8, ast, visitors);
+      walkBoxTSArrayType((pos + 8) | 0, ast, visitors);
       return;
     case 15:
-      walkBoxTSConditionalType(pos + 8, ast, visitors);
+      walkBoxTSConditionalType((pos + 8) | 0, ast, visitors);
       return;
     case 16:
-      walkBoxTSConstructorType(pos + 8, ast, visitors);
+      walkBoxTSConstructorType((pos + 8) | 0, ast, visitors);
       return;
     case 17:
-      walkBoxTSFunctionType(pos + 8, ast, visitors);
+      walkBoxTSFunctionType((pos + 8) | 0, ast, visitors);
       return;
     case 18:
-      walkBoxTSImportType(pos + 8, ast, visitors);
+      walkBoxTSImportType((pos + 8) | 0, ast, visitors);
       return;
     case 19:
-      walkBoxTSIndexedAccessType(pos + 8, ast, visitors);
+      walkBoxTSIndexedAccessType((pos + 8) | 0, ast, visitors);
       return;
     case 20:
-      walkBoxTSInferType(pos + 8, ast, visitors);
+      walkBoxTSInferType((pos + 8) | 0, ast, visitors);
       return;
     case 21:
-      walkBoxTSIntersectionType(pos + 8, ast, visitors);
+      walkBoxTSIntersectionType((pos + 8) | 0, ast, visitors);
       return;
     case 22:
-      walkBoxTSLiteralType(pos + 8, ast, visitors);
+      walkBoxTSLiteralType((pos + 8) | 0, ast, visitors);
       return;
     case 23:
-      walkBoxTSMappedType(pos + 8, ast, visitors);
+      walkBoxTSMappedType((pos + 8) | 0, ast, visitors);
       return;
     case 24:
-      walkBoxTSNamedTupleMember(pos + 8, ast, visitors);
+      walkBoxTSNamedTupleMember((pos + 8) | 0, ast, visitors);
       return;
     case 26:
-      walkBoxTSTemplateLiteralType(pos + 8, ast, visitors);
+      walkBoxTSTemplateLiteralType((pos + 8) | 0, ast, visitors);
       return;
     case 27:
-      walkBoxTSTupleType(pos + 8, ast, visitors);
+      walkBoxTSTupleType((pos + 8) | 0, ast, visitors);
       return;
     case 28:
-      walkBoxTSTypeLiteral(pos + 8, ast, visitors);
+      walkBoxTSTypeLiteral((pos + 8) | 0, ast, visitors);
       return;
     case 29:
-      walkBoxTSTypeOperator(pos + 8, ast, visitors);
+      walkBoxTSTypeOperator((pos + 8) | 0, ast, visitors);
       return;
     case 30:
-      walkBoxTSTypePredicate(pos + 8, ast, visitors);
+      walkBoxTSTypePredicate((pos + 8) | 0, ast, visitors);
       return;
     case 31:
-      walkBoxTSTypeQuery(pos + 8, ast, visitors);
+      walkBoxTSTypeQuery((pos + 8) | 0, ast, visitors);
       return;
     case 32:
-      walkBoxTSTypeReference(pos + 8, ast, visitors);
+      walkBoxTSTypeReference((pos + 8) | 0, ast, visitors);
       return;
     case 33:
-      walkBoxTSUnionType(pos + 8, ast, visitors);
+      walkBoxTSUnionType((pos + 8) | 0, ast, visitors);
       return;
     case 34:
-      walkBoxTSParenthesizedType(pos + 8, ast, visitors);
+      walkBoxTSParenthesizedType((pos + 8) | 0, ast, visitors);
       return;
     case 35:
-      walkBoxJSDocNullableType(pos + 8, ast, visitors);
+      walkBoxJSDocNullableType((pos + 8) | 0, ast, visitors);
       return;
     case 36:
-      walkBoxJSDocNonNullableType(pos + 8, ast, visitors);
+      walkBoxJSDocNonNullableType((pos + 8) | 0, ast, visitors);
       return;
     case 37:
-      walkBoxJSDocUnknownType(pos + 8, ast, visitors);
+      walkBoxJSDocUnknownType((pos + 8) | 0, ast, visitors);
       return;
     case 64:
-      walkBoxTSOptionalType(pos + 8, ast, visitors);
+      walkBoxTSOptionalType((pos + 8) | 0, ast, visitors);
       return;
     case 65:
-      walkBoxTSRestType(pos + 8, ast, visitors);
+      walkBoxTSRestType((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTupleElement`);
@@ -4292,8 +4292,8 @@ function walkTSTypeReference(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSTypeName(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 32, ast, visitors);
+  walkTSTypeName((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4301,13 +4301,13 @@ function walkTSTypeReference(pos, ast, visitors) {
 function walkTSTypeName(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSQualifiedName(pos + 8, ast, visitors);
+      walkBoxTSQualifiedName((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeName`);
@@ -4325,8 +4325,8 @@ function walkTSQualifiedName(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSTypeName(pos + 16, ast, visitors);
-  walkIdentifierName(pos + 32, ast, visitors);
+  walkTSTypeName((pos + 16) | 0, ast, visitors);
+  walkIdentifierName((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4342,7 +4342,7 @@ function walkTSTypeParameterInstantiation(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTSType(pos + 16, ast, visitors);
+  walkVecTSType((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4358,9 +4358,9 @@ function walkTSTypeParameter(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 16, ast, visitors);
-  walkOptionTSType(pos + 48, ast, visitors);
-  walkOptionTSType(pos + 64, ast, visitors);
+  walkBindingIdentifier((pos + 16) | 0, ast, visitors);
+  walkOptionTSType((pos + 48) | 0, ast, visitors);
+  walkOptionTSType((pos + 64) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4376,7 +4376,7 @@ function walkTSTypeParameterDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTSTypeParameter(pos + 16, ast, visitors);
+  walkVecTSTypeParameter((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4392,9 +4392,9 @@ function walkTSTypeAliasDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterDeclaration(pos + 48, ast, visitors);
-  walkTSType(pos + 56, ast, visitors);
+  walkBindingIdentifier((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterDeclaration((pos + 48) | 0, ast, visitors);
+  walkTSType((pos + 56) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4410,8 +4410,8 @@ function walkTSClassImplements(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSTypeName(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 32, ast, visitors);
+  walkTSTypeName((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4427,10 +4427,10 @@ function walkTSInterfaceDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterDeclaration(pos + 48, ast, visitors);
-  walkVecTSInterfaceHeritage(pos + 56, ast, visitors);
-  walkBoxTSInterfaceBody(pos + 80, ast, visitors);
+  walkBindingIdentifier((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterDeclaration((pos + 48) | 0, ast, visitors);
+  walkVecTSInterfaceHeritage((pos + 56) | 0, ast, visitors);
+  walkBoxTSInterfaceBody((pos + 80) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4446,7 +4446,7 @@ function walkTSInterfaceBody(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTSSignature(pos + 16, ast, visitors);
+  walkVecTSSignature((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4462,8 +4462,8 @@ function walkTSPropertySignature(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkPropertyKey(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 32, ast, visitors);
+  walkPropertyKey((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4471,19 +4471,19 @@ function walkTSPropertySignature(pos, ast, visitors) {
 function walkTSSignature(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxTSIndexSignature(pos + 8, ast, visitors);
+      walkBoxTSIndexSignature((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSPropertySignature(pos + 8, ast, visitors);
+      walkBoxTSPropertySignature((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxTSCallSignatureDeclaration(pos + 8, ast, visitors);
+      walkBoxTSCallSignatureDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxTSConstructSignatureDeclaration(pos + 8, ast, visitors);
+      walkBoxTSConstructSignatureDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 4:
-      walkBoxTSMethodSignature(pos + 8, ast, visitors);
+      walkBoxTSMethodSignature((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSSignature`);
@@ -4501,8 +4501,8 @@ function walkTSIndexSignature(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSIndexSignatureName(pos + 16, ast, visitors);
-  walkBoxTSTypeAnnotation(pos + 56, ast, visitors);
+  walkTSIndexSignatureName((pos + 16) | 0, ast, visitors);
+  walkBoxTSTypeAnnotation((pos + 56) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4518,10 +4518,10 @@ function walkTSCallSignatureDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionBoxTSTypeParameterDeclaration(pos + 16, ast, visitors);
-  walkOptionBoxTSThisParameter(pos + 24, ast, visitors);
-  walkBoxFormalParameters(pos + 32, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 40, ast, visitors);
+  walkOptionBoxTSTypeParameterDeclaration((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSThisParameter((pos + 24) | 0, ast, visitors);
+  walkBoxFormalParameters((pos + 32) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4537,11 +4537,11 @@ function walkTSMethodSignature(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkPropertyKey(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterDeclaration(pos + 32, ast, visitors);
-  walkOptionBoxTSThisParameter(pos + 40, ast, visitors);
-  walkBoxFormalParameters(pos + 48, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 56, ast, visitors);
+  walkPropertyKey((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterDeclaration((pos + 32) | 0, ast, visitors);
+  walkOptionBoxTSThisParameter((pos + 40) | 0, ast, visitors);
+  walkBoxFormalParameters((pos + 48) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 56) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4557,9 +4557,9 @@ function walkTSConstructSignatureDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionBoxTSTypeParameterDeclaration(pos + 16, ast, visitors);
-  walkBoxFormalParameters(pos + 24, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 32, ast, visitors);
+  walkOptionBoxTSTypeParameterDeclaration((pos + 16) | 0, ast, visitors);
+  walkBoxFormalParameters((pos + 24) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4575,7 +4575,7 @@ function walkTSIndexSignatureName(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBoxTSTypeAnnotation(pos + 32, ast, visitors);
+  walkBoxTSTypeAnnotation((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4591,8 +4591,8 @@ function walkTSInterfaceHeritage(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSTypeName(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 32, ast, visitors);
+  walkTSTypeName((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4608,8 +4608,8 @@ function walkTSTypePredicate(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSTypePredicateName(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 32, ast, visitors);
+  walkTSTypePredicateName((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeAnnotation((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4617,10 +4617,10 @@ function walkTSTypePredicate(pos, ast, visitors) {
 function walkTSTypePredicateName(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxIdentifierName(pos + 8, ast, visitors);
+      walkBoxIdentifierName((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSThisType(pos + 8, ast, visitors);
+      walkBoxTSThisType((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypePredicateName`);
@@ -4638,9 +4638,9 @@ function walkTSExternalModuleDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkStringLiteral(pos + 16, ast, visitors);
-  walkOptionBoxWithClause(pos + 64, ast, visitors);
-  walkOptionBoxTSModuleBlock(pos + 72, ast, visitors);
+  walkStringLiteral((pos + 16) | 0, ast, visitors);
+  walkOptionBoxWithClause((pos + 64) | 0, ast, visitors);
+  walkOptionBoxTSModuleBlock((pos + 72) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4656,8 +4656,8 @@ function walkTSNamespaceDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 16, ast, visitors);
-  walkTSNamespaceDeclarationBody(pos + 48, ast, visitors);
+  walkBindingIdentifier((pos + 16) | 0, ast, visitors);
+  walkTSNamespaceDeclarationBody((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4665,10 +4665,10 @@ function walkTSNamespaceDeclaration(pos, ast, visitors) {
 function walkTSNamespaceDeclarationBody(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxTSNamespaceDeclaration(pos + 8, ast, visitors);
+      walkBoxTSNamespaceDeclaration((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSModuleBlock(pos + 8, ast, visitors);
+      walkBoxTSModuleBlock((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSNamespaceDeclarationBody`);
@@ -4686,7 +4686,7 @@ function walkTSGlobalDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSModuleBlock(pos + 24, ast, visitors);
+  walkTSModuleBlock((pos + 24) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4702,8 +4702,8 @@ function walkTSModuleBlock(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecDirective(pos + 16, ast, visitors);
-  walkVecStatement(pos + 40, ast, visitors);
+  walkVecDirective((pos + 16) | 0, ast, visitors);
+  walkVecStatement((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4719,7 +4719,7 @@ function walkTSTypeLiteral(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTSSignature(pos + 16, ast, visitors);
+  walkVecTSSignature((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4735,7 +4735,7 @@ function walkTSInferType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBoxTSTypeParameter(pos + 16, ast, visitors);
+  walkBoxTSTypeParameter((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4751,8 +4751,8 @@ function walkTSTypeQuery(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSTypeQueryExprName(pos + 16, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 32, ast, visitors);
+  walkTSTypeQueryExprName((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4760,16 +4760,16 @@ function walkTSTypeQuery(pos, ast, visitors) {
 function walkTSTypeQueryExprName(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSQualifiedName(pos + 8, ast, visitors);
+      walkBoxTSQualifiedName((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxThisExpression(pos + 8, ast, visitors);
+      walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     case 3:
-      walkBoxTSImportType(pos + 8, ast, visitors);
+      walkBoxTSImportType((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeQueryExprName`);
@@ -4787,10 +4787,10 @@ function walkTSImportType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkStringLiteral(pos + 16, ast, visitors);
-  walkOptionBoxObjectExpression(pos + 64, ast, visitors);
-  walkOptionTSImportTypeQualifier(pos + 72, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 88, ast, visitors);
+  walkStringLiteral((pos + 16) | 0, ast, visitors);
+  walkOptionBoxObjectExpression((pos + 64) | 0, ast, visitors);
+  walkOptionTSImportTypeQualifier((pos + 72) | 0, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation((pos + 88) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4798,10 +4798,10 @@ function walkTSImportType(pos, ast, visitors) {
 function walkTSImportTypeQualifier(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxIdentifierName(pos + 8, ast, visitors);
+      walkBoxIdentifierName((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxTSImportTypeQualifiedName(pos + 8, ast, visitors);
+      walkBoxTSImportTypeQualifiedName((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSImportTypeQualifier`);
@@ -4819,8 +4819,8 @@ function walkTSImportTypeQualifiedName(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSImportTypeQualifier(pos + 16, ast, visitors);
-  walkIdentifierName(pos + 32, ast, visitors);
+  walkTSImportTypeQualifier((pos + 16) | 0, ast, visitors);
+  walkIdentifierName((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4836,10 +4836,10 @@ function walkTSFunctionType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionBoxTSTypeParameterDeclaration(pos + 16, ast, visitors);
-  walkOptionBoxTSThisParameter(pos + 24, ast, visitors);
-  walkBoxFormalParameters(pos + 32, ast, visitors);
-  walkBoxTSTypeAnnotation(pos + 40, ast, visitors);
+  walkOptionBoxTSTypeParameterDeclaration((pos + 16) | 0, ast, visitors);
+  walkOptionBoxTSThisParameter((pos + 24) | 0, ast, visitors);
+  walkBoxFormalParameters((pos + 32) | 0, ast, visitors);
+  walkBoxTSTypeAnnotation((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4855,9 +4855,9 @@ function walkTSConstructorType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionBoxTSTypeParameterDeclaration(pos + 16, ast, visitors);
-  walkBoxFormalParameters(pos + 24, ast, visitors);
-  walkBoxTSTypeAnnotation(pos + 32, ast, visitors);
+  walkOptionBoxTSTypeParameterDeclaration((pos + 16) | 0, ast, visitors);
+  walkBoxFormalParameters((pos + 24) | 0, ast, visitors);
+  walkBoxTSTypeAnnotation((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4873,10 +4873,10 @@ function walkTSMappedType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 16, ast, visitors);
-  walkTSType(pos + 48, ast, visitors);
-  walkOptionTSType(pos + 64, ast, visitors);
-  walkOptionTSType(pos + 80, ast, visitors);
+  walkBindingIdentifier((pos + 16) | 0, ast, visitors);
+  walkTSType((pos + 48) | 0, ast, visitors);
+  walkOptionTSType((pos + 64) | 0, ast, visitors);
+  walkOptionTSType((pos + 80) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4892,8 +4892,8 @@ function walkTSTemplateLiteralType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTemplateElement(pos + 16, ast, visitors);
-  walkVecTSType(pos + 40, ast, visitors);
+  walkVecTemplateElement((pos + 16) | 0, ast, visitors);
+  walkVecTSType((pos + 40) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4909,8 +4909,8 @@ function walkTSAsExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkTSType(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkTSType((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4926,8 +4926,8 @@ function walkTSSatisfiesExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkTSType(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkTSType((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4943,8 +4943,8 @@ function walkTSTypeAssertion(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSType(pos + 16, ast, visitors);
-  walkExpression(pos + 32, ast, visitors);
+  walkTSType((pos + 16) | 0, ast, visitors);
+  walkExpression((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4960,8 +4960,8 @@ function walkTSImportEqualsDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 16, ast, visitors);
-  walkTSModuleReference(pos + 48, ast, visitors);
+  walkBindingIdentifier((pos + 16) | 0, ast, visitors);
+  walkTSModuleReference((pos + 48) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4969,13 +4969,13 @@ function walkTSImportEqualsDeclaration(pos, ast, visitors) {
 function walkTSModuleReference(pos, ast, visitors) {
   switch (ast.buffer[pos]) {
     case 0:
-      walkBoxTSExternalModuleReference(pos + 8, ast, visitors);
+      walkBoxTSExternalModuleReference((pos + 8) | 0, ast, visitors);
       return;
     case 1:
-      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
     case 2:
-      walkBoxTSQualifiedName(pos + 8, ast, visitors);
+      walkBoxTSQualifiedName((pos + 8) | 0, ast, visitors);
       return;
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSModuleReference`);
@@ -4993,7 +4993,7 @@ function walkTSExternalModuleReference(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkStringLiteral(pos + 16, ast, visitors);
+  walkStringLiteral((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -5009,7 +5009,7 @@ function walkTSNonNullExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -5025,7 +5025,7 @@ function walkDecorator(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -5041,7 +5041,7 @@ function walkTSExportAssignment(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -5057,7 +5057,7 @@ function walkTSNamespaceExportDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkIdentifierName(pos + 16, ast, visitors);
+  walkIdentifierName((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -5073,8 +5073,8 @@ function walkTSInstantiationExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkExpression(pos + 16, ast, visitors);
-  walkBoxTSTypeParameterInstantiation(pos + 32, ast, visitors);
+  walkExpression((pos + 16) | 0, ast, visitors);
+  walkBoxTSTypeParameterInstantiation((pos + 32) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -5090,7 +5090,7 @@ function walkJSDocNullableType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSType(pos + 16, ast, visitors);
+  walkTSType((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -5106,7 +5106,7 @@ function walkJSDocNonNullableType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSType(pos + 16, ast, visitors);
+  walkTSType((pos + 16) | 0, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -5618,7 +5618,7 @@ function walkOptionBoxBlockStatement(pos, ast, visitors) {
 }
 
 function walkOptionCatchParameter(pos, ast, visitors) {
-  if (!(ast.buffer[pos + 16] === 255)) walkCatchParameter(pos, ast, visitors);
+  if (!(ast.buffer[(pos + 16) | 0] === 255)) walkCatchParameter(pos, ast, visitors);
 }
 
 function walkBoxBindingIdentifier(pos, ast, visitors) {

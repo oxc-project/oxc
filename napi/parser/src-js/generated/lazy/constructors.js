@@ -72,93 +72,93 @@ const DebugProgram = class Program {};
 function constructExpression(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral((pos + 8) | 0, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral((pos + 8) | 0, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral((pos + 8) | 0, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral((pos + 8) | 0, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral((pos + 8) | 0, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper((pos + 8) | 0, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression((pos + 8) | 0, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression((pos + 8) | 0, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression((pos + 8) | 0, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression((pos + 8) | 0, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression((pos + 8) | 0, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression((pos + 8) | 0, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression((pos + 8) | 0, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass((pos + 8) | 0, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression((pos + 8) | 0, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction((pos + 8) | 0, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression((pos + 8) | 0, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression((pos + 8) | 0, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression((pos + 8) | 0, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression((pos + 8) | 0, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression((pos + 8) | 0, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression((pos + 8) | 0, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression((pos + 8) | 0, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression((pos + 8) | 0, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression((pos + 8) | 0, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression((pos + 8) | 0, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression((pos + 8) | 0, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta((pos + 8) | 0, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget((pos + 8) | 0, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement((pos + 8) | 0, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment((pos + 8) | 0, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression((pos + 8) | 0, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Expression`);
   }
@@ -450,97 +450,97 @@ const DebugArrayExpression = class ArrayExpression {};
 function constructArrayExpressionElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral((pos + 8) | 0, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral((pos + 8) | 0, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral((pos + 8) | 0, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral((pos + 8) | 0, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral((pos + 8) | 0, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper((pos + 8) | 0, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression((pos + 8) | 0, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression((pos + 8) | 0, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression((pos + 8) | 0, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression((pos + 8) | 0, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression((pos + 8) | 0, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression((pos + 8) | 0, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression((pos + 8) | 0, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass((pos + 8) | 0, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression((pos + 8) | 0, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction((pos + 8) | 0, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression((pos + 8) | 0, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression((pos + 8) | 0, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression((pos + 8) | 0, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression((pos + 8) | 0, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression((pos + 8) | 0, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression((pos + 8) | 0, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression((pos + 8) | 0, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression((pos + 8) | 0, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression((pos + 8) | 0, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression((pos + 8) | 0, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression((pos + 8) | 0, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta((pos + 8) | 0, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget((pos + 8) | 0, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement((pos + 8) | 0, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment((pos + 8) | 0, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression((pos + 8) | 0, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     case 64:
-      return constructBoxSpreadElement(pos + 8, ast);
+      return constructBoxSpreadElement((pos + 8) | 0, ast);
     case 65:
-      return constructBoxElision(pos + 8, ast);
+      return constructBoxElision((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayExpressionElement`);
   }
@@ -637,11 +637,11 @@ const DebugObjectExpression = class ObjectExpression {};
 function constructObjectPropertyKind(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxObjectProperty(pos + 8, ast);
+      return constructBoxObjectProperty((pos + 8) | 0, ast);
     case 1:
-      return constructBoxObjectMethodProperty(pos + 8, ast);
+      return constructBoxObjectMethodProperty((pos + 8) | 0, ast);
     case 2:
-      return constructBoxSpreadElement(pos + 8, ast);
+      return constructBoxSpreadElement((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ObjectPropertyKind`);
   }
@@ -797,103 +797,103 @@ function constructObjectMethodKind(pos, ast) {
 function constructPropertyKey(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral((pos + 8) | 0, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral((pos + 8) | 0, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral((pos + 8) | 0, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral((pos + 8) | 0, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral((pos + 8) | 0, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper((pos + 8) | 0, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression((pos + 8) | 0, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression((pos + 8) | 0, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression((pos + 8) | 0, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression((pos + 8) | 0, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression((pos + 8) | 0, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression((pos + 8) | 0, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression((pos + 8) | 0, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass((pos + 8) | 0, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression((pos + 8) | 0, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction((pos + 8) | 0, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression((pos + 8) | 0, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression((pos + 8) | 0, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression((pos + 8) | 0, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression((pos + 8) | 0, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression((pos + 8) | 0, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression((pos + 8) | 0, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression((pos + 8) | 0, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression((pos + 8) | 0, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression((pos + 8) | 0, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression((pos + 8) | 0, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression((pos + 8) | 0, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta((pos + 8) | 0, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget((pos + 8) | 0, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement((pos + 8) | 0, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment((pos + 8) | 0, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression((pos + 8) | 0, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     case 64:
-      return constructBoxIdentifierName(pos + 8, ast);
+      return constructBoxIdentifierName((pos + 8) | 0, ast);
     case 65:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 66:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral((pos + 8) | 0, ast);
     case 67:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral((pos + 8) | 0, ast);
     case 68:
-      return constructBoxPrivateIdentifier(pos + 8, ast);
+      return constructBoxPrivateIdentifier((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for PropertyKey`);
   }
@@ -1110,11 +1110,11 @@ const DebugTemplateElementValue = class TemplateElementValue {};
 function constructMemberExpression(pos, ast) {
   switch (ast.buffer[pos]) {
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for MemberExpression`);
   }
@@ -1549,95 +1549,95 @@ const DebugSpreadElement = class SpreadElement {};
 function constructArgument(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral((pos + 8) | 0, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral((pos + 8) | 0, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral((pos + 8) | 0, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral((pos + 8) | 0, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral((pos + 8) | 0, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper((pos + 8) | 0, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression((pos + 8) | 0, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression((pos + 8) | 0, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression((pos + 8) | 0, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression((pos + 8) | 0, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression((pos + 8) | 0, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression((pos + 8) | 0, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression((pos + 8) | 0, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass((pos + 8) | 0, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression((pos + 8) | 0, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction((pos + 8) | 0, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression((pos + 8) | 0, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression((pos + 8) | 0, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression((pos + 8) | 0, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression((pos + 8) | 0, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression((pos + 8) | 0, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression((pos + 8) | 0, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression((pos + 8) | 0, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression((pos + 8) | 0, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression((pos + 8) | 0, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression((pos + 8) | 0, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression((pos + 8) | 0, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta((pos + 8) | 0, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget((pos + 8) | 0, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement((pos + 8) | 0, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment((pos + 8) | 0, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression((pos + 8) | 0, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     case 64:
-      return constructBoxSpreadElement(pos + 8, ast);
+      return constructBoxSpreadElement((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Argument`);
   }
@@ -2040,25 +2040,25 @@ const DebugAssignmentExpression = class AssignmentExpression {};
 function constructAssignmentTarget(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 2:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 3:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 4:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 8:
-      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+      return constructBoxArrayAssignmentTarget((pos + 8) | 0, ast);
     case 9:
-      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+      return constructBoxObjectAssignmentTarget((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTarget`);
   }
@@ -2067,21 +2067,21 @@ function constructAssignmentTarget(pos, ast) {
 function constructSimpleAssignmentTarget(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 2:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 3:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 4:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for SimpleAssignmentTarget`);
   }
@@ -2090,9 +2090,9 @@ function constructSimpleAssignmentTarget(pos, ast) {
 function constructAssignmentTargetPattern(pos, ast) {
   switch (ast.buffer[pos]) {
     case 8:
-      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+      return constructBoxArrayAssignmentTarget((pos + 8) | 0, ast);
     case 9:
-      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+      return constructBoxObjectAssignmentTarget((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetPattern`);
   }
@@ -2249,29 +2249,29 @@ const DebugAssignmentTargetRest = class AssignmentTargetRest {};
 function constructArrayAssignmentTargetElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 2:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 3:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 4:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 8:
-      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+      return constructBoxArrayAssignmentTarget((pos + 8) | 0, ast);
     case 9:
-      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+      return constructBoxObjectAssignmentTarget((pos + 8) | 0, ast);
     case 16:
-      return constructBoxAssignmentTargetWithDefault(pos + 8, ast);
+      return constructBoxAssignmentTargetWithDefault((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     case 65:
-      return constructBoxElision(pos + 8, ast);
+      return constructBoxElision((pos + 8) | 0, ast);
     default:
       throw new Error(
         `Unexpected discriminant ${ast.buffer[pos]} for ArrayAssignmentTargetElement`,
@@ -2282,27 +2282,27 @@ function constructArrayAssignmentTargetElement(pos, ast) {
 function constructAssignmentTargetMaybeDefault(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 2:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 3:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 4:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 8:
-      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+      return constructBoxArrayAssignmentTarget((pos + 8) | 0, ast);
     case 9:
-      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+      return constructBoxObjectAssignmentTarget((pos + 8) | 0, ast);
     case 16:
-      return constructBoxAssignmentTargetWithDefault(pos + 8, ast);
+      return constructBoxAssignmentTargetWithDefault((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
       throw new Error(
         `Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetMaybeDefault`,
@@ -2365,9 +2365,9 @@ const DebugAssignmentTargetWithDefault = class AssignmentTargetWithDefault {};
 function constructAssignmentTargetProperty(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxAssignmentTargetPropertyIdentifier(pos + 8, ast);
+      return constructBoxAssignmentTargetPropertyIdentifier((pos + 8) | 0, ast);
     case 1:
-      return constructBoxAssignmentTargetPropertyProperty(pos + 8, ast);
+      return constructBoxAssignmentTargetPropertyProperty((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetProperty`);
   }
@@ -2666,15 +2666,15 @@ const DebugChainExpression = class ChainExpression {};
 function constructChainElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ChainElement`);
   }
@@ -2729,77 +2729,77 @@ const DebugParenthesizedExpression = class ParenthesizedExpression {};
 function constructStatement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBlockStatement(pos + 8, ast);
+      return constructBoxBlockStatement((pos + 8) | 0, ast);
     case 1:
-      return constructBoxBreakStatement(pos + 8, ast);
+      return constructBoxBreakStatement((pos + 8) | 0, ast);
     case 2:
-      return constructBoxContinueStatement(pos + 8, ast);
+      return constructBoxContinueStatement((pos + 8) | 0, ast);
     case 3:
-      return constructBoxDebuggerStatement(pos + 8, ast);
+      return constructBoxDebuggerStatement((pos + 8) | 0, ast);
     case 4:
-      return constructBoxDoWhileStatement(pos + 8, ast);
+      return constructBoxDoWhileStatement((pos + 8) | 0, ast);
     case 5:
-      return constructBoxEmptyStatement(pos + 8, ast);
+      return constructBoxEmptyStatement((pos + 8) | 0, ast);
     case 6:
-      return constructBoxExpressionStatement(pos + 8, ast);
+      return constructBoxExpressionStatement((pos + 8) | 0, ast);
     case 7:
-      return constructBoxForInStatement(pos + 8, ast);
+      return constructBoxForInStatement((pos + 8) | 0, ast);
     case 8:
-      return constructBoxForOfStatement(pos + 8, ast);
+      return constructBoxForOfStatement((pos + 8) | 0, ast);
     case 9:
-      return constructBoxForStatement(pos + 8, ast);
+      return constructBoxForStatement((pos + 8) | 0, ast);
     case 10:
-      return constructBoxIfStatement(pos + 8, ast);
+      return constructBoxIfStatement((pos + 8) | 0, ast);
     case 11:
-      return constructBoxLabeledStatement(pos + 8, ast);
+      return constructBoxLabeledStatement((pos + 8) | 0, ast);
     case 12:
-      return constructBoxReturnStatement(pos + 8, ast);
+      return constructBoxReturnStatement((pos + 8) | 0, ast);
     case 13:
-      return constructBoxSwitchStatement(pos + 8, ast);
+      return constructBoxSwitchStatement((pos + 8) | 0, ast);
     case 14:
-      return constructBoxThrowStatement(pos + 8, ast);
+      return constructBoxThrowStatement((pos + 8) | 0, ast);
     case 15:
-      return constructBoxTryStatement(pos + 8, ast);
+      return constructBoxTryStatement((pos + 8) | 0, ast);
     case 16:
-      return constructBoxWhileStatement(pos + 8, ast);
+      return constructBoxWhileStatement((pos + 8) | 0, ast);
     case 17:
-      return constructBoxWithStatement(pos + 8, ast);
+      return constructBoxWithStatement((pos + 8) | 0, ast);
     case 32:
-      return constructBoxVariableDeclaration(pos + 8, ast);
+      return constructBoxVariableDeclaration((pos + 8) | 0, ast);
     case 33:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction((pos + 8) | 0, ast);
     case 34:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass((pos + 8) | 0, ast);
     case 35:
-      return constructBoxTSTypeAliasDeclaration(pos + 8, ast);
+      return constructBoxTSTypeAliasDeclaration((pos + 8) | 0, ast);
     case 36:
-      return constructBoxTSInterfaceDeclaration(pos + 8, ast);
+      return constructBoxTSInterfaceDeclaration((pos + 8) | 0, ast);
     case 37:
-      return constructBoxTSEnumDeclaration(pos + 8, ast);
+      return constructBoxTSEnumDeclaration((pos + 8) | 0, ast);
     case 38:
-      return constructBoxTSExternalModuleDeclaration(pos + 8, ast);
+      return constructBoxTSExternalModuleDeclaration((pos + 8) | 0, ast);
     case 39:
-      return constructBoxTSNamespaceDeclaration(pos + 8, ast);
+      return constructBoxTSNamespaceDeclaration((pos + 8) | 0, ast);
     case 40:
-      return constructBoxTSGlobalDeclaration(pos + 8, ast);
+      return constructBoxTSGlobalDeclaration((pos + 8) | 0, ast);
     case 41:
-      return constructBoxTSImportEqualsDeclaration(pos + 8, ast);
+      return constructBoxTSImportEqualsDeclaration((pos + 8) | 0, ast);
     case 64:
-      return constructBoxImportDeclaration(pos + 8, ast);
+      return constructBoxImportDeclaration((pos + 8) | 0, ast);
     case 65:
-      return constructBoxExportAllDeclaration(pos + 8, ast);
+      return constructBoxExportAllDeclaration((pos + 8) | 0, ast);
     case 66:
-      return constructBoxExportDefaultDeclaration(pos + 8, ast);
+      return constructBoxExportDefaultDeclaration((pos + 8) | 0, ast);
     case 67:
-      return constructBoxExportDeclaration(pos + 8, ast);
+      return constructBoxExportDeclaration((pos + 8) | 0, ast);
     case 68:
-      return constructBoxExportNamedDeclaration(pos + 8, ast);
+      return constructBoxExportNamedDeclaration((pos + 8) | 0, ast);
     case 69:
-      return constructBoxExportFromDeclaration(pos + 8, ast);
+      return constructBoxExportFromDeclaration((pos + 8) | 0, ast);
     case 70:
-      return constructBoxTSExportAssignment(pos + 8, ast);
+      return constructBoxTSExportAssignment((pos + 8) | 0, ast);
     case 71:
-      return constructBoxTSNamespaceExportDeclaration(pos + 8, ast);
+      return constructBoxTSNamespaceExportDeclaration((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Statement`);
   }
@@ -2958,25 +2958,25 @@ const DebugBlockStatement = class BlockStatement {};
 function constructDeclaration(pos, ast) {
   switch (ast.buffer[pos]) {
     case 32:
-      return constructBoxVariableDeclaration(pos + 8, ast);
+      return constructBoxVariableDeclaration((pos + 8) | 0, ast);
     case 33:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction((pos + 8) | 0, ast);
     case 34:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass((pos + 8) | 0, ast);
     case 35:
-      return constructBoxTSTypeAliasDeclaration(pos + 8, ast);
+      return constructBoxTSTypeAliasDeclaration((pos + 8) | 0, ast);
     case 36:
-      return constructBoxTSInterfaceDeclaration(pos + 8, ast);
+      return constructBoxTSInterfaceDeclaration((pos + 8) | 0, ast);
     case 37:
-      return constructBoxTSEnumDeclaration(pos + 8, ast);
+      return constructBoxTSEnumDeclaration((pos + 8) | 0, ast);
     case 38:
-      return constructBoxTSExternalModuleDeclaration(pos + 8, ast);
+      return constructBoxTSExternalModuleDeclaration((pos + 8) | 0, ast);
     case 39:
-      return constructBoxTSNamespaceDeclaration(pos + 8, ast);
+      return constructBoxTSNamespaceDeclaration((pos + 8) | 0, ast);
     case 40:
-      return constructBoxTSGlobalDeclaration(pos + 8, ast);
+      return constructBoxTSGlobalDeclaration((pos + 8) | 0, ast);
     case 41:
-      return constructBoxTSImportEqualsDeclaration(pos + 8, ast);
+      return constructBoxTSImportEqualsDeclaration((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Declaration`);
   }
@@ -3435,95 +3435,95 @@ const DebugForStatement = class ForStatement {};
 function constructForStatementInit(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral((pos + 8) | 0, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral((pos + 8) | 0, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral((pos + 8) | 0, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral((pos + 8) | 0, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral((pos + 8) | 0, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper((pos + 8) | 0, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression((pos + 8) | 0, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression((pos + 8) | 0, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression((pos + 8) | 0, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression((pos + 8) | 0, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression((pos + 8) | 0, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression((pos + 8) | 0, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression((pos + 8) | 0, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass((pos + 8) | 0, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression((pos + 8) | 0, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction((pos + 8) | 0, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression((pos + 8) | 0, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression((pos + 8) | 0, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression((pos + 8) | 0, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression((pos + 8) | 0, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression((pos + 8) | 0, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression((pos + 8) | 0, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression((pos + 8) | 0, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression((pos + 8) | 0, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression((pos + 8) | 0, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression((pos + 8) | 0, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression((pos + 8) | 0, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta((pos + 8) | 0, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget((pos + 8) | 0, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement((pos + 8) | 0, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment((pos + 8) | 0, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression((pos + 8) | 0, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     case 64:
-      return constructBoxVariableDeclaration(pos + 8, ast);
+      return constructBoxVariableDeclaration((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ForStatementInit`);
   }
@@ -3590,27 +3590,27 @@ const DebugForInStatement = class ForInStatement {};
 function constructForStatementLeft(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 2:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 3:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 4:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 8:
-      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+      return constructBoxArrayAssignmentTarget((pos + 8) | 0, ast);
     case 9:
-      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+      return constructBoxObjectAssignmentTarget((pos + 8) | 0, ast);
     case 16:
-      return constructBoxVariableDeclaration(pos + 8, ast);
+      return constructBoxVariableDeclaration((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ForStatementLeft`);
   }
@@ -4273,13 +4273,13 @@ const DebugDebuggerStatement = class DebuggerStatement {};
 function constructBindingPattern(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBindingIdentifier(pos + 8, ast);
+      return constructBoxBindingIdentifier((pos + 8) | 0, ast);
     case 1:
-      return constructBoxObjectPattern(pos + 8, ast);
+      return constructBoxObjectPattern((pos + 8) | 0, ast);
     case 2:
-      return constructBoxArrayPattern(pos + 8, ast);
+      return constructBoxArrayPattern((pos + 8) | 0, ast);
     case 3:
-      return constructBoxAssignmentPattern(pos + 8, ast);
+      return constructBoxAssignmentPattern((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for BindingPattern`);
   }
@@ -4500,15 +4500,15 @@ const DebugArrayPattern = class ArrayPattern {};
 function constructArrayPatternElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBindingIdentifier(pos + 8, ast);
+      return constructBoxBindingIdentifier((pos + 8) | 0, ast);
     case 1:
-      return constructBoxObjectPattern(pos + 8, ast);
+      return constructBoxObjectPattern((pos + 8) | 0, ast);
     case 2:
-      return constructBoxArrayPattern(pos + 8, ast);
+      return constructBoxArrayPattern((pos + 8) | 0, ast);
     case 3:
-      return constructBoxAssignmentPattern(pos + 8, ast);
+      return constructBoxAssignmentPattern((pos + 8) | 0, ast);
     case 65:
-      return constructBoxElision(pos + 8, ast);
+      return constructBoxElision((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayPatternElement`);
   }
@@ -4857,95 +4857,95 @@ const DebugFunctionBody = class FunctionBody {};
 function constructArrowFunctionBody(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral((pos + 8) | 0, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral((pos + 8) | 0, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral((pos + 8) | 0, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral((pos + 8) | 0, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral((pos + 8) | 0, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper((pos + 8) | 0, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression((pos + 8) | 0, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression((pos + 8) | 0, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression((pos + 8) | 0, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression((pos + 8) | 0, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression((pos + 8) | 0, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression((pos + 8) | 0, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression((pos + 8) | 0, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass((pos + 8) | 0, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression((pos + 8) | 0, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction((pos + 8) | 0, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression((pos + 8) | 0, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression((pos + 8) | 0, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression((pos + 8) | 0, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression((pos + 8) | 0, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression((pos + 8) | 0, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression((pos + 8) | 0, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression((pos + 8) | 0, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression((pos + 8) | 0, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression((pos + 8) | 0, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression((pos + 8) | 0, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression((pos + 8) | 0, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta((pos + 8) | 0, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget((pos + 8) | 0, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement((pos + 8) | 0, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment((pos + 8) | 0, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression((pos + 8) | 0, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     case 64:
-      return constructBoxFunctionBody(pos + 8, ast);
+      return constructBoxFunctionBody((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrowFunctionBody`);
   }
@@ -5225,15 +5225,15 @@ const DebugClassBody = class ClassBody {};
 function constructClassElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxStaticBlock(pos + 8, ast);
+      return constructBoxStaticBlock((pos + 8) | 0, ast);
     case 1:
-      return constructBoxMethodDefinition(pos + 8, ast);
+      return constructBoxMethodDefinition((pos + 8) | 0, ast);
     case 2:
-      return constructBoxPropertyDefinition(pos + 8, ast);
+      return constructBoxPropertyDefinition((pos + 8) | 0, ast);
     case 3:
-      return constructBoxAccessorProperty(pos + 8, ast);
+      return constructBoxAccessorProperty((pos + 8) | 0, ast);
     case 4:
-      return constructBoxTSIndexSignature(pos + 8, ast);
+      return constructBoxTSIndexSignature((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ClassElement`);
   }
@@ -5593,21 +5593,21 @@ const DebugStaticBlock = class StaticBlock {};
 function constructModuleDeclaration(pos, ast) {
   switch (ast.buffer[pos]) {
     case 64:
-      return constructBoxImportDeclaration(pos + 8, ast);
+      return constructBoxImportDeclaration((pos + 8) | 0, ast);
     case 65:
-      return constructBoxExportAllDeclaration(pos + 8, ast);
+      return constructBoxExportAllDeclaration((pos + 8) | 0, ast);
     case 66:
-      return constructBoxExportDefaultDeclaration(pos + 8, ast);
+      return constructBoxExportDefaultDeclaration((pos + 8) | 0, ast);
     case 67:
-      return constructBoxExportDeclaration(pos + 8, ast);
+      return constructBoxExportDeclaration((pos + 8) | 0, ast);
     case 68:
-      return constructBoxExportNamedDeclaration(pos + 8, ast);
+      return constructBoxExportNamedDeclaration((pos + 8) | 0, ast);
     case 69:
-      return constructBoxExportFromDeclaration(pos + 8, ast);
+      return constructBoxExportFromDeclaration((pos + 8) | 0, ast);
     case 70:
-      return constructBoxTSExportAssignment(pos + 8, ast);
+      return constructBoxTSExportAssignment((pos + 8) | 0, ast);
     case 71:
-      return constructBoxTSNamespaceExportDeclaration(pos + 8, ast);
+      return constructBoxTSNamespaceExportDeclaration((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ModuleDeclaration`);
   }
@@ -5871,11 +5871,11 @@ function constructImportPhase(pos, ast) {
 function constructImportDeclarationSpecifier(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxImportSpecifier(pos + 8, ast);
+      return constructBoxImportSpecifier((pos + 8) | 0, ast);
     case 1:
-      return constructBoxImportDefaultSpecifier(pos + 8, ast);
+      return constructBoxImportDefaultSpecifier((pos + 8) | 0, ast);
     case 2:
-      return constructBoxImportNamespaceSpecifier(pos + 8, ast);
+      return constructBoxImportNamespaceSpecifier((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportDeclarationSpecifier`);
   }
@@ -6120,9 +6120,9 @@ const DebugImportAttribute = class ImportAttribute {};
 function constructImportAttributeKey(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return new IdentifierName(pos + 8, ast);
+      return new IdentifierName((pos + 8) | 0, ast);
     case 1:
-      return new StringLiteral(pos + 8, ast);
+      return new StringLiteral((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportAttributeKey`);
   }
@@ -6465,99 +6465,99 @@ const DebugExportSpecifier = class ExportSpecifier {};
 function constructExportDefaultDeclarationKind(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral((pos + 8) | 0, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral((pos + 8) | 0, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral((pos + 8) | 0, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral((pos + 8) | 0, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral((pos + 8) | 0, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper((pos + 8) | 0, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression((pos + 8) | 0, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression((pos + 8) | 0, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression((pos + 8) | 0, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression((pos + 8) | 0, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression((pos + 8) | 0, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression((pos + 8) | 0, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression((pos + 8) | 0, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass((pos + 8) | 0, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression((pos + 8) | 0, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction((pos + 8) | 0, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression((pos + 8) | 0, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression((pos + 8) | 0, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression((pos + 8) | 0, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression((pos + 8) | 0, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression((pos + 8) | 0, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression((pos + 8) | 0, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression((pos + 8) | 0, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression((pos + 8) | 0, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression((pos + 8) | 0, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression((pos + 8) | 0, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression((pos + 8) | 0, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta((pos + 8) | 0, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget((pos + 8) | 0, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement((pos + 8) | 0, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment((pos + 8) | 0, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression((pos + 8) | 0, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     case 64:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction((pos + 8) | 0, ast);
     case 65:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass((pos + 8) | 0, ast);
     case 66:
-      return constructBoxTSInterfaceDeclaration(pos + 8, ast);
+      return constructBoxTSInterfaceDeclaration((pos + 8) | 0, ast);
     default:
       throw new Error(
         `Unexpected discriminant ${ast.buffer[pos]} for ExportDefaultDeclarationKind`,
@@ -6568,11 +6568,11 @@ function constructExportDefaultDeclarationKind(pos, ast) {
 function constructModuleExportName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return new IdentifierName(pos + 8, ast);
+      return new IdentifierName((pos + 8) | 0, ast);
     case 1:
-      return new IdentifierReference(pos + 8, ast);
+      return new IdentifierReference((pos + 8) | 0, ast);
     case 2:
-      return new StringLiteral(pos + 8, ast);
+      return new StringLiteral((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ModuleExportName`);
   }
@@ -6946,11 +6946,11 @@ export class RegExp {
 
     const { nodes } = ast;
     // `pos` would be same as one of fields, so add offset to ensure unique cache key
-    const cached = nodes.get(pos + 1);
+    const cached = nodes.get((pos + 1) | 0);
     if (cached !== void 0) return cached;
 
     this.#internal = { pos, ast };
-    nodes.set(pos + 1, this);
+    nodes.set((pos + 1) | 0, this);
   }
 
   get pattern() {
@@ -7345,15 +7345,15 @@ const DebugJSXClosingFragment = class JSXClosingFragment {};
 function constructJSXElementName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxJSXIdentifier(pos + 8, ast);
+      return constructBoxJSXIdentifier((pos + 8) | 0, ast);
     case 1:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 2:
-      return constructBoxJSXNamespacedName(pos + 8, ast);
+      return constructBoxJSXNamespacedName((pos + 8) | 0, ast);
     case 3:
-      return constructBoxJSXMemberExpression(pos + 8, ast);
+      return constructBoxJSXMemberExpression((pos + 8) | 0, ast);
     case 4:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXElementName`);
   }
@@ -7466,11 +7466,11 @@ const DebugJSXMemberExpression = class JSXMemberExpression {};
 function constructJSXMemberExpressionObject(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
-      return constructBoxJSXMemberExpression(pos + 8, ast);
+      return constructBoxJSXMemberExpression((pos + 8) | 0, ast);
     case 2:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXMemberExpressionObject`);
   }
@@ -7525,95 +7525,95 @@ const DebugJSXExpressionContainer = class JSXExpressionContainer {};
 function constructJSXExpression(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral((pos + 8) | 0, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral((pos + 8) | 0, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral((pos + 8) | 0, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral((pos + 8) | 0, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral((pos + 8) | 0, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper((pos + 8) | 0, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression((pos + 8) | 0, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression((pos + 8) | 0, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression((pos + 8) | 0, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression((pos + 8) | 0, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression((pos + 8) | 0, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression((pos + 8) | 0, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression((pos + 8) | 0, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass((pos + 8) | 0, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression((pos + 8) | 0, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction((pos + 8) | 0, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression((pos + 8) | 0, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression((pos + 8) | 0, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression((pos + 8) | 0, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression((pos + 8) | 0, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression((pos + 8) | 0, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression((pos + 8) | 0, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression((pos + 8) | 0, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression((pos + 8) | 0, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression((pos + 8) | 0, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression((pos + 8) | 0, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression((pos + 8) | 0, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta((pos + 8) | 0, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget((pos + 8) | 0, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement((pos + 8) | 0, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment((pos + 8) | 0, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression((pos + 8) | 0, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression((pos + 8) | 0, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion((pos + 8) | 0, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression((pos + 8) | 0, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression((pos + 8) | 0, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression((pos + 8) | 0, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression((pos + 8) | 0, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     case 64:
-      return constructBoxJSXEmptyExpression(pos + 8, ast);
+      return constructBoxJSXEmptyExpression((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXExpression`);
   }
@@ -7662,9 +7662,9 @@ const DebugJSXEmptyExpression = class JSXEmptyExpression {};
 function constructJSXAttributeItem(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxJSXAttribute(pos + 8, ast);
+      return constructBoxJSXAttribute((pos + 8) | 0, ast);
     case 1:
-      return constructBoxJSXSpreadAttribute(pos + 8, ast);
+      return constructBoxJSXSpreadAttribute((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeItem`);
   }
@@ -7771,9 +7771,9 @@ const DebugJSXSpreadAttribute = class JSXSpreadAttribute {};
 function constructJSXAttributeName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxJSXIdentifier(pos + 8, ast);
+      return constructBoxJSXIdentifier((pos + 8) | 0, ast);
     case 1:
-      return constructBoxJSXNamespacedName(pos + 8, ast);
+      return constructBoxJSXNamespacedName((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeName`);
   }
@@ -7782,13 +7782,13 @@ function constructJSXAttributeName(pos, ast) {
 function constructJSXAttributeValue(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 1:
-      return constructBoxJSXExpressionContainer(pos + 8, ast);
+      return constructBoxJSXExpressionContainer((pos + 8) | 0, ast);
     case 2:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement((pos + 8) | 0, ast);
     case 3:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeValue`);
   }
@@ -7845,15 +7845,15 @@ const DebugJSXIdentifier = class JSXIdentifier {};
 function constructJSXChild(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxJSXText(pos + 8, ast);
+      return constructBoxJSXText((pos + 8) | 0, ast);
     case 1:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement((pos + 8) | 0, ast);
     case 2:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment((pos + 8) | 0, ast);
     case 3:
-      return constructBoxJSXExpressionContainer(pos + 8, ast);
+      return constructBoxJSXExpressionContainer((pos + 8) | 0, ast);
     case 4:
-      return constructBoxJSXSpreadChild(pos + 8, ast);
+      return constructBoxJSXSpreadChild((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXChild`);
   }
@@ -8174,13 +8174,13 @@ const DebugTSEnumMember = class TSEnumMember {};
 function constructTSEnumMemberName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierName(pos + 8, ast);
+      return constructBoxIdentifierName((pos + 8) | 0, ast);
     case 1:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 2:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 3:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSEnumMemberName`);
   }
@@ -8281,17 +8281,17 @@ const DebugTSLiteralType = class TSLiteralType {};
 function constructTSLiteral(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral((pos + 8) | 0, ast);
     case 2:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral((pos + 8) | 0, ast);
     case 3:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 4:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral((pos + 8) | 0, ast);
     case 5:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSLiteral`);
   }
@@ -8300,79 +8300,79 @@ function constructTSLiteral(pos, ast) {
 function constructTSType(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxTSAnyKeyword(pos + 8, ast);
+      return constructBoxTSAnyKeyword((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSBigIntKeyword(pos + 8, ast);
+      return constructBoxTSBigIntKeyword((pos + 8) | 0, ast);
     case 2:
-      return constructBoxTSBooleanKeyword(pos + 8, ast);
+      return constructBoxTSBooleanKeyword((pos + 8) | 0, ast);
     case 3:
-      return constructBoxTSIntrinsicKeyword(pos + 8, ast);
+      return constructBoxTSIntrinsicKeyword((pos + 8) | 0, ast);
     case 4:
-      return constructBoxTSNeverKeyword(pos + 8, ast);
+      return constructBoxTSNeverKeyword((pos + 8) | 0, ast);
     case 5:
-      return constructBoxTSNullKeyword(pos + 8, ast);
+      return constructBoxTSNullKeyword((pos + 8) | 0, ast);
     case 6:
-      return constructBoxTSNumberKeyword(pos + 8, ast);
+      return constructBoxTSNumberKeyword((pos + 8) | 0, ast);
     case 7:
-      return constructBoxTSObjectKeyword(pos + 8, ast);
+      return constructBoxTSObjectKeyword((pos + 8) | 0, ast);
     case 8:
-      return constructBoxTSStringKeyword(pos + 8, ast);
+      return constructBoxTSStringKeyword((pos + 8) | 0, ast);
     case 9:
-      return constructBoxTSSymbolKeyword(pos + 8, ast);
+      return constructBoxTSSymbolKeyword((pos + 8) | 0, ast);
     case 10:
-      return constructBoxTSThisType(pos + 8, ast);
+      return constructBoxTSThisType((pos + 8) | 0, ast);
     case 11:
-      return constructBoxTSUndefinedKeyword(pos + 8, ast);
+      return constructBoxTSUndefinedKeyword((pos + 8) | 0, ast);
     case 12:
-      return constructBoxTSUnknownKeyword(pos + 8, ast);
+      return constructBoxTSUnknownKeyword((pos + 8) | 0, ast);
     case 13:
-      return constructBoxTSVoidKeyword(pos + 8, ast);
+      return constructBoxTSVoidKeyword((pos + 8) | 0, ast);
     case 14:
-      return constructBoxTSArrayType(pos + 8, ast);
+      return constructBoxTSArrayType((pos + 8) | 0, ast);
     case 15:
-      return constructBoxTSConditionalType(pos + 8, ast);
+      return constructBoxTSConditionalType((pos + 8) | 0, ast);
     case 16:
-      return constructBoxTSConstructorType(pos + 8, ast);
+      return constructBoxTSConstructorType((pos + 8) | 0, ast);
     case 17:
-      return constructBoxTSFunctionType(pos + 8, ast);
+      return constructBoxTSFunctionType((pos + 8) | 0, ast);
     case 18:
-      return constructBoxTSImportType(pos + 8, ast);
+      return constructBoxTSImportType((pos + 8) | 0, ast);
     case 19:
-      return constructBoxTSIndexedAccessType(pos + 8, ast);
+      return constructBoxTSIndexedAccessType((pos + 8) | 0, ast);
     case 20:
-      return constructBoxTSInferType(pos + 8, ast);
+      return constructBoxTSInferType((pos + 8) | 0, ast);
     case 21:
-      return constructBoxTSIntersectionType(pos + 8, ast);
+      return constructBoxTSIntersectionType((pos + 8) | 0, ast);
     case 22:
-      return constructBoxTSLiteralType(pos + 8, ast);
+      return constructBoxTSLiteralType((pos + 8) | 0, ast);
     case 23:
-      return constructBoxTSMappedType(pos + 8, ast);
+      return constructBoxTSMappedType((pos + 8) | 0, ast);
     case 24:
-      return constructBoxTSNamedTupleMember(pos + 8, ast);
+      return constructBoxTSNamedTupleMember((pos + 8) | 0, ast);
     case 26:
-      return constructBoxTSTemplateLiteralType(pos + 8, ast);
+      return constructBoxTSTemplateLiteralType((pos + 8) | 0, ast);
     case 27:
-      return constructBoxTSTupleType(pos + 8, ast);
+      return constructBoxTSTupleType((pos + 8) | 0, ast);
     case 28:
-      return constructBoxTSTypeLiteral(pos + 8, ast);
+      return constructBoxTSTypeLiteral((pos + 8) | 0, ast);
     case 29:
-      return constructBoxTSTypeOperator(pos + 8, ast);
+      return constructBoxTSTypeOperator((pos + 8) | 0, ast);
     case 30:
-      return constructBoxTSTypePredicate(pos + 8, ast);
+      return constructBoxTSTypePredicate((pos + 8) | 0, ast);
     case 31:
-      return constructBoxTSTypeQuery(pos + 8, ast);
+      return constructBoxTSTypeQuery((pos + 8) | 0, ast);
     case 32:
-      return constructBoxTSTypeReference(pos + 8, ast);
+      return constructBoxTSTypeReference((pos + 8) | 0, ast);
     case 33:
-      return constructBoxTSUnionType(pos + 8, ast);
+      return constructBoxTSUnionType((pos + 8) | 0, ast);
     case 34:
-      return constructBoxTSParenthesizedType(pos + 8, ast);
+      return constructBoxTSParenthesizedType((pos + 8) | 0, ast);
     case 35:
-      return constructBoxJSDocNullableType(pos + 8, ast);
+      return constructBoxJSDocNullableType((pos + 8) | 0, ast);
     case 36:
-      return constructBoxJSDocNonNullableType(pos + 8, ast);
+      return constructBoxJSDocNonNullableType((pos + 8) | 0, ast);
     case 37:
-      return constructBoxJSDocUnknownType(pos + 8, ast);
+      return constructBoxJSDocUnknownType((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSType`);
   }
@@ -8948,83 +8948,83 @@ const DebugTSRestType = class TSRestType {};
 function constructTSTupleElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxTSAnyKeyword(pos + 8, ast);
+      return constructBoxTSAnyKeyword((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSBigIntKeyword(pos + 8, ast);
+      return constructBoxTSBigIntKeyword((pos + 8) | 0, ast);
     case 2:
-      return constructBoxTSBooleanKeyword(pos + 8, ast);
+      return constructBoxTSBooleanKeyword((pos + 8) | 0, ast);
     case 3:
-      return constructBoxTSIntrinsicKeyword(pos + 8, ast);
+      return constructBoxTSIntrinsicKeyword((pos + 8) | 0, ast);
     case 4:
-      return constructBoxTSNeverKeyword(pos + 8, ast);
+      return constructBoxTSNeverKeyword((pos + 8) | 0, ast);
     case 5:
-      return constructBoxTSNullKeyword(pos + 8, ast);
+      return constructBoxTSNullKeyword((pos + 8) | 0, ast);
     case 6:
-      return constructBoxTSNumberKeyword(pos + 8, ast);
+      return constructBoxTSNumberKeyword((pos + 8) | 0, ast);
     case 7:
-      return constructBoxTSObjectKeyword(pos + 8, ast);
+      return constructBoxTSObjectKeyword((pos + 8) | 0, ast);
     case 8:
-      return constructBoxTSStringKeyword(pos + 8, ast);
+      return constructBoxTSStringKeyword((pos + 8) | 0, ast);
     case 9:
-      return constructBoxTSSymbolKeyword(pos + 8, ast);
+      return constructBoxTSSymbolKeyword((pos + 8) | 0, ast);
     case 10:
-      return constructBoxTSThisType(pos + 8, ast);
+      return constructBoxTSThisType((pos + 8) | 0, ast);
     case 11:
-      return constructBoxTSUndefinedKeyword(pos + 8, ast);
+      return constructBoxTSUndefinedKeyword((pos + 8) | 0, ast);
     case 12:
-      return constructBoxTSUnknownKeyword(pos + 8, ast);
+      return constructBoxTSUnknownKeyword((pos + 8) | 0, ast);
     case 13:
-      return constructBoxTSVoidKeyword(pos + 8, ast);
+      return constructBoxTSVoidKeyword((pos + 8) | 0, ast);
     case 14:
-      return constructBoxTSArrayType(pos + 8, ast);
+      return constructBoxTSArrayType((pos + 8) | 0, ast);
     case 15:
-      return constructBoxTSConditionalType(pos + 8, ast);
+      return constructBoxTSConditionalType((pos + 8) | 0, ast);
     case 16:
-      return constructBoxTSConstructorType(pos + 8, ast);
+      return constructBoxTSConstructorType((pos + 8) | 0, ast);
     case 17:
-      return constructBoxTSFunctionType(pos + 8, ast);
+      return constructBoxTSFunctionType((pos + 8) | 0, ast);
     case 18:
-      return constructBoxTSImportType(pos + 8, ast);
+      return constructBoxTSImportType((pos + 8) | 0, ast);
     case 19:
-      return constructBoxTSIndexedAccessType(pos + 8, ast);
+      return constructBoxTSIndexedAccessType((pos + 8) | 0, ast);
     case 20:
-      return constructBoxTSInferType(pos + 8, ast);
+      return constructBoxTSInferType((pos + 8) | 0, ast);
     case 21:
-      return constructBoxTSIntersectionType(pos + 8, ast);
+      return constructBoxTSIntersectionType((pos + 8) | 0, ast);
     case 22:
-      return constructBoxTSLiteralType(pos + 8, ast);
+      return constructBoxTSLiteralType((pos + 8) | 0, ast);
     case 23:
-      return constructBoxTSMappedType(pos + 8, ast);
+      return constructBoxTSMappedType((pos + 8) | 0, ast);
     case 24:
-      return constructBoxTSNamedTupleMember(pos + 8, ast);
+      return constructBoxTSNamedTupleMember((pos + 8) | 0, ast);
     case 26:
-      return constructBoxTSTemplateLiteralType(pos + 8, ast);
+      return constructBoxTSTemplateLiteralType((pos + 8) | 0, ast);
     case 27:
-      return constructBoxTSTupleType(pos + 8, ast);
+      return constructBoxTSTupleType((pos + 8) | 0, ast);
     case 28:
-      return constructBoxTSTypeLiteral(pos + 8, ast);
+      return constructBoxTSTypeLiteral((pos + 8) | 0, ast);
     case 29:
-      return constructBoxTSTypeOperator(pos + 8, ast);
+      return constructBoxTSTypeOperator((pos + 8) | 0, ast);
     case 30:
-      return constructBoxTSTypePredicate(pos + 8, ast);
+      return constructBoxTSTypePredicate((pos + 8) | 0, ast);
     case 31:
-      return constructBoxTSTypeQuery(pos + 8, ast);
+      return constructBoxTSTypeQuery((pos + 8) | 0, ast);
     case 32:
-      return constructBoxTSTypeReference(pos + 8, ast);
+      return constructBoxTSTypeReference((pos + 8) | 0, ast);
     case 33:
-      return constructBoxTSUnionType(pos + 8, ast);
+      return constructBoxTSUnionType((pos + 8) | 0, ast);
     case 34:
-      return constructBoxTSParenthesizedType(pos + 8, ast);
+      return constructBoxTSParenthesizedType((pos + 8) | 0, ast);
     case 35:
-      return constructBoxJSDocNullableType(pos + 8, ast);
+      return constructBoxJSDocNullableType((pos + 8) | 0, ast);
     case 36:
-      return constructBoxJSDocNonNullableType(pos + 8, ast);
+      return constructBoxJSDocNonNullableType((pos + 8) | 0, ast);
     case 37:
-      return constructBoxJSDocUnknownType(pos + 8, ast);
+      return constructBoxJSDocUnknownType((pos + 8) | 0, ast);
     case 64:
-      return constructBoxTSOptionalType(pos + 8, ast);
+      return constructBoxTSOptionalType((pos + 8) | 0, ast);
     case 65:
-      return constructBoxTSRestType(pos + 8, ast);
+      return constructBoxTSRestType((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTupleElement`);
   }
@@ -9645,11 +9645,11 @@ const DebugTSTypeReference = class TSTypeReference {};
 function constructTSTypeName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSQualifiedName(pos + 8, ast);
+      return constructBoxTSQualifiedName((pos + 8) | 0, ast);
     case 2:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeName`);
   }
@@ -10201,15 +10201,15 @@ const DebugTSPropertySignature = class TSPropertySignature {};
 function constructTSSignature(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxTSIndexSignature(pos + 8, ast);
+      return constructBoxTSIndexSignature((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSPropertySignature(pos + 8, ast);
+      return constructBoxTSPropertySignature((pos + 8) | 0, ast);
     case 2:
-      return constructBoxTSCallSignatureDeclaration(pos + 8, ast);
+      return constructBoxTSCallSignatureDeclaration((pos + 8) | 0, ast);
     case 3:
-      return constructBoxTSConstructSignatureDeclaration(pos + 8, ast);
+      return constructBoxTSConstructSignatureDeclaration((pos + 8) | 0, ast);
     case 4:
-      return constructBoxTSMethodSignature(pos + 8, ast);
+      return constructBoxTSMethodSignature((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSSignature`);
   }
@@ -10657,9 +10657,9 @@ const DebugTSTypePredicate = class TSTypePredicate {};
 function constructTSTypePredicateName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierName(pos + 8, ast);
+      return constructBoxIdentifierName((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSThisType(pos + 8, ast);
+      return constructBoxTSThisType((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypePredicateName`);
   }
@@ -10807,9 +10807,9 @@ function constructTSNamespaceDeclarationKind(pos, ast) {
 function constructTSNamespaceDeclarationBody(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxTSNamespaceDeclaration(pos + 8, ast);
+      return constructBoxTSNamespaceDeclaration((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSModuleBlock(pos + 8, ast);
+      return constructBoxTSModuleBlock((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSNamespaceDeclarationBody`);
   }
@@ -11064,13 +11064,13 @@ const DebugTSTypeQuery = class TSTypeQuery {};
 function constructTSTypeQueryExprName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSQualifiedName(pos + 8, ast);
+      return constructBoxTSQualifiedName((pos + 8) | 0, ast);
     case 2:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression((pos + 8) | 0, ast);
     case 3:
-      return constructBoxTSImportType(pos + 8, ast);
+      return constructBoxTSImportType((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeQueryExprName`);
   }
@@ -11143,9 +11143,9 @@ const DebugTSImportType = class TSImportType {};
 function constructTSImportTypeQualifier(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierName(pos + 8, ast);
+      return constructBoxIdentifierName((pos + 8) | 0, ast);
     case 1:
-      return constructBoxTSImportTypeQualifiedName(pos + 8, ast);
+      return constructBoxTSImportTypeQualifiedName((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSImportTypeQualifier`);
   }
@@ -11689,11 +11689,11 @@ const DebugTSImportEqualsDeclaration = class TSImportEqualsDeclaration {};
 function constructTSModuleReference(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxTSExternalModuleReference(pos + 8, ast);
+      return constructBoxTSExternalModuleReference((pos + 8) | 0, ast);
     case 1:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 2:
-      return constructBoxTSQualifiedName(pos + 8, ast);
+      return constructBoxTSQualifiedName((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSModuleReference`);
   }
@@ -12373,13 +12373,13 @@ const DebugImportEntry = class ImportEntry {};
 function constructImportImportName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return new NameSpan(pos + 8, ast);
+      return new NameSpan((pos + 8) | 0, ast);
     case 1:
       return "namespaceObject";
     case 2:
-      return new Span(pos + 8, ast);
+      return new Span((pos + 8) | 0, ast);
     case 3:
-      return new Span(pos + 8, ast);
+      return new Span((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportImportName`);
   }
@@ -12456,7 +12456,7 @@ const DebugExportEntry = class ExportEntry {};
 function constructExportImportName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return new NameSpan(pos + 8, ast);
+      return new NameSpan((pos + 8) | 0, ast);
     case 1:
       return "all";
     case 2:
@@ -12464,7 +12464,7 @@ function constructExportImportName(pos, ast) {
     case 3:
       return "null";
     case 4:
-      return new Span(pos + 8, ast);
+      return new Span((pos + 8) | 0, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ExportImportName`);
   }
@@ -12473,9 +12473,9 @@ function constructExportImportName(pos, ast) {
 function constructExportExportName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return new NameSpan(pos + 8, ast);
+      return new NameSpan((pos + 8) | 0, ast);
     case 1:
-      return new Span(pos + 8, ast);
+      return new Span((pos + 8) | 0, ast);
     case 2:
       return "null";
     default:
@@ -12486,9 +12486,9 @@ function constructExportExportName(pos, ast) {
 function constructExportLocalName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return new NameSpan(pos + 8, ast);
+      return new NameSpan((pos + 8) | 0, ast);
     case 1:
-      return new NameSpan(pos + 8, ast);
+      return new NameSpan((pos + 8) | 0, ast);
     case 2:
       return "null";
     default:
@@ -12683,11 +12683,11 @@ export class RawTransferData {
 
     const { nodes } = ast;
     // `pos` would be same as one of fields, so add offset to ensure unique cache key
-    const cached = nodes.get(pos + 1);
+    const cached = nodes.get((pos + 1) | 0);
     if (cached !== void 0) return cached;
 
     this.#internal = { pos, ast, $comments: void 0, $errors: void 0 };
-    nodes.set(pos + 1, this);
+    nodes.set((pos + 1) | 0, this);
   }
 
   get program() {
@@ -13379,7 +13379,7 @@ function constructJSStr(pos, ast) {
   var pos32 = pos >> 2,
     len = int32[pos32 + 2];
   pos = int32[pos32];
-  var end = pos + len,
+  var end = (pos + len) | 0,
     out = "";
   while (pos < end) {
     var first = uint8[pos++],
@@ -13641,7 +13641,7 @@ function constructOptionBoxBlockStatement(pos, ast) {
 }
 
 function constructOptionCatchParameter(pos, ast) {
-  if (ast.buffer[pos + 16] === 255) return null;
+  if (ast.buffer[(pos + 16) | 0] === 255) return null;
   return new CatchParameter(pos, ast);
 }
 
@@ -14256,7 +14256,7 @@ function constructU64(pos, ast) {
 
 function constructOptionU64(pos, ast) {
   if (ast.buffer[pos] === 0) return null;
-  return constructU64(pos + 8, ast);
+  return constructU64((pos + 8) | 0, ast);
 }
 
 function constructI32(pos, ast) {

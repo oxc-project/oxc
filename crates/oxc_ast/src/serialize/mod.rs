@@ -147,7 +147,7 @@ impl ESTree for ProgramConverter<'_, '_> {
     raw_deser = "
         // HTML comment discriminants equal their delimiter lengths (3 or 4).
         var kind = DESER[u8](POS_OFFSET.kind);
-        SOURCE_TEXT.slice(THIS.start + (kind < 3 ? 2 : kind), THIS.end - (THIS.type === 'Line' ? 0 : 2))
+        SOURCE_TEXT.slice(((THIS.start + (kind < 3 ? 2 : kind)) | 0), ((THIS.end - (THIS.type === 'Line' ? 0 : 2)) | 0))
     ",
     raw_deser_inline
 )]

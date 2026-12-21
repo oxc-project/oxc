@@ -1080,7 +1080,8 @@ impl<'s> StructDeserializerGenerator<'s> {
         };
 
         let value = THIS_REGEX.replace_all(raw_deser, ThisReplacer::new(self));
-        // Resolve `POS_OFFSET` / `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
+        // Resolve `POS_OFFSET` / `POS` before `DESER`,
+        // so `DESER_REGEX` sees normalized position args
         let value = POS_OFFSET_REGEX.replace_all(
             &value,
             PosOffsetReplacer::new(self.schema, Some(struct_def), struct_offset),
@@ -1464,7 +1465,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
             write_it!(code, "
                 const deserializeJSStrSlow = (pos) => {{
                     var {{ uint8 }} = STATE;
-                    if (uint8[pos + 12] === 0) return deserializeStrSlow(pos);
+                    if (uint8[(pos + 12) | 0] === 0) return deserializeStrSlow(pos);
                     var {{ int32 }} = STATE;
                     {WTF8_DESERIALIZER_BODY}
                 }};
@@ -1585,7 +1586,7 @@ pub(super) static WTF8_DESERIALIZER_BODY: &str = "
     var pos32 = pos >> 2,
         len = int32[pos32 + 2];
     pos = int32[pos32];
-    var end = pos + len,
+    var end = (pos + len) | 0,
         out = '';
     while (pos < end) {
         var first = uint8[pos++],
@@ -1790,6 +1791,9 @@ fn generate_vec(
     let ptr_pos32 = pos32_offset(VEC_PTR_FIELD_OFFSET);
     let len_pos32 = pos32_offset(VEC_LEN_FIELD_OFFSET);
 
+    // `| 0` on calculations involving `i` removes TurboFan's overflow checks on them
+    // (see `pos_offset`). TurboFan can't always prove that incrementing `i` can't overflow.
+    // e.g. in concat target, `i` may start from `arr.length`, which it only knows is a `u32`.
     if is_concat_target {
         #[rustfmt::skip]
         write_it!(code, "
@@ -1804,12 +1808,12 @@ fn generate_vec(
                     arr = Array(len);
                 }} else {{
                     i = arr.length;
-                    arr.length = i + len;
+                    arr.length = (i + len) | 0;
                 }}
-                var end = i + len;
-                for (; i < end; i++) {{
+                var end = (i + len) | 0;
+                for (; i < end; i = (i + 1) | 0) {{
                     arr[i] = {inner_deser};
-                    pos += {inner_type_size};
+                    pos = (pos + {inner_type_size}) | 0;
                 }}
                 return arr;
             }};
@@ -1824,9 +1828,9 @@ fn generate_vec(
                 if (len === 0) return [];
                 pos = int32[{ptr_pos32}];
                 var arr = Array(len);
-                for (var i = 0; i < len; i++) {{
+                for (var i = 0; i < len; i = (i + 1) | 0) {{
                     arr[i] = {inner_deser};
-                    pos += {inner_type_size};
+                    pos = (pos + {inner_type_size}) | 0;
                 }}
                 return arr;
             }};
@@ -1837,7 +1841,7 @@ fn generate_vec(
 /// Byte position expression in generated deserializer JS.
 #[derive(Clone, Copy)]
 enum PosExpr<'a> {
-    /// `pos + offset` (or `pos` when `offset == 0`).
+    /// `((pos + offset) | 0)` (or `pos` when `offset == 0`). See [`pos_offset`].
     Offset(u32),
     /// Arbitrary JS expression evaluating to a byte offset.
     Expr(&'a str),
@@ -2073,22 +2077,34 @@ pub(super) fn should_skip_innermost_type(
 /// Generate pos offset string.
 ///
 /// * If `offset == 0` -> `pos`.
-/// * Otherwise -> `pos + <offset>` (e.g. `pos + 8`).
+/// * Otherwise -> `((pos + <offset>) | 0)` (e.g. `((pos + 8) | 0)`).
+///
+/// `pos` is a position in the buffer, and the offset is the position of a field within a type
+/// which is in the buffer. So the addition can't take the position past the end of the buffer,
+/// which is less than `2 ** 31`, and the addition can't overflow `int32`.
+/// V8 doesn't know that, so TurboFan guards the addition with an overflow check, which deoptimizes
+/// if it fails. `| 0` truncates the result to `int32`, so TurboFan emits a plain addition with
+/// no check. The addition can't overflow, so `| 0` never changes the result.
+///
+/// The outer parentheses make the expression safe to use in any context. Code generation removes
+/// them where they're not needed.
 pub(super) fn pos_offset<O>(offset: O) -> Cow<'static, str>
 where
     O: TryInto<u64>,
     <O as TryInto<u64>>::Error: Debug,
 {
     let offset = offset.try_into().unwrap();
-    if offset == 0 { Cow::Borrowed("pos") } else { format_cow!("pos + {offset}") }
+    if offset == 0 { Cow::Borrowed("pos") } else { format_cow!("((pos + {offset}) | 0)") }
 }
 
 /// Generate pos offset and shift string.
 ///
 /// * If `offset == 0` and `shift == 0` -> `pos`.
 /// * If `offset == 0` -> `pos >> <shift>` (e.g. `pos >> 2`).
-/// * If `shift == 0` -> `pos + <offset>` (e.g. `pos + 8`).
+/// * If `shift == 0` -> `((pos + <offset>) | 0)` (e.g. `((pos + 8) | 0)`). See [`pos_offset`].
 /// * Otherwise -> `(pos >> <shift>) + <offset shifted>` (e.g. `(pos >> 2) + 2`).
+///   No `| 0` is needed here. TurboFan knows `pos >> <shift>` is in range of `int32 >> <shift>`,
+///   so adding a small offset can't overflow, and it emits no overflow check.
 pub(super) fn pos_offset_shift<O, S>(offset: O, shift: S) -> Cow<'static, str>
 where
     O: TryInto<u64>,
@@ -2101,7 +2117,7 @@ where
     match (offset, shift) {
         (0, 0) => Cow::Borrowed("pos"),
         (0, _) => format_cow!("pos >> {shift}"),
-        (_, 0) => format_cow!("pos + {offset}"),
+        (_, 0) => pos_offset(offset),
         (_, _) => {
             let shifted_offset = offset >> shift;
             format_cow!("(pos >> {shift}) + {shifted_offset}")
@@ -2138,7 +2154,7 @@ fn apply_converter_for_enum(
     let converter = schema.meta_by_name(converter_name);
     let raw_deser = converter.estree.raw_deser.as_deref()?;
 
-    // Resolve `POS_OFFSET` / `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
+    // Resolve `POS_OFFSET` / `POS` before `DESER` so `DESER_REGEX` sees normalized position args
     let value =
         POS_OFFSET_REGEX.replace_all(raw_deser, PosOffsetReplacer::new(schema, None, offset));
     let value = POS_REGEX.replace_all(&value, PosReplacer::new(offset));
@@ -2181,8 +2197,11 @@ impl Replacer for ThisReplacer<'_> {
     }
 }
 
-static DESER_REGEX: Lazy<Regex> =
-    lazy_regex!(r"DESER\[([A-Za-z0-9<>_]+)\](?:\(\s*(pos(?:\s*\+\s*(\d+))?)\s*\))?");
+/// Matches `DESER[Type]`, optionally followed by a position argument: `(pos)`, `(pos + N)`,
+/// or `(((pos + N) | 0))` (as generated by [`pos_offset`]).
+static DESER_REGEX: Lazy<Regex> = lazy_regex!(
+    r"DESER\[([A-Za-z0-9<>_]+)\](?:\(\s*(pos(?:\s*\+\s*(\d+))?|\(\(pos\s*\+\s*(\d+)\)\s*\|\s*0\))\s*\))?"
+);
 
 struct DeserReplacer<'s> {
     enum_payloads: &'s FieldlessEnums,
@@ -2208,11 +2227,15 @@ impl<'s> DeserReplacer<'s> {
 
 impl Replacer for DeserReplacer<'_> {
     fn replace_append(&mut self, caps: &Captures, dst: &mut String) {
-        assert_eq!(caps.len(), 4);
+        assert_eq!(caps.len(), 5);
         let type_name = caps.get(1).unwrap().as_str();
         let type_def = self.schema.type_by_name(type_name);
         if caps.get(2).is_some() {
-            let offset = caps.get(3).map_or(0, |m| m.as_str().parse::<u32>().unwrap());
+            // Offset is in capture 3 for `pos + N`, or capture 4 for `((pos + N) | 0)`
+            let offset = caps
+                .get(3)
+                .or_else(|| caps.get(4))
+                .map_or(0, |m| m.as_str().parse::<u32>().unwrap());
             // `DESER` expression may be anywhere in converter's code, and its preamble goes at
             // start of converter's code, so preamble must be only declarations
             let (deser, preamble, _) = generate_deser_expr(
