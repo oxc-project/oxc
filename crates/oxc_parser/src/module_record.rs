@@ -174,6 +174,9 @@ impl<'a> ModuleRecordBuilder<'a> {
         if !source_type.is_typescript() {
             // It is a Syntax Error if the ExportedNames of ModuleItemList contains any duplicate entries.
             for duplicate in exported_bindings_duplicated {
+                if duplicate.name == "default" {
+                    continue;
+                }
                 errors.push(diagnostics::duplicate_export(
                     &duplicate.name,
                     duplicate.new_span,
