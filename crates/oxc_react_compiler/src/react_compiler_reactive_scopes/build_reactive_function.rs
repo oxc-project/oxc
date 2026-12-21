@@ -10,10 +10,10 @@
 use std::mem::discriminant;
 
 use oxc_allocator::{ArenaBox, ArenaVec, CloneIn};
-use smallvec::SmallVec;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 use rustc_hash::FxHashSet;
+use smallvec::SmallVec;
 
 use crate::{
     diagnostics,
