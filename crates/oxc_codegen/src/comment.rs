@@ -280,7 +280,7 @@ impl Codegen<'_> {
         }
     }
 
-    #[inline]
+    #[cold]
     pub(crate) fn print_no_inline_annotation(&mut self, start: u32) {
         let Some(comment) = self.no_inline_comments.remove(&start) else { return };
         self.separate_comment_from_division();

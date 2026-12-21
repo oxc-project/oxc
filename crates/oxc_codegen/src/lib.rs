@@ -1085,6 +1085,7 @@ impl<'a> Codegen<'a> {
         }
     }
 
+    #[inline]
     fn print_member_object(&mut self, object: &Expression<'_>, ctx: Context) {
         self.print_call_operand(
             object,
@@ -1094,32 +1095,48 @@ impl<'a> Codegen<'a> {
         self.print_inline_trailing_comments(object.node_id());
     }
 
+    #[inline]
     fn print_call_operand(&mut self, expr: &Expression<'_>, precedence: Precedence, ctx: Context) {
-        if !self.comments.is_empty() {
-            let needs_parens = match expr {
-                Expression::ChainExpression(_) => precedence >= Precedence::Postfix,
-                Expression::CallExpression(_) => precedence == Precedence::New,
-                Expression::ParenthesizedExpression(paren) => matches!(
-                    paren.expression,
-                    Expression::TSAsExpression(_) | Expression::TSSatisfiesExpression(_)
-                ),
-                _ => false,
+        if !self.comments.is_empty()
+            && (matches!(expr, Expression::ParenthesizedExpression(_))
+                || self.has_leading_or_trailing_comments(expr.node_id()))
+        {
+            self.print_commented_call_operand(expr, precedence, ctx);
+        } else {
+            expr.print_expr(self, precedence, ctx);
+        }
+    }
+
+    #[cold]
+    fn print_commented_call_operand(
+        &mut self,
+        expr: &Expression<'_>,
+        precedence: Precedence,
+        ctx: Context,
+    ) {
+        let needs_parens = match expr {
+            Expression::ChainExpression(_) => precedence >= Precedence::Postfix,
+            Expression::CallExpression(_) => precedence == Precedence::New,
+            Expression::ParenthesizedExpression(paren) => matches!(
+                paren.expression,
+                Expression::TSAsExpression(_) | Expression::TSSatisfiesExpression(_)
+            ),
+            _ => false,
+        };
+        if self.has_expression_leading_comment(expr)
+            || (needs_parens && self.has_comment_in_slot(expr.node_id(), Slot::Trailing))
+        {
+            self.print_ascii_byte(b'(');
+            self.print_leading_comments_before_expression(expr);
+            let inner = if let Expression::ParenthesizedExpression(paren) = expr {
+                &paren.expression
+            } else {
+                expr
             };
-            if self.has_expression_leading_comment(expr)
-                || (needs_parens && self.has_comment_in_slot(expr.node_id(), Slot::Trailing))
-            {
-                self.print_ascii_byte(b'(');
-                self.print_leading_comments_before_expression(expr);
-                let inner = if let Expression::ParenthesizedExpression(paren) = expr {
-                    &paren.expression
-                } else {
-                    expr
-                };
-                inner.print_expr(self, Precedence::Lowest, Context::empty());
-                self.print_inline_trailing_comments(inner.node_id());
-                self.print_ascii_byte(b')');
-                return;
-            }
+            inner.print_expr(self, Precedence::Lowest, Context::empty());
+            self.print_inline_trailing_comments(inner.node_id());
+            self.print_ascii_byte(b')');
+            return;
         }
         expr.print_expr(self, precedence, ctx);
     }
