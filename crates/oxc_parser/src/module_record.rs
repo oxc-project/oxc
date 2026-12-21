@@ -27,7 +27,7 @@ pub struct ModuleRecordBuilder<'a> {
     export_entries: Option<BufferedVec<ArenaVec<'a, ExportEntry<'a>>, 4>>,
     exported_bindings: ArenaHashMap<'a, Str<'a>, Span>,
     exported_bindings_duplicated: ArenaVec<'a, DuplicateExport<'a>>,
-    default_export_spans: Option<ArenaVec<'a, Span>>,
+    default_export_spans: BufferedVec<Vec<Span>, 1>,
 }
 
 impl<'a> ModuleRecordBuilder<'a> {
@@ -52,7 +52,7 @@ impl<'a> ModuleRecordBuilder<'a> {
                 .then(|| BufferedVec::new(ArenaVec::new_in(&allocator))),
             exported_bindings: ArenaHashMap::new_in(allocator),
             exported_bindings_duplicated: ArenaVec::new_in(&allocator),
-            default_export_spans: None,
+            default_export_spans: BufferedVec::new(Vec::new()),
         }
     }
 
@@ -87,13 +87,7 @@ impl<'a> ModuleRecordBuilder<'a> {
             module_record.dynamic_imports = dynamic_imports.unwrap().into_vec();
             module_record.import_metas = import_metas.unwrap().into_vec();
         }
-        let errors = Self::errors(
-            source_type,
-            &exported_bindings_duplicated,
-            &module_record,
-            default_export_spans.as_deref().map_or(&[][..], |v| v),
-            build_module_record,
-        );
+        let errors = Self::errors(source_type, &exported_bindings_duplicated, default_export_spans);
         (module_record, errors)
     }
 
@@ -201,19 +195,15 @@ impl<'a> ModuleRecordBuilder<'a> {
         for (name, span) in bindings {
             self.add_export_binding_without_default(name, span);
         }
-        if let Some(default_export_spans) = default_export_spans {
-            self.default_export_spans
-                .get_or_insert_with(|| ArenaVec::new_in(&self.allocator))
-                .extend(default_export_spans);
+        for span in default_export_spans {
+            self.default_export_spans.push(span);
         }
     }
 
     fn errors(
         source_type: SourceType,
         exported_bindings_duplicated: &[DuplicateExport<'a>],
-        module_record: &ModuleRecord<'a>,
-        default_export_spans: &[Span],
-        build_module_record: bool,
+        default_export_spans: BufferedVec<Vec<Span>, 1>,
     ) -> Vec<OxcDiagnostic> {
         let mut errors = vec![];
 
@@ -231,26 +221,8 @@ impl<'a> ModuleRecordBuilder<'a> {
                 ));
             }
 
-            // Multiple default exports
-            // `export default foo`
-            // `export { default }`
-            let default_exports = if build_module_record {
-                module_record
-                    .local_export_entries
-                    .iter()
-                    .filter_map(|entry| entry.export_name.default_export_span())
-                    .chain(
-                        module_record
-                            .indirect_export_entries
-                            .iter()
-                            .filter_map(|entry| entry.export_name.default_export_span()),
-                    )
-                    .collect::<Vec<_>>()
-            } else {
-                default_export_spans.to_vec()
-            };
-            if default_exports.len() > 1 {
-                errors.push(diagnostics::duplicate_default_export(default_exports));
+            if default_export_spans.len() > 1 {
+                errors.push(diagnostics::duplicate_default_export(default_export_spans.into_vec()));
             }
         }
 
@@ -273,10 +245,8 @@ impl<'a> ModuleRecordBuilder<'a> {
     }
 
     fn add_export_binding(&mut self, name: Str<'a>, span: Span) {
-        if !self.build_module_record && name == "default" {
-            self.default_export_spans
-                .get_or_insert_with(|| ArenaVec::new_in(&self.allocator))
-                .push(span);
+        if !self.source_type.is_typescript() && name == "default" {
+            self.default_export_spans.push(span);
         }
         self.add_export_binding_without_default(name, span);
     }
@@ -485,10 +455,8 @@ impl<'a> ModuleRecordBuilder<'a> {
         default_keyword_span: Span,
     ) {
         self.has_module_syntax = true;
-        if !self.source_type.is_typescript() && !self.build_module_record {
-            self.default_export_spans
-                .get_or_insert_with(|| ArenaVec::new_in(&self.allocator))
-                .push(default_keyword_span);
+        if !self.source_type.is_typescript() {
+            self.default_export_spans.push(default_keyword_span);
         }
         if !self.build_module_record {
             return;
@@ -752,6 +720,9 @@ mod module_record_tests {
         for source in [
             "export default 1; export default 2;",
             "export { default } from \"x\"; export { default } from \"y\";",
+            "export { default } from \"x\"; export default 1;",
+            r#"export { default } from "\uD800"; export default 1;"#,
+            r#"export * as default from "\uD800"; export default 1;"#,
         ] {
             let allocator = Allocator::default();
             let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse_with_options(
@@ -763,6 +734,8 @@ mod module_record_tests {
                 "A module cannot have multiple default exports.",
                 "{source}"
             );
+            let disabled = Source::from_str(source, SourceType::mjs(), &allocator).parse();
+            assert_eq!(ret.diagnostics, disabled.diagnostics, "{source}");
         }
     }
 
