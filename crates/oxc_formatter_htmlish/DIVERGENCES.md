@@ -567,6 +567,10 @@ Prettier prints `class` and `srcset` in its embed step, which `off` skips togeth
   - `externals/prettier/vue/multiparser/unknown/unknown.vue`
   - `externals/prettier/vue/vue/interpolations.vue`
   - `externals/plugin-astro/styles/format-nested-style-tag-content/input.astro`
+  - `externals/plugin-svelte-printer/script-lang-typescript.svelte`
+  - `externals/plugin-svelte-printer/script-type-typescript.svelte`
+  - `externals/plugin-svelte-printer/typescript-call-generic-function.svelte`
+  - `externals/plugin-svelte-printer/typescript-without-lang-attr.svelte`
 
 ```html
 <!-- input (a body that does not format: `embeddedLanguageFormatting: off`, an unknown type, a parse failure) -->
@@ -597,6 +601,8 @@ b`
 A `<script>` / `<style>` body that does not format prints as written with its element, its lines and the whitespace at its edges included:
 the formatter cannot tell a line inside a string or a template literal from one between statements.
 Prettier dedents the body and indents it as the element's children, which writes spaces into the value of `` `a⏎b` ``.
+A Svelte root `<script>` reads in the component's language, TS only under `lang="ts"` as its compiler reads it (`content_language`):
+TS under no `lang`, `lang="typescript"` or `type="text/typescript"` does not parse, where `prettier-plugin-svelte` formats it as TS.
 
 ## script-display-none
 
@@ -1873,6 +1879,60 @@ which Prettier formats as a binding (`[x]` is `a+b`, `a + b` after Prettier). Th
 
 - Why: uniform-rule (same construct, same output: an element's children in HTML, Vue and Angular, whose edges render no whitespace in a block element either)
 - Pin: `tests/fixtures/svelte/author-line-breaks.svelte`
+- Conformance:
+  - `externals/appwrite-console/account/sendVerificationEmailModal.svelte`
+  - `externals/appwrite-console/avatarGroup.svelte`
+  - `externals/appwrite-console/backupRestoreBox.svelte`
+  - `externals/appwrite-console/billing/alerts/markedForDeletion.svelte`
+  - `externals/appwrite-console/billing/alerts/missingPaymentMethod.svelte`
+  - `externals/appwrite-console/billing/alerts/paymentProcessing.svelte`
+  - `externals/appwrite-console/billing/alerts/projectsAtRisk.svelte`
+  - `externals/appwrite-console/billing/couponInput.svelte`
+  - `externals/appwrite-console/billing/emptyCardCloud.svelte`
+  - `externals/appwrite-console/billing/estimatedTotalBox.svelte`
+  - `externals/appwrite-console/billing/planComparisonBox.svelte`
+  - `externals/appwrite-console/billing/selectPaymentMethod.svelte`
+  - `externals/appwrite-console/billing/usageRates.svelte`
+  - `externals/appwrite-console/creditCardInfo.svelte`
+  - `externals/appwrite-console/csvExportBox.svelte`
+  - `externals/appwrite-console/csvImportBox.svelte`
+  - `externals/appwrite-console/customId.svelte`
+  - `externals/appwrite-console/domains/cnameTable.svelte`
+  - `externals/appwrite-console/domains/recordTable.svelte`
+  - `externals/appwrite-console/filePicker.svelte`
+  - `externals/appwrite-console/filters/filters.svelte`
+  - `externals/appwrite-console/git/connectBehaviour.svelte`
+  - `externals/appwrite-console/git/connectRepoModal.svelte`
+  - `externals/appwrite-console/git/deploymentDomains.svelte`
+  - `externals/appwrite-console/git/deploymentSource.svelte`
+  - `externals/appwrite-console/git/repositoryCard.svelte`
+  - `externals/appwrite-console/limit.svelte`
+  - `externals/appwrite-console/logs/loggingAlert.svelte`
+  - `externals/appwrite-console/logs/logsRequest.svelte`
+  - `externals/appwrite-console/logs/logsResponse.svelte`
+  - `externals/appwrite-console/organizationUsageLimits.svelte`
+  - `externals/appwrite-console/paginator.svelte`
+  - `externals/appwrite-console/permissions/roles.svelte`
+  - `externals/appwrite-console/permissions/team.svelte`
+  - `externals/appwrite-console/permissions/user.svelte`
+  - `externals/appwrite-console/regionEndpoint.svelte`
+  - `externals/appwrite-console/roles/default.svelte`
+  - `externals/appwrite-console/roles/roles.svelte`
+  - `externals/appwrite-console/sidebar.svelte`
+  - `externals/appwrite-console/uploadBox.svelte`
+  - `externals/appwrite-console/variables/createVariableModal.svelte`
+  - `externals/appwrite-console/variables/updateVariableModal.svelte`
+  - `externals/appwrite-console/variables/variableEditorModal.svelte`
+  - `externals/plugin-svelte/inline-element-break-long-nonewline.svelte`
+  - `externals/plugin-svelte/inline-element-break-long.svelte`
+  - `externals/plugin-svelte/inline-element-content-on-own-lines.svelte`
+  - `externals/plugin-svelte/inline-element-with-hardline.svelte`
+  - `externals/plugin-svelte-printer/empty-elements.svelte`
+  - `externals/plugin-svelte-printer/empty-elements-no-newline.svelte`
+  - `externals/plugin-svelte-printer/hug-content-edge-cases.svelte`
+  - `externals/plugin-svelte-printer/inline-element-single-text.svelte`
+  - `externals/plugin-svelte-printer/single-attribute-per-line.svelte`
+  - `externals/plugin-svelte-printer/single-attribute-per-line-bracket-no-new-line.svelte`
 
 ```svelte
 <!-- input -->
@@ -1904,6 +1964,9 @@ It keeps the whitespace there too, and fills a text past the print width after a
 
 - Why: uniform-rule (same construct, same output: an element's `class` in HTML, Vue, Angular and Astro, DIVERGENCES.md#class-ascii-whitespace)
 - Pin: `tests/fixtures/svelte/class-and-quotes.svelte`
+- Conformance:
+  - `externals/plugin-svelte/attribute-with-linebreaks.svelte`
+  - `externals/plugin-svelte/attributes-class.svelte`
 
 ```svelte
 <!-- input -->
@@ -1949,13 +2012,18 @@ a custom element's (`<my-el>`) is an element's, which its compiler writes into t
 
 An attribute's quote follows the rule of every dialect, a directive's text-only value's too (`style:color='"red"'`): `"`, or `'` for a value holding a `"` and no `'`.
 A value of text and `{}` takes `"`, its text's `"` as `&quot;`, which Svelte reads back (`"a&quot;b {c}"`), as Prettier prints an Angular value of text and `{{ }}`:
-the code, which Svelte reads unescaped, cannot hold an entity, and its strings take `'`.
+the code, which Svelte reads unescaped, cannot hold an entity, and its strings take `'` (apps/oxfmt/DIVERGENCES.md#svelte-attribute-code-quotes).
 `prettier-plugin-svelte` always writes `"`, which ends the value at the one it holds.
 
 ## svelte-range-ignore-as-comments
 
 - Why: uniform-rule (the suppression comments a language takes are Prettier's: a range in Markdown only)
 - Pin: `tests/fixtures/svelte/ignore-ranges.svelte`
+- Conformance:
+  - `externals/plugin-svelte/prettier-ignore-range-1.svelte`
+  - `externals/plugin-svelte/prettier-ignore-range-2.svelte`
+  - `externals/plugin-svelte/prettier-ignore-ranges-and-lines.svelte`
+  - `externals/plugin-svelte-printer/prettier-ignore-range.svelte`
 
 ```svelte
 <!-- input -->
@@ -1983,6 +2051,9 @@ Prettier itself takes a range in Markdown only, as ours does (`oxc_formatter_mar
 
 - Why: uniform-rule (only a suppression comment's text decides how it prints)
 - Pin: `tests/fixtures/svelte/sort-order/region-markers.svelte`
+- Conformance:
+  - `externals/plugin-svelte/region-markers.svelte`
+  - `externals/plugin-svelte-printer/region-markers.svelte`
 
 ```svelte
 <!-- input, `svelte.sortOrder: "options-scripts-markup-styles"` -->
@@ -2016,6 +2087,8 @@ whatever their text: a `<!-- #endregion -->` after a section is the markup's, wh
 
 - Why: uniform-rule (comment position kept)
 - Pin: `tests/fixtures/svelte/start-tag-comment.svelte`
+- Conformance:
+  - `externals/plugin-svelte-printer/attribute-comment.svelte`
 
 ```svelte
 <!-- input -->
@@ -2058,7 +2131,35 @@ whatever their text: a `<!-- #endregion -->` after a section is the markup's, wh
 
 A `//` start-tag comment on the line of the attribute before it stays on that line, one on a line of its own stays so,
 and a broken start tag puts each attribute and comment on a line of its own, as in Angular (DIVERGENCES.md#angular-start-tag-line-comment-placement) and Astro's `html`.
-`prettier-plugin-svelte` moves a same-line `//` comment to a line of its own but before the `>` (`a // c⏎>`), and glues a block comment to the attribute after it.
+A start tag holding block comments only stays on one line where it fits (`<div class="a" /* c */>x</div>`).
+`prettier-plugin-svelte` moves a same-line `//` comment to a line of its own but before the `>` (`a // c⏎>`), glues a block comment to the attribute after it,
+and breaks a start tag holding any comment.
+
+## svelte-start-tag-line-comment-end
+
+- Why: semantics (Svelte reads a `//` start-tag comment up to the line break, a `>` in it)
+- Pin: `tests/fixtures/svelte/html-layout/start-tag-line-comment.svelte`
+- Conformance:
+  - `externals/plugin-svelte-printer/attribute-comment-without-attributes.svelte`
+
+```svelte
+<!-- input, bracketSameLine: true -->
+<div class="a" // c
+></div>
+
+<!-- ours -->
+<div
+  class="a" // c
+></div>
+
+<!-- prettier -->
+<div
+  class="a"> // c
+</div>
+```
+
+A line break always follows a `//` comment in a start tag, `bracketSameLine` or not, as in Angular (DIVERGENCES.md#angular-start-tag-line-comment-end).
+`prettier-plugin-svelte` puts the `>` before the comment under `bracketSameLine`, where the comment is the element's text, which renders.
 
 ## svelte-sort-order-fixpoint
 
@@ -2129,6 +2230,8 @@ Where none follows the parts, the whitespace before them is the gap: the plugin 
 
 - Why: uniform-rule (same construct, same output: a `head` element's)
 - Pin: `tests/fixtures/svelte/svelte-head.svelte`
+- Conformance:
+  - `externals/plugin-svelte/head-title-keep-hugging.svelte`
 
 ```svelte
 <!-- input -->
@@ -2158,6 +2261,8 @@ Where none follows the parts, the whitespace before them is the gap: the plugin 
 
 - Why: uniform-rule (same construct, same output: Vue's and Angular's `{{ }}` in a `pre` holding markup)
 - Pin: `tests/fixtures/svelte/pre-with-markup.svelte`
+- Conformance:
+  - `externals/plugin-svelte/pre-mustache.svelte`
 
 ```svelte
 <!-- input -->
@@ -2179,6 +2284,37 @@ a printer keeping a `pre`'s markup as written but its interpolations would do so
 
 - Why: uniform-rule (a user option governs everywhere)
 - Pin: `tests/fixtures/svelte/whitespace-ignore/whitespace-ignore.svelte`
+- Conformance:
+  - `externals/appwrite-console/account/sendVerificationEmailModal.svelte`
+  - `externals/appwrite-console/alert.svelte`
+  - `externals/appwrite-console/billing/alerts/limitReached.svelte`
+  - `externals/appwrite-console/billing/alerts/projectsAtRisk.svelte`
+  - `externals/appwrite-console/billing/estimatedTotalBox.svelte`
+  - `externals/appwrite-console/billing/planComparisonBox.svelte`
+  - `externals/appwrite-console/breadcrumbs.svelte`
+  - `externals/appwrite-console/domains/recordTable.svelte`
+  - `externals/appwrite-console/dualTimeView.svelte`
+  - `externals/appwrite-console/git/connectRepoModal.svelte`
+  - `externals/appwrite-console/git/deploymentSource.svelte`
+  - `externals/appwrite-console/impersonation/banner.svelte`
+  - `externals/appwrite-console/logs/loggingAlert.svelte`
+  - `externals/appwrite-console/logs/logsRequest.svelte`
+  - `externals/appwrite-console/logs/logsResponse.svelte`
+  - `externals/appwrite-console/multiSelectTable.svelte`
+  - `externals/appwrite-console/permissions/team.svelte`
+  - `externals/appwrite-console/permissions/user.svelte`
+  - `externals/appwrite-console/roles/default.svelte`
+  - `externals/appwrite-console/variables/createVariableModal.svelte`
+  - `externals/appwrite-console/variables/environmentVariables.svelte`
+  - `externals/appwrite-console/variables/updateVariableModal.svelte`
+  - `externals/plugin-svelte/block-element-with-children-no-ws.svelte`
+  - `externals/plugin-svelte/block-element-with-children-ws.svelte`
+  - `externals/plugin-svelte/component-ignore-whitespace.svelte`
+  - `externals/plugin-svelte/component-treated-as-inline-element.svelte`
+  - `externals/plugin-svelte/inline-element-content-on-own-lines.svelte`
+  - `externals/plugin-svelte/inline-element-with-children-no-ws.svelte`
+  - `externals/plugin-svelte/inline-element-with-children-ws.svelte`
+  - `externals/plugin-svelte-printer/element-with-text-and-inline-element.svelte`
 
 ```svelte
 <!-- input, `htmlWhitespaceSensitivity: "ignore"` -->
@@ -2228,6 +2364,13 @@ every element lays out as a block, a component too, as under it in HTML, Vue and
 
 - Why: uniform-rule (same construct, same output: an element's children in HTML, Vue and Angular)
 - Pin: `tests/fixtures/svelte/block-content.svelte`
+- Conformance:
+  - `externals/plugin-svelte/svelte-await-block-break.svelte`
+  - `externals/plugin-svelte/svelte-each-block-break.svelte`
+  - `externals/plugin-svelte/svelte-if-block-break.svelte`
+  - `externals/plugin-svelte/svelte-key-block-break.svelte`
+  - `externals/plugin-svelte-printer/await-inline.svelte`
+  - `externals/plugin-svelte-printer/each-block-else-with-nested-if-inline-elseif-else.svelte`
 
 ```svelte
 <!-- input -->
@@ -2260,6 +2403,48 @@ always so where a content holds nested markup, as an element's content does, or 
 
 - Why: uniform-rule (same construct, same output: an element's tags in HTML, Vue and Angular)
 - Pin: `tests/fixtures/svelte/html-layout/html-layout.svelte`
+- Conformance:
+  - `externals/appwrite-console/alert.svelte`
+  - `externals/appwrite-console/backupRestoreBox.svelte`
+  - `externals/appwrite-console/billing/couponInput.svelte`
+  - `externals/appwrite-console/billing/planComparisonBox.svelte`
+  - `externals/appwrite-console/bottomModalAlert.svelte`
+  - `externals/appwrite-console/collapsibleItem.svelte`
+  - `externals/appwrite-console/csvExportBox.svelte`
+  - `externals/appwrite-console/csvImportBox.svelte`
+  - `externals/appwrite-console/drop.svelte`
+  - `externals/appwrite-console/filters/content.svelte`
+  - `externals/appwrite-console/filters/filtersModal.svelte`
+  - `externals/appwrite-console/listItem.svelte`
+  - `externals/appwrite-console/migrationBox.svelte`
+  - `externals/appwrite-console/progressBarDeprecated.svelte`
+  - `externals/appwrite-console/progressbar/ProgressBar.svelte`
+  - `externals/appwrite-console/sidebar.svelte`
+  - `externals/appwrite-console/support.svelte`
+  - `externals/plugin-svelte/attribute-with-linebreaks.svelte`
+  - `externals/plugin-svelte/pre-and-textarea-keep-hugging.svelte`
+  - `externals/plugin-svelte/preserve-whitespace-keep-hugging.svelte`
+  - `externals/plugin-svelte/scripts-styles-empty-handling.svelte`
+  - `externals/plugin-svelte/scripts-styles-text-handling.svelte`
+  - `externals/plugin-svelte/top-level-comments.svelte`
+  - `externals/shadcn-svelte/chart/chart-tooltip.svelte`
+  - `externals/shadcn-svelte/drawer/drawer-content.svelte`
+  - `externals/shadcn-svelte/progress/progress.svelte`
+  - `externals/shadcn-svelte/sidebar/sidebar.svelte`
+  - `externals/shadcn-svelte/textarea/textarea.svelte`
+  - `externals/shadcn-svelte/tooltip/tooltip-content.svelte`
+  - `externals/plugin-svelte-printer/attribute-comment-without-attributes.svelte`
+  - `externals/plugin-svelte-printer/attributes-long-text-with-mustache.svelte`
+  - `externals/plugin-svelte-printer/empty-elements.svelte`
+  - `externals/plugin-svelte-printer/empty-elements-no-newline.svelte`
+  - `externals/plugin-svelte-printer/event-handler-comments.svelte`
+  - `externals/plugin-svelte-printer/pre-element.svelte`
+  - `externals/plugin-svelte-printer/pre-element-inside-other-element.svelte`
+  - `externals/plugin-svelte-printer/prettier-ignore-style.svelte`
+  - `externals/plugin-svelte-printer/s-after-style-tag.svelte`
+  - `externals/plugin-svelte-printer/snippet-ts.svelte`
+  - `externals/plugin-svelte-printer/toplevel-blocks.svelte`
+  - `externals/plugin-svelte-printer/toplevel-blocks2.svelte`
 
 ```svelte
 <!-- input -->

@@ -9,8 +9,9 @@ use std::sync::{Arc, OnceLock};
 use tracing::{debug, debug_span};
 
 use oxc_formatter::{
-    CssInJsTemplate, ExpressionLayout, ExpressionRoot, HtmlInJsTemplate, JsEmbeddedIn,
-    JsFormatOptions, JsRoot, JsxMarkup, MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
+    CssInJsTemplate, ExpressionLayout, ExpressionRoot, HostSequence, HtmlInJsTemplate,
+    JsEmbeddedIn, JsFormatOptions, JsRoot, JsxMarkup, MarkdownInJsTemplate, ParamsParens,
+    ProgramLayout, ProgramSemicolons,
 };
 use oxc_formatter_core::{
     DispatchRequest, DispatchResponse, EmbeddedError, EmbeddedIr, FormatDispatcher, FormatSession,
@@ -20,7 +21,7 @@ use oxc_formatter_css::{CssEmbeddedIn, CssFormatOptions, CssVariant};
 use oxc_formatter_graphql::GraphqlFormatOptions;
 use oxc_formatter_htmlish::{
     AstroExpressionPosition, CssInHtmlStyleAttribute, HtmlishEmbeddedIn, HtmlishFormatOptions,
-    HtmlishVariant, JsInAngularTemplate, JsInAstroExpression, JsInHtmlEventHandler,
+    HtmlishVariant, JsInAngularTemplate, JsInAstroExpression, JsInHtmlEventHandler, JsInSvelte,
     JsInVueTemplate,
 };
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
@@ -191,9 +192,8 @@ impl ResolvedDispatchConfig {
     }
 
     pub fn htmlish_options(&self, variant: HtmlishVariant) -> HtmlishFormatOptions {
-        let options = self
-            .htmlish
-            .get_or_init(|| to_oxc_formatter_htmlish(&self.config, self.validated.core));
+        let options =
+            self.htmlish.get_or_init(|| to_oxc_formatter_htmlish(&self.config, &self.validated));
         HtmlishFormatOptions { variant, ..options.clone() }
     }
 
@@ -223,17 +223,12 @@ impl ResolvedDispatchConfig {
     }
 
     /// [`Self::prettier_options`] for one `language`: its parser, plus the payload of the plugin it needs.
-    /// `None` when that plugin is not enabled (svelte without the config key): the part stays as-is.
-    pub fn prettier_options_for(&self, language: PrettierLanguage) -> Option<serde_json::Value> {
-        if language.missing_plugin(&self.config).is_some() {
-            return None;
-        }
-
+    pub fn prettier_options_for(&self, language: PrettierLanguage) -> serde_json::Value {
         let mut options = self.prettier_options().clone();
         crate::core::options::inject_parser(&mut options, language.parser());
-        // e.g. svelte-in-md (a ```svelte code block), svelte-in-mdx-in-md
+        // e.g. svelte-in-mdx-in-md
         crate::core::options::inject_opt_in_plugin_payloads(&mut options, language, &self.config);
-        Some(options)
+        options
     }
 
     /// The options JSON handed to Prettier
@@ -440,8 +435,9 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
         tailwind_classes: false,
         ends_at_double_brace: false,
         reads_as_statements: false,
-        in_parens: false,
+        sequence: HostSequence::Code,
         in_jsx_braces: false,
+        regex_start_in_parens: false,
         host_suffix: 0,
     };
     if let Some(&part) = request.parent_context_as::<JsInVueTemplate>() {
@@ -458,20 +454,24 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             JsInVueTemplate::Expression { tailwind_classes, in_parens } => {
                 JsRoot::Expression(ExpressionRoot {
                     tailwind_classes,
-                    in_parens,
+                    sequence: if in_parens {
+                        HostSequence::InHostParens
+                    } else {
+                        HostSequence::Code
+                    },
                     ..expression(ExpressionLayout::Hug { literals: false })
                 })
             }
             JsInVueTemplate::HandlerExpression => JsRoot::Expression(ExpressionRoot {
                 reads_as_statements: true,
                 // `$event => (…)`
-                in_parens: true,
+                sequence: HostSequence::InHostParens,
                 ..expression(ExpressionLayout::Hug { literals: false })
             }),
             JsInVueTemplate::ForSource => JsRoot::Expression(expression(ExpressionLayout::Group)),
             JsInVueTemplate::Handler => in_attribute(ProgramSemicolons::MarksStatements),
-            JsInVueTemplate::ForAlias => JsRoot::FunctionParams { parens_when_many: true },
-            JsInVueTemplate::SlotProps => JsRoot::FunctionParams { parens_when_many: false },
+            JsInVueTemplate::ForAlias => JsRoot::FunctionParams { parens: ParamsParens::WhenMany },
+            JsInVueTemplate::SlotProps => JsRoot::FunctionParams { parens: ParamsParens::Never },
             JsInVueTemplate::ScriptGeneric => JsRoot::TypeParameters,
         };
         // Every one but an interpolation is a `"`-quoted attribute value
@@ -537,15 +537,69 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             AstroExpressionPosition::Empty => return (JsRoot::EmptyJsxContainer, embedded_in),
         };
         // A sequence prints in parens where the host reads the code as one value
-        let in_parens = position.reads_as_one_value();
+        let sequence = if position.reads_as_one_value() {
+            HostSequence::InHostParens
+        } else {
+            HostSequence::Code
+        };
         return (
             JsRoot::Expression(ExpressionRoot {
-                in_parens,
+                sequence,
                 in_jsx_braces: position != AstroExpressionPosition::Markup,
                 tailwind_classes,
                 ..expression(layout)
             }),
             embedded_in,
+        );
+    }
+    if let Some(&part) = request.parent_context_as::<JsInSvelte>() {
+        // Svelte: a tag's expression as a JSX child container's, an attribute's as a JSX attribute container's, a hug's and a block's head bare,
+        // a declaration tag's statement without its `;`, a pattern, a snippet's parameters;
+        // its compiler reads a sequence in braces as one value, and its own AST of the code, inlining none of it
+        // Each in braces: an assignment prints in parens (`{(a = b)}`), as JSX's does
+        let expression = |layout| ExpressionRoot { in_jsx_braces: true, ..expression(layout) };
+        let root = match part {
+            JsInSvelte::Child { after_brace } => JsRoot::Expression(ExpressionRoot {
+                regex_start_in_parens: after_brace,
+                ..expression(ExpressionLayout::JsxContainer { child: true })
+            }),
+            // The host breaks a hug and a block's head at their delimiters (`write_tag`, `write_head`)
+            JsInSvelte::HuggedChild { after_brace } => JsRoot::Expression(ExpressionRoot {
+                regex_start_in_parens: after_brace,
+                ..expression(ExpressionLayout::Bare)
+            }),
+            // In a quoted value, nothing breaks around it: the value's text is around it
+            JsInSvelte::Head | JsInSvelte::Attribute { quoted: true } => {
+                JsRoot::Expression(expression(ExpressionLayout::Bare))
+            }
+            JsInSvelte::Attribute { quoted: false } => {
+                JsRoot::Expression(expression(ExpressionLayout::JsxContainer { child: false }))
+            }
+            // `bind:value={get, set}`: Svelte reads a sequence as a getter and a setter
+            JsInSvelte::Binding => JsRoot::Expression(ExpressionRoot {
+                sequence: HostSequence::Values,
+                ..expression(ExpressionLayout::JsxContainer { child: false })
+            }),
+            // `{@debug a, b}`: Svelte reads its identifiers
+            JsInSvelte::Debug => JsRoot::Expression(ExpressionRoot {
+                sequence: HostSequence::Values,
+                ..expression(ExpressionLayout::Group)
+            }),
+            JsInSvelte::Declaration => JsRoot::Program {
+                semicolons: ProgramSemicolons::LoneDeclarationOmitted,
+                layout: ProgramLayout::Bare,
+            },
+            JsInSvelte::Pattern => JsRoot::FunctionParams { parens: ParamsParens::Never },
+            // `{#snippet f(…)}`'s, with their parens
+            JsInSvelte::Parameters => JsRoot::FunctionParams { parens: ParamsParens::Function },
+            JsInSvelte::TypeParameters | JsInSvelte::ScriptGenerics => JsRoot::TypeParameters,
+        };
+        // In a `"`-quoted value, its strings take `'`
+        let in_html_attribute =
+            matches!(part, JsInSvelte::Attribute { quoted: true } | JsInSvelte::ScriptGenerics);
+        return (
+            root,
+            JsEmbeddedIn { in_html_attribute, inlines_code: false, ..JsEmbeddedIn::default() },
         );
     }
     if request.parent_context_as::<JsInHtmlEventHandler>().is_some() {
@@ -647,6 +701,7 @@ mod tests {
             "angular-html",
             "angular",
             "astro",
+            "svelte",
         ] {
             let text = match language {
                 "graphql" | "gql" => "{ a }",
@@ -658,6 +713,7 @@ mod tests {
                 "vue" => "<template><p>{{ a }}</p></template>",
                 "angular-html" | "angular" => "<p>{{ a }}</p>",
                 "astro" => "---\nconst  a=1\n---\n<p>{a}</p>",
+                "svelte" => "<script>let  a=1</script>\n<p>{a}</p>",
                 _ => "a  =  1",
             };
             let response = session.dispatch(DispatchRequest {
