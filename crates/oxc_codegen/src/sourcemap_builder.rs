@@ -5,6 +5,11 @@ use oxc_span::Span;
 use oxc_syntax::line_terminator::{LS, LS_LAST_2_BYTES, LS_OR_PS_FIRST_BYTE, PS, PS_LAST_2_BYTES};
 use rustc_hash::FxHashMap;
 
+use crate::{
+    scope_kind::{BindingTarget, OriginalName, ScopeKind},
+    sourcemap_scopes::{Names, ScopeCollector},
+};
+
 /// Number of lines to check with linear search when translating byte position to line index
 const LINE_SEARCH_LINEAR_ITERATIONS: usize = 16;
 
@@ -87,6 +92,8 @@ pub struct SourcemapBuilder<'a> {
     // Positions in this interval are on the cached line and have ASCII columns.
     last_line_start: u32,
     last_line_ascii_len: u32,
+    /// Scope information, collected if [`crate::CodegenOptions::scopes`] is set.
+    scopes: Option<ScopeCollector<'a>>,
 }
 
 impl<'a> SourcemapBuilder<'a> {
@@ -111,6 +118,7 @@ impl<'a> SourcemapBuilder<'a> {
             last_line_lookup: 0,
             last_line_start: 0,
             last_line_ascii_len: 0,
+            scopes: None,
         }
     }
 
@@ -120,10 +128,14 @@ impl<'a> SourcemapBuilder<'a> {
         self.update_generated_line_and_column(output);
     }
 
-    pub fn into_sourcemap(self) -> oxc_sourcemap::SourceMap<'a> {
-        oxc_sourcemap::SourceMap::from_parts(oxc_sourcemap::SourceMapParts {
+    pub fn into_sourcemap(mut self) -> oxc_sourcemap::SourceMap<'a> {
+        let scopes = self.scopes.take();
+        let mut names =
+            Names::new(std::mem::take(&mut self.names), std::mem::take(&mut self.names_map));
+        let scope_info = scopes.and_then(|scopes| scopes.finish(&self, &mut names));
+        let mut sourcemap = oxc_sourcemap::SourceMap::from_parts(oxc_sourcemap::SourceMapParts {
             file: None,
-            names: self.names.into_iter().map(Cow::Borrowed).collect(),
+            names: names.list,
             source_root: None,
             sources: vec![Some(Cow::Owned(self.source_name))],
             source_contents: vec![Some(Cow::Borrowed(self.original_source))],
@@ -133,7 +145,123 @@ impl<'a> SourcemapBuilder<'a> {
             debug_id: None,
             scopes: None,
             ranges: None,
-        })
+        });
+        if let Some(scope_info) = scope_info {
+            // Encoding only fails on unsorted or overlapping positions, out-of-range references,
+            // or nesting deeper than the decoder accepts. `ScopeCollector::finish` sanitizes the
+            // original tree and caps the depth, and generated ranges follow the printing order,
+            // so an error here is a collector bug. Emitting the map without scopes is the best
+            // fallback in release builds.
+            let result = sourcemap.set_scope_info(&scope_info);
+            debug_assert!(result.is_ok(), "invalid scope information: {result:?}");
+        }
+        sourcemap
+    }
+
+    /// Collect scope information.
+    #[must_use]
+    pub fn with_scopes(mut self) -> Self {
+        self.scopes = Some(ScopeCollector::default());
+        self
+    }
+
+    /// Enter a scope-creating node whose output starts at the end of `output`.
+    ///
+    /// `span` is the node's span in the original source, and `name` the span of its name.
+    pub fn enter_scope(
+        &mut self,
+        output: &[u8],
+        kind: ScopeKind,
+        span: Span,
+        name: Option<OriginalName>,
+    ) {
+        if self.scopes.is_none() {
+            return;
+        }
+        let start = self.generated_position(output);
+        let name = name.and_then(|name| match name.escaped {
+            Some(escaped) => Some(Cow::Owned(escaped.into_string())),
+            None => self.original_text(name.span).map(Cow::Borrowed),
+        });
+        if let Some(scopes) = self.scopes.as_mut() {
+            scopes.enter(kind, span, name, start);
+        }
+    }
+
+    /// Exit the innermost scope-creating node, whose output ends at the end of `output`.
+    pub fn exit_scope(&mut self, output: &[u8]) {
+        if self.scopes.is_none() {
+            return;
+        }
+        let end = self.generated_position(output);
+        if let Some(scopes) = self.scopes.as_mut() {
+            scopes.exit(end);
+        }
+    }
+
+    /// Record a variable declared by the binding identifier at `span`, whose name is `decoded`,
+    /// and which is printed as `name`.
+    pub fn declare_binding(
+        &mut self,
+        target: BindingTarget,
+        span: Span,
+        name: &str,
+        decoded: &str,
+    ) {
+        if span.is_empty() {
+            return;
+        }
+        let Some(text) = self.original_name(span, name) else { return };
+        // Record the name, not its spelling with escapes (`\u0061` for `a`).
+        let original =
+            if text.contains('\\') { Cow::Owned(decoded.to_string()) } else { Cow::Borrowed(text) };
+        if let Some(scopes) = self.scopes.as_mut() {
+            scopes.declare(target, text, original, name);
+        }
+    }
+
+    pub(crate) fn original_source(&self) -> &'a str {
+        self.original_source
+    }
+
+    /// The original source text of a non-empty `span`.
+    pub(crate) fn original_text(&self, span: Span) -> Option<&'a str> {
+        if span.is_empty() {
+            return None;
+        }
+        self.original_source.get(span.start as usize..span.end as usize)
+    }
+
+    /// The original line and UTF-16 column of byte offset `position`.
+    ///
+    /// Same as [`Self::search_original_line_and_column`], which is not called here so that it
+    /// stays inlined into the hot [`Self::add_source_mapping`].
+    pub(crate) fn original_position(&self, position: u32) -> oxc_sourcemap::Position {
+        #[expect(clippy::cast_possible_truncation)]
+        let position = position.min(self.original_source.len() as u32);
+        let tables = &self.line_offset_tables;
+        let line_index = tables
+            .lines
+            .partition_point(|line| line.byte_offset_to_start_of_line <= position)
+            .saturating_sub(1);
+        let line = &tables.lines[line_index];
+        let mut column = position - line.byte_offset_to_start_of_line;
+        if let Some(column_offsets_id) = line.column_offsets_id {
+            let column_offsets = &tables.column_offsets[column_offsets_id];
+            if column >= column_offsets.byte_offset_to_first {
+                column = tables.columns[column_offsets.start as usize
+                    + (column - column_offsets.byte_offset_to_first) as usize];
+            }
+        }
+        #[expect(clippy::cast_possible_truncation)]
+        oxc_sourcemap::Position::new(line_index as u32, column)
+    }
+
+    /// The generated line and UTF-16 column of the end of `output`.
+    #[inline(never)]
+    fn generated_position(&mut self, output: &[u8]) -> oxc_sourcemap::Position {
+        self.update_generated_line_and_column(output);
+        oxc_sourcemap::Position::new(self.generated_line, self.generated_column)
     }
 
     pub fn add_source_mapping_for_name(&mut self, output: &[u8], span: Span, name: &str) {
@@ -409,16 +537,12 @@ impl<'a> SourcemapBuilder<'a> {
     /// Scan the output printed since the last call, advancing the generated line and column,
     /// and cover the lines left without a token (see [`Self::cover_line`]).
     ///
-    /// Callers other than [`Self::finalize`] must add a token on the line this ends on, so the
-    /// next scan starts on the line of the last token.
+    /// Callers need not add a token on the line this ends on: [`Self::generated_position`]
+    /// (for source map scopes) only reads the position.
     #[expect(clippy::cast_possible_truncation)]
     fn update_generated_line_and_column(&mut self, output: &[u8]) {
         let len = output.len();
         let start_index = self.last_generated_update;
-        debug_assert!(
-            self.tokens.last().is_none_or(|token| token.get_dst_line() == self.generated_line),
-            "the line a scan starts on should have the last token"
-        );
 
         // Find last line break
         let mut line_start_index = start_index;
@@ -497,11 +621,8 @@ impl<'a> SourcemapBuilder<'a> {
                 }
             }
 
-            // Line break found.
-            // Every call except the one in `finalize` is followed by adding a token on the line
-            // it ends on, so the line it starts on has the last token. A line left after an
-            // earlier line break in this call has no token.
-            if line_start_index != start_index {
+            // Line break found. Cover the line being left if the last token is on an earlier line.
+            if self.tokens.last().is_some_and(|token| token.get_dst_line() != self.generated_line) {
                 self.cover_line();
             }
             line_start_index = idx + 1;
