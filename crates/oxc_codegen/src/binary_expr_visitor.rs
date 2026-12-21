@@ -145,8 +145,21 @@ impl<'a> BinaryExpressionVisitor<'a> {
         loop {
             v.check_and_prepare(p);
 
-            let (left, keep_left_parens) =
-                prepare_operand(p, v.e.left_operand(), &mut v.left_precedence);
+            let left = v.e.left_operand();
+            // Keep a leading line comment inside the operand after stripping parentheses,
+            // e.g. `return (// comment\nx) + y`.
+            let (left, keep_left_parens) = if p.has_slot(Slot::Leading)
+                && p.has_comment(left.node_id())
+                && !matches!(left, Expression::ParenthesizedExpression(_))
+                && !crate::comment::is_pife_function(left)
+            {
+                p.print_ascii_byte(b'(');
+                p.print_inline_leading_comments(left.node_id());
+                v.left_precedence = Precedence::Lowest;
+                (left, true)
+            } else {
+                prepare_operand(p, left, &mut v.left_precedence)
+            };
             v.keep_left_parens = keep_left_parens;
             let left_binary = match left {
                 Expression::BinaryExpression(e) => Some(Binaryish::Binary(e)),
@@ -266,6 +279,9 @@ impl<'a> BinaryExpressionVisitor<'a> {
                 close_commented_parens(p, paren, self.keep_left_parens);
             }
             p.print_inline_trailing_comments(left.node_id());
+            if self.keep_left_parens && !matches!(left, Expression::ParenthesizedExpression(_)) {
+                p.print_ascii_byte(b')');
+            }
             p.print_soft_space_after_comments();
         } else {
             p.print_soft_space();
