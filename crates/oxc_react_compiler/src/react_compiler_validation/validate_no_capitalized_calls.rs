@@ -2,12 +2,15 @@ use cow_utils::CowUtils;
 use rustc_hash::FxHashMap;
 
 use oxc_diagnostics::OxcDiagnostic;
+use oxc_span::Span;
 use oxc_str::Ident;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{HirFunction, IdentifierId, InstructionValue, PropertyLiteral};
-use oxc_span::Span;
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        HirFunction, IdentifierId, InstructionValue, PropertyLiteral, environment::Environment,
+    },
+};
 
 /// Validates that capitalized functions are not called directly (they should be rendered as JSX).
 ///

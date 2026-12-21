@@ -692,12 +692,21 @@ fn test_fold_nullish_coalesce() {
     fold("a = x ?? false ? b : c", "a = x ?? !1 ? b : c");
     fold("a = x ?? true ? b : c", "a = x ?? !0 ? b : c");
 
-    fold("x = foo() ?? true ?? bar()", "x = foo() ?? !0 ?? bar()");
+    fold("a ?? null ?? b", "a ?? b");
+    fold("a ?? undefined ?? b", "a ?? b");
+    fold("(o.f ?? null ?? b)()", "(o.f ?? b)()");
+    fold("a ?? 1 ?? b()", "a ?? 1");
+    fold("a ?? null ?? 0 ?? b()", "a ?? 0");
+    fold("a ?? (f(), 1) ?? b()", "a ?? (f(), 1)");
+    fold_same("a ?? void f() ?? b");
+    fold_same("a ?? f() ?? b");
+    fold_same("(a && 1) ?? b()");
+    fold("x = foo() ?? true ?? bar()", "x = foo() ?? !0");
     fold("x = foo() ?? (true && bar())", "x = foo() ?? bar()");
     fold("x = (foo() || false) ?? bar()", "x = (foo() || !1) ?? bar()");
 
     fold("a() ?? (1 ?? b())", "a() ?? 1");
-    fold("(a() ?? 1) ?? b()", "a() ?? 1 ?? b()");
+    fold("(a() ?? 1) ?? b()", "a() ?? 1");
 
     test_same("v = function(y) { x = (y ?? 1)() }");
     test_same("var y; x = (y.z ?? 1)()"); // "var y; x = (0, y.z)()" if y is not null or undefined
@@ -1496,7 +1505,7 @@ fn test_fold_useless_string_addition() {
     fold("typeof foo + []", "typeof foo");
     fold("[] + typeof foo", "typeof foo");
     fold("(foo ? 'a' : 'b') + ''", "foo ? 'a' : 'b'");
-    fold_same("typeof foo - ''");
+    fold("typeof foo - ''", "+typeof foo");
 }
 
 #[test]
@@ -2112,6 +2121,11 @@ fn test_fold_numeric_identity() {
     fold("a * 1", "+a");
     fold("1 * a", "+a");
     fold("a / 1", "+a");
+    fold("a * '1'", "+a");
+    fold("'1' * f()", "+f()");
+    fold("(a << 2) * '1.0'", "a << 2");
+    fold("a / '1'", "+a");
+    fold("a - '0'", "+a");
     fold("a.b - 0", "+a.b");
     fold("f() * 1", "+f()");
     fold("-a - 0", "+-a");
@@ -2145,11 +2159,13 @@ fn test_fold_numeric_identity() {
     fold("x = delete (Number.MAX_VALUE - 0)", "x = !0");
     // `n - -0` is `+0` for `n === -0`, and `+` may concatenate.
     fold_same("a - -0");
+    fold_same("a - '-0'");
     fold_same("(a * 2) - -0");
     fold_same("a + 0");
     fold_same("(a * 2) + 0");
     // Not the identity element.
     fold_same("a * -1");
+    fold_same("a * '0.9999999999999999'");
     fold_same("1 / a");
     fold_same("0 - a");
     // `BigInt` operands throw; leave them alone.

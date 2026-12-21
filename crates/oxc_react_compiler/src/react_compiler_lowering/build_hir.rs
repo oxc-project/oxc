@@ -1,21 +1,7 @@
 use rustc_hash::FxHashSet;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::{Environment, OutputMode};
-use crate::react_compiler_hir::*;
-use crate::react_compiler_utils::{FxIndexMap, FxIndexSet};
-use crate::scope::BindingKind as AstBindingKind;
-use crate::scope::DeclKind;
-use crate::scope::ScopeId;
-use crate::scope::ScopeKind;
-use crate::scope::ScopeResolver;
-use crate::scope::SymbolId;
-
-use oxc_allocator::Allocator;
-use oxc_allocator::ArenaVec;
-use oxc_allocator::CloneIn;
-use oxc_ast::ast as oxc;
-use oxc_ast::ast::BinaryOperator;
+use oxc_allocator::{Allocator, ArenaVec, CloneIn};
+use oxc_ast::{ast as oxc, ast::BinaryOperator};
 use oxc_ast_visit::Visit;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_ecmascript::BoundNames;
@@ -23,12 +9,21 @@ use oxc_span::{GetSpan, Span};
 use oxc_str::{Ident, JSChar, JSStr, JSStrBuilder, Str, format_ident, static_ident};
 use oxc_syntax::xml_entities::{decode_entities, decode_entity};
 
-use crate::react_compiler_lowering::FunctionNode;
-use crate::react_compiler_lowering::find_context_identifiers::build_lowering_indices;
-use crate::react_compiler_lowering::hir_builder::{
-    HirBuilder, LowerSharedState, is_always_reserved_word,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        environment::{Environment, OutputMode},
+        *,
+    },
+    react_compiler_lowering::{
+        FunctionNode,
+        find_context_identifiers::build_lowering_indices,
+        hir_builder::{HirBuilder, LowerSharedState, is_always_reserved_word},
+        identifier_loc_index::IdentifierLocIndex,
+    },
+    react_compiler_utils::{FxIndexMap, FxIndexSet},
+    scope::{BindingKind as AstBindingKind, DeclKind, ScopeId, ScopeKind, ScopeResolver, SymbolId},
 };
-use crate::react_compiler_lowering::identifier_loc_index::IdentifierLocIndex;
 
 fn validate_ts_this_parameter(
     scope: &ScopeResolver<'_>,

@@ -8,30 +8,21 @@
 //!
 //! Corresponds to `src/ReactiveScopes/PromoteUsedTemporaries.ts`.
 
-use oxc_index::IndexVec;
-use oxc_str::format_ident;
 use smallvec::SmallVec;
 
-use crate::react_compiler_hir::DeclarationId;
-use crate::react_compiler_hir::FunctionId;
-use crate::react_compiler_hir::IdentifierId;
-use crate::react_compiler_hir::IdentifierName;
-use crate::react_compiler_hir::InstructionKind;
-use crate::react_compiler_hir::InstructionValue;
-use crate::react_compiler_hir::JsxTag;
-use crate::react_compiler_hir::ParamPattern;
-use crate::react_compiler_hir::Place;
-use crate::react_compiler_hir::ReactiveBlock;
-use crate::react_compiler_hir::ReactiveFunction;
-use crate::react_compiler_hir::ReactiveInstruction;
-use crate::react_compiler_hir::ReactiveStatement;
-use crate::react_compiler_hir::ReactiveTerminal;
-use crate::react_compiler_hir::ReactiveTerminalStatement;
-use crate::react_compiler_hir::ReactiveValue;
-use crate::react_compiler_hir::ScopeId;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors::{each_instruction_value_operand, each_pattern_operand};
-use crate::react_compiler_utils::DenseBitSet;
+use oxc_index::IndexVec;
+use oxc_str::format_ident;
+
+use crate::{
+    react_compiler_hir::{
+        DeclarationId, FunctionId, IdentifierId, IdentifierName, InstructionKind, InstructionValue,
+        JsxTag, ParamPattern, Place, ReactiveBlock, ReactiveFunction, ReactiveInstruction,
+        ReactiveStatement, ReactiveTerminal, ReactiveTerminalStatement, ReactiveValue, ScopeId,
+        environment::Environment,
+        visitors::{each_instruction_value_operand, each_pattern_operand},
+    },
+    react_compiler_utils::DenseBitSet,
+};
 
 // =============================================================================
 // State

@@ -8,24 +8,24 @@
 //! Provides `DEFAULT_SHAPES` (built-in object shapes) and `DEFAULT_GLOBALS`
 //! (global variable types including React hooks and JS built-ins).
 
-use std::borrow::Cow;
-use std::sync::{Arc, LazyLock};
+use std::{
+    borrow::Cow,
+    sync::{Arc, LazyLock},
+};
 
 use oxc_str::{Ident, IdentHashMap};
 
-use crate::react_compiler_hir::Effect;
-use crate::react_compiler_hir::Type;
-use crate::react_compiler_hir::default_module_type_provider::default_module_type_provider;
-use crate::react_compiler_hir::environment::is_hook_name;
-use crate::react_compiler_hir::object_shape::*;
-use crate::react_compiler_hir::type_config::AliasingEffectConfig;
-use crate::react_compiler_hir::type_config::AliasingSignatureConfig;
-use crate::react_compiler_hir::type_config::ApplyArgConfig;
-use crate::react_compiler_hir::type_config::BuiltInTypeRef;
-use crate::react_compiler_hir::type_config::TypeConfig;
-use crate::react_compiler_hir::type_config::TypeReferenceConfig;
-use crate::react_compiler_hir::type_config::ValueKind;
-use crate::react_compiler_hir::type_config::ValueReason;
+use crate::react_compiler_hir::{
+    Effect, Type,
+    default_module_type_provider::default_module_type_provider,
+    environment::is_hook_name,
+    object_shape::*,
+    type_config::{
+        AliasingEffectConfig, AliasingSignatureConfig, ApplyArgConfig, BuiltInTypeRef, TypeConfig,
+        TypeReferenceConfig, ValueKind, ValueReason,
+    },
+};
+use PropDef::{Method, Value};
 
 /// Type alias matching TS `Global = BuiltInType | PolyType`.
 /// In the Rust port, both map to our `Type` enum.
@@ -445,8 +445,6 @@ enum PropDef {
     Method(&'static str, MethodDef),
     Value(&'static str, TypeDef),
 }
-
-use PropDef::{Method, Value};
 
 /// A built-in object shape: shape id plus property table.
 struct ShapeDef {

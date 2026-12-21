@@ -44,13 +44,7 @@ impl<'a> PeepholeOptimizations {
                 if op.is_and() && is_cjs_module_exports_hint(&logical_expr.right) {
                     return;
                 }
-                ctx.drop_expression(&logical_expr.right);
-                ctx.replace_expression_with(expr, |e, _ctx| {
-                    let Expression::LogicalExpression(e) = e else {
-                        unreachable!();
-                    };
-                    e.unbox().left
-                });
+                ctx.replace_expression_with(expr, Self::take_logical_left);
                 return;
             }
             ctx.replace_expression_with(expr, Self::unfold_right_from_logical_expression);
@@ -62,13 +56,7 @@ impl<'a> PeepholeOptimizations {
         {
             // `a || false || b` => `a || b`
             // `a && true && b` => `a && b`
-            ctx.drop_expression(&left_child.right);
-            ctx.replace_expression_with(&mut logical_expr.left, |e, _ctx| {
-                let Expression::LogicalExpression(e) = e else {
-                    unreachable!();
-                };
-                e.unbox().left
-            });
+            ctx.replace_expression_with(&mut logical_expr.left, Self::take_logical_left);
         }
     }
 
@@ -78,9 +66,20 @@ impl<'a> PeepholeOptimizations {
             return;
         };
         debug_assert_eq!(logical_expr.operator, LogicalOperator::Coalesce);
-        let left = &logical_expr.left;
-        let left_val = left.value_type(ctx);
-        match left_val {
+        // In `a ?? b ?? c`, reaching `c` requires `b` to evaluate to null or undefined.
+        let (operand, is_chain) = match &logical_expr.left {
+            Expression::LogicalExpression(inner) if inner.operator.is_coalesce() => {
+                (&inner.right, true)
+            }
+            left => (left, false),
+        };
+        match operand.value_type(ctx) {
+            ValueType::Null | ValueType::Undefined if is_chain => {
+                // `a ?? null ?? c` => `a ?? c`
+                if !operand.may_have_side_effects(ctx) {
+                    ctx.replace_expression_with(&mut logical_expr.left, Self::take_logical_left);
+                }
+            }
             ValueType::Null | ValueType::Undefined => {
                 ctx.replace_expression_with(expr, Self::unfold_right_from_logical_expression);
             }
@@ -94,6 +93,12 @@ impl<'a> PeepholeOptimizations {
             }
             ValueType::Undetermined => {}
         }
+    }
+
+    fn take_logical_left(e: Expression<'a>, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+        let Expression::LogicalExpression(e) = e else { unreachable!() };
+        ctx.drop_expression(&e.right);
+        e.unbox().left
     }
 
     /// Unfold the left side of the logical expression.

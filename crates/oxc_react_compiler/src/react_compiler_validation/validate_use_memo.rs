@@ -1,19 +1,21 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_index::IndexSlice;
-
 use oxc_diagnostics::Diagnostics;
-
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors::{
-    IdentifierIdList, each_instruction_value_operand_with_functions, each_terminal_operand_ids,
-};
-use crate::react_compiler_hir::{
-    FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern, Place,
-    PlaceOrSpread, PropertyLiteral, ReturnVariant, Terminal,
-};
+use oxc_index::IndexSlice;
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern, Place,
+        PlaceOrSpread, PropertyLiteral, ReturnVariant, Terminal,
+        environment::Environment,
+        visitors::{
+            IdentifierIdList, each_instruction_value_operand_with_functions,
+            each_terminal_operand_ids,
+        },
+    },
+};
 
 /// Validates useMemo() usage patterns.
 ///

@@ -6,7 +6,7 @@ import { c as _c } from "react/compiler-runtime";
 import { useEffect, useState } from "react";
 import { mutate } from "shared-runtime";
 function Component(props) {
-	const $ = _c(7);
+	const $ = _c(3);
 	const x = [{ ...props.value }];
 	let t0;
 	if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
@@ -29,17 +29,7 @@ function Component(props) {
 	} else {
 		t2 = $[2];
 	}
-	let t3;
-	if ($[3] !== onClick || $[4] !== t1 || $[5] !== t2) {
-		t3 = <div onClick={onClick}>{t1}{t2}</div>;
-		$[3] = onClick;
-		$[4] = t1;
-		$[5] = t2;
-		$[6] = t3;
-	} else {
-		t3 = $[6];
-	}
-	return t3;
+	return <div onClick={onClick}>{t1}{t2}</div>;
 }
 function _temp2(item) {
 	item.flag = true;

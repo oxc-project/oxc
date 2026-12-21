@@ -11,19 +11,18 @@
 //!
 //! Corresponds to the reactive types in `HIR.ts`.
 
-use std::fmt::Display;
-use std::fmt::Formatter;
-use std::fmt::Result as FmtResult;
+use std::fmt::{Display, Formatter, Result as FmtResult};
 
 use bitflags::bitflags;
+
+use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, CloneInOptions};
+use oxc_ast::ast::LogicalOperator;
+use oxc_span::Span;
 use oxc_str::Ident;
 
 use crate::react_compiler_hir::{
     BlockId, EvaluationOrder, FunctionDirective, InstructionValue, ParamPattern, Place, ScopeId,
 };
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, CloneInOptions};
-use oxc_ast::ast::LogicalOperator;
-use oxc_span::Span;
 
 // =============================================================================
 // ReactiveFunction
@@ -33,7 +32,7 @@ bitflags! {
     /// Compact bitflags populated inline during `build_reactive_function` so inapplicable
     /// `ReactiveFunction` passes skip in O(1) without extra tree walks.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-    pub struct RfFeatures: u16 {
+    pub struct ReactiveFunctionFeatures: u16 {
         const HAS_SCOPES = 1 << 0;
         const HAS_MULTI_SCOPES = 1 << 1;
         const HAS_LABELS = 1 << 2;
@@ -60,7 +59,7 @@ pub struct ReactiveFunction<'a> {
     pub is_async: bool,
     pub body: ReactiveBlock<'a>,
     pub directives: Vec<FunctionDirective<'a>>,
-    pub features: RfFeatures,
+    pub features: ReactiveFunctionFeatures,
     // No env field — passed separately per established Rust convention
 }
 

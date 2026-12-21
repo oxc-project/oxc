@@ -19,14 +19,16 @@ use oxc_allocator::CloneIn;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_str::Ident;
 
-use crate::options::PluginOptions;
-use crate::react_compiler::entrypoint::program::find_directive_disabling_memoization;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    FunctionId, HirFunction, IdentifierId, InstructionValue, NonLocalBinding, contains_hook_or_use,
+use crate::{
+    options::PluginOptions,
+    react_compiler::entrypoint::program::find_directive_disabling_memoization,
+    react_compiler_hir::{
+        FunctionId, HirFunction, IdentifierId, InstructionValue, NonLocalBinding,
+        contains_hook_or_use, environment::Environment,
+    },
+    react_compiler_ssa::enter_ssa::placeholder_function,
+    scope::ScopeResolver,
 };
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
-use crate::scope::ScopeResolver;
 
 /// Outline anonymous function expressions that have no captured context variables.
 ///

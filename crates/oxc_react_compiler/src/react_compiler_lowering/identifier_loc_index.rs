@@ -13,8 +13,10 @@ use rustc_hash::FxHashMap;
 
 use oxc_span::Span;
 
-use crate::react_compiler_utils::FxIndexMap;
-use crate::scope::{ReferenceId, ScopeId, SymbolId};
+use crate::{
+    react_compiler_utils::FxIndexMap,
+    scope::{ReferenceId, ScopeId, SymbolId},
+};
 
 /// Source location data for a resolved identifier reference.
 pub struct IdentifierLocEntry {

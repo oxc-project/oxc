@@ -32,7 +32,7 @@ Avoid editing `generated` subdirectories.
 
 - `oxc_parser` - JS/TS parser
 - `oxc_ast` - AST definitions/utilities
-- `oxc_semantic` - Semantic analysis/symbols/scopes
+- [`oxc_semantic`](crates/oxc_semantic/AGENTS.md) - Semantic analysis/symbols/scopes
 - `oxc_linter` - Linting engine/rules
 - `oxc_formatter` - Code formatting (Prettier-like for JS)
 - `oxc_formatter_*` - Code formatting (Prettier-like for other languages)
@@ -66,13 +66,9 @@ just fmt             # Format code (run after modifications)
 just test            # Run unit/integration tests
 just conformance     # Run conformance tests
 just ready           # Optional broad integration checkpoint (see below)
-cargo lintgen        # Regenerate linter rules enum and impls after adding/modifying rules
-cargo lint-timings   # Update linter timing data after changing linter rule codegen
 
 # Crate-specific updates
 just ast             # Update generated files (oxc_ast changes)
-just minsize         # Update size snapshots (oxc_minifier changes)
-just allocs          # Update allocation snapshots (oxc_parser changes)
 
 # Useful shortcuts
 just watch "command" # Watch files and re-run command
@@ -107,32 +103,15 @@ See `crates/<crate_name>/examples/` for the underlying programs.
 ### Key Locations
 
 - AST: Start with `oxc_ast`, use `oxc_ast_visit` for traversal
-- Linting rules: `crates/oxc_linter/src/rules/` (visitor pattern)
+- Linting rules: `crates/oxc_linter/src/rules/`
 - Parser: `crates/oxc_parser/src/lib.rs`, lexer in `src/lexer/`
 - Tests: Co-located with source, integration in `tests/`, uses `insta` for snapshots
 
 ### Conventions
 
 - Use `oxc_allocator` for memory management
-- Follow rustfmt config in `.rustfmt.toml`
 - Use `oxc_diagnostics` for errors with source locations
 - Performance-critical: avoid unnecessary allocations
-
-## Common Tasks
-
-### Parser Changes
-
-1. Research and test grammar changes thoroughly
-2. Update AST definitions in `oxc_ast` if needed
-3. Ensure existing tests pass
-4. Add tests for new features
-
-### Working with Transformations
-
-1. Understand AST structure first
-2. Use visitor pattern for traversal
-3. Handle node ownership/allocator carefully
-4. Test with various input patterns
 
 ## Testing
 
@@ -150,40 +129,11 @@ Oxc uses multiple testing approaches tailored to each crate:
 just test                              # Run all Rust tests
 just conformance                       # Run all conformance tests (alias: cargo coverage)
 cargo test -p <crate_name>             # Test specific crate
-
-# Conformance for specific tools
-cargo coverage parser                  # Parser conformance
-cargo coverage transformer             # Transformer conformance
-cargo run -p oxc_transform_conformance # Transformer Babel tests
-
-# NAPI packages
-pnpm test                              # Test all Node.js bindings
 ```
 
 ### Crate-Specific Testing
 
 Each crate follows distinct testing patterns:
-
-#### oxc_parser
-
-- Do not add unit tests to the lexer or parser unless explicitly instructed by the user.
-- **Conformance only** via `tasks/coverage`
-- **Command**: `cargo coverage parser`
-- **Suites**: Test262, Babel, TypeScript
-- **Special**: `just allocs` for allocation tracking
-
-#### oxc_linter
-
-- **Inline tests** in rule files (`src/rules/**/*.rs`)
-- **Pattern**: Use `Tester` helper with pass/fail cases
-
-```rust
-#[test]
-fn test() {
-    Tester::new(RuleName::NAME, RuleName::PLUGIN, pass, fail)
-        .test_and_snapshot();
-}
-```
 
 #### oxc_formatter (and other `oxc_formatter_*` language crates)
 
@@ -192,50 +142,6 @@ fn test() {
 #### oxc_react_compiler
 
 - Read `crates/oxc_react_compiler/AGENTS.md`; it also covers the React Compiler lint rules in `oxc_linter` and their Oxlint fixtures
-
-#### oxc_minifier
-
-- **Unit tests** in `tests/` subdirectories:
-  - `ecmascript/` - Operations
-  - `peephole/` - Optimizations
-  - `mangler/` - Name mangling
-- **Size tracking**: `just minsize`
-
-#### oxc_transformer
-
-- **Multiple approaches**:
-  - Unit tests: `tests/integrations/`
-  - Conformance: `tasks/transform_conformance/`
-  - Babel plugins: `tasks/transform_conformance/tests/babel-plugin-*/`
-- **Commands**:
-
-```bash
-cargo test -p oxc_transformer                    # Unit tests
-cargo run -p oxc_transform_conformance          # Conformance
-just test-transform --filter <path>             # Filter tests
-```
-
-#### oxc_codegen
-
-- **Integration tests** in `tests/integration/`
-- Test files: `js.rs`, `ts.rs`, `sourcemap.rs`, `comments.rs`
-
-#### oxc_isolated_declarations
-
-- **Snapshot testing** with `insta`
-- Input: `tests/fixtures/*.{ts,tsx}`
-- Output: `tests/snapshots/*.snap`
-- Update: `cargo insta review`
-
-#### oxc_semantic
-
-- **Multiple testing approaches**:
-  - **Conformance tests** (`tests/conformance/`) - Contract-as-code tests for symbols and identifier references
-  - **Integration tests** (`tests/integration/`) - Tests for scopes, symbols, modules, classes, CFG
-  - **Snapshot tests** (`tests/main.rs`) - Verifies scoping data correctness (scope trees, bindings, symbols, references) using `insta` snapshots from `fixtures/`
-  - **Coverage tests** - Via `tasks/coverage` using Test262, Babel, TypeScript suites
-- **Command**: `cargo test -p oxc_semantic`
-- **Update snapshots**: `cargo insta review`
 
 #### Other Crates
 
@@ -286,42 +192,26 @@ Use `rg --no-ignore` (or `-u`) when searching them.
 - Update with `cargo insta review` after changes
 - Formats: `.snap` (counts), `.snap.md` (detailed failures)
 
-### NAPI (Node.js Bindings) Testing
-
-NAPI packages use **Vitest** for testing Node.js bindings:
-
-```bash
-pnpm run build-test   # Build all NAPI packages
-pnpm test             # Run all NAPI tests
-```
-
-**Package-specific commands:**
-
-- `oxc-parser`: `cd napi/parser && pnpm run build-test && pnpm test` (also has `pnpm test-browser`)
-- `oxc-minify`: `cd napi/minify && pnpm run build-test && pnpm test`
-- `oxc-transform`: `cd napi/transform && pnpm run build-test && pnpm test`
-
-Tests are TypeScript files in each package's `test/` directory.
-
 ### Where to Add Tests
 
 | Crate                 | Location                                 |
 | --------------------- | ---------------------------------------- |
-| Parser                | `tasks/coverage/misc/pass/` or `fail/`   |
-| Linter                | Inline in rule files                     |
+| Parser and lexer      | [Tests](crates/oxc_parser/AGENTS.md)     |
+| Linter                | [Rules](crates/oxc_linter/AGENTS.md)     |
 | Formatter             | `tests/fixtures/` in the formatter crate |
-| Minifier              | `tests/` subdirectories                  |
-| Transformer           | `tests/integrations/` or Babel fixtures  |
+| Minifier              | [Test suites and size checks][minifier]  |
+| Transformer           | [Fixtures and API tests][transformer]    |
 | React Compiler        | Crate `fixtures/`; see its `AGENTS.md`   |
-| Codegen               | `tests/integration/`                     |
-| Isolated Declarations | `tests/fixtures/*.ts`                    |
+| Codegen               | [Printer tests][codegen]                 |
+| Isolated Declarations | [Snapshot fixtures][declarations]        |
 | Semantic              | `tests/` directory                       |
-| NAPI packages         | `test/` directory (Vitest)               |
+| NAPI packages         | [Node bindings](napi/AGENTS.md)          |
 | Language Server       | Inline and `/fixtures`                   |
 
-### Linter Codegen Changes
-
-When changing linter codegen files such as `tasks/linter_codegen/**` or generated linter rule runner files under `crates/oxc_linter/src/generated/`, run `cargo lintgen` and `cargo lint-timings` so generated rule metadata and linter timing data stay in sync.
+[minifier]: crates/oxc_minifier/AGENTS.md
+[transformer]: crates/oxc_transformer/AGENTS.md
+[codegen]: crates/oxc_codegen/AGENTS.md
+[declarations]: crates/oxc_isolated_declarations/AGENTS.md
 
 ## Pull request guidance
 

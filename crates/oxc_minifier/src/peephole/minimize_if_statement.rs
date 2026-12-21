@@ -19,32 +19,34 @@ impl<'a> PeepholeOptimizations {
             replacement
         };
 
+        let fold_to_logical = |stmt: Statement<'a>, ctx: &mut TraverseCtx<'a>| {
+            let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
+            let IfStatement { test, consequent, alternate, span, .. } = if_stmt.unbox();
+            let negated = Self::has_negated_result(&test);
+            let (branch, use_and) = if let Some(alternate) = alternate {
+                ctx.drop_statement(&consequent);
+                (alternate, negated)
+            } else {
+                (consequent, !negated)
+            };
+            let Statement::ExpressionStatement(body) = branch else { unreachable!() };
+            let op = if use_and { LogicalOperator::And } else { LogicalOperator::Or };
+            let test = if negated { Self::minimize_not(span, test, ctx, true) } else { test };
+            let expr =
+                Self::join_with_left_associative_op(span, op, test, body.unbox().expression, ctx);
+            expression_statement(span, expr, ctx)
+        };
+
         // Flip empty consequent so the rest of the function can assume consequent is non-empty.
         if Self::is_statement_empty(&if_stmt.consequent) {
-            if if_stmt.alternate.is_none() {
-                // `if (a) {}` => `a;`
+            if matches!(if_stmt.alternate, Some(Statement::ExpressionStatement(_))) {
+                ctx.replace_statement_with(stmt, fold_to_logical);
+                return;
+            }
+            let Some(new_consequent) = if_stmt.alternate.take() else {
                 Self::fold_empty_if(stmt, ctx);
                 return;
-            }
-            let new_consequent = if_stmt.alternate.take().unwrap();
-
-            if let Statement::ExpressionStatement(expr_stmt) = new_consequent {
-                ctx.replace_statement_with(stmt, |stmt, ctx| {
-                    let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
-                    let IfStatement { test, span, .. } = if_stmt.unbox();
-                    let (op, a) = if Self::has_negated_result(&test) {
-                        // `if (!a); else b();` => `a && b();`
-                        (LogicalOperator::And, Self::minimize_not(span, test, ctx, true))
-                    } else {
-                        // `if (a); else b();` => `a || b();`
-                        (LogicalOperator::Or, test)
-                    };
-                    let b = expr_stmt.unbox().expression;
-                    let expr = Self::join_with_left_associative_op(span, op, a, b, ctx);
-                    expression_statement(span, expr, ctx)
-                });
-                return;
-            }
+            };
 
             // `if (!a) {} else x;` => `if (a) x;`
             // `if (a)  {} else x;` => `if (!a) x;`
@@ -89,21 +91,7 @@ impl<'a> PeepholeOptimizations {
                 }
             }
         } else if matches!(&if_stmt.consequent, Statement::ExpressionStatement(_)) {
-            ctx.replace_statement_with(stmt, |stmt, ctx| {
-                let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
-                let IfStatement { test, consequent, span, .. } = if_stmt.unbox();
-                let Statement::ExpressionStatement(b) = consequent else { unreachable!() };
-                let (op, a) = if Self::has_negated_result(&test) {
-                    // `if (!a) b();` => `a || b();`
-                    (LogicalOperator::Or, Self::minimize_not(span, test, ctx, true))
-                } else {
-                    // `if (a)  b();` => `a && b();`
-                    (LogicalOperator::And, test)
-                };
-                let b = b.unbox().expression;
-                let expr = Self::join_with_left_associative_op(span, op, a, b, ctx);
-                expression_statement(span, expr, ctx)
-            });
+            ctx.replace_statement_with(stmt, fold_to_logical);
             return;
         } else if let Statement::IfStatement(if2_stmt) = &mut if_stmt.consequent
             && if2_stmt.alternate.is_none()

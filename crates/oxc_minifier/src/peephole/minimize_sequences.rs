@@ -341,18 +341,18 @@ impl<'a> PeepholeOptimizations {
             Expression::SequenceExpression(_) => {
                 return Self::collapse_trailing_assignment(prev, next, ctx);
             }
-            Expression::UpdateExpression(update) => &update.argument,
-            Expression::AssignmentExpression(assign) => {
-                let Some(target) = assign.left.as_simple_assignment_target() else { return false };
-                while let Expression::SequenceExpression(seq) = next {
-                    let Some(first) = seq.expressions.first_mut() else { return false };
-                    next = first;
-                }
-                target
-            }
-            _ => return false,
+            Expression::UpdateExpression(update) => Some(&update.argument),
+            Expression::AssignmentExpression(assign) => assign.left.as_simple_assignment_target(),
+            _ => None,
         };
-        let Some(symbol_id) = Self::collapsible_local_target(target, ctx) else { return false };
+        let Some(symbol_id) = target.and_then(|target| Self::collapsible_local_target(target, ctx))
+        else {
+            return false;
+        };
+        while let Expression::SequenceExpression(seq) = next {
+            let Some(first) = seq.expressions.first_mut() else { return false };
+            next = first;
+        }
         let can_forward = matches!(&*prev, Expression::AssignmentExpression(assign)
             if Self::can_elide_local_read(assign, symbol_id, ctx));
         let slot = if let (

@@ -8,22 +8,24 @@
 use std::collections::VecDeque;
 
 use rustc_hash::{FxHashMap, FxHashSet};
+use smallvec::smallvec;
 
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
-use smallvec::smallvec;
 
 use super::async_callable_contexts::{ReturnedCallables, infer_async_callable_contexts};
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::type_config::AliasingEffectConfig;
-use crate::react_compiler_hir::visitors::{
-    IdentifierIdList, PlaceList, each_instruction_lvalue_ids, each_instruction_value_operand,
-    each_terminal_operand,
-};
-use crate::react_compiler_hir::{
-    BlockId, Effect, FunctionId, HirFunction, Identifier, IdentifierId, IdentifierName,
-    InstructionId, InstructionKind, InstructionValue, ParamPattern, Place, Terminal,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        BlockId, Effect, FunctionId, HirFunction, Identifier, IdentifierId, IdentifierName,
+        InstructionId, InstructionKind, InstructionValue, ParamPattern, Place, Terminal,
+        environment::Environment,
+        type_config::AliasingEffectConfig,
+        visitors::{
+            IdentifierIdList, PlaceList, each_instruction_lvalue_ids,
+            each_instruction_value_operand, each_terminal_operand,
+        },
+    },
 };
 
 type ContextValues = FxHashMap<IdentifierId, FxHashSet<IdentifierId>>;
