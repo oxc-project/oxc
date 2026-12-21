@@ -1534,7 +1534,7 @@ impl GenExpr for Expression<'_> {
 
 impl GenExpr for ParenthesizedExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        if !p.comments.is_empty() && p.has_argument_comments(self.expression.node_id()) {
+        if !p.comments.is_empty() && p.has_leading_or_trailing_comments(self.expression.node_id()) {
             p.print_parenthesized_expression(&self.expression, ctx);
         } else {
             self.expression.print_expr(p, precedence, ctx);
@@ -2220,7 +2220,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             let remove_params_wrap = p.options.minify
                 && self.params.items.len() == 1
                 && (p.comments.is_empty()
-                    || !p.has_argument_comments(self.params.items[0].node_id()))
+                    || !p.has_leading_or_trailing_comments(self.params.items[0].node_id()))
                 && self.params.rest.is_none()
                 && self.type_parameters.is_none()
                 && self.return_type.is_none()
@@ -2683,11 +2683,10 @@ impl GenExpr for ImportExpression<'_> {
         let dangling = p.take_comments(self.node_id(), Slot::Dangling);
         let has_comment = dangling.is_some()
             || (!p.comments.is_empty()
-                && (p.has_argument_comments(self.source.node_id())
-                    || self
-                        .options
-                        .as_ref()
-                        .is_some_and(|options| p.has_argument_comments(options.node_id()))));
+                && (p.has_leading_or_trailing_comments(self.source.node_id())
+                    || self.options.as_ref().is_some_and(|options| {
+                        p.has_leading_or_trailing_comments(options.node_id())
+                    })));
 
         p.wrap(wrap, |p| {
             p.print_space_before_identifier();
