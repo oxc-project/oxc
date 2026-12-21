@@ -2331,19 +2331,29 @@ Where none follows the parts, the whitespace before them is the gap: the plugin 
 
 ```svelte
 <!-- input -->
-<pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
+<pre><code><span class="keyword">{token.keyword}</span> <span class="name">{highlight(token.source, { language: token.language, lineNumbers: true })}</span><span class="punctuation">{token.punctuation}</span></code></pre>
 
 <!-- ours -->
-<pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
+<pre><code><span class="keyword">{token.keyword}</span> <span class="name">{highlight(token.source, { language: token.language, lineNumbers: true })}</span><span class="punctuation">{token.punctuation}</span></code></pre>
 
 <!-- prettier -->
-<pre>a {JSON.stringify({ foo: 1 }, null, 2)} <code>{c}</code></pre>
+<pre><code
+    ><span class="keyword">{token.keyword}</span> <span class="name"
+      >{highlight(token.source, {
+        language: token.language,
+        lineNumbers: true,
+      })}</span
+    ><span class="punctuation">{token.punctuation}</span></code
+  ></pre>
 ```
 
 A `pre` holding markup prints as written between its tags, its `{}` too, as Prettier prints a Vue or Angular `pre` with its `{{ }}`
 (`shouldPreserveContent`: laid out, its markup would take whitespace that is content); one holding text and `{}` only formats the `{}`' code, as there and in Astro.
-`prettier-plugin-svelte` (and rsvelte, which prints the same) formats the `{}`' code there, which renders the same:
+`prettier-plugin-svelte` (and rsvelte, which prints the same code) formats the `{}`' code there, and lays out the tags around them, which renders the same:
 a printer keeping a `pre`'s markup as written but its interpolations would do so in every dialect, leaving Prettier's Vue and Angular (13 of the 10k corpus components have such a `pre`).
+Such a `pre` is laid out by hand (highlighted code, a template of `<span>`s), its `{}` included: formatting only their code there mostly breaks that layout,
+as a long line keeps going past the print width, so the code of each `{}` on it breaks at its delimiters and the line fits no better
+(on a wide corpus, most of the files it changed); formatting the code only where it fits its line would be a rule no other `pre` has.
 
 ## svelte-whitespace-ignore-as-html
 
