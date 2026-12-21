@@ -1092,6 +1092,7 @@ fn test_self_call() {
         })()",
         "const f = () => f(); f();",
         "export function run(cb) { cb = () => cb(); return cb(); }",
+        "export function outer(value) { return () => value; }",
     ];
 
     let fail = vec![
@@ -1131,6 +1132,8 @@ fn test_self_call() {
         //         }
         //     }
         // }",
+        "let f; f = () => f();",
+        "var f; var f = () => f();",
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)
