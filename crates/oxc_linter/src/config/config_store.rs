@@ -364,8 +364,9 @@ impl ConfigStore {
     pub fn new(
         base_config: Config,
         nested_configs: FxHashMap<PathBuf, Config>,
-        external_plugin_store: ExternalPluginStore,
+        mut external_plugin_store: ExternalPluginStore,
     ) -> Self {
+        external_plugin_store.finalize_js_options_map();
         Self {
             base: base_config,
             nested_configs,
@@ -400,12 +401,19 @@ impl ConfigStore {
                 .collect::<FxHashSet<_>>()
         };
 
+        let store = &self.external_plugin_store;
+        let include_external_rule = |rule_id: ExternalRuleId| {
+            type_aware_enabled
+                || !store.is_tsgolint_rule(rule_id)
+                || store.js_rule_index(rule_id).is_some()
+        };
+
         let mut external_rules = self
             .base
             .base
             .external_rules
             .iter()
-            .map(|(rule_id, _, _)| *rule_id)
+            .filter_map(|&(rule_id, _, _)| include_external_rule(rule_id).then_some(rule_id))
             .collect::<FxHashSet<_>>();
 
         for override_config in self.base.overrides.iter() {
@@ -420,7 +428,7 @@ impl ConfigStore {
             }
 
             for (rule_id, _, severity) in &override_config.rules.external_rules {
-                if severity.is_warn_deny() {
+                if severity.is_warn_deny() && include_external_rule(*rule_id) {
                     external_rules.insert(*rule_id);
                 }
             }
@@ -1038,6 +1046,42 @@ mod test {
         let resolved = store.resolve("foo.ts".as_ref());
         assert_eq!(resolved.external_rules.len(), 1);
         assert_eq!(resolved.external_rules[0].0, rule_id);
+    }
+
+    #[test]
+    fn test_number_of_rules_filters_tsgolint_only_external_rules_when_type_aware_off() {
+        let mut external_plugin_store = ExternalPluginStore::new(true);
+        external_plugin_store
+            .register_tsgolint_rules(["custom/native-only".to_string(), "custom/both".to_string()]);
+        external_plugin_store.register_plugin(
+            "./plugin.js".into(),
+            "custom".into(),
+            0,
+            vec!["both".into(), "js-only".into()],
+        );
+
+        let native_id = external_plugin_store.lookup_rule_id("custom", "native-only").unwrap();
+        let both_id = external_plugin_store.lookup_rule_id("custom", "both").unwrap();
+        let js_id = external_plugin_store.lookup_rule_id("custom", "js-only").unwrap();
+
+        let store = ConfigStore::new(
+            Config::new(
+                vec![],
+                vec![
+                    (native_id, ExternalOptionsId::NONE, AllowWarnDeny::Deny),
+                    (both_id, ExternalOptionsId::NONE, AllowWarnDeny::Deny),
+                    (js_id, ExternalOptionsId::NONE, AllowWarnDeny::Warn),
+                ],
+                OxlintCategories::default(),
+                LintConfig::default(),
+                ResolvedOxlintOverrides::default(),
+            ),
+            FxHashMap::default(),
+            external_plugin_store,
+        );
+
+        assert_eq!(store.number_of_rules(true), Some(3));
+        assert_eq!(store.number_of_rules(false), Some(2));
     }
 
     #[test]

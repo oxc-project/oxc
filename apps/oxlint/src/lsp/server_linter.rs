@@ -95,7 +95,8 @@ impl ServerLinterBuilder {
         };
         let root_path = uri_to_file_path(root_uri).unwrap();
         let mut external_linter = self.external_linter.as_ref();
-        let mut external_plugin_store = ExternalPluginStore::new(external_linter.is_some());
+        let mut external_plugin_store = ExternalPluginStore::new(external_linter.is_some())
+            .with_tsgolint_discovery(root_path.to_path_buf());
         // create a set for config errors, because if the main config fails to load,
         // the same error might occur again.
         let mut client_messages = FxHashSet::default();
@@ -188,7 +189,7 @@ impl ServerLinterBuilder {
             ConfigStoreBuilder::empty().build(&mut ExternalPluginStore::new(false)).unwrap()
         });
 
-        if external_plugin_store.is_empty() {
+        if !external_plugin_store.has_js_rules() {
             external_linter = None;
         }
         let config_store = ConfigStore::new(base_config, nested_configs, external_plugin_store);
@@ -1639,5 +1640,147 @@ mod test {
     fn test_issue_22758() {
         let tester = Tester::new("fixtures/lsp/issue_22758/apps/api", json!({}));
         tester.test_and_snapshot_single_file("app/auth/guard/firebase.ts");
+    }
+
+    #[test]
+    #[cfg(not(target_endian = "big"))]
+    fn test_tsgolint_external_rules_lsp_diagnostics_customization_and_ignore_fixes() {
+        use oxc_language_server::uri_utils::file_path_to_uri;
+        use tower_lsp_server::gen_lsp_types::{Code, CodeActionResponse, DiagnosticSeverity};
+
+        let dir = tempfile::tempdir().unwrap();
+        let bin_dir = dir.path().join("node_modules").join(".bin");
+        fs::create_dir_all(&bin_dir).unwrap();
+        let script = r#"const fs = require("node:fs");
+const args = process.argv.slice(2);
+if (args[0] === "headless" && args[1] === "--list-rules") {
+  process.stdout.write(JSON.stringify({
+    version: 1,
+    rules: [{ name: "custom/no-forbidden" }],
+  }) + "\n");
+  process.exit(0);
+}
+if (args[0] !== "headless") process.exit(1);
+const fix = args.includes("-fix") || args.includes("--fix");
+const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+function writeFrame(type, body) {
+  const buf = Buffer.from(JSON.stringify(body), "utf8");
+  const header = Buffer.alloc(5);
+  header.writeUInt32LE(buf.length, 0);
+  header.writeUInt8(type, 4);
+  process.stdout.write(Buffer.concat([header, buf]));
+}
+for (const cfg of payload.configs) {
+  for (const filePath of cfg.file_paths) {
+    const text = (payload.source_overrides && payload.source_overrides[filePath]) ?? fs.readFileSync(filePath, "utf8");
+    for (const rule of cfg.rules) {
+      if (rule.name !== "custom/no-forbidden") continue;
+      const word = (Array.isArray(rule.options) && rule.options[0] && rule.options[0].word) || "BAD";
+      const idx = text.indexOf(word);
+      if (idx === -1) continue;
+      const range = { pos: idx, end: idx + word.length };
+      const diag = {
+        kind: 0,
+        range,
+        rule: rule.name,
+        file_path: filePath,
+        message: { id: "match", description: `Avoid ${word}`, help: null },
+      };
+      if (fix) diag.fixes = [{ range, text: "SAFE" }];
+      writeFrame(1, diag);
+    }
+  }
+}
+"#;
+        #[cfg(windows)]
+        {
+            let script_path = bin_dir.join("fake-tsrs-lint.cjs");
+            fs::write(&script_path, script).unwrap();
+            fs::write(bin_dir.join("tsrs-lint.cmd"), "@node \"%~dp0\\fake-tsrs-lint.cjs\" %*\r\n")
+                .unwrap();
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let bin_path = bin_dir.join("tsrs-lint");
+            fs::write(&bin_path, format!("#!/usr/bin/env node\n{script}")).unwrap();
+            let mut perms = fs::metadata(&bin_path).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&bin_path, perms).unwrap();
+        }
+
+        fs::write(
+            dir.path().join(".oxlintrc.json"),
+            json!({
+                "categories": { "correctness": "off" },
+                "rules": {
+                    "custom/no-forbidden": ["error", { "word": "FORBIDDEN" }]
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let file_path = dir.path().join("sample.ts");
+        fs::write(&file_path, "export const x = 'FORBIDDEN';\n").unwrap();
+
+        let root_uri = file_path_to_uri(dir.path()).unwrap();
+        let file_uri = file_path_to_uri(&file_path).unwrap();
+
+        let (linter, messages) = ServerLinterBuilder::default().build(
+            &root_uri,
+            json!({
+                "typeAware": true,
+                "fixKind": "all",
+                "rulesCustomization": {
+                    "custom/no-forbidden": { "severity": "warn" }
+                }
+            }),
+        );
+        assert!(messages.is_empty(), "messages: {messages:?}");
+        let results = linter
+            .run_diagnostic(TextDocument {
+                uri: &file_uri,
+                version: None,
+                text: Some("export const x = 'FORBIDDEN';\n".into()),
+                language_id: LanguageId::default(),
+            })
+            .unwrap();
+        let diags = &results[0].1;
+        assert_eq!(diags.len(), 1, "diagnostics: {diags:#?}");
+        assert_eq!(diags[0].code, Some(Code::String("custom(no-forbidden)".into())));
+        assert_eq!(diags[0].severity, Some(DiagnosticSeverity::Warning));
+        let msg = format!("{:?}", diags[0].message);
+        assert!(msg.contains("Avoid FORBIDDEN"), "message: {msg}");
+
+        let actions = linter.get_code_actions_or_commands(code_action_params(
+            &file_uri,
+            Range::new(Position::new(0, 0), Position::new(u32::MAX, u32::MAX)),
+            CodeActionContext { only: Some(vec![CodeActionKind::QuickFix]), ..Default::default() },
+        ));
+        let titles: Vec<&str> = actions
+            .iter()
+            .filter_map(|a| match a {
+                CodeActionResponse::CodeAction(ca) => Some(ca.title.as_str()),
+                CodeActionResponse::Command(_) => None,
+            })
+            .collect();
+        assert!(
+            titles.iter().any(|t| t.contains("Disable custom/no-forbidden for this line")),
+            "expected ignore-line action for custom/no-forbidden, got: {titles:?}"
+        );
+        assert_eq!(actions.len(), 3, "expected 1 fix + 2 ignore actions, got: {titles:?}");
+
+        let (linter_off, messages_off) =
+            ServerLinterBuilder::default().build(&root_uri, json!({ "typeAware": false }));
+        assert!(messages_off.is_empty(), "messages_off: {messages_off:?}");
+        let results_off = linter_off
+            .run_diagnostic(TextDocument {
+                uri: &file_uri,
+                version: None,
+                text: Some("export const x = 'FORBIDDEN';\n".into()),
+                language_id: LanguageId::default(),
+            })
+            .unwrap();
+        assert!(results_off[0].1.is_empty(), "expected 0 diagnostics when typeAware=false");
     }
 }

@@ -8,7 +8,7 @@ use std::{
     process::Child,
     sync::{Arc, Mutex, mpsc},
     thread::JoinHandle,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use oxc_allocator::Allocator;
@@ -22,7 +22,8 @@ use super::{AllowWarnDeny, ConfigStore, DisableDirectives, ResolvedLinterState, 
 
 use crate::{
     CompositeFix, FixKind, Fixer, Message, PossibleFixes, RuleTimingRecord, RuleTimingSource,
-    RuleTimingStore, WEBSITE_BASE_RULES_URL, suppression::DiffManager,
+    RuleTimingStore, WEBSITE_BASE_RULES_URL, external_plugin_store::split_external_rule_name,
+    normalize_plugin_name, suppression::DiffManager,
 };
 
 /// State required to initialize the `tsgolint` linter.
@@ -51,7 +52,83 @@ pub struct TsGoLintState {
     with_ignore_fixes: bool,
 }
 
+const DISCOVER_EXTERNAL_RULES_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Deserialize)]
+struct ExternalRuleList {
+    version: u32,
+    rules: Vec<ExternalRuleInfo>,
+}
+
+#[derive(Deserialize)]
+struct ExternalRuleInfo {
+    name: String,
+}
+
 impl TsGoLintState {
+    /// Query the configured type-aware linter binary for extra qualified `plugin/rule` names it
+    /// implements by running `<exe> headless --list-rules`.
+    ///
+    /// Returns an empty list if no binary is found, the binary rejects the flag (e.g. Go
+    /// `tsgolint` or older `tsrs-lint`), the probe times out, or the output is not v1 JSON.
+    pub fn discover_external_rules(cwd: &Path) -> Vec<String> {
+        let Ok(executable_path) = try_find_tsgolint_executable(cwd) else {
+            return Vec::new();
+        };
+        let Ok(mut child) = std::process::Command::new(&executable_path)
+            .args(["headless", "--list-rules"])
+            .current_dir(cwd)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+        else {
+            return Vec::new();
+        };
+        let Some(mut stdout) = child.stdout.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Vec::new();
+        };
+        // Drain stdout on a worker thread so a large rule list cannot block the child on a full pipe.
+        let reader = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            stdout.read_to_end(&mut buf).ok().map(|_| buf)
+        });
+        let deadline = Instant::now() + DISCOVER_EXTERNAL_RULES_TIMEOUT;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) => {
+                    if Instant::now() >= deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break None;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(_) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+            }
+        };
+        let Some(status) = status else {
+            return Vec::new();
+        };
+        if !status.success() {
+            return Vec::new();
+        }
+        let Some(stdout_bytes) = reader.join().ok().flatten() else {
+            return Vec::new();
+        };
+        match serde_json::from_slice::<ExternalRuleList>(&stdout_bytes) {
+            Ok(list) if list.version == 1 => list.rules.into_iter().map(|rule| rule.name).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Try to create a new TsGoLintState, returning an error if the executable cannot be found.
     ///
     /// # Errors
@@ -260,14 +337,11 @@ impl TsGoLintRun {
                                                 None
                                             })
                                             .and_then(|resolved_config| {
-                                                resolved_config
-                                                    .rules
-                                                    .iter()
-                                                    .find(|(rule, _)| {
-                                                        rule.is_tsgolint_rule()
-                                                            && rule.name() == tsgolint_diagnostic.rule
-                                                    })
-                                                    .map(|(_, config)| config.severity)
+                                                resolve_tsgolint_rule_severity(
+                                                    resolved_config,
+                                                    state.config_store.external_plugin_store(),
+                                                    &tsgolint_diagnostic.rule,
+                                                )
                                             })
                                             .or_else(|| {
                                                 debug_assert!(false, "resolved_config should have a matching rule for every diagnostic we received {tsgolint_diagnostic:?}");
@@ -345,12 +419,21 @@ impl TsGoLintRun {
             Ok(Ok(output)) => {
                 let TsGoLintOutput { messages_requiring_fixes, timings } = output;
                 if let Some(rule_timing_store) = rule_timing_store {
-                    rule_timing_store.merge(timings.into_iter().map(|timing| RuleTimingRecord {
-                        source: RuleTimingSource::TypeAware,
-                        plugin_name: "typescript".to_string(),
-                        rule_name: timing.rule_name,
-                        duration: Duration::from_nanos(timing.duration),
-                        calls: timing.calls,
+                    rule_timing_store.merge(timings.into_iter().map(|timing| {
+                        let (plugin_name, rule_name) = if let Some((plugin, rule)) =
+                            split_tsgolint_rule_name(&timing.rule_name)
+                        {
+                            (plugin.into_owned(), rule.to_string())
+                        } else {
+                            ("typescript".to_string(), timing.rule_name)
+                        };
+                        RuleTimingRecord {
+                            source: RuleTimingSource::TypeAware,
+                            plugin_name,
+                            rule_name,
+                            duration: Duration::from_nanos(timing.duration),
+                            calls: timing.calls,
+                        }
                     }));
                 }
 
@@ -545,16 +628,11 @@ impl TsGoLintState {
                                     continue;
                                 };
 
-                                let severity =
-                                    resolved_config.rules.iter().find_map(|(rule, config)| {
-                                        if rule.is_tsgolint_rule()
-                                            && rule.name() == tsgolint_diagnostic.rule
-                                        {
-                                            Some(config.severity)
-                                        } else {
-                                            None
-                                        }
-                                    });
+                                let severity = resolve_tsgolint_rule_severity(
+                                    resolved_config,
+                                    self.config_store.external_plugin_store(),
+                                    &tsgolint_diagnostic.rule,
+                                );
                                 let Some(severity) = severity else {
                                     // If the severity is not found, we should not report the diagnostic
                                     continue;
@@ -676,7 +754,7 @@ impl TsGoLintState {
                     .entry(path_buf.clone())
                     .or_insert_with(|| self.config_store.resolve(&path_buf));
 
-                let rules: BTreeSet<Rule> = resolved_config
+                let mut rules: BTreeSet<Rule> = resolved_config
                     .rules
                     .iter()
                     .filter_map(|(rule, config)| {
@@ -692,6 +770,20 @@ impl TsGoLintState {
                         }
                     })
                     .collect();
+                let store = self.config_store.external_plugin_store();
+                for (rule_id, options_id, severity) in resolved_config.external_rules.iter() {
+                    if severity.is_warn_deny()
+                        && let Some(tsgolint_name) = store.tsgolint_rule_name(*rule_id)
+                    {
+                        let opts = store.resolve_rule_options(*options_id);
+                        let options = if opts.is_empty() {
+                            None
+                        } else {
+                            Some(serde_json::Value::Array(opts.to_vec()))
+                        };
+                        rules.insert(Rule { name: tsgolint_name.to_string(), options });
+                    }
+                }
 
                 config_groups.entry(rules).or_default().push(file_path);
             }
@@ -899,11 +991,42 @@ impl From<TsGoLintDiagnostic> for OxcDiagnostic {
     }
 }
 
+fn split_tsgolint_rule_name(rule_name: &str) -> Option<(Cow<'_, str>, &str)> {
+    let (raw_plugin, rule) = split_external_rule_name(rule_name)?;
+    Some((normalize_plugin_name(raw_plugin), rule))
+}
+
+fn resolve_tsgolint_rule_severity(
+    resolved_config: &ResolvedLinterState,
+    store: &crate::ExternalPluginStore,
+    rule_name: &str,
+) -> Option<AllowWarnDeny> {
+    if let Some((plugin, rule)) = split_tsgolint_rule_name(rule_name) {
+        let rule_id = store.lookup_rule_id(&plugin, rule).ok()?;
+        resolved_config
+            .external_rules
+            .iter()
+            .find(|(id, _, severity)| *id == rule_id && severity.is_warn_deny())
+            .map(|(_, _, severity)| *severity)
+    } else {
+        resolved_config
+            .rules
+            .iter()
+            .find(|(rule, _)| rule.is_tsgolint_rule() && rule.name() == rule_name)
+            .map(|(_, config)| config.severity)
+    }
+}
+
 impl From<TsGoLintRuleDiagnostic> for OxcDiagnostic {
     fn from(val: TsGoLintRuleDiagnostic) -> Self {
-        let mut d = OxcDiagnostic::warn(val.message.description)
-            .with_url(format!("{}/{}/{}.html", WEBSITE_BASE_RULES_URL, "typescript", val.rule))
-            .with_error_code("typescript", val.rule);
+        let mut d = if let Some((plugin, rule)) = split_tsgolint_rule_name(&val.rule) {
+            OxcDiagnostic::warn(val.message.description)
+                .with_error_code(plugin.into_owned(), rule.to_string())
+        } else {
+            OxcDiagnostic::warn(val.message.description)
+                .with_url(format!("{}/{}/{}.html", WEBSITE_BASE_RULES_URL, "typescript", val.rule))
+                .with_error_code("typescript", val.rule)
+        };
         if let Some(help) = val.message.help {
             d = d.with_help(help);
         }
@@ -1345,10 +1468,15 @@ fn should_skip_diagnostic(
     };
 
     if let Some(directives) = disable_directives_map.get(path) {
-        directives.contains(&tsgolint_diagnostic.rule, span)
-            || directives.contains(&format!("typescript-eslint/{}", tsgolint_diagnostic.rule), span)
-            || directives
-                .contains(&format!("@typescript-eslint/{}", tsgolint_diagnostic.rule), span)
+        if let Some((plugin, rule)) = split_tsgolint_rule_name(&tsgolint_diagnostic.rule) {
+            directives.contains(&format!("{plugin}/{rule}"), span)
+        } else {
+            directives.contains(&tsgolint_diagnostic.rule, span)
+                || directives
+                    .contains(&format!("typescript-eslint/{}", tsgolint_diagnostic.rule), span)
+                || directives
+                    .contains(&format!("@typescript-eslint/{}", tsgolint_diagnostic.rule), span)
+        }
     } else {
         debug_assert!(
             false,
@@ -1962,5 +2090,121 @@ mod test {
 
         // Identical rules should be deduplicated
         assert_eq!(rules.len(), 1, "BTreeSet should deduplicate identical rules");
+    }
+
+    #[test]
+    fn test_external_rule_diagnostic_code_and_no_builtin_url() {
+        for (raw_rule, expected_scope, expected_name) in [
+            ("custom/no-foo", "custom", "no-foo"),
+            ("@scope/pkg/no-bar", "@scope/pkg", "no-bar"),
+            ("@scope/eslint-plugin-pkg/no-baz", "@scope/pkg", "no-baz"),
+        ] {
+            let diagnostic = TsGoLintRuleDiagnostic {
+                span: Span::new(0, 5),
+                rule: raw_rule.into(),
+                message: RuleMessage {
+                    id: "msg".into(),
+                    description: "bad code".into(),
+                    help: None,
+                },
+                fixes: vec![],
+                suggestions: vec![],
+                labeled_ranges: vec![],
+                file_path: "a.ts".into(),
+            };
+            let oxc_diag = OxcDiagnostic::from(diagnostic);
+            assert_eq!(
+                oxc_diag.code,
+                OxcCode { scope: Some(expected_scope.into()), number: Some(expected_name.into()) }
+            );
+            assert_eq!(oxc_diag.url, None);
+        }
+    }
+
+    #[test]
+    fn test_external_rule_severity_and_disable_directives() {
+        use std::path::PathBuf;
+
+        use oxc_allocator::Allocator;
+        use oxc_parser::Source;
+        use oxc_span::SourceType;
+        use rustc_hash::FxHashMap;
+
+        use super::{resolve_tsgolint_rule_severity, should_skip_diagnostic};
+        use crate::{
+            AllowWarnDeny, ConfigStore, ConfigStoreBuilder, ExternalPluginStore, Oxlintrc,
+            disable_directives::DisableDirectivesBuilder,
+        };
+
+        let mut store = ExternalPluginStore::new(true);
+        store.register_tsgolint_rules([
+            "custom/no-foo".to_string(),
+            "@scope/pkg/no-bar".to_string(),
+        ]);
+        let oxlintrc: Oxlintrc = serde_json::from_value(serde_json::json!({
+            "rules": {
+                "custom/no-foo": "error",
+                "@scope/pkg/no-bar": "warn"
+            }
+        }))
+        .unwrap();
+        let config = ConfigStoreBuilder::from_oxlintrc(true, oxlintrc, None, &mut store, None)
+            .unwrap()
+            .build(&mut store)
+            .unwrap();
+        let config_store = ConfigStore::new(config, FxHashMap::default(), store);
+        let file = PathBuf::from("test.ts");
+        let resolved = config_store.resolve(&file);
+
+        assert_eq!(
+            resolve_tsgolint_rule_severity(
+                &resolved,
+                config_store.external_plugin_store(),
+                "custom/no-foo"
+            ),
+            Some(AllowWarnDeny::Deny)
+        );
+        assert_eq!(
+            resolve_tsgolint_rule_severity(
+                &resolved,
+                config_store.external_plugin_store(),
+                "@scope/pkg/no-bar"
+            ),
+            Some(AllowWarnDeny::Warn)
+        );
+        assert_eq!(
+            resolve_tsgolint_rule_severity(
+                &resolved,
+                config_store.external_plugin_store(),
+                "custom/unconfigured"
+            ),
+            None
+        );
+
+        let source = "// oxlint-disable-next-line custom/no-foo\nconst a = 1;\nconst b = 2;\n";
+        let allocator = Allocator::default();
+        let parsed = Source::from_str(source, SourceType::ts(), &allocator).parse();
+        let directives = DisableDirectivesBuilder::new().build(source, &parsed.program.comments);
+        let mut directives_map = FxHashMap::default();
+        directives_map.insert(file.clone(), directives);
+
+        let suppressed_start = u32::try_from(source.find("const a").unwrap()).unwrap();
+        let unsuppressed_start = u32::try_from(source.find("const b").unwrap()).unwrap();
+        let make_diag = |start: u32| TsGoLintRuleDiagnostic {
+            span: Span::new(start, start + 5),
+            rule: "custom/no-foo".into(),
+            message: RuleMessage { id: "id".into(), description: "desc".into(), help: None },
+            fixes: vec![],
+            suggestions: vec![],
+            labeled_ranges: vec![],
+            file_path: file.clone(),
+        };
+
+        assert!(should_skip_diagnostic(&directives_map, &file, &make_diag(suppressed_start)));
+        assert!(!should_skip_diagnostic(&directives_map, &file, &make_diag(unsuppressed_start)));
+        assert!(
+            directives_map[&file].collect_unused_disable_comments().is_empty(),
+            "suppressed external rule should mark disable directive as used"
+        );
     }
 }
