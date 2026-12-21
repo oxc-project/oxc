@@ -55,7 +55,6 @@ Prerequisites: Rust (MSRV: 1.98), Node.js, pnpm, just
 - All tools already installed (`cargo-insta`, `cargo-shear`, `ast-grep`)
 - Rust components already installed (`clippy`, `rust-docs`, `rustfmt`)
 - Use Conventional Commits for commit messages.
-- Choose verification from the changed code; reserve `just ready` for an optional broad integration checkpoint as described below.
 - Do not add extra benchmarks to a PR unless explicitly requested.
 - You run in an environment where `ast-grep` is available; whenever a search requires syntax-aware or structural matching, default to `ast-grep --lang rust -p '<pattern>'` (or set `--lang` appropriately) and avoid falling back to text-only tools like `rg` or `grep` unless I explicitly request a plain-text search.
 
@@ -65,7 +64,7 @@ Prerequisites: Rust (MSRV: 1.98), Node.js, pnpm, just
 just fmt             # Format code (run after modifications)
 just test            # Run unit/integration tests
 just conformance     # Check external suite setup first (tasks/coverage/README.md)
-just ready           # Optional broad integration checkpoint (see below)
+just ready           # Optional broad integration checkpoint
 
 # Crate-specific updates
 just ast             # Update generated files (oxc_ast changes)
@@ -79,11 +78,9 @@ More commands can be found in `justfile`.
 
 ### Local and stacked development
 
-Before selecting verification checks, read the [verification guidance](.agents/verification.md).
+Follow the [verification guide](.agents/verification.md) to choose checks, decide when to reuse results and verify each PR in a stack.
 
-- Select checks from changed code and affected consumers; for a stack, use each PR's diff against its parent.
-- Reuse passing results while tested inputs remain unchanged. Reserve `just ready` for stable integration checkpoints when broad validation is needed.
-- Preserve required subsystem checks; a passing stack tip does not establish that intermediate PRs pass. In a native GitHub stack, CI runs every job only on the lowest unmerged and top PRs; PRs in between get `Lint` and `Test Linux` (see `.github/workflows/ci.yml`).
+Keep required subsystem checks for each PR. A passing stack tip does not establish that intermediate PRs pass. In a native GitHub stack, [CI](.github/workflows/ci.yml) runs the full suite on the lowest unmerged PR and the top PR. Intermediate PRs get `Lint` and `Test Linux`.
 
 ## Manual Testing & Examples
 
@@ -123,14 +120,6 @@ Oxc uses multiple testing approaches tailored to each crate:
 - **Conformance tests**: Check the [external suite setup](tasks/coverage/README.md#external-suites) before running unfiltered coverage. Missing suites can trigger a reset of existing checkouts.
 - **Snapshot tests**: Compare actual output with saved expectations
 
-### Quick Test Commands
-
-```bash
-just test                              # Run all Rust tests
-just conformance                       # Run the default coverage suites
-cargo test -p <crate_name>             # Test specific crate
-```
-
 ### Crate-Specific Testing
 
 Each crate follows distinct testing patterns:
@@ -142,14 +131,6 @@ Each crate follows distinct testing patterns:
 #### oxc_react_compiler
 
 - Read `crates/oxc_react_compiler/AGENTS.md`; it also covers the React Compiler lint rules in `oxc_linter` and their Oxlint fixtures
-
-#### Other Crates
-
-- **oxc_traverse**: AST traversal - `cargo test -p oxc_traverse`
-- **oxc_ecmascript**: ECMAScript operations - `cargo test -p oxc_ecmascript`
-- **oxc_regular_expression**: Regex parsing - `cargo test -p oxc_regular_expression`
-- **oxc_syntax**: Syntax utilities - `cargo test -p oxc_syntax`
-- **oxc_language_server**: Editor integration - `cargo test -p oxc_language_server`
 
 ### Snapshot Testing
 
