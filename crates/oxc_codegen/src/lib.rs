@@ -1093,38 +1093,107 @@ impl<'a> Codegen<'a> {
         }
     }
 
+    fn print_member_object(&mut self, object: &Expression<'_>, ctx: Context) {
+        self.print_call_operand(
+            object,
+            Precedence::Postfix,
+            ctx.intersection(Context::FORBID_CALL),
+        );
+        self.print_inline_trailing_comments(object.node_id());
+    }
+
+    fn print_call_operand(&mut self, expr: &Expression<'_>, precedence: Precedence, ctx: Context) {
+        if !self.comments.is_empty() {
+            let needs_parens = match expr {
+                Expression::ChainExpression(_) => precedence >= Precedence::Postfix,
+                Expression::CallExpression(_) => precedence == Precedence::New,
+                Expression::ParenthesizedExpression(paren) => matches!(
+                    paren.expression,
+                    Expression::TSAsExpression(_) | Expression::TSSatisfiesExpression(_)
+                ),
+                _ => false,
+            };
+            if self.has_expression_leading_comment(expr)
+                || (needs_parens && self.has_comment_in_slot(expr.node_id(), Slot::Trailing))
+            {
+                self.print_ascii_byte(b'(');
+                self.print_leading_comments_before_expression(expr);
+                let inner = if let Expression::ParenthesizedExpression(paren) = expr {
+                    self.mark_comment_owner(paren.node_id());
+                    &paren.expression
+                } else {
+                    expr
+                };
+                inner.print_expr(self, Precedence::Lowest, Context::empty());
+                self.print_inline_trailing_comments(inner.node_id());
+                self.print_ascii_byte(b')');
+                return;
+            }
+        }
+        expr.print_expr(self, precedence, ctx);
+    }
+
     fn print_arguments(
         &mut self,
         id: NodeId,
         span: Span,
         arguments: &[Argument<'_>],
+        quoted_argument: Option<usize>,
         ctx: Context,
     ) {
         self.print_ascii_byte(b'(');
 
         let dangling = self.take_comments(id, Slot::Dangling);
-        if dangling.is_some()
+        let multiline = dangling.is_some()
             || (!self.comments.is_empty()
-                && arguments.iter().any(|item| self.has_argument_comments(item.node_id())))
-        {
-            self.indent();
+                && arguments.iter().any(|item| self.has_argument_comments(item.node_id())));
+        if !multiline && quoted_argument.is_none() {
+            self.print_list(arguments, ctx);
+        } else {
+            if multiline {
+                self.indent();
+            }
             for (index, item) in arguments.iter().enumerate() {
-                self.print_argument_start(item.node_id());
-                item.print(self, ctx);
+                if multiline {
+                    if matches!(item, Argument::SequenceExpression(_))
+                        || matches!(item, Argument::ArrowFunctionExpression(arrow) if arrow.pife)
+                        || matches!(item, Argument::FunctionExpression(func) if func.pife)
+                    {
+                        self.print_argument_indent();
+                    } else {
+                        self.print_argument_start(item.node_id());
+                    }
+                }
+                if quoted_argument == Some(index)
+                    && let Argument::StringLiteral(lit) = item
+                {
+                    self.print_string_literal(lit, false);
+                } else {
+                    // Without parentheses the trailing comment would attach to the type on reparse.
+                    let wrap = dangling.is_some()
+                        && index + 1 == arguments.len()
+                        && matches!(
+                            item,
+                            Argument::TSAsExpression(_) | Argument::TSSatisfiesExpression(_)
+                        );
+                    self.wrap(wrap, |p| item.print(p, ctx));
+                }
                 if index + 1 < arguments.len() {
                     self.print_comma();
                 }
-                self.print_trailing_comments(item.node_id());
+                if multiline {
+                    self.print_trailing_comments(item.node_id());
+                }
             }
-            if let Some(comments) = dangling {
-                self.print_standalone_comments(&comments);
-            } else if self.last_byte() != Some(b'\n') {
-                self.print_soft_newline();
+            if multiline {
+                if let Some(comments) = dangling {
+                    self.print_standalone_comments(&comments);
+                } else if self.last_byte() != Some(b'\n') {
+                    self.print_soft_newline();
+                }
+                self.dedent();
+                self.print_indent();
             }
-            self.dedent();
-            self.print_indent();
-        } else {
-            self.print_list(arguments, ctx);
         }
         // End mapping at the gen position OF `)`, not past it. Matches
         // esbuild/Babel and avoids shadowing the next AST node's start.
@@ -1135,7 +1204,12 @@ impl<'a> Codegen<'a> {
     fn print_argument_start(&mut self, id: NodeId) {
         if let Some(comments) = self.take_comments(id, Slot::Leading) {
             self.print_standalone_comments(&comments);
-        } else if self.last_byte() != Some(b'\n') {
+        }
+        self.print_argument_indent();
+    }
+
+    fn print_argument_indent(&mut self) {
+        if self.last_byte() != Some(b'\n') {
             self.print_soft_newline();
         }
         self.print_indent();

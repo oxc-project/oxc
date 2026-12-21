@@ -28,13 +28,9 @@
 //!
 //! | Helper                                  | Pattern                                                                |
 //! | --------------------------------------- | ---------------------------------------------------------------------- |
-//! | [`try_print_require_call`]              | `require("...")`                                                       |
-//! | [`try_print_define_property_call`]      | `Object.defineProperty(_, "name", ...)` / `Reflect....`                |
+//! | [`quoted_argument`]                     | `require("...")`, `Object.defineProperty(_, "name", ...)` / `Reflect…`  |
 //! | [`try_print_exports_assignment_target`] | `exports[STR] = ...` / `exports.<non-ascii> = ...` / `module.exports…` |
 //! | [`try_print_equality_string`]           | `key === "default"` / `key === "__esModule"` (and `==` / `!=` / `!==`) |
-//!
-//! Each helper returns `true` if it printed the construct, so the caller can
-//! fall back to the default print path when the helper declines.
 //!
 //! [cjs-module-lexer]: https://github.com/nodejs/cjs-module-lexer
 
@@ -43,13 +39,8 @@ use oxc_ast::ast::{
     Expression,
 };
 use oxc_str::JSStr;
-use oxc_syntax::precedence::Precedence;
 
-use crate::{
-    Codegen, Context,
-    binary_expr_visitor::BinaryishOperator,
-    r#gen::{Gen, GenExpr},
-};
+use crate::{Codegen, Context, binary_expr_visitor::BinaryishOperator};
 
 /// Return `true` if `expr` prints as `exports` or `module.exports` (respecting symbol renames).
 fn is_exports_or_module_exports(p: &Codegen<'_>, expr: &Expression<'_>) -> bool {
@@ -67,60 +58,18 @@ fn is_exports_or_module_exports(p: &Codegen<'_>, expr: &Expression<'_>) -> bool 
     }
 }
 
-/// Print `require("...")` with a plain string literal so `cjs-module-lexer`
-/// can detect re-export sources.
-///
-/// Skips the argument comments that `print_arguments` would preserve.
-pub fn try_print_require_call(p: &mut Codegen<'_>, call: &CallExpression<'_>) -> bool {
-    if !p.options.minify {
-        return false;
-    }
-    let Some(str_lit) = call.common_js_require() else {
-        return false;
-    };
-    p.print_ascii_byte(b'(');
-    p.print_string_literal(str_lit, false);
-    p.add_source_mapping_end(call.span);
-    p.print_ascii_byte(b')');
-    true
-}
-
-/// Print `Object.defineProperty(_, "name", ...)` / `Reflect.defineProperty(...)`
-/// with the property-name argument as a plain string literal so
-/// `cjs-module-lexer` can detect the export.
-///
-/// Skips the argument comments that `print_arguments` would preserve.
-pub fn try_print_define_property_call(
-    p: &mut Codegen<'_>,
-    call: &CallExpression<'_>,
-    ctx: Context,
-) -> bool {
-    if !p.options.minify {
-        return false;
-    }
-    let Some(Argument::StringLiteral(name)) = call.arguments.get(1) else {
-        return false;
-    };
-    if !call.callee.is_specific_member_access("Object", "defineProperty")
-        && !call.callee.is_specific_member_access("Reflect", "defineProperty")
+/// Argument that must stay a plain string literal for `cjs-module-lexer`.
+pub fn quoted_argument(call: &CallExpression<'_>) -> Option<usize> {
+    if call.common_js_require().is_some() {
+        Some(0)
+    } else if matches!(call.arguments.get(1), Some(Argument::StringLiteral(_)))
+        && (call.callee.is_specific_member_access("Object", "defineProperty")
+            || call.callee.is_specific_member_access("Reflect", "defineProperty"))
     {
-        return false;
+        Some(1)
+    } else {
+        None
     }
-    p.print_ascii_byte(b'(');
-    for (i, arg) in call.arguments.iter().enumerate() {
-        if i != 0 {
-            p.print_comma();
-            p.print_soft_space();
-        }
-        if i == 1 {
-            p.print_string_literal(name, false);
-        } else {
-            arg.print(p, ctx);
-        }
-    }
-    p.add_source_mapping_end(call.span);
-    p.print_ascii_byte(b')');
-    true
 }
 
 /// Print `exports[STR] = …` / `module.exports[STR] = …` (under `minify`) and
@@ -145,16 +94,13 @@ pub fn try_print_exports_assignment_target(
             {
                 return false;
             }
-            member.object.print_expr(
-                p,
-                Precedence::Postfix,
-                ctx.intersection(Context::FORBID_CALL),
-            );
+            p.mark_comment_owner(member.node_id());
+            p.print_member_object(&member.object, ctx);
             if member.optional {
                 p.print_str("?.");
             }
             p.print_ascii_byte(b'[');
-            p.print_string_literal(key, false);
+            p.print_module_string(key);
             p.print_ascii_byte(b']');
             true
         }
@@ -166,13 +112,9 @@ pub fn try_print_exports_assignment_target(
                 && is_exports_or_module_exports(p, &member.object) =>
         {
             p.mark_comment_owner(member.node_id());
-            p.mark_comment_owner(member.property.node_id());
-            member.object.print_expr(
-                p,
-                Precedence::Postfix,
-                ctx.intersection(Context::FORBID_CALL),
-            );
+            p.print_member_object(&member.object, ctx);
             p.print_ascii_byte(b'[');
+            p.print_leading_comments_anchored_to_self(member.property.node_id());
             p.add_source_mapping_for_name(member.property.span, &member.property.name);
             p.print_string_impl(JSStr::from(member.property.name.as_str()), false);
             p.print_ascii_byte(b']');
