@@ -302,10 +302,6 @@ impl Builder<'_> {
             return Borrows::default();
         }
         let parent_lends_none = item.parent.is_some_and(|parent| t.lends_no_marker(parent));
-        // A suppressed self-closing element lends no `/>`: its source's own end prints with it (`<br>`, `<br />`);
-        // nor a Svelte `<script>` / `<style>` its `>` (`Tree::keeps_end_tag_whole`)
-        let lends_closing_end =
-            |id: NodeId| !((t[id].suppressed && t[id].self_closing) || t.keeps_end_tag_whole(id));
         // Astro's `jsx`: JS lays out the children as JSX, whose tags lend no marker, but in an element it writes whole (`<pre>`)
         let jsx = |parent: Option<NodeId>| {
             t.rules.jsx_template && parent.is_some_and(|parent| !t[parent].whitespace_sensitive())
@@ -322,14 +318,13 @@ impl Builder<'_> {
                     // Their `{` is lent like `{{`, so a fill measures it with the word glued before it, as Prettier does
                     && !t.lends_no_closing_end(prev)
                     && !t[prev].text_like
-                    && lends_closing_end(prev)
             }) && glued_before,
             last_child_closing_end: item.last_child.is_some_and(|last| {
                 t[last].glued_after()
                     && !jsx(Some(id))
                     && !t[last].ends_in_text_like
                     && !t.lends_no_marker(last)
-                    && lends_closing_end(last)
+                    && !t.keeps_end_tag_whole(last)
             }) && !item.pre_like,
             parent_closing_start: item.next.is_none()
                 && glued_after

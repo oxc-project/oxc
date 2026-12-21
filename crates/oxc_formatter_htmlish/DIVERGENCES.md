@@ -811,7 +811,42 @@ A `prettier-ignore`d last child whose closing `>` its parent borrows prints its 
 Prettier strips it only when the next sibling borrows it, so the parent prints it a second time.
 A `prettier-ignore`d self-closing element lends nothing: its source's own end (`<br>`, `<br />`) prints with it, as written,
 where Prettier prints the parent's `/>` after it too (`<b><!-- prettier-ignore --><br /></b>` prints `<br />/></b>`).
+Nothing breaks right after it either, a line break there would render (`<img src="a">x`, `<img src="a"></span>`):
+Prettier cuts its source short there instead (`src="a/>x`, `src="a">⏎/></span>`, `<svg   a="b" />x` printing `<svg   a="b"/>x`).
+In Angular's `i18n` content too, a `prettier-ignore`d last child keeps its end tag whole (`</b  ></span>`), where Prettier prints `</b  >></span>`.
 
+## conditional-comment-kept
+
+- Why: invariant
+- Pin: `tests/fixtures/html/conditional-comment-kept.html`
+
+```html
+<!-- input -->
+<p>a<!--[if IE]><!--><SPAN><!--<![endif]-->b</SPAN>c</p>
+<div><!-- prettier-ignore --><!--[if IE]><!--><p><!--<![endif]--></div>
+<!-- prettier-ignore --><!--[if IE]><!--><span><!--<![endif]-->
+
+<!-- ours -->
+<p>a<!--[if IE]><!--><span><!--<![endif]-->b</span>c</p>
+<div>
+  <!-- prettier-ignore -->
+  <!--[if IE]><!--><p><!--<![endif]-->
+</div>
+<!-- prettier-ignore --><!--[if IE]><!--><span><!--<![endif]-->
+
+<!-- prettier -->
+<p>a<span>b</span>c</p>
+<div>
+  <!-- prettier-ignore -->
+  <!--[if IE]><!--><p>
+</div>
+<!-- prettier-ignore --><!--[if IE]><!--><span>
+```
+
+Prettier loses comments where an element after a conditional start (`<!--[if IE]><!-->`) takes the comments around its start tag as its own:
+glued between texts, it is rebuilt into one text with them from its name and child alone;
+with no end tag, a `prettier-ignore`d one is cut at its start tag, before the `<!--<![endif]-->` it took.
+Ours rebuilds no such element into a text, and ends one with no end tag past the comment it took (`Tree::source_end`).
 ## suppressed-end-tag-whole
 
 - Why: uniform-rule (same construct, same output: a suppressed node's start tag, which Prettier never breaks before)

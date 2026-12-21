@@ -149,7 +149,14 @@ pub fn closing_start_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
 pub fn closing_end_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
     let item = &t[id];
     match t.kind(id) {
-        NodeKind::ConditionalComment(_) | NodeKind::ConditionalEnd => Marker::one("[endif]-->"),
+        // HTML ends a comment at `--!>` too: as written, or a suppressed one would be sliced short
+        NodeKind::ConditionalComment(_) | NodeKind::ConditionalEnd => {
+            Marker::one(if item.span.slice(t.source()).ends_with("--!>") {
+                "[endif]--!>"
+            } else {
+                "[endif]-->"
+            })
+        }
         NodeKind::ConditionalStart(_) => Marker::one("]><!-->"),
         NodeKind::Interpolation(_) => Marker::one("}}"),
         NodeKind::AstroExpression(_) | NodeKind::SvelteTag(_) => Marker::one("}"),

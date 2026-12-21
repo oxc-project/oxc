@@ -104,8 +104,10 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         let content = node_content(t, id);
         let opening = opening_end_borrowed(t, id).then_some(soft_line_break());
         // `<pre>` keeps `</pre>` whole, as its children do
+        // A suppressed last child keeps its end tag whole, as the children print it (`</b  ></span>`)
         let closing = (!item.pre_like
-            && (closing_start_borrowed(t, id) || item.borrows.last_child_closing_end))
+            && (closing_start_borrowed(t, id)
+                || (item.borrows.last_child_closing_end && !t[last].suppressed)))
             .then_some(
                 // `<x />` as the children print it
                 if item.borrows.last_child_closing_end && t[last].self_closing {
@@ -173,7 +175,7 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
             && t[last].glued_after()
             && !item.borrows.last_child_closing_end
         {
-            // `x</>`, `{/if}</span>`, `</script></span>` in Svelte: no marker for a line break to go in
+            // `x</>`, `{/if}</span>`, `</script></span>` in Svelte, a suppressed `<br></span>`: no marker for a line break to go in
         } else if t[last].ends_in_pre {
             // `<div><pre />⏎<b>x</b></div>`: the unclosed `pre` ends here, so a line break would be its content
             // (DIVERGENCES.md#pre-content-without-end-tag).
@@ -294,8 +296,13 @@ fn node_content<'a>(t: &'a Tree<'a>, id: NodeId) -> &'a str {
         end += closing_start_marker(t, id).len();
     } else if t[id].borrows.last_child_closing_end {
         let last = item.last_child.expect("borrowed by the last child");
-        end -= closing_end_marker(t, last).len();
-        if !t.is_unclosed(last) {
+        // A void element's `/>` is written `>` where its source has it (`<br>`)
+        end -= if t[last].self_closing && t.element(last).is_some_and(|el| !el.self_closing) {
+            1
+        } else {
+            closing_end_marker(t, last).len()
+        };
+        if !t.is_unclosed(last) && !t[last].suppressed {
             // The whitespace before the marker is inside the last child's tag (`</a⏎>`, `<x />`), not content:
             // the line before the marker prints it, and kept as written, that line would add to it every pass
             return t.source()[start..end].trim_ascii_end();
