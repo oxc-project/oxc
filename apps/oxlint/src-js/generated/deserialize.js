@@ -984,35 +984,33 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     var { int32 } = STATE,
       pos32 = pos >> 2,
       node$0,
-      start,
-      end,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("MetaProperty")),
         (node$0.meta = null),
         (node$0.property = null),
-        (node$0.start = start = int32[pos32]),
-        (node$0.end = end = int32[pos32 + 1]),
+        (node$0.start = start),
+        (node$0.end = end),
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0
       )),
-      importStart = int32[pos32],
-      importEnd = int32[pos32 + 1] === 0 ? 0 : (importStart + 6) | 0;
+      importEnd = end === 0 ? 0 : (start + 6) | 0;
     node.meta = (
       (node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
       (node$0.name = "import"),
       (node$0.optional = false),
       (node$0.typeAnnotation = null),
-      (node$0.start = importStart),
+      (node$0.start = start),
       (node$0.end = importEnd),
-      (node$0.range = [importStart, importEnd]),
+      (node$0.range = [start, importEnd]),
       (node$0.parent = parent),
       node$0
     );
-    var metaEnd = int32[pos32 + 1],
-      metaStart = metaEnd === 0 ? 0 : (metaEnd - 4) | 0;
+    var metaStart = end === 0 ? 0 : (end - 4) | 0;
     node.property = (
       (node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
@@ -1020,8 +1018,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       (node$0.optional = false),
       (node$0.typeAnnotation = null),
       (node$0.start = metaStart),
-      (node$0.end = metaEnd),
-      (node$0.range = [metaStart, metaEnd]),
+      (node$0.end = end),
+      (node$0.range = [metaStart, end]),
       (node$0.parent = parent),
       node$0
     );
@@ -1032,35 +1030,33 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     var { int32 } = STATE,
       pos32 = pos >> 2,
       node$0,
-      start,
-      end,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("MetaProperty")),
         (node$0.meta = null),
         (node$0.property = null),
-        (node$0.start = start = int32[pos32]),
-        (node$0.end = end = int32[pos32 + 1]),
+        (node$0.start = start),
+        (node$0.end = end),
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0
       )),
-      newStart = int32[pos32],
-      newEnd = int32[pos32 + 1] === 0 ? 0 : (newStart + 3) | 0;
+      newEnd = end === 0 ? 0 : (start + 3) | 0;
     node.meta = (
       (node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
       (node$0.name = "new"),
       (node$0.optional = false),
       (node$0.typeAnnotation = null),
-      (node$0.start = newStart),
+      (node$0.start = start),
       (node$0.end = newEnd),
-      (node$0.range = [newStart, newEnd]),
+      (node$0.range = [start, newEnd]),
       (node$0.parent = parent),
       node$0
     );
-    var targetEnd = int32[pos32 + 1],
-      targetStart = targetEnd === 0 ? 0 : (targetEnd - 6) | 0;
+    var targetStart = end === 0 ? 0 : (end - 6) | 0;
     node.property = (
       (node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
@@ -1068,8 +1064,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       (node$0.optional = false),
       (node$0.typeAnnotation = null),
       (node$0.start = targetStart),
-      (node$0.end = targetEnd),
-      (node$0.range = [targetStart, targetEnd]),
+      (node$0.end = end),
+      (node$0.range = [targetStart, end]),
       (node$0.parent = parent),
       node$0
     );

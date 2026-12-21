@@ -799,26 +799,26 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeImportMeta = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       node = {
         type: "MetaProperty",
         meta: null,
         property: null,
-        start: int32[pos32],
-        end: int32[pos32 + 1],
+        start,
+        end,
       },
-      importStart = int32[pos32],
-      importEnd = int32[pos32 + 1] === 0 ? 0 : (importStart + 6) | 0;
+      importEnd = end === 0 ? 0 : (start + 6) | 0;
     node.meta = {
       type: "Identifier",
       decorators: [],
       name: "import",
       optional: false,
       typeAnnotation: null,
-      start: importStart,
+      start,
       end: importEnd,
     };
-    var metaEnd = int32[pos32 + 1],
-      metaStart = metaEnd === 0 ? 0 : (metaEnd - 4) | 0;
+    var metaStart = end === 0 ? 0 : (end - 4) | 0;
     node.property = {
       type: "Identifier",
       decorators: [],
@@ -826,33 +826,33 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       optional: false,
       typeAnnotation: null,
       start: metaStart,
-      end: metaEnd,
+      end,
     };
     return node;
   },
   deserializeNewTarget = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       node = {
         type: "MetaProperty",
         meta: null,
         property: null,
-        start: int32[pos32],
-        end: int32[pos32 + 1],
+        start,
+        end,
       },
-      newStart = int32[pos32],
-      newEnd = int32[pos32 + 1] === 0 ? 0 : (newStart + 3) | 0;
+      newEnd = end === 0 ? 0 : (start + 3) | 0;
     node.meta = {
       type: "Identifier",
       decorators: [],
       name: "new",
       optional: false,
       typeAnnotation: null,
-      start: newStart,
+      start,
       end: newEnd,
     };
-    var targetEnd = int32[pos32 + 1],
-      targetStart = targetEnd === 0 ? 0 : (targetEnd - 6) | 0;
+    var targetStart = end === 0 ? 0 : (end - 6) | 0;
     node.property = {
       type: "Identifier",
       decorators: [],
@@ -860,7 +860,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       optional: false,
       typeAnnotation: null,
       start: targetStart,
-      end: targetEnd,
+      end,
     };
     return node;
   },

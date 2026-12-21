@@ -55,17 +55,16 @@ impl ESTree for ClassSuperTypeArguments<'_, '_> {
 #[estree(
     ts_type = "IdentifierName",
     raw_deser = "
-        var importStart = DESER[i32](POS_OFFSET.span.start);
-        var importEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : ((importStart + 6) | 0);
+        var importEnd = THIS.end === 0 ? 0 : ((THIS.start + 6) | 0);
         INLINING_BARRIER();
         var importIdent = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),
             name: 'import',
             ...(IS_TS && { optional: false, typeAnnotation: null }),
-            start: importStart,
+            start: THIS.start,
             end: importEnd,
-            ...(RANGE && { range: [importStart, importEnd] }),
+            ...(RANGE && { range: [THIS.start, importEnd] }),
             ...(PARENT && { parent }),
         };
         importIdent
@@ -92,8 +91,7 @@ impl ESTree for ImportMetaMeta<'_> {
 #[estree(
     ts_type = "IdentifierName",
     raw_deser = "
-        var metaEnd = DESER[i32](POS_OFFSET.span.end);
-        var metaStart = metaEnd === 0 ? 0 : ((metaEnd - 4) | 0);
+        var metaStart = THIS.end === 0 ? 0 : ((THIS.end - 4) | 0);
         INLINING_BARRIER();
         var metaIdent = {
             type: 'Identifier',
@@ -101,8 +99,8 @@ impl ESTree for ImportMetaMeta<'_> {
             name: 'meta',
             ...(IS_TS && { optional: false, typeAnnotation: null }),
             start: metaStart,
-            end: metaEnd,
-            ...(RANGE && { range: [metaStart, metaEnd] }),
+            end: THIS.end,
+            ...(RANGE && { range: [metaStart, THIS.end] }),
             ...(PARENT && { parent }),
         };
         metaIdent
@@ -129,17 +127,16 @@ impl ESTree for ImportMetaProperty<'_> {
 #[estree(
     ts_type = "IdentifierName",
     raw_deser = "
-        var newStart = DESER[i32](POS_OFFSET.span.start);
-        var newEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : ((newStart + 3) | 0);
+        var newEnd = THIS.end === 0 ? 0 : ((THIS.start + 3) | 0);
         INLINING_BARRIER();
         var newIdent = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),
             name: 'new',
             ...(IS_TS && { optional: false, typeAnnotation: null }),
-            start: newStart,
+            start: THIS.start,
             end: newEnd,
-            ...(RANGE && { range: [newStart, newEnd] }),
+            ...(RANGE && { range: [THIS.start, newEnd] }),
             ...(PARENT && { parent }),
         };
         newIdent
@@ -166,8 +163,7 @@ impl ESTree for NewTargetMeta<'_> {
 #[estree(
     ts_type = "IdentifierName",
     raw_deser = "
-        var targetEnd = DESER[i32](POS_OFFSET.span.end);
-        var targetStart = targetEnd === 0 ? 0 : ((targetEnd - 6) | 0);
+        var targetStart = THIS.end === 0 ? 0 : ((THIS.end - 6) | 0);
         INLINING_BARRIER();
         var targetIdent = {
             type: 'Identifier',
@@ -175,8 +171,8 @@ impl ESTree for NewTargetMeta<'_> {
             name: 'target',
             ...(IS_TS && { optional: false, typeAnnotation: null }),
             start: targetStart,
-            end: targetEnd,
-            ...(RANGE && { range: [targetStart, targetEnd] }),
+            end: THIS.end,
+            ...(RANGE && { range: [targetStart, THIS.end] }),
             ...(PARENT && { parent }),
         };
         targetIdent

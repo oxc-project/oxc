@@ -821,31 +821,31 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeImportMeta = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       previousParent = parent,
       node = (parent = {
         type: "MetaProperty",
         meta: null,
         property: null,
-        start: int32[pos32],
-        end: int32[pos32 + 1],
+        start,
+        end,
         parent,
       }),
-      importStart = int32[pos32],
-      importEnd = int32[pos32 + 1] === 0 ? 0 : (importStart + 6) | 0;
+      importEnd = end === 0 ? 0 : (start + 6) | 0;
     node.meta = {
       type: "Identifier",
       name: "import",
-      start: importStart,
+      start,
       end: importEnd,
       parent,
     };
-    var metaEnd = int32[pos32 + 1],
-      metaStart = metaEnd === 0 ? 0 : (metaEnd - 4) | 0;
+    var metaStart = end === 0 ? 0 : (end - 4) | 0;
     node.property = {
       type: "Identifier",
       name: "meta",
       start: metaStart,
-      end: metaEnd,
+      end,
       parent,
     };
     parent = previousParent;
@@ -854,31 +854,31 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeNewTarget = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       previousParent = parent,
       node = (parent = {
         type: "MetaProperty",
         meta: null,
         property: null,
-        start: int32[pos32],
-        end: int32[pos32 + 1],
+        start,
+        end,
         parent,
       }),
-      newStart = int32[pos32],
-      newEnd = int32[pos32 + 1] === 0 ? 0 : (newStart + 3) | 0;
+      newEnd = end === 0 ? 0 : (start + 3) | 0;
     node.meta = {
       type: "Identifier",
       name: "new",
-      start: newStart,
+      start,
       end: newEnd,
       parent,
     };
-    var targetEnd = int32[pos32 + 1],
-      targetStart = targetEnd === 0 ? 0 : (targetEnd - 6) | 0;
+    var targetStart = end === 0 ? 0 : (end - 6) | 0;
     node.property = {
       type: "Identifier",
       name: "target",
       start: targetStart,
-      end: targetEnd,
+      end,
       parent,
     };
     parent = previousParent;
