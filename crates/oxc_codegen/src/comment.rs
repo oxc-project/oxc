@@ -224,7 +224,7 @@ impl Codegen<'_> {
         }
     }
 
-    pub(crate) fn ts_trailing_comment_breaks_line(&self, id: NodeId) -> bool {
+    pub(crate) fn trailing_comment_breaks_line(&self, id: NodeId) -> bool {
         self.comments_break_line(id, Slot::Trailing)
     }
 

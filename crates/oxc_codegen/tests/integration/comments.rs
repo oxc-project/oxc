@@ -36,6 +36,11 @@ fn test_comments_preserved_once_and_idempotent() {
         "do /* empty */ ; // next\nwhile (x);",
         "try {} // a\ncatch (e // b\n) {} // c\nfinally {}",
         "for (let i = 0; i // test\n; i++ // update\n) {}",
+        "await /* a */ using x = f(); for (await /* b */ using /* c */ y of ys) {}",
+        "const o = { get /* open */ [/* key */ k /* end */] /* params */ () {} };",
+        "const a = [.../* spread */ xs, /* end */];",
+        "const t = tag /* tag */ `value = ${x /* inner */}`;",
+        "(x // trailing\n)++;",
         "const [\n/* one */\nx\n/* two */,\n/* three */\n] /* four */ = [];",
         "const { x, // tail\n} = obj;",
         "function f(x, // tail\n) // body\n{}",
@@ -126,6 +131,7 @@ fn minify_keeps_comments_in_place() {
         ("(/* left */ a + b) /* sum */ * c;", "(/* left */a+b)/* sum */*c;"),
         (r#"(/* key */ "default") === key;"#, r#"(/* key */"default")===key;"#),
         ("{ const x = 1 /* end */; }", "{const x=1/* end */;}"),
+        ("for (await /* c */ using x of xs) {}", "for(await using/* c */x of xs){}"),
         ("const { x: /* same */ x } = obj;", "const{x:/* same */x}=obj;"),
         ("({ x: /* same */ x } = obj);", "({x:/* same */x}=obj);"),
         ("const [a, , // hole\nb] = xs;", "const[a,,// hole\nb]=xs;"),
@@ -226,6 +232,11 @@ fn member_and_call_comments() {
 
 #[test]
 fn expression_operand_comments() {
+    test_same("const t = tag /* tag */`value = ${x /* inner */}`;\n");
+    test_same("const x = await /* value */ f();\n");
+    test_same("const x = /** @type {Foo} */ ({});\n");
+    test("const x = /** @type {*} */ (1);", "const x = /** @type {*} */ 1;\n");
+    test_same("(x // trailing\n)++;\n");
     test_same("a /* test */ ? /* yes */ b /* then */ : /* no */ c;\n");
     test_same("a // test\n? b // then\n: c;\n");
     test_same("a /* first */, /* second */ b, // b\nc;\n");
@@ -239,6 +250,12 @@ fn expression_operand_comments() {
         ("a ? (b + c) // sum\n: d;", "a ? b + c // sum\n: d;\n"),
         ("a / /* divisor */ (b);", "a / /* divisor */ b;\n"),
         ("a, (b) /* x */, c;", "a, b /* x */, c;\n"),
+        ("a && (b /* end */);", "a && (b /* end */);\n"),
+        ("a ? b : (c /* end */);", "a ? b : (c /* end */);\n"),
+        ("const x = ((/* first */ a), b);", "const x = ((/* first */ a), b);\n"),
+        ("!(a /* end */);", "!(a /* end */);\n"),
+        ("const a = [...(xs /* end */)];", "const a = [...(xs /* end */)];\n"),
+        ("(x // end\n) as T;", "(x // end\n) as T;\n"),
     ] {
         test_with_parse_options(
             source,
@@ -247,6 +264,15 @@ fn expression_operand_comments() {
         );
         test_same(expected);
     }
+}
+
+#[test]
+fn object_and_array_literal_comments() {
+    test_same("const o = { x /* key */: x };\n");
+    test_same("const o = { [k /* inside */] /* outside */: v };\n");
+    test_same("const o = { .../* spread */ value };\n");
+    test("const a = [value,\n // end\n];", "const a = [value // end\n];\n");
+    test("const o = { value,\n /* end */ };", "const o = { value /* end */ };\n");
 }
 
 #[test]
@@ -265,6 +291,9 @@ fn destructuring_comments() {
 
 #[test]
 fn parameter_list_comments() {
+    test_same("type F = <T,> /* open */(x: T) /* close */ => T;\n");
+    test_same("type F = new <T,> /* open */(x: T) /* close */ => T;\n");
+    test_same("interface I {\n\tnew () /* a */: T;\n\t() /* b */: T;\n\tf() /* c */: T;\n}\n");
     test_same("function f /* params */(x /* a */ = /* b */ 1, .../* c */ rest /* d */) // e\n{}\n");
     test_same("function f(...xs: T[] /* type */) /* body */ {}\n");
     test_same("const f = (x /* param */) /* arrow */ => x;\n");
@@ -308,6 +337,9 @@ fn module_declaration_comments() {
 
 #[test]
 fn control_flow_comments() {
+    test("for (await /* c */ using x of xs) {}", "for (await using /* c */ x of xs) {}\n");
+    test_same("try {} catch /* param */ (err) {}\n");
+    test_same("switch (x) {\n\tdefault /* last */: break;\n}\n");
     test_same("if (x) {} /* a */ else if (y) {} /* b */ else {}\n");
     test_same("try {} /* a */ catch (/* b */ e /* c */) /* d */ {} /* e */ finally {}\n");
     test_same("try {} // a\ncatch (e // b\n) {} // c\nfinally {}\n");
@@ -374,6 +406,15 @@ fn typescript_type_annotation_comments() {
 
 #[test]
 fn typescript_inline_type_comments() {
+    test_same("type T = (x: unknown) => asserts /* name */ x is X;\n");
+    test_same("type T<V,> = V extends infer U /* name */ extends X ? U : never;\n");
+    for source in ["type T = keyof /* keys */ (A | B);\n", "type T = A & /* rest */ (B | C);\n"] {
+        test_with_parse_options(
+            source,
+            source,
+            oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+        );
+    }
     test_same(
         "interface I</* p */ T,> {\n\t/* member */ f(x: Box</* arg */ T /* end */>): T /* result */;\n}\n",
     );
@@ -387,6 +428,7 @@ fn typescript_inline_type_comments() {
 
 #[test]
 fn typescript_declaration_comments() {
+    test_same("import /* before */ A /* after */ = B.C;\n");
     test_same("enum F {\n\tA /* live */ = 1\n}\n");
     test(
         r#"enum E { A /* a */ = 1, "B" /* b */ = 2, [/* c */ "C" /* d */] = 3, [/* e */ `D` /* f */] = 4 }"#,
