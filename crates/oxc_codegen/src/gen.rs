@@ -2305,6 +2305,24 @@ impl GenExpr for YieldExpression<'_> {
 
 impl GenExpr for UpdateExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
+        let id = self.argument.node_id();
+        let wrap_operand = !p.comments.is_empty()
+            && (p.has_leading_or_trailing_comments(id)
+                || p.has_comment_in_slot(self.node_id(), Slot::Dangling));
+        let print_operand = |p: &mut Codegen| {
+            if !wrap_operand {
+                return self.argument.print_expr(p, self.precedence(), ctx);
+            }
+            // Keep line breaks inside the operand so they cannot separate a postfix operator.
+            p.print_ascii_byte(b'(');
+            p.print_inline_leading_comments(id);
+            self.argument.print_expr(p, Precedence::Lowest, ctx);
+            p.print_inline_trailing_comments(id);
+            if !self.prefix {
+                p.print_inline_comments(self.node_id(), Slot::Dangling);
+            }
+            p.print_ascii_byte(b')');
+        };
         let operator = self.operator.as_str();
         p.wrap(precedence >= self.precedence(), |p| {
             if self.prefix {
@@ -2313,11 +2331,11 @@ impl GenExpr for UpdateExpression<'_> {
                 p.print_str(operator);
                 p.prev_op = Some(self.operator.into());
                 p.prev_op_end = p.code().len();
-                p.print_inline_leading_comments(self.argument.node_id());
-                self.argument.print_expr(p, Precedence::Prefix, ctx);
+                p.print_dangling_operand_comments(self.node_id());
+                print_operand(p);
             } else {
                 p.add_source_mapping(self.span);
-                print_postfix_operand(&self.argument, p, Precedence::Postfix, ctx);
+                print_operand(p);
                 p.print_space_before_operator(self.operator.into());
                 p.print_str(operator);
                 p.prev_op = Some(self.operator.into());

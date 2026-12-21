@@ -46,6 +46,10 @@ fn test_comments_preserved_once_and_idempotent() {
         "const a = [.../* spread */ xs, /* end */];",
         "const t = tag /* tag */ `value = ${x /* inner */}`;",
         "(x // trailing\n)++;",
+        "++ /* outer */ (/* before */ x /* after */);",
+        "(/* before */ obj[k] /* after */) /* outer */ --;",
+        "function f() { return (// before\nx)++; }",
+        "((x) // after\n)++;",
         "const [\n/* one */\nx\n/* two */,\n/* three */\n] /* four */ = [];",
         "const { x, // tail\n} = obj;",
         "function f(x, // tail\n) // body\n{}",
@@ -260,6 +264,11 @@ fn expression_operand_comments() {
     test_same("const x = /** @type {Foo} */ ({});\n");
     test("const x = /** @type {*} */ (1);", "const x = /** @type {*} */ 1;\n");
     test_same("(x // trailing\n)++;\n");
+    test_same("(/* before */ x)++;\n");
+    test_same("--(obj.x /* after */);\n");
+    test("++ /* before */ (x);", "++/* before */ (x);\n");
+    test("(x) /* after */ --;", "(x /* after */)--;\n");
+    test("((x) // after\n)++;", "(x // after\n)++;\n");
     test_same("a /* test */ ? /* yes */ b /* then */ : /* no */ c;\n");
     test_same("a // test\n? b // then\n: c;\n");
     test_same("a /* first */, /* second */ b, // b\nc;\n");
