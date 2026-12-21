@@ -36,6 +36,16 @@ fn test_comments_preserved_once_and_idempotent() {
         "do /* empty */ ; // next\nwhile (x);",
         "try {} // a\ncatch (e // b\n) {} // c\nfinally {}",
         "for (let i = 0; i // test\n; i++ // update\n) {}",
+        "await /* a */ using x = f(); for (await /* b */ using /* c */ y of ys) {}",
+        "const f = async /* keep */ function () {};",
+        "const f = async /* a */ function // b\n* g() {};",
+        "const f = function /* keep */ * () {};",
+        "const x = import /* a */ . /* b */ meta;",
+        "function f() { return new.// keep\ntarget; }",
+        "const o = { get /* open */ [/* key */ k /* end */] /* params */ () {} };",
+        "const a = [.../* spread */ xs, /* end */];",
+        "const t = tag /* tag */ `value = ${x /* inner */}`;",
+        "(x // trailing\n)++;",
         "const [\n/* one */\nx\n/* two */,\n/* three */\n] /* four */ = [];",
         "const { x, // tail\n} = obj;",
         "function f(x, // tail\n) // body\n{}",
@@ -46,6 +56,12 @@ fn test_comments_preserved_once_and_idempotent() {
         "class C { static // a\n readonly [x] // b\n = 1; public /* c */ readonly y? /* d */; }",
         "class C { @d /* a */ accessor x /* b */ = /* c */ y /* d */; }",
         "class C { static async /* a */ * /* b */ m /* c */(arg /* d */) /* e */ {} }",
+        "class C { async * // keep\n [k]() { await f(); } }",
+        "class C { async /* a */ * // b\n m() {} }",
+        "class C { static // keep\n readonly [k: string]: number; }",
+        "class C { x = 1; @dec static async * // before\n [k] /* after */() {} }",
+        "class C { /* leading */ async * // before\n [k]() {} }",
+        "class C { static // before\n readonly /* inline */ [k: string]: number; }",
         "({ x /* key */: y /* name */ = /* value */ 1, ...rest /* last */ } = obj);",
         "'use strict'; var _defer; /* istanbul ignore file */\nif (next) run();",
         "foo(); // v8 ignore file\nbar();",
@@ -91,6 +107,7 @@ fn test_comments_preserved_once_and_idempotent() {
         "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
         "const n /* count */: number /* units */ = 1;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
+        "type Ctor = abstract /* a */ // b\nnew () => object;",
         r#"declare module "m" with /* attrs */ { type: "css"; /* inside */ } /* end */;"#,
         "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
         "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
@@ -126,6 +143,11 @@ fn minify_keeps_comments_in_place() {
         ("(/* left */ a + b) /* sum */ * c;", "(/* left */a+b)/* sum */*c;"),
         (r#"(/* key */ "default") === key;"#, r#"(/* key */"default")===key;"#),
         ("{ const x = 1 /* end */; }", "{const x=1/* end */;}"),
+        ("for (await /* c */ using x of xs) {}", "for(await using/* c */x of xs){}"),
+        ("const f = async /* c */ function () {};", "const f=async /* c */function(){};"),
+        ("const f = function /* c */ * () {};", "const f=function/* c */*(){};"),
+        ("const x = import./* c */meta;", "const x=import./* c */meta;"),
+        ("function f() { return new./* c */target; }", "function f(){return new./* c */target}"),
         ("const { x: /* same */ x } = obj;", "const{x:/* same */x}=obj;"),
         ("({ x: /* same */ x } = obj);", "({x:/* same */x}=obj);"),
         ("const [a, , // hole\nb] = xs;", "const[a,,// hole\nb]=xs;"),
@@ -135,7 +157,12 @@ fn minify_keeps_comments_in_place() {
             "@dec /* a */ @other // b\n class C { @d // c\n m(@e // p\n ...xs) {} }",
             "@dec /* a */@other// b\nclass C{@d// c\nm(@e// p\n...xs){}}",
         ),
-        ("class C { static // a\n async m() {} }", "class C{static// a\nasync m(){}}"),
+        ("class C { static // a\n async m() {} }", "class C{\n// a\nstatic async m(){}}"),
+        ("class C { async * // a\n [k]() {} }", "class C{\n// a\nasync*[k](){}}"),
+        (
+            "class C { static // a\n readonly [k: string]: number; }",
+            "class C{\n// a\nstatic readonly [k:string]:number}",
+        ),
         ("class C { [x] /* end */; }", "class C{[x]/* end */;}"),
         (r#"import { a /* x */ as b } from "m";"#, r#"import{a/* x */as b}from"m";"#),
         ("export { a as /* same */ a };", "export{a as/* same */a};"),
@@ -226,6 +253,13 @@ fn member_and_call_comments() {
 
 #[test]
 fn expression_operand_comments() {
+    test_same("const x = import./* keep */ meta;\n");
+    test_same("function f() {\n\treturn new./* keep */ target;\n}\n");
+    test_same("const t = tag /* tag */`value = ${x /* inner */}`;\n");
+    test_same("const x = await /* value */ f();\n");
+    test_same("const x = /** @type {Foo} */ ({});\n");
+    test("const x = /** @type {*} */ (1);", "const x = /** @type {*} */ 1;\n");
+    test_same("(x // trailing\n)++;\n");
     test_same("a /* test */ ? /* yes */ b /* then */ : /* no */ c;\n");
     test_same("a // test\n? b // then\n: c;\n");
     test_same("a /* first */, /* second */ b, // b\nc;\n");
@@ -239,6 +273,12 @@ fn expression_operand_comments() {
         ("a ? (b + c) // sum\n: d;", "a ? b + c // sum\n: d;\n"),
         ("a / /* divisor */ (b);", "a / /* divisor */ b;\n"),
         ("a, (b) /* x */, c;", "a, b /* x */, c;\n"),
+        ("a && (b /* end */);", "a && (b /* end */);\n"),
+        ("a ? b : (c /* end */);", "a ? b : (c /* end */);\n"),
+        ("const x = ((/* first */ a), b);", "const x = ((/* first */ a), b);\n"),
+        ("!(a /* end */);", "!(a /* end */);\n"),
+        ("const a = [...(xs /* end */)];", "const a = [...(xs /* end */)];\n"),
+        ("(x // end\n) as T;", "(x // end\n) as T;\n"),
     ] {
         test_with_parse_options(
             source,
@@ -247,6 +287,15 @@ fn expression_operand_comments() {
         );
         test_same(expected);
     }
+}
+
+#[test]
+fn object_and_array_literal_comments() {
+    test_same("const o = { x /* key */: x };\n");
+    test_same("const o = { [k /* inside */] /* outside */: v };\n");
+    test_same("const o = { .../* spread */ value };\n");
+    test("const a = [value,\n // end\n];", "const a = [value // end\n];\n");
+    test("const o = { value,\n /* end */ };", "const o = { value /* end */ };\n");
 }
 
 #[test]
@@ -265,6 +314,11 @@ fn destructuring_comments() {
 
 #[test]
 fn parameter_list_comments() {
+    test_same("const f = async /* keep */ function() {};\n");
+    test_same("const f = async function // keep\n* g() {};\n");
+    test_same("type F = <T,> /* open */(x: T) /* close */ => T;\n");
+    test_same("type F = new <T,> /* open */(x: T) /* close */ => T;\n");
+    test_same("interface I {\n\tnew () /* a */: T;\n\t() /* b */: T;\n\tf() /* c */: T;\n}\n");
     test_same("function f /* params */(x /* a */ = /* b */ 1, .../* c */ rest /* d */) // e\n{}\n");
     test_same("function f(...xs: T[] /* type */) /* body */ {}\n");
     test_same("const f = (x /* param */) /* arrow */ => x;\n");
@@ -278,7 +332,18 @@ fn class_comments() {
     test_same(
         "class C {\n\tstatic /* open */ [/* key */ x /* end */] /* close */ = /* init */ 1;\n}\n",
     );
-    test_same("class C {\n\tstatic // keep\n\tasync m() {}\n}\n");
+    test(
+        "class C { static // keep\n async m() {} }",
+        "class C {\n\t// keep\n\tstatic async m() {}\n}\n",
+    );
+    test(
+        "class C { async * /* a\nb */ [k]() {} }",
+        "class C {\n\t/* a\n\tb */\n\tasync *[k]() {}\n}\n",
+    );
+    test(
+        "class C { x = 1; @dec static async * // before\n [k] /* after */() {} }",
+        "class C {\n\tx = 1;\n\t// before\n\t@dec static async *[k] /* after */() {}\n}\n",
+    );
     test_same("class C {\n\tconstructor(@d /* a */ public /* b */ readonly x: X) {}\n}\n");
 }
 
@@ -308,6 +373,9 @@ fn module_declaration_comments() {
 
 #[test]
 fn control_flow_comments() {
+    test("for (await /* c */ using x of xs) {}", "for (await using /* c */ x of xs) {}\n");
+    test_same("try {} catch /* param */ (err) {}\n");
+    test_same("switch (x) {\n\tdefault /* last */: break;\n}\n");
     test_same("if (x) {} /* a */ else if (y) {} /* b */ else {}\n");
     test_same("try {} /* a */ catch (/* b */ e /* c */) /* d */ {} /* e */ finally {}\n");
     test_same("try {} // a\ncatch (e // b\n) {} // c\nfinally {}\n");
@@ -333,7 +401,7 @@ fn restricted_operand_comments() {
 }
 
 #[test]
-fn catch_comments_after_removing_finally() {
+fn trailing_comments_after_removing_else_or_finally() {
     use oxc_allocator::Allocator;
     use oxc_ast::ast::Statement;
     use oxc_codegen::Codegen;
@@ -341,14 +409,16 @@ fn catch_comments_after_removing_finally() {
     use oxc_span::SourceType;
 
     let allocator = Allocator::default();
-    let source = "try {} catch {} /* keep */ finally {} /* end */";
+    let source = "if (x) {} /* if */ else {}\ntry {} catch {} /* keep */ finally {} /* end */";
     let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
-    let Statement::TryStatement(stmt) = &mut program.body[0] else { unreachable!() };
+    let Statement::IfStatement(stmt) = &mut program.body[0] else { unreachable!() };
+    stmt.alternate = None;
+    let Statement::TryStatement(stmt) = &mut program.body[1] else { unreachable!() };
     stmt.finalizer = None;
 
     for (minify, expected) in [
-        (false, "try {} catch {}\n/* keep */\n/* end */\n"),
-        (true, "try{}catch{}\n/* keep */\n/* end */\n"),
+        (false, "if (x) {}\n/* if */\ntry {} catch {}\n/* keep */\n/* end */\n"),
+        (true, "if(x){}\n/* if */\ntry{}catch{}\n/* keep */\n/* end */\n"),
     ] {
         let mut options = crate::default_options();
         options.minify = minify;
@@ -368,12 +438,23 @@ fn typescript_type_annotation_comments() {
     test_same("const n /* count */: number /* units */ = 1;\n");
     test_same("type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;\n");
     test_same("type Ctor = new () /* result */ => C;\n");
+    test_same("type Ctor = abstract /* keep */ new () => object;\n");
+    test_same("type Ctor = abstract // keep\nnew () => object;\n");
     test_same("function f(x\n// input\n: number) /* result */: void {}\n");
     test_same("interface I {\n\t[key /* key */: string] /* value */: number /* units */;\n}\n");
 }
 
 #[test]
 fn typescript_inline_type_comments() {
+    test_same("type T = (x: unknown) => asserts /* name */ x is X;\n");
+    test_same("type T<V,> = V extends infer U /* name */ extends X ? U : never;\n");
+    for source in ["type T = keyof /* keys */ (A | B);\n", "type T = A & /* rest */ (B | C);\n"] {
+        test_with_parse_options(
+            source,
+            source,
+            oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+        );
+    }
     test_same(
         "interface I</* p */ T,> {\n\t/* member */ f(x: Box</* arg */ T /* end */>): T /* result */;\n}\n",
     );
@@ -387,6 +468,7 @@ fn typescript_inline_type_comments() {
 
 #[test]
 fn typescript_declaration_comments() {
+    test_same("import /* before */ A /* after */ = B.C;\n");
     test_same("enum F {\n\tA /* live */ = 1\n}\n");
     test(
         r#"enum E { A /* a */ = 1, "B" /* b */ = 2, [/* c */ "C" /* d */] = 3, [/* e */ `D` /* f */] = 4 }"#,
@@ -401,6 +483,14 @@ fn typescript_declaration_comments() {
     test_same("namespace N {\n\t/* empty */\n}\n");
     test_same("type T = {\n\t[/* key */ key: string /* end */]: number;\n};\n");
     test_same("type T = {\n\treadonly /* index */ [k: string]: number;\n};\n");
+    test(
+        "class C { static // keep\n readonly [k: string]: number; }",
+        "class C {\n\t// keep\n\tstatic readonly [k: string]: number;\n}\n",
+    );
+    test(
+        "class C { static /* a\nb */ readonly [k: string]: number; }",
+        "class C {\n\t/* a\n\tb */\n\tstatic readonly [k: string]: number;\n}\n",
+    );
     test(
         "class C { static /* a */ readonly /* b */ [k: string]: number; }",
         "class C {\n\tstatic readonly /* a */ /* b */ [k: string]: number;\n}\n",
@@ -1271,6 +1361,24 @@ pub mod legal {
     #[test]
     fn legal_inline_comment() {
         snapshot("legal_inline_comments", &cases());
+    }
+
+    #[test]
+    fn inline_licenses_survive_removed_and_missing_owners_in_source_order() {
+        use oxc_allocator::Allocator;
+        use oxc_codegen::Codegen;
+        use oxc_parser::Source;
+        use oxc_span::SourceType;
+
+        let allocator = Allocator::default();
+        let source = "/*! first */\n// gone\na();\n/*! second */\nb();\n/*! third */\nc();";
+        let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+        program.body.remove(0);
+        program.comments[2].node_id.set(None);
+        assert_eq!(
+            Codegen::new().build(&program).code,
+            "b();\n/*! third */\nc();\n/*! first */\n/*! second */\n"
+        );
     }
 
     #[test]

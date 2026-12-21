@@ -187,14 +187,6 @@ impl<'a> BinaryExpressionVisitor<'a> {
 
     pub fn check_and_prepare(&mut self, p: &mut Codegen) {
         let e = self.e;
-        if !p.comments.is_empty() {
-            let (left, right) = match e {
-                Binaryish::Binary(expr) => (&expr.left, &expr.right),
-                Binaryish::Logical(expr) => (&expr.left, &expr.right),
-            };
-            p.mark_expression_owners(left);
-            p.mark_expression_owners(right);
-        }
         let operator = e.operator();
         let operator_precedence = operator.precedence();
 
@@ -288,13 +280,21 @@ impl<'a> BinaryExpressionVisitor<'a> {
         if p.has_slot(Slot::Leading) {
             p.print_leading_comments_before_expression(right);
         }
-        let mut precedence = self.right_precedence;
+        let wrap_right = p.has_comment_in_slot(right.node_id(), Slot::Trailing);
+        if wrap_right {
+            p.print_ascii_byte(b'(');
+        }
+        let mut precedence = if wrap_right { Precedence::Lowest } else { self.right_precedence };
         let (operand, keep_right_parens) = prepare_operand(p, right, &mut precedence);
         if !cjs_module_lexer::try_print_equality_string(p, self.operator, operand) {
             operand.gen_expr(p, precedence, self.ctx);
         }
         if keep_right_parens || p.has_slot(Slot::Trailing) {
             close_commented_parens(p, right, keep_right_parens);
+        }
+        if wrap_right {
+            p.print_inline_trailing_comments(right.node_id());
+            p.print_ascii_byte(b')');
         }
         if self.wrap {
             p.print_ascii_byte(b')');
@@ -345,7 +345,7 @@ fn prepare_operand<'a>(
             p.print_ascii_byte(b'(');
             *precedence = Precedence::Lowest;
             if keep_all {
-                p.print_leading_comments_anchored_to_self(expr.node_id());
+                p.print_inline_leading_comments(expr.node_id());
             }
         }
     }

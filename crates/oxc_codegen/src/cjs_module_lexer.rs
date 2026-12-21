@@ -94,7 +94,6 @@ pub fn try_print_exports_assignment_target(
             {
                 return false;
             }
-            p.mark_comment_owner(member.node_id());
             p.print_member_object(&member.object, ctx);
             if member.optional {
                 p.print_str("?.");
@@ -111,10 +110,9 @@ pub fn try_print_exports_assignment_target(
                 && !member.property.name.is_ascii()
                 && is_exports_or_module_exports(p, &member.object) =>
         {
-            p.mark_comment_owner(member.node_id());
             p.print_member_object(&member.object, ctx);
             p.print_ascii_byte(b'[');
-            p.print_leading_comments_anchored_to_self(member.property.node_id());
+            p.print_inline_leading_comments(member.property.node_id());
             p.add_source_mapping_for_name(member.property.span, &member.property.name);
             p.print_string_impl(JSStr::from(member.property.name.as_str()), false);
             p.print_ascii_byte(b']');

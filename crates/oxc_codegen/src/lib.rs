@@ -797,7 +797,7 @@ impl<'a> Codegen<'a> {
         }
         let previous = self.restricted_start.replace(self.code_len());
         if matches!(expr, Expression::ParenthesizedExpression(_)) {
-            self.print_leading_comments_anchored_to_self(expr.node_id());
+            self.print_inline_leading_comments(expr.node_id());
         } else {
             self.print_leading_comments_before_expression(expr);
         }
@@ -928,7 +928,7 @@ impl<'a> Codegen<'a> {
         if self.has_comment(empty.node_id()) {
             self.print_soft_space_before_comments(empty.node_id());
         }
-        self.print_leading_comments_anchored_to_self(empty.node_id());
+        self.print_inline_leading_comments(empty.node_id());
         if map_semicolon {
             self.add_source_mapping(empty.span);
         }
@@ -957,7 +957,7 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_block_statement(&mut self, stmt: &BlockStatement<'_>, ctx: Context) {
-        self.print_leading_comments_anchored_to_self(stmt.node_id());
+        self.print_inline_leading_comments(stmt.node_id());
         let dangling = self.take_comments(stmt.node_id(), Slot::Dangling);
         let single_line = stmt.body.is_empty() && dangling.is_none();
         self.print_curly_braces(stmt.span, single_line, |p| {
@@ -1039,7 +1039,7 @@ impl<'a> Codegen<'a> {
         let mut expr = &stmt.expression;
         while let Expression::ParenthesizedExpression(paren) = expr {
             if !self.comments.is_empty()
-                && (self.has_argument_comments(expr.node_id())
+                && (self.has_leading_or_trailing_comments(expr.node_id())
                     || self.has_comment_in_slot(paren.expression.node_id(), Slot::Trailing))
             {
                 self.print_commented_string(expr, string);
@@ -1051,7 +1051,7 @@ impl<'a> Codegen<'a> {
             && !self.has_comment_in_slot(string.node_id(), Slot::Trailing)
             && !self.has_comment_in_slot(stmt.node_id(), Slot::Dangling)
         {
-            self.print_leading_comments_anchored_to_self(string.node_id());
+            self.print_inline_leading_comments(string.node_id());
             self.print_string_literal_as_template(string);
         } else {
             self.print_ascii_byte(b'(');
@@ -1061,7 +1061,7 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_commented_string(&mut self, expr: &Expression<'_>, string: &StringLiteral<'_>) {
-        self.print_leading_comments_anchored_to_self(expr.node_id());
+        self.print_inline_leading_comments(expr.node_id());
         if let Expression::ParenthesizedExpression(paren) = expr {
             self.print_ascii_byte(b'(');
             self.print_commented_string(&paren.expression, string);
@@ -1085,6 +1085,7 @@ impl<'a> Codegen<'a> {
         }
     }
 
+    #[inline]
     fn print_member_object(&mut self, object: &Expression<'_>, ctx: Context) {
         self.print_call_operand(
             object,
@@ -1094,33 +1095,48 @@ impl<'a> Codegen<'a> {
         self.print_inline_trailing_comments(object.node_id());
     }
 
+    #[inline]
     fn print_call_operand(&mut self, expr: &Expression<'_>, precedence: Precedence, ctx: Context) {
-        if !self.comments.is_empty() {
-            let needs_parens = match expr {
-                Expression::ChainExpression(_) => precedence >= Precedence::Postfix,
-                Expression::CallExpression(_) => precedence == Precedence::New,
-                Expression::ParenthesizedExpression(paren) => matches!(
-                    paren.expression,
-                    Expression::TSAsExpression(_) | Expression::TSSatisfiesExpression(_)
-                ),
-                _ => false,
+        if !self.comments.is_empty()
+            && (matches!(expr, Expression::ParenthesizedExpression(_))
+                || self.has_leading_or_trailing_comments(expr.node_id()))
+        {
+            self.print_commented_call_operand(expr, precedence, ctx);
+        } else {
+            expr.print_expr(self, precedence, ctx);
+        }
+    }
+
+    #[cold]
+    fn print_commented_call_operand(
+        &mut self,
+        expr: &Expression<'_>,
+        precedence: Precedence,
+        ctx: Context,
+    ) {
+        let needs_parens = match expr {
+            Expression::ChainExpression(_) => precedence >= Precedence::Postfix,
+            Expression::CallExpression(_) => precedence == Precedence::New,
+            Expression::ParenthesizedExpression(paren) => matches!(
+                paren.expression,
+                Expression::TSAsExpression(_) | Expression::TSSatisfiesExpression(_)
+            ),
+            _ => false,
+        };
+        if self.has_expression_leading_comment(expr)
+            || (needs_parens && self.has_comment_in_slot(expr.node_id(), Slot::Trailing))
+        {
+            self.print_ascii_byte(b'(');
+            self.print_leading_comments_before_expression(expr);
+            let inner = if let Expression::ParenthesizedExpression(paren) = expr {
+                &paren.expression
+            } else {
+                expr
             };
-            if self.has_expression_leading_comment(expr)
-                || (needs_parens && self.has_comment_in_slot(expr.node_id(), Slot::Trailing))
-            {
-                self.print_ascii_byte(b'(');
-                self.print_leading_comments_before_expression(expr);
-                let inner = if let Expression::ParenthesizedExpression(paren) = expr {
-                    self.mark_comment_owner(paren.node_id());
-                    &paren.expression
-                } else {
-                    expr
-                };
-                inner.print_expr(self, Precedence::Lowest, Context::empty());
-                self.print_inline_trailing_comments(inner.node_id());
-                self.print_ascii_byte(b')');
-                return;
-            }
+            inner.print_expr(self, Precedence::Lowest, Context::empty());
+            self.print_inline_trailing_comments(inner.node_id());
+            self.print_ascii_byte(b')');
+            return;
         }
         expr.print_expr(self, precedence, ctx);
     }
@@ -1138,7 +1154,9 @@ impl<'a> Codegen<'a> {
         let dangling = self.take_comments(id, Slot::Dangling);
         let multiline = dangling.is_some()
             || (!self.comments.is_empty()
-                && arguments.iter().any(|item| self.has_argument_comments(item.node_id())));
+                && arguments
+                    .iter()
+                    .any(|item| self.has_leading_or_trailing_comments(item.node_id())));
         if !multiline && quoted_argument.is_none() {
             self.print_list(arguments, ctx);
         } else {

@@ -1843,7 +1843,6 @@ dependencies = [
  "insta",
  "oxc_allocator",
  "oxc_ast",
- "oxc_ast_visit",
  "oxc_data_structures",
  "oxc_ecmascript",
  "oxc_index",
