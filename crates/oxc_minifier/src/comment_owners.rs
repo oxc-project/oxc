@@ -6,6 +6,7 @@ use crate::generated::ancestor::Ancestor;
 pub struct PreservedComments {
     owners: Vec<(NodeId, usize)>,
     lists: Vec<StatementList>,
+    extracted_effects: Vec<(NodeId, NodeId)>,
 }
 
 struct StatementList {
@@ -50,7 +51,7 @@ impl PreservedComments {
             }
         }
         owners.sort_unstable_by_key(|&(owner, _)| owner);
-        Self { owners, lists: Vec::new() }
+        Self { owners, lists: Vec::new(), extracted_effects: Vec::new() }
     }
 
     pub(crate) fn record_list(&mut self, parent: Ancestor<'_, '_>, statements: &[Statement<'_>]) {
@@ -74,6 +75,12 @@ impl PreservedComments {
         self.lists.sort_unstable_by_key(|list| list.parent);
     }
 
+    pub(crate) fn record_effect(&mut self, declaration: NodeId, effect: &Statement<'_>) {
+        if !self.lists.is_empty() {
+            self.extracted_effects.push((declaration, effect.node_id()));
+        }
+    }
+
     pub(crate) fn update_list(&mut self, parent: Ancestor<'_, '_>, statements: &[Statement<'_>]) {
         if self.lists.is_empty() || parent.is_program() {
             return;
@@ -89,6 +96,7 @@ impl PreservedComments {
     }
 
     pub(crate) fn apply(&mut self, program: &mut Program<'_>) {
+        self.extracted_effects.sort_unstable();
         for list in &mut self.lists {
             if list.parent == NodeId::ROOT {
                 list.surviving.extend(program.directives.iter().map(Directive::node_id));
@@ -97,8 +105,21 @@ impl PreservedComments {
             list.surviving.sort_unstable();
             let mut next = None;
             for &id in list.original.iter().rev() {
-                if list.surviving.binary_search(&id).is_ok() {
+                let survives = list.surviving.binary_search(&id).is_ok();
+                if survives {
                     next = Some(id);
+                }
+                let effects = self.extracted_effects.partition_point(|&(from, _)| from < id);
+                for &(from, effect) in &self.extracted_effects[effects..] {
+                    if from != id {
+                        break;
+                    }
+                    if list.surviving.binary_search(&effect).is_ok() {
+                        next = Some(effect);
+                        break;
+                    }
+                }
+                if survives {
                     continue;
                 }
                 let start = self.owners.partition_point(|&(owner, _)| owner < id);

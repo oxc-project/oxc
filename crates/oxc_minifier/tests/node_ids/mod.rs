@@ -100,6 +100,36 @@ run();
 }
 
 #[test]
+fn dce_keeps_legal_comments_before_extracted_effects() {
+    let allocator = Allocator::default();
+    let source = "
+//!#endregion
+// leaflet.js
+var require_leaflet = /* @__PURE__ */ __commonJSMin(init);
+/*! @license MIT */
+/** removed import */
+var import_leaflet = require_leaflet(), unused = other();
+run();
+";
+    let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+    let owners: Vec<_> = program.comments.iter().map(|comment| comment.node_id.get()).collect();
+    Minifier::new(MinifierOptions {
+        compress: Some(CompressOptions::dce()),
+        mangle: None,
+        mangle_properties: None,
+    })
+    .dce(&allocator, &mut program);
+    let comments = &program.comments;
+    assert_eq!(program.body.len(), 3);
+    assert_eq!(comments[0].node_id.get(), Some(program.body[0].node_id()));
+    assert_eq!(comments[1].node_id.get(), owners[1]);
+    assert_eq!(comments[2].node_id.get(), owners[2]);
+    assert_eq!(comments[3].node_id.get(), Some(program.body[0].node_id()));
+    assert_eq!(comments[4].node_id.get(), owners[4]);
+    assert_ne!(comments[4].node_id.get(), Some(program.body[0].node_id()));
+}
+
+#[test]
 fn dce_keeps_last_license_inside_its_statement_list() {
     let allocator = Allocator::default();
     let source = "function f() { run();\n/*! @license MIT */\nconst unused = 0; }\nf();";

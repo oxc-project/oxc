@@ -44,10 +44,10 @@ pdf.mjs:
 
 antd.js:
   file size: 6686316 # 6.69 MB
-  sys allocs: 200
-  sys reallocs: 32
-  sys deallocs: 200
-  sys alloc bytes: 35360260 # 35.36 MB
+  sys allocs: 201
+  sys reallocs: 40
+  sys deallocs: 201
+  sys alloc bytes: 35368452 # 35.37 MB
   sys peak growth: 21434374 # 21.43 MB
   arena allocs: 99373
   arena reallocs: 9486
@@ -66,10 +66,10 @@ binder.ts:
 
 kitchen-sink.tsx:
   file size: 732898 # 732.90 kB
-  sys allocs: 416
-  sys reallocs: 186
-  sys deallocs: 416
-  sys alloc bytes: 6531980 # 6.53 MB
+  sys allocs: 417
+  sys reallocs: 190
+  sys deallocs: 417
+  sys alloc bytes: 6532492 # 6.53 MB
   sys peak growth: 4170852 # 4.17 MB
   arena allocs: 12790
   arena reallocs: 871
