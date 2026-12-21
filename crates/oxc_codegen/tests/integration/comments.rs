@@ -91,6 +91,15 @@ fn minify_keeps_comments_in_place() {
         ("<Box a /* key */={v} />;", "<Box a/* key */={v}/>;"),
         ("<Box {.../* spread */ props} />;", "<Box{.../* spread */props}/>;"),
         ("const f = () => (<Box /> /* keep */);", "const f=()=>(<Box/>/* keep */);"),
+        ("const f = () => (1 /* keep */);", "const f=()=>(1/* keep */);"),
+        (
+            "const z = ((x + y /* sum */) /* inner */) * (a + b // right\n);",
+            "const z=((x+y/* sum */)/* inner */)*(a+b// right\n);",
+        ),
+        (
+            r#"("default" /* left */) === key || key === ("__esModule" /* right */);"#,
+            r#"("default"/* left */)===key||key===("__esModule"/* right */);"#,
+        ),
         ("const el = ok && (<></> // keep\n);", "const el=ok&&(<></>// keep\n);"),
         (r#"import X = require(/* path */ "x");"#, r#"import X=require(/* path */"x");"#),
         (r#"type T = typeof /* type */ import("m");"#, r#"type T=typeof /* type */import("m");"#),
@@ -102,6 +111,11 @@ fn minify_keeps_comments_in_place() {
 
 #[test]
 fn typescript_type_annotation_comments() {
+    test_with_parse_options(
+        "function f(x: /* keep */ (A | B)) {}",
+        "function f(x: /* keep */ A | B) {}\n",
+        oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+    );
     test_same("const n /* count */: number /* units */ = 1;\n");
     test_same("type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;\n");
     test_same("type Ctor = new () /* result */ => C;\n");
@@ -195,6 +209,17 @@ fn typescript_expression_comments() {
         "const a = (x! // note\n) as T;\n",
         oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
     );
+}
+
+#[test]
+fn parenthesized_expression_trailing_comments() {
+    test_same("const f = () => (1 /* keep */);\n");
+    test_same("const f = () => ((1 /* inner */) /* outer */);\n");
+    test_same("const x = (a /* left */) + (b /* right */);\n");
+    test_same("const z = ((x + y /* sum */) /* inner */) * (a + b // right\n);\n");
+    test_same("const x = (value /* before */) as T;\n");
+    test_same("const x = (value as T /* after */).prop;\n");
+    test_same("const x = (a || b /* left */) && (c || d /* right */);\n");
 }
 
 #[test]

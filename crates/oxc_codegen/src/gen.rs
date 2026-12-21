@@ -1410,11 +1410,8 @@ impl GenExpr for Expression<'_> {
 
 impl GenExpr for ParenthesizedExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        // Keep the comment inside the parentheses so it still belongs to the JSX on reparse.
-        if p.has_comment_in_slot(self.expression.node_id(), Slot::Trailing)
-            && self.expression.without_parentheses().is_jsx()
-            && let Some(comments) = p.take_comments(self.expression.node_id(), Slot::Trailing)
-        {
+        // Keep the comment inside its own closing parenthesis on reparse.
+        if let Some(comments) = p.take_comments(self.expression.node_id(), Slot::Trailing) {
             p.print_ascii_byte(b'(');
             self.expression.print_expr(p, Precedence::Lowest, ctx);
             p.print_after_token(&comments);
@@ -2616,7 +2613,7 @@ fn print_ts_postfix_operand(
 ) {
     // A line break before `as`, `satisfies`, `!` or type arguments changes how they parse.
     let wrap = p.has_slot(Slot::Trailing)
-        && matches!(expr.without_parentheses(), Expression::TSNonNullExpression(assertion)
+        && matches!(expr, Expression::TSNonNullExpression(assertion)
             if p.ts_trailing_comment_breaks_line(assertion.node_id()));
     p.wrap(wrap, |p| expr.print_expr(p, precedence, ctx));
 }
@@ -3580,7 +3577,9 @@ impl Codegen<'_> {
 impl Gen for TSTypeAnnotation<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         // In `x: /* c */ (A | B)`, the annotation owns the comment when parentheses are stripped.
-        p.mark_comment_owner(self.node_id());
+        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            p.print_comments_anchored_to_self(&comments);
+        }
         self.type_annotation.print(p, ctx);
         p.print_inline_trailing_comments(self.node_id());
     }
