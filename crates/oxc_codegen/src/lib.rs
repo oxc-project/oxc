@@ -1106,11 +1106,13 @@ impl<'a> Codegen<'a> {
             self.print_commented_call_operand(expr, Precedence::Postfix, ctx);
             self.print_inline_trailing_comments(expr.node_id());
         } else {
-            // Neither an identifier nor `this` ends with a closing bracket or
-            // parenthesis, so neither needs a postfix source mapping.
+            // These operands end in a name, so they never need a postfix mapping.
             match expr {
                 Expression::Identifier(ident) => ident.print(self, ctx),
                 Expression::ThisExpression(this) => this.print(self, ctx),
+                Expression::StaticMemberExpression(member) => {
+                    member.gen_expr(self, Precedence::Postfix, ctx);
+                }
                 _ => expr.print_expr(self, Precedence::Postfix, ctx),
             }
         }
