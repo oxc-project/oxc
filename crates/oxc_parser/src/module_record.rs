@@ -171,15 +171,14 @@ impl<'a> ModuleRecordBuilder<'a> {
         let mut bindings = exported_bindings
             .map_or_else(Vec::new, |bindings| bindings.into_iter().collect::<Vec<_>>());
         if self.build_module_record && bindings.is_empty() {
-            bindings = module_record
-                .exported_bindings
-                .iter()
-                .map(|(&name, &span)| (name, span))
-                .collect();
+            bindings =
+                module_record.exported_bindings.iter().map(|(&name, &span)| (name, span)).collect();
         }
         for (name, requested_modules) in module_record.requested_modules {
             let allocator = self.allocator;
-            self.module_record.requested_modules.entry(name)
+            self.module_record
+                .requested_modules
+                .entry(name)
                 .or_insert_with(|| ArenaVec::new_in(&allocator))
                 .extend(requested_modules);
         }
@@ -269,7 +268,9 @@ impl<'a> ModuleRecordBuilder<'a> {
 
     fn add_module_request(&mut self, name: Str<'a>, requested_module: RequestedModule) {
         let allocator = self.allocator;
-        self.module_record.requested_modules.entry(name)
+        self.module_record
+            .requested_modules
+            .entry(name)
             .or_insert_with(|| ArenaVec::new_in(&allocator))
             .push(requested_module);
     }
