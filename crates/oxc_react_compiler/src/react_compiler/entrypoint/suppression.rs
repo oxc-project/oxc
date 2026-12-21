@@ -62,27 +62,17 @@ fn matches_eslint_enable<S: AsRef<str>>(value: &str, rule_names: &[S]) -> bool {
 /// Matches: $FlowFixMe[react-rule, $FlowFixMe_xxx[react-rule,
 ///          $FlowExpectedError[react-rule, $FlowIssue[react-rule
 fn matches_flow_suppression(value: &str) -> bool {
-    // Find "$Flow" anywhere in the value
-    let Some(idx) = value.find("$Flow") else {
-        return false;
-    };
-    let after_dollar_flow = &value[idx + "$Flow".len()..];
-
-    // Match FlowFixMe (with optional word chars), FlowExpectedError, or FlowIssue
-    let after_kind = if let Some(rest) = after_dollar_flow.strip_prefix("FixMe") {
-        // Skip "FixMe" + any word characters
-        let word_end = rest.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(rest.len());
-        &rest[word_end..]
-    } else if let Some(rest) = after_dollar_flow.strip_prefix("ExpectedError") {
-        rest
-    } else if let Some(rest) = after_dollar_flow.strip_prefix("Issue") {
-        rest
-    } else {
-        return false;
-    };
-
-    // Must be followed by "[react-rule"
-    after_kind.starts_with("[react-rule")
+    // Suppression.ts searches the whole comment, and its `\w` is ASCII-only.
+    // An earlier unrelated Flow error code must not hide a React suppression.
+    value.match_indices("$Flow").any(|(start, prefix)| {
+        let tail = &value[start + prefix.len()..];
+        if let Some(rest) = tail.strip_prefix("FixMe") {
+            rest.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                .starts_with("[react-rule")
+        } else {
+            tail.starts_with("ExpectedError[react-rule") || tail.starts_with("Issue[react-rule")
+        }
+    })
 }
 
 /// Parse eslint-disable/enable and Flow suppression comments from program comments.
