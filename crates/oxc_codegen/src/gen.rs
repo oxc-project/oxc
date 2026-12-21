@@ -939,6 +939,44 @@ impl Gen for FormalParameters<'_> {
     }
 }
 
+impl Codegen<'_> {
+    fn print_module_string(&mut self, string: &StringLiteral<'_>) {
+        self.print_leading_comments_anchored_to_self(string.node_id());
+        self.print_string_literal(string, false);
+        self.print_inline_trailing_comments(string.node_id());
+    }
+
+    fn print_empty_module_list(&mut self, id: NodeId) {
+        self.print_ascii_byte(b'{');
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_after_token(&comments);
+            self.print_soft_space_after_comments();
+        }
+        self.print_ascii_byte(b'}');
+    }
+
+    // An explicit alias can be the only place to keep comments on either side of `as`.
+    fn has_alias_comments(&self, name: NodeId, alias: NodeId) -> bool {
+        self.has_comment_in_slot(name, Slot::Trailing) || self.has_comment(alias)
+    }
+
+    fn print_export_expression(&mut self, expr: &Expression<'_>, ctx: Context) {
+        // A sequence needs parentheses here even when the parser stripped them.
+        // Keep the comment inside so it stays on the sequence when reparsed.
+        if matches!(expr, Expression::SequenceExpression(_))
+            && let Some(comments) = self.take_comments(expr.node_id(), Slot::Trailing)
+        {
+            self.print_ascii_byte(b'(');
+            expr.print_expr(self, Precedence::Lowest, ctx);
+            self.print_after_token(&comments);
+            self.print_ascii_byte(b')');
+        } else {
+            expr.print_expr(self, Precedence::Comma, ctx);
+            self.print_inline_trailing_comments(expr.node_id());
+        }
+    }
+}
+
 impl Gen for ImportDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
@@ -955,11 +993,11 @@ impl Gen for ImportDeclaration<'_> {
         if let Some(specifiers) = &self.specifiers {
             if specifiers.is_empty() {
                 p.print_soft_space();
-                p.print_str("{}");
+                p.print_empty_module_list(self.node_id());
                 p.print_soft_space();
                 p.print_str("from");
                 p.print_soft_space();
-                p.print_string_literal(&self.source, false);
+                p.print_module_string(&self.source);
                 if let Some(with_clause) = &self.with_clause {
                     p.print_hard_space();
                     with_clause.print(p, ctx);
@@ -982,7 +1020,9 @@ impl Gen for ImportDeclaration<'_> {
                             p.print_comma();
                             p.print_soft_space();
                         }
+                        p.print_leading_comments_anchored_to_self(spec.node_id());
                         spec.local.print(p, ctx);
+                        p.print_inline_trailing_comments(spec.node_id());
                         if index == specifiers.len() - 1 {
                             p.print_hard_space();
                         }
@@ -998,10 +1038,16 @@ impl Gen for ImportDeclaration<'_> {
                             p.print_comma();
                             p.print_soft_space();
                         }
+                        p.print_leading_comments_anchored_to_self(spec.node_id());
                         p.print_ascii_byte(b'*');
-                        p.print_soft_space();
+                        if let Some(comments) = p.take_comments(spec.node_id(), Slot::Dangling) {
+                            p.print_after_token(&comments);
+                        }
+                        p.print_soft_space_after_comments();
                         p.print_str("as ");
+                        p.print_leading_comments_anchored_to_self(spec.local.node_id());
                         spec.local.print(p, ctx);
+                        p.print_inline_trailing_comments(spec.node_id());
                         p.print_hard_space();
                     }
                     ImportDeclarationSpecifier::ImportSpecifier(spec) => {
@@ -1018,40 +1064,43 @@ impl Gen for ImportDeclaration<'_> {
                             p.print_soft_space();
                         }
 
+                        p.print_leading_comments_anchored_to_self(spec.node_id());
                         if spec.import_kind.is_type() {
                             p.print_str("type ");
                         }
-
-                        let local_name = p.get_binding_identifier_name(&spec.local);
-                        let imported_name = get_module_export_name(&spec.imported, p);
-                        if matches!(spec.imported, ModuleExportName::StringLiteral(_))
-                            && imported_name == local_name
-                        {
+                        p.print_leading_comments_anchored_to_self(spec.imported.node_id());
+                        let alias = get_module_export_name(&spec.imported, p)
+                            != p.get_binding_identifier_name(&spec.local)
+                            || p.has_alias_comments(spec.imported.node_id(), spec.local.node_id());
+                        if !alias && matches!(spec.imported, ModuleExportName::StringLiteral(_)) {
                             spec.local.print(p, ctx);
-                            continue;
+                        } else {
+                            spec.imported.print(p, ctx);
                         }
-                        spec.imported.print(p, ctx);
-                        if imported_name != local_name {
-                            p.print_soft_space();
+                        if alias {
+                            p.print_inline_trailing_comments(spec.imported.node_id());
+                            p.print_soft_space_after_comments();
                             p.print_space_before_identifier();
                             p.print_str("as");
                             p.print_soft_space();
+                            p.print_leading_comments_anchored_to_self(spec.local.node_id());
                             spec.local.print(p, ctx);
                         }
+                        p.print_inline_trailing_comments(spec.node_id());
                     }
                 }
             }
             if in_block {
-                p.print_soft_space();
+                p.print_soft_space_after_comments();
                 p.print_ascii_byte(b'}');
                 p.print_soft_space();
             }
             p.print_str("from");
         }
         p.print_soft_space();
-        p.print_string_literal(&self.source, false);
+        p.print_module_string(&self.source);
         if let Some(with_clause) = &self.with_clause {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             with_clause.print(p, ctx);
         }
         p.print_semicolon_after_statement();
@@ -1062,24 +1111,33 @@ impl Gen for WithClause<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
         p.print_str(self.keyword.as_str());
-        p.print_soft_space();
+        if let Some(comments) = p.take_comments(self.node_id(), Slot::Leading) {
+            p.print_after_token(&comments);
+        }
+        p.print_soft_space_after_comments();
         p.add_source_mapping(self.span);
-        p.print_ascii_byte(b'{');
-        if !self.with_entries.is_empty() {
+        if self.with_entries.is_empty() {
+            p.print_empty_module_list(self.node_id());
+        } else {
+            p.print_ascii_byte(b'{');
             p.print_soft_space();
             p.print_list(&self.with_entries, ctx);
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
+            p.print_ascii_byte(b'}');
         }
-        p.print_ascii_byte(b'}');
+        p.print_inline_trailing_comments(self.node_id());
     }
 }
 
 impl Gen for ImportAttribute<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_leading_comments_anchored_to_self(self.node_id());
         self.key.print(p, ctx);
+        p.print_inline_trailing_comments(self.key.node_id());
         p.print_colon();
         p.print_soft_space();
-        p.print_string_literal(&self.value, false);
+        p.print_module_string(&self.value);
+        p.print_inline_trailing_comments(self.node_id());
     }
 }
 
@@ -1145,20 +1203,34 @@ impl Gen for ExportDeclaration<'_> {
 
 impl Gen for ExportNamedDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        gen_export_specifiers(p, ctx, self.span, self.export_kind, &self.specifiers);
+        gen_export_specifiers(
+            p,
+            ctx,
+            self.node_id(),
+            self.span,
+            self.export_kind,
+            &self.specifiers,
+        );
         p.print_semicolon_after_statement();
     }
 }
 
 impl Gen for ExportFromDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        gen_export_specifiers(p, ctx, self.span, self.export_kind, &self.specifiers);
+        gen_export_specifiers(
+            p,
+            ctx,
+            self.node_id(),
+            self.span,
+            self.export_kind,
+            &self.specifiers,
+        );
         p.print_soft_space();
         p.print_str("from");
         p.print_soft_space();
-        p.print_string_literal(&self.source, false);
+        p.print_module_string(&self.source);
         if let Some(with_clause) = &self.with_clause {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             with_clause.print(p, ctx);
         }
         p.print_semicolon_after_statement();
@@ -1168,6 +1240,7 @@ impl Gen for ExportFromDeclaration<'_> {
 fn gen_export_specifiers(
     p: &mut Codegen,
     ctx: Context,
+    id: NodeId,
     span: Span,
     export_kind: ImportOrExportKind,
     specifiers: &[ExportSpecifier<'_>],
@@ -1180,20 +1253,23 @@ fn gen_export_specifiers(
         p.print_str("type");
     }
     p.print_soft_space();
-    p.print_ascii_byte(b'{');
-    if !specifiers.is_empty() {
+    if specifiers.is_empty() {
+        p.print_empty_module_list(id);
+    } else {
+        p.print_ascii_byte(b'{');
         p.print_soft_space();
         p.print_list(specifiers, ctx);
-        p.print_soft_space();
+        p.print_soft_space_after_comments();
+        p.print_ascii_byte(b'}');
     }
-    p.print_ascii_byte(b'}');
 }
 
 impl Gen for TSExportAssignment<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_str("export = ");
-        self.expression.print_expr(p, Precedence::Comma, ctx);
+        p.print_leading_comments_before_expression(&self.expression);
+        p.print_export_expression(&self.expression, ctx);
         p.print_semicolon_after_statement();
     }
 }
@@ -1202,7 +1278,9 @@ impl Gen for TSNamespaceExportDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_str("export as namespace ");
+        p.print_leading_comments_anchored_to_self(self.id.node_id());
         self.id.print(p, ctx);
+        p.print_inline_trailing_comments(self.id.node_id());
         p.print_semicolon_after_statement();
     }
 }
@@ -1229,26 +1307,20 @@ impl Gen for ExportSpecifier<'_> {
         if self.export_kind.is_type() {
             p.print_str("type ");
         }
-        if let Some(comments) = p.take_comments(self.local.node_id(), Slot::Leading) {
-            p.print_comments(&comments);
-            p.print_soft_space();
-            p.clear_pending_indent_space();
-        }
+        p.print_leading_comments_anchored_to_self(self.local.node_id());
         self.local.print(p, ctx);
-        let local_name = get_module_export_name(&self.local, p);
-        let exported_name = get_module_export_name(&self.exported, p);
-        if local_name != exported_name {
-            p.print_soft_space();
+        if get_module_export_name(&self.local, p) != get_module_export_name(&self.exported, p)
+            || p.has_alias_comments(self.local.node_id(), self.exported.node_id())
+        {
+            p.print_inline_trailing_comments(self.local.node_id());
+            p.print_soft_space_after_comments();
             p.print_space_before_identifier();
             p.print_str("as");
             p.print_soft_space();
-            if let Some(comments) = p.take_comments(self.exported.node_id(), Slot::Leading) {
-                p.print_comments(&comments);
-                p.print_soft_space();
-                p.clear_pending_indent_space();
-            }
+            p.print_leading_comments_anchored_to_self(self.exported.node_id());
             self.exported.print(p, ctx);
         }
+        p.print_inline_trailing_comments(self.node_id());
     }
 }
 
@@ -1274,10 +1346,15 @@ impl Gen for ExportAllDeclaration<'_> {
         p.print_ascii_byte(b'*');
 
         if let Some(exported) = &self.exported {
-            p.print_soft_space();
+            if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+                p.print_after_token(&comments);
+            }
+            p.print_soft_space_after_comments();
             p.print_str("as");
             p.print_soft_space();
+            p.print_leading_comments_anchored_to_self(exported.node_id());
             exported.print(p, ctx);
+            p.print_inline_trailing_comments(exported.node_id());
             p.print_hard_space();
         } else {
             p.print_soft_space();
@@ -1285,7 +1362,7 @@ impl Gen for ExportAllDeclaration<'_> {
 
         p.print_str("from");
         p.print_soft_space();
-        p.print_string_literal(&self.source, false);
+        p.print_module_string(&self.source);
         if let Some(with_clause) = &self.with_clause {
             p.print_hard_space();
             with_clause.print(p, ctx);
@@ -1329,7 +1406,7 @@ impl Gen for ExportDefaultDeclarationKind<'_> {
             }
             _ => {
                 p.start_of_default_export = p.code_len();
-                self.to_expression().print_expr(p, Precedence::Comma, Context::empty());
+                p.print_export_expression(self.to_expression(), Context::empty());
                 p.print_semicolon_after_statement();
             }
         }

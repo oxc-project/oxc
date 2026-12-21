@@ -25,6 +25,9 @@ fn test_comments_preserved_once_and_idempotent() {
 
     for source in [
         "export /* keep */ default /* value */ 1; // trailing",
+        "import { a // a\n as // b\n b // c\n} from // source\n'm' // end\n;",
+        "export { x /* local */ as /* alias */ x } from 'm';",
+        "import foo from 'm' with { type: // value\n'json' // entry\n};",
         "\"use strict\" /* a */; /* b */\n(\"use strict\"); // end\nfoo();",
         "function f() { \"use strict\" // note\n; // after\n return 1; }",
         "((\"text\" /* inner */) /* outer */); foo();",
@@ -85,6 +88,12 @@ fn minify_keeps_comments_in_place() {
             "((\"text\"/* inner */)/* outer */);foo();",
         ),
         ("{ const x = 1 /* end */; }", "{const x=1/* end */;}"),
+        (r#"import { a /* x */ as b } from "m";"#, r#"import{a/* x */as b}from"m";"#),
+        ("export { a as /* same */ a };", "export{a as/* same */a};"),
+        (
+            r#"import a from "m" with { type /* k */: /* v */ "json" };"#,
+            r#"import a from"m"with{type/* k */:/* v */"json"};"#,
+        ),
         ("if (x) {} /* a */ else {}", "if(x){}/* a */else{}"),
         (
             "try {} catch (e /* c */) {} /* d */ finally {}",
@@ -129,6 +138,30 @@ fn minify_keeps_comments_in_place() {
         test_options(source, expected, options.clone());
         test_options(expected, expected, options.clone());
     }
+}
+
+#[test]
+fn module_declaration_comments() {
+    test_same("import /* a */ x /* b */, /* c */ * /* d */ as /* e */ ns /* f */ from \"m\";\n");
+    test_same("import { /* a */ x /* b */ as /* c */ y /* d */ } from /* e */ \"m\" /* f */;\n");
+    test_same("import { \"x\" /* name */ as /* local */ x } from \"m\";\n");
+    test_same("export { type /* a */ X /* b */ as /* c */ Y /* d */ } from \"m\";\n");
+    test_same("export { x /* name */ as /* alias */ x };\n");
+    test_same("export * /* a */ as /* b */ ns /* c */ from \"m\";\n");
+    test_same("import { /* empty */ } from \"m\" with { /* attrs */ };\n");
+    test_same("export { /* empty */ };\n");
+    test_same("export { /* empty */ } from \"m\";\n");
+    test_same(
+        "import a from \"m\" /* src */ with /* attrs */ { type /* k */: /* v */ \"json\" /* end */ };\n",
+    );
+    test_same("export default /* before */ x /* after */;\n");
+    test_with_parse_options(
+        "export default (a, b /* end */);",
+        "export default (a, b /* end */);\n",
+        oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+    );
+    test_same("export = /* before */ x /* after */;\n");
+    test_same("export as namespace Foo /* end */;\n");
 }
 
 #[test]
