@@ -1095,20 +1095,37 @@ impl<'a> Codegen<'a> {
 
     #[inline]
     fn print_member_object(&mut self, object: &Expression<'_>, ctx: Context) {
-        self.print_call_operand(
-            object,
-            Precedence::Postfix,
-            ctx.intersection(Context::FORBID_CALL),
-        );
-        self.print_inline_trailing_comments(object.node_id());
+        self.print_chain_operand(object, ctx.intersection(Context::FORBID_CALL));
+    }
+
+    // Comments can only be consumed while printing an operand. If it has none now,
+    // there is no need to check for trailing comments again after printing it.
+    #[inline]
+    fn print_chain_operand(&mut self, expr: &Expression<'_>, ctx: Context) {
+        if self.operand_has_comments(expr) {
+            self.print_commented_call_operand(expr, Precedence::Postfix, ctx);
+            self.print_inline_trailing_comments(expr.node_id());
+        } else {
+            // Neither an identifier nor `this` ends with a closing bracket or
+            // parenthesis, so neither needs a postfix source mapping.
+            match expr {
+                Expression::Identifier(ident) => ident.print(self, ctx),
+                Expression::ThisExpression(this) => this.print(self, ctx),
+                _ => expr.print_expr(self, Precedence::Postfix, ctx),
+            }
+        }
+    }
+
+    #[inline]
+    fn operand_has_comments(&self, expr: &Expression<'_>) -> bool {
+        !self.comments.is_empty()
+            && (matches!(expr, Expression::ParenthesizedExpression(_))
+                || self.has_leading_or_trailing_comments(expr.node_id()))
     }
 
     #[inline]
     fn print_call_operand(&mut self, expr: &Expression<'_>, precedence: Precedence, ctx: Context) {
-        if !self.comments.is_empty()
-            && (matches!(expr, Expression::ParenthesizedExpression(_))
-                || self.has_leading_or_trailing_comments(expr.node_id()))
-        {
+        if self.operand_has_comments(expr) {
             self.print_commented_call_operand(expr, precedence, ctx);
         } else {
             expr.print_expr(self, precedence, ctx);
