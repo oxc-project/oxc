@@ -100,8 +100,10 @@ impl Gen for Directive<'_> {
         quote.print(p);
         p.print_directive_raw(directive);
         quote.print(p);
+        p.print_inline_trailing_comments(self.expression.node_id());
         p.print_ascii_byte(b';');
         p.print_soft_newline();
+        p.print_trailing_comments(self.node_id());
     }
 }
 

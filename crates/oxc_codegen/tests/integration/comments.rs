@@ -25,6 +25,9 @@ fn test_comments_preserved_once_and_idempotent() {
 
     for source in [
         "export /* keep */ default /* value */ 1; // trailing",
+        "\"use strict\" /* a */; /* b */\n(\"use strict\"); // end\nfoo();",
+        "function f() { \"use strict\" // note\n; // after\n return 1; }",
+        "((\"text\" /* inner */) /* outer */); foo();",
         "'use strict'; var _defer; /* istanbul ignore file */\nif (next) run();",
         "foo(); // v8 ignore file\nbar();",
         "switch (x) { case 1: a(); b(); // fall through\ndefault: c(); // last\n}",
@@ -68,6 +71,14 @@ fn minify_keeps_comments_in_place() {
     let mut options = crate::default_options();
     options.minify = true;
     for (source, expected) in [
+        (
+            "\"use strict\" /* a */; /* b */\n(\"use strict\"); // end\nfoo();",
+            "\"use strict\"/* a */;\n/* b */\n`use strict`;\n// end\nfoo();",
+        ),
+        (
+            "((\"text\" /* inner */) /* outer */); foo();",
+            "((\"text\"/* inner */)/* outer */);foo();",
+        ),
         ("{ const x = 1 /* end */; }", "{const x=1/* end */;}"),
         ("new X(/* args */);", "new X(\n/* args */\n);"),
         ("type T = A /* end */ | B;", "type T=A/* end */|B;"),
@@ -1495,6 +1506,17 @@ fn test_comment_inside_double_parenthesized_pife_arrow() {
 fn test_comment_on_paren_protected_prologue_boundary() {
     test_same("// leading comment\n(\"use strict\");\nfoo();\n");
     test_same("\"use asm\";\n// leading comment\n(\"use strict\");\nfoo();\n");
+    test(
+        "\"use strict\" /* a */; /* b */\n(\"use strict\"); // end\nfoo();",
+        "\"use strict\" /* a */;\n/* b */\n(\"use strict\");\n// end\nfoo();\n",
+    );
+    test_same("(\"use strict\" // inner\n);\nfoo();\n");
+    test_same("((\"text\" /* inner */) /* outer */);\nfoo();\n");
+    test_with_parse_options(
+        "(\"text\" /* inside */) /* outside */; // after\nfoo();",
+        "(\"text\" /* inside */) /* outside */;\n// after\nfoo();\n",
+        oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+    );
 }
 
 #[test]
