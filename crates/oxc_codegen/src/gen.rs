@@ -2,7 +2,7 @@ use std::ops::Not;
 
 use cow_utils::CowUtils;
 
-use oxc_ast::ast::*;
+use oxc_ast::{Comment, ast::*};
 use oxc_span::{GetSpan, Span};
 use oxc_str::JSStr;
 use oxc_syntax::{
@@ -872,6 +872,9 @@ impl Gen for FormalParameter<'_> {
             p.print_str("override");
             p.print_soft_space();
         }
+        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            p.print_before_token(&comments);
+        }
         if self.readonly {
             p.print_space_before_identifier();
             p.print_str("readonly");
@@ -885,7 +888,7 @@ impl Gen for FormalParameter<'_> {
             p.print_type_annotation(type_annotation, ctx);
         }
         if let Some(init) = &self.initializer {
-            p.print_pattern_default(init, ctx);
+            p.print_initializer(init, ctx);
         }
         p.print_inline_trailing_comments(self.node_id());
     }
@@ -2444,7 +2447,7 @@ impl Gen for AssignmentTargetWithDefault<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.binding.print(p, ctx);
         p.print_inline_trailing_comments(self.binding.node_id());
-        p.print_pattern_default(&self.init, Context::empty());
+        p.print_initializer(&self.init, Context::empty());
     }
 }
 
@@ -2474,7 +2477,7 @@ impl Gen for AssignmentTargetPropertyIdentifier<'_> {
         }
         p.print_inline_trailing_comments(self.binding.node_id());
         if let Some(expr) = &self.init {
-            p.print_pattern_default(expr, Context::empty());
+            p.print_initializer(expr, Context::empty());
         }
     }
 }
@@ -2824,6 +2827,7 @@ impl Gen for Class<'_> {
         let wrap = self.is_expression() && (p.start_of_stmt == n || p.start_of_default_export == n);
         let ctx = ctx.and_forbid_call(false);
         p.wrap(wrap, |p| {
+            p.print_leading_comments_anchored_to_self(self.node_id());
             p.print_decorators(&self.decorators, ctx);
             p.print_space_before_identifier();
             p.add_source_mapping(self.span);
@@ -2836,34 +2840,35 @@ impl Gen for Class<'_> {
             p.print_str("class");
             if let Some(id) = &self.id {
                 p.print_hard_space();
+                p.print_leading_comments_before_token(id.node_id());
                 id.print(p, ctx);
+                p.print_inline_trailing_comments(id.node_id());
             }
             if let Some(type_parameters) = self.type_parameters.as_ref() {
                 type_parameters.print(p, ctx);
             }
             if let Some(heritage) = &self.heritage {
-                p.print_soft_space();
+                p.print_soft_space_after_comments();
                 p.print_space_before_identifier();
-                p.print_str("extends ");
+                p.print_str("extends");
+                if p.options.minify {
+                    p.print_hard_space();
+                }
+                p.print_expression_comments(&heritage.expression, true);
                 heritage.expression.print_expr(p, Precedence::Postfix, Context::empty());
+                p.print_inline_trailing_comments(heritage.expression.node_id());
                 if let Some(super_type_parameters) = &heritage.type_arguments {
                     super_type_parameters.print(p, ctx);
                 }
             }
             if !self.implements.is_empty() {
-                p.print_soft_space();
+                p.print_soft_space_after_comments();
                 p.print_space_before_identifier();
                 p.print_str("implements ");
                 p.print_list(&self.implements, ctx);
             }
-            p.print_soft_space();
-            if p.has_comment(self.body.node_id())
-                && (self.type_parameters.is_some()
-                    || self.heritage.as_ref().is_some_and(|h| h.type_arguments.is_some())
-                    || !self.implements.is_empty())
-            {
-                p.print_ts_leading_comments(self.body.node_id());
-            }
+            p.print_soft_space_after_comments();
+            p.print_leading_comments_before_token(self.body.node_id());
             p.enter_class();
             self.body.print(p, ctx);
             p.needs_semicolon = false;
@@ -3233,16 +3238,13 @@ impl Gen for MethodDefinition<'_> {
             p.print_str("abstract");
             p.print_soft_space();
         }
-        if self.r#static {
-            p.print_space_before_identifier();
-            p.print_str("static");
-            p.print_soft_space();
-        }
-        if self.r#override {
-            p.print_space_before_identifier();
-            p.print_str("override");
-            p.print_soft_space();
-        }
+        let comments = p.take_comments(self.node_id(), Slot::Dangling);
+        let (before, after) = p.print_class_member_modifiers(
+            self.r#static,
+            self.r#override,
+            &self.key,
+            comments.as_deref(),
+        );
         match &self.kind {
             MethodDefinitionKind::Constructor | MethodDefinitionKind::Method => {}
             MethodDefinitionKind::Get => {
@@ -3261,13 +3263,15 @@ impl Gen for MethodDefinition<'_> {
             p.print_str("async");
             p.print_soft_space();
         }
+        p.print_before_token(before);
         if self.value.generator {
             p.print_ascii_byte(b'*');
+            if !self.key.is_computed() && p.has_comment(self.key.node_id()) {
+                p.print_soft_space_before_comments(self.key.node_id());
+            }
         }
-        self.key.print(p, ctx);
-        if self.optional {
-            p.print_ascii_byte(b'?');
-        }
+        print_member_key(&self.key, self.optional, after, p, ctx);
+        p.print_comments_before_punctuation(self.value.node_id());
         if let Some(type_parameters) = self.value.type_parameters.as_ref() {
             type_parameters.print(p, ctx);
         }
@@ -3303,25 +3307,20 @@ impl Gen for PropertyDefinition<'_> {
             p.print_str("abstract");
             p.print_soft_space();
         }
-        if self.r#static {
-            p.print_space_before_identifier();
-            p.print_str("static");
-            p.print_soft_space();
-        }
-        if self.r#override {
-            p.print_space_before_identifier();
-            p.print_str("override");
-            p.print_soft_space();
-        }
+        let comments = p.take_comments(self.node_id(), Slot::Dangling);
+        let (before, after) = p.print_class_member_modifiers(
+            self.r#static,
+            self.r#override,
+            &self.key,
+            comments.as_deref(),
+        );
         if self.readonly {
             p.print_space_before_identifier();
             p.print_str("readonly");
             p.print_soft_space();
         }
-        self.key.print(p, ctx);
-        if self.optional {
-            p.print_ascii_byte(b'?');
-        }
+        p.print_before_token(before);
+        print_member_key(&self.key, self.optional, after, p, ctx);
         if self.definite {
             p.print_ascii_byte(b'!');
         }
@@ -3329,10 +3328,7 @@ impl Gen for PropertyDefinition<'_> {
             p.print_type_annotation(type_annotation, ctx);
         }
         if let Some(value) = &self.value {
-            p.print_soft_space();
-            p.print_equal();
-            p.print_soft_space();
-            value.print_expr(p, Precedence::Comma, Context::empty());
+            p.print_initializer(value, Context::empty());
         }
     }
 }
@@ -3351,16 +3347,13 @@ impl Gen for AccessorProperty<'_> {
             p.print_str("abstract");
             p.print_soft_space();
         }
-        if self.r#static {
-            p.print_space_before_identifier();
-            p.print_str("static");
-            p.print_soft_space();
-        }
-        if self.r#override {
-            p.print_space_before_identifier();
-            p.print_str("override");
-            p.print_soft_space();
-        }
+        let comments = p.take_comments(self.node_id(), Slot::Dangling);
+        let (before, after) = p.print_class_member_modifiers(
+            self.r#static,
+            self.r#override,
+            &self.key,
+            comments.as_deref(),
+        );
         p.print_space_before_identifier();
         p.print_str("accessor");
         if self.key.is_computed() || matches!(self.key, PropertyKey::PrivateIdentifier(_)) {
@@ -3368,7 +3361,8 @@ impl Gen for AccessorProperty<'_> {
         } else {
             p.print_hard_space();
         }
-        self.key.print(p, ctx);
+        p.print_before_token(before);
+        print_member_key(&self.key, false, after, p, ctx);
         if self.definite {
             p.print_ascii_byte(b'!');
         }
@@ -3376,10 +3370,7 @@ impl Gen for AccessorProperty<'_> {
             p.print_type_annotation(type_annotation, ctx);
         }
         if let Some(value) = &self.value {
-            p.print_soft_space();
-            p.print_equal();
-            p.print_soft_space();
-            value.print_expr(p, Precedence::Comma, Context::empty());
+            p.print_initializer(value, Context::empty());
         }
     }
 }
@@ -3403,7 +3394,39 @@ impl Gen for PrivateIdentifier<'_> {
 }
 
 impl Codegen<'_> {
-    fn print_pattern_default(&mut self, value: &Expression<'_>, ctx: Context) {
+    fn print_leading_comments_before_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+            self.print_before_token(&comments);
+        }
+    }
+
+    fn print_class_member_modifiers<'a>(
+        &mut self,
+        is_static: bool,
+        is_override: bool,
+        key: &PropertyKey<'_>,
+        comments: Option<&'a [Comment]>,
+    ) -> (&'a [Comment], &'a [Comment]) {
+        let (mut before, after) = split_member_comments(key, comments);
+        if is_static {
+            self.print_space_before_identifier();
+            self.print_str("static");
+            self.print_soft_space();
+            // Moving a line break past `async` or `readonly` can turn the modifier into a field.
+            if before.iter().any(|c| c.is_line() || c.is_multiline_block()) {
+                self.print_before_token(before);
+                before = &[];
+            }
+        }
+        if is_override {
+            self.print_space_before_identifier();
+            self.print_str("override");
+            self.print_soft_space();
+        }
+        (before, after)
+    }
+
+    fn print_initializer(&mut self, value: &Expression<'_>, ctx: Context) {
         self.print_soft_space_after_comments();
         self.print_equal();
         self.print_soft_space();
@@ -3584,13 +3607,14 @@ impl Gen for ArrayPattern<'_> {
 impl Gen for AssignmentPattern<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.left.print(p, ctx);
-        p.print_pattern_default(&self.right, Context::empty());
+        p.print_initializer(&self.right, Context::empty());
     }
 }
 
 impl Gen for Decorator<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.mark_comment_owner(self.node_id());
+        p.print_leading_comments_before_token(self.node_id());
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'@');
         let wrap = match &self.expression {
@@ -3602,8 +3626,11 @@ impl Gen for Decorator<'_> {
             },
         };
         p.wrap(wrap, |p| {
+            p.print_leading_comments_before_expression(&self.expression);
             self.expression.print_expr(p, Precedence::Lowest, Context::empty());
+            p.print_inline_trailing_comments(self.expression.node_id());
         });
+        p.print_inline_trailing_comments(self.node_id());
     }
 }
 
@@ -4335,10 +4362,13 @@ impl Gen for TSSignature<'_> {
                     TSMethodSignatureKind::Get => p.print_str("get "),
                     TSMethodSignatureKind::Set => p.print_str("set "),
                 }
-                print_ts_signature_key(signature.node_id(), &signature.key, p, ctx);
-                if signature.optional {
-                    p.print_ascii_byte(b'?');
-                }
+                print_ts_signature_key(
+                    signature.node_id(),
+                    &signature.key,
+                    signature.optional,
+                    p,
+                    ctx,
+                );
                 if let Some(type_parameters) = &signature.type_parameters {
                     type_parameters.print(p, ctx);
                 }
@@ -4361,24 +4391,56 @@ impl Gen for TSSignature<'_> {
     }
 }
 
-fn print_ts_signature_key(id: NodeId, key: &PropertyKey<'_>, p: &mut Codegen, ctx: Context) {
+fn split_member_comments<'a>(
+    key: &PropertyKey<'_>,
+    comments: Option<&'a [Comment]>,
+) -> (&'a [Comment], &'a [Comment]) {
+    // The member owns comments between modifiers and after the key or optional marker.
+    let comments = comments.unwrap_or_default();
+    comments.split_at(comments.partition_point(|c| c.span.end <= key.span().start))
+}
+
+fn print_ts_signature_key(
+    id: NodeId,
+    key: &PropertyKey<'_>,
+    optional: bool,
+    p: &mut Codegen,
+    ctx: Context,
+) {
+    let comments = p.take_comments(id, Slot::Dangling);
+    let (before, after) = split_member_comments(key, comments.as_deref());
+    p.print_before_token(before);
+    print_member_key(key, optional, after, p, ctx);
+}
+
+fn print_member_key(
+    key: &PropertyKey<'_>,
+    optional: bool,
+    after: &[Comment],
+    p: &mut Codegen,
+    ctx: Context,
+) {
     if let Some(expr) = key.as_expression() {
-        // The signature owns comments outside the brackets on either side of the key.
-        let comments = p.take_comments(id, Slot::Dangling);
-        let comments = comments.as_deref().unwrap_or_default();
-        let (before, after) =
-            comments.split_at(comments.partition_point(|c| c.span.end <= expr.span().start));
-        p.print_before_token(before);
         p.print_ascii_byte(b'[');
-        p.print_ts_leading_comments(expr.node_id());
+        p.print_leading_comments_before_expression(expr);
         expr.print_expr(p, Precedence::Comma, Context::empty());
-        p.print_ts_trailing_comments(expr.node_id());
+        p.print_inline_trailing_comments(expr.node_id());
         p.print_ascii_byte(b']');
         p.print_after_token(after);
     } else {
-        p.print_ts_leading_comments(key.node_id());
+        p.print_leading_comments_before_token(key.node_id());
         key.print(p, ctx);
-        p.print_ts_trailing_comments(key.node_id());
+        p.print_inline_trailing_comments(key.node_id());
+    }
+    if optional {
+        p.print_ascii_byte(b'?');
+    }
+    // Computed keys own the gap after `]`, ordinary keys the gap after `?`.
+    if !key.is_computed() {
+        p.print_after_token(after);
+    }
+    if !after.is_empty() {
+        p.inline_comment_end = p.code_len();
     }
 }
 
@@ -4387,14 +4449,9 @@ impl Gen for TSPropertySignature<'_> {
         if self.readonly {
             p.print_str("readonly ");
         }
-        print_ts_signature_key(self.node_id(), &self.key, p, ctx);
-        if self.optional {
-            p.print_ascii_byte(b'?');
-        }
+        print_ts_signature_key(self.node_id(), &self.key, self.optional, p, ctx);
         if let Some(type_annotation) = &self.type_annotation {
             p.print_type_annotation(type_annotation, ctx);
-        } else {
-            p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
         }
     }
 }
