@@ -5,7 +5,7 @@ use oxc_linter::{
     ConfigStore, ConfigStoreBuilder, ContextSubHost, ContextSubHostOptions, ExternalPluginStore,
     LintOptions, ModuleRecord, rules::ContextHost,
 };
-use oxc_parser::Source;
+use oxc_parser::{ParseOptions, Source};
 use oxc_semantic::SemanticBuilder;
 use oxc_tasks_common::{TestFiles, project_root};
 use rustc_hash::FxHashMap;
@@ -21,11 +21,15 @@ pub fn run(files: &TestFiles) -> io::Result<()> {
 
     for file in files.files() {
         let allocator = Allocator::default();
-        let parsed = Source::from_str(&file.source_text, file.source_type, &allocator).parse();
+        let parsed =
+            Source::from_str(&file.source_text, file.source_type, &allocator).parse_with_options(
+                ParseOptions { build_module_record: true, ..ParseOptions::default() },
+            );
         assert!(parsed.diagnostics.is_empty());
         let path = Path::new(&file.file_name);
         let semantic = SemanticBuilder::new_linter().build(&parsed.program).semantic;
-        let module_record = Arc::new(ModuleRecord::new(path, &parsed.module_record, &semantic));
+        let module_record =
+            Arc::new(ModuleRecord::new(path, parsed.module_record.as_ref().unwrap(), &semantic));
         let state = config_store.resolve(path);
         let host = Rc::new(ContextHost::new(
             path,
