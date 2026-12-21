@@ -21,7 +21,6 @@ use oxc_htmlish_parser::{
 use super::{
     HtmlishFormatter,
     children::{Between, force_next_empty_line, write_between, write_children},
-    closing_tag_suffix,
     embed::{dispatch_js, source_run},
     format_ir, format_with, opening_tag_prefix, write_child, write_closing_tag_end,
     write_opening_tag_start,
@@ -103,12 +102,14 @@ fn write_code<'a>(t: &'a Tree<'a>, span: Span, part: JsInSvelte, f: &mut Htmlish
     }
 }
 
-/// The opening marker of a tag that renders where it is, which text glued before it may print (`tag.rs`).
+/// The opening marker of a tag, which text glued before it may print (`tag.rs`).
 pub fn tag_opening(kind: SvelteTagKind) -> &'static str {
     match kind {
         SvelteTagKind::Html => "{@html ",
         SvelteTagKind::Render => "{@render ",
-        _ => "{",
+        SvelteTagKind::Const { .. } => "{@",
+        SvelteTagKind::Debug => "{@debug",
+        SvelteTagKind::Expression | SvelteTagKind::Declaration => "{",
     }
 }
 
@@ -142,21 +143,20 @@ pub fn write_tag<'a>(
             }
             write_closing_tag_end(t, id, f);
         }
-        // Rendering nothing, each prints whole: a declaration without its `;`,
-        // `{@const}`'s `const pattern = value` after the `@`, the declaration Svelte reads, laid out as one
+        // Rendering nothing, each prints whole but its markers, which a node glued to it may print as any tag's:
+        // a declaration without its `;`, `{@const}`'s `const pattern = value` after the `@`, the declaration Svelte reads, laid out as one
         SvelteTagKind::Const { .. } | SvelteTagKind::Declaration => {
-            let open = if tag.kind == SvelteTagKind::Declaration { "{" } else { "{@" };
-            write!(f, [opening_tag_prefix(t, id), open]);
+            write_opening_tag_start(t, id, f);
             write_code(t, tag.code, JsInSvelte::Declaration, f);
-            write!(f, ["}", closing_tag_suffix(t, id)]);
+            write_closing_tag_end(t, id, f);
         }
         SvelteTagKind::Debug => {
-            write!(f, [opening_tag_prefix(t, id), "{@debug"]);
+            write_opening_tag_start(t, id, f);
             if !code.is_empty() {
                 write!(f, space());
                 write_code(t, tag.code, JsInSvelte::Debug, f);
             }
-            write!(f, ["}", closing_tag_suffix(t, id)]);
+            write_closing_tag_end(t, id, f);
         }
     }
 }
