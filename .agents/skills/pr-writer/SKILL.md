@@ -36,13 +36,13 @@ Input:
 // self-contained code that demonstrates the problem
 ```
 
-Before output:
+Before:
 
 ```text
 output or diagnostics produced at the parent commit
 ```
 
-After output:
+After:
 
 ```text
 output or diagnostics produced with the change
