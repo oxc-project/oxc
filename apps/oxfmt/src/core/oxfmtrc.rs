@@ -234,7 +234,8 @@ pub struct FormatConfig {
 
     /// Specify the global whitespace sensitivity.
     ///
-    /// For Astro, it applies under `astro.compressHTML: "html"` and `"none"`; `"jsx"` lays out the template as JSX.
+    /// For Astro, it applies in every `astro.compressHTML` mode.
+    /// Under `"jsx"`, where whitespace with a line break renders nothing, `"ignore"` prints `<p>a <i>x</i> b</p>` as `a<i>x</i>b`.
     ///
     /// - Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
     /// - Default: `"css"`
