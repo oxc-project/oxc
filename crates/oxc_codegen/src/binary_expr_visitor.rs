@@ -149,7 +149,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
             // Keep a leading line comment inside the operand after stripping parentheses,
             // e.g. `return (// comment\nx) + y`.
             let (left, keep_left_parens) = if p.has_slot(Slot::Leading)
-                && p.has_comment(left.node_id())
+                && p.has_leading_comments(left.node_id())
                 && !matches!(left, Expression::ParenthesizedExpression(_))
                 && !crate::comment::is_pife_function(left)
             {
@@ -325,7 +325,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
 fn has_inner_leading_comments(p: &Codegen, mut expr: &Expression<'_>) -> bool {
     while let Expression::ParenthesizedExpression(paren) = expr {
         expr = &paren.expression;
-        if p.has_comment(expr.node_id()) {
+        if p.has_leading_comments(expr.node_id()) {
             return true;
         }
     }

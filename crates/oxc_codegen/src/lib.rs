@@ -933,7 +933,7 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_empty_body(&mut self, empty: &EmptyStatement, map_semicolon: bool) {
-        if self.has_comment(empty.node_id()) {
+        if self.has_leading_comments(empty.node_id()) {
             self.print_soft_space_before_comments(empty.node_id());
         }
         self.print_inline_leading_comments(empty.node_id());

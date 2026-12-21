@@ -148,7 +148,7 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn has_comment(&self, id: NodeId) -> bool {
+    pub(crate) fn has_leading_comments(&self, id: NodeId) -> bool {
         self.has_comment_in_slot(id, Slot::Leading)
     }
 
@@ -259,7 +259,7 @@ impl Codegen<'_> {
     }
 
     pub(crate) fn print_comments_before_punctuation(&mut self, id: NodeId) {
-        if self.has_comment(id) {
+        if self.has_leading_comments(id) {
             self.print_soft_space_before_comments(id);
             self.print_leading_comments(id);
             self.clear_pending_indent_space();
@@ -478,7 +478,7 @@ impl Codegen<'_> {
 
     pub(crate) fn has_expression_leading_comment(&self, mut expr: &Expression<'_>) -> bool {
         while !is_pife_function(expr) {
-            if self.has_comment(expr.node_id()) {
+            if self.has_leading_comments(expr.node_id()) {
                 return true;
             }
             let Expression::ParenthesizedExpression(paren) = expr else { break };
@@ -502,7 +502,7 @@ impl Codegen<'_> {
     pub(crate) fn print_expression_comments(&mut self, expression: &Expression<'_>, space: bool) {
         if self.comments.is_empty()
             || (!matches!(expression, Expression::ParenthesizedExpression(_))
-                && !self.has_comment(expression.node_id()))
+                && !self.has_leading_comments(expression.node_id()))
         {
             if space {
                 self.print_soft_space();
