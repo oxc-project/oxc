@@ -1678,9 +1678,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-schemars"
-version = "0.9.1"
+version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70beb8d94ce75bafc509dc24824147b18dfbe7786e9afd4b49765b645d9cc505"
+checksum = "99908a16ef81206904dfbad956fb3c27c224950254c91a86f2f0db4da77fe5dd"
 dependencies = [
  "dyn-clone",
  "indexmap",
@@ -2278,6 +2278,7 @@ dependencies = [
  "markdown",
  "memchr",
  "nodejs-built-in-modules",
+ "oxc-schemars",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
@@ -2289,7 +2290,6 @@ dependencies = [
  "oxc_ecmascript",
  "oxc_estree_tokens",
  "oxc_index",
- "oxc_linter_schemars",
  "oxc_macros",
  "oxc_parser",
  "oxc_react_compiler",
@@ -2323,14 +2323,6 @@ dependencies = [
  "quote",
  "rustc-hash",
  "syn 3.0.5",
-]
-
-[[package]]
-name = "oxc_linter_schemars"
-version = "0.0.0"
-dependencies = [
- "oxc-schemars",
- "oxc_macros",
 ]
 
 [[package]]
@@ -2596,14 +2588,14 @@ dependencies = [
 
 [[package]]
 name = "oxc_schemars_derive"
-version = "0.8.26"
+version = "0.8.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f486258afefa5e80939dcff5d42c3a69e8ce4758e5270c3fb855bd45e8c7dd9"
+checksum = "b52be5bb5980402ad4d67048306652afe93d99a38c9cbf942ae8c0c6f1ef2920"
 dependencies = [
  "proc-macro2",
  "quote",
  "serde_derive_internals",
- "syn 2.0.119",
+ "syn 3.0.5",
 ]
 
 [[package]]
@@ -3579,13 +3571,13 @@ dependencies = [
 
 [[package]]
 name = "serde_derive_internals"
-version = "0.29.1"
+version = "0.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18d26a20a969b9e3fdf2fc2d9f21eda6c40e2de84c9408bb5d3b05d499aae711"
+checksum = "f852137cce035d6a4df67ccce505ff6b3e9fd3a10e3e52b24dc71e650bb1a9bd"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.5",
 ]
 
 [[package]]
