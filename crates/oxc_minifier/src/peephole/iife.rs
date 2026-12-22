@@ -806,11 +806,35 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let (last, preceding) = body.statements.split_last()?;
-        // Removing the caller's return must not let execution fall through.
-        if returned
-            && (!matches!(last, Statement::ReturnStatement(_))
-                || ctx.is_closest_function_scope_an_async_generator())
+        if returned {
+            // Removing the caller's return must not let execution fall through.
+            if !matches!(last, Statement::ReturnStatement(_))
+                || ctx.is_closest_function_scope_an_async_generator()
+            {
+                return None;
+            }
+            // A block prevents folding the arrow's returns into a conditional expression.
+            if preceding.is_empty()
+                && ctx.parent().is_if_statement()
+                && ctx.current_scope_flags().is_arrow()
+            {
+                return None;
+            }
+            // Let the outer call disappear first. In a single-use wrapper, keeping
+            // the inner arrow also avoids replacing it with a longer function.
+            if ctx.parent().is_function_body()
+                && Self::in_declarative_prelude(ctx)
+                && (matches!(ctx.ancestor(2), Ancestor::CallExpressionCallee(_))
+                    || (flags.is_arrow() && Self::is_single_use_caller(ctx)))
+            {
+                return None;
+            }
+        } else if preceding.is_empty()
+            && params.items.len() > call.arguments.len()
+            && ctx.parent().is_function_body()
+            && Self::is_single_use_caller(ctx)
         {
+            // Bindings for omitted parameters can block folding the caller into a sequence.
             return None;
         }
         let mut check = IifeScopeCheck {
@@ -894,6 +918,15 @@ impl<'a> PeepholeOptimizations {
             }
         }
         Some(block(statements, parameter_scope))
+    }
+
+    fn is_single_use_caller(ctx: &TraverseCtx<'a>) -> bool {
+        let Ancestor::FunctionBody(function) = ctx.ancestor(1) else { return false };
+        function.id().as_ref().is_some_and(|id| {
+            let symbol = id.symbol_id();
+            ctx.state.symbols.references(symbol).has_single_read()
+                && !ctx.state.symbols.is_implicitly_observable(symbol)
+        })
     }
 
     fn bind_iife_parameters(

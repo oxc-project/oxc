@@ -240,6 +240,40 @@ fn unwrap_returned_iife_block() {
 }
 
 #[test]
+fn preserve_iife_for_caller_folding() {
+    test_smallest(
+        "function repeat(x) { return x + x }
+         function label() { return repeat('source-file.js') }
+         console.log(label())",
+        "console.log(function(x) { return x + x }('source-file.js'))",
+    );
+    test_smallest(
+        "function icon() { return (() => { let cache = create(); return cache[0] ||= render() })() }
+         use(() => icon())",
+        "use(() => (() => { let cache = create(); return cache[0] ||= render() })())",
+    );
+    test_smallest(
+        "let box = {}, loaded;
+         function load() {
+             if (loaded) return box.value;
+             loaded = true;
+             (function(target, unused) { use(() => target.value) })(box);
+             return box.value;
+         }
+         consume(load())",
+        "let box = {}, loaded;
+         consume((loaded || (loaded = !0, (function(target, unused) { use(() => target.value) })(box)), box.value))",
+    );
+    test_smallest(
+        "export const run = (a, b, c, flag) => {
+             if (flag) return (function(x, y, z) { return () => [x, y, z] })(a, b, c);
+             return other();
+         }",
+        "export const run = (a, b, c, flag) => flag ? (function(x, y, z) { return () => [x, y, z] })(a, b, c) : other()",
+    );
+}
+
+#[test]
 fn preserve_iife_statement_parameters() {
     for source in [
         "((x, y) => { if (x === y) throw Error(); save(x, y++) })(y, x)",
