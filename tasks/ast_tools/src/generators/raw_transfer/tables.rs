@@ -1,13 +1,47 @@
 //! Tables which all deserializers share (`tables.js`).
 //!
-//! The JS code which defines the tables is in `generate_deserializers` (in `mod.rs`),
-//! except for `STRING_DECODE_ARRAYS`, which is in `strings.rs`.
+//! This file generates the `REGEXP_FLAGS` table. `ENUM_PAYLOADS` is generated in `enums.rs`,
+//! and `STRING_DECODE_ARRAYS` in `strings.rs`. [`generate_tables`] combines them into 1 file.
+
+use super::{enums::FieldlessEnums, strings::generate_string_decode_arrays};
+
+/// Generate JS code for the file of tables which all deserializers share.
+pub(super) fn generate_tables(enum_payloads: &FieldlessEnums) -> String {
+    let enum_payloads_table = enum_payloads.generate_table();
+    let regexp_flags = generate_regexp_flags();
+    let string_decode_arrays = generate_string_decode_arrays();
+
+    #[rustfmt::skip]
+    let code = format!("
+        // Tables shared by all raw transfer deserializers.
+
+        {enum_payloads_table}
+        {regexp_flags}
+        {string_decode_arrays}
+    ");
+    code
+}
+
+/// Generate JS code which defines the `REGEXP_FLAGS` table.
+fn generate_regexp_flags() -> String {
+    let regexp_flags = regexp_flags_string();
+
+    #[rustfmt::skip]
+    let code = format!("
+        // `RegExp` flags string for each possible value of `RegExpFlags`, indexed by its bits.
+        // Deserializer for `RegExpFlags` gets the string from this table, rather than building it.
+        // Created with `split`, as V8 internalizes strings of 1 or 2 characters which `split`
+        // creates. That covers the flags of almost all `RegExp`s. The rest are sequential strings.
+        export const REGEXP_FLAGS = {regexp_flags}.split('.');
+    ");
+    code
+}
 
 /// Generate the string literal which deserializers split on `.` to create `REGEXP_FLAGS` table.
 ///
 /// Contains the flags string for each possible value of `RegExpFlags`, in order of its bits,
 /// wrapped in quotes. e.g. 4th string (index 3) is `gi` (`g` is bit 0, `i` is bit 1).
-pub(super) fn regexp_flags_string() -> String {
+fn regexp_flags_string() -> String {
     // Flags in alphabetical order, with their bits in `RegExpFlags`
     // (defined in `oxc_ast/src/ast/literal.rs`)
     const FLAGS: [(u8, char); 8] =

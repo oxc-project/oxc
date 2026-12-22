@@ -58,9 +58,8 @@ use loc_field_adder::LocFieldAdder;
 use options::generate_option;
 use post_process::PostProcess;
 use primitives::generate_primitive;
-use strings::generate_string_decode_arrays;
 use structs::generate_struct;
-use tables::regexp_flags_string;
+use tables::generate_tables;
 use vecs::generate_vec;
 
 /// Generator for raw transfer deserializer.
@@ -347,27 +346,9 @@ fn generate_deserializers(
     // Collect values of fieldless enums before generating any deserializers,
     // as deserializers which contain those enums need their offsets in `ENUM_PAYLOADS`
     let enum_payloads = FieldlessEnums::new(estree_derive_id, schema);
-    let enum_payloads_values = enum_payloads.values.join(", ");
-    let regexp_flags = regexp_flags_string();
-    let string_decode_arrays = generate_string_decode_arrays();
 
     // Tables which all deserializers share
-    #[rustfmt::skip]
-    let tables_code = format!("
-        // Tables shared by all raw transfer deserializers.
-
-        // Values of fieldless enums' variants. Each enum has a contiguous range in the array,
-        // indexed by discriminant. Lookups in the array are inlined at call sites.
-        export const ENUM_PAYLOADS = [{enum_payloads_values}];
-
-        // `RegExp` flags string for each possible value of `RegExpFlags`, indexed by its bits.
-        // Deserializer for `RegExpFlags` gets the string from this table, rather than building it.
-        // Created with `split`, as V8 internalizes strings of 1 or 2 characters which `split`
-        // creates. That covers the flags of almost all `RegExp`s. The rest are sequential strings.
-        export const REGEXP_FLAGS = {regexp_flags}.split('.');
-
-        {string_decode_arrays}
-    ");
+    let tables_code = generate_tables(&enum_payloads);
 
     for type_def in &schema.types {
         match type_def {

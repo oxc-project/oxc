@@ -204,7 +204,7 @@ fn apply_converter_for_enum(
 /// They get a deserializer function containing a `switch`, like enums with fields.
 pub(super) struct FieldlessEnums {
     /// Contents of `ENUM_PAYLOADS` array (JS expressions)
-    pub values: Vec<String>,
+    values: Vec<String>,
     /// Enums in `ENUM_PAYLOADS`, keyed by the enum's `TypeId`
     enums: FxHashMap<TypeId, FieldlessEnum>,
 }
@@ -271,6 +271,21 @@ impl FieldlessEnums {
         }
 
         Self { values, enums }
+    }
+
+    /// Generate JS code which defines the `ENUM_PAYLOADS` table.
+    ///
+    /// It goes in the file of tables which all deserializers share.
+    pub fn generate_table(&self) -> String {
+        let values = self.values.join(", ");
+
+        #[rustfmt::skip]
+        let code = format!("
+            // Values of fieldless enums' variants. Each enum has a contiguous range in the array,
+            // indexed by discriminant. Lookups in the array are inlined at call sites.
+            export const ENUM_PAYLOADS = [{values}];
+        ");
+        code
     }
 
     /// Get details of the fieldless enum in `ENUM_PAYLOADS` which an `Option` contains.
