@@ -153,7 +153,17 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
+    pub(crate) fn has_trailing_comments(&self, id: NodeId) -> bool {
+        self.has_comment_in_slot(id, Slot::Trailing)
+    }
+
+    #[inline]
+    pub(crate) fn has_dangling_comments(&self, id: NodeId) -> bool {
+        self.has_comment_in_slot(id, Slot::Dangling)
+    }
+
+    #[inline]
+    fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
         self.has_any_comments_in_slot(slot)
             && self
                 .comment_slots
@@ -289,13 +299,34 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn print_ts_comments_after_token(&mut self, id: NodeId, slot: Slot) {
-        if let Some(comments) = self.take_comments(id, slot) {
-            if slot == Slot::Leading && comments[0].preceded_by_newline() {
+    pub(crate) fn print_leading_comments_before_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+            self.print_before_token(&comments);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_leading_comments_after_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+            if comments[0].preceded_by_newline() {
                 self.print_inline_comment_group(&comments);
             } else {
                 self.print_after_token(&comments);
             }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_dangling_comments_before_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_before_token(&comments);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_dangling_comments_after_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_after_token(&comments);
         }
     }
 
