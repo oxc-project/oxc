@@ -104,7 +104,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
                     !decl.is_typescript_syntax()
                         && !matches!(
                             &decl.declaration,
-                            ExportDefaultDeclarationKind::Identifier(ident) if Self::is_refers_to_type(ident, ctx)
+                            ExportDefaultDeclarationKind::Identifier(ident) if Self::remove_type_only_export(ident, ctx)
                         )
                 }
                 Statement::ImportDeclaration(decl) => {
@@ -698,22 +698,33 @@ impl<'a> TypeScriptAnnotations<'a> {
         self.is_jsx_imports(&id.name)
     }
 
-    fn can_retain_export_specifier(specifier: &ExportSpecifier<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn can_retain_export_specifier(
+        specifier: &ExportSpecifier<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
         if specifier.export_kind.is_type() {
             return false;
         }
-        !matches!(&specifier.local, ModuleExportName::IdentifierReference(ident) if Self::is_refers_to_type(ident, ctx))
+        !matches!(&specifier.local, ModuleExportName::IdentifierReference(ident) if Self::remove_type_only_export(ident, ctx))
     }
 
-    fn is_refers_to_type(ident: &IdentifierReference<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn remove_type_only_export(ident: &IdentifierReference<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
         let reference = scoping.get_reference(ident.reference_id());
 
-        reference.symbol_id().is_some_and(|symbol_id| {
-            reference.is_type()
-                || scoping.symbol_flags(symbol_id).is_ambient()
-                    && scoping.symbol_redeclarations(symbol_id).iter().all(|r| r.flags.is_ambient())
-        })
+        let Some(symbol_id) = reference.symbol_id() else { return false };
+        if reference.is_type() {
+            return true;
+        }
+        if scoping.symbol_flags(symbol_id).is_ambient()
+            && scoping.symbol_redeclarations(symbol_id).iter().all(|r| r.flags.is_ambient())
+        {
+            // This export disappears, so its read must not be rebound as a global.
+            *ctx.scoping_mut().get_reference_mut(ident.reference_id()).flags_mut() =
+                ReferenceFlags::Type;
+            return true;
+        }
+        false
     }
 }
 
