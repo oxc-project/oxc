@@ -100,7 +100,9 @@ impl<'a> PeepholeOptimizations {
         } else {
             (if_stmt.alternate.as_ref(), Some(&mut if_stmt.consequent))
         };
-        let keeps_if = test_has_side_effects && live.is_some_and(Self::statement_cares_about_scope);
+        // A live branch that cares about scope (a sloppy-mode function declaration) can't
+        // share a block with other statements: `{ var f; function f() {} }` is a SyntaxError.
+        let live_cares_about_scope = live.is_some_and(Self::statement_cares_about_scope);
         // `var`s declared in the dead branch still hoist, so their declarations are kept
         // (without initializers) next to the live branch: `if (0) var a; else b()` becomes
         // `var a; b()`.
@@ -111,7 +113,7 @@ impl<'a> PeepholeOptimizations {
             var_stmt = keep_var
                 .get_variable_declaration_statement(ctx)
                 .and_then(|stmt| Self::remove_unused_variable_declaration(stmt, ctx));
-            if keeps_if {
+            if live_cares_about_scope && (test_has_side_effects || var_stmt.is_some()) {
                 if let Some(var_stmt) = var_stmt
                     && !Self::is_keep_var_canonical(dead)
                 {
@@ -120,7 +122,7 @@ impl<'a> PeepholeOptimizations {
                 return;
             }
         }
-        if keeps_if {
+        if test_has_side_effects && live_cares_about_scope {
             return;
         }
         if let Some(dead) = dead {
