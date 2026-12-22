@@ -16318,6 +16318,12 @@
           "type": "boolean",
           "markdownDescription": "Whether to check literal const assertions like `'foo' as const`.\nWhen `false` (default), const assertions on literal types are not flagged.\nWhen `true`, these will be reported as unnecessary since the type is already a literal."
         },
+        "respectIsolatedDeclarations": {
+          "description": "Whether to keep assertions that `isolatedDeclarations` needs.\nWhen `true` and `isolatedDeclarations` is enabled, an assertion is not flagged when it\ngives an exported declaration the explicit type that declaration emit requires, such as\na tagged template cast with `as string` in an exported object, where removing it\ncauses TS9013.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Whether to keep assertions that `isolatedDeclarations` needs.\nWhen `true` and `isolatedDeclarations` is enabled, an assertion is not flagged when it\ngives an exported declaration the explicit type that declaration emit requires, such as\na tagged template cast with `as string` in an exported object, where removing it\ncauses TS9013."
+        },
         "typesToIgnore": {
           "description": "A list of type names to ignore when checking for unnecessary assertions.\nType assertions to these types will not be flagged even if they appear unnecessary.\nExample: `[\"Foo\", \"Bar\"]` to allow `x as Foo` or `x as Bar`.",
           "default": [],
