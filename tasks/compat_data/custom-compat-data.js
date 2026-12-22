@@ -66,7 +66,29 @@ const customEs2022 = [
   },
 ].map(f("ES2022"));
 
+const customEs2026 = [
+  {
+    name: "ExplicitResourceManagement",
+    babel: "transform-explicit-resource-management",
+    // Versions that support both `using` and `await using`.
+    // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/await_using#browser_compatibility
+    targets: {
+      chrome: "134",
+      opera: "119",
+      edge: "134",
+      firefox: "141",
+      safari: "27.3",
+      node: "24.0",
+      deno: "2.2.10",
+      ios: "27.3",
+      samsung: "29.0",
+      opera_mobile: "88",
+      electron: "35.0",
+    },
+  },
+].map(f("ES2026"));
+
 // Standard decorators and auto-accessors are not yet standardized or supported by any engine.
 const proposals = [{ name: "StandardDecorators", es: null, targets: {} }];
 
-module.exports = [...customEs2020, ...customEs2022, ...proposals];
+module.exports = [...customEs2020, ...customEs2022, ...customEs2026, ...proposals];

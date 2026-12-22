@@ -970,18 +970,6 @@
     }
   },
   {
-    "name": "ExplicitResourceManagement",
-    "babel": "transform-explicit-resource-management",
-    "features": ["Explicit Resource Management"],
-    "es": "ES2026",
-    "targets": {
-      "chrome": "134",
-      "edge": "134",
-      "firefox": "141",
-      "node": "24.0"
-    }
-  },
-  {
     "name": "ExportNamespaceFrom",
     "babel": "transform-export-namespace-from",
     "targets": {
@@ -1033,6 +1021,24 @@
       "electron": "12.0"
     },
     "es": "ES2022"
+  },
+  {
+    "name": "ExplicitResourceManagement",
+    "babel": "transform-explicit-resource-management",
+    "targets": {
+      "chrome": "134",
+      "opera": "119",
+      "edge": "134",
+      "firefox": "141",
+      "safari": "27.3",
+      "node": "24.0",
+      "deno": "2.2.10",
+      "ios": "27.3",
+      "samsung": "29.0",
+      "opera_mobile": "88",
+      "electron": "35.0"
+    },
+    "es": "ES2026"
   },
   {
     "name": "StandardDecorators",

@@ -53,10 +53,10 @@ pub enum ESFeature {
     ES2024UnicodeSetsRegex,
     ES2025DuplicateNamedCapturingGroupsRegex,
     ES2025RegexpModifiers,
-    ES2026ExplicitResourceManagement,
     ES2020ExportNamespaceFrom,
     ES2020ArbitraryModuleNamespaceNames,
     ES2022TopLevelAwait,
+    ES2026ExplicitResourceManagement,
     StandardDecorators,
 }
 impl ESFeature {
@@ -904,16 +904,6 @@ pub const FEATURE_TARGETS: [(ESFeature, &[(Engine, Version)]); 53usize] = {
             ],
         ),
         (
-            ES2026ExplicitResourceManagement,
-            &[
-                (Chrome, Version(134u16, 0u16, 0u16)),
-                (Node, Version(24u16, 0u16, 0u16)),
-                (Firefox, Version(141u16, 0u16, 0u16)),
-                (Edge, Version(134u16, 0u16, 0u16)),
-                (Es, Version(2026u16, 0, 0)),
-            ],
-        ),
-        (
             ES2020ExportNamespaceFrom,
             &[
                 (Samsung, Version(11u16, 0u16, 0u16)),
@@ -962,6 +952,23 @@ pub const FEATURE_TARGETS: [(ESFeature, &[(Engine, Version)]); 53usize] = {
                 (Electron, Version(12u16, 0u16, 0u16)),
                 (Opera, Version(75u16, 0u16, 0u16)),
                 (Es, Version(2022u16, 0, 0)),
+            ],
+        ),
+        (
+            ES2026ExplicitResourceManagement,
+            &[
+                (Samsung, Version(29u16, 0u16, 0u16)),
+                (Node, Version(24u16, 0u16, 0u16)),
+                (Firefox, Version(141u16, 0u16, 0u16)),
+                (Chrome, Version(134u16, 0u16, 0u16)),
+                (Safari, Version(27u16, 3u16, 0u16)),
+                (Ios, Version(27u16, 3u16, 0u16)),
+                (Edge, Version(134u16, 0u16, 0u16)),
+                (OperaMobile, Version(88u16, 0u16, 0u16)),
+                (Deno, Version(2u16, 2u16, 10u16)),
+                (Electron, Version(35u16, 0u16, 0u16)),
+                (Opera, Version(119u16, 0u16, 0u16)),
+                (Es, Version(2026u16, 0, 0)),
             ],
         ),
         (StandardDecorators, &[]),
