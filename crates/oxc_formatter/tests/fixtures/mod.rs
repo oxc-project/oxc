@@ -2,8 +2,8 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter::{
-    BracketSpacing, JsFormatOptions, JsdocOptions, OperatorPosition, QuoteProperties, QuoteStyle,
-    Semicolons, TrailingCommas,
+    BracketSpacing, JsFormatOptions, JsdocOptions, ObjectWrap, OperatorPosition, QuoteProperties,
+    QuoteStyle, Semicolons, TrailingCommas,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 use oxc_parser::Source;
@@ -55,6 +55,15 @@ impl FixtureFormatter for JsHarness {
                         "consistent" => QuoteProperties::Consistent,
                         "preserve" => QuoteProperties::Preserve,
                         _ => options.quote_properties,
+                    };
+                }
+            }
+            "objectWrap" => {
+                if let Some(s) = value.as_str() {
+                    options.object_wrap = match s {
+                        "preserve" => ObjectWrap::Preserve,
+                        "collapse" => ObjectWrap::Collapse,
+                        _ => options.object_wrap,
                     };
                 }
             }
