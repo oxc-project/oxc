@@ -2,7 +2,69 @@ use std::fmt::Write;
 
 use oxc_span::SourceType;
 
-use crate::{default_options, test, test_options_source_type, test_same};
+use crate::{
+    default_options, test, test_options_source_type, test_same, test_same_options_source_type,
+    test_smallest,
+};
+
+#[test]
+fn flatten_lexical_blocks() {
+    test(
+        "function f() { let a = get(); { const {b, c: [d]} = read(); use(a, b, d) } done() }",
+        "function f() { let a = get(), {b, c: [d]} = read(); use(a, b, d), done() }",
+    );
+    test(
+        "{ class C {} { let x = new C(); save(() => x) } }",
+        "class C {} let x = new C(); save(() => x)",
+    );
+    test(
+        "function f() { { let x = first(); use(x) } { let x = second(); use(x) } }",
+        "function f() { let x = first(); use(x); { let x = second(); use(x) } }",
+    );
+    test(
+        "function f() { if (stop) return; { let x = get(); use(x, x) } done() }",
+        "function f() { if (!stop) { let x = get(); use(x, x), done() } }",
+    );
+    test(
+        "function f() { if (stop) return; { let x = get() } }",
+        "function f() { if (!stop) { let x = get() } }",
+    );
+}
+
+#[test]
+fn preserve_lexical_block_on_name_conflict() {
+    test_same("function f(x) { { let {a, b: [x]} = read(); use(a, x) } }");
+    test_same("function f() { { let x = get(); use(x) } var x = next() }");
+    test_smallest(
+        "export function f() { var x; { let x = get(); use(x, x) } }",
+        "export function f() { let x = get(); use(x, x) }",
+    );
+    test_same("let x = get(); { class x {} use(x) }");
+    test_same("use(x); { let x = get(); use(x) }");
+    test_same("{ let x = get(); use(x) } save(() => x)");
+    test_same("function f(x) { if (ok) { { let x = get(); use(x) } save(() => x) } }");
+    test_same("try { run() } catch (e) { { let e = get(); use(e) } use(e) }");
+    test_same("switch (k) { case 1: { let x = get(); use(x) } break; case 2: use(x) }");
+    test(
+        "function f() { use(0 / 0); { let NaN = get(); use(NaN) } }",
+        "function f() { use(NaN); { let NaN = get(); use(NaN) } }",
+    );
+}
+
+#[test]
+fn preserve_lexical_block_scope() {
+    test_same("function f() { eval(code); { let x = get(); use(x) } }");
+    test_same("function f() { { using x = get(); use(x) } done() }");
+    test_same("async function f() { { await using x = get(); use(x) } done() }");
+    test_same("{ let x = get(); function g() { return x } use(g, g) }");
+    for source_type in [SourceType::script(), SourceType::cjs()] {
+        test_same_options_source_type(
+            "{ let x = get(); use(x, x) }",
+            source_type,
+            &default_options(),
+        );
+    }
+}
 
 #[test]
 fn preserve_comments_on_rewritten_statements() {
@@ -143,11 +205,11 @@ fn test_for_in_block_scoped_no_inline() {
     // causing it to incorrectly reference the shadowed for-in variable instead of the outer variable.
     test(
         "{ var name = 'name1'; const foo = { foo: 1 }; name = 'name2'; for (let name in foo) { console.log(name); } console.log(name); }",
-        "{ var name = 'name1'; let foo = { foo: 1 }; name = 'name2'; for (let name in foo) console.log(name); console.log(name); }",
+        "var name = 'name1'; let foo = { foo: 1 }; name = 'name2'; for (let name in foo) console.log(name); console.log(name);",
     );
     test(
         "{ var name = 'name1'; const foo = { foo: 1 }; name = 'name2'; for (const name in foo) { console.log(name); } console.log(name); }",
-        "{ var name = 'name1'; let foo = { foo: 1 }; name = 'name2'; for (let name in foo) console.log(name); console.log(name); }",
+        "var name = 'name1'; let foo = { foo: 1 }; name = 'name2'; for (let name in foo) console.log(name); console.log(name);",
     );
     test(
         "{ var name = 'name1'; const foo = { foo: 1 }; name = 'name2'; for (var name in foo) { console.log(name); } console.log(name); }",
@@ -314,7 +376,7 @@ fn test_handle_switch_statement() {
         "switch (a) { case 1: c(); default: b(); }",
     ); // a === 1 && c(); b();
     test("function f() { switch (a) { case 1: return;} }", "function f() { a; }");
-    test("switch (a()) { default: {let y;} }", "a(); { let y; }");
+    test("switch (a()) { default: {let y;} }", "a(); let y;");
     test(
         "function f(){switch ('x') { case 'x': var x = 1;break; case 'y': break; }}",
         "function f(){ var x = 1; }",

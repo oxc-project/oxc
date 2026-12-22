@@ -404,7 +404,7 @@ fn inline_omitted_iife_arguments() {
     test_smallest("use(((x, y, z) => () => x + (y === z))(1));", "use(() => 2);");
     test_smallest(
         "(function (x, y) { effect(x === void 0, y === void 0) })(read());",
-        "{ let x = read(); effect(x === void 0, !0) }",
+        "let x = read(); effect(x === void 0, !0)",
     );
     test_smallest("((x, y) => effect(y === void 0))(sideEffect());", "sideEffect(), effect(!0);");
     test_smallest(
@@ -598,7 +598,7 @@ fn inline_function_iife_arguments_preserves_reentry_and_writes() {
     let options = CompressOptions::smallest();
     test_smallest(
         "(function (x) { use(() => x++), effect(x + 1) })(1);",
-        "{ let x = 1; use(() => x++), effect(x + 1) }",
+        "let x = 1; use(() => x++), effect(x + 1)",
     );
     // The function's own name may be used to call it with different arguments.
     for source in [

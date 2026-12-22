@@ -906,33 +906,33 @@ fn remove_unused_assignment_keep_names() {
     // The assignment names the function or class, so it stays when its value is used.
     test_options(
         "function foo() { let f; return (f = () => {}).name } foo();",
-        "{ let f; (f = () => {}).name; }",
+        "let f; (f = () => {}).name;",
         &keep_names,
     );
     test_options(
         "function foo() { let f; return (f = function () {}).name } foo();",
-        "{ let f; (f = function () {}).name; }",
+        "let f; (f = function () {}).name;",
         &keep_names,
     );
     test_options(
         "function foo() { let f; return (f = class {}).name } foo();",
-        "{ let f; (f = class {}).name; }",
+        "let f; (f = class {}).name;",
         &keep_names,
     );
     test_options(
         "function foo() { let f; return bar(f = () => {}) } foo();",
-        "{ let f; bar(f = () => {}); }",
+        "let f; bar(f = () => {});",
         &keep_names,
     );
     test_options(
         "function foo() { let f; return g = f = () => {} } foo();",
-        "{ let f; g = f = () => {}; }",
+        "let f; g = f = () => {};",
         &keep_names,
     );
     // The class reads its name while it is evaluated, even though the value is unused.
     test_options(
         "function foo() { let f; f = class { static { bar(this.name) } } } foo();",
-        "{ let f; f = class { static { bar(this.name) } }; }",
+        "let f; f = class { static { bar(this.name) } };",
         &keep_names,
     );
     // The value is unused, so the assignment is still removed.
@@ -941,13 +941,13 @@ fn remove_unused_assignment_keep_names() {
     // The binding is read, so the assignment is not removed at all.
     test_options(
         "function foo() { let f; f = () => {}, bar(f) } foo();",
-        "{ let f = () => {}; bar(f) }",
+        "let f = () => {}; bar(f)",
         &keep_names,
     );
     // Only the kinds that `keepNames` asks for.
     test_options(
         "function foo() { let f; return (f = () => {}).name } foo();",
-        "{ let f; (f = () => {}).name; }",
+        "let f; (f = () => {}).name;",
         &function_only,
     );
     test_options(

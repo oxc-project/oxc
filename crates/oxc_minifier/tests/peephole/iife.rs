@@ -37,18 +37,12 @@ fn unwrap_function_iife() {
 
 #[test]
 fn unwrap_iife_statement_block() {
-    test_smallest(
-        "(function() { const x = read(); log(x, x) })()",
-        "{ let x = read(); log(x, x) }",
-    );
+    test_smallest("(function() { const x = read(); log(x, x) })()", "let x = read(); log(x, x)");
     test(
         "(() => { let x = read(); return save(x, x) })(); next()",
-        "{ let x = read(); save(x, x) } next()",
+        "let x = read(); save(x, x), next()",
     );
-    test(
-        "(function() { let x = read(); throw fail(x, x) })()",
-        "{ let x = read(); throw fail(x, x) }",
-    );
+    test("(function() { let x = read(); throw fail(x, x) })()", "let x = read(); throw fail(x, x)");
     test(
         "if (ok) (() => { let x = read(); log(x, x) })()",
         "if (ok) { let x = read(); log(x, x) }",
@@ -63,11 +57,11 @@ fn unwrap_iife_statement_block() {
     );
     test(
         "(function() { let x = read(); save(function() { return this[x] }) })()",
-        "{ let x = read(); save(function() { return this[x] }) }",
+        "let x = read(); save(function() { return this[x] })",
     );
     test(
         "function f() { (() => { let x = read(); log(x, x, this, arguments, new.target) })() }",
-        "function f() { { let x = read(); log(x, x, this, arguments, new.target) } }",
+        "function f() { let x = read(); log(x, x, this, arguments, new.target) }",
     );
     test_options(
         "(function() { first(); return second() })()",
@@ -127,22 +121,22 @@ fn unwrap_iife_statement_parameters() {
         }",
         "export function run(value) { if (value === void 0) throw Error() }",
     );
-    test("(function(x) { log(x) })(arg())", "{ let x = arg(); log(x) }");
+    test("(function(x) { log(x) })(arg())", "let x = arg(); log(x)");
     test(
         "(x => { let y = read(); log(x, y, y) })(arg())",
-        "{ let x = arg(), y = read(); log(x, y, y) }",
+        "let x = arg(), y = read(); log(x, y, y)",
     );
     test(
         "((x, y) => { if (x === y) throw Error(); save(x, y) })(first(), second())",
-        "{ let x = first(), y = second(); if (x === y) throw Error(); save(x, y) }",
+        "let x = first(), y = second(); if (x === y) throw Error(); save(x, y)",
     );
     test(
         "((x, y) => { if (x === y) throw Error(); save(x, y) })(y, x)",
-        "{ let _0 = y, _1 = x; if (_0 === _1) throw Error(); save(_0, _1) }",
+        "let _0 = y, _1 = x; if (_0 === _1) throw Error(); save(_0, _1)",
     );
     test(
         "((x, range, y) => { if (x) throw fail(range); save(y) })(x, { start: read() }, y)",
-        "{ let _0 = x, range = { start: read() }, _1 = y; if (_0) throw fail(range); save(_1) }",
+        "let _0 = x, range = { start: read() }, _1 = y; if (_0) throw fail(range); save(_1)",
     );
     test(
         "for (;;) (x => { if (!x) throw Error(); save(() => x++) })(next())",
@@ -150,23 +144,23 @@ fn unwrap_iife_statement_parameters() {
     );
     test(
         "function f(x) { (x => { if (!x) throw Error(); save(() => ({x}), function() { return x }) })(x) }",
-        "function f(x) { { let _0 = x; if (!_0) throw Error(); save(() => ({x: _0}), function() { return _0 }) } }",
+        "function f(x) { let _0 = x; if (!_0) throw Error(); save(() => ({x: _0}), function() { return _0 }) }",
     );
     test(
         "function f(x) { ((x, y) => { if (!x) throw Error(); save(x, y) })(read(), x) }",
-        "function f(x) { { let _0 = read(), y = x; if (!_0) throw Error(); save(_0, y) } }",
+        "function f(x) { let _0 = read(), y = x; if (!_0) throw Error(); save(_0, y) }",
     );
     test(
         "(x => { if (typeof x == 'string') throw Error() })(missing)",
-        "{ let x = missing; if (typeof x == 'string') throw Error() }",
+        "let x = missing; if (typeof x == 'string') throw Error()",
     );
     test(
         "(x => { let y = read(); log(x, y, y) })(y)",
-        "{ let x = y; { let y = read(); log(x, y, y) } }",
+        "let x = y; { let y = read(); log(x, y, y) }",
     );
     test(
         "(x => { let y = read(); log(x, y, y) })(wrap(() => y))",
-        "{ let x = wrap(() => y); { let y = read(); log(x, y, y) } }",
+        "let x = wrap(() => y); { let y = read(); log(x, y, y) }",
     );
     test_smallest(
         "export function f(y) { (x => { let y = 1; if (x) throw Error(); save(x) })(y) }",
@@ -174,7 +168,7 @@ fn unwrap_iife_statement_parameters() {
     );
     test_smallest(
         "export function f(y) { (x => { let y = read(); if (x) throw Error(); save(x, y, y) })(y) }",
-        "export function f(y) { { let x = y; { let y = read(); if (x) throw Error(); save(x, y, y) } } }",
+        "export function f(y) { let x = y; { let y = read(); if (x) throw Error(); save(x, y, y) } }",
     );
 }
 
@@ -182,7 +176,7 @@ fn unwrap_iife_statement_parameters() {
 fn unwrap_iife_missing_arguments() {
     test(
         "((x, y) => { if (!x) throw Error(); save(x, y) })(arg())",
-        "{ let x = arg(), y; if (!x) throw Error(); save(x, y) }",
+        "let x = arg(), y; if (!x) throw Error(); save(x, y)",
     );
     test(
         "for (;;) ((x, y) => { save(() => [x, y++]); use(y) })(next())",
@@ -190,7 +184,7 @@ fn unwrap_iife_missing_arguments() {
     );
     test(
         "((x, y) => { let z = read(); use(x, y, z, z) })(y)",
-        "{ let x = y, _0, z = read(); use(x, _0, z, z) }",
+        "let x = y, _0, z = read(); use(x, _0, z, z)",
     );
 }
 
@@ -198,16 +192,16 @@ fn unwrap_iife_missing_arguments() {
 fn unwrap_iife_extra_arguments() {
     test(
         "(x => { if (!x) throw Error(); save(x) })(arg(), extra())",
-        "{ let x = arg(); if (extra(), !x) throw Error(); save(x) }",
+        "let x = arg(); if (extra(), !x) throw Error(); save(x)",
     );
-    test("(() => { let x = read(); log(x, x) })(arg())", "{ arg(); let x = read(); log(x, x) }");
+    test("(() => { let x = read(); log(x, x) })(arg())", "arg(); let x = read(); log(x, x)");
     test(
         "(x => { let y = read(); use(x, y, y) })(first(), second(x), third(y))",
-        "{ let _0 = first(); second(x), third(y); { let y = read(); use(_0, y, y) } }",
+        "let _0 = first(); second(x), third(y); { let y = read(); use(_0, y, y) }",
     );
     test(
         "(x => { let y = read(); use(x, y, y) })(first(), second(), third())",
-        "{ let x = first(); second(), third(); let y = read(); use(x, y, y) }",
+        "let x = first(); second(), third(); let y = read(); use(x, y, y)",
     );
 }
 
@@ -221,16 +215,16 @@ fn unwrap_returned_iife_block() {
             })(type, key, props)
         }",
         "export function jsx(type, key, props) {
-            { let ref = props.ref; return {type, key, props, ref: ref === void 0 ? null : ref} }
+            let ref = props.ref; return {type, key, props, ref: ref === void 0 ? null : ref}
         }",
     );
     test(
         "function f() { return (function(x) { if (!x) throw fail(); return x })(read(), extra()) }",
-        "function f() { { let x = read(); if (extra(), !x) throw fail(); return x } }",
+        "function f() { let x = read(); if (extra(), !x) throw fail(); return x }",
     );
     test(
         "function f() { return (function(x) { return [x, () => x] })(read()) }",
-        "function f() { { let x = read(); return [x, () => x] } }",
+        "function f() { let x = read(); return [x, () => x] }",
     );
     test_same("function f() { return (function() { let x = read(); use(x, x) })() }");
     test_same(
@@ -1037,7 +1031,7 @@ fn test_fold_iife() {
     test("(() => { return a() })()", "a();");
     test("(a => {})()", "");
     test_same("((a = foo()) => {})()");
-    test("(a => { a() })()", "{ let a; a() }");
+    test("(a => { a() })()", "let a; a()");
     test("((...a) => {})()", "");
     test_same("((...a) => { a() })()");
     test("(() => { let b = a; b() })()", "a();");

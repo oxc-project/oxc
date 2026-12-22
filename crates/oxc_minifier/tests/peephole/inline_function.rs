@@ -53,7 +53,7 @@ fn test_inline_single_use_function_declaration() {
     test("function f() {} r.f = f;", "r.f = function() {};");
     test_smallest(
         "(function(a) { var b = function() { return 1; }; function moved() { return b(); } a.moved = moved; })(a);",
-        "{ let _0 = a; _0.moved = function() { return 1; }; }",
+        "let _0 = a; _0.moved = function() { return 1; };",
     );
     // regression test for symbol liveliness
     test_options_source_type(
@@ -371,7 +371,7 @@ fn inline_into_nested_blocks() {
     );
     test_smallest(
         "{ let item = getItem(); use({ helper }, item); } function helper(item) { return log(item); }",
-        "{ let item = getItem(); use({ helper: function(item) { return log(item); } }, item); }",
+        "let item = getItem(); use({ helper: function(item) { return log(item); } }, item);",
     );
     test_smallest(
         "function f() { return log(); } if (a) { let x = get(); if (b) { let y = get(); use(x, y, f); } }",
@@ -448,7 +448,7 @@ fn nested_direct_calls() {
         function outer(x) { return inner(x); }
         function inner(x) { return read(x); }",
         "export function run(x) { return read(x); }",
-        4,
+        3,
         &CompressOptions::smallest(),
     );
     test_smallest(
@@ -656,10 +656,8 @@ fn nested_call_conflicts_in_one_pass() {
     test_options_with_iterations(
         source,
         "export function run(x, y) {
-            {
-                let range = {start: read(), end: end()}, diag = make(range.start, range.end, y);
-                x ? error(diag) : warn(diag);
-            }
+            let range = {start: read(), end: end()}, diag = make(range.start, range.end, y);
+            x ? error(diag) : warn(diag);
         }",
         2,
         &options,

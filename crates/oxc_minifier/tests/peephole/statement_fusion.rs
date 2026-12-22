@@ -158,21 +158,19 @@ fn no_fuse_into_do() {
 }
 
 #[test]
-fn no_fuse_into_block() {
-    // Never fuse a statement into a block that contains let/const/class declarations, or you risk
-    // colliding variable names. (unless the AST is normalized).
+fn fuse_into_block_without_name_conflicts() {
     test("a; {b;}", "a,b");
     test("a; {b; var a = 1;}", "b; var a = 1;");
     test_same("a; { b; let a = 1; }");
     test("a; { b; const a = 1; }", "a; { b; let a = 1; }");
     test_same("a; { b; class a {} }");
     test_same("a; { b; function a() {} }");
-    test("a; { b; const otherVariable = 1; }", "a; { b; let otherVariable = 1; }");
+    test("a; { b; const otherVariable = 1; }", "a, b; let otherVariable = 1;");
 
-    // test(
-    // "function f(a) { if (COND) { a; { b; let otherVariable = 1; } } }",
-    // "function f(a) { if (COND) {  { a,b; let otherVariable = 1; } } }",
-    // );
+    test(
+        "function f(a) { if (COND) { a; { b; let otherVariable = 1; } } }",
+        "function f(a) { if (COND) { b; let otherVariable = 1; } }",
+    );
 }
 
 #[test]

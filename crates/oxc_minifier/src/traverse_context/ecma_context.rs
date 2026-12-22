@@ -626,6 +626,11 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         reference_id
     }
 
+    pub(crate) fn move_binding_to_current_scope(&mut self, from: ScopeId, symbol_id: SymbolId) {
+        let destination = self.current_scope_id();
+        self.scoping.scoping_mut().move_binding_by_symbol_id(from, destination, symbol_id);
+    }
+
     pub(crate) fn make_iife_parameter_lexical(&mut self, symbol_id: SymbolId, scope_id: ScopeId) {
         let scoping = self.scoping.scoping_mut();
         let from = scoping.symbol_scope_id(symbol_id);
@@ -876,7 +881,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.dropped_subtree_collector().visit_variable_declarator(decl);
         if let BindingPattern::BindingIdentifier(id) = &decl.id {
             let symbol_id = id.symbol_id();
-            if self.scoping().symbol_flags(symbol_id).contains(SymbolFlags::BlockScopedVariable)
+            if !self.scoping().symbol_flags(symbol_id).is_catch_variable()
                 && self.scoping().symbol_redeclarations(symbol_id).is_empty()
             {
                 let scope_id = self.scoping().symbol_scope_id(symbol_id);

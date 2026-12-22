@@ -1011,7 +1011,10 @@ impl<'a> PeepholeOptimizations {
                         ArenaVec::from_iter_in(drained_stmts, ctx)
                     };
                     let span = if body.is_empty() { SPAN } else { body[0].span() };
-                    Self::minimize_statements(&mut body, ctx);
+                    // A block's bindings can only be lifted once the alternate has a scope.
+                    if !body.iter().any(|stmt| matches!(stmt, Statement::BlockStatement(_))) {
+                        Self::minimize_statements(&mut body, ctx);
+                    }
                     let alternate = if body.len() == 1 {
                         body.remove(0)
                     } else {
@@ -1571,12 +1574,58 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let keep_block = block_stmt.body.iter().any(Self::statement_cares_about_scope);
-        if keep_block {
+        if keep_block && !Self::try_lift_block_bindings(&block_stmt, ctx) {
             result.push(Statement::BlockStatement(block_stmt));
         } else {
             result.append(&mut block_stmt.unbox().body);
             ctx.notice_change();
         }
+    }
+
+    fn try_lift_block_bindings(block: &BlockStatement<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
+        let from = block.scope_id();
+        let destination = ctx.current_scope_id();
+        let flags = ctx.current_scope_flags();
+        if ctx.is_tree_shake_only()
+            || (flags.is_top() && !ctx.source_type().is_module())
+            || flags.contains_direct_eval()
+            || from == destination
+        {
+            return false;
+        }
+
+        // Check all names before moving any. Folded numbers and implicit
+        // arguments can use names absent from the scope's bindings.
+        let mut can_lift = |id: &BindingIdentifier<'a>| {
+            let name = id.name;
+            !matches!(name.as_str(), "NaN" | "Infinity" | "arguments")
+                && scoping.get_binding(from, name) == Some(id.symbol_id())
+                && scoping.find_binding(destination, name).is_none()
+                && !ctx.state.body_frames.last().annex_b_functions.contains(&name)
+                && scoping.root_unresolved_references().get(name.as_str()).is_none_or(|refs| {
+                    refs.iter()
+                        .all(|r| ctx.state.pass_changes.removed_references.contains(r.index()))
+                })
+        };
+        let scoped = block.body.iter().filter(|stmt| Self::statement_cares_about_scope(stmt));
+        if !scoped.clone().all(|stmt| match stmt {
+            Statement::VariableDeclaration(var) if !var.kind.is_using() => {
+                var.declarations.iter().all(|decl| decl.id.all_binding_identifiers(&mut can_lift))
+            }
+            Statement::ClassDeclaration(class) => class.id.as_ref().is_some_and(can_lift),
+            _ => false,
+        }) {
+            return false;
+        }
+
+        // References keep their scope IDs even if a rewrite introduced a new parent.
+        ctx.reparent_scope(from, destination);
+        for stmt in scoped {
+            let decl = stmt.as_declaration().unwrap();
+            decl.bound_names(&mut |id| ctx.move_binding_to_current_scope(from, id.symbol_id()));
+        }
+        true
     }
 
     /// Whether a separate `export { a }` names something that this statement declares. Such a name

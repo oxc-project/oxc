@@ -141,7 +141,7 @@ fn js_parser_test() {
     test("y: while (foo()) x: { break x; foo() }", "for (; foo(); ) ;");
     test("y: while (foo()) x: { break y; foo() }", "for (; foo(); ) break;");
     test("x: { y: { z: { foo(); break x; } } }", "x: { foo(); break x;}");
-    test("x: { class X { static { new X } } }", "{ class X { static {  new X(); } }}");
+    test("x: { class X { static { new X } } }", "class X { static { new X(); } }");
     test("(() => {}) ? a : b", "a;");
     test("x = `a${1 + `b${2}c` + 3}d`", "x = 'a1b2c3d';");
     test("x = `${1}`", "x = '1';");
@@ -544,16 +544,16 @@ fn js_parser_test() {
     test("if (!a) {} else throw b", "if (a) throw b;");
     test("a(); if (b) throw c", "if (a(), b) throw c;");
     test("if (a) if (b) throw c", "if (a && b) throw c;");
-    test("if (true) { let a = b; if (c) throw d }", "{ let a = b; if (c) throw d;}");
+    test("if (true) { let a = b; if (c) throw d }", "let a = b; if (c) throw d;");
     test("if (true) { if (a) throw b; if (c) throw d }", "if (a) throw b;if (c) throw d;");
-    test("if (false) throw a; else { let b = c; if (d) throw e }", "{ let b = c; if (d) throw e;}");
+    test("if (false) throw a; else { let b = c; if (d) throw e }", "let b = c; if (d) throw e;");
     test(
         "if (false) throw a; else { if (b) throw c; if (d) throw e }",
         "if (b) throw c;if (d) throw e;",
     );
     test(
         "if (a) { if (b) throw c; else { let d = e; if (f) throw g } }",
-        "if (a) { if (b) throw c; { let d = e; if (f) throw g; }}",
+        "if (a) { if (b) throw c; let d = e; if (f) throw g; }",
     );
     test(
         "if (a) { if (b) throw c; else if (d) throw e; else if (f) throw g }",
@@ -2291,8 +2291,8 @@ fn test_remove_dead_expr_other() {
     test("if (1) a(); else { debugger }", "a();");
     test("if (1) a(); else { switch (1) { case 1: b() } }", "a();");
     test("if (0) { let a = 1} else a()", "a();");
-    test("if (1) { let a = 1} else a()", "{ let a = 1;}");
-    test("if (0) a(); else { let a = 1}", "{ let a = 1;}");
+    test("if (1) { let a = 1} else a()", "let a = 1;");
+    test("if (0) a(); else { let a = 1}", "let a = 1;");
     test("if (1) a(); else { let a = 1}", "a();");
     test("if (1) a(); else { var a = b }", "var a; a();");
     test("if (1) a(); else { var [a] = b }", "var a; a();");
@@ -2370,8 +2370,8 @@ fn test_remove_dead_expr_other() {
     test("try {} catch (e) { foo() } finally { bar() }", "bar();");
     test("try {} finally { var x = foo() }", "var x = foo();");
     test("try {} catch (e) { foo() } finally { var x = bar() }", "var x = bar();");
-    test("try {} finally { let x = foo() }", "{ let x = foo();}");
-    test("try {} catch (e) { foo() } finally { let x = bar() }", "{ let x = bar();}");
+    test("try {} finally { let x = foo() }", "let x = foo();");
+    test("try {} catch (e) { foo() } finally { let x = bar() }", "let x = bar();");
     test("using x = {}", "using x = {};");
     // test("using x = null", "const x = null;");
     // test("using x = undefined", "const x = void 0;");
