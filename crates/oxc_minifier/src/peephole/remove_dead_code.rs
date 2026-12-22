@@ -100,20 +100,29 @@ impl<'a> PeepholeOptimizations {
         } else {
             (if_stmt.alternate.as_ref(), Some(&mut if_stmt.consequent))
         };
+        // A live branch that cares about scope (a sloppy-mode function declaration) can't
+        // share a block with other statements: `{ var f; function f() {} }` is a SyntaxError.
+        let live_cares_about_scope = live.is_some_and(Self::statement_cares_about_scope);
+        // `var`s declared in the dead branch still hoist, so their declarations are kept
+        // (without initializers) next to the live branch: `if (0) var a; else b()` becomes
+        // `var a; b()`.
+        let mut var_stmt = None;
         if let Some(dead) = dead.as_deref_mut() {
             let mut keep_var = KeepVar::new();
             keep_var.visit_statement(dead);
-            if let Some(var_stmt) = keep_var
+            var_stmt = keep_var
                 .get_variable_declaration_statement(ctx)
-                .and_then(|stmt| Self::remove_unused_variable_declaration(stmt, ctx))
-            {
-                if !Self::is_keep_var_canonical(dead) {
+                .and_then(|stmt| Self::remove_unused_variable_declaration(stmt, ctx));
+            if live_cares_about_scope && (test_has_side_effects || var_stmt.is_some()) {
+                if let Some(var_stmt) = var_stmt
+                    && !Self::is_keep_var_canonical(dead)
+                {
                     ctx.replace_statement(dead, var_stmt);
                 }
                 return;
             }
         }
-        if test_has_side_effects && live.is_some_and(Self::statement_cares_about_scope) {
+        if test_has_side_effects && live_cares_about_scope {
             return;
         }
         if let Some(dead) = dead {
@@ -124,13 +133,23 @@ impl<'a> PeepholeOptimizations {
             let IfStatement { span, mut test, consequent, alternate, .. } = if_stmt.unbox();
             let live = if boolean { Some(consequent) } else { alternate };
             let live = live.filter(|branch| !Self::is_statement_empty(branch));
-            if !test_has_side_effects || Self::remove_unused_expression(&mut test, ctx) {
-                ctx.drop_expression(&test);
-                return live.unwrap_or_else(|| Statement::new_empty_statement(span, ctx));
-            }
-            let effects = Statement::new_expression_statement(test.span(), test, ctx);
-            let Some(live) = live else { return effects };
-            let body = ArenaVec::from_array_in([effects, live], ctx);
+            let effects =
+                if !test_has_side_effects || Self::remove_unused_expression(&mut test, ctx) {
+                    ctx.drop_expression(&test);
+                    None
+                } else {
+                    Some(Statement::new_expression_statement(test.span(), test, ctx))
+                };
+            let body = match (effects, var_stmt, live) {
+                (None, None, None) => return Statement::new_empty_statement(span, ctx),
+                (Some(stmt), None, None) | (None, Some(stmt), None) | (None, None, Some(stmt)) => {
+                    return stmt;
+                }
+                (Some(a), Some(b), None) | (Some(a), None, Some(b)) | (None, Some(a), Some(b)) => {
+                    ArenaVec::from_array_in([a, b], ctx)
+                }
+                (Some(a), Some(b), Some(c)) => ArenaVec::from_array_in([a, b, c], ctx),
+            };
             let scope_id = ctx.insert_scope_below_statements(&body, ScopeFlags::empty());
             Statement::new_block_statement_with_scope_id(span, body, scope_id, ctx)
         });
@@ -438,10 +457,15 @@ impl<'a> PeepholeOptimizations {
             }
         }
 
-        if let Some(finalizer) = &s.finalizer
-            && finalizer.body.is_empty()
-            && s.handler.is_some()
-        {
+        if s.finalizer.as_ref().is_some_and(|finalizer| finalizer.body.is_empty()) {
+            if s.handler.is_none() {
+                // Keep the original block so lexical declarations retain their scope.
+                ctx.replace_statement_with(stmt, |stmt, _ctx| {
+                    let Statement::TryStatement(s) = stmt else { unreachable!() };
+                    Statement::BlockStatement(s.unbox().block)
+                });
+                return;
+            }
             s.finalizer = None;
             ctx.notice_change();
         }

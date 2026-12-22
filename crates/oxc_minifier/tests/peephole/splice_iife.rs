@@ -261,6 +261,6 @@ fn keep_var_of_functions_in_dead_code() {
             var a = b;
         }
         export { a };",
-        "let h = g(); if (use(h, h), 0) var a; export { a };",
+        "let h = g(); use(h, h); var a; export { a };",
     );
 }

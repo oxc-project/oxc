@@ -11,9 +11,13 @@ treating target-dependent behavior as a regression, verify that public target
 selection can produce the transform combination. Conformance fixtures that
 enable plugins directly may create unsupported combinations.
 
+## Working with transforms
+
+Inspect the input AST and follow the existing `Traverse` visitors. When replacing nodes, check ownership and use the transform's arena for new nodes.
+
 ## Testing transformer behavior
 
-Most transformer behavior regressions should be tested through transform conformance fixtures, not Rust integration tests in this crate.
+Use transform conformance fixtures for output regressions. Cover the input shapes affected by the transform, including cases that should stay unchanged.
 
 Use:
 
@@ -42,11 +46,13 @@ Run all transform conformance tests with:
 cargo run -p oxc_transform_conformance
 ```
 
-If the fixture has an `exec.js` runtime assertion, include `--exec`:
+For fixtures with an `exec.js` runtime assertion, use `just test-transform`, which adds `--exec` automatically.
 
 ```sh
-cargo run -p oxc_transform_conformance -- --filter <transform-name>/test/fixtures/<case-name> --exec
+just test-transform --filter <transform-name>/test/fixtures/<case-name>
 ```
+
+Run `cargo coverage transformer` to check the transformer against the [external conformance suites](../../tasks/coverage/README.md).
 
 ## OXC-specific regressions
 
@@ -77,7 +83,7 @@ tasks/transform_conformance/tests/babel-plugin-transform-optional-chaining/test/
 
 ## When to use crate integration tests
 
-Use `crates/oxc_transformer/tests/integrations/` for transformer API behavior, target selection, helper loading, or cross-cutting Rust harness coverage.
+Use `crates/oxc_transformer/tests/integrations/` for transformer API behavior, target selection, helper loading, or cross-cutting Rust harness coverage. Run `cargo test -p oxc_transformer` from the repository root.
 
 Do not add ordinary transform output regressions there when a `tasks/transform_conformance` fixture can cover the behavior.
 

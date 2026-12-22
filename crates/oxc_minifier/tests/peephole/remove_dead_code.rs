@@ -134,6 +134,24 @@ fn test_remove_unused_labels() {
 }
 
 #[test]
+fn test_fold_do_while() {
+    test("do {} while (false)", "");
+    test("do { a(); b(); } while (void 0)", "a(), b();");
+    test("do { let x = f(); use(x, x); } while (0); use(x);", "let _0 = f(); use(_0, _0), use(x);");
+    test_same("do y(); while (check(), 0);");
+
+    // Only jumps targeting the do-while prevent unwrapping.
+    test("do { for (x of xs) if (x) break; } while (0);", "for (x of xs) if (x) break;");
+    test(
+        "do { switch (x) { case 1: f(); break; case 2: g(); } } while (0);",
+        "switch (x) { case 1: f(); break; case 2: g(); }",
+    );
+    test_same("do { try { if (x) break; } finally { cleanup(); } work(); } while (0);");
+    test_same("do { switch (x) { case 1: continue; case 2: f(); } g(); } while (0);");
+    test_same("outer: do { for (x of xs) if (x) continue outer; g(); } while (0);");
+}
+
+#[test]
 fn test_fold_useless_for() {
     test("for(;false;) { foo() }", "");
     test("for(;void 0;) { foo() }", "");
@@ -220,6 +238,9 @@ fn test_fold_try_statement() {
     test("try {} finally { let x = foo() }", "let x = foo();");
     test("try {} catch (e) { foo() } finally { let x = bar() }", "let x = bar();");
     test("try {} catch (e) { } finally {}", "");
+    test("try { foo() } finally {}", "foo()");
+    test("try { let x = foo() } finally {}", "let x = foo()");
+    test("try { throw err } finally { 0 }", "throw err");
     test("try { foo() } catch (e) { bar() } finally {}", "try { foo() } catch { bar() }");
     test_same("try { foo() } catch { bar() } finally { baz() }");
 
@@ -251,7 +272,17 @@ fn test_fold_if_statement() {
         SourceType::script(),
         &default_options(),
     );
-    test("if (false) { var a; console.log(a) }", "if (0) var a");
+    // `{ var f; function f() {} }` would be a SyntaxError.
+    test_same_options_source_type(
+        "if (1) function f() {} else var f; use(f);",
+        SourceType::script(),
+        &default_options(),
+    );
+    test("if (false) { var a; console.log(a) }", "var a");
+    test("if (false) var a; else b()", "var a; b()");
+    test("if (true) b(); else var a", "var a; b()");
+    test("if (x) if (0) var a; else b(); else c()", "if (x) { var a; b() } else c()");
+    test("for (;;) if (0) var a;", "for (;;) var a;");
     test_unused("if (false) { var a; console.log(a) }", "");
 }
 
@@ -285,6 +316,23 @@ fn keep_module_syntax() {
     test_unused(
         "throw foo; const a = b(), c = d(); class A {} var e = f(); export { c, e };",
         "throw foo; const c = d(); export { c, e }; var e;",
+    );
+    // A `using` that no export names is still dead.
+    test("throw foo; using a = b(); export {};", "throw foo; export {};");
+    test_same("throw foo; using a = b(); export { a };");
+    test_same("throw foo; await using a = b(); export { a };");
+}
+
+#[test]
+fn keep_var_scopes_in_dead_code() {
+    // The `var` belongs to the callback. Declared outside, it would redeclare the `let`.
+    test(
+        "let a = b(); if (false) while (c(function () { var a = d(); return a + a; })) e(); f(a);",
+        "let a = b(); f(a);",
+    );
+    test(
+        "let a = b(); if (false) for (var i = () => { var a = d(); return a + a; };;) e(i); f(a, i);",
+        "let a = b(); var i; f(a, i);",
     );
 }
 

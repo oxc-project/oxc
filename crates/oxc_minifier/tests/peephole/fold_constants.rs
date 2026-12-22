@@ -582,6 +582,12 @@ fn test_fold_logical_op() {
     fold("x = 3n || x", "x = 3n");
     fold("x = false || 0", "x = 0");
 
+    // A boolean left operand returns itself with the identity value.
+    fold("a = (x === y) && true", "a = x === y");
+    fold("a = (x === y) || false", "a = x === y");
+    fold_same("x = (a === b) && function() {}");
+    fold_same("x = (a === b) || 0");
+
     // unfoldable, because the right-side may be the result
     fold("a = x && true", "a=x && !0");
     fold("a = x && false", "a=x && !1");
@@ -692,12 +698,21 @@ fn test_fold_nullish_coalesce() {
     fold("a = x ?? false ? b : c", "a = x ?? !1 ? b : c");
     fold("a = x ?? true ? b : c", "a = x ?? !0 ? b : c");
 
-    fold("x = foo() ?? true ?? bar()", "x = foo() ?? !0 ?? bar()");
+    fold("a ?? null ?? b", "a ?? b");
+    fold("a ?? undefined ?? b", "a ?? b");
+    fold("(o.f ?? null ?? b)()", "(o.f ?? b)()");
+    fold("a ?? 1 ?? b()", "a ?? 1");
+    fold("a ?? null ?? 0 ?? b()", "a ?? 0");
+    fold("a ?? (f(), 1) ?? b()", "a ?? (f(), 1)");
+    fold_same("a ?? void f() ?? b");
+    fold_same("a ?? f() ?? b");
+    fold_same("(a && 1) ?? b()");
+    fold("x = foo() ?? true ?? bar()", "x = foo() ?? !0");
     fold("x = foo() ?? (true && bar())", "x = foo() ?? bar()");
     fold("x = (foo() || false) ?? bar()", "x = (foo() || !1) ?? bar()");
 
     fold("a() ?? (1 ?? b())", "a() ?? 1");
-    fold("(a() ?? 1) ?? b()", "a() ?? 1 ?? b()");
+    fold("(a() ?? 1) ?? b()", "a() ?? 1");
 
     test_same("v = function(y) { x = (y ?? 1)() }");
     test_same("var y; x = (y.z ?? 1)()"); // "var y; x = (0, y.z)()" if y is not null or undefined
@@ -1418,11 +1433,11 @@ fn test_associative_fold_constants_with_variables() {
 #[test]
 fn test_does_not_duplicate_large_tracked_strings_when_folding_addition() {
     test_same(
-        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p); export const b = 'y' + p;",
+        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p), b = 'y' + p;",
     );
     test(
         "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p); export const b = 'x' + ('y' + p);",
-        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p); export const b = 'xy' + p;",
+        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p), b = 'xy' + p;",
     );
 
     // A large string with one read is still inlineable and foldable.
@@ -1431,10 +1446,9 @@ fn test_does_not_duplicate_large_tracked_strings_when_folding_addition() {
         "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const b = 'yPAYLOADpayload0123456789PAYLOADpayload0123456789';",
     );
 
-    // Small tracked strings remain cheap enough to inline and fold.
     test(
-        "const p = 'abc'; export const a = atob(p); export const b = 'y' + p;",
-        "const p = 'abc'; export const a = atob('abc'); export const b = 'yabc';",
+        "const p = 'abc'; export const a = atob(p), b = 'y' + p;",
+        "const p = 'abc'; export const a = atob('abc'), b = 'yabc';",
     );
 }
 
@@ -1455,7 +1469,7 @@ fn test_long_mixed_string_addition_chain_does_not_blow_up_arena() {
         } else {
             Compressor::new(&allocator).build(&mut program, default_options());
         }
-        assert!(allocator.used_bytes() < 16 * 1024 * 1024);
+        assert!(allocator.used_bytes() < 1024 * 1024);
         assert!(Codegen::new().build(&program).code.contains("part"));
     }
 }
@@ -1499,7 +1513,7 @@ fn test_fold_useless_string_addition() {
     fold("typeof foo + []", "typeof foo");
     fold("[] + typeof foo", "typeof foo");
     fold("(foo ? 'a' : 'b') + ''", "foo ? 'a' : 'b'");
-    fold_same("typeof foo - ''");
+    fold("typeof foo - ''", "+typeof foo");
 }
 
 #[test]
@@ -1842,6 +1856,7 @@ fn test_fold_object_spread_drop_walks_argument_refs() {
 mod bigint {
     use super::{
         MAX_SAFE_FLOAT, MAX_SAFE_INT, NEG_MAX_SAFE_FLOAT, NEG_MAX_SAFE_INT, fold, fold_same,
+        test_smallest,
     };
 
     #[test]
@@ -2008,6 +2023,11 @@ mod bigint {
         fold("({ a: 0, ...{ a: 1 } })", "({ a: 0, a: 1 })"); // can be fold to `({ a: 1 })`
         fold("({ a: foo(), ...{ a: bar() } })", "({ a: foo(), a: bar() })"); // can be fold to `({ a: (foo(), bar()) })`
         fold_same("({ ...{ get a() { return 0 } } })");
+        test_smallest(
+            "const __proto__ = 'foo'; const foo = { ...{ __proto__ } }; console.log(foo)",
+            "console.log({ ['__proto__']: 'foo' })",
+        );
+        fold("({ ...{ __proto__: null, __proto__ } })", "({ __proto__ })");
         fold("({ ...{ __proto__: null } })", "({})");
         fold("({ ...{ '__proto__': null } })", "({})");
         fold_same("({ a: foo(), ...{ __proto__: bar() }, b: baz() })"); // can be folded to `({ a: foo(), b: (bar(), baz()) })`
@@ -2060,7 +2080,7 @@ fn test_fold_left_child_op_keeps_side_effects() {
 fn test_fold_int32_add_sub() {
     test_smallest(
         "const SIZE = 4; const SIZE_SHIFT = 2; const START_OFFSET = 0; const TYPE_OFFSET = 1; export let start = buffer[(index << SIZE_SHIFT) + START_OFFSET]; export let previousType = buffer[(index << SIZE_SHIFT) - SIZE + TYPE_OFFSET];",
-        "export let start = buffer[index << 2]; export let previousType = buffer[(index << 2) - 3];",
+        "export let start = buffer[index << 2], previousType = buffer[(index << 2) - 3];",
     );
 
     fold("(a << 2) + 0", "a << 2");
@@ -2115,6 +2135,11 @@ fn test_fold_numeric_identity() {
     fold("a * 1", "+a");
     fold("1 * a", "+a");
     fold("a / 1", "+a");
+    fold("a * '1'", "+a");
+    fold("'1' * f()", "+f()");
+    fold("(a << 2) * '1.0'", "a << 2");
+    fold("a / '1'", "+a");
+    fold("a - '0'", "+a");
     fold("a.b - 0", "+a.b");
     fold("f() * 1", "+f()");
     fold("-a - 0", "+-a");
@@ -2148,11 +2173,13 @@ fn test_fold_numeric_identity() {
     fold("x = delete (Number.MAX_VALUE - 0)", "x = !0");
     // `n - -0` is `+0` for `n === -0`, and `+` may concatenate.
     fold_same("a - -0");
+    fold_same("a - '-0'");
     fold_same("(a * 2) - -0");
     fold_same("a + 0");
     fold_same("(a * 2) + 0");
     // Not the identity element.
     fold_same("a * -1");
+    fold_same("a * '0.9999999999999999'");
     fold_same("1 / a");
     fold_same("0 - a");
     // `BigInt` operands throw; leave them alone.

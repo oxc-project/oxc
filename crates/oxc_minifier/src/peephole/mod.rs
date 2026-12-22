@@ -33,16 +33,20 @@ use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
 use oxc_ecmascript::side_effects::MayHaveSideEffectsContext;
 use oxc_span::GetSpan;
 
-use crate::{Traverse, TraverseCtx, state::BodyFrame};
+use crate::{
+    Traverse, TraverseCtx, generated::ancestor::Ancestor, state::BodyFrame,
+    symbol_value::ValueOrigin,
+};
 
 pub use self::inline_function::PlacementBindings;
 pub use self::inline_multi_use::inline_multi_use_functions;
 pub use self::inline_object::ObjectReads;
-use self::minimize_statements::Jump;
+use self::minimize_statements::{FindNestedJump, Jump};
 pub use self::normalize::{Normalize, NormalizeOptions};
 pub use self::reuse_variables::reuse_variables;
 
@@ -255,22 +259,46 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    /// Whether the current read closes over a block-scoped binding.
-    ///
-    /// This is a structural test, not proof that the binding is currently in its
-    /// Temporal Dead Zone. Moving such a read before an `await`/`yield` can expose
-    /// the TDZ while outer code is still initializing the binding. A same-function
-    /// binding cannot be initialized mid-suspension, so it stays inlinable.
-    ///
-    /// <https://github.com/rolldown/rolldown/issues/9959>
-    fn is_closed_over_block_scoped_read(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    /// A closure can resume after the outer code initializes a captured binding.
+    /// Reading it before `await` or `yield` can then see `undefined` or hit the TDZ.
+    fn captured_read_may_change(symbol: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
-        if !scoping.symbol_flags(symbol_id).is_block_scoped() {
+        let scope = scoping.symbol_scope_id(symbol);
+        if !Self::read_crosses_function_boundary(ctx.current_scope_id(), scope, ctx) {
+            return false;
+        }
+        let flags = scoping.symbol_flags(symbol);
+        if !flags.is_function_scoped_declaration() {
+            return flags.is_block_scoped();
+        }
+
+        let mut functions = ctx.ancestors().filter_map(|ancestor| match ancestor {
+            Ancestor::FunctionBody(f) => Some((*f.r#async() || *f.generator(), f.params())),
+            Ancestor::ArrowFunctionExpressionBody(f) => Some((*f.r#async(), f.params())),
+            _ => None,
+        });
+        // Only the innermost function can suspend this read.
+        if !functions.next().is_some_and(|(can_suspend, _)| can_suspend) {
+            return false;
+        }
+        if !scoping.symbol_redeclarations(symbol).is_empty() {
+            return true;
+        }
+
+        // Parameters share the `var` flag but are initialized on entry.
+        if scoping.scope_flags(scope).is_function()
+            && functions
+                .flat_map(|(_, params)| params.iter_bindings())
+                .any(|p| p.any_binding_identifiers(&mut |id| id.symbol_id() == symbol))
+        {
             return false;
         }
 
-        let binding_scope = scoping.symbol_scope_id(symbol_id);
-        Self::read_crosses_function_boundary(ctx.current_scope_id(), binding_scope, ctx)
+        // A hoisted function can run before a textually earlier `var` initializer.
+        let origin = ctx.state.symbols.value(symbol).map(|v| v.origin);
+        let owner = ctx.state.body_frames.iter().find(|frame| frame.scope_id == scope);
+        !matches!(origin, Some(ValueOrigin::InitializedLocal))
+            || owner.is_none_or(|frame| frame.hoisted_var_inlining_unsafe)
     }
 
     /// Whether moving this identifier read earlier could observe a different
@@ -279,7 +307,7 @@ impl<'a> PeepholeOptimizations {
         let symbol_id = ctx.scoping().get_reference(id.reference_id()).symbol_id();
         symbol_id.is_none_or(|symbol_id| {
             Self::symbol_value_may_change(symbol_id, ctx)
-                || Self::is_closed_over_block_scoped_read(symbol_id, ctx)
+                || Self::captured_read_may_change(symbol_id, ctx)
         })
     }
 
@@ -465,6 +493,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         }
         Self::inline_single_use_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
+        ctx.state.preserved_comments.update_list(ctx.ancestry.parent(), stmts);
         ctx.state.reprocessing_statements = was_reprocessing;
     }
 
@@ -525,10 +554,17 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Statement::DoWhileStatement(s) => {
                     Self::drop_trailing_jump_in_body(&mut s.body, Jump::Continue, ctx);
+                    Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                     if s.test.get_side_free_boolean_value(ctx) == Some(false) {
                         Self::drop_trailing_jump_in_body(&mut s.body, Jump::Break, ctx);
+                        // A labeled loop can be the target of `continue label` inside a nested loop.
+                        if !ctx.parent().is_labeled_statement()
+                            && !FindNestedJump::has_loop_jump(&s.body)
+                        {
+                            let body = s.body.take_in(ctx);
+                            ctx.replace_statement(stmt, body);
+                        }
                     }
-                    Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                 }
                 Statement::TryStatement(_) => Self::try_fold_try(stmt, ctx),
                 Statement::LabeledStatement(_) => {
@@ -626,8 +662,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        if matches!(expr, Expression::CallExpression(call) if matches!(call.callee, Expression::FunctionExpression(_)))
-        {
+        if matches!(expr, Expression::CallExpression(call) if matches!(
+            call.callee,
+            Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
+        )) {
             Self::unwrap_iife_with_local(expr, ctx);
         }
     }
@@ -770,8 +808,12 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 Expression::AssignmentExpression(e) => {
                     Self::minimize_normal_assignment_to_combined_logical_assignment(e, ctx);
                     Self::minimize_normal_assignment_to_combined_assignment(e, ctx);
-                    Self::minimize_assignment_to_update_expression(expr, ctx);
-                    Self::remove_unused_assignment_expr(expr, ctx);
+                    if let Some(binary) = Self::minimize_returned_assignment(e, ctx) {
+                        ctx.replace_expression(expr, binary);
+                    } else {
+                        Self::minimize_assignment_to_update_expression(expr, ctx);
+                        Self::remove_unused_assignment_expr(expr, ctx);
+                    }
                 }
                 Expression::SequenceExpression(_) => {
                     Self::remove_sequence_expression(expr, ctx);
@@ -956,5 +998,42 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             return;
         }
         ctx.state.private_member_usage.record_use(node.left.name);
+    }
+}
+
+/// Tagged templates own a distinct template object per call site. Dropping a
+/// `var` declarator would leave it among the symbol's redeclarations.
+#[derive(Default)]
+struct FindVarOrTaggedTemplate {
+    found: bool,
+}
+
+impl FindVarOrTaggedTemplate {
+    fn in_expression(expr: &Expression) -> bool {
+        let mut visitor = Self::default();
+        visitor.visit_expression(expr);
+        visitor.found
+    }
+
+    fn in_statements(stmts: &[Statement]) -> bool {
+        let mut visitor = Self::default();
+        for stmt in stmts {
+            visitor.visit_statement(stmt);
+        }
+        visitor.found
+    }
+}
+
+impl<'a> VisitJs<'a> for FindVarOrTaggedTemplate {
+    fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
+        if it.kind.is_var() {
+            self.found = true;
+        } else {
+            walk_js::walk_variable_declaration(self, it);
+        }
+    }
+
+    fn visit_tagged_template_expression(&mut self, _it: &TaggedTemplateExpression<'a>) {
+        self.found = true;
     }
 }

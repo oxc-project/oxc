@@ -1,22 +1,26 @@
 use rustc_hash::{FxHashMap, FxHashSet};
-
-use oxc_diagnostics::{OxcDiagnostic, Severity};
-use oxc_index::IndexSlice;
 use smallvec::SmallVec;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::object_shape::HookKind;
-use crate::react_compiler_hir::visitors::{
-    each_instruction_value_operand as canonical_each_instruction_value_operand,
-    each_pattern_operand, each_terminal_operand,
-};
-use crate::react_compiler_hir::{
-    AliasingEffect, BlockId, FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue,
-    ParamPattern, Place, PrimitiveValue, Terminal, Type, TypeId, UnaryOperator, is_use_ref_type,
-};
 use oxc_ast::ast::LogicalOperator;
+use oxc_diagnostics::{OxcDiagnostic, Severity};
+use oxc_index::IndexSlice;
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        AliasingEffect, BlockId, FunctionId, HirFunction, Identifier, IdentifierId,
+        InstructionValue, ParamPattern, Place, PrimitiveValue, Terminal, Type, TypeId,
+        UnaryOperator,
+        environment::Environment,
+        is_use_ref_type,
+        object_shape::HookKind,
+        visitors::{
+            each_instruction_value_operand as canonical_each_instruction_value_operand,
+            each_pattern_operand, each_terminal_operand,
+        },
+    },
+};
 
 // --- RefId ---
 

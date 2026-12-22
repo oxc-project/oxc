@@ -2,8 +2,8 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter_htmlish::{
-    AstroCompressHtml, HtmlishFormatOptions, HtmlishVariant, WhitespaceSensitivity, format,
-    parse_for_format,
+    AstroCompressHtml, HtmlishFormatOptions, HtmlishVariant, SvelteSortOrder,
+    WhitespaceSensitivity, format, parse_for_format,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 
@@ -14,6 +14,7 @@ fn variant_of(path: &Path) -> HtmlishVariant {
     match path.extension().and_then(|ext| ext.to_str()) {
         Some("vue") => HtmlishVariant::Vue,
         Some("astro") => HtmlishVariant::Astro,
+        Some("svelte") => HtmlishVariant::Svelte,
         Some("xhtml" | "xht") => HtmlishVariant::Xhtml,
         _ if path.to_string_lossy().ends_with(".component.html") => HtmlishVariant::Angular,
         _ => HtmlishVariant::Html,
@@ -65,6 +66,21 @@ impl FixtureFormatter for HtmlishHarness {
                     ),
                 };
             }
+            "svelteAllowShorthand" => {
+                if let Some(b) = value.as_bool() {
+                    options.svelte_allow_shorthand = Some(b);
+                }
+            }
+            "svelteIndentScriptAndStyle" => {
+                if let Some(b) = value.as_bool() {
+                    options.svelte_indent_script_and_style = Some(b);
+                }
+            }
+            "svelteSortOrder" => {
+                let value = value.as_str().expect("svelteSortOrder: a string");
+                options.svelte_sort_order = SvelteSortOrder::parse(value)
+                    .unwrap_or_else(|e| panic!("svelteSortOrder: {e}"));
+            }
             "vueIndentScriptAndStyle" => {
                 if let Some(b) = value.as_bool() {
                     options.vue_indent_script_and_style = b;
@@ -92,7 +108,13 @@ impl FixtureFormatter for HtmlishHarness {
         // As `DialectRules::lowercase_known_names`, for a file of its own
         let fold_names = options.variant == HtmlishVariant::Html
             || (options.variant == HtmlishVariant::Vue && !parsed.root.vue.sfc);
-        fingerprint::fingerprint(parsed.source, parsed.root, fold_names)
+        fingerprint::fingerprint(
+            parsed.source,
+            parsed.root,
+            fold_names,
+            options.variant == HtmlishVariant::Svelte
+                && options.svelte_sort_order != SvelteSortOrder::None,
+        )
     }
 }
 

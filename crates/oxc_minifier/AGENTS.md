@@ -40,6 +40,8 @@ src/
 
 ### Testing Commands
 
+Add regressions to the matching suite under `tests/`. Use `ecmascript/` for ECMAScript operations, `peephole/` for optimizations, `mangler/` for name mangling and `node_ids/` for node identity checks.
+
 ```bash
 just test           # Unit tests
 just minsize        # Size benchmarks (PRIMARY METRIC)

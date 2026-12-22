@@ -222,6 +222,11 @@ impl<'a> SymbolState<'a> {
         self.liveness.as_ref().is_some_and(|liveness| liveness.is_implicitly_observable(symbol_id))
     }
 
+    /// Whether an export declaration (`export const x`) declares the binding.
+    pub fn is_exported_declaration(&self, symbol_id: SymbolId) -> bool {
+        self.liveness.as_ref().is_some_and(|liveness| liveness.is_exported_declaration(symbol_id))
+    }
+
     /// Whether post-flush graph analysis proved a function declaration
     /// unreachable from executing code. Returns `false` when liveness state is
     /// absent because deadness was not proved.

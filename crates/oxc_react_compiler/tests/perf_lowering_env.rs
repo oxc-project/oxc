@@ -1,11 +1,15 @@
 //! Deterministic allocation-count regression tests for multi-component lowering
 //! and per-file `CompiledEnvironmentTemplate` reuse.
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
-use std::fmt::Write as _;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, Once, PoisonError};
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    cell::Cell,
+    fmt::Write as _,
+    sync::{
+        Mutex, Once, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use oxc_allocator::Allocator;
 use oxc_parser::Source;

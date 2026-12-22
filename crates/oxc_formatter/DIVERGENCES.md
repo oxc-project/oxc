@@ -587,6 +587,11 @@ The shapes, each pinned by its fixture:
 - Why: style-hold (oxc#25841)
 - Pin: `tests/fixtures/ts/union/annotation-flat-retry.ts`, `tests/fixtures/ts/union/alias-flat-retry.ts`
 - Conformance:
+  - `externals/appwrite-console/cardGrid.svelte`
+  - `externals/appwrite-console/drop.svelte`
+  - `externals/appwrite-console/estimatedCard.svelte`
+  - `externals/astrowind/components/common/Metadata.astro`
+  - `externals/astrowind/pages/[...blog]/index.astro`
   - `externals/ng-zorro-antd/components/button/button.component.ts`
   - `externals/ng-zorro-antd/components/cdk/overflow/overflow-container.component.ts`
   - `externals/ng-zorro-antd/components/date-picker/date-picker.component.ts`
@@ -607,8 +612,6 @@ The shapes, each pinned by its fixture:
   - `externals/ng-zorro-antd/components/time-picker/time-picker-panel.component.ts`
   - `externals/ng-zorro-antd/components/tree-select/tree-select.component.ts`
   - `externals/ng-zorro-antd/components/upload/upload.component.ts`
-  - `externals/astrowind/components/common/Metadata.astro`
-  - `externals/astrowind/pages/[...blog]/index.astro`
   - `externals/prettier/typescript/union/consistent-with-flow/81-characters.ts`
   - `externals/prettier/typescript/union/union-parens.ts` (the `as (string | undefined)[]` cast)
   - `externals/vue-vben-admin/@core/ui-kit/shadcn-ui/src/components/render-content/render-content.vue`
@@ -620,8 +623,8 @@ The shapes, each pinned by its fixture:
   - `externals/webawesome/color-picker/color-picker.ts`
   - `externals/webawesome/copy-button/copy-button.ts`
   - `externals/webawesome/details/details.ts`
-  - `externals/webawesome/dropdown/dropdown.ts`
   - `externals/webawesome/dropdown-item/dropdown-item.ts`
+  - `externals/webawesome/dropdown/dropdown.ts`
   - `externals/webawesome/format-number/format-number.ts`
   - `externals/webawesome/icon/icon.ts`
   - `externals/webawesome/input/input.ts`
@@ -629,8 +632,8 @@ The shapes, each pinned by its fixture:
   - `externals/webawesome/page/page.ts`
   - `externals/webawesome/popup/popup.ts`
   - `externals/webawesome/qr-code/qr-code.ts`
-  - `externals/webawesome/radio/radio.ts`
   - `externals/webawesome/radio-group/radio-group.ts`
+  - `externals/webawesome/radio/radio.ts`
   - `externals/webawesome/rating/rating.ts`
   - `externals/webawesome/select/select.ts`
   - `externals/webawesome/slider/slider.ts`
@@ -1463,3 +1466,34 @@ for an own-line block comment, a JSDoc cast here, its output is not a fixpoint (
 After a class's `implements` or an interface's `extends` its output keeps the comment there (`implements // c` + break + `B` at column 0), but a second pass moves it before the keyword: not a fixpoint either.
 Ours prints every heritage keyword as Prettier prints an anonymous class's `extends`: a comment after the keyword leads the first type, a `//` on the keyword's line (`extends // c` + break + `B`), a block comment on a line of its own.
 Comments before the keyword trail the name or the type parameters, as Prettier prints them.
+
+## with-object-binary-indent
+
+- Why: uniform-rule (same construct, same output: `while` test; prettier/prettier#20814)
+- Pin: `tests/fixtures/js/with/binary-object.js`
+- Conformance:
+  - `externals/prettier/js/comments/while-like/with.js`
+
+```js
+// input
+with (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb && cccccccccccccccccccccccc) {}
+
+// ours
+with (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb &&
+  cccccccccccccccccccccccc
+) {
+}
+
+// prettier
+with (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb &&
+    cccccccccccccccccccccccc
+) {
+}
+```
+
+A binary or logical expression as a `with` object is not indented again inside the parentheses, as Prettier prints an `if`, `while` or `switch` head.
+Prettier prints `with` like `while` since prettier/prettier#18795 but its binary printing missed it, fixed on `main` by prettier/prettier#20814.

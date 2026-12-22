@@ -13,19 +13,21 @@
 use std::iter::once;
 
 use oxc_diagnostics::OxcDiagnostic;
-
-use crate::diagnostics;
-use crate::react_compiler_hir::dominator::compute_unconditional_blocks;
-use crate::react_compiler_hir::environment::{Environment, is_hook_name};
-use crate::react_compiler_hir::object_shape::HookKind;
-use crate::react_compiler_hir::visitors::{each_pattern_operand, each_terminal_operand};
-use crate::react_compiler_hir::{
-    FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern, Place,
-    PlaceOrSpread, PropertyLiteral, Type, TypeId, visitors,
-};
-use crate::react_compiler_utils::FxIndexMap;
 use oxc_index::{IndexSlice, IndexVec};
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern, Place,
+        PlaceOrSpread, PropertyLiteral, Type, TypeId,
+        dominator::compute_unconditional_blocks,
+        environment::{Environment, is_hook_name},
+        object_shape::HookKind,
+        visitors::{self, each_pattern_operand, each_terminal_operand},
+    },
+    react_compiler_utils::FxIndexMap,
+};
 
 /// Value classification for hook validation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

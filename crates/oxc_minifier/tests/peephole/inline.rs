@@ -1175,6 +1175,15 @@ fn fold_writeonce_falsy_var_in_boolean_context() {
     test_smallest("var h = false; h = 1; g(); if (h) a()", "var h = !1; h = 1, g(), h && a();");
     test_smallest("var h = false; h = 1; if (h) a()", "a()");
 
+    // A `for-in` head assigns its binding on every iteration (Annex B.3.5), and
+    // that write has no reference.
+    test_options_source_type(
+        "(function() { for (var k = 0 in o) if (k) a(k) })()",
+        "(function() { for (var k = 0 in o) k && a(k); })();",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+
     // Script mode: a top-level `var` is a global another script can reassign, so
     // an in-module write count of 0 doesn't prove write-once — not folded.
     test_options_source_type(
@@ -1203,6 +1212,66 @@ fn r#const() {
     test_options(
         "function f() { const y = (true ? '5' : true) + null; return [y, y]; } log(f());",
         "log(function() { let y = '5null'; return [y, y]; }());",
+        &options,
+    );
+}
+
+// Exports and Script globals keep their declarations, so inlining even a single
+// read duplicates the constant (undici's 72 kB `wasmBase64` string).
+#[test]
+fn keep_reads_of_retained_constant_declarations() {
+    let options = CompressOptions::smallest();
+    test_same_options(
+        "export const s = 'a long string'; export function f() { return s; }",
+        &options,
+    );
+    test_same_options_source_type(
+        "const s = 'a long string'; module.exports = () => s;",
+        SourceType::cjs().with_script(true),
+        &options,
+    );
+    test_same_options("const s = 'a long string'; log(s); export { s as t };", &options);
+    test_same_options("export const n = 123456; log(n)", &options);
+    test_options(
+        "export const EOC = -1; export function f() { return EOC; }",
+        "export const EOC = -1; export function f() { return -1; }",
+        &options,
+    );
+
+    // Retained declarations only inline when the printed value fits in the name.
+    test_options(
+        "export const n = 100, longName = 1; log(n, longName)",
+        "export const n = 100, longName = 1; log(n, 1)",
+        &options,
+    );
+    test_same_options("export const xxxxx = -1234; log(xxxxx ** foo)", &options);
+    // Script globals and export declarations keep their names, so constants
+    // that print no longer than the name still inline, except into a shorthand
+    // property, which keeps the name as its key.
+    test_options_source_type(
+        "const ATTRIBUTE_NAME = 'sentry.op', INFINITE_LIMIT = Infinity;
+        exports.ATTRIBUTE_NAME = ATTRIBUTE_NAME; use(INFINITE_LIMIT);
+        module.exports = { ATTRIBUTE_NAME };",
+        "const ATTRIBUTE_NAME = 'sentry.op', INFINITE_LIMIT = 1e400;
+        exports.ATTRIBUTE_NAME = 'sentry.op', use(1e400), module.exports = { ATTRIBUTE_NAME };",
+        SourceType::cjs().with_script(true),
+        &options,
+    );
+    test_options(
+        "export const secondsInHour = 3600; export const secondsInDay = secondsInHour * 24;",
+        "export const secondsInHour = 3600, secondsInDay = 86400;",
+        &options,
+    );
+    // A removable declaration still pays for the single copy.
+    test_options(
+        "const s = 'a long string'; export function f() { return s; }",
+        "export function f() { return 'a long string'; }",
+        &options,
+    );
+    // Folds that consume the value don't need the textual inline.
+    test_options(
+        "export const MODE = 'production'; if (MODE !== 'production') longFunction();",
+        "export const MODE = 'production';",
         &options,
     );
 }

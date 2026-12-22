@@ -1,18 +1,18 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { format } from "../../dist/index.js";
 
 describe("format results", () => {
-  it.each([
-    ["broken.css", "} a { color: red }"],
-    ["App.svelte", "<p>{count}</p>\n"],
-  ])("should leave %s as-is on an error", async (filename, source) => {
-    const result = await format(filename, source);
-    expect(result.errors).toHaveLength(1);
-    expect(result.code).toBe(source);
-  });
+  it.each([["broken.css", "} a { color: red }"]])(
+    "should leave %s as-is on an error",
+    async (filename, source) => {
+      const result = await format(filename, source);
+      expect(result.errors).toHaveLength(1);
+      expect(result.code).toBe(source);
+    },
+  );
 
   it.each([["App.svelte", "svelte", "<script>let   count=$state(0);</script>\n<p>{count}</p>\n"]])(
     "should format %s with `%s: true` as with `{}`",
@@ -23,23 +23,6 @@ describe("format results", () => {
       expect(trueResult.code).toBe(objectResult.code);
     },
   );
-
-  // `prettier-plugin-svelte` does not handle this (https://github.com/sveltejs/prettier-plugin-svelte/issues/456),
-  // and dumps the offending AST node via `console.error` before throwing
-  // (https://github.com/sveltejs/prettier-plugin-svelte/blob/c4b7844961d0b937ab1eab2c8323d40a9422ac30/src/print/index.ts#L725)
-  it("should currently error on Svelte with `embeddedLanguageFormatting: 'off'` (known limitation)", async () => {
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      const input = "<script>\nconst x={a:1,b:2};\n</script>\n<p>{x.a}</p>\n";
-      const result = await format("App.svelte", input, {
-        svelte: {},
-        embeddedLanguageFormatting: "off",
-      });
-      expect(result.errors[0]?.message).toMatch(/unknown node type: Script/);
-    } finally {
-      errSpy.mockRestore();
-    }
-  });
 
   it("should format JSDoc in a .vue `<script>` the same as in plain JS", async () => {
     const jsdoc = `/**
@@ -53,6 +36,22 @@ function validate(name) {}`;
     expect(vueResult.errors).toStrictEqual([]);
     expect(vueResult.code).toContain(jsResult.code.trim());
   });
+
+  it.each([
+    [{}, `<button onclick="cn('flex content-[&quot;y&quot;]')">Go</button>`],
+    [{ jsxSingleQuote: true }, `<button onclick='cn("flex content-[&apos;x&apos;]")'>Go</button>`],
+  ])(
+    "should keep a Tailwind class list holding a quote unsorted in an HTML attribute (%o)",
+    async (options, attribute) => {
+      // The host escapes its quote in the code's texts, which a sorted class list is none of
+      const result = await format("a.astro", `---\n---\n${attribute}\n`, {
+        ...options,
+        sortTailwindcss: { functions: ["cn"] },
+      });
+      expect(result.errors).toStrictEqual([]);
+      expect(result.code).toBe(`---\n---\n\n${attribute}\n`);
+    },
+  );
 
   it("should resolve a relative Tailwind `config` path from the cwd", async () => {
     const dir = await mkdtemp(join(tmpdir(), "oxfmt-tailwind-"));

@@ -143,6 +143,7 @@ impl<'a> Compressor<'a> {
             };
         }
         ctx.get_mut().state.apply_comment_moves(&program.comments);
+        ctx.get_mut().state.preserved_comments.apply(program);
         iteration
     }
 }

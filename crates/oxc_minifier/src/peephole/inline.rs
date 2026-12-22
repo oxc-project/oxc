@@ -29,8 +29,10 @@ impl<'a> PeepholeOptimizations {
         // constants establish the falsy fact.
         let init = decl.init.as_ref();
         let init_constant = init.and_then(|e| e.evaluate_value(ctx));
-        let falsy_init = init_constant.as_ref().is_some_and(Self::is_falsy_constant);
         let parent = ctx.ancestor(1);
+        // `for (var x = 0 in y)` writes `x` on every iteration without a reference.
+        let falsy_init = !parent.is_parent_of_for_statement_left()
+            && init_constant.as_ref().is_some_and(Self::is_falsy_constant);
         // Exporting a declaration doesn't change whether it executes unconditionally.
         // A brace-less conditional, however, need not introduce its own scope.
         let is_body_statement = matches!(
@@ -298,7 +300,7 @@ impl<'a> PeepholeOptimizations {
             return (allow_local && allow_closure)
                 .then(|| InitializedValue::StablePrimitive(init.value_type(ctx)));
         };
-        if allow_local && SymbolValue::can_inline_constant(&constant, references) {
+        if allow_local && SymbolValue::can_inline_constant(&constant, references, None) {
             return (allow_closure || Self::only_reachable_after_init(symbol_id, ctx))
                 .then_some(InitializedValue::Constant(constant));
         }
@@ -464,9 +466,9 @@ impl<'a> PeepholeOptimizations {
         let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {
             return;
         };
-        if ident.name == "__proto__"
-            && matches!(ctx.parent(), Ancestor::ObjectPropertyValue(prop) if *prop.shorthand())
-        {
+        let shorthand =
+            matches!(ctx.parent(), Ancestor::ObjectPropertyValue(prop) if *prop.shorthand());
+        if ident.name == "__proto__" && shorthand {
             return;
         }
         match &symbol_value.initialized_value {
@@ -474,8 +476,23 @@ impl<'a> PeepholeOptimizations {
                 ctx.replace_identifier(ident, *name, *source);
             }
             Some(InitializedValue::Constant(constant))
-                if symbol_value
-                    .can_inline_initialized_constant(ctx.state.symbols.references(symbol_id)) =>
+                if symbol_value.can_inline_initialized_constant(
+                    ctx.state.symbols.references(symbol_id),
+                    // A shorthand property keeps printing the name as its key.
+                    Self::retained_name_len(symbol_id, ident.name, ctx).map(|len| {
+                        if shorthand {
+                            0
+                        } else {
+                            let needs_parens = matches!(
+                                ctx.parent(),
+                                Ancestor::BinaryExpressionLeft(parent)
+                                    if *parent.operator()
+                                        == oxc_syntax::operator::BinaryOperator::Exponential
+                            );
+                            len.saturating_sub(usize::from(needs_parens))
+                        }
+                    }),
+                ) =>
             {
                 let new_expr = ctx.value_to_expr(ident.span, constant.clone());
                 new_expr.set_node_id(ident.node_id());
@@ -483,5 +500,30 @@ impl<'a> PeepholeOptimizations {
             }
             _ => {}
         }
+    }
+
+    /// For a binding whose declaration stays in the output whatever its
+    /// references, the length its name is expected to print with; `None` when
+    /// the declaration can be removed. Export declarations and Script globals
+    /// keep their names unless top-level mangling is forced on a Script, while
+    /// other bindings, such as an exported local (`export { a as name }`), can
+    /// be renamed, so count them as one byte.
+    pub(super) fn retained_name_len(
+        symbol_id: SymbolId,
+        name: Ident<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<usize> {
+        let symbols = &ctx.state.symbols;
+        if !symbols.is_implicitly_observable(symbol_id) {
+            return None;
+        }
+        // Exported declaration names and Script-root names cannot be changed by
+        // the mangler. Other retained bindings may be shortened after
+        // compression, so use one byte as the conservative name length.
+        let scoping = ctx.scoping();
+        let keeps_name = symbols.is_exported_declaration(symbol_id)
+            || (ctx.source_type().is_script()
+                && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id());
+        Some(if keeps_name { name.len() } else { 1 })
     }
 }

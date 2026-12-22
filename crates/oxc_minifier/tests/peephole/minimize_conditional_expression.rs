@@ -90,6 +90,10 @@ fn minimize_conditional_exprs() {
         "v = function(a) { return a != null ? a.b.c[d](e) : undefined }",
         "v = function(a) { return a?.b.c[d](e) }",
     );
+    test(
+        "function f(x) { return (x == null ? undefined : x.m)() }",
+        "function f(x) { return (0, x?.m)() }",
+    );
     test("var a; v = (a = _a) != null ? a.b.c[d](e) : undefined", "var a; v = (a = _a)?.b.c[d](e)");
     test("v = a != null ? a.b.c[d](e) : undefined", "v = a == null ? void 0 : a.b.c[d](e)"); // accessing global `a` may have a getter with side effects
     test(
@@ -105,6 +109,48 @@ fn minimize_conditional_exprs() {
     test("v = cmp === 0 ? cmp : (bar, cmp);", "v = (cmp === 0 || bar, cmp);");
     test("v = cmp !== 0 ? (bar, cmp) : cmp;", "v = (cmp === 0 || bar, cmp);");
     test("v = cmp === 0 ? (bar, cmp) : cmp;", "v = (cmp === 0 && bar, cmp);");
+}
+
+#[test]
+fn merge_conditional_new_expressions() {
+    test(
+        "function f(x, y) { return x ? new y(1) : new y(2) }",
+        "function f(x, y) { return new y(x ? 1 : 2) }",
+    );
+    test("v = (x, y) => x ? new y(a, c) : new y(b, c)", "v = (x, y) => new y(x ? a : b, c)");
+    test("v = (x, y) => x ? new y(...a) : new y(...b)", "v = (x, y) => new y(...x ? a : b)");
+    test_smallest(
+        "export function f(x, y) { const z = x ? /* @__PURE__ */ new y(1) : new y(2) }",
+        "export function f(x, y) { new y(x ? 1 : 2) }",
+    );
+
+    test_same("v = (x, y) => x ? new y(1) : y(2)");
+    test_same("v = (x, y, z) => x ? new y(1) : new z(2)");
+    test_same("v = (x, y) => x ? new y(1) : new y(2, a)");
+    test_same("v = (x, y) => x ? new y(1, a) : new y(2, b)");
+    test_same("v = (x, y) => x ? new y(...a) : new y(b)");
+    test_same("v = (x, y) => x() ? new y(1) : new y(2)");
+    test_same("v = (x, y) => x ? new y.C(1) : new y.C(2)");
+}
+
+#[test]
+fn fold_common_sequence_suffix() {
+    test(
+        "function f(x, y) { if (x) { a(); finish(); return y } else { b(); finish(); return y } }",
+        "function f(x, y) { return x ? a() : b(), finish(), y }",
+    );
+    test(
+        "v = check() ? (a(), b(), end()) : (c(), end())",
+        "v = (check() ? (a(), b()) : c(), end())",
+    );
+    test("v = x ? (a(), (b(), y)) : (c(), b(), y)", "v = (x ? a() : c(), b(), y)");
+    test("(x ? (a(), obj.m) : (b(), obj.m))()", "(x ? a() : b(), obj.m)()");
+    test("x ? (a(), b(), c()) : (b(), c())", "x && a(), b(), c()");
+    test("x ? (b(), c()) : (a(), b(), c())", "x || a(), b(), c()");
+    test_same("v = x ? (a(), finish(), y) : (b(), finish(), z)");
+    test_same("v = x ? (a(), /* @__NOINLINE__ */ f()) : (b(), f())");
+    test_same("v = x ? (a(), f(tag`x`)) : (b(), f(tag`x`))");
+    test("v = x ? (a(), tag`x`, y) : (tag`x`, y)", "v = (x ? (a(), tag`x`) : tag`x`, y)");
 }
 
 #[test]

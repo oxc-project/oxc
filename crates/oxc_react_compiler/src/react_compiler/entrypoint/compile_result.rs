@@ -1,9 +1,8 @@
 use oxc_diagnostics::Diagnostics;
 use oxc_span::Span;
 
-use crate::react_compiler_hir::ReactFunctionType;
-
 use super::program::CompileOutput;
+use crate::react_compiler_hir::ReactFunctionType;
 
 /// Main result type returned by the compile function.
 #[must_use]

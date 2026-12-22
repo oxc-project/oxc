@@ -12,7 +12,7 @@ use oxc_regular_expression::{
 };
 
 use crate::{
-    DetermineValueType, GlobalContext, ToBigInt, ToJsString, ToNumber, ValueType,
+    DetermineValueType, GlobalContext, ToBigInt, ToJsString, ToNumber,
     to_primitive::{ToPrimitive, ToPrimitiveResult},
 };
 
@@ -142,7 +142,7 @@ pub(super) fn is_pure_global_function<'a>(
     match name {
         // Number(Symbol()), Symbol(Symbol()), and Error(Symbol()) throw on coercion.
         "Number" | "Symbol" => !first_arg_may_be_symbol(args, ctx),
-        name if is_error_constructor(name) => !first_arg_may_be_symbol(args, ctx),
+        name if is_error_constructor(name) => is_pure_error_constructor(args, ctx),
         "BigInt" => {
             // BigInt requires a valid value and can execute user code during ToPrimitive.
             let Some(expr) = args.first().and_then(Argument::as_expression) else { return false };
@@ -192,39 +192,44 @@ pub fn is_pure_global_constructor<'a>(
         // ToString(Symbol) and ToNumeric(Symbol) throw. Both constructors accept BigInt.
         "String" | "Number" => !first_arg_may_be_symbol(args, ctx),
         "ArrayBuffer" => is_valid_array_buffer(args, ctx),
-        // Date's ToNumber conversion also throws on BigInt.
-        "Date" => args.first().is_none_or(|arg| {
-            arg.as_expression()
-                .is_some_and(|expr| expr.to_primitive(ctx).is_symbol_or_bigint() == Some(false))
-        }),
-        name if is_error_constructor(name) => !first_arg_may_be_symbol(args, ctx),
+        "DataView" => matches!(args, [Argument::NewExpression(buffer)]
+            if ctx.is_global_expr("ArrayBuffer", &buffer.callee)),
+        "Date" => args
+            .iter()
+            .take(7)
+            .all(|arg| coercion_type(arg, ctx).is_symbol_or_bigint() == Some(false)),
+        name if is_error_constructor(name) => is_pure_error_constructor(args, ctx),
+        "AggregateError" => match args {
+            [Argument::ArrayExpression(_)] => true,
+            [arg] => arg.as_expression().is_some_and(|e| e.value_type(ctx).is_string()),
+            _ => false,
+        },
         name if is_typed_array_constructor(name) => {
-            // Object arguments can call @@iterator; BigInt throws during ToNumber.
-            args.first().is_none_or(|arg| {
-                arg.as_expression().is_some_and(|expr| {
-                    matches!(
-                        expr.value_type(ctx),
-                        ValueType::Number
-                            | ValueType::String
-                            | ValueType::Boolean
-                            | ValueType::Null
-                            | ValueType::Undefined
-                    )
-                })
-            })
+            // Negative lengths throw even when maximum allocation errors are ignored.
+            args.is_empty() || matches!(args, [Argument::NumericLiteral(lit)] if lit.value >= 0.0)
         }
         "RegExp" => is_valid_regexp(args, ctx),
         "Object" | "Boolean" => true,
-        _ => is_pure_collection_constructor(name, args, ctx),
+        "Map" | "WeakMap" | "Set" | "WeakSet" => is_pure_collection_constructor(name, args, ctx),
+        _ => false,
     }
 }
 
-/// Whether the first argument can produce a Symbol from ToPrimitive.
-/// Object coercions are governed by the existing coercion-method assumptions.
+fn is_pure_error_constructor<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'a>) -> bool {
+    // Reading options.cause can invoke a getter or a proxy trap.
+    args.len() <= 1 && !first_arg_may_be_symbol(args, ctx)
+}
+
+fn coercion_type<'a>(arg: &Argument<'a>, ctx: &impl GlobalContext<'a>) -> ToPrimitiveResult {
+    // Array stringification can throw on a Symbol element before producing a string.
+    if matches!(arg, Argument::ArrayExpression(array) if !array.elements.is_empty()) {
+        return ToPrimitiveResult::Undetermined;
+    }
+    arg.as_expression().map_or(ToPrimitiveResult::Undetermined, |expr| expr.to_primitive(ctx))
+}
+
 fn first_arg_may_be_symbol<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'a>) -> bool {
-    args.first().is_some_and(|arg| {
-        arg.as_expression().is_none_or(|expr| expr.to_primitive(ctx).is_symbol() != Some(false))
-    })
+    args.first().is_some_and(|arg| coercion_type(arg, ctx).is_symbol() != Some(false))
 }
 
 /// Whether any argument is provably a BigInt, for which `ToNumber` throws a `TypeError`.
@@ -258,46 +263,35 @@ pub fn is_typed_array_constructor(name: &str) -> bool {
             | "Float32Array" | "Float64Array" | "BigInt64Array" | "BigUint64Array")
 }
 
-/// Whether a collection constructor (`Map`, `Set`, `WeakMap`, `WeakSet`) call is pure.
-///
-/// These constructors iterate their argument via `Symbol.iterator`, which can have side effects
-/// when the argument is a variable reference (custom iterators, proxies, etc.).
-/// Only provably safe arguments are considered pure:
-/// - No arguments: `new Set()`, `new Map()`
-/// - `null` or `undefined`: `new Set(null)`, `new Map(undefined)`
-/// - Array literals: `new Set([1,2,3])`, `new Map([[k,v]])`
-///
-/// Following esbuild and Rollup behavior.
-pub(super) fn is_pure_collection_constructor<'a>(
+fn is_pure_collection_constructor<'a>(
     name: &str,
     args: &[Argument<'a>],
-    ctx: &impl MayHaveSideEffectsContext<'a>,
+    ctx: &impl GlobalContext<'a>,
 ) -> bool {
-    if !matches!(name, "Set" | "Map" | "WeakSet" | "WeakMap") {
-        return false;
-    }
-    match args.first() {
-        // No arguments: always pure
-        None => true,
-        Some(arg) => match arg.as_expression() {
-            Some(Expression::NullLiteral(_)) => true,
-            Some(Expression::Identifier(id))
-                if id.name == "undefined" && ctx.is_global_reference(id) =>
-            {
-                true
+    let Some(arg) = args.first() else { return true };
+    let Some(expr) = arg.as_expression() else { return false };
+    match expr {
+        Expression::ArrayExpression(array) => {
+            let is_object = |element: &ArrayExpressionElement<'a>| {
+                element.as_expression().is_some_and(|key| key.value_type(ctx).is_object())
+            };
+            match name {
+                "Set" => true,
+                "WeakSet" => array.elements.iter().all(is_object),
+                "Map" | "WeakMap" => array.elements.iter().all(|element| {
+                    let ArrayExpressionElement::ArrayExpression(entry) = element else {
+                        return false;
+                    };
+                    name == "Map" || entry.elements.first().is_some_and(is_object)
+                }),
+                _ => unreachable!(),
             }
-            Some(Expression::ArrayExpression(arr)) => {
-                // For Map/WeakMap, each element must also be an array literal (key-value pair)
-                if matches!(name, "Map" | "WeakMap") {
-                    arr.elements
-                        .iter()
-                        .all(|el| matches!(el, ArrayExpressionElement::ArrayExpression(_)))
-                } else {
-                    true
-                }
-            }
-            _ => false,
-        },
+        }
+        Expression::StringLiteral(s) => name == "Set" || s.value.is_empty(),
+        _ => {
+            let ty = expr.value_type(ctx);
+            ty.is_null_or_undefined() || (name == "Set" && ty.is_string())
+        }
     }
 }
 

@@ -31,6 +31,25 @@ mod join_vars {
     }
 
     #[test]
+    fn test_collapsing_exports() {
+        test("export const a = 1; export const b = 2;", "export const a = 1, b = 2;");
+        test("export var a; export var b = 2, c;", "export var a, b = 2, c;");
+        test(
+            "export let a = 1; export let b = 2; export const c = 3; export const d = 4;",
+            "export let a = 1, b = 2; export const c = 3, d = 4;",
+        );
+        test(
+            "/** a */ export const a = 1; /** b */ export const b = 2;",
+            "/** a */ export const a = 1, /** b */ b = 2;",
+        );
+        // Kinds, plain declarations and other exports stay apart.
+        test_same("export let a = 1; export const b = 2;");
+        test_same("export const a = 1; const b = 2;");
+        test_same("const a = 1; export const b = 2;");
+        test_same("export const a = 1; export function f() {} export const b = 2;");
+    }
+
+    #[test]
     fn test_issue820() {
         // Don't redeclare function parameters, this is incompatible with
         // strict mode.

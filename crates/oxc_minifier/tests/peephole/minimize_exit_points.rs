@@ -44,7 +44,7 @@ fn test_nested_jump_boundaries() {
     test_same("for (;;) try { work(); } finally { if (y) continue; }");
     test_same("outer: for (;;) for (item of items) if (y) continue outer;");
     test_same("do if (y) break; while (check());");
-    test("do if (y) break; while (false);", "do y; while (0);");
+    test("do if (y) break; while (false);", "y;");
     test(
         "for (;;) switch (x) { case 1: if (y) continue; case 2: if (z) continue; }",
         "for (;;) switch (x) { case 1: if (y) continue; case 2: z; }",
@@ -268,16 +268,16 @@ fn test_do_continue_optimization() {
     test("do{g:if(a()){continue;}else{continue;} continue;}while(true)", "do a();while(1);");
     test("do{g:{if(x)break g;a();continue}}while(y)", "do g:{if(x)break g;a();continue}while(y)"); // do g:{if(x)break g;a()}while(y)
 
-    test("do { foo(); continue; } while(false)", "do foo();while(0)");
-    test("do { foo(); break; } while(false)", "do foo();while(0)");
+    test("do { foo(); continue; } while(false)", "foo()");
+    test("do { foo(); break; } while(false)", "foo()");
 
     test("do{break}while(fn());", "do break; while(fn());");
     test("do{break}while(true);", "do break; while(1);"); // do while(0);
-    test("do{break}while(!new Date());", "do;while(0);");
+    test("do{break}while(!new Date());", "");
 
     test(
         "do { foo(); switch (x) { case 1: break; default: f()} } while(false)",
-        "do foo(), x === 1 || f(); while(0);",
+        "foo(), x === 1 || f();",
     );
 }
 

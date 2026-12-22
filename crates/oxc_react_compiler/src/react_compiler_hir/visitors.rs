@@ -9,11 +9,11 @@ use smallvec::SmallVec;
 
 use oxc_index::IndexSlice;
 
-use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::{
     ArrayElement, ArrayPatternElement, BasicBlock, BlockId, FunctionId, HirFunction, IdentifierId,
     Instruction, InstructionValue, JsxAttribute, JsxTag, ManualMemoDependencyRoot,
     ObjectPropertyKey, ObjectPropertyOrSpread, Pattern, Place, PlaceOrSpread, ScopeId, Terminal,
+    environment::Environment,
 };
 
 // =============================================================================

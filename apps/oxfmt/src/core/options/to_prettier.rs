@@ -1,7 +1,5 @@
 use std::path::Path;
 
-#[cfg(feature = "napi")]
-use serde::Serialize;
 use serde_json::Value;
 
 use oxc_formatter_core::LineWidth;
@@ -224,7 +222,7 @@ pub fn build_prettier_options(config: &FormatConfig, path: &Path) -> Value {
 }
 
 /// Inject the payloads of the opt-in plugins `language` may need:
-/// its own plugin, plus `mdx` which allows ```svelte / ```astro code blocks.
+/// `mdx`'s, for its ```svelte / ```astro code blocks.
 ///
 /// The single table for both whole files (`format_by_prettier`)
 /// and embedded parts through the Doc→IR fallback (`ResolvedDispatchConfig::prettier_options_for`).
@@ -234,12 +232,8 @@ pub fn inject_opt_in_plugin_payloads(
     language: PrettierLanguage,
     config: &FormatConfig,
 ) {
-    use PrettierLanguage::{Mdx, Svelte};
-
-    if matches!(language, Svelte | Mdx) {
+    if matches!(language, PrettierLanguage::Mdx) {
         inject_svelte_plugin_payload(opts, config);
-    }
-    if matches!(language, Mdx) {
         inject_astro_plugin_payload(opts, config);
     }
 }
@@ -258,7 +252,10 @@ fn inject_svelte_plugin_payload(opts: &mut Value, config: &FormatConfig) {
     let map = as_object_mut(opts);
 
     if let Some(v) = sort_order {
-        map.insert("svelteSortOrder".to_string(), Value::from(v));
+        map.insert(
+            "svelteSortOrder".to_string(),
+            serde_json::to_value(v).expect("a choice serializes"),
+        );
     }
     if let Some(v) = allow_shorthand {
         map.insert("svelteAllowShorthand".to_string(), Value::from(v));
@@ -299,31 +296,6 @@ fn inject_astro_plugin_payload(opts: &mut Value, config: &FormatConfig) {
         );
     }
     map.insert("_useAstroPlugin".to_string(), Value::Number(1.into()));
-}
-
-/// Inject `_oxfmtPluginOptionsJson` carrying the typed [`FormatConfig`] plus
-/// the parent filepath for the embedded callback to recover.
-///
-/// `filepath` is shipped explicitly because Prettier replaces it with
-/// `dummy.{ts,tsx}` for some embedded contexts (e.g., js-in-mdx).
-///
-/// The caller gates this on capability (the Prettier parser).
-///
-/// # Panics
-///
-/// Panics if payload serialization fails;
-/// Unreachable in practice because the payload is plainly-serializable data.
-#[cfg(feature = "napi")]
-pub fn inject_oxfmt_plugin_payload(opts: &mut Value, config: &FormatConfig, path: &Path) {
-    #[derive(Serialize)]
-    struct Payload<'a> {
-        config: &'a FormatConfig,
-        filepath: &'a str,
-    }
-    let filepath = path.to_string_lossy();
-    let payload_json = serde_json::to_string(&Payload { config, filepath: &filepath })
-        .expect("oxfmt plugin payload serialization should not fail");
-    as_object_mut(opts).insert("_oxfmtPluginOptionsJson".to_string(), Value::String(payload_json));
 }
 
 // ---
@@ -500,7 +472,7 @@ mod tests_to_prettier {
     }
 
     #[test]
-    fn does_not_inject_filepath_or_plugin_options_json() {
+    fn does_not_inject_filepath_or_parser() {
         // These belong to the format step, not to_prettier
         let config = config_from(r#"{ "printWidth": 80 }"#);
         let value = to_prettier(&config);
@@ -508,6 +480,5 @@ mod tests_to_prettier {
 
         assert!(!obj.contains_key("filepath"));
         assert!(!obj.contains_key("parser"));
-        assert!(!obj.contains_key("_oxfmtPluginOptionsJson"));
     }
 }

@@ -8,43 +8,26 @@
 //!
 //! Corresponds to `src/ReactiveScopes/PruneNonEscapingScopes.ts`.
 
-use rustc_hash::FxHashMap;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::{SmallVec, smallvec};
 
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::ArrayPatternElement;
-use crate::react_compiler_hir::DeclarationId;
-use crate::react_compiler_hir::EvaluationOrder;
-use crate::react_compiler_hir::IdentifierId;
-use crate::react_compiler_hir::InstructionKind;
-use crate::react_compiler_hir::InstructionValue;
-use crate::react_compiler_hir::JsxAttribute;
-use crate::react_compiler_hir::JsxTag;
-use crate::react_compiler_hir::ObjectPropertyOrSpread;
-use crate::react_compiler_hir::ParamPattern;
-use crate::react_compiler_hir::Pattern;
-use crate::react_compiler_hir::PlaceOrSpread;
-use crate::react_compiler_hir::ReactiveFunction;
-use crate::react_compiler_hir::ReactiveInstruction;
-use crate::react_compiler_hir::ReactiveScopeBlock;
-use crate::react_compiler_hir::ReactiveStatement;
-use crate::react_compiler_hir::ReactiveTerminal;
-use crate::react_compiler_hir::ReactiveTerminalStatement;
-use crate::react_compiler_hir::ReactiveValue;
-use crate::react_compiler_hir::ScopeId;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::is_set_state_type;
-use crate::react_compiler_hir::visitors::each_instruction_value_operand;
-use crate::react_compiler_utils::DenseBitSet;
-
-use crate::react_compiler_reactive_scopes::visitors::ReactiveFunctionTransform;
-use crate::react_compiler_reactive_scopes::visitors::ReactiveFunctionVisitor;
-use crate::react_compiler_reactive_scopes::visitors::Transformed;
-use crate::react_compiler_reactive_scopes::visitors::transform_reactive_function;
-use crate::react_compiler_reactive_scopes::visitors::visit_reactive_function;
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        ArrayPatternElement, DeclarationId, EvaluationOrder, IdentifierId, InstructionKind,
+        InstructionValue, JsxAttribute, JsxTag, ObjectPropertyOrSpread, ParamPattern, Pattern,
+        PlaceOrSpread, ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock,
+        ReactiveStatement, ReactiveTerminal, ReactiveTerminalStatement, ReactiveValue, ScopeId,
+        environment::Environment, is_set_state_type, visitors::each_instruction_value_operand,
+    },
+    react_compiler_reactive_scopes::visitors::{
+        ReactiveFunctionTransform, ReactiveFunctionVisitor, Transformed,
+        transform_reactive_function, visit_reactive_function,
+    },
+    react_compiler_utils::DenseBitSet,
+};
 
 type LValueList = SmallVec<[LValueMemoization; 2]>;
 type RValueList = SmallVec<[(IdentifierId, EvaluationOrder); 4]>;

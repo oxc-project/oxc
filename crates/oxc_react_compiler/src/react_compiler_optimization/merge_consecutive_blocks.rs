@@ -15,19 +15,21 @@
 
 use std::mem::replace;
 
+use rustc_hash::{FxHashMap, FxHashSet};
+
 use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
-use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::diagnostics;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::{
-    AliasingEffect, BlockId, BlockKind, Effect, FunctionId, GENERATED_SOURCE, HirFunction,
-    Instruction, InstructionId, InstructionValue, Place, Terminal,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        AliasingEffect, BlockId, BlockKind, Effect, FunctionId, GENERATED_SOURCE, HirFunction,
+        Instruction, InstructionId, InstructionValue, Place, Terminal, visitors,
+    },
+    react_compiler_lowering::mark_predecessors,
+    react_compiler_ssa::enter_ssa::placeholder_function,
 };
-use crate::react_compiler_lowering::mark_predecessors;
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
 
 /// Merge consecutive blocks in the function's CFG, including inner functions.
 pub fn merge_consecutive_blocks<'a>(
@@ -35,8 +37,8 @@ pub fn merge_consecutive_blocks<'a>(
     functions: &mut IndexSlice<FunctionId, [HirFunction<'a>]>,
     alloc: &'a Allocator,
 ) -> Result<(), OxcDiagnostic> {
-    // Collect inner function IDs for recursive processing when nested functions exist.
-    if func.features.contains(crate::react_compiler_hir::HirFeatures::HAS_NESTED_FN) {
+    // Skip searching for nested functions when the function table is empty.
+    if !functions.is_empty() {
         let inner_func_ids: Vec<FunctionId> = func
             .body
             .blocks

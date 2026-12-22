@@ -79,7 +79,7 @@ impl<'a> FormatLiteralStringToken<'a> {
         } else if self.parent_kind == StringLiteralParentKind::Directive {
             (options.quote_style, false)
         } else {
-            (f.context().string_quote_style(), f.context().in_html_attribute())
+            (f.context().string_quote_style(), f.context().html_attribute_quote().is_some())
         };
 
         let is_quote_needed = match options.quote_properties {

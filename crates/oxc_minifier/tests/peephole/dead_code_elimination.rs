@@ -144,11 +144,11 @@ fn dce_if_statement() {
     );
     test(
         "if (xxx) { foo } else if (false) { var a; var b; } else if (false) { var c; var d; } f(a,b,c,d)",
-        "if (xxx) foo; else if (0) var a, b; else if (0) var c, d; f(a,b,c,d)",
+        "if (xxx) foo; else { var a, b; var c, d; } f(a,b,c,d)",
     );
     test(
         "if (xxx) foo(); else if (true) bar(); else { var a = baz(); } f(a)",
-        "if (xxx) foo(); else if (1) bar(); else var a; f(a)",
+        "if (xxx) foo(); else { var a; bar(); } f(a)",
     );
 
     test("if (!false) { foo }", "foo");
@@ -230,16 +230,18 @@ fn dce_if_statement() {
     );
     test("if (foo(), false) { var a = bar(); }", "foo();");
     test("if (foo(), false) var a = bar();", "foo();");
-    test("if (foo(), false) { var a = bar(); } use(a);", "if (foo(), false) var a; use(a);");
-    test(
-        "if (foo(), true) {} else { var a = bar(); } use(a);",
-        "if (foo(), true) {} else var a; use(a);",
-    );
+    test("if (foo(), false) { var a = bar(); } use(a);", "foo(); var a; use(a);");
+    test("if (foo(), true) {} else { var a = bar(); } use(a);", "foo(); var a; use(a);");
     test("export function f(a, b) { if (a) {} else if (b) {} }", "export function f(a, b) {}");
     test("if (a) {} else if (b()) {}", "if (a) {} else b();");
     test("export function f(a) { if (a) { if (false) foo(); } }", "export function f(a) {}");
     test("export function f(a, b) { if (a) if (b) {} }", "export function f(a, b) {}");
     test("if (true) {} else bar();", "");
+}
+
+#[test]
+fn dce_switch_break_only_case() {
+    test("switch (x) { case 1: break; case 2: y() }", "switch (x) { case 2: y() }");
 }
 
 #[test]
@@ -296,6 +298,14 @@ fn dce_logical_expression() {
 
 #[test]
 fn dce_var_hoisting() {
+    test(
+        "export function f() { return value; // keep\nvar value = load(); }",
+        "export function f() { return value; // keep\nvar value; }",
+    );
+    test(
+        "export function f() { return 1;\n// unused\nvar value = load(); }",
+        "export function f() { return 1; }",
+    );
     test(
         "function f() {
           KEEP();
@@ -661,6 +671,47 @@ fn keep_use_strict_directives() {
 }
 
 #[test]
+fn preserve_negative_literal_comments() {
+    test_same("declareSymbol(4 /* Property */, -1 /* All */);");
+}
+
+#[test]
+fn preserve_parenthesized_expression_comments() {
+    test_same("use((flags & 1) /* Mask */ >>> 0);");
+    test_same("use(ready &&\n// fallback\n(a || b));");
+    test_same("use(x && /* outer */ (/* inner */ (a || b)));");
+    test("if (false) use((flags & 1) /* Mask */ >>> 0);", "");
+}
+
+#[test]
+fn preserve_switch_case_comments() {
+    test(
+        "switch (x) { case 1: a(); break; default: b(); // last\nbreak; }",
+        "switch (x) { case 1: a(); break; default: b(); // last\n}",
+    );
+    test(
+        "switch (x) { case 1: { a(); b(); // fall through\n} default: c(); }",
+        "switch (x) { case 1: a(); b();\n// fall through\ndefault: c(); }",
+    );
+}
+
+#[test]
+fn preserve_legal_comments_when_inlining_module_wrapper() {
+    test(
+        "//!#endregion\n// test.json\nvar require_test = /* @__PURE__ */ __commonJSMin(init);\n// main.js\nconst a = require_test();\nconsole.log(a);",
+        "//!#endregion\n// main.js\nconst a = (/* @__PURE__ */ __commonJSMin(init))();\nconsole.log(a);",
+    );
+    test(
+        "//!#endregion\nvar require_lib = /* @__PURE__ */ __commonJSMin(init);\n/*! @license MIT */\nvar unused = require_lib();\nrun();",
+        "//!#endregion\n/*! @license MIT */\n(/* @__PURE__ */ __commonJSMin(init))();\nrun();",
+    );
+    test(
+        "function f() { run();\n/*! @license Example Library | MIT */\nconst unused = 0; }\nf();",
+        "function f() { run();\n/*! @license Example Library | MIT */\n}\nf();",
+    );
+}
+
+#[test]
 fn preserve_legal_comment_when_dce_removes_anchor() {
     // https://github.com/oxc-project/oxc/issues/19750
     // Each test below covers a scope where DCE removes a legal comment's
@@ -727,11 +778,9 @@ fn preserve_legal_comment_when_dce_removes_anchor() {
         "function f() {\n\t//! body\n\treturn 1;\n}\nconsole.log(f());",
         CompressOptions::dce(),
     );
-    // No surviving sibling → DCE inlines empty `f()` to `void 0`; orphan
-    // re-anchors at the next surviving top-level stmt.
     test_with_options(
         "function f() {\n  //! body\n  const innerUnused = 'x';\n}\nconsole.log(f());",
-        "//! body\nconsole.log(void 0);",
+        "console.log(void 0);\n//! body",
         CompressOptions::dce(),
     );
     // BlockStatement scope.
@@ -791,6 +840,15 @@ fn preserve_annotation_comments_when_inlining_single_use_variable() {
     test_with_options(
         "const bar = 'some-url'; import(/* @vite-ignore */ /* webpackIgnore: true */ bar);",
         "import(/* @vite-ignore */ /* webpackIgnore: true */ 'some-url');",
+        CompressOptions::dce(),
+    );
+    test(
+        "const path = /*#__PURE__*/ resolve(x); import(/* @vite-ignore */ path);",
+        "import(/* @vite-ignore */ /*#__PURE__*/ resolve(x));",
+    );
+    test_with_options(
+        "const path = config.path; import(/* turbopackOptional: true */ (path));",
+        "import(/* turbopackOptional: true */ config.path);",
         CompressOptions::dce(),
     );
 }
@@ -991,15 +1049,16 @@ fn does_not_duplicate_large_tracked_strings_when_folding_addition() {
     );
 }
 
-// Convergence regression (monitor-oxc, bluebird.js): `try_fold_if` re-extracts
-// the dead branch's `var` names via `KeepVar` on every pass and filters the
-// synthesized statement through the unused-declarator removal. Dropping `x`
-// from that TRANSIENT statement must not record a mutation — when the slot is
-// already in canonical KeepVar shape nothing in the live tree changes, and a
-// spurious mutation spins the fixed-point loop past its iteration guard.
+// Convergence regression (monitor-oxc, bluebird.js): `try_fold_if` extracts the
+// dead branch's `var` names via `KeepVar` and filters the synthesized statement
+// through the unused-declarator removal. The `if` is now replaced by the
+// filtered `var`, so the loop converges and `y` can be inlined.
 #[test]
 fn test_fold_if_keep_var_filter_converges() {
-    test_same("function f() {\n\tif (0) var x, y;\n\ty = 1;\n\treturn y;\n}\nf();");
+    test(
+        "function f() {\n\tif (0) var x, y;\n\ty = 1;\n\treturn y;\n}\nconsole.log(f());",
+        "function f() {\n\treturn 1;\n}\nconsole.log(f());",
+    );
 }
 
 // DCE mode is rolldown's per-module tree-shaking preprocess; the DEFAULT-mode

@@ -15,14 +15,6 @@ impl<'a, C> Formatted<'a, C> {
     pub fn document(&self) -> &Document<'a> {
         &self.document
     }
-
-    /// Consumes `self` and returns the document, for consumers that use the IR directly, such as Prettier Doc conversion.
-    ///
-    /// Group expansion is left to the consumer, as [`Self::print`] leaves it to the printer, which decides it per group.
-    /// A Prettier Doc gets a `break-parent` for each element that expands its group, which Prettier propagates itself.
-    pub fn into_final_document(self) -> Document<'a> {
-        self.document
-    }
 }
 
 impl<C: FormatContext> Formatted<'_, C> {

@@ -1,0 +1,90 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<script> </script>
+
+<style>
+
+</style>
+<textarea class="w-full rounded-md border px-3 py-2 text-sm" placeholder="Write something long here">Initial text</textarea>
+<div
+  class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  data-value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"></div>
+<span class="icon-arrow-down u-color-text-danger u-bold" aria-hidden="true"></span>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<script></script>
+
+<textarea
+  class="w-full rounded-md border px-3 py-2 text-sm"
+  placeholder="Write something long here"
+>
+Initial text</textarea>
+<div
+  class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  data-value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+></div>
+<span
+  class="icon-arrow-down u-color-text-danger u-bold"
+  aria-hidden="true"
+></span>
+
+<style></style>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<script></script>
+
+<textarea
+  class="w-full rounded-md border px-3 py-2 text-sm"
+  placeholder="Write something long here"
+>
+Initial text</textarea>
+<div
+  class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  data-value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+></div>
+<span class="icon-arrow-down u-color-text-danger u-bold" aria-hidden="true"></span>
+
+<style></style>
+
+-----------------------------------------
+{ bracketSameLine: true, printWidth: 80 }
+-----------------------------------------
+<script></script>
+
+<textarea
+  class="w-full rounded-md border px-3 py-2 text-sm"
+  placeholder="Write something long here">
+Initial text</textarea>
+<div
+  class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  data-value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"></div>
+<span
+  class="icon-arrow-down u-color-text-danger u-bold"
+  aria-hidden="true"></span>
+
+<style></style>
+
+------------------------------------------
+{ bracketSameLine: true, printWidth: 100 }
+------------------------------------------
+<script></script>
+
+<textarea
+  class="w-full rounded-md border px-3 py-2 text-sm"
+  placeholder="Write something long here">
+Initial text</textarea>
+<div
+  class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  data-value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"></div>
+<span class="icon-arrow-down u-color-text-danger u-bold" aria-hidden="true"></span>
+
+<style></style>
+
+===================== End =====================

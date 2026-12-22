@@ -1,25 +1,34 @@
-use std::{borrow::Cow, collections::hash_map::Entry};
+use std::borrow::Cow;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
 use oxc_ast::{
-    Comment, CommentContent, CommentKind,
-    ast::{Expression, Program},
+    Comment, CommentContent, CommentKind, CommentPlacement,
+    ast::{Expression, Program, Statement},
 };
-use oxc_span::GetSpan;
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
+use oxc_syntax::node::NodeId;
 
 use crate::{Codegen, LegalComment, options::CommentOptions};
 
 type CommentList = SmallVec<[Comment; 1]>;
 
-pub type CommentsMap = FxHashMap</* attached_to */ u32, CommentList>;
-
-/// Whether a comment remains meaningful if its original AST anchor is removed.
-fn preserve_when_orphaned(comment: &Comment) -> bool {
-    comment.is_legal() || comment.is_coverage_ignore_file()
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Slot {
+    Leading,
+    Trailing,
+    Dangling,
+    Annotation,
 }
+
+impl Slot {
+    const fn mask(self) -> u8 {
+        1 << self as u8
+    }
+}
+
+pub type CommentsMap = FxHashMap<(NodeId, Slot), CommentList>;
 
 /// Whether [`Codegen::print_comments`] breaks the line between two adjacent comments.
 fn breaks_line_between(prev: &Comment, comment: &Comment) -> bool {
@@ -31,13 +40,6 @@ fn breaks_line_after(last: &Comment) -> bool {
     last.is_line() || last.followed_by_newline()
 }
 
-/// Whether [`Codegen::print_comments`] would end a line with a comment the parser does not
-/// always keep leading, in which case the group starts on a new line instead
-/// (a no-op when it already does).
-///
-/// After code on the same line, the parser attaches such a comment to the preceding token
-/// as a trailing comment, which is never printed, so the next pass would drop it:
-/// `a ? b : /* c */ /*! legal */ d` must not print `a ? b : /* c */\n/*! legal */ d`.
 fn would_strand_comments(comments: &[Comment]) -> bool {
     // The comments before the first line break.
     let first_line =
@@ -46,14 +48,12 @@ fn would_strand_comments(comments: &[Comment]) -> bool {
             None if comments.last().is_some_and(breaks_line_after) => comments,
             None => return false,
         };
-    // Legal and property-key comments always stay leading.
-    // Pure and no-side-effects comments do too, but never reach `print_comments`.
-    first_line.iter().any(|c| !c.is_legal() && !c.is_property_key_annotation())
+    first_line.iter().any(|comment| !comment.is_property_key_annotation())
 }
 
 /// A `pife`-marked arrow or function expression prints its leading comments
 /// inside its own `(` wrap, so operand emission sites must not consume them.
-fn is_pife_function(expression: &Expression<'_>) -> bool {
+pub fn is_pife_function(expression: &Expression<'_>) -> bool {
     match expression {
         Expression::ArrowFunctionExpression(arrow) => arrow.pife,
         Expression::FunctionExpression(function) => function.pife,
@@ -61,15 +61,6 @@ fn is_pife_function(expression: &Expression<'_>) -> bool {
     }
 }
 
-/// Which annotation kind an emission site expects to recover from
-/// [`Codegen::annotation_comments`].
-///
-/// `@__PURE__` / `#__PURE__` on a `CallExpression` or `NewExpression`, and
-/// `@__NO_SIDE_EFFECTS__` / `#__NO_SIDE_EFFECTS__` on a function declaration or
-/// expression, are not interchangeable: downstream tree-shakers only honor
-/// each on its corresponding node kind. The filter prevents
-/// [`Codegen::print_annotation_comment`] from emitting one kind where the
-/// other was expected when both share an `attached_to`.
 #[derive(Clone, Copy)]
 pub enum AnnotationKind {
     Pure,
@@ -77,14 +68,6 @@ pub enum AnnotationKind {
 }
 
 impl AnnotationKind {
-    #[inline]
-    fn matches(self, comment: &Comment) -> bool {
-        match self {
-            Self::Pure => comment.is_pure(),
-            Self::NoSideEffects => comment.is_no_side_effects(),
-        }
-    }
-
     /// Canonical literal to emit when no verbatim source is available.
     /// `newline_after = true` is used at statement-level emission sites
     /// (function declarations, exports), `false` at inline emission sites
@@ -101,41 +84,12 @@ impl AnnotationKind {
 }
 
 impl Codegen<'_> {
-    pub(crate) fn build_comments(&mut self, comments: &[Comment]) {
-        if self.options.comments == CommentOptions::disabled() {
+    pub(crate) fn build_comments(&mut self, program: &Program<'_>) {
+        let comments = &program.comments;
+        if comments.is_empty() || self.options.comments == CommentOptions::disabled() {
             return;
         }
-        // Each retained comment can create at most one map entry. Reserving
-        // this upper bound avoids incremental map growth while preprocessing.
-        self.comments.reserve(comments.len());
-        // `Eof`, `Linked` and `External` print legal comments away from their position, so a
-        // JSDoc comment that is also a legal comment is not printed in place.
-        let legal_moved =
-            !matches!(self.options.comments.legal, LegalComment::None | LegalComment::Inline);
         for comment in comments {
-            // The parser could not apply these annotations. Printing one is unsafe: once codegen
-            // drops the parentheses that blocked it, the next parse can apply it to a node it never
-            // annotated (`/* #__PURE__ */ (a(), b())` → `/* #__PURE__ */ a(), b()`).
-            // Rollup removes annotations in invalid positions too.
-            if matches!(
-                comment.content,
-                CommentContent::PureNotApplied | CommentContent::NoSideEffectsNotApplied
-            ) {
-                continue;
-            }
-            // Stash pure / no-side-effects comments by `attached_to` so the
-            // emission site can recover the verbatim source text instead of
-            // falling back to the canonical literal (rolldown#9408).
-            // Best-effort: when several annotation comments share an
-            // `attached_to`, only the last survives; the emission site falls
-            // back to the canonical literal for the dropped ones.
-            if comment.is_pure() || comment.is_no_side_effects() {
-                if comment.is_leading() && self.options.print_annotation_comment() {
-                    self.annotation_comments.insert(comment.attached_to, comment.clone());
-                }
-                continue;
-            }
-
             if comment.is_no_inline_annotation() {
                 if self.options.print_annotation_comment() {
                     self.no_inline_comments.insert(comment.attached_to, comment.clone());
@@ -143,85 +97,242 @@ impl Codegen<'_> {
                 continue;
             }
 
-            let mut add = false;
-            if comment.is_leading() {
-                add = (comment.is_legal() && self.options.print_legal_comment())
-                    || (comment.is_jsdoc()
-                        && self.options.print_jsdoc_comment()
-                        && !(legal_moved && comment.is_legal()))
-                    || (comment.is_annotation() && self.options.print_annotation_comment())
-                    || (comment.is_normal() && self.options.print_normal_comment());
-            }
-
-            if add {
-                self.has_property_key_annotations |= comment.is_property_key_annotation();
-                if preserve_when_orphaned(comment)
-                    && let Err(idx) = self.orphan_comment_keys.binary_search(&comment.attached_to)
-                {
-                    self.orphan_comment_keys.insert(idx, comment.attached_to);
-                }
-                self.comments.entry(comment.attached_to).or_default().push(comment.clone());
-            }
-        }
-    }
-
-    pub(crate) fn has_comment(&self, start: u32) -> bool {
-        self.comments.contains_key(&start)
-    }
-
-    /// Emit a pure / no-side-effects annotation comment for the AST node at
-    /// `start`, falling back to the canonical literal when no verbatim source
-    /// can be recovered.
-    ///
-    /// The fallback covers four cases:
-    /// - no annotation comment is stashed at `start`,
-    /// - the stashed comment's kind doesn't match the emission site (e.g. a
-    ///   `@__NO_SIDE_EFFECTS__` slot being queried by a `CallExpression`
-    ///   site that needs `@__PURE__`),
-    /// - the comment is a line comment but the site can't break the line, or
-    /// - source text is unavailable (e.g. the [`Codegen::print_expression`]
-    ///   path that skips [`Codegen::build_comments`]).
-    ///
-    /// Export sites pass `self.span.start` and only recover verbatim when the
-    /// annotation precedes the `export` keyword. The rarer
-    /// `export /* @__NO_SIDE_EFFECTS__ */ function …` form (annotation between
-    /// `export` and `function`) attaches to the inner function's span and
-    /// falls back to canonical here.
-    pub(crate) fn print_annotation_comment(
-        &mut self,
-        start: u32,
-        kind: AnnotationKind,
-        newline_after: bool,
-    ) {
-        // `entry` probes the map once, and the comment is moved out of it rather than cloned.
-        // `entry` reserves capacity when the key is absent, which allocates if the map is empty,
-        // so check for that first. `annotation_comments` being empty is a common case.
-        if self.source_text.is_some()
-            && !self.annotation_comments.is_empty()
-            && let Entry::Occupied(entry) = self.annotation_comments.entry(start)
-            && kind.matches(entry.get())
-            // Inline line comments would swallow the rest of the line
-            && (!entry.get().is_line() || newline_after)
-        {
-            let comment = entry.remove();
-            self.print_comment(&comment);
-            if newline_after {
-                self.print_hard_newline();
+            let keep = if comment.is_legal() {
+                self.options.print_legal_comment()
+            } else if comment.is_jsdoc() {
+                self.options.print_jsdoc_comment()
+            } else if comment.is_annotation() {
+                self.options.print_annotation_comment()
             } else {
-                self.print_str(" ");
+                self.options.print_normal_comment()
+            };
+            if !keep {
+                continue;
             }
-            return;
+            let (owner, slot) = if comment.content == CommentContent::CoverageIgnoreFile {
+                (NodeId::ROOT, Slot::Leading)
+            } else if let Some(owner) = comment.node_id.get() {
+                let slot = match comment.content {
+                    CommentContent::PureNotApplied | CommentContent::NoSideEffectsNotApplied => {
+                        continue;
+                    }
+                    CommentContent::Pure | CommentContent::NoSideEffects => Slot::Annotation,
+                    _ => match comment.placement {
+                        CommentPlacement::Leading => Slot::Leading,
+                        CommentPlacement::Trailing => Slot::Trailing,
+                        CommentPlacement::Dangling => Slot::Dangling,
+                    },
+                };
+                (owner, slot)
+            } else if comment.is_legal() {
+                (NodeId::ROOT, Slot::Trailing)
+            } else {
+                continue;
+            };
+            if self.comments.is_empty() {
+                self.comments.reserve(comments.len());
+                self.comment_slots.resize(program.next_node_id.get() as usize, 0);
+            }
+            self.has_property_key_annotations |= comment.is_property_key_annotation();
+            self.available_slots |= slot.mask();
+            if let Some(slots) = self.comment_slots.get_mut(owner.index()) {
+                *slots |= slot.mask();
+            }
+            self.comments.entry((owner, slot)).or_default().push(comment.clone());
         }
-        self.print_str(kind.canonical(newline_after));
     }
 
     #[inline]
-    pub(crate) fn print_no_inline_annotation(&mut self, start: u32) {
-        let Some(comment) = self.no_inline_comments.remove(&start) else { return };
-        // Avoid turning a preceding division operator into a line comment.
-        if self.last_byte() == Some(b'/') {
+    pub(crate) fn has_any_comments_in_slot(&self, slot: Slot) -> bool {
+        self.available_slots & slot.mask() != 0
+    }
+
+    #[inline]
+    pub(crate) fn has_leading_comments(&self, id: NodeId) -> bool {
+        self.has_comment_in_slot(id, Slot::Leading)
+    }
+
+    #[inline]
+    pub(crate) fn has_trailing_comments(&self, id: NodeId) -> bool {
+        self.has_comment_in_slot(id, Slot::Trailing)
+    }
+
+    #[inline]
+    pub(crate) fn has_dangling_comments(&self, id: NodeId) -> bool {
+        self.has_comment_in_slot(id, Slot::Dangling)
+    }
+
+    #[inline]
+    fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
+        self.has_any_comments_in_slot(slot)
+            && self
+                .comment_slots
+                .get(id.index())
+                .map_or_else(|| self.has_uncached_comment(id, slot), |bits| bits & slot.mask() != 0)
+    }
+
+    #[inline]
+    pub(crate) fn has_leading_or_trailing_comments(&self, id: NodeId) -> bool {
+        self.comment_slots.get(id.index()).map_or_else(
+            || {
+                self.has_uncached_comment(id, Slot::Leading)
+                    || self.has_uncached_comment(id, Slot::Trailing)
+            },
+            |bits| bits & (Slot::Leading.mask() | Slot::Trailing.mask()) != 0,
+        )
+    }
+
+    #[cold]
+    fn has_uncached_comment(&self, id: NodeId, slot: Slot) -> bool {
+        self.comments.contains_key(&(id, slot))
+    }
+
+    pub(crate) fn print_soft_space_before_comments(&mut self, id: NodeId) {
+        if !self.options.minify
+            && !self
+                .comments
+                .get(&(id, Slot::Leading))
+                .is_some_and(|group| group[0].preceded_by_newline() || would_strand_comments(group))
+        {
             self.print_hard_space();
         }
+    }
+
+    pub(crate) fn print_soft_space_after_comments(&mut self) {
+        if !matches!(self.last_byte(), Some(b'\n' | b'\t' | b' ')) {
+            self.print_soft_space();
+        }
+    }
+
+    pub(crate) fn trailing_comment_breaks_line(&self, id: NodeId) -> bool {
+        self.comments_break_line(id, Slot::Trailing)
+    }
+
+    pub(crate) fn annotation_breaks_line(&self, id: NodeId) -> bool {
+        self.comments_break_line(id, Slot::Annotation)
+    }
+
+    pub(crate) fn comments_break_line(&self, id: NodeId, slot: Slot) -> bool {
+        self.has_any_comments_in_slot(slot)
+            && self.comments.get(&(id, slot)).is_some_and(|comments| {
+                comments.iter().any(|comment| comment.is_line() || comment.is_multiline_block())
+            })
+    }
+
+    #[inline]
+    pub(crate) fn take_comments(&mut self, id: NodeId, slot: Slot) -> Option<CommentList> {
+        if !self.has_any_comments_in_slot(slot) {
+            return None;
+        }
+        if let Some(bits) = self.comment_slots.get_mut(id.index()) {
+            let mask = slot.mask();
+            if *bits & mask == 0 {
+                return None;
+            }
+            *bits &= !mask;
+        }
+        self.remove_comments(id, slot)
+    }
+
+    #[cold]
+    fn remove_comments(&mut self, id: NodeId, slot: Slot) -> Option<CommentList> {
+        self.comments.remove(&(id, slot))
+    }
+
+    #[inline]
+    pub(crate) fn print_jsx_comments(&mut self, id: NodeId, slot: Slot) {
+        if let Some(comments) = self.take_comments(id, slot) {
+            if slot == Slot::Trailing {
+                self.print_after_token(&comments);
+            } else {
+                if !comments[0].preceded_by_newline() && !would_strand_comments(&comments) {
+                    self.print_hard_space();
+                }
+                self.print_inline_comment_group(&comments);
+            }
+        }
+    }
+
+    /// Keep block comments before the comma so they still trail this argument when minified.
+    /// A final line comment goes after the comma to keep it on the argument's line.
+    pub(crate) fn print_argument_separator(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Trailing) {
+            if let Some((last, rest)) = comments.split_last()
+                && last.is_line()
+            {
+                self.print_after_token(rest);
+                self.print_comma_and_soft_space();
+                self.print_comment(last);
+                self.print_hard_newline();
+                return;
+            }
+            self.print_after_token(&comments);
+        }
+        self.print_comma();
+    }
+
+    pub(crate) fn print_ts_member_end(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Trailing)
+            && let Some((last, rest)) = comments.split_last()
+        {
+            self.print_after_token(rest);
+            self.print_soft_space();
+            self.print_comment(last);
+            if last.is_line() {
+                self.print_hard_newline();
+                return;
+            }
+        }
+        self.print_soft_newline();
+    }
+
+    pub(crate) fn print_comments_before_punctuation(&mut self, id: NodeId) {
+        if self.has_leading_comments(id) {
+            self.print_soft_space_before_comments(id);
+            self.print_leading_comments(id);
+            self.clear_pending_indent_space();
+            if self.last_byte() == Some(b'\n') {
+                self.print_indent();
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_leading_comments_before_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+            self.print_before_token(&comments);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_leading_comments_after_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+            if comments[0].preceded_by_newline() {
+                self.print_inline_comment_group(&comments);
+            } else {
+                self.print_after_token(&comments);
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_dangling_comments_before_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_before_token(&comments);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_dangling_comments_after_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_after_token(&comments);
+        }
+    }
+
+    #[cold]
+    pub(crate) fn print_no_inline_annotation(&mut self, start: u32) {
+        let Some(comment) = self.no_inline_comments.remove(&start) else { return };
+        self.separate_comment_from_division();
         // A line break after `return` or `throw` would change the program.
         if comment.kind == CommentKind::SingleLineBlock && self.source_text.is_some() {
             self.print_comment(&comment);
@@ -231,41 +342,171 @@ impl Codegen<'_> {
         self.print_soft_space();
     }
 
-    pub(crate) fn print_leading_comments(&mut self, start: u32) {
-        if let Some(comments) = self.comments.remove(&start) {
+    pub(crate) fn print_annotation_comment(
+        &mut self,
+        id: NodeId,
+        kind: AnnotationKind,
+        newline_after: bool,
+    ) {
+        self.separate_comment_from_division();
+        let Some(comments) = self.take_comments(id, Slot::Annotation) else {
+            self.print_str(kind.canonical(newline_after));
+            return;
+        };
+        if self.restricted_start == Some(self.code_len())
+            && comments.iter().any(|comment| comment.is_line() || comment.is_multiline_block())
+        {
+            self.wrap_restricted_argument();
+        }
+        for comment in &comments {
+            self.print_comment(comment);
+            if newline_after || comment.is_line() {
+                self.print_hard_newline();
+            } else {
+                self.print_hard_space();
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_leading_comments(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
             self.print_comments(&comments);
         }
     }
 
-    pub(crate) fn get_comments(&mut self, start: u32) -> Option<CommentList> {
+    pub(crate) fn print_standalone_comments(&mut self, comments: &[Comment]) {
+        self.clear_pending_indent_space();
+        if !matches!(self.last_byte(), None | Some(b'\n')) {
+            self.print_hard_newline();
+        }
+        for comment in comments {
+            self.print_indent();
+            self.print_comment(comment);
+            self.print_hard_newline();
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>) {
+        let id = stmt.node_id();
+        if let Some(bits) = self.comment_slots.get(id.index())
+            && bits & (Slot::Leading.mask() | Slot::Dangling.mask()) == 0
+        {
+            return;
+        }
+        let prints_dangling = match stmt {
+            Statement::BlockStatement(_)
+            | Statement::ExpressionStatement(_)
+            | Statement::ReturnStatement(_)
+            | Statement::ThrowStatement(_) => true,
+            Statement::SwitchStatement(s) => s.cases.is_empty(),
+            Statement::ImportDeclaration(s) => {
+                s.specifiers.as_ref().is_some_and(|specs| specs.is_empty())
+            }
+            Statement::ExportNamedDeclaration(s) => s.specifiers.is_empty(),
+            Statement::ExportFromDeclaration(s) => s.specifiers.is_empty(),
+            Statement::ExportAllDeclaration(s) => s.exported.is_some(),
+            _ => false,
+        };
+        self.print_statement_comment_groups(id, prints_dangling);
+    }
+
+    #[cold]
+    fn print_statement_comment_groups(&mut self, id: NodeId, prints_dangling: bool) {
+        let mut leading = self.take_comments(id, Slot::Leading);
+        if !prints_dangling && let Some(dangling) = self.take_comments(id, Slot::Dangling) {
+            leading.get_or_insert_default().extend(dangling);
+        }
+        if let Some(comments) = leading {
+            self.print_comments(&comments);
+        }
+    }
+
+    pub(crate) fn print_program_trailing_comments(&mut self) {
         if self.comments.is_empty() {
-            return None;
+            return;
         }
-        self.comments.remove(&start)
+        let mut trailing = self.take_comments(NodeId::ROOT, Slot::Trailing).unwrap_or_default();
+        // Inline licenses must survive even when a transform removes their owner.
+        if self.options.comments.legal.is_inline() && !self.comments.is_empty() {
+            trailing.extend(
+                self.comments.drain().flat_map(|(_, group)| group).filter(Comment::is_legal),
+            );
+            trailing.sort_unstable_by_key(|comment| comment.span.start);
+        }
+        if !trailing.is_empty() {
+            self.print_standalone_comments(&trailing);
+        }
     }
 
     #[inline]
-    pub(crate) fn print_comments_at(&mut self, start: u32) {
-        if let Some(comments) = self.get_comments(start) {
+    pub(crate) fn print_trailing_comments(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Trailing) {
+            self.print_semicolon_if_needed();
+            self.print_standalone_comments(&comments);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_inline_trailing_comments(&mut self, id: NodeId) {
+        self.print_inline_comments(id, Slot::Trailing);
+    }
+
+    #[inline]
+    pub(crate) fn print_inline_dangling_comments(&mut self, id: NodeId) {
+        self.print_inline_comments(id, Slot::Dangling);
+    }
+
+    #[inline]
+    fn print_inline_comments(&mut self, id: NodeId, slot: Slot) {
+        if let Some(comments) = self.take_comments(id, slot) {
+            self.print_after_token(&comments);
+            self.inline_comment_end = self.code_len();
+        }
+    }
+
+    #[cold]
+    pub(crate) fn print_before_token(&mut self, comments: &[Comment]) {
+        for comment in comments {
+            self.print_comment(comment);
+            if comment.is_line() {
+                self.print_hard_newline();
+                self.print_indent();
+            } else {
+                self.print_soft_space();
+            }
+        }
+    }
+
+    #[cold]
+    pub(crate) fn print_after_token(&mut self, comments: &[Comment]) {
+        for comment in comments {
+            self.print_soft_space();
+            self.print_comment(comment);
+            if comment.is_line() {
+                self.print_hard_newline();
+                self.print_indent();
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_dangling_comments(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
             self.print_comments(&comments);
+            self.clear_pending_indent_space();
         }
     }
 
-    /// Print leading comments at `start` and glue the next token to them: after a
-    /// group ending in a newline (line comment / `followed_by_newline`), print the
-    /// indent — mid-expression callers have no statement machinery to do it, and an
-    /// unindented next token renders differently once the parser re-anchors the
-    /// comments to it (codegen would no longer be idempotent). Otherwise consume the
-    /// pending indent-as-space so the token glues with a single space.
     #[inline]
-    pub(crate) fn print_leading_comments_anchored_to_self(&mut self, start: u32) {
-        if let Some(comments) = self.get_comments(start) {
-            self.print_comments_anchored_to_self(&comments);
+    pub(crate) fn print_inline_leading_comments(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+            self.print_inline_comment_group(&comments);
         }
     }
 
-    /// [`Self::print_leading_comments_anchored_to_self`] for comments already taken from the map.
-    fn print_comments_anchored_to_self(&mut self, comments: &[Comment]) {
+    pub(crate) fn print_inline_comment_group(&mut self, comments: &[Comment]) {
         self.print_comments(comments);
         if self.last_byte() == Some(b'\n') {
             self.print_indent();
@@ -276,70 +517,60 @@ impl Codegen<'_> {
 
     /// Print a property-key annotation attached directly to a string or template literal.
     #[inline]
-    pub(crate) fn print_property_key_annotation(&mut self, start: u32) {
+    pub(crate) fn print_property_key_annotation(&mut self, id: NodeId) {
         if !self.has_property_key_annotations {
             return;
         }
         if self
             .comments
-            .get(&start)
+            .get(&(id, Slot::Leading))
             .is_some_and(|comments| comments.iter().any(Comment::is_property_key_annotation))
         {
-            self.print_leading_comments_anchored_to_self(start);
+            self.print_inline_leading_comments(id);
         }
     }
 
-    /// Print comments attached to an expression that survives codegen.
-    ///
-    /// Probes the parenthesized layers too: `a || /* c */ (x)` anchors the
-    /// comment at the `(`, `a || (/* c */ x)` at `x` — an operand printer only
-    /// sees one node, so the walk happens here for every emission site.
+    pub(crate) fn has_expression_leading_comment(&self, mut expr: &Expression<'_>) -> bool {
+        while !is_pife_function(expr) {
+            if self.has_leading_comments(expr.node_id()) {
+                return true;
+            }
+            let Expression::ParenthesizedExpression(paren) = expr else { break };
+            expr = &paren.expression;
+        }
+        false
+    }
+
+    pub(crate) fn print_dangling_operand_comments(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_inline_comment_group(&comments);
+        }
+    }
+
+    #[inline]
     pub(crate) fn print_leading_comments_before_expression(&mut self, expression: &Expression<'_>) {
-        self.print_comments_through_parens(expression, |_| true);
+        self.print_expression_comments(expression, false);
     }
 
-    /// Print an expression's comment group only when it contains an annotation
-    /// comment, probing parenthesized layers like
-    /// [`Self::print_leading_comments_before_expression`].
-    ///
-    /// This is the variant for emission sites that mutating consumers move
-    /// statements into (the minifier merges `if(a)x;if(b)x;` into
-    /// `if(a||(b,..))x`; rolldown finalizes moved nodes with their original
-    /// spans). Comments are anchored by source position, so a dissolved
-    /// statement's leading normal-comment group can coincide with the moved
-    /// operand's span start — printing it there misplaces statement-level
-    /// trivia inside an expression and is not idempotent
-    /// (`test_normal_comment_before_logical_rhs_not_printed` documents the
-    /// falsifier). Annotations are the one comment kind with expression-level
-    /// meaning, so they still pass through.
-    pub(crate) fn print_annotation_comments_before_expression(
-        &mut self,
-        expression: &Expression<'_>,
-    ) {
-        self.print_comments_through_parens(expression, |comments| {
-            comments.iter().any(Comment::is_annotation)
-        });
-    }
-
-    /// Print the comment groups of `expression` and its parenthesized layers that `keep` accepts,
-    /// as one group.
-    ///
-    /// The layers print back to back (`/* a */ (/* b */ x)` prints `/* a */ /* b */ x`),
-    /// so they need one layout: a line break between two groups would leave the outer one
-    /// at the end of a line after code, see [`would_strand_comments`].
-    fn print_comments_through_parens(
-        &mut self,
-        mut expression: &Expression<'_>,
-        keep: impl Fn(&CommentList) -> bool,
-    ) {
-        if self.comments.is_empty() {
+    #[inline]
+    pub(crate) fn print_expression_comments(&mut self, expression: &Expression<'_>, space: bool) {
+        if self.comments.is_empty()
+            || (!matches!(expression, Expression::ParenthesizedExpression(_))
+                && !self.has_leading_comments(expression.node_id()))
+        {
+            if space {
+                self.print_soft_space();
+            }
             return;
         }
+        self.print_expression_comment_groups(expression, space);
+    }
+
+    #[cold]
+    fn print_expression_comment_groups(&mut self, mut expression: &Expression<'_>, space: bool) {
         let mut merged = CommentList::new();
         while !is_pife_function(expression) {
-            let start = expression.span().start;
-            if self.comments.get(&start).is_some_and(&keep) {
-                let group = self.comments.remove(&start).unwrap();
+            if let Some(group) = self.take_comments(expression.node_id(), Slot::Leading) {
                 if merged.is_empty() {
                     merged = group;
                 } else {
@@ -349,98 +580,21 @@ impl Codegen<'_> {
             let Expression::ParenthesizedExpression(paren) = expression else { break };
             expression = &paren.expression;
         }
+        if space
+            && merged
+                .first()
+                .is_none_or(|first| !first.preceded_by_newline() && !would_strand_comments(&merged))
+        {
+            self.print_soft_space();
+        }
         if !merged.is_empty() {
-            self.print_comments_anchored_to_self(&merged);
+            self.print_inline_comment_group(&merged);
         }
     }
 
-    /// Whether an orphan comment with `attached_to < end` is still pending.
-    /// Used by block emitters to keep an empty body multi-line.
-    #[inline]
-    pub(crate) fn has_orphan_comments_before(&self, end: u32) -> bool {
-        self.orphan_comment_keys
-            .iter()
-            .take_while(|&&k| k < end)
-            .any(|k| self.comments.contains_key(k))
-    }
-
-    /// Drain pending orphan comments with `attached_to < end` and emit them in
-    /// source order. Called at every statement boundary so legal and file-level
-    /// coverage comments survive when their original anchor was removed by an
-    /// upstream pass.
-    #[inline]
-    pub(crate) fn print_orphan_comments_before(&mut self, end: u32) {
-        if self.orphan_comment_keys.is_empty() {
-            return;
-        }
-        let idx = self.orphan_comment_keys.partition_point(|&k| k < end);
-        if idx == 0 {
-            return;
-        }
-        // Concatenate across keys so `print_comments` sees one sequence;
-        // per-key calls would leak `print_next_indent_as_space` and produce
-        // stray leading spaces.
-        let mut orphans: Vec<Comment> = Vec::new();
-        let comments = &mut self.comments;
-        for k in self.orphan_comment_keys.drain(..idx) {
-            let Some(entry) = comments.get_mut(&k) else { continue };
-            debug_assert!(entry.iter().any(preserve_when_orphaned));
-            entry.retain(|comment| {
-                if preserve_when_orphaned(comment) {
-                    orphans.push(comment.clone());
-                    false
-                } else {
-                    true
-                }
-            });
-            if entry.is_empty() {
-                comments.remove(&k);
-            }
-        }
-        if let Some(last) = orphans.last_mut() {
-            // Orphans aren't in their original position, so the source's
-            // `followed_by_newline` hint no longer applies. Force it on so
-            // `print_comments` emits a trailing newline instead of setting
-            // `print_next_indent_as_space` — otherwise the next indent (often
-            // before `}`) collapses to a space and pass 2 stops matching.
-            last.set_followed_by_newline(true);
-            self.print_comments(&orphans);
-        }
-    }
-
-    /// Print comments attached to any position in the given range `(start, end)` (exclusive).
-    /// Returns `true` if any comments were printed.
-    pub(crate) fn print_comments_in_range(&mut self, start: u32, end: u32) -> bool {
-        if self.comments.is_empty() {
-            return false;
-        }
-        // Find and remove the first key in the range.
-        let key = self.comments.keys().find(|&&k| k > start && k < end).copied();
-        if let Some(key) = key {
-            let comments = self.comments.remove(&key).unwrap();
-            self.print_comments(&comments);
-            return true;
-        }
-        false
-    }
-
-    pub(crate) fn print_expr_comments(&mut self, start: u32) -> bool {
-        if self.comments.is_empty() {
-            return false;
-        }
-        let Some(comments) = self.comments.remove(&start) else { return false };
-
-        for comment in &comments {
-            self.print_hard_newline();
-            self.print_indent();
-            self.print_comment(comment);
-        }
-
-        if comments.is_empty() {
-            false
-        } else {
-            self.print_hard_newline();
-            true
+    fn separate_comment_from_division(&mut self) {
+        if self.prev_op_end == self.code_len() && self.last_byte() == Some(b'/') {
+            self.print_hard_space();
         }
     }
 
@@ -448,6 +602,7 @@ impl Codegen<'_> {
         let Some((first, rest)) = comments.split_first() else {
             return;
         };
+        self.wrap_restricted_argument();
 
         if first.preceded_by_newline() || would_strand_comments(comments) {
             // Skip printing newline if this comment is already on a newline.
@@ -469,6 +624,7 @@ impl Codegen<'_> {
             // indent injected mid-line, growing indentation on every codegen pass.
             self.print_indent();
         }
+        self.separate_comment_from_division();
         self.print_comment(first);
 
         let mut prev = first;

@@ -39,12 +39,12 @@ fn reuse_locals() {
     // The first one is not in scope for the second, so they are declared in front of both.
     test_smallest(
         "export function f() { if (x) { let a = g(); use(a, a) } else { let b = h(); use(b, b) } }",
-        "export function f() { let a; x ? (a = g(), use(a, a)) : (a = h(), use(a, a)) }",
+        "export function f() { let a; a = x ? g() : h(), use(a, a) }",
     );
     // That must not capture the name of something else.
     test_smallest(
         "let a = init(); export function f() { if (a) { let a = g(); use(a, a) } else { let b = h(); use(b, b) } }",
-        "let a = init(); export function f() { let _0; a ? (_0 = g(), use(_0, _0)) : (_0 = h(), use(_0, _0)) }",
+        "let a = init(); export function f() { let _0; _0 = a ? g() : h(), use(_0, _0) }",
     );
 }
 
