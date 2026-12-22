@@ -35,6 +35,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         // constants establish the falsy fact.
         let init = decl.init.as_ref();
         let init_constant = init.and_then(|e| e.evaluate_value(ctx));
+        let value_is_constant = init_constant.is_some();
         let parent = ctx.ancestor(1);
         // `for (var x = 0 in y)` writes `x` on every iteration without a reference.
         let falsy_init = !parent.is_parent_of_for_statement_left()
@@ -80,6 +81,14 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         } else {
             FreshValueKind::None
         };
+        if ctx.is_tree_shake_only()
+            && is_var
+            && !is_body_statement
+            && let Some(init) = init
+            && (value_is_constant || Self::fresh_value_kind(init) != FreshValueKind::None)
+        {
+            ctx.state.symbols.mark_value_withheld_by_position(symbol_id);
+        }
         let implicit_undefined =
             init.is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
         let origin =
@@ -208,7 +217,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             return None;
         }
         let alias_scope = ctx.current_scope_id();
-        if scoping.get_resolved_references(alias).any(|read| {
+        if ctx.scoping_references(alias).any(|read| {
             let scope = read.scope_id();
             scope != alias_scope
                 && (Self::read_crosses_function_boundary(scope, alias_scope, ctx)
@@ -350,8 +359,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         if allow_local && Self::is_stable_primitive(init, ctx) {
             return Some(InitializedValue::StablePrimitive(init.value_type(ctx)));
         }
-        ctx.scoping()
-            .get_resolved_references(symbol_id)
+        ctx.scoping_references(symbol_id)
             .filter(|read| read.is_read())
             .all(|read| Self::read_crosses_function_boundary(read.scope_id(), frame.scope_id, ctx))
             .then_some(InitializedValue::Constant(constant))
@@ -374,7 +382,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         while index < len {
             let target = pending[index];
             index += 1;
-            for read in scoping.get_resolved_references(target).filter(|read| read.is_read()) {
+            for read in ctx.scoping_references(target).filter(|read| read.is_read()) {
                 let Some(scope) = scoping
                     .scope_ancestors(read.scope_id())
                     .take_while(|&scope| scope != body)
@@ -391,7 +399,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
                 if pending[..len].contains(&owner) {
                     continue;
                 }
-                caller_references += scoping.get_resolved_reference_ids(owner).len();
+                caller_references += ctx.scoping_reference_ids(owner).len();
                 if caller_references > MAX_CALLER_REFERENCES
                     || len == pending.len()
                     || symbols.seen_references.has_bit(owner.index())
@@ -430,7 +438,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             return true;
         }
         !Self::has_sloppy_alias_hazard(symbol_id, ctx)
-            && !scoping.get_resolved_references(symbol_id).any(|reference| {
+            && !ctx.scoping_references(symbol_id).any(|reference| {
                 scoping
                     .scope_ancestors(reference.scope_id())
                     .take_while(|&id| id != scope)

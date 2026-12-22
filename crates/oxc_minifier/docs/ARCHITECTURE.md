@@ -98,7 +98,9 @@ counts read the table.
 The state and the traversal are generic over a `Mode`, so each pipeline
 compiles its own copy: `FullState` for `minify` and `DceState` for tree-shake-only
 mode. `ctx.is_tree_shake_only()` is a constant in each copy, and code that a
-pipeline cannot reach is dropped.
+pipeline cannot reach is dropped. `Mode` also selects the read and change
+tracking behind [demand-driven passes](./CORRECTNESS.md#demand-driven-passes).
+Full mode uses empty types there, so it does no tracking.
 
 ### Pass Completion (`compression_pass.rs`)
 
