@@ -364,6 +364,10 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   so a line comment there settles only on the second pass, not a fixpoint (Prettier too):
   `y = a + (b as (T // c` + break + `));` breaks after `y =`
 
+- An own-line comment beside a token inside a type or a type annotation (before a `:`, around a type's `.`, in type parameters, in a mapped type's `[K in B]`) often settles only on the second pass:
+  `let a` + break + `// c` + break + `: B` -> `let a// c` + break + `: B` -> `let a: B; // c`.
+  The general rules (openers, edges) are not applied there yet
+
 ### Layout
 
 - A preserved object break decides the layout around it, so an object that does not fit is not a fixpoint (Prettier too):
