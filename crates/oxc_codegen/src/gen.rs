@@ -3619,13 +3619,17 @@ impl Codegen<'_> {
         self.print_ascii_byte(b']');
     }
 
+    fn print_computed_key(&mut self, expr: &Expression<'_>) {
+        self.print_ascii_byte(b'[');
+        self.print_leading_comments_before_expression(expr);
+        expr.print_expr(self, Precedence::Comma, Context::empty());
+        self.print_inline_trailing_comments(expr.node_id());
+        self.print_ascii_byte(b']');
+    }
+
     fn print_pattern_key(&mut self, id: NodeId, key: &PropertyKey<'_>, ctx: Context) {
         if let Some(expr) = key.as_expression() {
-            self.print_ascii_byte(b'[');
-            self.print_leading_comments_before_expression(expr);
-            expr.print_expr(self, Precedence::Comma, Context::empty());
-            self.print_inline_trailing_comments(expr.node_id());
-            self.print_ascii_byte(b']');
+            self.print_computed_key(expr);
             self.print_dangling_comments_after_token(id);
         } else {
             key.print(self, ctx);
@@ -4505,11 +4509,7 @@ fn print_member_key(
     ctx: Context,
 ) {
     if let Some(expr) = key.as_expression() {
-        p.print_ascii_byte(b'[');
-        p.print_leading_comments_before_expression(expr);
-        expr.print_expr(p, Precedence::Comma, Context::empty());
-        p.print_inline_trailing_comments(expr.node_id());
-        p.print_ascii_byte(b']');
+        p.print_computed_key(expr);
         p.print_after_token(after);
     } else {
         p.print_leading_comments_before_token(key.node_id());
