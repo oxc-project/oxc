@@ -3641,7 +3641,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSEnumMember",
         id: null,
         initializer: null,
-        computed: STATE.uint8[(pos + 16) | 0] > 1,
+        computed: STATE.uint8[(pos + 16) | 0] >= 2,
         start: (start = int32[pos32]),
         end: (end = int32[pos32 + 1]),
         range: [start, end],

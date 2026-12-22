@@ -24,8 +24,8 @@ use crate::{
 
 use super::define_generator;
 use super::raw_transfer::{
-    VEC_LEN_FIELD_OFFSET, VEC_PTR_FIELD_OFFSET, WTF8_DESERIALIZER_BODY, pos_offset,
-    pos_offset_shift, pos32_offset, should_skip_innermost_type,
+    DISCRIMINANT_REGEX, DiscriminantReplacer, VEC_LEN_FIELD_OFFSET, VEC_PTR_FIELD_OFFSET,
+    WTF8_DESERIALIZER_BODY, pos_offset, pos_offset_shift, pos32_offset, should_skip_innermost_type,
 };
 
 /// Generator for raw transfer lazy deserializer and visitor.
@@ -751,7 +751,7 @@ fn generate_struct(
             continue;
         }
 
-        let value = generate_added_field_value(converter, struct_def);
+        let value = generate_added_field_value(converter, struct_def, schema);
 
         #[rustfmt::skip]
         write_it!(getters, "
@@ -884,12 +884,18 @@ static DESER_U8_POS_OFFSET_REGEX: Lazy<Regex> =
     lazy_regex!(r"DESER\[u8\]\(POS_OFFSET\.([a-zA-Z_]+)\)");
 
 /// Generate getter value for a field added by `#[estree(add_fields(...))]`.
-fn generate_added_field_value(converter: &MetaType, struct_def: &StructDef) -> String {
+fn generate_added_field_value(
+    converter: &MetaType,
+    struct_def: &StructDef,
+    schema: &Schema,
+) -> String {
     let raw_deser = converter.estree.raw_deser.as_deref().unwrap_or_else(|| {
         panic!("`raw_deser_lazy` converter `{}` must have `raw_deser`", converter.name())
     });
 
-    let unsupported = DESER_U8_POS_OFFSET_REGEX.replace_all(raw_deser, "");
+    let raw_deser = DISCRIMINANT_REGEX.replace_all(raw_deser, DiscriminantReplacer::new(schema));
+
+    let unsupported = DESER_U8_POS_OFFSET_REGEX.replace_all(&raw_deser, "");
     assert!(
         !unsupported.contains('\n')
             && !["POS", "DESER", "THIS", "SOURCE_TEXT"]
@@ -900,7 +906,7 @@ fn generate_added_field_value(converter: &MetaType, struct_def: &StructDef) -> S
     );
 
     DESER_U8_POS_OFFSET_REGEX
-        .replace_all(raw_deser, |captures: &Captures| {
+        .replace_all(&raw_deser, |captures: &Captures| {
             let field = struct_def.field_by_name(&captures[1]);
             let pos = internal_pos_offset(field.offset_64());
             format!("internal.ast.buffer[{pos}]")

@@ -882,7 +882,11 @@ impl ESTree for ExportAllDeclarationWithClause<'_, '_> {
 
 /// Serializer for the derived `expression` field of [`ArrowFunctionExpression`].
 #[ast_meta]
-#[estree(ts_type = "boolean", raw_deser = "DESER[u8](POS_OFFSET.body) !== 64", raw_deser_inline)]
+#[estree(
+    ts_type = "boolean",
+    raw_deser = "DESER[u8](POS_OFFSET.body) !== DISCRIMINANT<ArrowFunctionBody>(FunctionBody)",
+    raw_deser_inline
+)]
 pub struct ArrowFunctionExpressionExpression<'a>(pub &'a ArrowFunctionExpression<'a>);
 
 impl ESTree for ArrowFunctionExpressionExpression<'_> {
@@ -894,11 +898,11 @@ impl ESTree for ArrowFunctionExpressionExpression<'_> {
 /// Serializer for the derived `computed` field of nodes with a [`PropertyKey`] `key` field.
 ///
 /// Computed keys are the variants of [`PropertyKey`] inherited from [`Expression`],
-/// whose discriminants are all below 64.
+/// whose discriminants are all below the discriminants of [`PropertyKey`]'s own variants.
 #[ast_meta]
 #[estree(
     ts_type = "boolean",
-    raw_deser = "DESER[u8](POS_OFFSET.key) < 64",
+    raw_deser = "DESER[u8](POS_OFFSET.key) < DISCRIMINANT<PropertyKey>(StaticIdentifier)",
     raw_deser_inline,
     raw_deser_lazy
 )]
@@ -949,7 +953,7 @@ impl ESTree for ObjectMethodPropertyMethod<'_, '_> {
 #[ast_meta]
 #[estree(
     ts_type = "boolean",
-    raw_deser = "DESER[u8](POS_OFFSET.name) < 64",
+    raw_deser = "DESER[u8](POS_OFFSET.name) < DISCRIMINANT<PropertyKey>(StaticIdentifier)",
     raw_deser_inline,
     raw_deser_lazy
 )]

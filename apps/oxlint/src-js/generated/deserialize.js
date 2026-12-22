@@ -4509,7 +4509,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0 = new AstNode("TSEnumMember")),
         (node$0.id = null),
         (node$0.initializer = null),
-        (node$0.computed = STATE.uint8[(pos + 16) | 0] > 1),
+        (node$0.computed = STATE.uint8[(pos + 16) | 0] >= 2),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
         (node$0.range = [start, end]),

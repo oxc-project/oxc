@@ -1087,7 +1087,9 @@ impl<'s> StructDeserializerGenerator<'s> {
             StructFieldPosition::AfterAsParent
         };
 
-        let value = THIS_REGEX.replace_all(raw_deser, ThisReplacer::new(self));
+        let value =
+            DISCRIMINANT_REGEX.replace_all(raw_deser, DiscriminantReplacer::new(self.schema));
+        let value = THIS_REGEX.replace_all(&value, ThisReplacer::new(self));
         // Resolve `POS_OFFSET` / `POS` before `DESER`,
         // so `DESER_REGEX` sees normalized position args
         let value = POS_OFFSET_REGEX.replace_all(
@@ -2149,8 +2151,8 @@ where
 
 // `raw_deser` replacements
 
-/// Get `raw_deser` for converter and replace `POS`, `POS_OFFSET`, `DESER` and `SOURCE_TEXT`
-/// within it.
+/// Get `raw_deser` for converter, and replace `DISCRIMINANT`, `POS`, `POS_OFFSET`, `DESER`
+/// and `SOURCE_TEXT` within it.
 ///
 /// Returns `None` if converter is not annotated `#[estree(raw_deser = "...")]`.
 fn apply_converter_for_enum(
@@ -2162,9 +2164,9 @@ fn apply_converter_for_enum(
     let converter = schema.meta_by_name(converter_name);
     let raw_deser = converter.estree.raw_deser.as_deref()?;
 
+    let value = DISCRIMINANT_REGEX.replace_all(raw_deser, DiscriminantReplacer::new(schema));
     // Resolve `POS_OFFSET` / `POS` before `DESER` so `DESER_REGEX` sees normalized position args
-    let value =
-        POS_OFFSET_REGEX.replace_all(raw_deser, PosOffsetReplacer::new(schema, None, offset));
+    let value = POS_OFFSET_REGEX.replace_all(&value, PosOffsetReplacer::new(schema, None, offset));
     let value = POS_REGEX.replace_all(&value, PosReplacer::new(offset));
     let mut deser_replacer = DeserReplacer::new(enum_payloads, schema);
     let value = DESER_REGEX.replace_all(&value, deser_replacer.by_ref());
@@ -2182,6 +2184,49 @@ fn apply_converter_for_enum(
     };
 
     Some(value)
+}
+
+pub(super) static DISCRIMINANT_REGEX: Lazy<Regex> =
+    lazy_regex!(r"DISCRIMINANT<([A-Za-z0-9_]+)>\(([A-Za-z0-9_]+)\)");
+
+/// Replacer for `DISCRIMINANT<Enum>(Variant)` in `raw_deser`.
+/// Replaces it with the discriminant of `Enum::Variant`.
+///
+/// e.g. `DISCRIMINANT<ArrowFunctionBody>(FunctionBody)` is replaced with `64`.
+/// `Variant` can be one of the enum's own variants, or an inherited variant.
+///
+/// Must run before all other replacements, so they can't alter enum or variant names
+/// (e.g. a name containing `POS`).
+///
+/// # Panics
+/// Panics if `Enum` is not an enum, or has no variant called `Variant`.
+pub(super) struct DiscriminantReplacer<'s> {
+    schema: &'s Schema,
+}
+
+impl<'s> DiscriminantReplacer<'s> {
+    /// Create [`DiscriminantReplacer`].
+    pub(super) fn new(schema: &'s Schema) -> Self {
+        Self { schema }
+    }
+}
+
+impl Replacer for DiscriminantReplacer<'_> {
+    fn replace_append(&mut self, caps: &Captures, dst: &mut String) {
+        assert_eq!(caps.len(), 3);
+        let enum_name = caps.get(1).unwrap().as_str();
+        let variant_name = caps.get(2).unwrap().as_str();
+        if let TypeDef::Enum(enum_def) = self.schema.type_by_name(enum_name)
+            && let Some(variant) =
+                enum_def.all_variants(self.schema).find(|variant| variant.name() == variant_name)
+        {
+            dst.push_str(&variant.discriminant.to_string());
+        } else {
+            panic!(
+                "`DISCRIMINANT<{enum_name}>({variant_name})` in `raw_deser`: `{enum_name}` has no variant `{variant_name}`"
+            );
+        }
+    }
 }
 
 static THIS_REGEX: Lazy<Regex> = lazy_regex!(r"THIS\.([a-zA-Z_]+)");
