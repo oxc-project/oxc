@@ -245,7 +245,8 @@ impl<'a> PeepholeOptimizations {
             {
                 // "a == null ? undefined : a.b.c[d](e)" => "a?.b.c[d](e)"
                 // "(a = foo) == null ? undefined : a.b.c[d](e)" => "(a = foo)?.b.c[d](e)"
-                return Some(expr.alternate.take_in(ctx));
+                let chain = expr.alternate.take_in(ctx);
+                return Some(Self::preserve_indirect_access_if_needed(expr.span, chain, ctx));
             }
         }
 
