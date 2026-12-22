@@ -2215,7 +2215,8 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             let remove_params_wrap = p.options.minify
                 && self.params.items.len() == 1
                 && (p.comments.is_empty()
-                    || !p.has_leading_or_trailing_comments(self.params.items[0].node_id()))
+                    || (!p.has_leading_or_trailing_comments(self.params.items[0].node_id())
+                        && !p.comments_break_line(self.params.node_id(), Slot::Dangling)))
                 && self.params.rest.is_none()
                 && self.type_parameters.is_none()
                 && self.return_type.is_none()

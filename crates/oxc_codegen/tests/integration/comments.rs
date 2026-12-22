@@ -89,6 +89,10 @@ fn test_comments_preserved_once_and_idempotent() {
         "const f = (/* fn */ function () {}) + x;",
         "class C { #x; test(o) { return #x /* key */ in /* target */ o; } }",
         "async (//line\nx) => x;",
+        "(x,\n// keep\n) => x;",
+        "async (x,\n//! keep\n) => x;",
+        "(x,\n/* a\nb */\n) => x;",
+        "(x,\n// first\n/* second */\n) => x;",
         "function f(){return /* before */ (() => 1);}",
         "function f(){return (// before\nx) /* after */;}",
         "function f(){throw (/* before */ x /* inner */) /* after */;}",
@@ -175,6 +179,7 @@ fn minify_keeps_comments_in_place() {
         ("({ x: /* same */ x } = obj);", "({x:/* same */x}=obj);"),
         ("const [a, , // hole\nb] = xs;", "const[a,,// hole\nb]=xs;"),
         ("const f = (x /* a */) /* b */ => x;", "const f=(x/* a */)/* b */=>x;"),
+        ("(x,\n/* keep */\n) => x;", "x/* keep */=>x;"),
         ("function f(.../* a */ xs /* b */) {}", "function f(.../* a */xs/* b */){}"),
         (
             "@dec /* a */ @other // b\n class C { @d // c\n m(@e // p\n ...xs) {} }",
