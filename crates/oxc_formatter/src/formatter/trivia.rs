@@ -79,7 +79,7 @@
 //! 3. Preserves comment relationships and spacing
 //! 4. Advances cursor for processed comments
 use oxc_ast::{Comment, CommentContent, CommentKind};
-use oxc_formatter_core::{SourceText, normalize_newlines_in};
+use oxc_formatter_core::{FormatElement, SourceText, normalize_newlines_in};
 use oxc_span::Span;
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
 
@@ -153,15 +153,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
             let mut leading_comments_iter = comments.into_iter().peekable();
             while let Some(comment) = leading_comments_iter.next() {
                 f.context_mut().comments_mut().increment_printed_count(comment);
+                let is_block = comment.is_block();
+                let is_behind_operator = is_block && is_behind_content(f.elements());
                 write!(f, format_comment_text(comment));
 
                 let lines_after = f
                     .source_text()
                     .lines_after_skipping_terminators(comment.span.end, terminator_limit);
-                let is_block = matches!(
-                    comment.kind,
-                    CommentKind::SingleLineBlock | CommentKind::MultiLineBlock
-                );
                 match lines_after {
                     0 if is_block => {
                         let should_nestle =
@@ -176,7 +174,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
                         write!(f, [maybe_space(!should_nestle)]);
                     }
                     1 if is_block => {
-                        if f.lines_before(comment.span) == 0 {
+                        // Printed behind an operator (`: /* c */`), an own-line comment loses the break before it,
+                        // so the one after it is decided as for a comment ending its line, which it is on the next pass
+                        if f.lines_before(comment.span) == 0 || is_behind_operator {
                             write!(f, [soft_line_break_or_space()]);
                         } else {
                             write!(f, [hard_line_break()]);
@@ -200,6 +200,20 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         }
         format_leading_comments_impl(comments, terminator_limit, f);
     }
+}
+
+/// Whether something was written on the line (an operator, a `...`), rather than a line break.
+fn is_behind_content(elements: &[FormatElement<'_>]) -> bool {
+    elements
+        .iter()
+        .rev()
+        .find(|element| !matches!(element, FormatElement::Tag(_) | FormatElement::ExpandParent))
+        .is_some_and(|element| {
+            matches!(
+                element,
+                FormatElement::Space | FormatElement::Token { .. } | FormatElement::Text { .. }
+            )
+        })
 }
 
 /// Leading comments of the node at `span`, hoisted above a leading operator

@@ -13,8 +13,11 @@ use crate::{
     },
     parentheses::{NeedsParentheses, is_parenthesized_in_source},
     print::host_pipe,
-    utils::format_node_without_trailing_comments::{
-        FormatNodeWithoutTrailingComments, write_right_edge,
+    utils::{
+        expression::left_edge_comments_start,
+        format_node_without_trailing_comments::{
+            FormatNodeWithoutTrailingComments, write_right_edge,
+        },
     },
     write,
 };
@@ -386,7 +389,12 @@ impl<'a> FormatConditionalLike<'a, '_> {
 
         if layout.is_nested_alternate() {
             // The leading comment should not be printed in the the `align`
-            let start = self.conditional.span().start;
+            let start = match self.conditional {
+                ConditionalLike::ConditionalExpression(conditional) => {
+                    left_edge_comments_start(&AstNodes::ConditionalExpression(conditional), f)
+                }
+                ConditionalLike::TSConditionalType(conditional) => conditional.span.start,
+            };
             let comments = f.context().comments().comments_before(start);
             FormatLeadingComments::Comments(comments).fmt(f);
 

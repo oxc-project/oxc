@@ -4,7 +4,11 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
-use crate::ast_nodes::{AstNode, AstNodeKind, AstNodes};
+use crate::{
+    ast_nodes::{AstNode, AstNodeKind, AstNodes},
+    formatter::{JsFormatter, JsFormatterExt as _},
+    utils::typecast::{CastCommentGap, classify_cast_comment_gap},
+};
 
 #[derive(Debug, Clone, Copy)]
 pub enum ExpressionLeftSide<'a, 'b> {
@@ -137,7 +141,7 @@ impl<'a> LeftSide<'a> {
     /// as `get_left_side_of_assignment` did.
     ///
     /// The table of the left sides, [ExpressionLeftSide::left_of] follows it with [AstNode]s.
-    fn of(node: &AstNodes<'_, 'a>, assignment: bool) -> Option<Self> {
+    pub fn of(node: &AstNodes<'_, 'a>, assignment: bool) -> Option<Self> {
         let left = match node {
             AstNodes::SequenceExpression(expr) => expr.inner().expressions.first()?,
             AstNodes::StaticMemberExpression(expr) => &expr.inner().object,
@@ -245,4 +249,74 @@ pub fn is_member_expression_without_chain_wrappers(expression: &Expression<'_>) 
         },
         _ => expression.as_member_expression().is_some(),
     }
+}
+
+/// Position bounding the leading comments of the expression `node` at `span`:
+/// those up to its leftmost leaf, inside the dropped parens at its left edge
+/// (the span starts at the outermost source `(` there), lead the outermost node starting there,
+/// and print outside the parens it adds, where a second pass finds them.
+/// ```js
+/// (/* c */ a ? b : c) && d || e;
+/// // ->
+/// /* c */ ((a ? b : c) && d) || e;
+/// ```
+/// Stops before a comment that binds to what follows it ([`Comments::is_binding_comment`]).
+/// The span's start when there is no such comment.
+pub fn left_edge_comments_start(node: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> u32 {
+    let start = node.span().start;
+    if !may_have_left_edge_comment(start, f) {
+        return start;
+    }
+    let comments = f.context().comments();
+    let leaf_start = left_edge_leaf_start(node, f);
+    // A binding comment right before the span keeps the ones after it in place
+    if !comments.has_any_comment_in_range(start, leaf_start)
+        || comments.is_preceded_by_binding_comment(start)
+    {
+        return start;
+    }
+    comments
+        .all_comments_in_range(start, leaf_start)
+        .find(|comment| comments.is_binding_comment(comment))
+        .map_or(leaf_start, |comment| comment.span.start)
+}
+
+/// [left_edge_leaf_start] of an expression without its parents, for the layout decisions made before it prints.
+/// Past a binding comment too: whichever side of a `(` it prints on, a second pass finds it before the leaf.
+pub fn expression_comments_start(expression: &Expression<'_>, f: &JsFormatter<'_, '_>) -> u32 {
+    // Asked for most expressions: before creating the node
+    let start = expression.span().start;
+    if !may_have_left_edge_comment(start, f) {
+        return start;
+    }
+    left_edge_leaf_start(&AstNode::new(expression, AstNodes::Dummy()).as_kind().as_ast_nodes(), f)
+}
+
+/// Whether a comment may be right after the `(`s at `start`.
+/// Without one no comment is before the leaf, so any position up to it answers a query for them the same.
+#[inline]
+fn may_have_left_edge_comment(start: u32, f: &JsFormatter<'_, '_>) -> bool {
+    f.source_text().next_byte_skipping(start, |b| b == b'(' || b.is_ascii_whitespace())
+        == Some(b'/')
+}
+
+/// The start of the leftmost leaf of `node`, reached through source parens and comments only
+/// (`(<T>a) = b` stops at the `<`), or of the suppressed node on the way.
+pub fn left_edge_leaf_start(node: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> u32 {
+    let mut leaf_start = node.span().start;
+    let comments = f.context().comments();
+    let mut left = LeftSide::of(node, false);
+    while let Some(side) = left {
+        let span = side.span();
+        if matches!(classify_cast_comment_gap(leaf_start, span.start, f), CastCommentGap::Code) {
+            break;
+        }
+        leaf_start = span.start;
+        // Printed verbatim, with the comments inside it
+        if comments.has_trailing_suppression_comment(span.end) {
+            break;
+        }
+        left = side.left();
+    }
+    leaf_start
 }

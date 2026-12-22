@@ -8,14 +8,14 @@ use crate::{
     formatter::{
         JsFormatter,
         prelude::*,
-        trivia::{FormatLeadingComments, FormatTrailingComments, format_trailing_comments},
+        trivia::{FormatTrailingComments, format_trailing_comments},
     },
     options::{FormatTrailingCommas, TrailingSeparator},
     utils::call_expression::{is_angular_test_wrapper, is_test_call_expression},
     write,
 };
 
-use super::FormatWrite;
+use super::{FormatWrite, write_with_default_value};
 
 /// NOTE: In the AST, `this_param` is a sibling field of `FormalParameters`,
 /// but the `FormalParameters` span covers the whole parens INCLUDING `this`.
@@ -39,7 +39,13 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameters<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         // `function foo /**/ () {}`
         //               ^^^ keep comments printed before parameters
+        // An own-line one leads what is inside the parens (as Prettier), except for an arrow, whose span starts here
         let comments = f.context().comments().comments_before(self.span.start);
+        let comments = if matches!(self.parent(), AstNodes::ArrowFunctionExpression(_)) {
+            comments
+        } else {
+            &comments[..comments.iter().take_while(|c| !c.preceded_by_newline()).count()]
+        };
         if !comments.is_empty() {
             write!(f, [space(), FormatTrailingComments::Comments(comments)]);
         }
@@ -130,18 +136,10 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameter<'a>> {
                     }
                     write!(f, type_ann);
                 }
-            })
-            .memoized();
+            });
 
             if let Some(initializer) = self.initializer() {
-                // Format `left` early before writing leading comments, so that comments
-                // inside `left` are not treated as leading comments of `= right`
-                left.inspect(f);
-
-                let leading_comments =
-                    f.context().comments().own_line_comments_before(initializer.span().start);
-                write!(f, [FormatLeadingComments::Comments(leading_comments)]);
-                write!(f, [group(&left), space(), "=", space(), initializer]);
+                write_with_default_value(&left, initializer, f);
             } else {
                 write!(f, [left]);
             }
@@ -377,8 +375,13 @@ pub fn should_hug_function_parameters<'a>(
     }
 
     // `(/* comment before */ only_parameter /* comment after */)`
+    // An own-line one before a function's `(` prints inside (see `FormalParameters::write`)
     let has_comment_around = |span: Span| {
-        f.comments().has_any_comment_in_range(parameters.span.start, span.start)
+        (!matches!(parameters.parent(), AstNodes::ArrowFunctionExpression(_))
+            && f.comments()
+                .comment_right_before(parameters.span.start)
+                .is_some_and(Comment::preceded_by_newline))
+            || f.comments().has_any_comment_in_range(parameters.span.start, span.start)
             || f.comments().has_any_comment_in_range(span.end, parameters.span.end)
     };
 

@@ -29,8 +29,10 @@ use crate::{
     source_text::line_breaks,
     utils::{
         call_expression::is_test_call_expression,
-        expression::as_call_expression_without_chain_wrappers, is_long_curried_call,
-        member_chain::simple_argument::SimpleArgument, tailwindcss::tailwind_context_for_callee,
+        expression::{as_call_expression_without_chain_wrappers, expression_comments_start},
+        is_long_curried_call,
+        member_chain::simple_argument::SimpleArgument,
+        tailwindcss::tailwind_context_for_callee,
         typecast::is_cast_target,
     },
     write,
@@ -124,9 +126,20 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
             let (cur_arg, next_arg) = (&window[0], &window[1]);
 
             // Check if there are at least two line breaks between arguments
-            line_breaks(f.source_text().slice_range(cur_arg.span().end, next_arg.span().start))
-                .nth(1)
-                .is_some()
+            let has_empty_line_before = |end| {
+                line_breaks(f.source_text().slice_range(cur_arg.span().end, end)).nth(1).is_some()
+            };
+            let next_start = next_arg.span().start;
+            has_empty_line_before(next_start) && {
+                // Not the ones after its own dropped paren (`a, /** @type {T} */ (` + break + `b)`)
+                let gap_start = f
+                    .comments()
+                    .all_comments_in_range(cur_arg.span().end, next_start)
+                    .last()
+                    .map_or(cur_arg.span().end, |comment| comment.span.end);
+                !f.source_text().bytes_contain(gap_start, next_start, b'(')
+                    || has_empty_line_before(f.comments().position_after_character(gap_start, b'('))
+            }
         });
 
         if has_empty_line
@@ -371,7 +384,7 @@ fn should_group_first_argument(
     // - Before the first argument
     // - After the first argument, before the comma (its dropped parens may follow)
     // - End-of-line comments between the first and second argument
-    if f.comments().has_comment_before(first_span.start)
+    if f.comments().has_comment_before(expression_comments_start(first, f))
         || !f.comments().comments_before_character(first_span.end, b',').is_empty()
         || f.comments()
             .comments_in_range(first_span.end, second.span().start)
@@ -409,20 +422,18 @@ fn should_group_last_argument_impl(
     }
 
     let last_span = last.span();
+    let last_start = expression_comments_start(last, f);
 
     // Don't group if there are comments around the last argument
     let has_comment_before_last = if let Some(penultimate) = penultimate {
         // Check for comments between the penultimate and last argument
-        f.comments().comments_in_range(penultimate.span().end, last_span.start).last().is_some_and(
-            |c| {
-                // Exclude end-of-line comments (treated as previous node's comment)
-                // and comments before the comma (the penultimate argument's, possibly inside its dropped parens)
-                !c.followed_by_newline()
-                    && !f.source_text().bytes_contain(c.span.end, last_span.start, b',')
-            },
-        )
+        f.comments().comments_in_range(penultimate.span().end, last_start).last().is_some_and(|c| {
+            // Exclude end-of-line comments (treated as previous node's comment)
+            // and comments before the comma (the penultimate argument's, possibly inside its dropped parens)
+            !c.followed_by_newline() && !f.source_text().bytes_contain(c.span.end, last_start, b',')
+        })
     } else {
-        f.comments().has_comment_before(last_span.start)
+        f.comments().has_comment_before(last_start)
     };
 
     if has_comment_before_last
@@ -990,7 +1001,10 @@ fn is_commonjs_or_amd_call(
     match ident.name.as_str() {
         "require" => {
             let first_argument = &arguments[0];
-            if f.comments().has_comment_before(first_argument.span().start) {
+            let first_start = first_argument
+                .as_expression()
+                .map_or(first_argument.span().start, |first| expression_comments_start(first, f));
+            if f.comments().has_comment_before(first_start) {
                 return false;
             }
             match arguments.len() {

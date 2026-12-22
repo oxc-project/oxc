@@ -21,7 +21,7 @@ use crate::{
     },
     utils::{
         call_expression::is_test_each_pattern,
-        expression::is_member_expression_without_chain_wrappers,
+        expression::{expression_comments_start, is_member_expression_without_chain_wrappers},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         tailwindcss::{
             tailwind_context_for_callee, tailwind_context_for_class_list,
@@ -365,8 +365,11 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTemplateExpression<'a, '_> {
         // Special handling for array expressions - force flat mode
         let format_expression = format_once(|f| match self.expression {
             TemplateExpression::Expression(e) => {
-                let has_leading_comments =
-                    !f.context().comments().comments_before(e.span().start).is_empty();
+                let has_leading_comments = !f
+                    .context()
+                    .comments()
+                    .comments_before(expression_comments_start(e.inner(), f))
+                    .is_empty();
                 // Detect trailing-comment existence BEFORE formatting.
                 // JSX may consume its trailing comments during `e.fmt(f)` (inside its `WrapOnBreak` parens),
                 // so checking afterward would miss them and skip the indent at the template level.

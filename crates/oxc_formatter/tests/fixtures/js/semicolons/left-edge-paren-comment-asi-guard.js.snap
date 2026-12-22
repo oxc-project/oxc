@@ -1,0 +1,73 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// Before the guard, where a second pass finds it
+a;
+((/* c */ a) || b).c;
+a;
+(// c
+a || b).c;
+a;
+(/* @__PURE__ */ a() || b).c;
+a;
+(/** @type {T} */ (a) || b).c;
+
+==================== Output ====================
+------------------------------
+{ printWidth: 80, semi: true }
+------------------------------
+// Before the guard, where a second pass finds it
+a;
+/* c */ (a || b).c;
+a;
+// c
+(a || b).c;
+a;
+(/* @__PURE__ */ a() || b).c;
+a;
+(/** @type {T} */ (a) || b).c;
+
+-------------------------------
+{ printWidth: 100, semi: true }
+-------------------------------
+// Before the guard, where a second pass finds it
+a;
+/* c */ (a || b).c;
+a;
+// c
+(a || b).c;
+a;
+(/* @__PURE__ */ a() || b).c;
+a;
+(/** @type {T} */ (a) || b).c;
+
+-------------------------------
+{ printWidth: 80, semi: false }
+-------------------------------
+// Before the guard, where a second pass finds it
+a
+/* c */ ;(a || b).c
+a
+// c
+;(a || b).c
+a
+;(/* @__PURE__ */ a() || b).c
+a
+;(/** @type {T} */ (a) || b).c
+
+--------------------------------
+{ printWidth: 100, semi: false }
+--------------------------------
+// Before the guard, where a second pass finds it
+a
+/* c */ ;(a || b).c
+a
+// c
+;(a || b).c
+a
+;(/* @__PURE__ */ a() || b).c
+a
+;(/** @type {T} */ (a) || b).c
+
+===================== End =====================

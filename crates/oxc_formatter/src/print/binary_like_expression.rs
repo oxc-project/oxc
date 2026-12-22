@@ -9,7 +9,10 @@ use crate::{
     formatter::JsFormatter,
     parentheses::NeedsParentheses,
     print::{host_pipe, unary_argument_takes_comment_parens},
-    utils::{format_node_without_trailing_comments::write_right_edge, typecast::is_cast_target},
+    utils::{
+        expression::expression_comments_start,
+        format_node_without_trailing_comments::write_right_edge, typecast::is_cast_target,
+    },
 };
 
 use crate::{format_args, formatter::prelude::*, write};
@@ -464,7 +467,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                         // A type cast keeps its parens: `a && /** @type {T} */ (b && c)`
                         && !is_cast_target(right_logical.span(), f)
                     {
-                        format_operator_and_break(operator.into(), right_logical.left().span(), f);
+                        format_operator_and_break(operator.into(), right_logical.left().inner(), f);
 
                         // If the left side of the right logical expression is still a logical expression with the same operator,
                         // we need to recursively format it inline.
@@ -518,7 +521,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                     } else {
                         format_operator_and_break(
                             binary_like_expression.operator(),
-                            right.span(),
+                            right.inner(),
                             f,
                         );
                     }
@@ -643,12 +646,13 @@ fn split_into_left_and_right_sides<'a, 'b>(
 /// (`prev  // comment`), but we don't.
 fn format_operator_and_break(
     operator: BinaryLikeOperator,
-    operand_span: Span,
+    operand: &Expression<'_>,
     f: &mut JsFormatter<'_, '_>,
 ) {
     if f.options().operator_position.is_end() {
         write!(f, [space(), operator, soft_line_break_or_space()]);
     } else {
+        let operand_span = Span::new(expression_comments_start(operand, f), operand.span().end);
         write!(
             f,
             [

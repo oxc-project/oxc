@@ -113,7 +113,7 @@
 //! ## References
 //! - [Prettier handles special comments](https://github.com/prettier/prettier/blob/7584432401a47a26943dd7a9ca9a8e032ead7285/src/language-js/comments/handle-comments.js)
 //! - [Prettier pre-processes comments](https://github.com/prettier/prettier/blob/7584432401a47a26943dd7a9ca9a8e032ead7285/src/main/comments/attach.js)
-use oxc_ast::Comment;
+use oxc_ast::{Comment, CommentContent};
 use oxc_formatter_core::SourceText;
 use oxc_span::{GetSpan, Span};
 
@@ -621,7 +621,8 @@ impl<'a> Comments<'a> {
     ///   - its trailing pass only claims comments that end in the parent ([`Self::get_trailing_comments`])
     /// - nothing suppresses it ([`Self::is_span_suppressed`])
     ///   - no unprinted comment ends before it, so only the operator's mark is left of [`Self::is_suppressed`]
-    /// - if it `can_be_cast_target`, no printed type cast comment makes it one ([`Self::printed_type_cast_comment_before`])
+    /// - if it `can_be_cast_target`, no printed type cast comment makes it one
+    ///   ([`Self::printed_type_cast_comment_before`], [`Self::is_right_behind_printed_type_cast_comment`])
     ///
     /// Every comment the node's `write` prints is after these, so its trailing pass would still find none.
     /// Debug builds assert that the skipped queries agree (the type cast one in the generated `fmt`).
@@ -638,7 +639,12 @@ impl<'a> Comments<'a> {
                 && next.span.end > enclosing_span().end
                 && !self.has_trailing_suppression_comment(span.end)
         }) && self.operator_suppressed_start != Some(span.start)
-            && !(can_be_cast_target && self.printed_type_cast_comment_before(span.start).is_some());
+            && !(can_be_cast_target
+                && self.pending_printed_jsdoc_comment(span.start).is_some_and(|comment| {
+                    (self.source_text.next_non_whitespace_byte_is(comment.span.end, b'(')
+                        || self.is_right_before(comment, span.start))
+                        && self.is_type_cast_comment(comment)
+                }));
         debug_assert!(
             !quiet
                 || (self.comments_before(span.start).is_empty()
@@ -654,12 +660,32 @@ impl<'a> Comments<'a> {
     /// The last printed comment, if it is a type cast comment followed by `(` before `start`
     /// that no cast target has handled yet (see `classify_type_cast`).
     pub fn printed_type_cast_comment_before(&self, start: u32) -> Option<&'a Comment> {
+        self.pending_printed_jsdoc_comment(start)
+            .filter(|comment| self.is_type_cast_comment_followed_by_paren(comment))
+    }
+
+    /// Whether the last printed comment is a type cast one with nothing but whitespace up to `start`, not even its `(`,
+    /// so that parentheses added there would make a cast target (see `format_node_becoming_cast_target`).
+    pub fn is_right_behind_printed_type_cast_comment(&self, start: u32) -> bool {
+        self.pending_printed_jsdoc_comment(start).is_some_and(|comment| {
+            self.is_right_before(comment, start) && self.is_type_cast_comment(comment)
+        })
+    }
+
+    /// The last printed comment, if it is a JSDoc one before `start` that no cast target has handled yet.
+    #[inline]
+    fn pending_printed_jsdoc_comment(&self, start: u32) -> Option<&'a Comment> {
         if self.is_handled_type_cast_comment() {
             return None;
         }
-        self.printed_comments().last().filter(|comment| {
-            comment.span.end <= start && self.is_type_cast_comment_followed_by_paren(comment)
-        })
+        self.printed_comments()
+            .last()
+            .filter(|comment| comment.span.end <= start && is_jsdoc_comment(comment))
+    }
+
+    /// Whether only whitespace is between `comment` and `pos`.
+    fn is_right_before(&self, comment: &Comment, pos: u32) -> bool {
+        self.source_text.all_bytes_match(comment.span.end, pos, |b| b.is_ascii_whitespace())
     }
 
     /// Whether a leading comment or one trailing the node's end suppresses it
@@ -769,7 +795,7 @@ impl<'a> Comments<'a> {
 }
 
 // Classification of a single comment (no cursor involved)
-impl Comments<'_> {
+impl<'a> Comments<'a> {
     /// Checks if a comment is a suppression comment (`oxfmt-ignore`).
     ///
     /// `prettier-ignore` is also supported for compatibility.
@@ -806,6 +832,57 @@ impl Comments<'_> {
             }
         }
         false
+    }
+
+    /// Whether `comment` binds to the node right after it, so no `(` may come in between:
+    /// a type cast, a suppression, and a pure annotation, which would apply to another call
+    /// (`(/* @__PURE__ */ a() || b)()` -> `/* @__PURE__ */ (a() || b)()`).
+    pub fn is_binding_comment(&self, comment: &Comment) -> bool {
+        Self::is_pure_comment(comment)
+            || self.is_suppression_comment(comment)
+            || self.is_type_cast_comment(comment)
+    }
+
+    /// The unprinted comments before the node starting at `start`, split before the first one binding to it.
+    pub fn split_binding_comment_before(
+        &self,
+        start: u32,
+    ) -> Option<(&'a [Comment], &'a [Comment])> {
+        let comments = self.comments_before(start);
+        self.binding_comment_index(comments, start).map(|index| comments.split_at(index))
+    }
+
+    /// The first binding comment of the run at the end of `comments` with only whitespace up to `start`:
+    /// others may follow it (`/* @__PURE__ */ /* c */ a()`).
+    fn binding_comment_index(&self, comments: &[Comment], start: u32) -> Option<usize> {
+        let mut gap_end = start;
+        let mut binding = None;
+        for (index, comment) in comments.iter().enumerate().rev() {
+            if !self.is_right_before(comment, gap_end) {
+                break;
+            }
+            if self.is_binding_comment(comment) {
+                binding = Some(index);
+            }
+            gap_end = comment.span.start;
+        }
+        binding
+    }
+
+    /// A pure annotation, applied by the parser or not
+    /// (what follows it may become a call's callee once its parens move).
+    pub fn is_pure_comment(comment: &Comment) -> bool {
+        matches!(comment.content, CommentContent::Pure | CommentContent::PureNotApplied)
+    }
+
+    /// Whether a comment before `pos` binds to what follows it there.
+    pub fn is_preceded_by_binding_comment(&self, pos: u32) -> bool {
+        self.binding_comment_index(self.all_comments_before(pos), pos).is_some()
+    }
+
+    /// The comment before `pos`, printed or not, with only whitespace in between.
+    pub fn comment_right_before(&self, pos: u32) -> Option<&'a Comment> {
+        self.all_comments_before(pos).last().filter(|comment| self.is_right_before(comment, pos))
     }
 
     /// Checks if a comment forms the type cast pattern:

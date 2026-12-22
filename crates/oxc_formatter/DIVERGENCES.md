@@ -575,9 +575,92 @@ if (!/** @type {D} */ (d).ruleset) {
 }
 ```
 
-A JSDoc cast at a unary argument's left edge prints right after the operator once the parens around it drop,
+A comment at a unary argument's left edge (a JSDoc cast here) prints right after the operator once the parens around it drop,
 so the unary wraps the argument in its own parentheses (`unary_argument_takes_comment_parens`), as Prettier does when the source has it there (`!/** @type {D} */ (d).ruleset`).
 The cast still binds to `(d)` in both outputs.
+
+## left-edge-paren-comment
+
+- Why: invariant
+- Pin: `tests/fixtures/js/comments/left-edge-paren-comment.js`, `tests/fixtures/js/semicolons/left-edge-paren-comment-asi-guard.js`
+- Conformance:
+  - `externals/prettier/typescript/prettier-ignore/issue-14238.ts`
+
+```js
+// input
+x = (/* c */ a ? b : c) && d || e;
+y = (/* @__PURE__ */ a() || b).c;
+z = (
+  // prettier-ignore
+  a   +   b).c;
+
+// ours
+x = /* c */ ((a ? b : c) && d) || e;
+y = (/* @__PURE__ */ a() || b).c;
+z =
+  (
+    // prettier-ignore
+    a   +   b
+  ).c;
+
+// prettier (first pass; its second pass prints ours for `x`, and formats `a + b` in `z`)
+x = (/* c */ (a ? b : c) && d) || e;
+y = /* @__PURE__ */ (a() || b).c;
+z = // prettier-ignore
+(a   +   b).c;
+```
+
+A comment in the dropped parens at an expression's left edge leads the outermost node starting there, outside the parens we add:
+a second pass finds it there, as the source paren it was in is gone.
+
+One that binds to what follows it (a pure annotation, a type cast, a suppression) stays inside the added parens:
+outside, it applies to the whole of them (`a()` is no longer pure, the suppression is lost on the next pass).
+
+## operator-own-line-comment
+
+- Why: invariant
+- Pin: `tests/fixtures/js/comments/operator-own-line-comment.js`
+
+```js
+// input
+x = capture ? 1
+/* c */
+: 0;
+
+// ours
+x = capture ? 1 : /* c */ 0;
+
+// prettier (first pass; its second pass produces ours)
+x = capture
+  ? 1
+  : /* c */
+    0;
+```
+
+An own-line block comment printed behind an operator (or a `...`) is no longer on its own line,
+so keeping the break after it is not a fixpoint: it stays only when the content breaks anyway.
+
+## own-line-comment-before-parameters
+
+- Why: invariant
+- Pin: `tests/fixtures/js/comments/parameters-own-line-comment.js`
+
+```js
+// input
+function h
+/* c */
+() {}
+
+// ours
+function h(/* c */) {}
+
+// prettier (first pass, then its second pass)
+function h() /* c */
+{}
+function h /* c */() {}
+```
+
+An own-line comment before a function's `(` goes inside it, as Prettier does when there is a parameter to lead.
 
 ## conditional-type-extends-comments
 

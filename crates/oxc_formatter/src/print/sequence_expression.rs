@@ -1,6 +1,5 @@
 use oxc_ast::ast::*;
 use oxc_formatter_core::Format;
-use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::{AstNode, AstNodes},
@@ -11,25 +10,7 @@ use crate::{
 
 use super::FormatWrite;
 
-/// The sequence spans from the first element's source `(` when it is parenthesized,
-/// so a comment inside those dropped parentheses sits within the sequence's span but leads the sequence,
-/// not the element: it prints OUTSIDE the formatter-added parentheses
-/// (prettier#19894's fixpoint):
-///
-/// ```js
-/// ((/* c */ a), b);
-/// // ->
-/// /* c */ (a, b);
-/// ```
-pub fn sequence_leading_comments_start(sequence: &SequenceExpression<'_>) -> u32 {
-    sequence.expressions.first().map_or(sequence.span.start, |e| e.span().start)
-}
-
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, SequenceExpression<'a>> {
-    fn leading_comments_start(&self) -> u32 {
-        sequence_leading_comments_start(self)
-    }
-
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         let format_inner = format_with(|f| {
             let mut expressions = self.expressions().iter();

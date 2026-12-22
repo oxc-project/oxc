@@ -3,7 +3,7 @@ use oxc_formatter_core::Format;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    ast_nodes::{AstNode, AstNodeKind},
+    ast_nodes::{AstNode, AstNodeKind, AstNodes},
     format_args,
     formatter::{JsFormatContext, JsFormatter, prelude::*, trivia::FormatTrailingComments},
     options::FormatTrailingCommas,
@@ -11,21 +11,18 @@ use crate::{
     print::{embed_hug, function::FormatContentWithCacheMode, semicolon::arrow_right_edge_body},
     utils::{
         assignment_like::AssignmentLikeLayout,
-        expression::ExpressionLeftSide,
+        expression::{ExpressionLeftSide, left_edge_comments_start, left_edge_leaf_start},
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, write_right_edge,
         },
         suppressed::write_suppressed_expression,
         tailwindcss::tailwind_collapses_template_line_breaks,
-        typecast::{format_leading_comments_and_open_paren, is_cast_target},
+        typecast::{BindingComment, format_leading_comments_and_open_paren, is_cast_target},
     },
     write,
 };
 
-use super::{
-    FormatWrite, parameters::has_only_simple_parameters,
-    sequence_expression::sequence_leading_comments_start,
-};
+use super::{FormatWrite, parameters::has_only_simple_parameters};
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ArrowFunctionExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
@@ -791,9 +788,12 @@ fn format_sequence_with_leading_comment<'a, 'b>(
 ) -> Option<impl Format<'a, JsFormatContext<'a>> + 'b> {
     let sequence_span = sequence.span;
     // Comments inside the first element's dropped source parentheses lead the sequence
-    // (see `sequence_leading_comments_start`), so they take this path too.
-    let leading_comments_start = sequence_leading_comments_start(sequence);
-    if !f.comments().has_comment_before(leading_comments_start) {
+    // (see `left_edge_comments_start`), so they take this path too.
+    let sequence_node = AstNode::new(sequence, AstNodes::Dummy());
+    let sequence_node = AstNodes::SequenceExpression(&sequence_node);
+    let leading_comments_start = left_edge_comments_start(&sequence_node, f);
+    // (one binding to the first element included, which prints inside the parens)
+    if !f.comments().has_comment_before(left_edge_leaf_start(&sequence_node, f)) {
         return None;
     }
 
@@ -803,9 +803,15 @@ fn format_sequence_with_leading_comment<'a, 'b>(
         if is_suppressed {
             // The single owner keeps a cast target's source parens (`() => /** @type {A} */ (a, b)`),
             // which double as the sequence-body parens this site otherwise forces.
-            write_suppressed_expression(sequence_span, leading_comments_start, true, f);
+            write_suppressed_expression(sequence_span, true, BindingComment::Inside, f);
         } else {
-            format_leading_comments_and_open_paren(sequence_span, leading_comments_start, true, f);
+            format_leading_comments_and_open_paren(
+                sequence_span,
+                leading_comments_start,
+                true,
+                BindingComment::LeftToChild,
+                f,
+            );
             write!(f, format_body);
             write!(f, [")"]);
         }

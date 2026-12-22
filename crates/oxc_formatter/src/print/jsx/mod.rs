@@ -15,11 +15,12 @@ use crate::{
     ast_nodes::{AstNode, AstNodes},
     format_args,
     formatter::{
+        Comments,
         prelude::*,
-        trivia::{DanglingIndentMode, FormatDanglingComments},
+        trivia::{DanglingIndentMode, FormatDanglingComments, FormatLeadingComments},
     },
     utils::{
-        expression::as_call_expression_without_chain_wrappers,
+        expression::{as_call_expression_without_chain_wrappers, expression_comments_start},
         tailwindcss::tailwind_context_for_jsx_attribute,
     },
     write,
@@ -222,7 +223,7 @@ pub fn container_inlines<'a>(
                     | Expression::BinaryExpression(_)
             ));
     inlines
-        && !f.comments().has_comment_before(expression.span().start)
+        && !f.comments().has_comment_before(expression_comments_start(expression.inner(), f))
         && !f.comments().has_comment_in_range(right_edge_leaf_end(expression, f), end)
 }
 
@@ -357,11 +358,21 @@ fn write_jsx_spread<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     let argument_span = argument.span();
+    // Those in the dropped parens at the argument's left edge too
+    let comments_start = expression_comments_start(argument.inner(), f);
     let comments = f.context().comments();
-    let has_comment = comments.has_comment_before(argument_span.start)
+    let has_comment = comments.has_comment_before(comments_start)
         || comments.has_comment_in_range(argument_span.end, span.end);
     let format_inner = format_with(|f| {
-        write!(f, [format_leading_comments(argument_span), "...", argument]);
+        // Before the `...`, except a type cast or a pure annotation behind it, which binds to the argument
+        let comments = f.context().comments();
+        let (before, after) = comments.split_at_token_before(comments_start);
+        let count = after
+            .iter()
+            .take_while(|c| !(Comments::is_pure_comment(c) || comments.is_type_cast_comment(c)))
+            .count();
+        let leading = &comments.comments_before(comments_start)[..before.len() + count];
+        write!(f, [FormatLeadingComments::Comments(leading), "...", argument]);
     });
 
     write!(f, "{");

@@ -166,7 +166,10 @@ A comment leaves a source pair only because the pair is dropped (DIVERGENCES.md#
 - A comment inside a dropped pair joins the content's trailing run, behind the terminator right after it
 - A line comment rides past a kept `)` on its `line_suffix`, printed by the outermost node ending at that run of `)`
 - Parens re-printed only when the content breaks (group-fit) hold the comment when they break, and it goes behind the terminator when they fit
-- Parens the formatter adds (no source pair) never take a comment in
+- Parens the formatter adds (no source pair) never take a comment in, except one binding to what follows it (next item)
+- The left edge: a comment in the dropped pairs there leads the outermost node starting at that edge, outside the parens added to it
+  (`left_edge_comments_start`, DIVERGENCES.md#left-edge-paren-comment).
+  One that binds to what follows it (`Comments::is_binding_comment`: a pure annotation, a type cast, a suppression) stays right before it, inside the added parens
 
 ### Moving behind a terminator (class 1)
 
@@ -282,6 +285,9 @@ The second line of each item is the drift symptom.
 - right edge walk: `right_edge_leaf_end` (the content end above, `container_inlines`) ⇄ the printers leaving their right edge child's comments to the outermost trailing pass
   (`write_right_edge` on a conditional's alternate, a binary's right operand and an arrow's expression body)
   - a line comment in dropped parens breaks a group on the first pass only (not a fixpoint)
+- left edge walk: `left_edge_comments_start` (the generated `fmt` prints a node's leading comments up to there)
+  ⇄ `expression_comments_start` (a layout decided before the expression prints, or a parent printing its leading comments itself), never `span().start`
+  - a comment in dropped parens changes the layout on the second pass only (not a fixpoint)
 - terminator set: `Comments::has_semicolon_or_closing_paren_in_range` (does the run move) ⇄ `lines_after_skipping_terminators` (deferred break measurement)
   - a deferred comment's blank lines miscounted
 - suppressed content end: `suppressed_statement_content_end` ⇄ the reprint's `;` sites (`FormatContentWithSemicolon` / `OptionalSemicolon`);
@@ -304,7 +310,7 @@ The second line of each item is the drift symptom.
 - `alias_union_hugs` and `alias_union_breaks_after_operator` asked by `AssignmentLike::layout` ⇄ asked again by `TSUnionType::write`:
   the layout returns `BreakAfterOperator` before asking when it prints the operator's line run, the only comments it prints in between
   - the `=` is laid out for one answer and the union prints the other (hug or expand, who indents)
-- `Comments::is_quiet` (the generated `fmt` fast path) ⇄ the bound of `get_trailing_comments` (the parent's end), `is_span_suppressed`, `classify_type_cast`
+- `Comments::is_quiet` (the generated `fmt` fast path) ⇄ the bound of `get_trailing_comments` (the parent's end), `is_span_suppressed`, `classify_type_cast`, `format_node_becoming_cast_target`
   - a comment near no other one is dropped or misplaced
 
 ## Known issues
@@ -321,15 +327,23 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - An own-line comment right after a kept union's `(` prints outside it (`keyof (` + break + `/* c */ X | null)` -> `keyof /* c */ (X | null)`),
   so its next node changes (a `prettier-ignore` there would target `(X | null)`, not `X`; `outer_leading_comments_len`); Prettier keeps it inside, behind the first `|`.
   The hug decision follows that placement (`first_member_comment`), so a fix changes both
-- An own-line block comment before a conditional's `?` (`cond` + break + `/* c */` + break + `? a : b`) prints after the `?` with the consequent on the next line, then joins on a second pass: not a fixpoint (Prettier too)
+- A suppression line comment binding to the left operand only, inside parens we add (`((` + break + `// prettier-ignore` + break + `a) && b) || c`), is not a fixpoint:
+  it prints right after the `(`, where a second pass suppresses the whole of the parens and indents it (`write_suppressed_expression`)
+- A line comment between a default value's `=` and a function or a call taking one (`(a = // c` + break + `() => { ... })`) trails the pattern,
+  so it rides into the body's `{` line and goes own-line there on a second pass: not a fixpoint.
+  The fix is the `=` rule of `AssignmentLike` (break + indent after a line comment)
+- A line-ending pure annotation in a `return` argument's left-edge parens (`return (/* @__PURE__ */` + break + `a() || b).c;`)
+  wraps the argument on the first pass only, not a fixpoint: it joins `a()`'s line inside the added parens, where `has_argument_leading_comments` no longer sees a break
+- A line comment on the `in` / `of` line of a `for` head (`for (a in // c` + break + `(b || c).d) {}`) moves past the parens on a second pass,
+  and a line-ending block comment after a `<T>` assertion joins the type: not a fixpoint
 - A line comment moved behind the `;` from dropped parens joins a line comment already there, merging two comments into one (Prettier too):
   `x = (b // inner` + break + `); // outer` -> `x = b; // inner // outer`, a `return` argument too.
   The fix keeps a break between them (the moved one, or the one already there, goes own-line)
 - A line comment in an arrow's assignment body parens (`x = () => (a = b // c` + break + `);`) prints outside the kept parens and breaks after `=>` on the first pass only, not a fixpoint (Prettier is stable there):
   the right edge walk stops at that body (`arrow_body_keeps_trailing_comment_inside_parens`), which holds for block comments only
-- The right edge walk (`right_edge_leaf_end`) does not go into a TS `as` / `satisfies` type, and nothing handles the left edge,
+- The right edge walk (`right_edge_leaf_end`) does not go into a TS `as` / `satisfies` type,
   so a line comment there settles only on the second pass, not a fixpoint (Prettier too):
-  `y = a + (b as (T // c` + break + `));` breaks after `y =`, `{(` + break + `// c` + break + `a) + b}` glues `a + b` after the comment in the container
+  `y = a + (b as (T // c` + break + `));` breaks after `y =`
 
 ### Layout
 

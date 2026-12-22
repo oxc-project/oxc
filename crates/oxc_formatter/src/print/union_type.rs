@@ -26,7 +26,10 @@ use crate::{
     },
     parentheses::NeedsParentheses,
     print::FormatWrite,
-    utils::{suppressed::write_suppressed_expression, typecast::outer_leading_comments_len},
+    utils::{
+        suppressed::write_suppressed_expression,
+        typecast::{BindingComment, outer_leading_comments_len},
+    },
     write,
 };
 
@@ -520,8 +523,8 @@ fn format_union_types<'a>(
         {
             write_suppressed_expression(
                 element_span,
-                element_span.start,
                 element.needs_parentheses(f),
+                BindingComment::Outside,
                 f,
             );
         } else if should_hug {

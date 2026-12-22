@@ -77,7 +77,7 @@ use crate::{
         array::write_array_node,
         assignment_like::AssignmentLike,
         conditional::ConditionalLike,
-        expression::{ExpressionLeftSide, LeftSide},
+        expression::{ExpressionLeftSide, expression_comments_start, left_edge_comments_start},
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, format_content_without_comments_after,
         },
@@ -115,19 +115,6 @@ use self::{
 
 pub trait FormatWrite<'ast> {
     fn write(&self, f: &mut JsFormatter<'_, 'ast>);
-
-    /// Position bounding the node's leading comments in the generated `fmt`:
-    /// pending comments ending at or before it print as the node's leading comments,
-    /// OUTSIDE any formatter-added parentheses.
-    /// Defaults to the node's span start; overridden when the span starts at a leftmost
-    /// descendant's dropped source parenthesis whose inner comments lead the node itself
-    /// (`((/* c */ a), b)`: the sequence spans from the dropped `(`, the comment leads the sequence).
-    fn leading_comments_start(&self) -> u32
-    where
-        Self: GetSpan,
-    {
-        self.span().start
-    }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, IdentifierName<'a>> {
@@ -312,8 +299,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UpdateExpression<'a>> {
 /// Three comment positions qualify:
 /// - before the argument: `!(/* c */ a && b)`
 /// - after it, before the closing source paren: `!(a && b /* c */)`
-/// - a JSDoc cast at the argument's left edge, which prints right after the operator once the parens around it drop:
-///   `!(/** @type {T} */ (a)).b` prints as `!/** @type {T} */ (a).b` does, `!(/** @type {T} */ (a).b)`
+/// - at the argument's left edge, which prints right after the operator once the parens around it drop:
+///   `!(/* c */ a).b` prints as `!/* c */ a.b` does, `!(/* c */ a.b)`
 ///
 /// When this holds, these parentheses are the only pair:
 /// the argument must skip its own `needs_parentheses` and any paren-driven indent layout.
@@ -323,15 +310,10 @@ pub fn unary_argument_takes_comment_parens(
     f: &JsFormatter<'_, '_>,
 ) -> bool {
     let unary_span = unary.span();
-    let argument_span = unary.argument.span();
     let comments = f.comments();
-    comments.has_any_comment_in_range(unary_span.start, argument_span.start)
-        || comments.has_any_comment_in_range(argument_span.end, unary_span.end)
-        || (comments.has_any_comment_in_range(argument_span.start, argument_span.end)
-            && LeftSide::Expression(&unary.argument)
-                .iter()
-                .skip(1)
-                .any(|left| is_cast_target(left.span(), f)))
+    comments
+        .has_any_comment_in_range(unary_span.start, expression_comments_start(&unary.argument, f))
+        || comments.has_any_comment_in_range(unary.argument.span().end, unary_span.end)
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UnaryExpression<'a>> {
@@ -650,9 +632,14 @@ fn write_leading_comments_with_asi_guard<'a>(
     verbatim: bool,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    let start = stmt.span().start;
     let needs_semicolon = f.options().semicolons == Semicolons::AsNeeded
         && expression_statement_needs_semicolon(stmt, f, verbatim);
+    // The ones in the dropped parens at the left edge print before the guard too, where a second pass finds them
+    let start = if needs_semicolon && !verbatim {
+        left_edge_comments_start(&stmt.expression().as_kind().as_ast_nodes(), f)
+    } else {
+        stmt.span().start
+    };
     let leading_comments = f.context().comments().comments_before(start);
     let split = if needs_semicolon
         && leading_comments.last().is_some_and(|last| f.comments().is_type_cast_comment(last))
@@ -957,7 +944,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForStatement<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForInStatement<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let comments = f.context().comments().own_line_comments_before(self.right.span().start);
+        let right_start = expression_comments_start(&self.right, f);
+        let comments = f.context().comments().own_line_comments_before(right_start);
         let left = self.left();
         let body = self.body();
 
@@ -997,7 +985,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForInStatement<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForOfStatement<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let comments = f.context().comments().own_line_comments_before(self.right.span().start);
+        let right_start = expression_comments_start(&self.right, f);
+        let comments = f.context().comments().own_line_comments_before(right_start);
 
         let r#await = self.r#await();
         let left = self.left();
@@ -1191,23 +1180,33 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameterRest<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentPattern<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let left = self.left().memoized();
-        // Format `left` early before writing leading comments, so that comments
-        // inside `left` are not treated as leading comments of `= right`
-        left.inspect(f);
-        let comments = f.context().comments().own_line_comments_before(self.right.span().start);
-        write!(
-            f,
-            [
-                FormatLeadingComments::Comments(comments),
-                group(&left),
-                space(),
-                "=",
-                space(),
-                self.right()
-            ]
-        );
+        write_with_default_value(&self.left(), self.right(), f);
     }
+}
+
+/// A pattern or a parameter with its default value: `left = right`.
+fn write_with_default_value<'a>(
+    left: &impl Format<'a, JsFormatContext<'a>>,
+    right: AstNode<'_, 'a, Expression<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let left = left.memoized();
+    // Format `left` early before writing leading comments, so that comments
+    // inside `left` are not treated as leading comments of `= right`
+    left.inspect(f);
+
+    // Including the ones in the dropped parens of the value (`a = (// c` + break + `b, c).d`)
+    let right_start = expression_comments_start(right.inner(), f);
+    let own_line = f.context().comments().own_line_comments_before(right_start);
+    write!(f, [FormatLeadingComments::Comments(own_line), group(&left)]);
+
+    // The end-of-line ones trail `left`, which takes them itself when they are not in parens
+    let rest = f.context().comments().comments_before(right_start);
+    if rest.last().is_some_and(Comment::followed_by_newline) {
+        write!(f, FormatTrailingComments::Comments(rest));
+    }
+
+    write!(f, [space(), "=", space(), right]);
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ObjectPattern<'a>> {

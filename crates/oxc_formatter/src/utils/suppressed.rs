@@ -4,9 +4,14 @@ use oxc_span::Span;
 
 use crate::{
     Format,
-    formatter::{prelude::*, trivia::FormatTrailingComments},
+    formatter::{
+        prelude::*,
+        trivia::{FormatLeadingComments, FormatTrailingComments},
+    },
     print::write_comments_before_closing_paren,
-    utils::typecast::{format_leading_comments_and_open_paren, write_suppressed_cast_target},
+    utils::typecast::{
+        BindingComment, format_leading_comments_and_open_paren, write_suppressed_cast_target,
+    },
     write,
 };
 
@@ -23,15 +28,36 @@ use crate::{
 /// so callers must not add parens of their own around this call.
 pub fn write_suppressed_expression(
     span: Span,
-    leading_comments_start: u32,
     needs_parentheses: bool,
+    binding_comment: BindingComment,
     f: &mut JsFormatter<'_, '_>,
 ) {
     if write_suppressed_cast_target(span, f) {
         return;
     }
 
-    format_leading_comments_and_open_paren(span, leading_comments_start, needs_parentheses, f);
+    // A line-ending one opens a block in the added parens:
+    // ```js
+    // (
+    //   // prettier-ignore
+    //   a  ||  b
+    // ).c;
+    // ```
+    if needs_parentheses
+        && binding_comment == BindingComment::Inside
+        && let Some((rest, comment)) =
+            f.context().comments().split_binding_comment_before(span.start)
+        && comment.last().is_some_and(Comment::followed_by_newline)
+    {
+        let content = format_with(|f| {
+            write!(f, [FormatLeadingComments::Comments(comment), FormatSuppressedNode(span)]);
+            write_comments_before_closing_paren(f, span.end);
+        });
+        write!(f, [FormatLeadingComments::Comments(rest), "(", block_indent(&content), ")"]);
+        return;
+    }
+
+    format_leading_comments_and_open_paren(span, span.start, needs_parentheses, binding_comment, f);
     FormatSuppressedNode(span).fmt(f);
     if needs_parentheses {
         // The trailing run before a surviving source `)` prints inside the pair (the verbatim node is one line, no group breaks for it);
