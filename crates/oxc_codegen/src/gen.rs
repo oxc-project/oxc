@@ -1580,6 +1580,13 @@ impl Codegen<'_> {
         self.print_parenthesized_expression(expr, ctx);
         true
     }
+
+    fn print_unary_operand(&mut self, id: NodeId, argument: &Expression<'_>, ctx: Context) {
+        if !self.try_print_parenthesized_value(id, argument, ctx) {
+            self.print_leading_comments_before_expression(argument);
+            argument.print_expr(self, Precedence::Exponentiation, ctx);
+        }
+    }
 }
 
 impl Gen for IdentifierReference<'_> {
@@ -2340,10 +2347,7 @@ impl GenExpr for UnaryExpression<'_> {
                 p.prev_op = Some(self.operator.into());
                 p.prev_op_end = p.code().len();
             }
-            if !p.try_print_parenthesized_value(self.node_id(), &self.argument, ctx) {
-                p.print_leading_comments_before_expression(&self.argument);
-                self.argument.print_expr(p, Precedence::Exponentiation, ctx);
-            }
+            p.print_unary_operand(self.node_id(), &self.argument, ctx);
         });
     }
 }
@@ -2773,10 +2777,7 @@ impl GenExpr for AwaitExpression<'_> {
             p.add_source_mapping(self.span);
             p.print_str("await");
             p.print_soft_space();
-            if !p.try_print_parenthesized_value(self.node_id(), &self.argument, ctx) {
-                p.print_leading_comments_before_expression(&self.argument);
-                self.argument.print_expr(p, Precedence::Exponentiation, ctx);
-            }
+            p.print_unary_operand(self.node_id(), &self.argument, ctx);
         });
     }
 }
