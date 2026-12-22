@@ -1194,6 +1194,19 @@ impl<'a> Codegen<'a> {
                     self.print_soft_space();
                 }
                 match argument {
+                    // An opening parenthesis or comma already separates the name.
+                    Argument::Identifier(ident) => {
+                        let name = self.get_identifier_reference_name(ident);
+                        self.add_source_mapping_for_name(ident.span, name);
+                        self.print_name(name);
+                    }
+                    Argument::NumericLiteral(num) => {
+                        num.gen_expr(self, Precedence::Comma, Context::empty());
+                    }
+                    Argument::StringLiteral(lit) => lit.print(self, Context::empty()),
+                    Argument::ObjectExpression(obj) => {
+                        obj.gen_expr(self, Precedence::Comma, Context::empty());
+                    }
                     Argument::SpreadElement(_)
                     | Argument::JSXElement(_)
                     | Argument::JSXFragment(_)
