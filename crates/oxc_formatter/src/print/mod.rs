@@ -80,10 +80,11 @@ use crate::{
         conditional::ConditionalLike,
         expression::{
             ExpressionLeftSide, expression_comments_start, left_edge_comments_start,
-            left_edge_leaf_start, write_delimited,
+            outer_comments_end,
         },
         format_node_without_trailing_comments::{
-            FormatNodeWithoutTrailingComments, format_content_without_comments_after,
+            FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
+            format_content_without_comments_after,
         },
         is_keyword_property_key,
         object::{
@@ -320,13 +321,31 @@ pub fn unary_argument_takes_comment_parens(
         || comments.has_any_comment_in_range(unary.argument.span().end, unary_span.end)
 }
 
+/// Whether every comment of [`unary_argument_takes_comment_parens`] is in a pair the argument starts with and re-prints:
+/// `!(/* c */ a || b).c` needs no second one. A binary-like argument gets the unary's pair either way.
+fn unary_argument_starts_with_kept_parens<'a>(
+    unary: &AstNode<'_, 'a, UnaryExpression<'a>>,
+    f: &JsFormatter<'_, 'a>,
+) -> bool {
+    let argument = unary.argument();
+    if argument.is_binaryish() {
+        return false;
+    }
+    let outer_end = outer_comments_end(&argument, f);
+    let comments = f.comments();
+    !comments.has_any_comment_in_range(unary.span.start, outer_end)
+        && !comments.has_any_comment_in_range(argument.span().end, unary.span.end)
+}
+
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UnaryExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, self.operator().as_str());
         if self.operator().is_keyword() {
             write!(f, space());
         }
-        if unary_argument_takes_comment_parens(self, f) {
+        if unary_argument_takes_comment_parens(self, f)
+            && !unary_argument_starts_with_kept_parens(self, f)
+        {
             write!(
                 f,
                 [group(&format_args!(token("("), soft_block_indent(&self.argument()), token(")")))]
@@ -445,7 +464,10 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Super> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AwaitExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let format_inner = format_with(|f| write!(f, ["await", space(), self.argument()]));
+        // The comments staying inside its parens are left to it, for the block they may indent
+        let format_inner = format_with(|f| {
+            write!(f, [format_leading_comments(self.span), "await", space(), self.argument()]);
+        });
 
         let is_callee_or_object = self.parent().is_member_object_span(self.span)
             || self.parent().is_call_like_callee_span(self.span);
@@ -751,9 +773,9 @@ struct FormatParenHeadExpression<'a, 'b> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatParenHeadExpression<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        // `FormatNodeWithoutTrailingComments` already handles suppression comments internally,
+        // It already handles suppression comments internally,
         // so no separate `has_trailing_suppression_comment` check is needed here.
-        write!(f, FormatNodeWithoutTrailingComments(self.expression));
+        write!(f, FormatExpressionWithoutTrailingComments(self.expression));
         // Comments before the head's closing paren print inside the parens,
         // also from between a parenthesized expression's re-printed `)` and it
         // (`if ((0, 0) /* c */) {}` keeps the comment inside);
@@ -958,7 +980,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForStatement<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForInStatement<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let right_start = expression_comments_start(&self.right, f);
+        let right_start = outer_comments_end(&self.right(), f);
         let comments = f.context().comments().own_line_comments_before(right_start);
         let left = self.left();
         let body = self.body();
@@ -1009,7 +1031,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForInStatement<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForOfStatement<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let right_start = expression_comments_start(&self.right, f);
+        let right_start = outer_comments_end(&self.right(), f);
         let comments = f.context().comments().own_line_comments_before(right_start);
 
         let r#await = self.r#await();
@@ -1230,7 +1252,7 @@ fn write_with_default_value<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     // Including the ones in the dropped parens of the value (`a = (// c` + break + `b, c).d`)
-    let right_start = expression_comments_start(right.inner(), f);
+    let right_start = outer_comments_end(&right, f);
     let comments = f.context().comments();
     if !comments.has_comment_before(right_start) {
         return write!(f, [group(left), space(), "=", space(), right]);

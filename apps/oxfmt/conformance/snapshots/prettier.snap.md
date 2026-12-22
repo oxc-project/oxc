@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 904/999 | 90.49% | 1 | 12 | 19 | 1 |  | 62 |
+| javascript | 902/999 | 90.29% | 1 | 12 | 21 | 1 |  | 62 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 554/608 | 91.12% |  | 4 | 9 |  | 1 | 40 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -39,7 +39,7 @@
   - ❓unclassified
 - externals/prettier/js/class-comment/misc.js (💥, 66.67%)
   - ❓unclassified
-- externals/prettier/js/class-comment/superclass-2.js (💥, 50.00%)
+- externals/prettier/js/class-comment/superclass-2.js (💥, 75.00%)
   - ❓unclassified
 - externals/prettier/js/class-comment/superclass.js (💥, 70.33%)
   - ❓unclassified
@@ -161,9 +161,13 @@
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/js/comments/variable-declarator.js (💥💥, 82.35%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
+- externals/prettier/js/comments/while-like/if.js (💥, 98.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/comments/while-like/switch.js (💥, 97.83%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
-- externals/prettier/js/comments/while-like/with.js (💥, 98.00%)
+- externals/prettier/js/comments/while-like/while.js (💥, 97.62%)
+  - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
+- externals/prettier/js/comments/while-like/with.js (💥, 96.00%)
   - crates/oxc_formatter/DIVERGENCES.md#with-object-binary-indent
 - externals/prettier/js/conditional-expression/comments.js (💥, 97.14%)
   - crates/oxc_formatter/DIVERGENCES.md#conditional-operator-own-line-comment
@@ -205,7 +209,7 @@
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/ternaries/indent-after-paren.js (💥💥💥💥, 99.14%)
   - crates/oxc_formatter/DIVERGENCES.md#computed-member-object-paren-break
-- externals/prettier/js/unary-expression/comments.js (💥, 97.88%)
+- externals/prettier/js/unary-expression/comments.js (💥, 95.76%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/jsx/ignore/spread.js (💥, 90.48%)
   - crates/oxc_formatter/DIVERGENCES.md#jsx-spread-suppression

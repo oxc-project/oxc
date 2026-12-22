@@ -5,16 +5,10 @@ use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
 use crate::{
-    ast_nodes::{AstNode, AstNodeKind, AstNodes},
-    formatter::{
-        JsFormatContext, JsFormatter, JsFormatterExt as _,
-        prelude::{Format, block_indent, format_with},
-    },
-    utils::{
-        format_node_without_trailing_comments::format_content_without_comments_after,
-        typecast::{CastCommentGap, classify_cast_comment_gap},
-    },
-    write,
+    ast_nodes::{AstNode, AstNodes},
+    formatter::{JsFormatter, JsFormatterExt as _},
+    parentheses::{NeedsParentheses, is_parenthesized_in_source},
+    utils::typecast::{CastCommentGap, classify_cast_comment_gap, is_inline_block},
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -66,46 +60,47 @@ impl<'a, 'b> ExpressionLeftSide<'a, 'b> {
         };
         // Allocate only when the walk continues
         LeftSide::of(&node.as_ast_nodes(), assignment)?;
-        Self::left_of(node.in_arena(allocator), assignment, allocator)
+        Self::left_of(&node.in_arena(allocator).as_ast_nodes(), assignment, allocator)
     }
 
     /// [LeftSide::of] with [AstNode]s, for a walk that needs the parents.
     fn left_of(
-        node: &'b AstNodeKind<'b, 'a>,
+        node: &AstNodes<'b, 'a>,
         assignment: bool,
         allocator: &'a Allocator,
     ) -> Option<Self> {
         let left = match node {
-            AstNodeKind::SequenceExpression(expr) => expr.expressions().first().map(Into::into),
-            AstNodeKind::StaticMemberExpression(expr) => Some(expr.object().into()),
-            AstNodeKind::ComputedMemberExpression(expr) => Some(expr.object().into()),
-            AstNodeKind::PrivateFieldExpression(expr) => Some(expr.object().into()),
-            AstNodeKind::TaggedTemplateExpression(expr) => Some(expr.tag().into()),
-            AstNodeKind::CallExpression(expr) => Some(expr.callee().into()),
-            AstNodeKind::ConditionalExpression(expr) => Some(expr.test().into()),
-            AstNodeKind::TSAsExpression(expr) => Some(expr.expression().into()),
-            AstNodeKind::TSSatisfiesExpression(expr) => Some(expr.expression().into()),
-            AstNodeKind::TSNonNullExpression(expr) => Some(expr.expression().into()),
-            AstNodeKind::TSInstantiationExpression(expr) => Some(expr.expression().into()),
-            AstNodeKind::TSTypeAssertion(expr) if assignment => Some(expr.expression().into()),
-            AstNodeKind::AssignmentExpression(expr) => Some(expr.left().into()),
-            AstNodeKind::UpdateExpression(expr) => {
+            AstNodes::SequenceExpression(expr) => expr.expressions().first().map(Into::into),
+            AstNodes::StaticMemberExpression(expr) => Some(expr.object().into()),
+            AstNodes::ComputedMemberExpression(expr) => Some(expr.object().into()),
+            AstNodes::PrivateFieldExpression(expr) => Some(expr.object().into()),
+            AstNodes::TaggedTemplateExpression(expr) => Some(expr.tag().into()),
+            AstNodes::CallExpression(expr) => Some(expr.callee().into()),
+            AstNodes::ConditionalExpression(expr) => Some(expr.test().into()),
+            AstNodes::TSAsExpression(expr) => Some(expr.expression().into()),
+            AstNodes::TSSatisfiesExpression(expr) => Some(expr.expression().into()),
+            AstNodes::TSNonNullExpression(expr) => Some(expr.expression().into()),
+            AstNodes::TSInstantiationExpression(expr) => Some(expr.expression().into()),
+            AstNodes::TSTypeAssertion(expr) if assignment => Some(expr.expression().into()),
+            AstNodes::AssignmentExpression(expr) => Some(expr.left().into()),
+            AstNodes::UpdateExpression(expr) => {
                 if expr.prefix {
                     None
                 } else {
                     Some(expr.argument().into())
                 }
             }
-            AstNodeKind::BinaryExpression(binary) => Some(binary.left().into()),
-            AstNodeKind::LogicalExpression(logical) => Some(logical.left().into()),
-            AstNodeKind::ChainExpression(chain) => {
-                Self::left_of(chain.expression().as_kind().in_arena(allocator), false, allocator)
+            AstNodes::BinaryExpression(binary) => Some(binary.left().into()),
+            AstNodes::LogicalExpression(logical) => Some(logical.left().into()),
+            AstNodes::ChainExpression(chain) => {
+                let element = chain.expression().as_kind().in_arena(allocator);
+                Self::left_of(&element.as_ast_nodes(), false, allocator)
             }
             _ => None,
         };
         debug_assert_eq!(
             left.map(|left| left.span()),
-            LeftSide::of(&node.as_ast_nodes(), assignment).map(|left| left.span())
+            LeftSide::of(node, assignment).map(|left| left.span())
         );
         left
     }
@@ -261,31 +256,116 @@ pub fn is_member_expression_without_chain_wrappers(expression: &Expression<'_>) 
 /// Position bounding the leading comments of the expression `node` at `span`:
 /// those up to its leftmost leaf, inside the dropped parens at its left edge
 /// (the span starts at the outermost source `(` there), lead the outermost node starting there,
-/// and print outside the parens it adds, where a second pass finds them.
+/// where a second pass finds them.
 /// ```js
-/// (/* c */ a ? b : c) && d || e;
+/// (/* c */ a).b || c;
 /// // ->
-/// /* c */ ((a ? b : c) && d) || e;
+/// /* c */ a.b || c;
 /// ```
-/// Stops before a comment that binds to what follows it (`Comments::is_binding_comment`).
+/// Stops before one inside parens the output keeps ([left_edge_outer_end]),
+/// and before one that binds to what follows it (`Comments::is_binding_comment`).
 /// The span's start when there is no such comment.
-pub fn left_edge_comments_start(node: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> u32 {
+pub fn left_edge_comments_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> u32 {
+    let start = node.span().start;
+    let end = left_edge_outer_end(node, f);
+    let comments = f.context().comments();
+    // A binding comment right before the span keeps the ones after it in place
+    if end == start || comments.is_preceded_by_binding_comment(start) {
+        return start;
+    }
+    comments
+        .all_comments_in_range(start, end)
+        .find(|comment| comments.is_binding_comment(comment))
+        .map_or(end, |comment| comment.span.start)
+}
+
+/// Where the comments at the left edge of `node` that print outside of its kept parens end:
+/// before the first same-line block comment inside a source pair that `node` or a node starting it re-prints
+/// (it stays inside, as one at the right edge does, DIVERGENCES.md#kept-paren-comment-position), or at the leftmost leaf.
+/// The span's start without a comment up to there.
+pub fn left_edge_outer_end<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> u32 {
     let start = node.span().start;
     if !may_have_left_edge_comment(start, f) {
         return start;
     }
     let comments = f.context().comments();
     let leaf_start = left_edge_leaf_start(node, f);
-    // A binding comment right before the span keeps the ones after it in place
-    if !comments.has_any_comment_in_range(start, leaf_start)
-        || comments.is_preceded_by_binding_comment(start)
+    let Some(last) = comments.all_comments_in_range(start, leaf_start).last() else {
+        return start;
+    };
+    if !is_inline_block(last) {
+        return leaf_start;
+    }
+    // Behind a line or an own-line one, an inline one leads with it
+    let inline_start = comments
+        .all_comments_in_range(start, leaf_start)
+        .filter(|comment| !is_inline_block(comment))
+        .last()
+        .map_or(start, |comment| comment.span.end);
+    let first_inside = |span: Span| {
+        comments
+            .all_comments_in_range(inline_start, leaf_start)
+            .find(|comment| {
+                comment.span.start >= span.start
+                    || !comments.has_character_in_range(comment.span.start, span.start, b'(')
+            })
+            .map(|comment| comment.span.start)
+    };
+
+    if node.needs_parentheses(f) && is_parenthesized_in_source(node.span(), node.parent(), f) {
+        return first_inside(node.span()).unwrap_or(leaf_start);
+    }
+    let allocator = f.allocator();
+    let mut side = ExpressionLeftSide::left_of(node, false, allocator);
+    while let Some(ExpressionLeftSide::Expression(expression)) = side {
+        let span = expression.span();
+        if span.start > leaf_start {
+            break;
+        }
+        // The outermost kept pair holds those of the pairs in it too
+        if expression.needs_parentheses(f)
+            && is_parenthesized_in_source(span, expression.parent(), f)
+        {
+            return first_inside(span).unwrap_or(leaf_start);
+        }
+        side = ExpressionLeftSide::Expression(expression).left(allocator);
+    }
+    leaf_start
+}
+
+/// Where the first of the same-line block comments right behind the `(` of the source pair around the node at `span` starts,
+/// for a node re-printing that pair (they stay inside it).
+pub fn own_kept_paren_comment_start(
+    span: Span,
+    parent: &AstNodes<'_, '_>,
+    f: &JsFormatter<'_, '_>,
+) -> Option<u32> {
+    let mut start = span.start;
+    for comment in f.comments().all_comments_before(span.start).iter().rev() {
+        if !is_inline_block(comment)
+            || !f
+                .source_text()
+                .all_bytes_match(comment.span.end, start, |b| b.is_ascii_whitespace())
+        {
+            break;
+        }
+        start = comment.span.start;
+    }
+    (start < span.start && is_parenthesized_in_source(span, parent, f)).then_some(start)
+}
+
+/// [left_edge_outer_end] for a parent asking before the node prints: those in the node's own source pair, before its span,
+/// stay inside too when it re-prints that pair.
+pub fn outer_comments_end<'a>(
+    expression: &AstNode<'_, 'a, Expression<'a>>,
+    f: &JsFormatter<'_, 'a>,
+) -> u32 {
+    if let Some(start) = own_kept_paren_comment_start(expression.span(), expression.parent(), f)
+        && expression.needs_parentheses(f)
     {
         return start;
     }
-    comments
-        .all_comments_in_range(start, leaf_start)
-        .find(|comment| comments.is_binding_comment(comment))
-        .map_or(leaf_start, |comment| comment.span.start)
+    left_edge_outer_end(&expression.as_kind().as_ast_nodes(), f)
 }
 
 /// [left_edge_leaf_start] of an expression without its parents, for the layout decisions made before it prints.

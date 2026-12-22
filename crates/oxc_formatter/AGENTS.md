@@ -188,7 +188,8 @@ A comment leaves a source pair only because the pair is dropped (DIVERGENCES.md#
   - a JSX element's never hold a same-line block comment, it goes behind the terminator either way:
     the statement printing the `;` is not the one printing the parens
 - Parens the formatter adds (no source pair) never take a comment in, except one binding to what follows it (next item)
-- The left edge: a comment in the dropped pairs there leads the outermost node starting at that edge, outside the parens added to it
+- The left edge: a same-line block comment inside a pair the output keeps stays inside it, as at the right edge (`left_edge_outer_end`).
+  Any other one there leads the outermost node starting at that edge, outside the parens added to it
   (`left_edge_comments_start`, DIVERGENCES.md#left-edge-paren-comment).
   One that binds to what follows it (`Comments::is_binding_comment`: a pure annotation, a type cast, a suppression) stays right before it, inside the added parens
 
@@ -304,7 +305,8 @@ The second line of each item is the drift symptom.
   (`write_right_edge` on a conditional's alternate, a binary's right operand and an arrow's expression body)
   - a line comment in dropped parens breaks a group on the first pass only (not a fixpoint)
 - left edge walk: `left_edge_comments_start` (the generated `fmt` prints a node's leading comments up to there)
-  ⇄ `expression_comments_start` (a layout decided before the expression prints, or a parent printing its leading comments itself), never `span().start`
+  ⇄ `expression_comments_start` (a layout decided before the expression prints), never `span().start`
+  ⇄ `outer_comments_end` (a parent printing them in front of a token of its own: a unary, a JSX spread, an arrow)
   - a comment in dropped parens changes the layout on the second pass only (not a fixpoint)
 - terminator set: `Comments::has_semicolon_or_closing_paren_in_range` (does the run move) ⇄ `lines_after_skipping_terminators` (deferred break measurement)
   - a deferred comment's blank lines miscounted
@@ -350,6 +352,9 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - A second comment behind the `;` of a do-while's body (`do b // c` + break + `; // d` + break + `while (e)`) is indented as the body on the first pass only, not a fixpoint
 - Two comments around a member's `.` or `[` at an uncommon place, not a fixpoint: `return (a || b // c` + break + `) // d` + break + `.c;`,
   `a // c` + break + `?.b?./* d */[c](e);`, an own-line one before `[` in an optional chain, one around the `.` of `import.meta`
+- A comment kept right behind the `(` of an arrow chain called at once (`(/* c */ (a) => (b) => c)()`) ends that line where the chain breaks,
+  so a second pass prints it before the `(`, not a fixpoint: the chain indents itself inside the parens, behind the comment
+- A block comment before the `)` of an expression kept in parens in a `for (;;)` slot or a `case` prints outside them (`for (;(x = y /* c */);)`)
 - A blank line before a comment in an argument's dropped parens (`f(a, (` + blank line + `/* c */ b))`) breaks the arguments on the first pass only, not a fixpoint
 - A line comment on the `in` / `of` line of a `for` head (`for (a in // c` + break + `(b || c).d) {}`) moves past the parens on a second pass,
   and a line-ending block comment after a `<T>` assertion joins the type: not a fixpoint

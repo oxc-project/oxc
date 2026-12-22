@@ -7,11 +7,13 @@ use crate::{
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _, trivia::format_leading_comments,
     },
-    print::semicolon::right_edge_leaf_end,
+    parentheses::NeedsParentheses,
+    print::semicolon::{kept_parens_content_end, right_edge_leaf_end},
     utils::{
         suppressed::FormatSuppressedNode,
         typecast::{cast_target_end, is_cast_target},
     },
+    write,
 };
 
 /// Generic wrapper for formatting a node without its trailing comments.
@@ -39,6 +41,29 @@ where
         }
 
         format_content_without_comments_after(self.0, node_end, f);
+    }
+}
+
+/// [`FormatNodeWithoutTrailingComments`] for an expression:
+/// the block comments in a source pair it re-prints are not trailing, it prints them inside ([`kept_parens_content_end`]).
+pub struct FormatExpressionWithoutTrailingComments<'a, 'b>(pub &'b AstNode<'b, 'a, Expression<'a>>);
+
+impl<'a> Format<'a, JsFormatContext<'a>> for FormatExpressionWithoutTrailingComments<'a, '_> {
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        // The common case, no comment in the whole parent
+        if !f.comments().has_comment_before(self.0.parent().span().end) {
+            return write!(f, self.0);
+        }
+        let end = kept_parens_content_end(self.0, f);
+        if f.comments().has_trailing_suppression_comment(end) && self.0.needs_parentheses(f) {
+            // The node prints it inside the parens it needs
+            write!(f, self.0);
+        } else if end == self.0.span().end {
+            // No kept pair to print comments in: as everywhere else (a cast target, a suppression comment)
+            write!(f, FormatNodeWithoutTrailingComments(self.0));
+        } else {
+            format_content_without_comments_after(self.0, end, f);
+        }
     }
 }
 

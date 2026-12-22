@@ -16,7 +16,8 @@ use crate::{
     utils::{
         expression::left_edge_comments_start,
         format_node_without_trailing_comments::{
-            FormatNodeWithoutTrailingComments, write_right_edge,
+            FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
+            write_right_edge,
         },
     },
     write,
@@ -351,7 +352,7 @@ impl<'a> FormatConditionalLike<'a, '_> {
         let format_inner = format_with(|f| {
             let (start, end) = match self.conditional {
                 ConditionalLike::ConditionalExpression(conditional) => {
-                    write!(f, FormatNodeWithoutTrailingComments(&conditional.test()));
+                    write!(f, FormatExpressionWithoutTrailingComments(&conditional.test()));
                     (conditional.test.span().end, conditional.consequent.span().start)
                 }
                 ConditionalLike::TSConditionalType(conditional) => {
@@ -420,7 +421,10 @@ impl<'a> FormatConditionalLike<'a, '_> {
             let format_consequent_with_trailing_comments = format_with(|f| {
                 let (start, end) = match self.conditional {
                     ConditionalLike::ConditionalExpression(conditional) => {
-                        write!(f, FormatNodeWithoutTrailingComments(&conditional.consequent()));
+                        write!(
+                            f,
+                            FormatExpressionWithoutTrailingComments(&conditional.consequent())
+                        );
                         (conditional.consequent.span().end, conditional.alternate.span().start)
                     }
                     ConditionalLike::TSConditionalType(conditional) => {
@@ -479,7 +483,7 @@ impl<'a> FormatConditionalLike<'a, '_> {
                     if keeps_comments {
                         write!(f, alternate);
                     } else {
-                        write!(f, FormatNodeWithoutTrailingComments(&alternate));
+                        write!(f, FormatExpressionWithoutTrailingComments(&alternate));
                     }
                 });
                 write_right_edge(

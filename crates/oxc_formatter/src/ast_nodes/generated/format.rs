@@ -712,6 +712,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, IdentifierReference
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -813,6 +814,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ThisExpression> {
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -871,6 +873,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayExpression<'a>
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -985,6 +988,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectExpression<'a
             } else {
                 BindingComment::InsideUnlessPure
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1178,6 +1182,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TemplateLiteral<'a>
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1237,6 +1242,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TaggedTemplateExpre
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1342,6 +1348,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ComputedMemberExpre
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1401,6 +1408,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, StaticMemberExpress
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1460,6 +1468,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PrivateFieldExpress
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1517,6 +1526,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, CallExpression<'a>>
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1574,6 +1584,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NewExpression<'a>> 
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1631,6 +1642,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportMeta> {
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1688,6 +1700,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NewTarget> {
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1794,6 +1807,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, UpdateExpression<'a
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1852,6 +1866,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, UnaryExpression<'a>
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1910,6 +1925,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BinaryExpression<'a
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -1969,6 +1985,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PrivateInExpression
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -2028,6 +2045,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, LogicalExpression<'
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -2087,6 +2105,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ConditionalExpressi
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -2146,6 +2165,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentExpressio
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -2526,6 +2546,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SequenceExpression<
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -2583,6 +2604,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Super> {
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -2635,12 +2657,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AwaitExpression<'a>
             self.span(),
             left_edge_comments_start(&AstNodes::AwaitExpression(self), f),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::AwaitExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
+            if needs_parentheses { BindingComment::LeftToChild } else { BindingComment::Inside },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -2699,6 +2717,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ChainExpression<'a>
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -2792,6 +2811,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ParenthesizedExpres
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -3866,6 +3886,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Function<'a>> {
             } else {
                 BindingComment::InsideUnlessPure
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -4021,6 +4042,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrowFunctionExpres
             } else {
                 BindingComment::InsideUnlessPure
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -4079,6 +4101,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, YieldExpression<'a>
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -4136,6 +4159,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Class<'a>> {
             } else {
                 BindingComment::InsideUnlessPure
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -4461,6 +4485,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportExpression<'a
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -4863,6 +4888,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, V8IntrinsicExpressi
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -4920,6 +4946,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BooleanLiteral> {
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -4977,6 +5004,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NullLiteral> {
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -5034,6 +5062,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NumericLiteral<'a>>
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -5091,6 +5120,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, StringLiteral<'a>> 
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -5148,6 +5178,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BigIntLiteral<'a>> 
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -5205,6 +5236,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, RegExpLiteral<'a>> 
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -6359,6 +6391,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSConditionalType<'
             self.span().start,
             needs_parentheses,
             BindingComment::Outside,
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -6439,6 +6472,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSIntersectionType<
             self.span().start,
             needs_parentheses,
             BindingComment::Outside,
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -6514,6 +6548,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeOperator<'a>>
             self.span().start,
             needs_parentheses,
             BindingComment::Outside,
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -7657,6 +7692,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSInferType<'a>> {
             self.span().start,
             needs_parentheses,
             BindingComment::Outside,
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -7710,6 +7746,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeQuery<'a>> {
             self.span().start,
             needs_parentheses,
             BindingComment::Outside,
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -7858,6 +7895,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSFunctionType<'a>>
             self.span().start,
             needs_parentheses,
             BindingComment::Outside,
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -7911,6 +7949,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSConstructorType<'
             self.span().start,
             needs_parentheses,
             BindingComment::Outside,
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -8012,6 +8051,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSAsExpression<'a>>
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -8071,6 +8111,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSSatisfiesExpressi
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -8129,6 +8170,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeAssertion<'a>
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -8265,6 +8307,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNonNullExpression
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -8390,6 +8433,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSInstantiationExpr
             } else {
                 BindingComment::Inside
             },
+            Some(self.parent()),
             f,
         );
         self.write(f);

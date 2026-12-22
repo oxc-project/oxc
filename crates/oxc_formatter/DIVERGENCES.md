@@ -564,16 +564,19 @@ x =
 ## kept-paren-comment-position
 
 - Why: uniform-rule (comment position kept)
-- Pin: `tests/fixtures/js/comments/parenthesized-trailing-comment.js`, `tests/fixtures/js/comments/kept-paren-comment.js`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`
+- Pin: `tests/fixtures/js/comments/parenthesized-trailing-comment.js`, `tests/fixtures/js/comments/kept-paren-comment.js`, `tests/fixtures/js/comments/left-edge-kept-paren-comment.jsx`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`
 - Conformance:
   - `externals/prettier/js/sequence-expression/parenthesized-trailing-comment.js`
   - `externals/prettier/js/unary-expression/comments.js`
+  - `externals/prettier/js/comments/while-like/if.js`
   - `externals/prettier/js/comments/while-like/switch.js`
+  - `externals/prettier/js/comments/while-like/while.js`
   - `externals/prettier/js/array-exprssion/preserve_empty_lines.js`
 
 ```js
 // input
 (a, b, c /* c */);
+x = (/* c */ a ? b : c) || d;
 callee((a, b /* c */));
 x = a & (b | c /* c */);
 !((x = y /* c */));
@@ -584,6 +587,7 @@ arrow = () => ({ a } /* c */);
 
 // ours
 (a, b, c /* c */);
+x = (/* c */ a ? b : c) || d;
 callee((a, b /* c */));
 x = a & (b | c /* c */);
 !((x = y /* c */));
@@ -594,6 +598,7 @@ arrow = () => ({ a } /* c */);
 
 // prettier
 (a, b, c); /* c */
+x = /* c */ (a ? b : c) || d;
 callee((a, b) /* c */);
 x = a & (b | c) /* c */;
 !((x = y) /* c */);
@@ -603,7 +608,7 @@ class A {
 arrow = () => ({ a }) /* c */;
 ```
 
-A same-line block comment right before the `)` of source parens the output keeps stays inside them, wherever they are:
+A same-line block comment right before the `)` or right behind the `(` of source parens the output keeps stays inside them, wherever they are:
 a pair the node prints itself (`needs_parentheses`, through the generated `fmt`), a unary's own, and one its parent prints (an arrow body, a `return` argument).
 Prettier keeps it inside only for a sequence or assignment as a declarator initializer, a `return` argument, an arrow body or an assignment's right-hand side (prettier#19263),
 and elsewhere moves it past the `)` (and the `;`), one `)` per pass where pairs nest (DIVERGENCES.md#paren-comment-fixpoint).
@@ -675,7 +680,7 @@ z = (
   a   +   b).c;
 
 // ours
-x = /* c */ ((a ? b : c) && d) || e;
+x = ((/* c */ a ? b : c) && d) || e;
 y = (/* @__PURE__ */ a() || b).c;
 z =
   (
@@ -683,15 +688,18 @@ z =
     a   +   b
   ).c;
 
-// prettier (first pass; its second pass prints ours for `x`, and formats `a + b` in `z`)
+// prettier (first pass; its second pass prints `/* c */ ((a ? b : c) && d) || e`, and formats `a + b` in `z`)
 x = (/* c */ (a ? b : c) && d) || e;
 y = /* @__PURE__ */ (a() || b).c;
 z = // prettier-ignore
 (a   +   b).c;
 ```
 
-A comment in the dropped parens at an expression's left edge leads the outermost node starting there, outside the parens we add:
+A comment in the dropped parens at an expression's left edge leads the outermost node starting there:
 a second pass finds it there, as the source paren it was in is gone.
+A same-line block comment inside source parens the output keeps stays inside them (#kept-paren-comment-position), so `x` keeps it.
+An arrow body's sequence is the exception: its comments print before the parens the arrow prints (`() =>` + break + `/* c */ (a, b)`), as in Prettier.
+A line or an own-line one prints before the parens, or their `(` would end in a comment.
 
 One that binds to what follows it (a pure annotation, a type cast, a suppression) stays inside the added parens:
 outside, it applies to the whole of them (`a()` is no longer pure, the suppression is lost on the next pass).

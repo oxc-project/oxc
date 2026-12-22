@@ -6,13 +6,9 @@ use oxc_span::GetSpan;
 use crate::{
     ast_nodes::AstNode,
     formatter::prelude::*,
-    parentheses::NeedsParentheses,
-    print::semicolon::kept_parens_content_end,
     utils::{
         call_expression::{callee_opener, is_test_call_expression},
-        format_node_without_trailing_comments::{
-            FormatNodeWithoutTrailingComments, format_content_without_comments_after,
-        },
+        format_node_without_trailing_comments::FormatExpressionWithoutTrailingComments,
         member_chain::MemberChain,
         statement_body::{FormatBeforeOpener, write_comments_before_opener},
         tailwindcss::tailwind_context_for_callee,
@@ -125,20 +121,9 @@ pub struct FormatCalleeBeforeOpener<'a, 'b>(pub &'b AstNode<'b, 'a, Expression<'
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatCalleeBeforeOpener<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        // The common case, no comment in the whole parent
-        if !f.comments().has_comment_before(self.0.parent().span().end) {
-            return write!(f, self.0);
+        write!(f, FormatExpressionWithoutTrailingComments(self.0));
+        if f.comments().has_comment_before(self.0.parent().span().end) {
+            write_comments_before_opener(self.0.span().end, self.1, f);
         }
-        let end = kept_parens_content_end(self.0, f);
-        if f.comments().has_trailing_suppression_comment(end) && self.0.needs_parentheses(f) {
-            // The node prints it inside the parens it needs
-            write!(f, self.0);
-        } else if end == self.0.span().end {
-            // No kept pair to print comments in: as everywhere else (a cast target, a suppression comment)
-            write!(f, FormatNodeWithoutTrailingComments(self.0));
-        } else {
-            format_content_without_comments_after(self.0, end, f);
-        }
-        write_comments_before_opener(end, self.1, f);
     }
 }

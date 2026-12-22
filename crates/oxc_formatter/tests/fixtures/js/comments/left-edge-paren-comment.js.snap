@@ -106,14 +106,14 @@ new (/* @__PURE__ */ a())();
 ------------------
 // DIVERGENCES.md#left-edge-paren-comment
 // A comment in the dropped parens at an expression's left edge leads the outermost node starting there
-x = /* c */ ((a ? b : c) && d) || e;
+x = ((/* c */ a ? b : c) && d) || e;
 x =
   // c
   ((a ? b : c) && d) || e;
 x =
   // c
   (a || b).c;
-x = foo(/* c */ (a || b).c + 1, d);
+x = foo((/* c */ a || b).c + 1, d);
 function f() {
   return (
     // c
@@ -134,7 +134,7 @@ x = !(
   // c
   (a || b).c
 );
-x = +((/* @__PURE__ */ /re/.exec(ua) || [0, 0])[1]);
+x = +(/* @__PURE__ */ /re/.exec(ua) || [0, 0])[1];
 
 // One binding to what follows it (a pure annotation, a cast, a suppression) stays inside the parens
 x = (/* @__PURE__ */ a() || b)();
@@ -163,7 +163,7 @@ function g() {
 
 // The layouts decided before the expression prints see it too
 function i(
-  a = /* c */ (b || c).d,
+  a = (/* c */ b || c).d,
   {
     e = // c
       (b || c).d,
@@ -172,7 +172,7 @@ function i(
     // c
     (b || c).d,
 ) {}
-class A extends /* c */ (a || b).c {}
+class A extends (/* c */ a || b).c {}
 class B
   extends // c
   (a || b)() {}
@@ -181,9 +181,9 @@ class C
   /* c */
   (a || b)() {}
 x = (
-  <A {/* c */ ...(a || b).c} d={/* c */ (a || b).c()}>
+  <A {...(/* c */ a || b).c} d={(/* c */ a || b).c()}>
     {
-      /* c */ (a || b).c(() => {
+      (/* c */ a || b).c(() => {
         d;
       })
     }
@@ -251,14 +251,14 @@ new (/* @__PURE__ */ a())();
 -------------------
 // DIVERGENCES.md#left-edge-paren-comment
 // A comment in the dropped parens at an expression's left edge leads the outermost node starting there
-x = /* c */ ((a ? b : c) && d) || e;
+x = ((/* c */ a ? b : c) && d) || e;
 x =
   // c
   ((a ? b : c) && d) || e;
 x =
   // c
   (a || b).c;
-x = foo(/* c */ (a || b).c + 1, d);
+x = foo((/* c */ a || b).c + 1, d);
 function f() {
   return (
     // c
@@ -279,7 +279,7 @@ x = !(
   // c
   (a || b).c
 );
-x = +((/* @__PURE__ */ /re/.exec(ua) || [0, 0])[1]);
+x = +(/* @__PURE__ */ /re/.exec(ua) || [0, 0])[1];
 
 // One binding to what follows it (a pure annotation, a cast, a suppression) stays inside the parens
 x = (/* @__PURE__ */ a() || b)();
@@ -308,7 +308,7 @@ function g() {
 
 // The layouts decided before the expression prints see it too
 function i(
-  a = /* c */ (b || c).d,
+  a = (/* c */ b || c).d,
   {
     e = // c
       (b || c).d,
@@ -317,7 +317,7 @@ function i(
     // c
     (b || c).d,
 ) {}
-class A extends /* c */ (a || b).c {}
+class A extends (/* c */ a || b).c {}
 class B
   extends // c
   (a || b)() {}
@@ -326,9 +326,9 @@ class C
   /* c */
   (a || b)() {}
 x = (
-  <A {/* c */ ...(a || b).c} d={/* c */ (a || b).c()}>
+  <A {...(/* c */ a || b).c} d={(/* c */ a || b).c()}>
     {
-      /* c */ (a || b).c(() => {
+      (/* c */ a || b).c(() => {
         d;
       })
     }

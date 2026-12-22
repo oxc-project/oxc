@@ -165,10 +165,16 @@ fn generate_struct_implementation(
             } else {
                 quote! { BindingComment::Inside }
             };
+            // An `await` prints them itself
+            let left_to_child = if struct_name == "AwaitExpression" {
+                quote! { needs_parentheses }
+            } else {
+                quote! { needs_parentheses && LeftSide::of(&AstNodes::#node_ident(self), false).is_some() }
+            };
             (
                 quote! { left_edge_comments_start(&AstNodes::#node_ident(self), f) },
                 quote! {
-                    if needs_parentheses && LeftSide::of(&AstNodes::#node_ident(self), false).is_some() {
+                    if #left_to_child {
                         BindingComment::LeftToChild
                     } else {
                         #inside
@@ -203,7 +209,7 @@ fn generate_struct_implementation(
             // or the cast would rebind to them.
             quote! {
                 let needs_parentheses = self.needs_parentheses(f);
-                format_leading_comments_and_open_paren(self.span(), #leading_comments_start, needs_parentheses, #binding_comment, f);
+                format_leading_comments_and_open_paren(self.span(), #leading_comments_start, needs_parentheses, #binding_comment, Some(self.parent()), f);
             }
         }
     } else {

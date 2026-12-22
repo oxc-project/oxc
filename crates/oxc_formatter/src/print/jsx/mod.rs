@@ -19,8 +19,12 @@ use crate::{
         trivia::{DanglingIndentMode, FormatDanglingComments, FormatLeadingComments},
     },
     utils::{
-        expression::{as_call_expression_without_chain_wrappers, expression_comments_start},
+        expression::{
+            as_call_expression_without_chain_wrappers, expression_comments_start,
+            outer_comments_end,
+        },
         tailwindcss::tailwind_context_for_jsx_attribute,
+        typecast::is_inline_block,
     },
     write,
 };
@@ -371,9 +375,13 @@ fn write_jsx_spread<'a>(
 ) {
     let argument_span = argument.span();
     // Those in the dropped parens at the argument's left edge too
-    let comments_start = expression_comments_start(argument.inner(), f);
+    let comments_start = outer_comments_end(&argument, f);
     let comments = f.context().comments();
-    let has_comment = comments.has_comment_before(comments_start)
+    // One staying on the argument's line, behind the `...`, needs no line of its own
+    let has_comment = comments
+        .comments_before(comments_start)
+        .iter()
+        .any(|c| !(comments.is_binding_comment(c) && is_inline_block(c)))
         || comments.has_comment_in_range(argument_span.end, span.end);
     let format_inner = format_with(|f| {
         // Before the `...`, except one behind it that binds to the argument

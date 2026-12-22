@@ -176,15 +176,17 @@ pub fn is_parenthesized_in_source(
         start = open;
         end = comments.position_after_character(end, b')');
     }
+    // An argument list's own pair ends the call, a trailing comma keeps the walk before it (`f((a, b),)`)
     let syntax_parens = match parent {
         AstNodes::CallExpression(call) => {
-            matches!(call.arguments.as_slice(), [only] if only.span() == span)
+            end == call.span.end
+                && matches!(call.arguments.as_slice(), [only] if only.span() == span)
         }
         AstNodes::NewExpression(new) => {
-            matches!(new.arguments.as_slice(), [only] if only.span() == span)
+            end == new.span.end && matches!(new.arguments.as_slice(), [only] if only.span() == span)
         }
         AstNodes::ImportExpression(import) => {
-            import.source.span() == span && import.options.is_none()
+            end == import.span.end && import.source.span() == span && import.options.is_none()
         }
         AstNodes::IfStatement(statement) => statement.test.span() == span,
         AstNodes::WhileStatement(statement) => statement.test.span() == span,

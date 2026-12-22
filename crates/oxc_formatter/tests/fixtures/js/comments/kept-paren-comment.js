@@ -45,3 +45,31 @@ function groupFit() {
 (a ? b : c /* c */)();
 x = (a || b /* c */)();
 (flag ? yes : (no /* fallback */))();
+
+// Where the parent prints the comments behind the expression
+(a?.b /* c */)`t`;
+(a || b /* c */)`t`;
+if ((a, b /* c */)) {}
+if (((a), b /* c */)) {}
+if ((a, (b) /* c */)) {}
+x = a ? (x = b /* c */) : c;
+x = a ? (x = (b) /* c */) : c;
+x = (y = (b) /* c */);
+x = `${(x = b /* c */)}`;
+x = `${(x = (b) /* c */)}`;
+x = `${(a, b /* c */)}`;
+x = `${(a, (b) /* c */)}`;
+x = `${((a), b /* c */)}`;
+class A extends (x = b /* c */) {}
+class A2 extends (x = (b) /* c */) {}
+class A3 extends (!b /* c */) {}
+class A4 extends (!(b) /* c */) {}
+class A5 extends (a || b /* c */) {}
+class A6 extends (a`t` /* c */) {}
+(!(b) /* c */).c;
+(!b /* c */).c;
+(!(b) /* c */)();
+(await_ || (b) /* c */).c;
+for (k of (a, b /* c */)) {}
+foo((x = (b) /* c */));
+foo((a, (b) /* c */));
