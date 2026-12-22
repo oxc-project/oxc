@@ -47,7 +47,6 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
 
     #[inline]
     pub fn format(&self, f: &mut JsFormatter<'_, 'a>) {
-        let opener = if self.type_parameters.is_some() { b'<' } else { b'(' };
         let head = format_with(|f| {
             write!(
                 f,
@@ -57,11 +56,19 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
                     "function",
                     self.generator().then_some("*"),
                     space(),
-                    // The comments before the `<` or `(` stay there, as a call's
-                    self.id().as_ref().map(|id| FormatBeforeOpener(id, opener)),
-                    group(&self.type_parameters().as_ref().map(FormatNodeWithoutTrailingComments)),
                 ]
             );
+            // The common case, no comment in the whole function
+            if !f.comments().has_comment_before(self.span.end) {
+                return write!(f, [self.id(), group(&self.type_parameters())]);
+            }
+            // The comments before the `<` or `(` stay there, as a call's
+            if let Some(id) = &self.id() {
+                let opener = if self.type_parameters.is_some() { b'<' } else { b'(' };
+                write!(f, FormatBeforeOpener(id, opener));
+            }
+            let type_parameters = self.type_parameters();
+            write!(f, group(&type_parameters.as_ref().map(FormatNodeWithoutTrailingComments)));
         });
         FormatContentWithCacheMode::new(self.span, head, self.cache_mode).fmt(f);
 

@@ -142,7 +142,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ChainMember<'a, '_> {
                 write!(f, line_suffix_boundary());
                 member.format_leading_comments(f);
                 FormatComputedMemberExpressionWithoutObject(member).fmt(f);
-                if let Some(opener) = opener_after(member.span(), member.parent()) {
+                if let Some(opener) = opener_after(member.span(), member.parent(), f) {
                     write_comments_before_opener(member.span().end, opener, f);
                 } else {
                     member.format_trailing_comments(f);
@@ -174,7 +174,7 @@ fn write_member_lookup<'b, 'a, P: GetSpan>(
     };
     write!(f, [FormatLeadingComments::Comments(comments), optional.then_some("?"), ".", property]);
 
-    if let Some(opener) = opener_after(member.span(), member.parent()) {
+    if let Some(opener) = opener_after(member.span(), member.parent(), f) {
         write_comments_before_opener(member.span().end, opener, f);
     } else {
         format_trailing_comments(
@@ -187,9 +187,13 @@ fn write_member_lookup<'b, 'a, P: GetSpan>(
 }
 
 /// The opener after a member that is the callee of `A.b(c)`, `A.b<T>(c)` or `A[b](c)`: its comments keep their side of it.
-fn opener_after(member: Span, parent: &AstNodes<'_, '_>) -> Option<u8> {
+fn opener_after(member: Span, parent: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> Option<u8> {
     match parent {
-        AstNodes::CallExpression(call) if !call.optional && call.callee.span() == member => {
+        AstNodes::CallExpression(call)
+            if !call.optional
+                && f.comments().has_comment_before(call.span.end)
+                && call.callee.span() == member =>
+        {
             Some(callee_opener(call))
         }
         _ => None,

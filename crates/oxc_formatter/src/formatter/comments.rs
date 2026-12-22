@@ -225,8 +225,14 @@ impl<'a> Comments<'a> {
     /// or the node loses its suppression.
     pub fn limit_comments_up_to(&mut self, end_pos: u32) -> Option<usize> {
         let original_limit = self.view_limit;
-        let limit_index = self.printed_count
-            + self.inner[self.printed_count..].partition_point(|c| c.span.start < end_pos);
+        let rest = &self.inner[self.printed_count..];
+        // Mostly asked with nothing pending before `end_pos`
+        let count = if rest.first().is_none_or(|c| c.span.start >= end_pos) {
+            0
+        } else {
+            rest.partition_point(|c| c.span.start < end_pos)
+        };
+        let limit_index = self.printed_count + count;
         // Only update if we're actually limiting the view, never widening an enclosing limit
         // (a nested node's end can be past where its ancestor hides from)
         if limit_index < self.view_limit.unwrap_or(self.inner.len()) {
@@ -309,6 +315,10 @@ impl<'a> Comments<'a> {
     #[inline]
     pub fn comments_after(&self, pos: u32) -> &'a [Comment] {
         let comments = self.unprinted_comments();
+        // Mostly asked with nothing pending before `pos`
+        if comments.first().is_none_or(|c| c.span.end >= pos) {
+            return comments;
+        }
         &comments[comments.partition_point(|c| c.span.end < pos)..]
     }
 

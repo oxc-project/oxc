@@ -30,6 +30,10 @@ pub fn format_property_key<'a>(
         AstNodes::TSMethodSignature(method) => &method.type_parameters,
         _ => return write_property_key(key, key, f),
     };
+    // The common case, no comment in the whole method
+    if !f.comments().has_comment_before(key.parent().span().end) {
+        return write_property_key(key, key, f);
+    }
     if key.is_computed() {
         write!(f, ["[", FormatBeforeOpener(key, b']'), "]"]);
     } else {

@@ -115,6 +115,10 @@ pub struct FormatCalleeBeforeOpener<'a, 'b>(pub &'b AstNode<'b, 'a, Expression<'
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatCalleeBeforeOpener<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        // The common case, no comment in the whole call
+        if !f.comments().has_comment_before(self.0.parent().span().end) {
+            return write!(f, self.0);
+        }
         let end = kept_parens_content_end(self.0, f);
         if f.comments().has_trailing_suppression_comment(end) && self.0.needs_parentheses(f) {
             // The node prints it inside the parens it needs
