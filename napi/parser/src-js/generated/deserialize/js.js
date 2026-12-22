@@ -4174,20 +4174,34 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       start = int32[pos32],
       end = int32[pos32 + 1],
       declare = uint8[(pos + 65) | 0] !== 0,
+      // `id` and `body` are deserialized before creating the node, so `parent` doesn't need to be set
+      // to the node while deserializing them. Their `parent` is set afterwards instead.
       body = deserializeTSNamespaceDeclarationBody((pos + 48) | 0),
+      id = deserializeBindingIdentifier((pos + 16) | 0),
+      node;
+    if (uint8[(pos + 48) | 0] === 1)
       node = {
         type: "TSModuleDeclaration",
-        id: null,
+        id,
         body,
         kind: ENUM_PAYLOADS[uint8[(pos + 64) | 0] + 41],
         declare,
         global: false,
         start,
         end,
-      },
-      id = deserializeBindingIdentifier((pos + 16) | 0);
-    if (uint8[(pos + 48) | 0] === 1) node.id = id;
+      };
     else {
+      // Nested namespace e.g. `namespace X.Y {}`
+      node = {
+        type: "TSModuleDeclaration",
+        id: null,
+        body: null,
+        kind: ENUM_PAYLOADS[uint8[(pos + 64) | 0] + 41],
+        declare,
+        global: false,
+        start,
+        end,
+      };
       var innerId = body.id;
       if (innerId.type === "Identifier")
         node.id = {

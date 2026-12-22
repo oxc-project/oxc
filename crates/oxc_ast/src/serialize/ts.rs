@@ -151,29 +151,43 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
         end = DESER[i32](POS_OFFSET.span.end),
         declare = DESER[bool](POS_OFFSET.declare);
 
-    var previousParent = parent;
+    // `id` and `body` are deserialized before creating the node, so `parent` doesn't need to be set
+    // to the node while deserializing them. Their `parent` is set afterwards instead.
     var body = DESER[TSNamespaceDeclarationBody](POS_OFFSET.body);
-    var node = parent = {
-        type: 'TSModuleDeclaration',
-        id: null,
-        body,
-        kind: DESER[TSNamespaceDeclarationKind](POS_OFFSET.kind),
-        declare,
-        global: false,
-        start,
-        end,
-        ...(RANGE && { range: [start, end] }),
-        ...(PARENT && { parent }),
-    };
-
     var id = DESER[BindingIdentifier](POS_OFFSET.id);
+    var node;
     if (DESER[u8](POS_OFFSET.body) === DISCRIMINANT<TSNamespaceDeclarationBody>(TSModuleBlock)) {
-        node.id = id;
-        if (PARENT) body.parent = node;
+        node = {
+            type: 'TSModuleDeclaration',
+            id,
+            body,
+            kind: DESER[TSNamespaceDeclarationKind](POS_OFFSET.kind),
+            declare,
+            global: false,
+            start,
+            end,
+            ...(RANGE && { range: [start, end] }),
+            ...(PARENT && { parent }),
+        };
+        if (PARENT) id.parent = body.parent = node;
     } else {
+        // Nested namespace e.g. `namespace X.Y {}`
+        node = {
+            type: 'TSModuleDeclaration',
+            id: null,
+            body: null,
+            kind: DESER[TSNamespaceDeclarationKind](POS_OFFSET.kind),
+            declare,
+            global: false,
+            start,
+            end,
+            ...(RANGE && { range: [start, end] }),
+            ...(PARENT && { parent }),
+        };
+
         var innerId = body.id;
         if (innerId.type === 'Identifier') {
-            var outerId = node.id = parent = {
+            var outerId = node.id = {
                 type: 'TSQualifiedName',
                 left: id,
                 right: innerId,
@@ -219,8 +233,6 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
         node.body = body;
         if (PARENT) body.parent = node;
     }
-
-    if (PARENT) parent = previousParent;
 
     node
 ")]

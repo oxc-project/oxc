@@ -5747,11 +5747,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       start = int32[pos32],
       end = int32[pos32 + 1],
       declare = uint8[(pos + 65) | 0] !== 0,
-      previousParent = parent,
+      // `id` and `body` are deserialized before creating the node, so `parent` doesn't need to be set
+      // to the node while deserializing them. Their `parent` is set afterwards instead.
       body = deserializeTSNamespaceDeclarationBody((pos + 48) | 0),
-      node = (parent = (
+      id = deserializeBindingIdentifier((pos + 16) | 0),
+      node;
+    if (uint8[(pos + 48) | 0] === 1) {
+      node = (
         (node$0 = new AstNode("TSModuleDeclaration")),
-        (node$0.id = null),
+        (node$0.id = id),
         (node$0.body = body),
         (node$0.kind = ENUM_PAYLOADS[uint8[(pos + 64) | 0] + 41]),
         (node$0.declare = declare),
@@ -5761,27 +5765,35 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0
-      )),
-      id = deserializeBindingIdentifier((pos + 16) | 0);
-    if (uint8[(pos + 48) | 0] === 1) {
-      node.id = id;
-      body.parent = node;
+      );
+      id.parent = body.parent = node;
     } else {
+      // Nested namespace e.g. `namespace X.Y {}`
+      node = (
+        (node$0 = new AstNode("TSModuleDeclaration")),
+        (node$0.id = null),
+        (node$0.body = null),
+        (node$0.kind = ENUM_PAYLOADS[uint8[(pos + 64) | 0] + 41]),
+        (node$0.declare = declare),
+        (node$0.global = false),
+        (node$0.start = start),
+        (node$0.end = end),
+        (node$0.range = [start, end]),
+        (node$0.parent = parent),
+        node$0
+      );
       var innerId = body.id;
       if (innerId.type === "Identifier") {
-        var outerId =
-          (node.id =
-          parent =
-            (
-              (node$0 = new AstNode("TSQualifiedName")),
-              (node$0.left = id),
-              (node$0.right = innerId),
-              (node$0.start = start = id.start),
-              (node$0.end = end = innerId.end),
-              (node$0.range = [start, end]),
-              (node$0.parent = node),
-              node$0
-            ));
+        var outerId = (node.id = (
+          (node$0 = new AstNode("TSQualifiedName")),
+          (node$0.left = id),
+          (node$0.right = innerId),
+          (node$0.start = start = id.start),
+          (node$0.end = end = innerId.end),
+          (node$0.range = [start, end]),
+          (node$0.parent = node),
+          node$0
+        ));
         id.parent = innerId.parent = outerId;
       } else {
         // Replace `left` of innermost `TSQualifiedName` with a nested `TSQualifiedName` with
@@ -5813,7 +5825,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node.body = body;
       body.parent = node;
     }
-    parent = previousParent;
     return node;
   },
   deserializeTSNamespaceDeclarationBody = (enumPos) => {
