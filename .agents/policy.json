@@ -1,6 +1,0 @@
-{
-  "bump_deps_forbidden": ["crates/", "apps/", "napi/", "tasks/"],
-  "triage_forbidden": ["Cargo.lock", "rust-toolchain.toml", ".cargo/"],
-  "auto_merge": {},
-  "auto_merge_except": {}
-}

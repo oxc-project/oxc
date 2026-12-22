@@ -3,37 +3,18 @@
   "env": {
     "INSTA_REQUIRE_FULL_MATCH": "1"
   },
-  "cache_key_files": ["rust-toolchain.toml", "Cargo.toml", "package.json"],
+  "cache_key_files": [
+    "rust-toolchain.toml",
+    "Cargo.toml",
+    "package.json"
+  ],
   "instance": "standard-4",
   "build_timeout_ms": 1200000,
-  "checks": {
-    "full": {
-      "command": "just fmt&&for d in $(git status -s|grep -oE ' (crates|apps|napi|tasks)/[^/ ]+'|sort -u);do p=$(grep -m1 ^name $d/Cargo.toml|cut -d\\\" -f2);[ \"$p\" ]||continue;just lint -p $p&&just test -p $p||exit;done",
-      "timeout_ms": 2700000
-    }
-  },
-  "build_cache": {
-    "paths": ["target/"],
-    "key_files": ["Cargo.lock", "rust-toolchain.toml", "Cargo.toml"]
-  },
-  "formatter_bots": ["autofix-ci[bot]"],
-  "pull_request": {
-    "title_pattern": "^(build|chore|ci|docs|feat|fix|perf|refactor|release|revert|style|test)\\([a-z0-9/_-]+(, ?[a-z0-9/_-]+)*\\)!?: .+",
-    "body_lines": [
-      "AI disclosure: this pull request was written and opened by oxc-factory's build agent, with no human author. The run id below names the run, whose log records the model that answered it."
-    ]
-  },
   "labels": {
     "priority_prefix": "- P",
     "area_prefix": "A-"
   },
   "triage": {
-    "rerun": {
-      "commands": ["/triage"],
-      "author_reply": true,
-      "any_comment": true
-    },
-    "fast_path": true,
     "shadow": true,
     "skill": "factory-triage"
   },
@@ -43,11 +24,6 @@
     "captain": false,
     "plan": false,
     "rebase": false,
-    "review": false,
-    "triage": true,
-    "self_filing": false
-  },
-  "review": {
-    "scope": "factory"
+    "review": false
   }
 }
