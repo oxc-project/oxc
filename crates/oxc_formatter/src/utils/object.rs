@@ -24,22 +24,24 @@ pub fn format_property_key<'a>(
     key: &AstNode<'_, 'a, PropertyKey<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    let type_parameters = match key.parent() {
-        AstNodes::MethodDefinition(method) => &method.value.type_parameters,
-        AstNodes::ObjectMethodProperty(method) => &method.value.type_parameters,
-        AstNodes::TSMethodSignature(method) => &method.type_parameters,
+    let (type_parameters, params) = match key.parent() {
+        AstNodes::MethodDefinition(method) => (&method.value.type_parameters, &method.value.params),
+        AstNodes::ObjectMethodProperty(method) => {
+            (&method.value.type_parameters, &method.value.params)
+        }
+        AstNodes::TSMethodSignature(method) => (&method.type_parameters, &method.params),
         _ => return write_property_key(key, key, f),
     };
-    // The common case, no comment in the whole method
-    if !f.comments().has_comment_before(key.parent().span().end) {
+    // The common case, no comment up to the `(`
+    if !f.comments().has_comment_before(params.span.start) {
         return write_property_key(key, key, f);
     }
     if key.is_computed() {
-        write!(f, ["[", FormatBeforeOpener(key, b']'), "]"]);
+        write_property_key(key, &FormatBeforeOpener(key, b']'), f);
     } else {
         write_property_key(key, &FormatNodeWithoutTrailingComments(key), f);
     }
-    // A method's comments before the `<` or `(` stay there, as a call's
+    // The comments before the `<` or `(` stay there, as a call's
     let opener = if type_parameters.is_some() { b'<' } else { b'(' };
     write_comments_before_opener(key.span().end, opener, f);
 }

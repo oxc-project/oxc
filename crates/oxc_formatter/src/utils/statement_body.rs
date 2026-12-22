@@ -98,8 +98,7 @@ pub fn write_node_with_terminator<'a, T>(
     }
 }
 
-/// Formats a node, then [`write_comments_before_opener`] for the `opener` after it
-/// (a call's `?.`, `<` or `(`, a module's `with` or `assert`).
+/// Formats a node, then [`write_comments_before_opener`] for the `opener` after it.
 pub struct FormatBeforeOpener<'b, T>(pub &'b T, pub u8);
 
 impl<'a, T> Format<'a, JsFormatContext<'a>> for FormatBeforeOpener<'_, T>
@@ -112,19 +111,17 @@ where
     }
 }
 
-/// Prints the pending comments before `opener` (a call's `?.`, `<` or `(`, a module's `with` or `assert`)
-/// on the preceding node's side,
+/// Prints the pending comments before `opener` on the preceding node's side:
+/// the first byte of a call's `?.`, a `<`, `(`, `[` or `]`, a module's `from`, `with` or `assert`,
 /// the same as before a `}`-to-keyword gap's keyword ([`write_comments_between_blocks`]).
 pub fn write_comments_before_opener(start: u32, opener: u8, f: &mut JsFormatter<'_, '_>) {
     let comments = f.context().comments().comments_before_character(start, opener);
     write_comments_between_blocks(comments, f);
 
     // It targets the list behind the opener (`f /* prettier-ignore */ <A,B>()`, `function f /* prettier-ignore */ ( a ) {}`)
-    if comments.iter().any(|comment| f.context().comments().is_suppression_comment(comment))
-        && let Some(last) = comments.last()
-    {
-        let start = f.context().comments().position_after_character(last.span.end, opener) - 1;
-        f.context_mut().comments_mut().mark_suppressed_after_operator(start);
+    if !comments.is_empty() {
+        let opener_start = f.context().comments().position_after_character(start, opener) - 1;
+        f.context_mut().comments_mut().carry_suppression(comments, opener_start);
     }
 }
 

@@ -145,10 +145,23 @@ pub enum AssignmentLikeLayout {
     SuppressedInitializer,
 }
 
+/// The non-empty comment run ending an operator's line (`= // c`), a suppression among them kept for the right-hand side.
+pub fn write_operator_line_run<'a>(
+    run: &'a [Comment],
+    right_start: Option<u32>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    // Indented as the right-hand side: one behind a line comment of the left side starts a line
+    write!(f, indent(&FormatTrailingComments::Comments(run)));
+    if let Some(start) = right_start {
+        f.context_mut().comments_mut().carry_suppression(run, start);
+    }
+}
+
 /// The left side without its trailing comments ([`format_left_trailing_comments`]).
 /// In a group of its own before a comment: an object pattern leaves its breaks to the group around it
 /// (`ObjectPatternLayout::Inline`), which the comment expands (`const { a } // c` + break + `= b`).
-pub struct FormatLeftTarget<'b, T>(pub &'b T);
+struct FormatLeftTarget<'b, T>(&'b T);
 
 impl<'a, T> Format<'a, JsFormatContext<'a>> for FormatLeftTarget<'_, T>
 where
@@ -608,7 +621,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     }
 
     /// The comments glued after the operator up to a line comment ending its line (`= /* c */ // d`),
-    /// printed right after the operator (see `Comments::mark_suppressed_after_operator` for their suppression target).
+    /// printed right after the operator (see `Comments::carry_suppression` for their suppression target).
     /// Comments the left side deferred are still pending: nothing glues, all lead the right-hand side in order.
     fn operator_line_run(operator_end: u32, f: &JsFormatter<'_, 'a>) -> &'a [Comment] {
         if f.context().comments().has_comment_before(operator_end) {
@@ -1031,15 +1044,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
                 if layout != AssignmentLikeLayout::SuppressedInitializer {
                     self.write_operator(f);
                     if !operator_line_run.is_empty() {
-                        // Indented as the right-hand side: one behind a line comment of the left side starts a line
-                        write!(f, [indent(&FormatTrailingComments::Comments(operator_line_run))]);
-                        if operator_line_run
-                            .iter()
-                            .any(|c| f.context().comments().is_suppression_comment(c))
-                            && let Some(start) = self.right_start()
-                        {
-                            f.context_mut().comments_mut().mark_suppressed_after_operator(start);
-                        }
+                        write_operator_line_run(operator_line_run, self.right_start(), f);
                     }
                 }
 

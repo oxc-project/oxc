@@ -58,8 +58,8 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
                     space(),
                 ]
             );
-            // The common case, no comment in the whole function
-            if !f.comments().has_comment_before(self.span.end) {
+            // The common case, no comment up to the `(`
+            if !f.comments().has_comment_before(self.params.span.start) {
                 return write!(f, [self.id(), group(&self.type_parameters())]);
             }
             // The comments before the `<` or `(` stay there, as a call's

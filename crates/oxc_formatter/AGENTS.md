@@ -160,7 +160,7 @@ each node's generated `fmt` prints its leading and trailing runs (`formatter/tri
     a parent starting after the comment prints it as its leading comment, kept parentheses print those outside them
     (`leading_comments` in `print/union_type.rs`, a coupling to list below)
   - Or the parent asks only when it prints nothing between its decision and the node's print, so both asks see the same cursor (a coupling to list below)
-- A parent hands a decision to a node by a position-keyed mark when the cursor cannot carry it (`mark_as_type_cast_node`, `mark_suppressed_after_operator`);
+- A parent hands a decision to a node by a position-keyed mark when the cursor cannot carry it (`mark_as_type_cast_node`, `carry_suppression`);
   marks are never cleared, node starts are unique
 
 ### Token classes
@@ -317,7 +317,7 @@ The second line of each item is the drift symptom.
   - the node loses its suppression
 - any site printing a statement outside the generated `Statement` fmt (an `if` consequent before `else`) asks `write_suppressed_statement` first
   - the generic verbatim path prints the source `;` regardless of `semi`
-- `AssignmentLike::right_start` (the node `mark_suppressed_after_operator` keys on) ⇄ the `span().start` that node's generated `fmt` asks `is_suppressed` with
+- `AssignmentLike::right_start` (the node `carry_suppression` keys on) ⇄ the `span().start` that node's generated `fmt` asks `is_suppressed` with
   - the right-hand side after `= // prettier-ignore` is reformatted
 - `union_prints_itself` (the layout arms of `AssignmentLike` and the cast site) ⇄ the union's generated `fmt` suppression check
   - a suppressed union prints from column 0, its leading comment hoisted onto the operator's line

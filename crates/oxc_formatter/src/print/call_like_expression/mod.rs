@@ -26,7 +26,6 @@ use super::FormatWrite;
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CallExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         let callee = self.callee();
-        let type_arguments = self.type_arguments();
         let arguments = self.arguments();
 
         // For nested non-Tailwind calls inside a Tailwind context, hide the context
@@ -50,15 +49,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CallExpression<'a>> {
             MemberChain::from_call_expression(self, f).fmt(f);
         } else {
             let format_inner = format_with(|f| {
-                write!(
-                    f,
-                    [
-                        FormatCalleeBeforeOpener(&callee, callee_opener(self)),
-                        self.optional.then_some("?."),
-                        type_arguments.as_ref().map(|node| FormatBeforeOpener(node, b'('))
-                    ]
-                );
-                write!(f, arguments);
+                write!(f, FormatCalleeBeforeOpener(&callee, callee_opener(self)));
+                write_call_tail(self, f);
             });
             if matches!(callee.as_ref(), Expression::CallExpression(_)) {
                 write!(f, [group(&format_inner)]);
@@ -76,21 +68,24 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CallExpression<'a>> {
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, NewExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, ["new", space()]);
-        if let Some(type_arguments) = self.type_arguments() {
+        let type_arguments = self.type_arguments();
+        // Not in `new A`, `new (A)` or `new A<T>`. Only asked with a comment to place
+        let has_parens = |end: u32, f: &JsFormatter<'_, 'a>| {
+            f.comments().has_comment_before(self.span.end)
+                && (!self.arguments.is_empty()
+                    || f.comments().has_character_in_range(end, self.span.end, b'('))
+        };
+        if let Some(type_arguments) = &type_arguments {
             write!(f, FormatCalleeBeforeOpener(&self.callee(), b'<'));
-            if f.comments().has_character_in_range(type_arguments.span.end, self.span.end, b'(') {
-                write!(f, FormatBeforeOpener(&type_arguments, b'('));
+            if has_parens(type_arguments.span.end, f) {
+                write!(f, FormatBeforeOpener(type_arguments, b'('));
             } else {
-                // `new A<T>`
                 write!(f, type_arguments);
             }
-        } else if self.arguments.is_empty()
-            && !f.comments().has_character_in_range(self.callee.span().end, self.span.end, b'(')
-        {
-            // `new A` or `new (A)`
-            write!(f, [self.callee()]);
+        } else if has_parens(self.callee.span().end, f) {
+            write!(f, FormatCalleeBeforeOpener(&self.callee(), b'('));
         } else {
-            write!(f, [FormatCalleeBeforeOpener(&self.callee(), b'(')]);
+            write!(f, self.callee());
         }
         write!(f, self.arguments());
     }
@@ -109,13 +104,28 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ImportExpression<'a>> {
     }
 }
 
+/// Writes a call behind its callee: `?.<T>(...)`.
+pub fn write_call_tail<'a>(
+    call: &AstNode<'_, 'a, CallExpression<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    write!(
+        f,
+        [
+            call.optional().then_some("?."),
+            call.type_arguments().as_ref().map(|node| FormatBeforeOpener(node, b'(')),
+            call.arguments()
+        ]
+    );
+}
+
 /// A callee, then the comments before its `opener` (as `FormatBeforeOpener` does),
 /// bounded past a source pair the callee re-prints with block comments inside, which it prints there ([`kept_parens_content_end`]).
 pub struct FormatCalleeBeforeOpener<'a, 'b>(pub &'b AstNode<'b, 'a, Expression<'a>>, pub u8);
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatCalleeBeforeOpener<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        // The common case, no comment in the whole call
+        // The common case, no comment in the whole parent
         if !f.comments().has_comment_before(self.0.parent().span().end) {
             return write!(f, self.0);
         }

@@ -323,6 +323,11 @@ fn has_argument_leading_comments<'a>(
     f: &JsFormatter<'_, 'a>,
 ) -> bool {
     let comments = f.context().comments();
+    if !comments.has_comment_before(argument.span().end) {
+        return false;
+    }
+    // Not one ending right at it: a `yield` is asked before its own leading comments print
+    let behind_keyword = argument.parent().span().start + 1;
 
     // Comments inside type cast parens (e.g., `/** @type {X} */ (/* here */ expr)`) are handled
     // by `format_type_cast_comment_node` and should not trigger outer parenthesization.
@@ -332,11 +337,7 @@ fn has_argument_leading_comments<'a>(
 
     for left_side in LeftSide::Expression(argument.inner()).iter() {
         let start = left_side.span().start;
-        // Behind the keyword: a `yield` is asked before its own leading comments print
-        let leading_comments = comments.comments_before(start);
-        let keyword_start = argument.parent().span().start;
-        let leading_comments = &leading_comments
-            [leading_comments.partition_point(|comment| comment.span.start < keyword_start)..];
+        let leading_comments = comments.comments_in_range(behind_keyword, start);
 
         if leading_comments.iter().any(|comment| {
             (comment.is_multiline_block() || comment.followed_by_newline())

@@ -530,9 +530,7 @@ fn write_operator(operator: &'static str, branch_start: u32, f: &mut JsFormatter
     if before_operator.first().is_some_and(Comment::preceded_by_newline)
         && before_operator.last().is_some_and(Comment::followed_by_newline)
     {
-        if before_operator.iter().any(|comment| comments.is_suppression_comment(comment)) {
-            f.context_mut().comments_mut().mark_suppressed_after_operator(branch_start);
-        }
+        f.context_mut().comments_mut().carry_suppression(before_operator, branch_start);
         write!(f, FormatLeadingComments::Comments(before_operator));
     }
     write!(f, [token(operator), space()]);

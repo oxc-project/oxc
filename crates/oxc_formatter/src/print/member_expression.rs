@@ -9,7 +9,7 @@ use crate::{
     formatter::{
         JsFormatter,
         prelude::*,
-        trivia::{FormatLeadingComments, pending_line_comment},
+        trivia::{FormatLeadingComments, has_pending_line_comment_after},
     },
     utils::{
         expression::as_call_expression_without_chain_wrappers,
@@ -59,8 +59,7 @@ fn write_non_computed_member<'b, 'a, P: GetSpan>(
     };
     let property_start = property.span().start;
     // The object printed a line comment before the `.` (not one waiting from further left): what follows starts a line, as in the source
-    let has_line_comment =
-        pending_line_comment(f).is_some_and(|comment| comment.span.start > object.span().start);
+    let has_line_comment = has_pending_line_comment_after(object.span().start, f);
     // The member expression itself
     let member = property.parent();
 
@@ -83,8 +82,7 @@ fn write_non_computed_member<'b, 'a, P: GetSpan>(
             write!(
                 f,
                 [group(&indent(&format_args!(
-                    has_line_comment.then_some(hard_line_break()),
-                    (!has_line_comment).then_some(soft_line_break()),
+                    if has_line_comment { hard_line_break() } else { soft_line_break() },
                     &format_with(|f| {
                         if f.comments().has_leading_own_line_comment(property_start) {
                             let comments = f.context().comments().comments_before(property_start);

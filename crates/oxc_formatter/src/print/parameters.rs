@@ -12,8 +12,8 @@ use crate::{
     },
     options::{FormatTrailingCommas, TrailingSeparator},
     utils::{
-        assignment_like::FormatLeftTarget,
         call_expression::{is_angular_test_wrapper, is_test_call_expression},
+        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         statement_body::write_comments_between_blocks,
     },
     write,
@@ -137,7 +137,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameter<'a>> {
                     write!(f, ["readonly", space()]);
                 }
                 if self.initializer.is_some() && self.type_annotation.is_none() {
-                    write!(f, FormatLeftTarget(&self.pattern()));
+                    // Printed behind it (`write_with_default_value`)
+                    write!(f, FormatNodeWithoutTrailingComments(&self.pattern()));
                 } else {
                     write!(f, self.pattern());
                 }

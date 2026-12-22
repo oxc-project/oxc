@@ -146,7 +146,7 @@ pub struct Comments<'a> {
     /// Used to prevent duplicate processing of special TypeScript type cast comments.
     last_handled_type_cast_comment: usize,
     type_cast_node_span: Span,
-    /// See [`Self::mark_suppressed_after_operator`].
+    /// See [`Self::carry_suppression`].
     operator_suppressed_start: Option<u32>,
     /// Optional limit for the unprinted_comments view.
     ///
@@ -585,7 +585,7 @@ impl<'a> Comments<'a> {
     }
 
     /// Checks if the node has a suppression comment:
-    /// an unprinted one before it, or the one its operator's line printed ([`Self::mark_suppressed_after_operator`]).
+    /// an unprinted one before it, or the one its operator's line printed ([`Self::carry_suppression`]).
     pub fn is_suppressed(&self, start: u32) -> bool {
         self.operator_suppressed_start == Some(start)
             || self.comments_before_iter(start).any(|comment| self.is_suppression_comment(comment))
@@ -599,12 +599,15 @@ impl<'a> Comments<'a> {
     /// - printed right after the operator for placement (it keeps its line)
     /// - and still targets the right-hand side
     ///
-    /// `AssignmentLike` marks the node it targets after printing the operator's comment run,
+    /// So does one printed before any other token (an opener, a conditional's `?`, a JSX spread's `...`).
+    /// Whoever prints `printed` before the token marks the node at `start` behind it,
     /// and the node's own `fmt` then takes the suppressed path.
-    /// The mark is never cleared: no ancestor shares the right-hand side's start (it follows the operator),
+    /// The mark is never cleared: no ancestor shares the node's start (it follows the token),
     /// its descendants are not visited after the verbatim print, and a re-format of the same node must answer the same.
-    pub fn mark_suppressed_after_operator(&mut self, start: u32) {
-        self.operator_suppressed_start = Some(start);
+    pub fn carry_suppression(&mut self, printed: &[Comment], start: u32) {
+        if printed.iter().any(|comment| self.is_suppression_comment(comment)) {
+            self.operator_suppressed_start = Some(start);
+        }
     }
 
     /// Checks if there is a trailing suppression comment on the same line.

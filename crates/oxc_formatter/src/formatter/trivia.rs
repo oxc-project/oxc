@@ -241,6 +241,11 @@ pub fn pending_line_comment<'a>(f: &JsFormatter<'_, 'a>) -> Option<&'a Comment> 
     (ends_with_line_comment(f.elements(), text) == Some(true)).then_some(comment)
 }
 
+/// [`pending_line_comment`] for one after `pos`, the cheap check first.
+pub fn has_pending_line_comment_after(pos: u32, f: &JsFormatter<'_, '_>) -> bool {
+    f.comments().printed_line_comment_after(pos).is_some() && pending_line_comment(f).is_some()
+}
+
 /// Whether a line comment waits for the end of the line `elements` end on, or the one of `text` was just written there.
 /// `false` behind a soft line too, only the printer knows if it breaks. `None` with nothing to tell.
 fn ends_with_line_comment(elements: &[FormatElement<'_>], comment: &str) -> Option<bool> {
@@ -322,18 +327,17 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
             comments: impl IntoIterator<Item = &'a Comment>,
             f: &mut JsFormatter<'_, 'a>,
         ) {
-            let mut total_lines_before = 0;
             // Another pass may have left a line comment at the end of this line, nothing joins or passes it:
             // `x = (b // c` + break + `); // d` -> `x = b; // c` + break + `// d`
             let mut previous_comment: Option<&Comment> = pending_line_comment(f);
             // Once one is deferred, so are the ones after it
-            let deferred = previous_comment.is_some();
+            let mut deferred = previous_comment.is_some();
 
             for comment in comments {
                 f.context_mut().comments_mut().increment_printed_count(comment);
 
                 let lines_before = f.lines_before(comment.span);
-                total_lines_before += lines_before;
+                deferred |= lines_before > 0;
 
                 let should_nestle = previous_comment.is_some_and(|previous_comment| {
                     should_nestle_adjacent_comments(previous_comment, comment, f.source_text())
@@ -348,10 +352,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
                 // has no next sibling inside the block to defer to,
                 // so the last node's trailing pass RENDERS it (own-line style, detected by its lines-before)
                 // instead of letting it escape the block.
-                if deferred
-                    || total_lines_before > 0
-                    || previous_comment.is_some_and(Comment::is_line)
-                {
+                if deferred || previous_comment.is_some_and(Comment::is_line) {
                     write!(
                         f,
                         [line_suffix(&format_with(|f| {

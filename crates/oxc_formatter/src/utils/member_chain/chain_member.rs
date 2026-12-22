@@ -8,10 +8,8 @@ use crate::{
         prelude::*,
         trivia::{FormatLeadingComments, format_trailing_comments},
     },
-    utils::{
-        call_expression::callee_opener,
-        statement_body::{FormatBeforeOpener, write_comments_before_opener},
-    },
+    print::write_call_tail,
+    utils::{call_expression::callee_opener, statement_body::write_comments_before_opener},
     write,
 };
 use oxc_ast::ast::*;
@@ -111,38 +109,16 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ChainMember<'a, '_> {
                 CallExpressionPosition::Start => write!(f, expression),
                 CallExpressionPosition::Middle => {
                     expression.format_leading_comments(f);
-                    write!(
-                        f,
-                        [
-                            expression.optional().then_some("?."),
-                            expression
-                                .type_arguments()
-                                .as_ref()
-                                .map(|node| FormatBeforeOpener(node, b'(')),
-                            expression.arguments()
-                        ]
-                    );
+                    write_call_tail(expression, f);
                     expression.format_trailing_comments(f);
                 }
-                CallExpressionPosition::End => {
-                    write!(
-                        f,
-                        [
-                            expression.optional().then_some("?."),
-                            expression
-                                .type_arguments()
-                                .as_ref()
-                                .map(|node| FormatBeforeOpener(node, b'(')),
-                            expression.arguments(),
-                        ]
-                    );
-                }
+                CallExpressionPosition::End => write_call_tail(expression, f),
             },
             Self::ComputedMember(member) => {
                 write!(f, line_suffix_boundary());
                 member.format_leading_comments(f);
                 FormatComputedMemberExpressionWithoutObject(member).fmt(f);
-                if let Some(opener) = opener_after(member.span(), member.parent(), f) {
+                if let Some(opener) = opener_after(member.parent(), f) {
                     write_comments_before_opener(member.span().end, opener, f);
                 } else {
                     member.format_trailing_comments(f);
@@ -167,14 +143,16 @@ fn write_member_lookup<'b, 'a, P: GetSpan>(
     // A same-line comment behind the `.` stays there, as outside a chain
     let property_start = property.span().start;
     let comments = f.context().comments();
-    let comments = if comments.has_leading_own_line_comment(property_start) {
+    let comments = if !comments.has_comment_before(property_start) {
+        &[][..]
+    } else if comments.has_leading_own_line_comment(property_start) {
         comments.comments_before(property_start)
     } else {
         comments.comments_before_character(object_end, b'.')
     };
     write!(f, [FormatLeadingComments::Comments(comments), optional.then_some("?"), ".", property]);
 
-    if let Some(opener) = opener_after(member.span(), member.parent(), f) {
+    if let Some(opener) = opener_after(member.parent(), f) {
         write_comments_before_opener(member.span().end, opener, f);
     } else {
         format_trailing_comments(
@@ -186,13 +164,11 @@ fn write_member_lookup<'b, 'a, P: GetSpan>(
     }
 }
 
-/// The opener after a member that is the callee of `A.b(c)`, `A.b<T>(c)` or `A[b](c)`: its comments keep their side of it.
-fn opener_after(member: Span, parent: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> Option<u8> {
+/// The opener after a chain's member with the given `parent`, the callee of `A.b(c)`, `A.b<T>(c)` or `A[b](c)`: its comments keep their side of it.
+fn opener_after(parent: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> Option<u8> {
     match parent {
         AstNodes::CallExpression(call)
-            if !call.optional
-                && f.comments().has_comment_before(call.span.end)
-                && call.callee.span() == member =>
+            if !call.optional && f.comments().has_comment_before(call.span.end) =>
         {
             Some(callee_opener(call))
         }

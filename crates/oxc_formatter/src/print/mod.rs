@@ -38,6 +38,7 @@ pub use arrow_function_expression::{
     FormatJsArrowFunctionExpression, FormatJsArrowFunctionExpressionOptions,
 };
 pub use binary_like_expression::{BinaryLikeExpression, BinaryLikeOperator, should_flatten};
+pub use call_like_expression::write_call_tail;
 pub use embedded::{
     FormatName, FormatRoot, check_root, host_js_string, host_markup, host_pipe, host_raw_text,
     object_prints_double_brace, root_wrapper, split_host_suffix,
@@ -75,7 +76,7 @@ use crate::{
     print::parameters::can_avoid_parentheses,
     utils::{
         array::write_array_node,
-        assignment_like::{AssignmentLike, FormatLeftTarget},
+        assignment_like::{AssignmentLike, write_operator_line_run},
         conditional::ConditionalLike,
         expression::{
             ExpressionLeftSide, expression_comments_start, left_edge_comments_start,
@@ -412,14 +413,18 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentTargetRest<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentTargetWithDefault<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write_with_default_value(&FormatLeftTarget(&self.binding()), self.init(), f);
+        write_with_default_value(
+            &FormatNodeWithoutTrailingComments(&self.binding()),
+            self.init(),
+            f,
+        );
     }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentTargetPropertyIdentifier<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if let Some(init) = self.init() {
-            write_with_default_value(&FormatLeftTarget(&self.binding()), init, f);
+            write_with_default_value(&FormatNodeWithoutTrailingComments(&self.binding()), init, f);
         } else {
             write!(f, self.binding());
         }
@@ -1212,7 +1217,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameterRest<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentPattern<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write_with_default_value(&FormatLeftTarget(&self.left()), self.right(), f);
+        write_with_default_value(&FormatNodeWithoutTrailingComments(&self.left()), self.right(), f);
     }
 }
 
@@ -1245,20 +1250,15 @@ fn write_with_default_value<'a>(
     // `= // c` keeps its line
     let comments = f.context().comments();
     let pending = comments.comments_before(right_start);
-    let line_run = pending.iter().position(Comment::is_line).map_or(0, |index| index + 1);
-    let (line_run, rest) = pending.split_at(line_run);
-    let (line_run, rest) = if line_run.iter().any(Comment::preceded_by_newline) {
-        (&[][..], pending)
-    } else {
-        (line_run, rest)
-    };
+    let line_run = pending
+        .iter()
+        .position(Comment::is_line)
+        .map(|index| &pending[..=index])
+        .filter(|run| !run.iter().any(Comment::preceded_by_newline))
+        .unwrap_or_default();
+    let rest = &pending[line_run.len()..];
     if !line_run.is_empty() {
-        let is_suppressed = line_run.iter().any(|c| comments.is_suppression_comment(c));
-        // Indented as the value: one behind a line comment of the left side starts a line
-        write!(f, indent(&FormatTrailingComments::Comments(line_run)));
-        if is_suppressed {
-            f.context_mut().comments_mut().mark_suppressed_after_operator(right.span().start);
-        }
+        write_operator_line_run(line_run, Some(right.span().start), f);
     }
     if rest.iter().any(Comment::preceded_by_newline) || pending_line_comment(f).is_some() {
         write!(f, indent(&format_args!(hard_line_break(), right)));

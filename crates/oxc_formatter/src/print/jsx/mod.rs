@@ -382,9 +382,7 @@ fn write_jsx_spread<'a>(
         let (before, after) = comments.split_at_token_before(comments_start);
         let count = after.iter().take_while(|c| !comments.is_binding_comment(c)).count();
         let leading = &comments.comments_before(comments_start)[..before.len() + count];
-        if leading.iter().any(|c| comments.is_suppression_comment(c)) {
-            f.context_mut().comments_mut().mark_suppressed_after_operator(argument_span.start);
-        }
+        f.context_mut().comments_mut().carry_suppression(leading, argument_span.start);
         write!(f, [FormatLeadingComments::Comments(leading), "...", argument]);
     });
 

@@ -6,7 +6,7 @@ use oxc_syntax::precedence::{GetPrecedence, Precedence};
 use crate::{
     Format,
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
-    formatter::{JsFormatter, trivia::pending_line_comment},
+    formatter::{JsFormatter, trivia::has_pending_line_comment_after},
     parentheses::NeedsParentheses,
     print::{host_pipe, unary_argument_takes_comment_parens},
     utils::{
@@ -566,9 +566,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                     // a =
                     //     b || // Comment
                     //     c;
-                    let should_break = pending_line_comment(f).is_some_and(|comment| {
-                        comment.span.start > binary_like_expression.left().span().start
-                    });
+                    let left_start = binary_like_expression.left().span().start;
+                    let should_break = has_pending_line_comment_after(left_start, f);
 
                     write!(f, [group(&operator_and_right_expression).should_expand(should_break)]);
                 } else {
