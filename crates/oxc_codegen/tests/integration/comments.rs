@@ -409,11 +409,15 @@ fn restricted_operand_comments() {
     test_same("function f() {\n\treturn value /* keep */;\n}\n");
     test_same("function f() {\n\tthrow value // keep\n\t;\n}\n");
     test_same("function* f() {\n\tyield* items /* keep */;\n}\n");
+    let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
     test_with_parse_options(
         "function* f(){yield* // keep\n(items);}",
         "function* f() {\n\tyield* (\n\t// keep\n\titems);\n}\n",
-        oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+        options,
     );
+    let expected = "function* f() {\n\tyield* (\n\t// before\n\tx /* inner */);\n}\n";
+    test_with_parse_options("function* f(){yield* // before\n(x /* inner */);}", expected, options);
+    test_with_parse_options(expected, expected, options);
 }
 
 #[test]
