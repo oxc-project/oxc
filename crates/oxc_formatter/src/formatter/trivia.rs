@@ -154,9 +154,16 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
             while let Some(comment) = leading_comments_iter.next() {
                 f.context_mut().comments_mut().increment_printed_count(comment);
                 let is_block = comment.is_block();
-                // One alone on its line stays so (the printer drops the break on an empty line).
-                // A line comment ends the line of what is before it instead, as in Prettier.
-                if is_block && comment.preceded_by_newline() && comment.followed_by_newline() {
+                // A comment on a line of its own, claimed behind content
+                let behind = if comment.preceded_by_newline() && comment.followed_by_newline() {
+                    content_before(f.elements())
+                } else {
+                    None
+                };
+                // stays on its line behind an operator (DIVERGENCES.md#operator-own-line-comment)
+                if behind == Some(ContentBefore::Other)
+                    || (is_block && behind == Some(ContentBefore::Space))
+                {
                     write!(f, hard_line_break());
                 }
                 write!(f, format_comment_text(comment));
@@ -205,6 +212,72 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         end_line_of_waiting_comment(f);
         format_leading_comments_impl(comments, terminator_limit, f);
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ContentBefore {
+    /// An opening delimiter, a JSX attribute's `=` or the `semi: false` guard's `;`:
+    /// what follows is glued to it, with no place for a line of its own
+    Opener,
+    /// The space behind an operator or a keyword: a line comment ends its line, as in Prettier
+    Space,
+    /// Content with nothing in between (`let a`, a `.`, a `...`)
+    Other,
+}
+
+/// What is written last on the current line, `None` at its start.
+fn content_before(elements: &[FormatElement<'_>]) -> Option<ContentBefore> {
+    let last = elements
+        .iter()
+        .rev()
+        .find(|element| !matches!(element, FormatElement::Tag(_) | FormatElement::ExpandParent))?;
+    let text = match last {
+        FormatElement::Space => return Some(ContentBefore::Space),
+        FormatElement::Interned(content) => return content_before(content),
+        FormatElement::Token { text } | FormatElement::Text { text, .. } => text.as_str(),
+        _ => return None,
+    };
+    Some(if text.ends_with(['(', '[', '<', '{', '=', ';']) {
+        ContentBefore::Opener
+    } else if text.ends_with(' ') {
+        ContentBefore::Space
+    } else {
+        ContentBefore::Other
+    })
+}
+
+/// The last printed comment, if it is a line comment at the end of the current line: written there, or waiting for the line's end.
+pub fn pending_line_comment<'a>(f: &JsFormatter<'_, 'a>) -> Option<&'a Comment> {
+    let comment = f.context().comments().printed_comments().last()?;
+    if !comment.is_line() {
+        return None;
+    }
+    let text = f.source_text().text_for(&comment.span).trim_end();
+    (ends_with_line_comment(f.elements(), text) == Some(true)).then_some(comment)
+}
+
+/// [`pending_line_comment`] for one after `pos`, the cheap check first.
+pub fn has_pending_line_comment_after(pos: u32, f: &JsFormatter<'_, '_>) -> bool {
+    f.comments().printed_line_comment_after(pos).is_some() && pending_line_comment(f).is_some()
+}
+
+/// Whether a line comment waits for the end of the line `elements` end on, or the one of `text` was just written there.
+/// `false` behind a soft line too, only the printer knows if it breaks. `None` with nothing to tell.
+fn ends_with_line_comment(elements: &[FormatElement<'_>], comment: &str) -> Option<bool> {
+    for element in elements.iter().rev() {
+        match element {
+            FormatElement::Tag(Tag::EndLineSuffix) => return Some(true),
+            FormatElement::Text { text, .. } if text.as_str() == comment => return Some(true),
+            FormatElement::Line(_) | FormatElement::LineSuffixBoundary => return Some(false),
+            FormatElement::Interned(interned) => {
+                if let Some(ends) = ends_with_line_comment(interned, comment) {
+                    return Some(ends);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Leading comments of the node at `span`, hoisted above a leading operator

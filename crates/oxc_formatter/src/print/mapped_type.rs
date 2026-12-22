@@ -1,15 +1,16 @@
 use oxc_ast::ast::{TSMappedType, TSMappedTypeModifierOperator};
+use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::AstNode,
     format_args,
     formatter::{
         prelude::*,
-        trivia::{DanglingIndentMode, FormatDanglingComments},
+        trivia::{DanglingIndentMode, FormatDanglingComments, FormatTrailingComments},
     },
     options::ObjectWrap,
     print::semicolon::OptionalSemicolon,
-    utils::suppressed::FormatSuppressedNode,
+    utils::{statement_body::write_type_behind_operator, suppressed::FormatSuppressedNode},
     write,
 };
 
@@ -85,11 +86,19 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMappedType<'a>> {
             }
 
             let format_key_in_constraint = format_with(|f| {
-                write!(f, [key, space(), "in", space(), constraint]);
+                write!(f, [key, space(), "in"]);
+                write_type_behind_operator(&constraint, f);
                 if let Some(name_type) = &name_type {
-                    write!(f, [space(), "as", space(), name_type]);
+                    write!(f, [space(), "as"]);
+                    write_type_behind_operator(name_type, f);
                 }
                 key.format_trailing_comments(f);
+                // The own-line ones before the `]` stay inside
+                let end = name_type.as_ref().map_or(constraint.span().end, |name| name.span().end);
+                let comments = f.context().comments().comments_before_character(end, b']');
+                if !comments.is_empty() {
+                    write!(f, [FormatTrailingComments::Comments(comments), expand_parent()]);
+                }
             });
 
             write!(f, ["[", group(&soft_block_indent(&format_key_in_constraint)), "]"]);
@@ -104,7 +113,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMappedType<'a>> {
                 );
             }
             if let Some(type_annotation) = &self.type_annotation() {
-                write!(f, [":", space(), type_annotation]);
+                write!(f, ":");
+                write_type_behind_operator(type_annotation, f);
             }
             write!(f, if_group_breaks(&OptionalSemicolon));
         });

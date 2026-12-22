@@ -14,8 +14,9 @@ use crate::{
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, format_content_hiding_comments_after,
         },
-        statement_body::{FormatBeforeOpener, write_head_body_separator},
-        typecast::BindingComment,
+        statement_body::{
+            FormatBeforeOpener, write_gap_before_annotation, write_head_body_separator,
+        },
     },
     write,
 };
@@ -88,9 +89,7 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
             .return_type()
             .map(|return_type| {
                 let content = format_with(move |f| {
-                    let needs_space =
-                        f.context().comments().has_comment_before(return_type.span.start);
-                    write!(f, maybe_space(needs_space));
+                    write_gap_before_annotation(return_type.span.start, f);
                     // The ones behind it are for the body
                     format_content_hiding_comments_after(&return_type, return_type.span.end, f);
                 });

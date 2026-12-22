@@ -376,9 +376,9 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   so a line comment there settles only on the second pass, not a fixpoint (Prettier too):
   `y = a + (b as (T // c` + break + `));` breaks after `y =`
 
-- An own-line comment beside a token inside a type or a type annotation (before a `:`, around a type's `.`, in type parameters, in a mapped type's `[K in B]`) often settles only on the second pass:
-  `let a` + break + `// c` + break + `: B` -> `let a// c` + break + `: B` -> `let a: B; // c`.
-  The general rules (openers, edges) are not applied there yet
+- Two comments at one place inside a type, at uncommon places, not a fixpoint: `let a /* c */ // d` + break + `: B`,
+  a block comment before the `)` of a kept union that breaks (`(A // c` + break + `| B /* d */)[]`), around the `(` of `import a = require(...)`
+- An own-line block comment before the type in a template literal type's `${` joins it on the second pass only
 
 ### Layout
 

@@ -1,4 +1,7 @@
-use oxc_ast::{Comment, ast::Statement};
+use oxc_ast::{
+    Comment,
+    ast::{Statement, TSType},
+};
 use oxc_formatter_core::Format;
 use oxc_span::GetSpan;
 
@@ -7,8 +10,7 @@ use crate::{
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _,
         prelude::{
-            empty_line, format_once, format_with, group, hard_line_break, indent,
-            indent_if_group_breaks, line_suffix_boundary, soft_line_break_or_space,
+            empty_line, format_once, hard_line_break, indent, line_suffix,
             soft_line_indent_or_space, space,
         },
         trivia::{
@@ -16,11 +18,18 @@ use crate::{
             format_comment_text, write_line_comment_suffix,
         },
     },
-    print::semicolon::{
-        right_edge_leaf_end, trailing_comments_to_move_behind_semicolon, write_suppressed_statement,
+    print::{
+        semicolon::{
+            right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
+            write_suppressed_statement,
+        },
+        union_prints_itself,
     },
-    utils::format_node_without_trailing_comments::{
-        FormatNodeWithoutTrailingComments, format_content_without_comments_after,
+    utils::{
+        format_node_without_trailing_comments::{
+            FormatNodeWithoutTrailingComments, format_content_without_comments_after,
+        },
+        typescript::left_edge_type_start,
     },
     write,
 };
@@ -116,6 +125,65 @@ pub fn write_node_with_terminator<'a, T>(
     if needs_flush {
         write!(f, hard_line_break());
     }
+}
+
+/// Writes a line break when the first comment leading the node at `start` is alone on its line.
+/// `FormatLeadingComments` does so itself behind content, but sees none in a buffer of its own (a memoized node).
+///
+/// Returns whether it did.
+pub fn write_break_before_own_line_comment(start: u32, f: &mut JsFormatter<'_, '_>) -> bool {
+    let comments = f.context().comments().comments_before(start);
+    let is_own_line = comments
+        .first()
+        .is_some_and(|comment| comment.preceded_by_newline() && comment.followed_by_newline());
+    if is_own_line {
+        write!(f, hard_line_break());
+    }
+    is_own_line
+}
+
+/// [`write_break_before_own_line_comment`], or a space before any other comment:
+/// the gap before the type annotation of a parameter or a function.
+pub fn write_gap_before_annotation(start: u32, f: &mut JsFormatter<'_, '_>) {
+    if !write_break_before_own_line_comment(start, f) && f.comments().has_comment_before(start) {
+        write!(f, space());
+    }
+}
+
+/// Writes a space and `right` behind an operator or a keyword already written (`is`, an import's `=`),
+/// or, when a comment ending its line `leads` it, `right` indented on a line of its own, as behind an assignment's `=`:
+/// ```ts
+/// import a =
+///   // c
+///   b.c;
+/// ```
+pub fn write_behind_operator<'a>(
+    right: &impl Format<'a, JsFormatContext<'a>>,
+    leads: bool,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    if leads {
+        write!(f, indent(&format_args!(hard_line_break(), right)));
+    } else {
+        write!(f, [space(), right]);
+    }
+}
+
+/// [`write_behind_operator`] for a type.
+pub fn write_type_behind_operator<'a>(
+    ty: &AstNode<'_, 'a, TSType<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let leads = has_line_ending_comment_before_type(ty, f);
+    write_behind_operator(ty, leads, f);
+}
+
+/// Whether a comment ending its line leads `ty` ([`write_behind_operator`]).
+/// Not for a union: it breaks and indents itself.
+pub fn has_line_ending_comment_before_type(ty: &TSType<'_>, f: &JsFormatter<'_, '_>) -> bool {
+    let comments = f.comments();
+    comments.has_leading_own_line_comment(left_edge_type_start(ty))
+        && !union_prints_itself(ty, comments)
 }
 
 /// Formats a node, then [`write_comments_before_opener`] for the `opener` after it.

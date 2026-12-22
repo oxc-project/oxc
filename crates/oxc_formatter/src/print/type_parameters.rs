@@ -14,6 +14,7 @@ use crate::{
     options::{FormatTrailingCommas, TrailingSeparator},
     utils::{
         call_expression::is_test_call_expression,
+        statement_body::{has_line_ending_comment_before_type, write_behind_operator},
         typescript::{is_object_like_type, is_simple_type},
     },
     write,
@@ -35,34 +36,39 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeParameter<'a>> {
         write!(f, self.name());
 
         if let Some(constraint) = &self.constraint() {
-            let group_id = f.group_id("constraint");
-
-            write!(
-                f,
-                [
-                    space(),
-                    "extends",
-                    group(&indent(&format_args!(
-                        line_suffix_boundary(),
-                        soft_line_break_or_space()
-                    )))
-                    .with_group_id(Some(group_id)),
-                    indent_if_group_breaks(&constraint, group_id)
-                ]
-            );
+            write!(f, [space(), "extends"]);
+            if has_line_ending_comment_before_type(constraint, f) {
+                write_behind_operator(constraint, true, f);
+            } else {
+                let group_id = f.group_id("constraint");
+                write!(
+                    f,
+                    [
+                        group(&indent(&format_args!(
+                            line_suffix_boundary(),
+                            soft_line_break_or_space()
+                        )))
+                        .with_group_id(Some(group_id)),
+                        indent_if_group_breaks(&constraint, group_id)
+                    ]
+                );
+            }
         }
         if let Some(default) = &self.default() {
-            let group_id = f.group_id("default");
-            write!(
-                f,
-                [
-                    space(),
-                    "=",
-                    group(&indent(&soft_line_break_or_space())).with_group_id(Some(group_id)),
-                    line_suffix_boundary(),
-                    indent_if_group_breaks(&default, group_id)
-                ]
-            );
+            write!(f, [space(), "="]);
+            if has_line_ending_comment_before_type(default, f) {
+                write_behind_operator(default, true, f);
+            } else {
+                let group_id = f.group_id("default");
+                write!(
+                    f,
+                    [
+                        group(&indent(&soft_line_break_or_space())).with_group_id(Some(group_id)),
+                        line_suffix_boundary(),
+                        indent_if_group_breaks(&default, group_id)
+                    ]
+                );
+            }
         }
     }
 }

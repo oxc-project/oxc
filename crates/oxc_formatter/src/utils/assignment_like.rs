@@ -22,9 +22,10 @@ use crate::{
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
         object::{format_property_key, write_member_name},
-        statement_body::write_fluid_right,
+        statement_body::FormatBeforeOpener,
         tailwindcss::{collapsed_class_list_width, tailwind_context_for_callee},
         typecast::is_cast_target,
+        typescript::left_edge_type_start,
     },
     write,
 };
@@ -373,7 +374,10 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 if let Some(type_parameters) = &declaration.type_parameters() {
                     write!(
                         f,
-                        [declaration.id(), FormatNodeWithoutTrailingComments(type_parameters)]
+                        [
+                            FormatBeforeOpener(&declaration.id(), b'<'),
+                            FormatNodeWithoutTrailingComments(type_parameters)
+                        ]
                     );
                 } else {
                     write!(f, [FormatNodeWithoutTrailingComments(&declaration.id())]);
@@ -796,7 +800,9 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     };
                     is_generic(&conditional_type.check_type)
                         || is_generic(&conditional_type.extends_type)
-                        || comments.has_leading_own_line_comment(annotation_start)
+                        || comments.has_leading_own_line_comment(left_edge_type_start(
+                            &decl.type_annotation,
+                        ))
                 }
                 // `TSUnionType` has its own indentation logic,
                 // EXCEPT when the union suppresses it and relies on the operator-side break + indent instead.
@@ -822,7 +828,8 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 }
                 _ => {
                     // Only comments on their own line force the break
-                    comments.has_leading_own_line_comment(annotation_start)
+                    comments
+                        .has_leading_own_line_comment(left_edge_type_start(&decl.type_annotation))
                 }
             }
         } else {

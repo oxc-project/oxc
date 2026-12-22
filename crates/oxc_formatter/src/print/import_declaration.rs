@@ -12,7 +12,9 @@ use crate::{
     print::semicolon::{FormatContentWithSemicolon, OptionalSemicolon},
     utils::{
         object::should_preserve_string_quote,
-        statement_body::{FormatBeforeOpener, write_comments_between_blocks},
+        statement_body::{
+            FormatBeforeOpener, write_behind_operator, write_comments_between_blocks,
+        },
         string::{FormatLiteralStringToken, StringLiteralParentKind},
     },
     write,
@@ -291,20 +293,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ImportAttribute<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSImportEqualsDeclaration<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(
-            f,
-            [
-                "import",
-                space(),
-                self.import_kind(),
-                self.id(),
-                space(),
-                "=",
-                space(),
-                self.module_reference(),
-                OptionalSemicolon
-            ]
-        );
+        write!(f, ["import", space(), self.import_kind(), self.id(), space(), "=",]);
+        let reference = self.module_reference();
+        let leads = f.comments().has_leading_own_line_comment(reference.span().start);
+        write_behind_operator(&reference, leads, f);
+        write!(f, OptionalSemicolon);
     }
 }
 

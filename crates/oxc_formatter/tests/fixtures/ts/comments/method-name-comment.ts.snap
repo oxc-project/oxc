@@ -51,7 +51,8 @@ function f // c
 <T>(a) {}
 declare function g // c
 (a): void;
-const { a }// c
+const { a }
+// c
 : A = b;
 const { a: c }// c
 : A = b;
@@ -96,7 +97,8 @@ function f // c
 <T>(a) {}
 declare function g // c
 (a): void;
-const { a }// c
+const { a }
+// c
 : A = b;
 const { a: c }// c
 : A = b;

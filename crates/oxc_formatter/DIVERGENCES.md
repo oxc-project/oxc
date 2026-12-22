@@ -768,6 +768,49 @@ x = [.../* c */ a];
 A block comment alone on its line behind an operator or a keyword (`...`, a type annotation's `:`, a conditional's `:`) keeps both breaks.
 Prettier moves it to the operator's line, then its second pass joins the next line to it: not a fixpoint, and a `-next-line` target is lost.
 
+## type-own-line-comment
+
+- Why: invariant
+- Pin: `tests/fixtures/ts/comments/type-own-line-comment.ts`
+
+```ts
+// input
+import a =
+// c
+b.c;
+type T<
+  U extends
+  // d
+  A> = U;
+
+// ours
+import a =
+  // c
+  b.c;
+type T<
+  U extends
+    // d
+    A,
+> = U;
+
+// prettier (first pass, then its second pass)
+import a = // c
+b.c;
+type T<
+  U extends // d
+  A,
+> = U;
+import a = b.c; // c
+type T<
+  U extends // d
+    A,
+> = U;
+```
+
+A comment alone on its line inside a type, or before a type annotation's `:`, keeps its line.
+Behind an operator or a keyword it is indented with what follows, as behind an assignment's `=`.
+Prettier moves it to the end of the line before, where its second pass takes it for a trailing comment: not a fixpoint, and a `-next-line` target is lost.
+
 ## require-define-argument-comment
 
 - Why: uniform-rule (same construct, same output: `it("a", () => {}` + `// c` + break + `)`)
