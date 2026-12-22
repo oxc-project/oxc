@@ -527,3 +527,13 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: The `keyCode` property is deprecated.
   note: https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/key
+
+  ⚠ unicorn(prefer-keyboard-event-key): Use `.key` instead of `.keyCode`
+   ╭─[prefer_keyboard_event_key.tsx:2:27]
+ 1 │ foo.addEventListener('click', event => {
+ 2 │                 if (event.keyCode === 96) {}
+   ·                           ───────
+ 3 │             });
+   ╰────
+  help: The `keyCode` property is deprecated.
+  note: https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/key

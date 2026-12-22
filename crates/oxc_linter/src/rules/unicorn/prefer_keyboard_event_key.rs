@@ -1,3 +1,4 @@
+use lazy_regex::{Lazy, Regex, lazy_regex};
 use phf::{Map, phf_map};
 
 use oxc_allocator::{GetAddress, UnstableAddress};
@@ -9,7 +10,6 @@ use oxc_ast::{
         StaticMemberExpression,
     },
 };
-use oxc_codegen::CodegenOptions;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
@@ -71,7 +71,7 @@ declare_oxc_lint!(
     unicorn,
     style,
     recommended,
-    fix,
+    fix_or_suggestion,
     version = "1.33.0",
     short_description = "Prefer `KeyboardEvent#key` over `KeyboardEvent#keyCode`.",
 );
@@ -405,18 +405,22 @@ impl PreferKeyboardEventKey {
         };
 
         // Get the key name for this code
-        let Some(key_name) = get_key_from_code(code_value) else {
+        let Some(key_name) = get_key_from_code(code_value, property_name) else {
             ctx.diagnostic(prefer_keyboard_event_key_diagnostic(property_span, property_name));
             return;
         };
 
-        // Apply fix
-        ctx.diagnostic_with_fix(
+        // A character key from `keyCode` or `which` depends on Shift, CapsLock
+        // and the keyboard layout, e.g. `keyCode` 65 is both `a` and `A`
+        let is_layout_dependent =
+            property_name != "charCode" && key_name != " " && key_name.encode_utf16().count() == 1;
+
+        let fix_kind = if is_layout_dependent { FixKind::Suggestion } else { FixKind::SafeFix };
+        ctx.diagnostic_with_fix_of_kind(
             prefer_keyboard_event_key_diagnostic(property_span, property_name),
+            fix_kind,
             |fixer| {
-                let mut codegen = fixer
-                    .codegen()
-                    .with_options(CodegenOptions { single_quote: true, ..Default::default() });
+                let mut codegen = fixer.codegen();
                 codegen.print_string(&key_name);
                 let key_str = codegen.into_source_text();
 
@@ -464,6 +468,10 @@ const KEY_CODE_TO_KEY: Map<u32, &'static str> = phf_map! {
     40u32 => "ArrowDown",
     45u32 => "Insert",
     46u32 => "Delete",
+    // These virtual key codes collide with printable characters, but the key is not one
+    91u32 => "Meta",
+    92u32 => "Meta",
+    93u32 => "ContextMenu",
     112u32 => "F1",
     113u32 => "F2",
     114u32 => "F3",
@@ -492,22 +500,54 @@ const KEY_CODE_TO_KEY: Map<u32, &'static str> = phf_map! {
 };
 
 /// Get the key string from a key code, either from the mapping or from char code
-fn get_key_from_code(code: f64) -> Option<String> {
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let code_u32 = code as u32;
+///
+/// Mirrors upstream's `getKey`
+/// <https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/rules/prefer-keyboard-event-key.js>
+///
+/// `charCode` is the code point of the typed character, while the key table only
+/// names the non-printable ones like `Enter`. `keyCode` and `which` only coincide
+/// with a code point for a digit or an uppercase letter. Any other value names a
+/// key whose `key` is not that character, like the numeric keypad or the Meta keys.
+fn get_key_from_code(code: f64, property_name: &str) -> Option<String> {
+    let character = get_character(code);
 
-    // First try the known key mapping
-    if let Some(key) = KEY_CODE_TO_KEY.get(&code_u32) {
+    if property_name == "charCode"
+        && let Some(c) = character.filter(|&c| is_printable_character(c))
+    {
+        return Some(c.to_string());
+    }
+
+    if let Some(key) = character.map(|c| c as u32).and_then(|c| KEY_CODE_TO_KEY.get(&c)) {
         return Some((*key).to_string());
     }
 
-    // For printable characters (A-Z, 0-9, etc.), convert from char code
-    char::from_u32(code_u32).map(|c| c.to_string())
+    character.filter(|&c| c.is_ascii_digit() || c.is_ascii_uppercase()).map(String::from)
+}
+
+/// Get the character a compared value holds, if any
+///
+/// Mirrors upstream's `getCharacter`: a safe integer in the range of Unicode code points
+fn get_character(code: f64) -> Option<char> {
+    if code < 0.0 || code > f64::from(0x10_FF_FF) || code.fract() != 0.0 {
+        return None;
+    }
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let code = code as u32;
+    char::from_u32(code)
+}
+
+/// A printable key is a letter, number, punctuation mark, or symbol, never a
+/// control character
+static PRINTABLE_CHARACTER: Lazy<Regex> = lazy_regex!(r"^[\p{L}\p{N}\p{P}\p{S}]$");
+
+fn is_printable_character(c: char) -> bool {
+    let mut buffer = [0; 4];
+    PRINTABLE_CHARACTER.is_match(c.encode_utf8(&mut buffer))
 }
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
+    use crate::{fixer::FixKind, tester::Tester};
 
     let pass = vec![
         "window.addEventListener('click', e => {
@@ -801,6 +841,9 @@ fn test() {
                 if (event.keyCode === 27) {
                 }
             });",
+        "foo.addEventListener('click', event => {
+                if (event.keyCode === 96) {}
+            });",
     ];
 
     let fix = vec![
@@ -813,6 +856,8 @@ fn test() {
                 if (event.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', event => {
@@ -821,14 +866,8 @@ fn test() {
             "foo.addEventListener('click', event => {
                 if (event.key === 'A') {}
             });",
-        ),
-        (
-            "foo.addEventListener('click', event => {
-                if (event.keyCode === 10) {}
-            });",
-            r"foo.addEventListener('click', event => {
-                if (event.key === '\n') {}
-            });",
+            None,
+            FixKind::Suggestion,
         ),
         (
             "foo.addEventListener('click', a => {
@@ -839,6 +878,8 @@ fn test() {
                 if (a.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', (a, b, c) => {
@@ -849,6 +890,8 @@ fn test() {
                 if (a.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', function(a, b, c) {
@@ -859,6 +902,8 @@ fn test() {
                 if (a.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', function(b) {
@@ -869,6 +914,8 @@ fn test() {
                 if (b.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo11111111.addEventListener('click', event => {
@@ -879,6 +926,8 @@ fn test() {
                 if (event.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', a => {
@@ -889,6 +938,8 @@ fn test() {
                 if (a.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', (a, b, c) => {
@@ -899,6 +950,8 @@ fn test() {
                 if (a.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', function(a, b, c) {
@@ -909,6 +962,8 @@ fn test() {
                 if (a.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', function(b) {
@@ -919,6 +974,8 @@ fn test() {
                 if (b.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', event => {
@@ -929,6 +986,8 @@ fn test() {
                 if (event.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', a => {
@@ -939,6 +998,8 @@ fn test() {
                 if (a.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', (a, b, c) => {
@@ -949,6 +1010,8 @@ fn test() {
                 if (a.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', function(a, b, c) {
@@ -959,6 +1022,8 @@ fn test() {
                 if (a.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', function(b) {
@@ -969,6 +1034,8 @@ fn test() {
                 if (b.key === 'Escape') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo.addEventListener('click', function(b) {
@@ -983,6 +1050,8 @@ fn test() {
                 const {keyCode} = b;
                 if (keyCode === 32) return 4;
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -993,6 +1062,8 @@ fn test() {
                 if (event.key === 'Enter') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1003,6 +1074,8 @@ fn test() {
                 if (event.key === 'ArrowUp') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1013,6 +1086,8 @@ fn test() {
                 if (event.key === 'ArrowDown') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1023,6 +1098,8 @@ fn test() {
                 if (event.key === 'ArrowLeft') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1033,6 +1110,8 @@ fn test() {
                 if (event.key === 'ArrowRight') {
                 }
             });",
+            None,
+            FixKind::SafeFix,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1043,6 +1122,8 @@ fn test() {
                 if (event.key === ']') {
                 }
             });",
+            None,
+            FixKind::Suggestion,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1053,6 +1134,8 @@ fn test() {
                 if (event.key === ';') {
                 }
             });",
+            None,
+            FixKind::Suggestion,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1063,6 +1146,8 @@ fn test() {
                 if (event.key === '=') {
                 }
             });",
+            None,
+            FixKind::Suggestion,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1073,6 +1158,8 @@ fn test() {
                 if (event.key === ',') {
                 }
             });",
+            None,
+            FixKind::Suggestion,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1083,6 +1170,8 @@ fn test() {
                 if (event.key === '-') {
                 }
             });",
+            None,
+            FixKind::Suggestion,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1093,6 +1182,8 @@ fn test() {
                 if (event.key === '.') {
                 }
             });",
+            None,
+            FixKind::Suggestion,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1103,6 +1194,8 @@ fn test() {
                 if (event.key === '/') {
                 }
             });",
+            None,
+            FixKind::Suggestion,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1113,6 +1206,8 @@ fn test() {
                 if (event.key === '[') {
                 }
             });",
+            None,
+            FixKind::Suggestion,
         ),
         (
             "foo123.addEventListener('click', event => {
@@ -1123,6 +1218,78 @@ fn test() {
                 if (event.key === '\\'') {
                 }
             });",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "foo.addEventListener('click', event => {
+                if (event.keyCode === 91) {}
+            });",
+            "foo.addEventListener('click', event => {
+                if (event.key === 'Meta') {}
+            });",
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            "foo.addEventListener('click', event => {
+                if (event.keyCode === 92) {}
+            });",
+            "foo.addEventListener('click', event => {
+                if (event.key === 'Meta') {}
+            });",
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            "foo.addEventListener('click', event => {
+                if (event.keyCode === 93) {}
+            });",
+            "foo.addEventListener('click', event => {
+                if (event.key === 'ContextMenu') {}
+            });",
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            "foo.addEventListener('click', event => {
+                if (event.keyCode === 65) {}
+            });",
+            "foo.addEventListener('click', event => {
+                if (event.keyCode === 65) {}
+            });",
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            "foo.addEventListener('click', event => {
+                if (event.keyCode === 65) {}
+            });",
+            "foo.addEventListener('click', event => {
+                if (event.key === 'A') {}
+            });",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "foo.addEventListener('click', event => {
+                if (event.keyCode === 96) {}
+            });",
+            "foo.addEventListener('click', event => {
+                if (event.keyCode === 96) {}
+            });",
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            "foo.addEventListener('click', event => {
+                if (event.charCode === 96) {}
+            });",
+            "foo.addEventListener('click', event => {
+                if (event.key === '`') {}
+            });",
+            None,
+            FixKind::SafeFix,
         ),
     ];
     Tester::new(PreferKeyboardEventKey::NAME, PreferKeyboardEventKey::PLUGIN, pass, fail)
