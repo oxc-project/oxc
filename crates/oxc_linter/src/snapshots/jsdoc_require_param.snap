@@ -435,3 +435,26 @@ source: crates/oxc_linter/src/tester.rs
  7 │             }
    ╰────
   help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+   ╭─[require_param.tsx:1:56]
+ 1 │ export default defineHandler(/** Handles a request. */ req => req.body);
+   ·                                                        ───
+   ╰────
+  help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+   ╭─[require_param.tsx:2:24]
+ 1 │ /** Handles a request. */
+ 2 │ export const handler = req => req.body;
+   ·                        ───
+   ╰────
+  help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+   ╭─[require_param.tsx:2:37]
+ 1 │ /** Registers a handler. */
+ 2 │ export default defineHandler(flag ? req => req.body : fallback);
+   ·                                     ───
+   ╰────
+  help: Add `@param` tag with name.
