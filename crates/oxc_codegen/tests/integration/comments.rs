@@ -93,6 +93,7 @@ fn test_comments_preserved_once_and_idempotent() {
         "function f(){return (// before\nx) /* after */;}",
         "function f(){throw (/* before */ x /* inner */) /* after */;}",
         "function* f(){yield* // before\n(x /* inner */); yield /* end */;}",
+        "function* f(){return yield (// before\nx /* inner */);}",
         "function f(){return (// #__NO_SIDE_EFFECTS__\n() => {});}",
         "function f(){return (// #__NO_SIDE_EFFECTS__\nfunction() {})();}",
         "function f(){return (// #__KEY__\n\"x\") + 1;}",
