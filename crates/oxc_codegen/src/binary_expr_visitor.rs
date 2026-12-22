@@ -309,10 +309,11 @@ impl<'a> BinaryExpressionVisitor<'a> {
             Binaryish::Logical(expr) => &expr.right,
             Binaryish::Binary(expr) => &expr.right,
         };
-        if p.has_any_comments_in_slot(Slot::Dangling) {
-            p.print_dangling_operand_comments(self.e.node_id());
-        }
-        if p.has_any_comments_in_slot(Slot::Leading) {
+        if p.has_any_comments_in_slot(Slot::Dangling)
+            && let Some(comments) = p.take_comments(self.e.node_id(), Slot::Dangling)
+        {
+            p.print_expression_comment_groups(right, false, comments);
+        } else if p.has_any_comments_in_slot(Slot::Leading) {
             p.print_leading_comments_before_expression(right);
         }
         let wrap_right = p.has_trailing_comments(right.node_id());

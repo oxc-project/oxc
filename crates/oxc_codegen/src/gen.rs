@@ -15,7 +15,7 @@ use crate::{
     Codegen, Context, Operator, Quote,
     binary_expr_visitor::{BinaryExpressionVisitor, Binaryish},
     cjs_module_lexer,
-    comment::{AnnotationKind, Slot},
+    comment::{AnnotationKind, CommentList, Slot},
 };
 
 /// Generate source code for an AST node.
@@ -2238,8 +2238,7 @@ impl GenExpr for YieldExpression<'_> {
                 if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
                     // A line break before the star or the operand would end the yield.
                     p.print_ascii_byte(b'(');
-                    p.print_inline_comment_group(&comments);
-                    p.print_leading_comments_before_expression(argument);
+                    p.print_expression_comment_groups(argument, false, comments);
                     argument.print_expr(p, Precedence::Lowest, Context::empty());
                     p.print_inline_trailing_comments(argument.node_id());
                     p.print_ascii_byte(b')');
@@ -3852,7 +3851,9 @@ impl Gen for TSTypeAnnotation<'_> {
 
 impl Gen for TSType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        if !p.comments.is_empty() {
+        if !p.comments.is_empty()
+            && !matches!(self, Self::TSUnionType(_) | Self::TSIntersectionType(_))
+        {
             p.print_inline_leading_comments(self.node_id());
         }
         let ctx = ctx.with_typescript();
@@ -3972,10 +3973,38 @@ impl Codegen<'_> {
                 self.print_soft_space();
                 self.print_ascii_byte(operator);
                 self.print_soft_space();
-                self.print_dangling_operand_comments(id);
             }
-            self.wrap(needs_parens(ty), |p| ty.print(p, ctx));
+            let wrap = needs_parens(ty);
+            let slot = if index == 0 { Slot::Leading } else { Slot::Dangling };
+            if let Some(comments) = self.take_comments(id, slot) {
+                self.print_type_operand_comments(comments, (!wrap).then_some(ty));
+            }
+            self.wrap(wrap, |p| ty.print(p, ctx));
         }
+    }
+
+    #[cold]
+    fn print_type_operand_comments(
+        &mut self,
+        mut comments: CommentList,
+        mut operand: Option<&TSType<'_>>,
+    ) {
+        // Without parentheses, these comments reparse as one group before the first token.
+        while let Some(ty) = operand {
+            if let Some(leading) = self.take_comments(ty.node_id(), Slot::Leading) {
+                comments.extend(leading);
+            }
+            operand = match ty {
+                TSType::TSUnionType(u) => {
+                    u.types.first().filter(|t| !parenthesize_check_type_of_union_type(t))
+                }
+                TSType::TSIntersectionType(i) => {
+                    i.types.first().filter(|t| !parenthesize_check_type_of_intersection_type(t))
+                }
+                _ => None,
+            };
+        }
+        self.print_inline_comment_group(&comments);
     }
 }
 
