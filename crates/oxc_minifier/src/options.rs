@@ -151,6 +151,12 @@ impl CompressOptionsKeepNames {
     pub fn class_only() -> Self {
         Self { function: false, class: true }
     }
+
+    /// Whether to keep the names of variables, because a function or class assigned to one can take
+    /// its name.
+    pub(crate) fn any(self) -> bool {
+        self.function || self.class
+    }
 }
 
 #[derive(Debug, Clone)]

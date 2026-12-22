@@ -13,7 +13,7 @@ use crate::{
     peephole::ObjectReads,
     symbol_liveness::SymbolLiveness,
     symbol_metadata::{FunctionSummary, MemberWriteEffect, PersistentSymbolMetadata},
-    symbol_value::{ReferenceCounts, SymbolValue},
+    symbol_value::{ReferenceCounts, SymbolValue, ValueKnowledge},
 };
 
 /// Symbol-indexed data owned by the minifier.
@@ -42,6 +42,19 @@ pub struct SymbolState<'a> {
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
+    /// Bindings that lost references in this pass.
+    pub(crate) less_used: BitSet<'a>,
+    /// Those that lost enough of them to allow a transform where they are used.
+    pub(crate) symbols_to_revisit: BitSet<'a>,
+    /// The best that was known about the value of each binding so far.
+    knowledge: ArenaVec<'a, ValueKnowledge>,
+    /// Bindings about whose value more is known since this pass, and whether the pass had already
+    /// seen a reference by then.
+    pub(crate) better_known: Vec<(SymbolId, bool)>,
+    /// Bindings to an object whose reads were all found, and can be resolved if there is a next pass.
+    pub(crate) collected_objects: Vec<SymbolId>,
+    /// Functions about which every call knows more since this pass.
+    pub(crate) summarized_functions: BitSet<'a>,
     persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
 }
@@ -71,6 +84,15 @@ impl<'a> SymbolState<'a> {
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
             object_reads: FxHashMap::default(),
+            less_used: BitSet::new_in(scoping.symbols_len(), allocator),
+            symbols_to_revisit: BitSet::new_in(scoping.symbols_len(), allocator),
+            knowledge: ArenaVec::from_iter_in(
+                scoping.symbol_ids().map(|_| ValueKnowledge::Nothing),
+                &allocator,
+            ),
+            better_known: vec![],
+            collected_objects: vec![],
+            summarized_functions: BitSet::new_in(scoping.symbols_len(), allocator),
             persistent: ArenaVec::from_iter_in(
                 scoping.symbol_ids().map(|_| PersistentSymbolMetadata::default()),
                 &allocator,
@@ -83,6 +105,11 @@ impl<'a> SymbolState<'a> {
     /// the indexed-write fast path.
     pub fn reset_values(&mut self) {
         self.seen_references.clear();
+        self.less_used.clear();
+        self.symbols_to_revisit.clear();
+        self.better_known.clear();
+        self.collected_objects.clear();
+        self.summarized_functions.clear();
         for value in &mut self.values {
             *value = None;
         }
@@ -90,6 +117,13 @@ impl<'a> SymbolState<'a> {
 
     #[inline]
     pub fn init_value(&mut self, symbol_id: SymbolId, value: SymbolValue<'a>) {
+        let knowledge = value.knowledge();
+        let known_before = &mut self.knowledge[symbol_id.index()];
+        if knowledge > *known_before {
+            *known_before = knowledge;
+            let has_earlier_reads = self.seen_references.has_bit(symbol_id.index());
+            self.better_known.push((symbol_id, has_earlier_reads));
+        }
         self.values[symbol_id] = Some(value);
     }
 
@@ -141,15 +175,26 @@ impl<'a> SymbolState<'a> {
     /// whether that was the binding's last counted live reference.
     #[inline]
     pub(crate) fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) -> bool {
-        self.usage[symbol_id.index()].forget(flags)
+        self.less_used.set_bit(symbol_id.index());
+        let counts = &mut self.usage[symbol_id.index()];
+        let limits = counts.limits();
+        let became_unused = counts.forget(flags);
+        if counts.limits() != limits {
+            self.symbols_to_revisit.set_bit(symbol_id.index());
+        }
+        became_unused
     }
 
     pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {
-        self.persistent[symbol_id.index()].set_function_summary(summary);
+        let metadata = &mut self.persistent[symbol_id.index()];
+        if metadata.function_summary() != summary {
+            metadata.set_function_summary(summary);
+            self.summarized_functions.set_bit(symbol_id.index());
+        }
     }
 
     pub fn clear_function_summary(&mut self, symbol_id: SymbolId) {
-        self.set_function_summary(symbol_id, FunctionSummary::Unknown);
+        self.persistent[symbol_id.index()].set_function_summary(FunctionSummary::Unknown);
     }
 
     pub fn function_summary(&self, symbol_id: SymbolId) -> FunctionSummary {
@@ -158,6 +203,11 @@ impl<'a> SymbolState<'a> {
 
     pub fn record_member_write_effect(&mut self, symbol_id: SymbolId, effect: MemberWriteEffect) {
         self.persistent[symbol_id.index()].record_member_write_effect(effect);
+    }
+
+    /// `to` now also stands for the value of `from`.
+    pub fn copy_member_write_effect(&mut self, from: SymbolId, to: SymbolId) {
+        self.record_member_write_effect(to, self.member_write_effect(from));
     }
 
     pub fn member_write_effect(&self, symbol_id: SymbolId) -> MemberWriteEffect {

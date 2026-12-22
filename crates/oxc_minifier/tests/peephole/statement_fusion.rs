@@ -159,15 +159,15 @@ fn no_fuse_into_do() {
 
 #[test]
 fn no_fuse_into_block() {
-    // Never fuse a statement into a block that contains let/const/class declarations, or you risk
-    // colliding variable names. (unless the AST is normalized).
+    // Variables get a new name if they would collide with one outside of the block. Classes and
+    // functions stay in their block.
     test("a; {b;}", "a,b");
     test("a; {b; var a = 1;}", "b; var a = 1;");
-    test_same("a; { b; let a = 1; }");
-    test("a; { b; const a = 1; }", "a; { b; let a = 1; }");
+    test("a; { b; let a = 1; }", "a, b; let _0 = 1");
+    test("a; { b; const a = 1; }", "a, b; let _0 = 1;");
     test_same("a; { b; class a {} }");
     test_same("a; { b; function a() {} }");
-    test("a; { b; const otherVariable = 1; }", "a; { b; let otherVariable = 1; }");
+    test("a; { b; const otherVariable = 1; }", "a, b; let otherVariable = 1;");
 
     // test(
     // "function f(a) { if (COND) { a; { b; let otherVariable = 1; } } }",
@@ -311,7 +311,7 @@ fn collapse_assignment_in_sequence() {
     );
     test_smallest(
         "export function f(a) { a = g(); return a < 16 }",
-        "export function f(a) { return (a = g()) < 16 }",
+        "export function f(a) { return g() < 16 }",
     );
     test(
         "let a = 0; export function f() { return a = g(), a < 16 }",
@@ -454,7 +454,7 @@ fn keep_unsupported_member_reads() {
     test_same("function f(a) { return a = g(), /* @__PURE__ */ a.x() }");
     test_smallest(
         "export function f(a) { return void (a = g(), /*#__PURE__*/ a.x()) }",
-        "export function f(a) { a = g() }",
+        "export function f(a) { g() }",
     );
     test_same("function f(a) { return a = g(), a.x = h() }");
     test_same("function f(a) { return a = g(), h() && a.x }");
@@ -464,7 +464,7 @@ fn keep_unsupported_member_reads() {
     test_same("function f(a) { return a = eval(s), a.x }");
     test_same_smallest("export function f() { let a = init(); return a = () => 1, a.name }");
     test_same_smallest(
-        "export function f(b) { switch (b) { case 1: let a = init(); break; case 2: return a = g(), a.x } }",
+        "export function f(b) { switch (b) { case 1: let a = init(); break; case 2: return a = g(), h(b), a.x } }",
     );
     test_same_options_source_type(
         "var a = 0; use((a = g(), a.x))",
@@ -513,7 +513,7 @@ fn collapse_assignment_into_local_copy() {
     );
     test_smallest(
         "export function f(b) { var a = 0; return a = g(), b = a }",
-        "export function f(b) { return b = g() }",
+        "export function f(b) { return g() }",
     );
 }
 
@@ -521,14 +521,15 @@ fn collapse_assignment_into_local_copy() {
 fn preserve_observable_copy_source_writes() {
     test_smallest(
         "export function f(b) { let a = init(); return a = () => 1, b = a, b.name }",
-        "export function f(b) { let a = init(); return a = () => 1, (b = a).name }",
+        "export function f(b) { let a = init(); return a = () => 1, a.name; }",
     );
     test_smallest(
         "export function f(b) { var a = init(); return a = class { static x = this.name }, b = a, b.x }",
-        "export function f(b) { var a = init(); return a = class { static x = this.name }, (b = a).x }",
+        "export function f(b) { var a = init(); return a = class { static x = this.name; }, a.x; }",
     );
-    test_same_smallest(
+    test_smallest(
         "export function f(b) { try { run() } catch (err) { return [b, err.name] } let a = init(); function run() { a = g(), b = a } return b }",
+        "export function f(b) { try { b = a = g() } catch (err) { return [b, err.name] } let a = init(); return b }",
     );
     test_same_smallest(
         "export function f(b) { switch (b) { case 1: let a = init(); break; case 2: a = g(), b = a } return b }",
@@ -725,11 +726,11 @@ fn chain_equal_local_reads() {
     );
     test_smallest(
         "export function f(a,b) { const value = () => 7; return a = value, b = value, [a.name,b.name] }",
-        "export function f(a,b) { let value = () => 7; return b = a = value, [a.name,b.name] }",
+        "export function f(a, b) { let value = () => 7; return b = a = value, [a.name, b.name]; }",
     );
     test_smallest(
         "export function f(a,b) { const value = class { static val = this.name }; return a = value, b = value, [a.val,b.val] }",
-        "export function f(a,b) { let value = class { static val = this.name }; return b = a = value, [a.val,b.val] }",
+        "export function f(a, b) { let value = class { static val = this.name; }; return b = a = value, [a.val, b.val]; }",
     );
     test_smallest(
         "export function f(a,x) { try { a = x; b = x; let b } catch (err) { return [a, err.name] } }",

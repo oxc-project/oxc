@@ -1,24 +1,32 @@
-use oxc_allocator::{ArenaHashMap, ArenaVec, GetAllocator, TakeIn};
+use rustc_hash::FxHashMap;
+
+use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
     IsSimpleParameterList,
     constant_evaluation::{ConstantEvaluation, ConstantValue},
-    side_effects::MayHaveSideEffectsContext,
+    side_effects::{MayHaveSideEffects, MayHaveSideEffectsContext},
 };
-use oxc_semantic::{ScopeId, Scoping};
+use oxc_semantic::{NodeId, ScopeId, Scoping};
 use oxc_span::Span;
 use oxc_str::Ident;
-use oxc_syntax::{reference::ReferenceId, scope::ScopeFlags, symbol::SymbolId};
+use oxc_syntax::{scope::ScopeFlags, symbol::SymbolId};
 
 use crate::{
     TraverseCtx,
     generated::ancestor::Ancestor,
+    is_terminated::IsTerminated,
     symbol_value::{FreshValueKind, InitializedValue, ValueOrigin},
 };
 
-use super::PeepholeOptimizations;
+use super::{
+    PeepholeOptimizations,
+    inline_call::{CallArgument, CallArgumentCheck, CallArgumentKind},
+    rename_bindings::BindingRenamer,
+    splice_iife::ResultUse,
+};
 
 impl<'a> PeepholeOptimizations {
     /// Seed parameter constants before traversing an immediately invoked function.
@@ -232,14 +240,14 @@ impl<'a> PeepholeOptimizations {
         } else {
             let name = ctx.promote_iife_binding(id);
             let value = argument.to_expression_mut().take_in(ctx);
-            (name, None, Some(ctx.new_iife_assignment(id, name, value)))
+            (name, None, Some(ctx.new_binding_assignment(id.span, name, symbol_id, value)))
         };
         let mut effects = ArenaVec::new_in(ctx);
         for local in &mut *body.locals {
             let BindingPattern::BindingIdentifier(id) = &mut local.id else { unreachable!() };
             id.name = ctx.promote_iife_binding(id);
             if let Some(init) = local.init.take() {
-                effects.push(ctx.new_iife_assignment(id, id.name, init));
+                effects.push(ctx.new_binding_assignment(id.span, id.name, id.symbol_id(), init));
             }
         }
         if let Some(effect) = body.effect {
@@ -399,7 +407,7 @@ impl<'a> PeepholeOptimizations {
                 // A temporary costs a declaration and two reads of its mangled name.
                 return None;
             }
-            ctx.replace_identifier_read(right, ident.name, binding);
+            ctx.replace_identifier(right, ident.name, binding);
         }
         ctx.replace_expression(&mut binary.left, argument.to_expression_mut().take_in(ctx));
         Some(result.take_in(ctx))
@@ -531,17 +539,7 @@ impl<'a> PeepholeOptimizations {
 
         let mut body = body_expr.take_in(ctx);
         if is_pure {
-            match &mut body {
-                Expression::CallExpression(inner) if !inner.pure => {
-                    inner.pure = true;
-                    inner.set_node_id(call.node_id());
-                }
-                Expression::NewExpression(new) if !new.pure => {
-                    new.pure = true;
-                    new.set_node_id(call.node_id());
-                }
-                _ => {}
-            }
+            Self::mark_pure(&mut body, call.node_id());
         }
         ctx.dissolve_iife_scope(scope_id);
         Some(if let Some(span) = expr_stmt_span {
@@ -578,22 +576,7 @@ impl<'a> PeepholeOptimizations {
         arguments.pop().map(Argument::into_expression)
     }
 
-    fn is_reorderable_iife_argument(argument: &Argument<'a>) -> bool {
-        let expr = argument.to_expression();
-        Self::is_pure_primitive_literal(expr) || expr.is_no_substitution_template()
-    }
-
-    fn is_sole_iife_parameter_read(
-        expr: &Expression<'a>,
-        param: &FormalParameter<'a>,
-        scoping: &Scoping,
-    ) -> bool {
-        let Expression::Identifier(ident) = expr else { return false };
-        let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
-        scoping.get_resolved_reference_ids(id.symbol_id()) == [ident.reference_id()]
-            && scoping.symbol_redeclarations(id.symbol_id()).is_empty()
-    }
-
+    /// Move the arguments that the body reads into it. The caller keeps the effects of the rest.
     fn inline_iife_arguments(
         params: &FormalParameters<'a>,
         arguments: &mut [Argument<'a>],
@@ -602,174 +585,124 @@ impl<'a> PeepholeOptimizations {
         is_pure: bool,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
-        let scoping = ctx.scoping();
-        if let Expression::AssignmentExpression(assign) = body
-            && assign.operator.is_assign()
-            && !is_pure
-            && (flags.is_arrow() || flags.is_strict_mode())
-            && let [target, value] = params.items.as_slice()
-            && let [object_arg, value_arg] = arguments
-            && Self::is_sole_iife_parameter_read(&assign.right, value, scoping)
-            && let AssignmentTarget::StaticMemberExpression(member) = &mut assign.left
-            && Self::is_sole_iife_parameter_read(&member.object, target, scoping)
+        // In `with`, a name can resolve to a different value each time, and calling it can pass
+        // the object as `this`.
+        if arguments.iter().any(|argument| argument.to_expression().is_identifier_reference())
+            && ctx.ancestor_scopes().any(|scope| ctx.scoping().scope_flags(scope).is_with())
         {
-            ctx.replace_static_write_object(member, object_arg.to_expression_mut().take_in(ctx));
-            ctx.replace_expression(&mut assign.right, value_arg.to_expression_mut().take_in(ctx));
-            return true;
+            return false;
         }
-
-        let multiple = params.items.len() > 1 || arguments.len() > 1;
-        let mut removed_names = 0;
-        let mut growth = 0usize;
-        let mut reads = ArenaVec::new_in(ctx);
-        let mut live_params = params.items.iter().enumerate().filter_map(|(index, param)| {
-            let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
-            let symbol_id = id.symbol_id();
-            (!ctx.symbol_has_no_live_references(symbol_id)).then_some((index, id))
-        });
-        while let Some((index, id)) = live_params.next() {
-            let symbol_id = id.symbol_id();
-            if (!flags.is_arrow() && !flags.is_strict_mode())
-                || !scoping.symbol_redeclarations(symbol_id).is_empty()
-            {
-                return false;
-            }
-            let ids = scoping.get_resolved_reference_ids(symbol_id);
-            let argument = arguments.get(index);
-            if !multiple && argument.is_none() {
-                return false;
-            }
-            // Stable bindings can be read after the other arguments have run.
-            // Leave unused arguments in place for prepend_iife_argument_effects.
-            if multiple
-                && let Some(argument @ Argument::Identifier(_)) = argument
-                && flags.is_strict_mode()
-                && !is_pure
-                && ctx.options().treeshake.manual_pure_functions.is_empty()
-                && ctx.state.body_frames.last().scope_id == ctx.current_scope_id()
-                && !scoping.scope_flags(ctx.current_scope_id()).contains_direct_eval()
-                && let Some((name, binding)) = Self::stable_iife_argument(argument, ctx)
-                && !Self::keep_single_use_initializer(binding, ctx)
-                && scoping.get_resolved_references(symbol_id).all(|reference| {
-                    reference.is_read()
-                        && !reference.is_write()
-                        && !reference.flags().is_member_write_target()
-                        && !Self::read_crosses_function_boundary(
-                            reference.scope_id(),
-                            scoping.symbol_scope_id(symbol_id),
-                            ctx,
-                        )
-                })
-            {
-                // Compare the combined cost of longer names with the whole wrapper.
-                removed_names += id.name.len() + name.len();
-                growth = growth.saturating_add(
-                    ids.len().saturating_mul(name.len().saturating_sub(id.name.len())),
-                );
-                reads.extend(ids.iter().map(|&id| (id, index)));
-                continue;
-            }
-            let &[reference_id] = ids else {
-                return false;
-            };
-            let reference = scoping.get_reference(reference_id);
-            if !reference.is_read()
-                || reference.is_write()
-                || Self::read_crosses_function_boundary(
-                    reference.scope_id(),
-                    scoping.symbol_scope_id(symbol_id),
+        let params = ArenaVec::from_iter_in(
+            params.items.iter().map(|param| {
+                let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
+                id.symbol_id()
+            }),
+            ctx,
+        );
+        let in_field_initializer = ctx
+            .ancestors()
+            .take_while(|parent| {
+                !parent.is_function_body() && !parent.is_arrow_function_expression()
+            })
+            .any(|parent| parent.is_property_definition() || parent.is_accessor_property());
+        let call_arguments = ArenaVec::from_iter_in(
+            arguments.iter().map(|argument| {
+                CallArgument::new(
+                    argument.to_expression(),
+                    ctx.current_scope_id(),
+                    in_field_initializer,
                     ctx,
                 )
-            {
-                return false;
-            }
-            if argument.is_none_or(Self::is_reorderable_iife_argument) {
-                reads.push((reference_id, index));
+            }),
+            ctx,
+        );
+        let Some(reads) =
+            CallArgumentCheck::reads(&params, &call_arguments, body, in_field_initializer, ctx)
+        else {
+            return false;
+        };
+        for (index, &reads) in reads.iter().enumerate() {
+            if reads == 0 {
                 continue;
             }
-
-            // Any other argument must be the only live argument and evaluated first
-            // in the body, before any effects could reorder its evaluation.
-            if is_pure
-                || !reads.is_empty()
-                || live_params.next().is_some()
-                || !arguments[index + 1..].iter().all(Self::is_reorderable_iife_argument)
-            {
+            // A sloppy function can reach its parameters through `arguments`.
+            if !flags.is_arrow() && !flags.is_strict_mode() {
                 return false;
             }
-            let Some(slot) = Self::first_iife_read_mut(body, reference_id, ctx) else {
-                return false;
-            };
-            ctx.replace_expression(slot, arguments[index].to_expression_mut().take_in(ctx));
-            return true;
-        }
-
-        if reads.is_empty() {
-            return true;
-        }
-        if removed_names != 0 {
-            let wrapper = if flags.is_arrow() { "(=>)()" } else { "function(){return}()" };
-            if growth >= wrapper.len() + removed_names {
-                return false;
-            }
-            // A class can shadow the argument name or defer a read to instance creation.
-            let mut check = IifeScopeCheck {
-                is_arrow: flags.is_arrow(),
-                reject_classes: true,
-                ..IifeScopeCheck::default()
-            };
-            check.visit_expression(body);
-            if check.unsafe_to_move {
-                return false;
+            match call_arguments.get(index).map(|argument| argument.kind) {
+                // Copying a long literal could cost more than the wrapper does.
+                None | Some(CallArgumentKind::Constant) if reads > 1 => return false,
+                Some(CallArgumentKind::Ordered { .. }) if is_pure => return false,
+                _ => {}
             }
         }
-        reads.sort_unstable_by_key(|&(reference_id, _)| reference_id);
-        let mut visit_reads = |arguments: Option<&mut [Argument<'a>]>| {
-            let mut inliner =
-                IifeArgumentInliner { reads: &reads, remaining: reads.len(), arguments, ctx };
-            inliner.visit_expression(body);
-            inliner.remaining == 0
-        };
-        // Check all slots before changing any of them.
-        (reads.len() == 1 || visit_reads(None)) && visit_reads(Some(arguments))
+        Self::inline_call_arguments(&params, &reads, arguments, body, ctx);
+        true
     }
 
-    fn first_iife_read_mut<'b>(
-        mut expr: &'b mut Expression<'a>,
-        reference_id: ReferenceId,
+    /// Whether the statements of a function can run in place of a call to it, apart from conflicts
+    /// between names.
+    pub(super) fn can_splice_call(
+        scope_id: ScopeId,
+        params: &FormalParameters<'a>,
+        body: &FunctionBody<'a>,
+        arguments: &[Argument<'a>],
+        result: ResultUse<'a>,
         ctx: &TraverseCtx<'a>,
-    ) -> Option<&'b mut Expression<'a>> {
-        loop {
-            expr = match expr {
-                Expression::BinaryExpression(binary) => &mut binary.left,
-                Expression::LogicalExpression(logical) => &mut logical.left,
-                Expression::ConditionalExpression(conditional) => &mut conditional.test,
-                Expression::SequenceExpression(sequence) => sequence.expressions.first_mut()?,
-                Expression::UnaryExpression(unary)
-                    if !unary.operator.is_delete() && !unary.operator.is_typeof() =>
-                {
-                    &mut unary.argument
-                }
-                Expression::StaticMemberExpression(member) => &mut member.object,
-                Expression::ComputedMemberExpression(member) => &mut member.object,
-                Expression::PrivateFieldExpression(member) => &mut member.object,
-                Expression::CallExpression(call)
-                    if !(call.callee.is_identifier_reference()
-                        || (call.pure && ctx.annotations()))
-                        && ctx.options().treeshake.manual_pure_functions.is_empty() =>
-                {
-                    &mut call.callee
-                }
-                _ => return None,
-            };
-            if let Expression::Identifier(ident) = expr {
-                return (ident.reference_id() == reference_id).then_some(expr);
-            }
+    ) -> bool {
+        let flags = ctx.scoping().scope_flags(scope_id);
+        if flags.contains_direct_eval()
+            || !body.directives.is_empty()
+            || !params.is_simple_parameter_list()
+            // The parameters become `let` declarations. A sloppy function can also reach them through
+            // `arguments`.
+            || (!params.is_empty()
+                && ((!flags.is_arrow() && !flags.is_strict_mode())
+                    || !ctx.supports_feature(ESFeature::ES2015BlockScoping)
+                    || !ctx.options().treeshake.manual_pure_functions.is_empty()))
+        {
+            return false;
         }
+        let can_move_arguments = arguments.iter().enumerate().all(|(index, argument)| {
+            argument.as_expression().is_some_and(|argument| {
+                if index < params.items.len() {
+                    !argument.is_anonymous_function_definition()
+                } else {
+                    !argument.may_have_side_effects(ctx)
+                }
+            })
+        });
+        let Some((last, preceding)) = body.statements.split_last() else { return false };
+        if !can_move_arguments
+            // `return` also awaits the value, which `try` in the body would catch.
+            || (matches!(result, ResultUse::Returned)
+                && ctx.is_closest_function_scope_an_async_generator())
+        {
+            return false;
+        }
+        let mut check = IifeScopeCheck {
+            is_arrow: flags.is_arrow(),
+            check_statements: true,
+            // Otherwise, `return` must be the last statement.
+            allow_return: matches!(result, ResultUse::Returned),
+            ..IifeScopeCheck::default()
+        };
+        for stmt in preceding {
+            check.visit_statement(stmt);
+        }
+        if let Statement::ReturnStatement(ret) = last {
+            walk_js::walk_return_statement(&mut check, ret);
+        } else {
+            check.visit_statement(last);
+        }
+        !check.unsafe_to_move
     }
 
+    /// Take the statements of an immediately invoked function, followed by one that passes the
+    /// returned value on to `result`.
     pub(super) fn take_iife_block(
         call: &mut CallExpression<'a>,
+        result: ResultUse<'a>,
         destination: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
@@ -791,33 +724,21 @@ impl<'a> PeepholeOptimizations {
             }
             _ => return None,
         };
-        let flags = ctx.scoping().scope_flags(scope_id);
-        if !body.directives.is_empty()
-            || flags.contains_direct_eval()
-            || params.items.len() != call.arguments.len()
-            || !params.is_simple_parameter_list()
-        {
+        if !Self::can_splice_call(scope_id, params, body, &call.arguments, result, ctx) {
             return None;
         }
-        let (last, preceding) = body.statements.split_last()?;
-        let mut check = IifeScopeCheck {
-            is_arrow: flags.is_arrow(),
-            check_statements: true,
-            ..IifeScopeCheck::default()
-        };
-        for stmt in preceding {
-            check.visit_statement(stmt);
-            if check.unsafe_to_move {
+        // The body would assign the result to a variable of its own.
+        if let ResultUse::Assigned(name, _) = result
+            && let Some(local) = ctx.scoping().get_binding(scope_id, name)
+        {
+            if ctx.options().keep_names.any() {
                 return None;
             }
-        }
-        if let Statement::ReturnStatement(ret) = last {
-            walk_js::walk_return_statement(&mut check, ret);
-        } else {
-            check.visit_statement(last);
-        }
-        if check.unsafe_to_move {
-            return None;
+            let mut names = FxHashMap::default();
+            names.insert(local, ctx.rename_local_binding(local));
+            let mut renamer = BindingRenamer { names: &names, ctx };
+            renamer.visit_formal_parameters(params);
+            renamer.visit_function_body(body);
         }
 
         let parameter_scope = if params.is_empty() {
@@ -825,14 +746,39 @@ impl<'a> PeepholeOptimizations {
         } else {
             Self::bind_iife_parameters(params, &call.arguments, body, scope_id, destination, ctx)?
         };
+        let call_scope = ctx.current_scope_id();
+        ctx.set_current_scope_id(parameter_scope);
+        ArgumentScopeMover { ctx }.visit_arguments(&mut call.arguments);
+        ctx.set_current_scope_id(scope_id);
         let mut statements = body.statements.take_in(ctx);
-        if let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
-            let span = ret.span;
-            let argument = ret.argument.take();
-            statements.pop();
-            if let Some(argument) = argument {
-                statements.push(Statement::new_expression_statement(span, argument, ctx));
+        match result {
+            ResultUse::Returned => {
+                if !statements.last().is_some_and(Statement::is_terminated) {
+                    statements.push(Statement::new_return_statement(body.span, None, ctx));
+                }
             }
+            ResultUse::Discarded | ResultUse::Assigned(..) => {
+                let mut value = None;
+                if let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
+                    value = ret.argument.take();
+                    statements.pop();
+                }
+                if value.is_none()
+                    && matches!(result, ResultUse::Assigned(..))
+                    && !statements.last().is_some_and(Statement::is_terminated)
+                {
+                    value = Some(Expression::new_void_0(body.span, ctx));
+                }
+                if let Some(value) = value {
+                    statements.push(result.new_statement(value, ctx));
+                }
+            }
+        }
+        ctx.set_current_scope_id(call_scope);
+        // The check above made sure that these have no effect.
+        while call.arguments.len() > params.items.len() {
+            let argument = call.arguments.pop().unwrap().into_expression();
+            ctx.drop_expression(&argument);
         }
         ctx.dissolve_iife_scope(scope_id);
         let block = |statements, scope| {
@@ -851,12 +797,13 @@ impl<'a> PeepholeOptimizations {
             let capacity = params.items.len()
                 + leading_let.as_ref().map_or(0, |first| first.declarations.len());
             let mut declarations = ArenaVec::with_capacity_in(capacity, ctx);
-            for (param, argument) in params.items.drain(..).zip(call.arguments.drain(..)) {
+            let mut arguments = call.arguments.drain(..);
+            for param in params.items.drain(..) {
                 declarations.push(VariableDeclarator::new(
                     param.span,
                     param.pattern,
                     None,
-                    Some(argument.into_expression()),
+                    arguments.next().map(Argument::into_expression),
                     false,
                     ctx,
                 ));
@@ -895,24 +842,18 @@ impl<'a> PeepholeOptimizations {
     ) -> Option<ScopeId> {
         let scoping = ctx.scoping();
         let flags = scoping.scope_flags(scope_id);
-        if (!flags.is_arrow() && !flags.is_strict_mode())
-            || scoping.scope_flags(destination).contains_direct_eval()
+        if scoping.scope_flags(destination).contains_direct_eval()
             || (!flags.is_strict_mode()
                 && scoping
                     .scope_ancestors(destination)
                     .any(|scope| scoping.scope_flags(scope).is_with()))
-            || !ctx.supports_feature(ESFeature::ES2015BlockScoping)
-            || !ctx.options().treeshake.manual_pure_functions.is_empty()
-            || arguments.iter().any(|arg| {
-                arg.is_spread() || arg.to_expression().is_anonymous_function_definition()
-            })
         {
             return None;
         }
         let mut check = IifeArgumentCheck {
             scoping,
             scope_id,
-            conflicts: ArenaHashMap::new_in(ctx.allocator()),
+            conflicts: FxHashMap::default(),
             needs_outer_scope: false,
             rejected: false,
         };
@@ -924,9 +865,7 @@ impl<'a> PeepholeOptimizations {
             let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
             if matches!(id.name.as_str(), "let" | "await" | "yield")
                 || !scoping.symbol_redeclarations(id.symbol_id()).is_empty()
-                || (check.conflicts.contains_key(&id.symbol_id())
-                    && (!flags.is_strict_mode()
-                        || ctx.state.symbols.references(id.symbol_id()).has_writes()))
+                || (check.conflicts.contains_key(&id.symbol_id()) && !flags.is_strict_mode())
             {
                 return None;
             }
@@ -947,19 +886,51 @@ impl<'a> PeepholeOptimizations {
                 id.name = ctx.rename_local_binding(symbol_id);
                 *name = id.name;
             }
-            ctx.make_iife_parameter_lexical(symbol_id, parameter_scope);
+            ctx.make_binding_let(symbol_id, parameter_scope);
         }
-        Self::rename_local_references(&conflicts, body, ctx);
+        if !conflicts.is_empty() {
+            BindingRenamer { names: &conflicts, ctx }.visit_function_body(body);
+        }
         Some(parameter_scope)
     }
 
-    pub(super) fn rename_local_references(
-        names: &ArenaHashMap<'a, SymbolId, Ident<'a>>,
-        body: &mut FunctionBody<'a>,
+    /// Whether an expression that replaces a pure call can still be dropped, if it gets the same
+    /// annotation from [`Self::mark_pure`].
+    pub(super) fn can_stay_pure(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let (callee, arguments) = match expr {
+            Expression::CallExpression(call) => (&call.callee, &call.arguments),
+            Expression::NewExpression(new) => (&new.callee, &new.arguments),
+            _ => return !expr.may_have_side_effects(ctx),
+        };
+        !callee.may_have_side_effects(ctx)
+            && !arguments.iter().any(|argument| argument.may_have_side_effects(ctx))
+    }
+
+    /// Make the call that replaces another one pure if that was, together with its comment.
+    pub(super) fn mark_pure(expr: &mut Expression<'a>, node_id: NodeId) {
+        match expr {
+            Expression::CallExpression(call) if !call.pure => {
+                call.pure = true;
+                call.set_node_id(node_id);
+            }
+            Expression::NewExpression(new) if !new.pure => {
+                new.pure = true;
+                new.set_node_id(node_id);
+            }
+            _ => {}
+        }
+    }
+
+    /// Write out the key of `{ name }` after the binding was renamed or replaced.
+    pub(super) fn expand_renamed_shorthand(
+        property: &mut ObjectProperty<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if !names.is_empty() {
-            LocalReferenceRenamer { names, ctx }.visit_function_body(body);
+        if property.shorthand
+            && !matches!(&property.value, Expression::Identifier(ident)
+                if property.key.is_specific_id(ident.name))
+        {
+            Self::expand_object_shorthand(property, ctx);
         }
     }
 
@@ -1023,7 +994,7 @@ impl<'a> PeepholeOptimizations {
 struct IifeArgumentCheck<'a, 's> {
     scoping: &'s Scoping,
     scope_id: ScopeId,
-    conflicts: ArenaHashMap<'a, SymbolId, Ident<'a>>,
+    conflicts: FxHashMap<SymbolId, Ident<'a>>,
     needs_outer_scope: bool,
     rejected: bool,
 }
@@ -1042,6 +1013,32 @@ impl<'a> VisitJs<'a> for IifeArgumentCheck<'a, '_> {
     fn visit_numeric_literal(&mut self, literal: &NumericLiteral<'a>) {
         self.rejected |=
             literal.value.is_nan() && self.scoping.scope_has_binding(self.scope_id, "NaN".into());
+    }
+}
+
+/// Moves arguments to the current scope.
+struct ArgumentScopeMover<'a, 'b> {
+    ctx: &'b mut TraverseCtx<'a>,
+}
+
+impl<'a> VisitJsMut<'a> for ArgumentScopeMover<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
+        let reference = self.ctx.scoping().get_reference(ident.reference_id());
+        if let Some(symbol_id) = reference.symbol_id() {
+            self.ctx.replace_identifier(ident, ident.name, symbol_id);
+        }
+    }
+
+    fn visit_function(&mut self, function: &mut Function<'a>, _: ScopeFlags) {
+        self.ctx.reparent_scope(function.scope_id(), self.ctx.current_scope_id());
+    }
+
+    fn visit_arrow_function_expression(&mut self, arrow: &mut ArrowFunctionExpression<'a>) {
+        self.ctx.reparent_scope(arrow.scope_id(), self.ctx.current_scope_id());
+    }
+
+    fn visit_class(&mut self, class: &mut Class<'a>) {
+        self.ctx.reparent_scope(class.scope_id(), self.ctx.current_scope_id());
     }
 }
 
@@ -1090,26 +1087,6 @@ struct PromotableBody<'a, 'b> {
     result: &'b mut Expression<'a>,
 }
 
-struct LocalReferenceRenamer<'a, 'b> {
-    names: &'b ArenaHashMap<'a, SymbolId, Ident<'a>>,
-    ctx: &'b mut TraverseCtx<'a>,
-}
-
-impl<'a> VisitJsMut<'a> for LocalReferenceRenamer<'a, '_> {
-    fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
-        if let Some(symbol_id) = self.ctx.scoping().get_reference(ident.reference_id()).symbol_id()
-            && let Some(&name) = self.names.get(&symbol_id)
-        {
-            ident.name = name;
-        }
-    }
-
-    fn visit_object_property(&mut self, property: &mut ObjectProperty<'a>) {
-        walk_js_mut::walk_object_property(self, property);
-        expand_renamed_shorthand(property, self.ctx);
-    }
-}
-
 struct IifeBindingRenamer<'a, 'b> {
     symbol_id: SymbolId,
     name: Ident<'a>,
@@ -1126,7 +1103,7 @@ impl<'a> VisitJsMut<'a> for IifeBindingRenamer<'a, '_> {
         };
         if symbol_id == self.symbol_id {
             if let Some(binding) = self.binding {
-                self.ctx.replace_identifier_read(ident, self.name, binding);
+                self.ctx.replace_identifier(ident, self.name, binding);
             } else {
                 ident.name = self.name;
             }
@@ -1140,81 +1117,8 @@ impl<'a> VisitJsMut<'a> for IifeBindingRenamer<'a, '_> {
 
     fn visit_object_property(&mut self, property: &mut ObjectProperty<'a>) {
         walk_js_mut::walk_object_property(self, property);
-        expand_renamed_shorthand(property, self.ctx);
+        PeepholeOptimizations::expand_renamed_shorthand(property, self.ctx);
     }
-}
-
-fn expand_renamed_shorthand<'a>(property: &mut ObjectProperty<'a>, ctx: &mut TraverseCtx<'a>) {
-    if property.shorthand
-        && let Expression::Identifier(ident) = &property.value
-        && !property.key.is_specific_id(ident.name)
-    {
-        PeepholeOptimizations::expand_object_shorthand(property, ctx);
-    }
-}
-
-struct IifeArgumentInliner<'a, 'b> {
-    reads: &'b [(ReferenceId, usize)],
-    arguments: Option<&'b mut [Argument<'a>]>,
-    remaining: usize,
-    ctx: &'b mut TraverseCtx<'a>,
-}
-
-impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
-    fn visit_expression(&mut self, expr: &mut Expression<'a>) {
-        if self.remaining == 0 {
-            return;
-        }
-        if let Expression::Identifier(ident) = expr {
-            if let Ok(position) =
-                self.reads.binary_search_by_key(&ident.reference_id(), |&(id, _)| id)
-            {
-                if let Some(arguments) = &mut self.arguments {
-                    let index = self.reads[position].1;
-                    match arguments.get_mut(index) {
-                        Some(Argument::Identifier(arg)) => {
-                            let binding = self
-                                .ctx
-                                .scoping()
-                                .get_reference(arg.reference_id())
-                                .symbol_id()
-                                .unwrap();
-                            self.ctx.replace_identifier_read(ident, arg.name, binding);
-                        }
-                        Some(arg) => {
-                            let value = arg.to_expression_mut().take_in(self.ctx);
-                            self.ctx.replace_expression(expr, value);
-                        }
-                        None => {
-                            let value = Expression::new_void_0(ident.span, self.ctx);
-                            self.ctx.replace_expression(expr, value);
-                        }
-                    }
-                }
-                self.remaining -= 1;
-            }
-            return;
-        }
-        walk_js_mut::walk_expression(self, expr);
-    }
-
-    fn visit_unary_expression(&mut self, expr: &mut UnaryExpression<'a>) {
-        if !expr.operator.is_delete() || !expr.argument.is_identifier_reference() {
-            self.visit_expression(&mut expr.argument);
-        }
-    }
-
-    fn visit_object_property(&mut self, property: &mut ObjectProperty<'a>) {
-        let before = self.remaining;
-        walk_js_mut::walk_object_property(self, property);
-        if self.arguments.is_some() && property.shorthand && before != self.remaining {
-            PeepholeOptimizations::expand_object_shorthand(property, self.ctx);
-        }
-    }
-
-    fn visit_function(&mut self, _: &mut Function<'a>, _: ScopeFlags) {}
-
-    fn visit_arrow_function_expression(&mut self, _: &mut ArrowFunctionExpression<'a>) {}
 }
 
 #[derive(Default)]
@@ -1223,6 +1127,7 @@ struct IifeScopeCheck<'a, 'b> {
     is_arrow: bool,
     reject_classes: bool,
     check_statements: bool,
+    allow_return: bool,
     unsafe_to_move: bool,
 }
 
@@ -1231,15 +1136,14 @@ impl<'a> VisitJs<'a> for IifeScopeCheck<'a, '_> {
         if self.unsafe_to_move {
             return;
         }
-        if self.check_statements
-            && matches!(
-                stmt,
-                Statement::ReturnStatement(_)
-                    | Statement::FunctionDeclaration(_)
-                    | Statement::LabeledStatement(_)
-                    | Statement::WithStatement(_)
-            )
-        {
+        let is_rejected = match stmt {
+            Statement::FunctionDeclaration(_)
+            | Statement::LabeledStatement(_)
+            | Statement::WithStatement(_) => true,
+            Statement::ReturnStatement(_) => !self.allow_return,
+            _ => false,
+        };
+        if self.check_statements && is_rejected {
             self.unsafe_to_move = true;
         } else {
             walk_js::walk_statement(self, stmt);

@@ -18,1464 +18,2608 @@ function debugCheckAncestorsOnExit(lenBefore, node) {
 }
 
 function walkNode(node, visitors) {
+  let len;
   if (node == null) return;
   if (Array.isArray(node)) {
-    let len = node.length;
+    len = node.length;
     for (let i = 0; i < len; i++) walkNode(node[i], visitors);
   } else
     switch (node.type) {
       case "DebuggerStatement":
-        walkDebuggerStatement(node, visitors);
+        visitors = visitors[0];
+        visitors !== null && visitors(node);
         break;
       case "EmptyStatement":
-        walkEmptyStatement(node, visitors);
+        visitors = visitors[1];
+        visitors !== null && visitors(node);
         break;
       case "Literal":
-        walkLiteral(node, visitors);
+        visitors = visitors[2];
+        visitors !== null && visitors(node);
         break;
       case "PrivateIdentifier":
-        walkPrivateIdentifier(node, visitors);
+        visitors = visitors[3];
+        visitors !== null && visitors(node);
         break;
       case "Super":
-        walkSuper(node, visitors);
+        visitors = visitors[4];
+        visitors !== null && visitors(node);
         break;
       case "TemplateElement":
-        walkTemplateElement(node, visitors);
+        visitors = visitors[5];
+        visitors !== null && visitors(node);
         break;
       case "ThisExpression":
-        walkThisExpression(node, visitors);
+        visitors = visitors[6];
+        visitors !== null && visitors(node);
         break;
       case "JSXClosingFragment":
-        walkJSXClosingFragment(node, visitors);
+        visitors = visitors[7];
+        visitors !== null && visitors(node);
         break;
       case "JSXEmptyExpression":
-        walkJSXEmptyExpression(node, visitors);
+        visitors = visitors[8];
+        visitors !== null && visitors(node);
         break;
       case "JSXIdentifier":
-        walkJSXIdentifier(node, visitors);
+        visitors = visitors[9];
+        visitors !== null && visitors(node);
         break;
       case "JSXOpeningFragment":
-        walkJSXOpeningFragment(node, visitors);
+        visitors = visitors[10];
+        visitors !== null && visitors(node);
         break;
       case "JSXText":
-        walkJSXText(node, visitors);
+        visitors = visitors[11];
+        visitors !== null && visitors(node);
         break;
       case "TSAnyKeyword":
-        walkTSAnyKeyword(node, visitors);
+        visitors = visitors[12];
+        visitors !== null && visitors(node);
         break;
       case "TSBigIntKeyword":
-        walkTSBigIntKeyword(node, visitors);
+        visitors = visitors[13];
+        visitors !== null && visitors(node);
         break;
       case "TSBooleanKeyword":
-        walkTSBooleanKeyword(node, visitors);
+        visitors = visitors[14];
+        visitors !== null && visitors(node);
         break;
       case "TSIntrinsicKeyword":
-        walkTSIntrinsicKeyword(node, visitors);
+        visitors = visitors[15];
+        visitors !== null && visitors(node);
         break;
       case "TSJSDocUnknownType":
-        walkTSJSDocUnknownType(node, visitors);
+        visitors = visitors[16];
+        visitors !== null && visitors(node);
         break;
       case "TSNeverKeyword":
-        walkTSNeverKeyword(node, visitors);
+        visitors = visitors[17];
+        visitors !== null && visitors(node);
         break;
       case "TSNullKeyword":
-        walkTSNullKeyword(node, visitors);
+        visitors = visitors[18];
+        visitors !== null && visitors(node);
         break;
       case "TSNumberKeyword":
-        walkTSNumberKeyword(node, visitors);
+        visitors = visitors[19];
+        visitors !== null && visitors(node);
         break;
       case "TSObjectKeyword":
-        walkTSObjectKeyword(node, visitors);
+        visitors = visitors[20];
+        visitors !== null && visitors(node);
         break;
       case "TSStringKeyword":
-        walkTSStringKeyword(node, visitors);
+        visitors = visitors[21];
+        visitors !== null && visitors(node);
         break;
       case "TSSymbolKeyword":
-        walkTSSymbolKeyword(node, visitors);
+        visitors = visitors[22];
+        visitors !== null && visitors(node);
         break;
       case "TSThisType":
-        walkTSThisType(node, visitors);
+        visitors = visitors[23];
+        visitors !== null && visitors(node);
         break;
       case "TSUndefinedKeyword":
-        walkTSUndefinedKeyword(node, visitors);
+        visitors = visitors[24];
+        visitors !== null && visitors(node);
         break;
       case "TSUnknownKeyword":
-        walkTSUnknownKeyword(node, visitors);
+        visitors = visitors[25];
+        visitors !== null && visitors(node);
         break;
       case "TSVoidKeyword":
-        walkTSVoidKeyword(node, visitors);
+        visitors = visitors[26];
+        visitors !== null && visitors(node);
         break;
       case "AccessorProperty":
-        walkAccessorProperty(node, visitors);
+        {
+          len = visitors[27];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.key, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          walkNode(node.value, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ArrayExpression":
-        walkArrayExpression(node, visitors);
+        {
+          len = visitors[28];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.elements, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ArrayPattern":
-        walkArrayPattern(node, visitors);
+        {
+          len = visitors[29];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.elements, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ArrowFunctionExpression":
-        walkArrowFunctionExpression(node, visitors);
+        {
+          len = visitors[30];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.params, visitors);
+          walkNode(node.returnType, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "AssignmentExpression":
-        walkAssignmentExpression(node, visitors);
+        {
+          len = visitors[31];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.left, visitors);
+          walkNode(node.right, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "AssignmentPattern":
-        walkAssignmentPattern(node, visitors);
+        {
+          len = visitors[32];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.left, visitors);
+          walkNode(node.right, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "AwaitExpression":
-        walkAwaitExpression(node, visitors);
+        {
+          len = visitors[33];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.argument, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "BinaryExpression":
-        walkBinaryExpression(node, visitors);
+        {
+          len = visitors[34];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.left, visitors);
+          walkNode(node.right, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "BlockStatement":
-        walkBlockStatement(node, visitors);
+        {
+          len = visitors[35];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "BreakStatement":
-        walkBreakStatement(node, visitors);
+        {
+          len = visitors[36];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.label, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "CallExpression":
-        walkCallExpression(node, visitors);
+        {
+          len = visitors[37];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.callee, visitors);
+          walkNode(node.typeArguments, visitors);
+          walkNode(node.arguments, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "CatchClause":
-        walkCatchClause(node, visitors);
+        {
+          len = visitors[38];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.param, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ChainExpression":
-        walkChainExpression(node, visitors);
+        {
+          len = visitors[39];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ClassBody":
-        walkClassBody(node, visitors);
+        {
+          len = visitors[40];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ClassDeclaration":
-        walkClassDeclaration(node, visitors);
+        {
+          len = visitors[41];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.id, visitors);
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.superClass, visitors);
+          walkNode(node.superTypeArguments, visitors);
+          walkNode(node.implements, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ClassExpression":
-        walkClassExpression(node, visitors);
+        {
+          len = visitors[42];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.id, visitors);
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.superClass, visitors);
+          walkNode(node.superTypeArguments, visitors);
+          walkNode(node.implements, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ConditionalExpression":
-        walkConditionalExpression(node, visitors);
+        {
+          len = visitors[43];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.test, visitors);
+          walkNode(node.consequent, visitors);
+          walkNode(node.alternate, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ContinueStatement":
-        walkContinueStatement(node, visitors);
+        {
+          len = visitors[44];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.label, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "Decorator":
-        walkDecorator(node, visitors);
+        {
+          len = visitors[45];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "DoWhileStatement":
-        walkDoWhileStatement(node, visitors);
+        {
+          len = visitors[46];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.body, visitors);
+          walkNode(node.test, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ExportAllDeclaration":
-        walkExportAllDeclaration(node, visitors);
+        {
+          len = visitors[47];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.exported, visitors);
+          walkNode(node.source, visitors);
+          walkNode(node.attributes, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ExportDefaultDeclaration":
-        walkExportDefaultDeclaration(node, visitors);
+        {
+          len = visitors[48];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.declaration, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ExportNamedDeclaration":
-        walkExportNamedDeclaration(node, visitors);
+        {
+          len = visitors[49];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.declaration, visitors);
+          walkNode(node.specifiers, visitors);
+          walkNode(node.source, visitors);
+          walkNode(node.attributes, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ExportSpecifier":
-        walkExportSpecifier(node, visitors);
+        {
+          len = visitors[50];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.local, visitors);
+          walkNode(node.exported, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ExpressionStatement":
-        walkExpressionStatement(node, visitors);
+        {
+          len = visitors[51];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ForInStatement":
-        walkForInStatement(node, visitors);
+        {
+          len = visitors[52];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.left, visitors);
+          walkNode(node.right, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ForOfStatement":
-        walkForOfStatement(node, visitors);
+        {
+          len = visitors[53];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.left, visitors);
+          walkNode(node.right, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ForStatement":
-        walkForStatement(node, visitors);
+        {
+          len = visitors[54];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.init, visitors);
+          walkNode(node.test, visitors);
+          walkNode(node.update, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "FunctionDeclaration":
-        walkFunctionDeclaration(node, visitors);
+        {
+          len = visitors[55];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.params, visitors);
+          walkNode(node.returnType, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "FunctionExpression":
-        walkFunctionExpression(node, visitors);
+        {
+          len = visitors[56];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.params, visitors);
+          walkNode(node.returnType, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "Identifier":
-        walkIdentifier(node, visitors);
+        {
+          len = visitors[57];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "IfStatement":
-        walkIfStatement(node, visitors);
+        {
+          len = visitors[58];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.test, visitors);
+          walkNode(node.consequent, visitors);
+          walkNode(node.alternate, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ImportAttribute":
-        walkImportAttribute(node, visitors);
+        {
+          len = visitors[59];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.key, visitors);
+          walkNode(node.value, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ImportDeclaration":
-        walkImportDeclaration(node, visitors);
+        {
+          len = visitors[60];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.specifiers, visitors);
+          walkNode(node.source, visitors);
+          walkNode(node.attributes, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ImportDefaultSpecifier":
-        walkImportDefaultSpecifier(node, visitors);
+        {
+          len = visitors[61];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.local, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ImportExpression":
-        walkImportExpression(node, visitors);
+        {
+          len = visitors[62];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.source, visitors);
+          walkNode(node.options, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ImportNamespaceSpecifier":
-        walkImportNamespaceSpecifier(node, visitors);
+        {
+          len = visitors[63];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.local, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ImportSpecifier":
-        walkImportSpecifier(node, visitors);
+        {
+          len = visitors[64];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.imported, visitors);
+          walkNode(node.local, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "LabeledStatement":
-        walkLabeledStatement(node, visitors);
+        {
+          len = visitors[65];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.label, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "LogicalExpression":
-        walkLogicalExpression(node, visitors);
+        {
+          len = visitors[66];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.left, visitors);
+          walkNode(node.right, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "MemberExpression":
-        walkMemberExpression(node, visitors);
+        {
+          len = visitors[67];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.object, visitors);
+          walkNode(node.property, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "MetaProperty":
-        walkMetaProperty(node, visitors);
+        {
+          len = visitors[68];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.meta, visitors);
+          walkNode(node.property, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "MethodDefinition":
-        walkMethodDefinition(node, visitors);
+        {
+          len = visitors[69];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.key, visitors);
+          walkNode(node.value, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "NewExpression":
-        walkNewExpression(node, visitors);
+        {
+          len = visitors[70];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.callee, visitors);
+          walkNode(node.typeArguments, visitors);
+          walkNode(node.arguments, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ObjectExpression":
-        walkObjectExpression(node, visitors);
+        {
+          len = visitors[71];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.properties, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ObjectPattern":
-        walkObjectPattern(node, visitors);
+        {
+          len = visitors[72];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.properties, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ParenthesizedExpression":
-        walkParenthesizedExpression(node, visitors);
+        {
+          len = visitors[73];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "Program":
         walkProgram(node, visitors);
         break;
       case "Property":
-        walkProperty(node, visitors);
+        {
+          len = visitors[75];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.key, visitors);
+          walkNode(node.value, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "PropertyDefinition":
-        walkPropertyDefinition(node, visitors);
+        {
+          len = visitors[76];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.key, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          walkNode(node.value, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "RestElement":
-        walkRestElement(node, visitors);
+        {
+          len = visitors[77];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.argument, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ReturnStatement":
-        walkReturnStatement(node, visitors);
+        {
+          len = visitors[78];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.argument, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "SequenceExpression":
-        walkSequenceExpression(node, visitors);
+        {
+          len = visitors[79];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.expressions, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "SpreadElement":
-        walkSpreadElement(node, visitors);
+        {
+          len = visitors[80];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.argument, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "StaticBlock":
-        walkStaticBlock(node, visitors);
+        {
+          len = visitors[81];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "SwitchCase":
-        walkSwitchCase(node, visitors);
+        {
+          len = visitors[82];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.test, visitors);
+          walkNode(node.consequent, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "SwitchStatement":
-        walkSwitchStatement(node, visitors);
+        {
+          len = visitors[83];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.discriminant, visitors);
+          walkNode(node.cases, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TaggedTemplateExpression":
-        walkTaggedTemplateExpression(node, visitors);
+        {
+          len = visitors[84];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.tag, visitors);
+          walkNode(node.typeArguments, visitors);
+          walkNode(node.quasi, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TemplateLiteral":
-        walkTemplateLiteral(node, visitors);
+        {
+          len = visitors[85];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.quasis, visitors);
+          walkNode(node.expressions, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "ThrowStatement":
-        walkThrowStatement(node, visitors);
+        {
+          len = visitors[86];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.argument, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TryStatement":
-        walkTryStatement(node, visitors);
+        {
+          len = visitors[87];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.block, visitors);
+          walkNode(node.handler, visitors);
+          walkNode(node.finalizer, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "UnaryExpression":
-        walkUnaryExpression(node, visitors);
+        {
+          len = visitors[88];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          len = DEBUG ? ancestors.length : 0;
+          walkNode(node.argument, visitors);
+          debugCheckAncestorsOnExit(len, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "UpdateExpression":
-        walkUpdateExpression(node, visitors);
+        {
+          len = visitors[89];
+          let exit = null,
+            enter;
+          if (len !== null) {
+            ({ enter, exit } = len);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.argument, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "V8IntrinsicExpression":
-        walkV8IntrinsicExpression(node, visitors);
+        {
+          let enterExit = visitors[90],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.name, visitors);
+          walkNode(node.arguments, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "VariableDeclaration":
-        walkVariableDeclaration(node, visitors);
+        {
+          let enterExit = visitors[91],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.declarations, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "VariableDeclarator":
-        walkVariableDeclarator(node, visitors);
+        {
+          let enterExit = visitors[92],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          walkNode(node.init, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "WhileStatement":
-        walkWhileStatement(node, visitors);
+        {
+          let enterExit = visitors[93],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.test, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "WithStatement":
-        walkWithStatement(node, visitors);
+        {
+          let enterExit = visitors[94],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.object, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "YieldExpression":
-        walkYieldExpression(node, visitors);
+        {
+          let enterExit = visitors[95],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.argument, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "JSXAttribute":
-        walkJSXAttribute(node, visitors);
+        {
+          let enterExit = visitors[96],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.name, visitors);
+          walkNode(node.value, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "JSXClosingElement":
-        walkJSXClosingElement(node, visitors);
+        {
+          let enterExit = visitors[97],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.name, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "JSXElement":
-        walkJSXElement(node, visitors);
+        {
+          let enterExit = visitors[98],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.openingElement, visitors);
+          walkNode(node.children, visitors);
+          walkNode(node.closingElement, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "JSXExpressionContainer":
-        walkJSXExpressionContainer(node, visitors);
+        {
+          let enterExit = visitors[99],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "JSXFragment":
-        walkJSXFragment(node, visitors);
+        {
+          let enterExit = visitors[100],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.openingFragment, visitors);
+          walkNode(node.children, visitors);
+          walkNode(node.closingFragment, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "JSXMemberExpression":
-        walkJSXMemberExpression(node, visitors);
+        {
+          let enterExit = visitors[101],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.object, visitors);
+          walkNode(node.property, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "JSXNamespacedName":
-        walkJSXNamespacedName(node, visitors);
+        {
+          let enterExit = visitors[102],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.namespace, visitors);
+          walkNode(node.name, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "JSXOpeningElement":
-        walkJSXOpeningElement(node, visitors);
+        {
+          let enterExit = visitors[103],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.name, visitors);
+          walkNode(node.typeArguments, visitors);
+          walkNode(node.attributes, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "JSXSpreadAttribute":
-        walkJSXSpreadAttribute(node, visitors);
+        {
+          let enterExit = visitors[104],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.argument, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "JSXSpreadChild":
-        walkJSXSpreadChild(node, visitors);
+        {
+          let enterExit = visitors[105],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSAbstractAccessorProperty":
-        walkTSAbstractAccessorProperty(node, visitors);
+        {
+          let enterExit = visitors[106],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.key, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSAbstractMethodDefinition":
-        walkTSAbstractMethodDefinition(node, visitors);
+        {
+          let enterExit = visitors[107],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.key, visitors);
+          walkNode(node.value, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSAbstractPropertyDefinition":
-        walkTSAbstractPropertyDefinition(node, visitors);
+        {
+          let enterExit = visitors[108],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.key, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSArrayType":
-        walkTSArrayType(node, visitors);
+        {
+          let enterExit = visitors[109],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.elementType, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSAsExpression":
-        walkTSAsExpression(node, visitors);
+        {
+          let enterExit = visitors[110],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSCallSignatureDeclaration":
-        walkTSCallSignatureDeclaration(node, visitors);
+        {
+          let enterExit = visitors[111],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.params, visitors);
+          walkNode(node.returnType, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSClassImplements":
-        walkTSClassImplements(node, visitors);
+        {
+          let enterExit = visitors[112],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          walkNode(node.typeArguments, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSConditionalType":
-        walkTSConditionalType(node, visitors);
+        {
+          let enterExit = visitors[113],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.checkType, visitors);
+          walkNode(node.extendsType, visitors);
+          walkNode(node.trueType, visitors);
+          walkNode(node.falseType, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSConstructSignatureDeclaration":
-        walkTSConstructSignatureDeclaration(node, visitors);
+        {
+          let enterExit = visitors[114],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.params, visitors);
+          walkNode(node.returnType, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSConstructorType":
-        walkTSConstructorType(node, visitors);
+        {
+          let enterExit = visitors[115],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.params, visitors);
+          walkNode(node.returnType, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSDeclareFunction":
-        walkTSDeclareFunction(node, visitors);
+        {
+          let enterExit = visitors[116],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.params, visitors);
+          walkNode(node.returnType, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSEmptyBodyFunctionExpression":
-        walkTSEmptyBodyFunctionExpression(node, visitors);
+        {
+          let enterExit = visitors[117],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.params, visitors);
+          walkNode(node.returnType, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSEnumBody":
-        walkTSEnumBody(node, visitors);
+        {
+          let enterExit = visitors[118],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.members, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSEnumDeclaration":
-        walkTSEnumDeclaration(node, visitors);
+        {
+          let enterExit = visitors[119],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSEnumMember":
-        walkTSEnumMember(node, visitors);
+        {
+          let enterExit = visitors[120],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          walkNode(node.initializer, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSExportAssignment":
-        walkTSExportAssignment(node, visitors);
+        {
+          let enterExit = visitors[121],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSExternalModuleReference":
-        walkTSExternalModuleReference(node, visitors);
+        {
+          let enterExit = visitors[122],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSFunctionType":
-        walkTSFunctionType(node, visitors);
+        {
+          let enterExit = visitors[123],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.params, visitors);
+          walkNode(node.returnType, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSImportEqualsDeclaration":
-        walkTSImportEqualsDeclaration(node, visitors);
+        {
+          let enterExit = visitors[124],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          walkNode(node.moduleReference, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSImportType":
-        walkTSImportType(node, visitors);
+        {
+          let enterExit = visitors[125],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.source, visitors);
+          walkNode(node.options, visitors);
+          walkNode(node.qualifier, visitors);
+          walkNode(node.typeArguments, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSIndexSignature":
-        walkTSIndexSignature(node, visitors);
+        {
+          let enterExit = visitors[126],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.parameters, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSIndexedAccessType":
-        walkTSIndexedAccessType(node, visitors);
+        {
+          let enterExit = visitors[127],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.objectType, visitors);
+          walkNode(node.indexType, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSInferType":
-        walkTSInferType(node, visitors);
+        {
+          let enterExit = visitors[128],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeParameter, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSInstantiationExpression":
-        walkTSInstantiationExpression(node, visitors);
+        {
+          let enterExit = visitors[129],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          walkNode(node.typeArguments, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSInterfaceBody":
-        walkTSInterfaceBody(node, visitors);
+        {
+          let enterExit = visitors[130],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSInterfaceDeclaration":
-        walkTSInterfaceDeclaration(node, visitors);
+        {
+          let enterExit = visitors[131],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.extends, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSInterfaceHeritage":
-        walkTSInterfaceHeritage(node, visitors);
+        {
+          let enterExit = visitors[132],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          walkNode(node.typeArguments, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSIntersectionType":
-        walkTSIntersectionType(node, visitors);
+        {
+          let enterExit = visitors[133],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.types, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSJSDocNonNullableType":
-        walkTSJSDocNonNullableType(node, visitors);
+        {
+          let enterExit = visitors[134],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSJSDocNullableType":
-        walkTSJSDocNullableType(node, visitors);
+        {
+          let enterExit = visitors[135],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSLiteralType":
-        walkTSLiteralType(node, visitors);
+        {
+          let enterExit = visitors[136],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.literal, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSMappedType":
-        walkTSMappedType(node, visitors);
+        {
+          let enterExit = visitors[137],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.key, visitors);
+          walkNode(node.constraint, visitors);
+          walkNode(node.nameType, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSMethodSignature":
-        walkTSMethodSignature(node, visitors);
+        {
+          let enterExit = visitors[138],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.key, visitors);
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.params, visitors);
+          walkNode(node.returnType, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSModuleBlock":
-        walkTSModuleBlock(node, visitors);
+        {
+          let enterExit = visitors[139],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSModuleDeclaration":
-        walkTSModuleDeclaration(node, visitors);
+        {
+          let enterExit = visitors[140],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          walkNode(node.attributes, visitors);
+          walkNode(node.body, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSNamedTupleMember":
-        walkTSNamedTupleMember(node, visitors);
+        {
+          let enterExit = visitors[141],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.label, visitors);
+          walkNode(node.elementType, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSNamespaceExportDeclaration":
-        walkTSNamespaceExportDeclaration(node, visitors);
+        {
+          let enterExit = visitors[142],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSNonNullExpression":
-        walkTSNonNullExpression(node, visitors);
+        {
+          let enterExit = visitors[143],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSOptionalType":
-        walkTSOptionalType(node, visitors);
+        {
+          let enterExit = visitors[144],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSParameterProperty":
-        walkTSParameterProperty(node, visitors);
+        {
+          let enterExit = visitors[145],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.decorators, visitors);
+          walkNode(node.parameter, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSParenthesizedType":
-        walkTSParenthesizedType(node, visitors);
+        {
+          let enterExit = visitors[146],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSPropertySignature":
-        walkTSPropertySignature(node, visitors);
+        {
+          let enterExit = visitors[147],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.key, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSQualifiedName":
-        walkTSQualifiedName(node, visitors);
+        {
+          let enterExit = visitors[148],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.left, visitors);
+          walkNode(node.right, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSRestType":
-        walkTSRestType(node, visitors);
+        {
+          let enterExit = visitors[149],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSSatisfiesExpression":
-        walkTSSatisfiesExpression(node, visitors);
+        {
+          let enterExit = visitors[150],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.expression, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTemplateLiteralType":
-        walkTSTemplateLiteralType(node, visitors);
+        {
+          let enterExit = visitors[151],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.quasis, visitors);
+          walkNode(node.types, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTupleType":
-        walkTSTupleType(node, visitors);
+        {
+          let enterExit = visitors[152],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.elementTypes, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTypeAliasDeclaration":
-        walkTSTypeAliasDeclaration(node, visitors);
+        {
+          let enterExit = visitors[153],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.id, visitors);
+          walkNode(node.typeParameters, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTypeAnnotation":
-        walkTSTypeAnnotation(node, visitors);
+        {
+          let enterExit = visitors[154],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTypeAssertion":
-        walkTSTypeAssertion(node, visitors);
+        {
+          let enterExit = visitors[155],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeAnnotation, visitors);
+          walkNode(node.expression, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTypeLiteral":
-        walkTSTypeLiteral(node, visitors);
+        {
+          let enterExit = visitors[156],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.members, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTypeOperator":
-        walkTSTypeOperator(node, visitors);
+        {
+          let enterExit = visitors[157],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTypeParameter":
-        walkTSTypeParameter(node, visitors);
+        {
+          let enterExit = visitors[158],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.name, visitors);
+          walkNode(node.constraint, visitors);
+          walkNode(node.default, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTypeParameterDeclaration":
-        walkTSTypeParameterDeclaration(node, visitors);
+        {
+          let enterExit = visitors[159],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.params, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTypeParameterInstantiation":
-        walkTSTypeParameterInstantiation(node, visitors);
+        {
+          let enterExit = visitors[160],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.params, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTypePredicate":
-        walkTSTypePredicate(node, visitors);
+        {
+          let enterExit = visitors[161],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.parameterName, visitors);
+          walkNode(node.typeAnnotation, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTypeQuery":
-        walkTSTypeQuery(node, visitors);
+        {
+          let enterExit = visitors[162],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.exprName, visitors);
+          walkNode(node.typeArguments, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
       case "TSTypeReference":
-        walkTSTypeReference(node, visitors);
+        {
+          let enterExit = visitors[163],
+            exit = null,
+            enter;
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
+            enter !== null && enter(node);
+          }
+          ancestors.unshift(node);
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
+          walkNode(node.typeName, visitors);
+          walkNode(node.typeArguments, visitors);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
+          ancestors.shift();
+          exit !== null && exit(node);
+        }
         break;
-      case "TSUnionType":
-        walkTSUnionType(node, visitors);
+      case "TSUnionType": {
+        let enterExit = visitors[164],
+          exit = null,
+          enter;
+        if (enterExit !== null) {
+          ({ enter, exit } = enterExit);
+          enter !== null && enter(node);
+        }
+        ancestors.unshift(node);
+        let ancestorsLen = DEBUG ? ancestors.length : 0;
+        walkNode(node.types, visitors);
+        debugCheckAncestorsOnExit(ancestorsLen, node);
+        ancestors.shift();
+        exit !== null && exit(node);
+      }
     }
-}
-
-function walkDebuggerStatement(node, visitors) {
-  let visit = visitors[0];
-  visit !== null && visit(node);
-}
-
-function walkEmptyStatement(node, visitors) {
-  let visit = visitors[1];
-  visit !== null && visit(node);
-}
-
-function walkLiteral(node, visitors) {
-  let visit = visitors[2];
-  visit !== null && visit(node);
-}
-
-function walkPrivateIdentifier(node, visitors) {
-  let visit = visitors[3];
-  visit !== null && visit(node);
-}
-
-function walkSuper(node, visitors) {
-  let visit = visitors[4];
-  visit !== null && visit(node);
-}
-
-function walkTemplateElement(node, visitors) {
-  let visit = visitors[5];
-  visit !== null && visit(node);
-}
-
-function walkThisExpression(node, visitors) {
-  let visit = visitors[6];
-  visit !== null && visit(node);
-}
-
-function walkJSXClosingFragment(node, visitors) {
-  let visit = visitors[7];
-  visit !== null && visit(node);
-}
-
-function walkJSXEmptyExpression(node, visitors) {
-  let visit = visitors[8];
-  visit !== null && visit(node);
-}
-
-function walkJSXIdentifier(node, visitors) {
-  let visit = visitors[9];
-  visit !== null && visit(node);
-}
-
-function walkJSXOpeningFragment(node, visitors) {
-  let visit = visitors[10];
-  visit !== null && visit(node);
-}
-
-function walkJSXText(node, visitors) {
-  let visit = visitors[11];
-  visit !== null && visit(node);
-}
-
-function walkTSAnyKeyword(node, visitors) {
-  let visit = visitors[12];
-  visit !== null && visit(node);
-}
-
-function walkTSBigIntKeyword(node, visitors) {
-  let visit = visitors[13];
-  visit !== null && visit(node);
-}
-
-function walkTSBooleanKeyword(node, visitors) {
-  let visit = visitors[14];
-  visit !== null && visit(node);
-}
-
-function walkTSIntrinsicKeyword(node, visitors) {
-  let visit = visitors[15];
-  visit !== null && visit(node);
-}
-
-function walkTSJSDocUnknownType(node, visitors) {
-  let visit = visitors[16];
-  visit !== null && visit(node);
-}
-
-function walkTSNeverKeyword(node, visitors) {
-  let visit = visitors[17];
-  visit !== null && visit(node);
-}
-
-function walkTSNullKeyword(node, visitors) {
-  let visit = visitors[18];
-  visit !== null && visit(node);
-}
-
-function walkTSNumberKeyword(node, visitors) {
-  let visit = visitors[19];
-  visit !== null && visit(node);
-}
-
-function walkTSObjectKeyword(node, visitors) {
-  let visit = visitors[20];
-  visit !== null && visit(node);
-}
-
-function walkTSStringKeyword(node, visitors) {
-  let visit = visitors[21];
-  visit !== null && visit(node);
-}
-
-function walkTSSymbolKeyword(node, visitors) {
-  let visit = visitors[22];
-  visit !== null && visit(node);
-}
-
-function walkTSThisType(node, visitors) {
-  let visit = visitors[23];
-  visit !== null && visit(node);
-}
-
-function walkTSUndefinedKeyword(node, visitors) {
-  let visit = visitors[24];
-  visit !== null && visit(node);
-}
-
-function walkTSUnknownKeyword(node, visitors) {
-  let visit = visitors[25];
-  visit !== null && visit(node);
-}
-
-function walkTSVoidKeyword(node, visitors) {
-  let visit = visitors[26];
-  visit !== null && visit(node);
-}
-
-function walkAccessorProperty(node, visitors) {
-  let enterExit = visitors[27],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.key, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  walkNode(node.value, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkArrayExpression(node, visitors) {
-  let enterExit = visitors[28],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.elements, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkArrayPattern(node, visitors) {
-  let enterExit = visitors[29],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.elements, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkArrowFunctionExpression(node, visitors) {
-  let enterExit = visitors[30],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.params, visitors);
-  walkNode(node.returnType, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkAssignmentExpression(node, visitors) {
-  let enterExit = visitors[31],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.left, visitors);
-  walkNode(node.right, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkAssignmentPattern(node, visitors) {
-  let enterExit = visitors[32],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.left, visitors);
-  walkNode(node.right, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkAwaitExpression(node, visitors) {
-  let enterExit = visitors[33],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.argument, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkBinaryExpression(node, visitors) {
-  let enterExit = visitors[34],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.left, visitors);
-  walkNode(node.right, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkBlockStatement(node, visitors) {
-  let enterExit = visitors[35],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkBreakStatement(node, visitors) {
-  let enterExit = visitors[36],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.label, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkCallExpression(node, visitors) {
-  let enterExit = visitors[37],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.callee, visitors);
-  walkNode(node.typeArguments, visitors);
-  walkNode(node.arguments, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkCatchClause(node, visitors) {
-  let enterExit = visitors[38],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.param, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkChainExpression(node, visitors) {
-  let enterExit = visitors[39],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkClassBody(node, visitors) {
-  let enterExit = visitors[40],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkClassDeclaration(node, visitors) {
-  let enterExit = visitors[41],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.id, visitors);
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.superClass, visitors);
-  walkNode(node.superTypeArguments, visitors);
-  walkNode(node.implements, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkClassExpression(node, visitors) {
-  let enterExit = visitors[42],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.id, visitors);
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.superClass, visitors);
-  walkNode(node.superTypeArguments, visitors);
-  walkNode(node.implements, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkConditionalExpression(node, visitors) {
-  let enterExit = visitors[43],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.test, visitors);
-  walkNode(node.consequent, visitors);
-  walkNode(node.alternate, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkContinueStatement(node, visitors) {
-  let enterExit = visitors[44],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.label, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkDecorator(node, visitors) {
-  let enterExit = visitors[45],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkDoWhileStatement(node, visitors) {
-  let enterExit = visitors[46],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.body, visitors);
-  walkNode(node.test, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkExportAllDeclaration(node, visitors) {
-  let enterExit = visitors[47],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.exported, visitors);
-  walkNode(node.source, visitors);
-  walkNode(node.attributes, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkExportDefaultDeclaration(node, visitors) {
-  let enterExit = visitors[48],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.declaration, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkExportNamedDeclaration(node, visitors) {
-  let enterExit = visitors[49],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.declaration, visitors);
-  walkNode(node.specifiers, visitors);
-  walkNode(node.source, visitors);
-  walkNode(node.attributes, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkExportSpecifier(node, visitors) {
-  let enterExit = visitors[50],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.local, visitors);
-  walkNode(node.exported, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkExpressionStatement(node, visitors) {
-  let enterExit = visitors[51],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkForInStatement(node, visitors) {
-  let enterExit = visitors[52],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.left, visitors);
-  walkNode(node.right, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkForOfStatement(node, visitors) {
-  let enterExit = visitors[53],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.left, visitors);
-  walkNode(node.right, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkForStatement(node, visitors) {
-  let enterExit = visitors[54],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.init, visitors);
-  walkNode(node.test, visitors);
-  walkNode(node.update, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkFunctionDeclaration(node, visitors) {
-  let enterExit = visitors[55],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.params, visitors);
-  walkNode(node.returnType, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkFunctionExpression(node, visitors) {
-  let enterExit = visitors[56],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.params, visitors);
-  walkNode(node.returnType, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkIdentifier(node, visitors) {
-  let enterExit = visitors[57],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkIfStatement(node, visitors) {
-  let enterExit = visitors[58],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.test, visitors);
-  walkNode(node.consequent, visitors);
-  walkNode(node.alternate, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkImportAttribute(node, visitors) {
-  let enterExit = visitors[59],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.key, visitors);
-  walkNode(node.value, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkImportDeclaration(node, visitors) {
-  let enterExit = visitors[60],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.specifiers, visitors);
-  walkNode(node.source, visitors);
-  walkNode(node.attributes, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkImportDefaultSpecifier(node, visitors) {
-  let enterExit = visitors[61],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.local, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkImportExpression(node, visitors) {
-  let enterExit = visitors[62],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.source, visitors);
-  walkNode(node.options, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkImportNamespaceSpecifier(node, visitors) {
-  let enterExit = visitors[63],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.local, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkImportSpecifier(node, visitors) {
-  let enterExit = visitors[64],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.imported, visitors);
-  walkNode(node.local, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkLabeledStatement(node, visitors) {
-  let enterExit = visitors[65],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.label, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkLogicalExpression(node, visitors) {
-  let enterExit = visitors[66],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.left, visitors);
-  walkNode(node.right, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkMemberExpression(node, visitors) {
-  let enterExit = visitors[67],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.object, visitors);
-  walkNode(node.property, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkMetaProperty(node, visitors) {
-  let enterExit = visitors[68],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.meta, visitors);
-  walkNode(node.property, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkMethodDefinition(node, visitors) {
-  let enterExit = visitors[69],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.key, visitors);
-  walkNode(node.value, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkNewExpression(node, visitors) {
-  let enterExit = visitors[70],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.callee, visitors);
-  walkNode(node.typeArguments, visitors);
-  walkNode(node.arguments, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkObjectExpression(node, visitors) {
-  let enterExit = visitors[71],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.properties, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkObjectPattern(node, visitors) {
-  let enterExit = visitors[72],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.properties, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkParenthesizedExpression(node, visitors) {
-  let enterExit = visitors[73],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
 }
 
 function walkProgram(node, visitors) {
@@ -1487,1535 +2631,9 @@ function walkProgram(node, visitors) {
     enter !== null && enter(node);
   }
   ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
+  enterExit = DEBUG ? ancestors.length : 0;
   walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkProperty(node, visitors) {
-  let enterExit = visitors[75],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.key, visitors);
-  walkNode(node.value, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkPropertyDefinition(node, visitors) {
-  let enterExit = visitors[76],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.key, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  walkNode(node.value, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkRestElement(node, visitors) {
-  let enterExit = visitors[77],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.argument, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkReturnStatement(node, visitors) {
-  let enterExit = visitors[78],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.argument, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkSequenceExpression(node, visitors) {
-  let enterExit = visitors[79],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expressions, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkSpreadElement(node, visitors) {
-  let enterExit = visitors[80],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.argument, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkStaticBlock(node, visitors) {
-  let enterExit = visitors[81],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkSwitchCase(node, visitors) {
-  let enterExit = visitors[82],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.test, visitors);
-  walkNode(node.consequent, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkSwitchStatement(node, visitors) {
-  let enterExit = visitors[83],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.discriminant, visitors);
-  walkNode(node.cases, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTaggedTemplateExpression(node, visitors) {
-  let enterExit = visitors[84],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.tag, visitors);
-  walkNode(node.typeArguments, visitors);
-  walkNode(node.quasi, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTemplateLiteral(node, visitors) {
-  let enterExit = visitors[85],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.quasis, visitors);
-  walkNode(node.expressions, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkThrowStatement(node, visitors) {
-  let enterExit = visitors[86],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.argument, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTryStatement(node, visitors) {
-  let enterExit = visitors[87],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.block, visitors);
-  walkNode(node.handler, visitors);
-  walkNode(node.finalizer, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkUnaryExpression(node, visitors) {
-  let enterExit = visitors[88],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.argument, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkUpdateExpression(node, visitors) {
-  let enterExit = visitors[89],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.argument, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkV8IntrinsicExpression(node, visitors) {
-  let enterExit = visitors[90],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.name, visitors);
-  walkNode(node.arguments, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkVariableDeclaration(node, visitors) {
-  let enterExit = visitors[91],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.declarations, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkVariableDeclarator(node, visitors) {
-  let enterExit = visitors[92],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  walkNode(node.init, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkWhileStatement(node, visitors) {
-  let enterExit = visitors[93],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.test, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkWithStatement(node, visitors) {
-  let enterExit = visitors[94],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.object, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkYieldExpression(node, visitors) {
-  let enterExit = visitors[95],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.argument, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkJSXAttribute(node, visitors) {
-  let enterExit = visitors[96],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.name, visitors);
-  walkNode(node.value, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkJSXClosingElement(node, visitors) {
-  let enterExit = visitors[97],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.name, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkJSXElement(node, visitors) {
-  let enterExit = visitors[98],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.openingElement, visitors);
-  walkNode(node.children, visitors);
-  walkNode(node.closingElement, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkJSXExpressionContainer(node, visitors) {
-  let enterExit = visitors[99],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkJSXFragment(node, visitors) {
-  let enterExit = visitors[100],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.openingFragment, visitors);
-  walkNode(node.children, visitors);
-  walkNode(node.closingFragment, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkJSXMemberExpression(node, visitors) {
-  let enterExit = visitors[101],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.object, visitors);
-  walkNode(node.property, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkJSXNamespacedName(node, visitors) {
-  let enterExit = visitors[102],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.namespace, visitors);
-  walkNode(node.name, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkJSXOpeningElement(node, visitors) {
-  let enterExit = visitors[103],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.name, visitors);
-  walkNode(node.typeArguments, visitors);
-  walkNode(node.attributes, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkJSXSpreadAttribute(node, visitors) {
-  let enterExit = visitors[104],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.argument, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkJSXSpreadChild(node, visitors) {
-  let enterExit = visitors[105],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSAbstractAccessorProperty(node, visitors) {
-  let enterExit = visitors[106],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.key, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSAbstractMethodDefinition(node, visitors) {
-  let enterExit = visitors[107],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.key, visitors);
-  walkNode(node.value, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSAbstractPropertyDefinition(node, visitors) {
-  let enterExit = visitors[108],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.key, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSArrayType(node, visitors) {
-  let enterExit = visitors[109],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.elementType, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSAsExpression(node, visitors) {
-  let enterExit = visitors[110],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSCallSignatureDeclaration(node, visitors) {
-  let enterExit = visitors[111],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.params, visitors);
-  walkNode(node.returnType, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSClassImplements(node, visitors) {
-  let enterExit = visitors[112],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  walkNode(node.typeArguments, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSConditionalType(node, visitors) {
-  let enterExit = visitors[113],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.checkType, visitors);
-  walkNode(node.extendsType, visitors);
-  walkNode(node.trueType, visitors);
-  walkNode(node.falseType, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSConstructSignatureDeclaration(node, visitors) {
-  let enterExit = visitors[114],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.params, visitors);
-  walkNode(node.returnType, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSConstructorType(node, visitors) {
-  let enterExit = visitors[115],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.params, visitors);
-  walkNode(node.returnType, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSDeclareFunction(node, visitors) {
-  let enterExit = visitors[116],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.params, visitors);
-  walkNode(node.returnType, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSEmptyBodyFunctionExpression(node, visitors) {
-  let enterExit = visitors[117],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.params, visitors);
-  walkNode(node.returnType, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSEnumBody(node, visitors) {
-  let enterExit = visitors[118],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.members, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSEnumDeclaration(node, visitors) {
-  let enterExit = visitors[119],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSEnumMember(node, visitors) {
-  let enterExit = visitors[120],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  walkNode(node.initializer, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSExportAssignment(node, visitors) {
-  let enterExit = visitors[121],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSExternalModuleReference(node, visitors) {
-  let enterExit = visitors[122],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSFunctionType(node, visitors) {
-  let enterExit = visitors[123],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.params, visitors);
-  walkNode(node.returnType, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSImportEqualsDeclaration(node, visitors) {
-  let enterExit = visitors[124],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  walkNode(node.moduleReference, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSImportType(node, visitors) {
-  let enterExit = visitors[125],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.source, visitors);
-  walkNode(node.options, visitors);
-  walkNode(node.qualifier, visitors);
-  walkNode(node.typeArguments, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSIndexSignature(node, visitors) {
-  let enterExit = visitors[126],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.parameters, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSIndexedAccessType(node, visitors) {
-  let enterExit = visitors[127],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.objectType, visitors);
-  walkNode(node.indexType, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSInferType(node, visitors) {
-  let enterExit = visitors[128],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeParameter, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSInstantiationExpression(node, visitors) {
-  let enterExit = visitors[129],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  walkNode(node.typeArguments, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSInterfaceBody(node, visitors) {
-  let enterExit = visitors[130],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSInterfaceDeclaration(node, visitors) {
-  let enterExit = visitors[131],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.extends, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSInterfaceHeritage(node, visitors) {
-  let enterExit = visitors[132],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  walkNode(node.typeArguments, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSIntersectionType(node, visitors) {
-  let enterExit = visitors[133],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.types, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSJSDocNonNullableType(node, visitors) {
-  let enterExit = visitors[134],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSJSDocNullableType(node, visitors) {
-  let enterExit = visitors[135],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSLiteralType(node, visitors) {
-  let enterExit = visitors[136],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.literal, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSMappedType(node, visitors) {
-  let enterExit = visitors[137],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.key, visitors);
-  walkNode(node.constraint, visitors);
-  walkNode(node.nameType, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSMethodSignature(node, visitors) {
-  let enterExit = visitors[138],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.key, visitors);
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.params, visitors);
-  walkNode(node.returnType, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSModuleBlock(node, visitors) {
-  let enterExit = visitors[139],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSModuleDeclaration(node, visitors) {
-  let enterExit = visitors[140],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  walkNode(node.attributes, visitors);
-  walkNode(node.body, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSNamedTupleMember(node, visitors) {
-  let enterExit = visitors[141],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.label, visitors);
-  walkNode(node.elementType, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSNamespaceExportDeclaration(node, visitors) {
-  let enterExit = visitors[142],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSNonNullExpression(node, visitors) {
-  let enterExit = visitors[143],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSOptionalType(node, visitors) {
-  let enterExit = visitors[144],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSParameterProperty(node, visitors) {
-  let enterExit = visitors[145],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.decorators, visitors);
-  walkNode(node.parameter, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSParenthesizedType(node, visitors) {
-  let enterExit = visitors[146],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSPropertySignature(node, visitors) {
-  let enterExit = visitors[147],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.key, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSQualifiedName(node, visitors) {
-  let enterExit = visitors[148],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.left, visitors);
-  walkNode(node.right, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSRestType(node, visitors) {
-  let enterExit = visitors[149],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSSatisfiesExpression(node, visitors) {
-  let enterExit = visitors[150],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.expression, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTemplateLiteralType(node, visitors) {
-  let enterExit = visitors[151],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.quasis, visitors);
-  walkNode(node.types, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTupleType(node, visitors) {
-  let enterExit = visitors[152],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.elementTypes, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTypeAliasDeclaration(node, visitors) {
-  let enterExit = visitors[153],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.id, visitors);
-  walkNode(node.typeParameters, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTypeAnnotation(node, visitors) {
-  let enterExit = visitors[154],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTypeAssertion(node, visitors) {
-  let enterExit = visitors[155],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeAnnotation, visitors);
-  walkNode(node.expression, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTypeLiteral(node, visitors) {
-  let enterExit = visitors[156],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.members, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTypeOperator(node, visitors) {
-  let enterExit = visitors[157],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTypeParameter(node, visitors) {
-  let enterExit = visitors[158],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.name, visitors);
-  walkNode(node.constraint, visitors);
-  walkNode(node.default, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTypeParameterDeclaration(node, visitors) {
-  let enterExit = visitors[159],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.params, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTypeParameterInstantiation(node, visitors) {
-  let enterExit = visitors[160],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.params, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTypePredicate(node, visitors) {
-  let enterExit = visitors[161],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.parameterName, visitors);
-  walkNode(node.typeAnnotation, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTypeQuery(node, visitors) {
-  let enterExit = visitors[162],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.exprName, visitors);
-  walkNode(node.typeArguments, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSTypeReference(node, visitors) {
-  let enterExit = visitors[163],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.typeName, visitors);
-  walkNode(node.typeArguments, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
-  ancestors.shift();
-  exit !== null && exit(node);
-}
-
-function walkTSUnionType(node, visitors) {
-  let enterExit = visitors[164],
-    exit = null,
-    enter;
-  if (enterExit !== null) {
-    ({ enter, exit } = enterExit);
-    enter !== null && enter(node);
-  }
-  ancestors.unshift(node);
-  let ancestorsLen = DEBUG ? ancestors.length : 0;
-  walkNode(node.types, visitors);
-  debugCheckAncestorsOnExit(ancestorsLen, node);
+  debugCheckAncestorsOnExit(enterExit, node);
   ancestors.shift();
   exit !== null && exit(node);
 }

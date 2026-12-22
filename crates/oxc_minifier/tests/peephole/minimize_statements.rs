@@ -2,7 +2,10 @@ use std::fmt::Write;
 
 use oxc_span::SourceType;
 
-use crate::{default_options, test, test_options_source_type, test_same};
+use crate::{
+    CompressOptions, default_options, test, test_options_source_type, test_same,
+    test_same_options_source_type, test_smallest,
+};
 
 #[test]
 fn preserve_comments_on_rewritten_statements() {
@@ -143,11 +146,11 @@ fn test_for_in_block_scoped_no_inline() {
     // causing it to incorrectly reference the shadowed for-in variable instead of the outer variable.
     test(
         "{ var name = 'name1'; const foo = { foo: 1 }; name = 'name2'; for (let name in foo) { console.log(name); } console.log(name); }",
-        "{ var name = 'name1'; let foo = { foo: 1 }; name = 'name2'; for (let name in foo) console.log(name); console.log(name); }",
+        "var name = 'name1'; let foo = { foo: 1 }; name = 'name2'; for (let name in foo) console.log(name); console.log(name);",
     );
     test(
         "{ var name = 'name1'; const foo = { foo: 1 }; name = 'name2'; for (const name in foo) { console.log(name); } console.log(name); }",
-        "{ var name = 'name1'; let foo = { foo: 1 }; name = 'name2'; for (let name in foo) console.log(name); console.log(name); }",
+        "var name = 'name1'; let foo = { foo: 1 }; name = 'name2'; for (let name in foo) console.log(name); console.log(name);",
     );
     test(
         "{ var name = 'name1'; const foo = { foo: 1 }; name = 'name2'; for (var name in foo) { console.log(name); } console.log(name); }",
@@ -314,7 +317,7 @@ fn test_handle_switch_statement() {
         "switch (a) { case 1: c(); default: b(); }",
     ); // a === 1 && c(); b();
     test("function f() { switch (a) { case 1: return;} }", "function f() { a; }");
-    test("switch (a()) { default: {let y;} }", "a(); { let y; }");
+    test("switch (a()) { default: {let y;} }", "a(); let y;");
     test(
         "function f(){switch ('x') { case 'x': var x = 1;break; case 'y': break; }}",
         "function f(){ var x = 1; }",
@@ -370,7 +373,7 @@ fn test_handle_switch_statement() {
         "switch (0) { case NaN: foobar();break;case -0: foo();break; case 2: bar();break;}",
         "foo();",
     );
-    test("let x = 1; switch ('x') { case 'x': let x = 2; break;}", "let x = 1; { let x = 2; }");
+    test("let x = 1; switch ('x') { case 'x': let x = 2; break;}", "let x = 1, _0 = 2;");
     test("switch (1) { case 2: var x=0;}", "var x;");
     test(
         "switch (b) { case 2: switch (a) { case 2: a();break;case 3: foo();break;}}",
@@ -389,4 +392,73 @@ fn test_handle_switch_statement() {
     // The unused read of `x` is dropped under the no-TDZ-violation assumption.
     test("function f(){ switch (0) { case x: break; } let x = 1; }", "function f(){ let x = 1; }");
     test_same("function f(){ switch (0) { case x: case y: } let x = 1; }"); // TDZ; function f() { x, y; let x = 1; }
+}
+
+#[test]
+fn keep_block_with_declaration_after_early_return() {
+    test_smallest(
+        "export function f(g, x) { if (g(x)) return; { const a = g(2); const unused = x ? 4 : a; keep(() => a) } }",
+        "export function f(g, x) { if (!g(x)) { let a = g(2); keep(() => a) } }",
+    );
+    test_smallest(
+        "export function f(g, x) { if (g(x)) return; { const a = g(2); const unused = x ? 4 : a; } }",
+        "export function f(g, x) { g(x) || g(2) }",
+    );
+}
+
+#[test]
+fn keep_assignments_that_throw_in_merged_blocks() {
+    test_smallest(
+        "export function f(a) { { const b = g(); try { b = a } catch (err) { use(err) } } }",
+        "export function f(a) { const b = g(); try { b = a } catch (err) { use(err) } }",
+    );
+}
+
+#[test]
+fn rename_when_merging_blocks() {
+    // Module code can't declare the parameters of the function around a CommonJS module.
+    test_options_source_type(
+        "{ let exports = g(); use(exports, exports) }",
+        "let _0 = g(); use(_0, _0);",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+    // The number is printed as an identifier.
+    test_smallest(
+        "export function f(a) { { let NaN = a; use(() => NaN++) } use(0 / 0) }",
+        "export function f(a) { let _0 = a; use(() => _0++), use(NaN) }",
+    );
+    // A `let` around the block keeps `t` from being visible outside of it.
+    test_same_options_source_type(
+        "exports.f = function() { { let t = g(); { function t() {} h(t) } h(t) } return typeof t };",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
+fn keep_blocks_with_direct_eval() {
+    test_smallest(
+        "export function f(a) { for (const b of a) { if (b) continue; use(b); { let b = g(); use(eval('b')) } } }",
+        "export function f(a) { for (const b of a) if (!b) { use(b); { let b = g(); use(eval('b')); } } }",
+    );
+}
+
+#[test]
+fn rename_in_closures_of_wrapped_if() {
+    test_smallest(
+        "export function f(a, b) {
+            if (a) if (b) return use(1); else {
+                let x = g();
+                keep(() => x);
+                keep(() => {
+                    function h(p) { let x = g(p); keep(() => x), use(x), use(p) }
+                    if (typeof 1 == 'string') h(4);
+                    h(9), use(x);
+                });
+            } else { use(3); return g(7) }
+            use(8);
+        }",
+        "export function f(a, b) { if (a) { if (b) return use(1); let x = g(); keep(() => x), keep(() => { let _0 = g(9); keep(() => _0), use(_0), use(9), use(x); }); } else return use(3), g(7); use(8); }",
+    );
 }

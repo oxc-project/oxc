@@ -144,6 +144,54 @@ fn iteration_counts() {
 }
 
 #[test]
+fn settled_bodies_preserve_outer_uses() {
+    test_options_with_iterations(
+        "export function before() { return flag }
+        var flag = 1; use(flag);
+        export function init() { var ab = new ArrayBuffer(1); var dv = new DataView(ab); use(dv) }",
+        "export function before() { return flag }
+        var flag = 1; use(flag);
+        export function init() { var dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1)); use(dv) }",
+        2,
+        &CompressOptions::smallest(),
+    );
+    test_options_with_iterations(
+        "export class Counter {
+            #value;
+            #tag;
+            read() { return this.#value }
+            check(obj) { return #tag in obj }
+        }
+        export function init() { var ab = new ArrayBuffer(1); var dv = new DataView(ab); use(dv) }",
+        "export class Counter {
+            #value;
+            #tag;
+            read() { return this.#value }
+            check(obj) { return #tag in obj }
+        }
+        export function init() { var dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1)); use(dv) }",
+        2,
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
+fn changed_callee_revisits_unchanged_callers() {
+    test_options_with_iterations(
+        "function second() { return third() }
+        export function first() { return second() }
+        function third() {}
+        use(second, third, second, third, true)",
+        "function second() {}
+        export function first() {}
+        function third() {}
+        use(second, third, second, third, !0)",
+        4,
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
 fn inline_nested_call_in_forward_declaration_in_same_pass() {
     test_options_with_iterations(
         "export function create() {
@@ -152,9 +200,9 @@ fn inline_nested_call_in_forward_declaration_in_same_pass() {
             function helper(value) { return transform(value); }
         }",
         "export function create() {
-            return function(value) { return function(value) { return transform(value); }(value); };
+            return function(value) { return transform(value); };
         }",
-        1,
+        2,
         &CompressOptions::smallest(),
     );
 }
@@ -265,13 +313,13 @@ fn in_place_rewrites_request_another_pass() {
         // Empty `else`.
         ("f: { if (x()) { y(); break f } else; z() }", "f: { if (x()) { y(); break f } z() }"),
         ("f: { if (x()) { y(); break f } else {} z() }", "f: { if (x()) { y(); break f } z() }"),
-        // Shorthand property.
-        ("x({ a: a })", "x({ a })"),
         // Zero-length typed array.
         ("x(new Uint8Array(0))", "x(/* @__PURE__ */ new Uint8Array())"),
     ] {
         test_options_with_iterations(source, expected, 1, &options);
     }
+    // Nothing else depends on whether a property is a shorthand.
+    test_options_with_iterations("x({ a: a })", "x({ a })", 0, &options);
     // Pass one inlines `ab`, pass two marks `new DataView(...)` pure, and pass
     // three finds nothing.
     test_options_with_iterations(
@@ -293,7 +341,7 @@ fn in_place_rewrites_request_another_pass() {
     test_options_with_iterations(
         "export function g() { let a = f(); return { b: b, a } }",
         "export function g() { let a = f(); return { b, a } }",
-        1,
+        0,
         &options,
     );
     // The same for `new` of a `@__NO_SIDE_EFFECTS__` function.
@@ -378,4 +426,23 @@ fn semantic_oracle_failures_name_pass_span_and_call_site() {
     assert!(message.contains("under-prune"), "{message}");
     assert!(message.contains("Normalize"), "{message}");
     assert!(message.contains(" to `a` "), "{message}");
+}
+
+#[test]
+fn revisit_closures_that_read_an_inlined_property() {
+    // `size` becomes a literal in a later pass than the one that counts its reads.
+    test_smallest(
+        "const config = {
+            size: (() => {
+                function a(n) { switch (n) { case 1: return n * 2; default: return 3 } }
+                function b() { return a(2) + a(2) }
+                const c = () => { let q; q = b(); let r = q; return r };
+                return c() > b();
+            })(),
+            name: Math.max('ab', 0),
+        };
+        const show = () => { use(config.name), use(config.name, config.size) };
+        show(), show();",
+        "const config = { name: NaN }, show = () => { use(config.name), use(config.name, !1); }; show(), show();",
+    );
 }

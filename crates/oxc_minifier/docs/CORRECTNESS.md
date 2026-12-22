@@ -171,6 +171,44 @@ clears `Function` and `Arrow` on the former wrapper's scope. Moved references
 keep their scope IDs and usage counts, but later checks in the same pass no
 longer see a function boundary that is absent from the AST.
 
+### Revisiting function bodies
+
+The first peephole pass visits everything. Later passes use `src/revisit.rs` to
+visit only the functions that can still change, and the path from the root to
+them:
+
+- A function whose code changed (`record_ast_change`, which the `ctx` helpers
+  call). This is the default, because a missed revisit makes the output unstable,
+  while an unnecessary one only takes time.
+- The function that declares a symbol, when the symbol lost a reference. The
+  functions that use it are visited too if the counts crossed a limit that a
+  transform depends on, such as one read left (`ReferenceCounts::limits`).
+- The functions that read a symbol when more is known about its value than in any
+  earlier pass (`ValueKnowledge`), unless they read it after that in the same pass.
+  Knowledge only increases, so this can't go on forever.
+- The callers of a function with a new summary.
+
+A dropped direct `eval`, a removed redeclaration, or newly dead functions force a
+full pass. Tree shaking always traverses the whole tree.
+
+Most changes in the first pass are final. `record_settled_ast_change` is for
+those that can't enable another transform in code that the pass already left, so
+that the next pass can skip the function. Handlers run when the traversal leaves
+a node, so everything around the change still sees it, and symbols are tracked
+separately. `obj["a"]` → `obj.a` and joining declarations are settled. Building a
+new expression inside the result usually isn't, because its own handler doesn't
+run. Joining an assignment to a local into a sequence isn't either, because the
+next pass can collapse it into the read after it.
+
+During a skip, the mutable traversal sees an empty statement list until the
+matching body exit restores it. The scope remains marked for the rest of the
+pass. Before treating a binding as not yet referenced, `has_seen_reference`
+also checks for references owned by already skipped scopes. This relies on the
+same reference-ownership invariant as function liveness. Private names have no
+symbol IDs, so in programs with private uses we still visit bodies inside a
+class to collect those uses. Any new cross-function fact needs equivalent
+invalidation or bookkeeping.
+
 ### Facts may only over-approximate within a pass
 
 Removals are applied only when a pass completes (`flush_pass_changes` in

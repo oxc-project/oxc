@@ -30,7 +30,8 @@ struct CompressionConfig {
     source_type: SourceType,
     options: CompressOptions,
     mode: CompressionMode,
-    /// Start offsets of calls marked `@__NOINLINE__`, shared across passes.
+    /// Start offsets of calls marked `@__NOINLINE__` and function declarations marked `@noinline`,
+    /// shared across passes.
     no_inline: FxHashSet<u32>,
 }
 
@@ -39,10 +40,9 @@ struct CompressionConfig {
 /// the same typed helpers as the peephole loop; consumed and reset or resized
 /// by [`crate::compression_pass`] after Normalize and every peephole pass.
 pub struct PassChanges<'a> {
-    /// Whether the completed pass changed facts or AST shape in a way that
-    /// requires another peephole traversal. This signal does not itself force
-    /// liveness analysis; changes to graph inputs gate that work independently.
-    revisit_requested: bool,
+    /// Whether the pass changed the AST. This does not itself force liveness
+    /// analysis; changes to graph inputs gate that work independently.
+    pub(crate) ast_changed: bool,
 
     /// `ReferenceId`s whose AST node has been removed and not re-installed
     /// in any later mutation this pass.
@@ -77,7 +77,7 @@ pub struct PassChanges<'a> {
 impl<'a> PassChanges<'a> {
     pub fn new(references_len: usize, allocator: &'a Allocator) -> Self {
         Self {
-            revisit_requested: false,
+            ast_changed: false,
             removed_references: BitSet::new_in(references_len, allocator),
             direct_eval_dropped: false,
             removed_declarations: FxHashSet::default(),
@@ -139,6 +139,7 @@ pub struct MinifierState<'a> {
     /// Dense per-pass values, persistent metadata, and optional
     /// reachability data indexed by semantic symbols.
     pub(crate) symbols: SymbolState<'a>,
+    pub(crate) revisit: crate::revisit::Revisit<'a>,
 
     /// Private-name usage scoped by nested classes. This tracks `#name`
     /// strings, not semantic `SymbolId`s, so it deliberately stays outside
@@ -161,6 +162,10 @@ pub struct MinifierState<'a> {
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
     pub(crate) placement_function_scopes: ArenaVec<'a, ScopeId>,
     pub(crate) placement_bindings: Option<PlacementBindings<'a>>,
+
+    /// Functions with several callers and a body that may be worth copying to each of them.
+    /// Recorded by each peephole traversal, and taken by `inline_multi_use_functions` after it.
+    pub(crate) multi_use_functions: ArenaVec<'a, SymbolId>,
 
     /// Scratch set of live references for the semantic oracle (see
     /// `crate::semantic_oracle`), grown alongside `PassChanges::removed_references`.
@@ -185,7 +190,15 @@ impl<'a> MinifierState<'a> {
         let no_inline = program
             .comments
             .iter()
-            .filter(|comment| comment.is_no_inline_annotation())
+            .filter(|comment| {
+                comment.is_no_inline_annotation()
+                    || (comment.is_jsdoc()
+                        && comment
+                            .content_span()
+                            .source_text(program.source_text)
+                            .split_ascii_whitespace()
+                            .any(|word| word == "@noinline"))
+            })
             .map(|comment| comment.attached_to)
             .collect();
         let symbols = SymbolState::new(source_type, &options, scoping, allocator);
@@ -194,6 +207,7 @@ impl<'a> MinifierState<'a> {
             comment_moves: (!program.comments.is_empty()).then(Vec::new),
             preserved_comments: PreservedComments::new(&program.comments),
             symbols,
+            revisit: crate::revisit::Revisit::new(scoping, allocator),
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
             reprocessing_statements: false,
@@ -201,6 +215,7 @@ impl<'a> MinifierState<'a> {
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
             placement_function_scopes: ArenaVec::new_in(&allocator),
             placement_bindings: None,
+            multi_use_functions: ArenaVec::new_in(&allocator),
             #[cfg(debug_assertions)]
             oracle_live_references: BitSet::new_in(scoping.references_len(), allocator),
             #[cfg(debug_assertions)]
@@ -271,31 +286,25 @@ impl<'a> MinifierState<'a> {
         matches!(self.config.mode, CompressionMode::TreeShakeOnly)
     }
 
-    /// Request another peephole traversal after the current pass completes.
-    ///
-    /// This is deliberately separate from [`Self::record_ast_change`] for
-    /// future fact-only callers such as #24060. Such a caller may enable more
-    /// transforms without changing the AST, resolved references, or direct-eval
-    /// scope flags.
-    pub(crate) fn request_revisit(&mut self) {
-        self.pass_changes.revisit_requested = true;
-    }
-
-    /// Record an AST change and schedule the traversal needed to consume it.
-    /// Typed mutation helpers use this as their AST-change entry point.
+    /// Record an AST change and visit the function again in the next pass to consume it. Typed
+    /// mutation helpers use this as their AST-change entry point.
     pub(crate) fn record_ast_change(&mut self) {
-        self.request_revisit();
+        self.record_settled_ast_change();
+        self.revisit.revisit(self.body_frames.last().scope_id);
     }
 
-    /// Return whether the completed pass requested another traversal, then
-    /// reset the signal for the next pass.
-    pub(crate) fn take_revisit_requested(&mut self) -> bool {
-        std::mem::take(&mut self.pass_changes.revisit_requested)
+    /// Record an AST change that can't make another transform possible in the code that this pass
+    /// already left, so that the next pass doesn't have to visit the function for it.
+    ///
+    /// Everything around the changed node still sees it, because handlers run when the traversal
+    /// leaves a node. [`SymbolState`] tracks symbols that are used less, so that doesn't matter here.
+    pub(crate) fn record_settled_ast_change(&mut self) {
+        self.pass_changes.ast_changed = true;
     }
 
     /// Whether every per-pass change has been consumed.
     pub(crate) fn pass_changes_are_clean(&self) -> bool {
-        !self.pass_changes.revisit_requested
+        !self.pass_changes.ast_changed
             && self.pass_changes.removed_references.is_empty()
             && !self.pass_changes.direct_eval_dropped
             && self.pass_changes.removed_declarations.is_empty()
@@ -306,11 +315,12 @@ impl<'a> MinifierState<'a> {
 /// Private member names used in each currently enclosing class.
 pub struct PrivateMemberUsageStack<'a> {
     stack: NonEmptyStack<IdentHashSet<'a>>,
+    pub(crate) has_private_uses: bool,
 }
 
 impl<'a> PrivateMemberUsageStack<'a> {
     pub fn new() -> Self {
-        Self { stack: NonEmptyStack::new(IdentHashSet::default()) }
+        Self { stack: NonEmptyStack::new(IdentHashSet::default()), has_private_uses: false }
     }
 
     /// Whether all class scopes have been exited.
@@ -332,6 +342,7 @@ impl<'a> PrivateMemberUsageStack<'a> {
     }
 
     pub fn record_use(&mut self, name: Ident<'a>) {
+        self.has_private_uses = true;
         self.stack.last_mut().insert(name);
     }
 

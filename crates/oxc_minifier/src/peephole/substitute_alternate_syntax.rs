@@ -78,7 +78,7 @@ impl<'a> PeepholeOptimizations {
         // Converting would change observable behaviour, so bail out.
         if key.name == value.name && key.name != "__proto__" {
             prop.shorthand = true;
-            ctx.notice_change();
+            ctx.state.record_settled_ast_change();
         }
     }
 
@@ -1327,7 +1327,7 @@ impl<'a> PeepholeOptimizations {
             && !ctx.scoping().scope_flags(func.scope_id()).contains_direct_eval()
         {
             func.id = None;
-            ctx.notice_change();
+            ctx.state.record_settled_ast_change();
         }
     }
 
@@ -1374,7 +1374,8 @@ impl<'a> PeepholeOptimizations {
             Expression::new_numeric_literal(lit.span, if lit.value { 0.0 } else { 1.0 }, None, ctx);
         let new_value =
             Expression::new_unary_expression(lit.span, UnaryOperator::LogicalNot, num, ctx);
-        ctx.replace_expression(expr, new_value);
+        *expr = new_value;
+        ctx.state.record_settled_ast_change();
     }
 
     /// Flatten the spread of constant array literals inside array expressions:

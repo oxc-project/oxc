@@ -1,4 +1,4 @@
-use oxc_allocator::TakeIn;
+use oxc_allocator::{ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 
 use oxc_semantic::ScopeFlags;
@@ -66,7 +66,7 @@ impl<'a> PeepholeOptimizations {
             if matches!(&if_stmt.consequent, Statement::ExpressionStatement(_)) {
                 if matches!(alternate, Statement::ExpressionStatement(_)) {
                     // `if (a) b(); else c();` => `a ? b() : c();`
-                    ctx.replace_statement_with(stmt, |stmt, ctx| {
+                    stmt.replace_with(|stmt| {
                         let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
                         let IfStatement { test, consequent, alternate, span, .. } = if_stmt.unbox();
                         let Statement::ExpressionStatement(a) = consequent else { unreachable!() };
@@ -78,6 +78,7 @@ impl<'a> PeepholeOptimizations {
                         let expr = Self::minimize_conditional(span, test, a, b, ctx);
                         expression_statement(span, expr, ctx)
                     });
+                    ctx.state.record_settled_ast_change();
                     return;
                 }
             } else {
@@ -95,7 +96,8 @@ impl<'a> PeepholeOptimizations {
                 }
             }
         } else if matches!(&if_stmt.consequent, Statement::ExpressionStatement(_)) {
-            ctx.replace_statement_with(stmt, fold_to_logical);
+            stmt.replace_with(|stmt| fold_to_logical(stmt, ctx));
+            ctx.state.record_settled_ast_change();
             return;
         } else if let Statement::IfStatement(if2_stmt) = &mut if_stmt.consequent
             && if2_stmt.alternate.is_none()
@@ -217,9 +219,11 @@ impl<'a> PeepholeOptimizations {
         if let Statement::IfStatement(if2) = &if_stmt.consequent
             && if2.alternate.is_some()
         {
-            let scope_id = ctx.create_child_scope_of_current(ScopeFlags::empty());
-            ctx.replace_statement_with(&mut if_stmt.consequent, |e, ctx| {
-                Statement::new_block_statement_with_scope_id(e.span(), [e], scope_id, ctx)
+            ctx.replace_statement_with(&mut if_stmt.consequent, |stmt, ctx| {
+                let span = stmt.span();
+                let body = ArenaVec::from_array_in([stmt], ctx);
+                let scope_id = ctx.insert_scope_below_statements(&body, ScopeFlags::empty());
+                Statement::new_block_statement_with_scope_id(span, body, scope_id, ctx)
             });
         }
     }

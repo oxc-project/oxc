@@ -1497,6 +1497,9 @@ fn test_number_constructor() {
     fold("Number('a')", "NaN");
     fold("Number('1')", "1");
     test_same("var Number; NOOP(Number(1))");
+    test_same(
+        "function f(Number, Array, parseInt) { return [Number('1'), Array(2), parseInt('3')] }",
+    );
 }
 
 #[test]

@@ -2,7 +2,9 @@ mod convert_to_dotted_properties;
 mod fold_constants;
 mod iife;
 mod inline;
+mod inline_call;
 mod inline_function;
+mod inline_multi_use;
 mod inline_object;
 mod minimize_binary_expression;
 mod minimize_conditional_expression;
@@ -21,7 +23,10 @@ mod remove_dead_code;
 mod remove_unused_declaration;
 mod remove_unused_expression;
 mod remove_unused_private_members;
+mod rename_bindings;
 mod replace_known_methods;
+mod reuse_variables;
+mod splice_iife;
 mod substitute_alternate_syntax;
 
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
@@ -39,9 +44,11 @@ use crate::{
 };
 
 pub use self::inline_function::PlacementBindings;
+pub use self::inline_multi_use::inline_multi_use_functions;
 pub use self::inline_object::ObjectReads;
 use self::minimize_statements::{FindNestedJump, Jump};
 pub use self::normalize::{Normalize, NormalizeOptions};
+pub use self::reuse_variables::reuse_variables;
 
 /// Stateless peephole optimizer. Configuration and the per-pass
 /// `PassChanges` accumulator live on `MinifierState`.
@@ -388,6 +395,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+        if crate::revisit::skip_settled_body(body, ctx) {
+            return;
+        }
         let mut frame = BodyFrame::new(ctx.current_scope_id());
         if !ctx.current_scope_flags().is_strict_mode() {
             frame.annex_b_functions =
@@ -404,7 +414,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         ctx.state.body_frames.push(frame);
     }
 
-    fn exit_function_body(&mut self, _body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Some(statements) = ctx.state.revisit.skipped.take() {
+            body.statements = statements;
+            return;
+        }
         ctx.state.body_frames.pop();
     }
 
@@ -463,6 +477,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if ctx.state.revisit.skipped.is_some() {
+            return;
+        }
         if ctx.parent().is_function_body()
             && let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take()
         {
@@ -471,6 +488,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // Statement-list rewrites can revisit a statement after later declarators were
         // traversed, so the in-order initialization proof must stay conservative here.
         let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
+        if !ctx.is_tree_shake_only() {
+            Self::splice_iifes_in_declarations(stmts, ctx);
+        }
         Self::inline_single_use_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
         ctx.state.preserved_comments.update_list(ctx.ancestry.parent(), stmts);
@@ -569,12 +589,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 _ => {}
             }
             Self::try_fold_expression_stmt(stmt, ctx);
-            if let Statement::ExpressionStatement(expression) = stmt
-                && let Expression::CallExpression(call) = &mut expression.expression
-                && let Some(block) = Self::take_iife_block(call, ctx.current_scope_id(), ctx)
-            {
-                ctx.replace_statement(stmt, block);
-            }
+            Self::splice_iifes_in_statement(stmt, ctx);
         }
 
         // Maintain the per-body declarative-prelude flag used by
@@ -647,7 +662,12 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::unwrap_iife_with_local(expr, ctx);
+        if matches!(expr, Expression::CallExpression(call) if matches!(
+            call.callee,
+            Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
+        )) {
+            Self::unwrap_iife_with_local(expr, ctx);
+        }
     }
 
     fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -750,11 +770,29 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::fold_chain_expr(expr, ctx);
                     Self::substitute_chain_expression(expr, ctx);
                 }
-                Expression::CallExpression(_) => {
-                    Self::fold_call_expression(expr, ctx);
-                    Self::substitute_iife_call(expr, ctx);
-                    Self::remove_dead_code_call_expression(expr, ctx);
-                    Self::replace_concat_chain(expr, ctx);
+                Expression::CallExpression(call) => {
+                    match &call.callee {
+                        Expression::Identifier(id) if ctx.is_global_reference(id) => {
+                            Self::fold_call_expression(expr, ctx);
+                        }
+                        Expression::Identifier(_) => {
+                            Self::remove_dead_code_call_expression(expr, ctx);
+                            return;
+                        }
+                        Expression::FunctionExpression(_)
+                        | Expression::ArrowFunctionExpression(_) => {
+                            Self::substitute_iife_call(expr, ctx);
+                            Self::remove_dead_code_call_expression(expr, ctx);
+                            Self::replace_concat_chain(expr, ctx);
+                        }
+                        Expression::StaticMemberExpression(member) => {
+                            if member.property.name == "concat" {
+                                Self::replace_concat_chain(expr, ctx);
+                            }
+                        }
+                        Expression::ComputedMemberExpression(_) => {}
+                        _ => return,
+                    }
                     Self::replace_known_global_methods(expr, ctx);
                     Self::substitute_simple_function_call(expr, ctx);
                     Self::substitute_object_or_array_constructor(expr, ctx);
@@ -801,7 +839,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_call_expression(&mut self, e: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        if !ctx.is_tree_shake_only() {
+        if matches!(
+            e.callee,
+            Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
+        ) && !ctx.is_tree_shake_only()
+        {
             Self::init_iife_parameter_values(e, ctx);
         }
     }

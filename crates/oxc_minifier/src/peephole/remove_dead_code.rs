@@ -695,14 +695,12 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         if ctx.scoping().get_resolved_references(symbol_id).all(|r| r.flags().is_read_only()) {
-            ctx.state.symbols.set_function_summary(
-                symbol_id,
-                if returns_undefined {
-                    FunctionSummary::SideEffectFreeReturnsUndefined
-                } else {
-                    FunctionSummary::SideEffectFree
-                },
-            );
+            let summary = if returns_undefined {
+                FunctionSummary::SideEffectFreeReturnsUndefined
+            } else {
+                FunctionSummary::SideEffectFree
+            };
+            ctx.state.symbols.set_function_summary(symbol_id, summary);
         }
     }
 

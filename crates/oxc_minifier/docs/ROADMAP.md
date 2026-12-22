@@ -23,7 +23,8 @@ Unchecked items are ideas, not committed features or delivery dates. The
 
 ## Phase 3: Further Optimization Ideas
 
-- [ ] Broader function inlining (limited IIFE simplification is already implemented)
+- [x] Variable reuse
+- [ ] Broader function inlining (IIFE simplification, and inlining of single-use functions and small multi-use functions, are already implemented)
 - [x] Switch statement optimization (known-discriminant case removal and switch folding)
 - [ ] Advanced string concatenation (extending `oxc_ecmascript` string operations)
 - [ ] Enum unboxing

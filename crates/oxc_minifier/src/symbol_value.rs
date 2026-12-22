@@ -98,6 +98,17 @@ impl ReferenceCounts {
         became_unused
     }
 
+    /// Transforms can't tell counts with the same limits apart.
+    pub fn limits(self) -> impl PartialEq {
+        // `can_inline_number` depends on up to three reads.
+        (
+            self.reads.min(4),
+            self.has_writes(),
+            self.is_unused(),
+            self.has_only_member_write_target_reads(),
+        )
+    }
+
     /// These counts, but with at least one write when `written` is set.
     #[inline]
     #[must_use]
@@ -112,6 +123,11 @@ impl ReferenceCounts {
     #[inline]
     pub fn is_unused(self) -> bool {
         self.live == 0
+    }
+
+    #[inline]
+    pub fn live_references(self) -> usize {
+        self.live as usize
     }
 
     #[inline]
@@ -164,6 +180,17 @@ pub enum InitializedValue<'a> {
     StablePrimitive(ValueType),
 }
 
+/// How much a [`SymbolValue`] says about the value, for the reads that depend on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ValueKnowledge {
+    Nothing,
+    Object,
+    Falsy,
+    StablePrimitive,
+    Alias,
+    Constant,
+}
+
 #[derive(Debug)]
 pub struct SymbolValue<'a> {
     pub origin: ValueOrigin,
@@ -205,6 +232,17 @@ pub struct SymbolValue<'a> {
 }
 
 impl<'a> SymbolValue<'a> {
+    pub fn knowledge(&self) -> ValueKnowledge {
+        match &self.initialized_value {
+            Some(InitializedValue::Constant(_)) => ValueKnowledge::Constant,
+            Some(InitializedValue::LocalAlias(..)) => ValueKnowledge::Alias,
+            Some(InitializedValue::StablePrimitive(_)) => ValueKnowledge::StablePrimitive,
+            None if self.boolean_falsy => ValueKnowledge::Falsy,
+            None if self.kind == FreshValueKind::Object => ValueKnowledge::Object,
+            None => ValueKnowledge::Nothing,
+        }
+    }
+
     pub fn stable_primitive_type(&self) -> Option<ValueType> {
         match self.initialized_value {
             Some(InitializedValue::StablePrimitive(ty)) => Some(ty),

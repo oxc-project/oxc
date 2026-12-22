@@ -132,8 +132,8 @@ impl<'a> ObjectReads<'a> {
 
     pub(super) fn finish_pass(ctx: &mut TraverseCtx<'a>) {
         let scoping = ctx.scoping.scoping();
-        let mut revisit = false;
-        ctx.state.symbols.object_reads.retain(|&symbol_id, object| {
+        let symbols = &mut ctx.state.symbols;
+        symbols.object_reads.retain(|&symbol_id, object| {
             let references = scoping.get_resolved_reference_ids(symbol_id).len();
             if references == 0 {
                 return false;
@@ -143,16 +143,17 @@ impl<'a> ObjectReads<'a> {
                 return true;
             };
             if object.references == references {
-                revisit |= literal;
                 object.state = ReadState::Ready;
+                if literal {
+                    symbols.symbols_to_revisit.set_bit(symbol_id.index());
+                } else {
+                    symbols.collected_objects.push(symbol_id);
+                }
             } else {
                 object.reset(ReadState::Collecting { literal });
             }
             true
         });
-        if revisit {
-            ctx.notice_change();
-        }
     }
 
     fn resolve(&mut self, object: &ObjectExpression<'a>, ctx: &TraverseCtx<'a>) -> Option<()> {

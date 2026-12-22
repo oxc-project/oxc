@@ -509,7 +509,7 @@ fn test_fold_is_typeof_equals_undefined_resolved() {
         "v = typeof x < 'u'; function foo() { var x }",
     );
     test("v = typeof x !== 'undefined'; { var x }", "v = x !== void 0; var x;");
-    test("v = typeof x !== 'undefined'; { let x }", "v = typeof x < 'u'; { let x }");
+    test("v = typeof x !== 'undefined'; { let x }", "v = typeof x < 'u'; let _0;");
     test("v = typeof x !== 'undefined'; var x", "v = x !== void 0; var x");
     // input and output both errors with same TDZ error
     test("v = typeof x !== 'undefined'; let x", "v = x !== void 0; let x");
@@ -1195,12 +1195,13 @@ fn test_rewrite_arguments_copy_loop() {
     test_same(
         "const _ = () => { for (var e = arguments.length, r = Array(e), a = 0; a < e; a++) r[a] = arguments[a]; console.log(r) }",
     );
-    test_same(
+    test(
         "{ let _; for (var e = arguments.length, r = Array(e), a = 0; a < e; a++) r[a] = arguments[a]; console.log(r) }",
+        "let _; for (var e = arguments.length, r = Array(e), a = 0; a < e; a++) r[a] = arguments[a]; console.log(r)",
     );
     test(
         "function _() { { let _; for (var e = arguments.length, r = Array(e), a = 0; a < e; a++) r[a] = arguments[a]; console.log(r) } }",
-        "function _() { { let _; console.log([...arguments]) } }",
+        "function _() { let __0; console.log([...arguments]); }",
     );
     test_same(
         "function _() { for (var e = arguments.length, r = Array(e), a = 0; a < e; a++) r[a] = arguments[a]; console.log(r, e) }",

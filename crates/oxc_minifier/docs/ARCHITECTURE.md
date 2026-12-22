@@ -95,6 +95,36 @@ and the `drop_*` / `replace_*` helpers keep the table current, so read counts
 drop as soon as a reference is dropped. The checks that read a symbol value's
 counts read the table.
 
+### Whole-Program Steps
+
+Two optimizations don't fit into the traversal, because they need every
+reference to a binding before they can decide. They run between the traversal
+and pass completion:
+
+- `peephole/inline_multi_use.rs` replaces every call to a function and needs to
+  know whether that pays off. It runs if the traversal recorded a candidate,
+  after the first pass, after a pass where it removed a function, and before the
+  last pass.
+- `peephole/reuse_variables.rs` merges variables that are never needed at the
+  same time. It runs in every pass, for the functions with a variable that lost a
+  reference since it last looked at them. It waits while the body of a function
+  moves into its caller, because the next pass can still remove some of the
+  variables.
+
+Both walk the settled AST once to plan and once to apply the plan, and only enter
+functions that matter (`function_filter.rs`). `Scoping` tells which variables no
+closure captures, so reuse only looks at functions where it could merge something.
+Inlining repeats this while inlined
+functions expose more candidates. How often a binding is used comes from the usage
+table, which is always exact. `Scoping`'s reference lists still contain what the
+traversal dropped, so they are only used where additional entries are harmless.
+
+### Incremental Passes (`revisit.rs`)
+
+Each pass records which functions could change again. The next pass skips the
+bodies of the others. See [Revisiting function bodies](./CORRECTNESS.md#revisiting-function-bodies)
+for what has to be recorded.
+
 ### Pass Completion (`compression_pass.rs`)
 
 After normalization and each peephole traversal, pass completion prunes removed
@@ -117,8 +147,11 @@ through the `TraverseCtx` helpers, and pass completion through
 3. Compression (if enabled)
    ├─> Build semantic scoping
    ├─> Normalize and complete the normalization pass
-   └─> Repeat peephole traversal and pass completion
-        until no revisit is needed or the iteration limit is reached
+   └─> Repeat until no revisit is needed or the iteration limit is reached
+        ├─> Peephole traversal of the functions that could change
+        ├─> Multi-use function inlining
+        ├─> Variable reuse in functions where a variable is used less
+        └─> Pass completion
 4. Optional identifier/private-member mangling
    └─> Rebuild semantics for the compressed AST
 5. Code generation (caller)

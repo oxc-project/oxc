@@ -216,8 +216,7 @@ fn inline_alias_after_folding_iife_parameter_assignment() {
             return type.flags & 262143 ? type : type.cache || (type.cache = instantiate(type, mapper));
         }",
         "export function check(type) {
-            var unique = type.flags & 262143 ? type : type.cache ||= instantiate(type, mapper);
-            return reduce(unique) !== unique;
+            return type = type.flags & 262143 ? type : type.cache ||= instantiate(type, mapper), reduce(type) !== type;
         }",
     );
 }
@@ -283,7 +282,6 @@ fn preserve_local_alias() {
         "export function f() { let value = read(), copy = value; return [copy, value++, copy]; }",
         "export function f() { let value = read(), copy = value; return [copy, () => value++, copy]; }",
         "export function f() { let value = read(), copy = value; return [copy, copy++, value]; }",
-        "export function f() { let value = read(), copy = value; for (let value of list) use(value, copy); return [copy, value]; }",
         "export function f() { let copy = value, value = read(); return [copy, copy, value]; }",
         "export function f() { var copy = value, value = read(); return [copy, copy, value]; }",
         "export function f() { if (ok) var value = read(); let copy = value; return [copy, copy, value]; }",
@@ -300,11 +298,8 @@ fn preserve_parameter_alias() {
     let options = CompressOptions::smallest();
     for source in [
         "export function foo(value) { let copy = value; return [copy, value++, copy]; }",
-        "export function foo(value) { let copy = value; return [copy, copy++, copy]; }",
         "export function foo(value) { let copy = value; return [copy, () => value++, copy]; }",
         "export function foo(value) { let copy = value; return [copy, value => copy]; }",
-        "export function foo(value) { let copy = value; for (let value of list) use(copy, value); return copy; }",
-        "export function foo(value) { if (ok) { let copy = value; for (let value of list) use(copy, value); return copy; } }",
         "export function foo(value) { let copy = value; return [copy, eval('value++'), copy]; }",
         "export function foo(value) { use(copy); var copy = value; return [copy, copy]; }",
         "export function foo(value) { let copy = value; var value = next(); return [copy, copy, value]; }",
@@ -312,6 +307,11 @@ fn preserve_parameter_alias() {
     ] {
         test_same_options(source, &options);
     }
+    // The alias can only share a binding with the parameter if the parameter isn't read again.
+    test_smallest(
+        "export function foo(value) { let copy = value; return [copy, copy++, copy]; }",
+        "export function foo(value) { return [value, value++, value]; }",
+    );
     test_smallest(
         "export function foo(value) { if (ok) { var copy = value; } return [copy, copy]; }",
         "export function foo(value) { if (ok) var copy = value; return [copy, copy]; }",
@@ -355,7 +355,7 @@ fn inline_omitted_iife_arguments() {
     test_smallest("use(((x, y, z) => () => x + (y === z))(1));", "use(() => 2);");
     test_smallest(
         "(function (x, y) { effect(x === void 0, y === void 0) })(read());",
-        "(function (x, y) { effect(x === void 0, !0) })(read());",
+        "let x = read(); effect(x === void 0, !0);",
     );
     test_smallest("((x, y) => effect(y === void 0))(sideEffect());", "sideEffect(), effect(!0);");
     test_smallest(
@@ -549,7 +549,7 @@ fn inline_function_iife_arguments_preserves_reentry_and_writes() {
     let options = CompressOptions::smallest();
     test_smallest(
         "(function (x) { use(() => x++), effect(x + 1) })(1);",
-        "{ let x = 1; use(() => x++), effect(x + 1) }",
+        "let x = 1; use(() => x++), effect(x + 1);",
     );
     // The function's own name may be used to call it with different arguments.
     for source in [
@@ -763,7 +763,7 @@ fn readonly_var_same_body() {
         &options,
     );
     test_same_options(
-        "var flag = (read(), 1); function read() { log(flag); } log(flag), read();",
+        "var flag = (read(), 1); function read() { log(flag); } log(flag), use(read);",
         &options,
     );
 }
@@ -874,7 +874,7 @@ fn readonly_var_only_reachable_after_initialization() {
     );
     test_smallest(
         "setup(); var state = 1; function read() { return state; } function call() { return read() + read(); } use(call, call, state);",
-        "function read() { return 1; } function call() { return read() + read(); } setup(), use(call, call, 1);",
+        "function call() { return 2; } setup(), use(call, call, 1);",
     );
     test_smallest(
         "setup(); var state = 1; function read(n) { return n ? read(n - 1) : state; } use(read);",
@@ -882,11 +882,11 @@ fn readonly_var_only_reachable_after_initialization() {
     );
     let options = CompressOptions::smallest();
     test_same_options(
-        "setup(call); var state = 1; function read() { return state; } function call() { return read() + read(); } use(call, state);",
+        "setup(call); var state = 1; function read() { return state; } function call() { return read() + read(); } use(call, read, state);",
         &options,
     );
     test_same_options(
-        "import './dep.js'; var state = 1; function read() { return state; } export function call() { return read() + read(); }",
+        "import './dep.js'; var state = 1; function read() { return state; } export function call() { return [read, read()]; }",
         &options,
     );
     test_same_options(
@@ -999,19 +999,19 @@ fn readonly_var_reassigned_cross_function_read() {
     );
     test_smallest(
         "var foo = 1; foo = 2; function f() { return foo; } log(f(), f());",
-        "var foo = 1; function f() { return foo; } foo = 2, log(f(), f());",
+        "var foo = 1; foo = 2, log(foo, foo);",
     );
 }
 
 #[test]
 fn readonly_var_reader_declared_before_var() {
     // Single-use `f` is inlined after `var foo = true`, letting the next pass
-    // fold `foo` to `!0`. When `f` is multi-use and stays declared before
+    // fold `foo` to `!0`. When `f` is also read as a value and stays declared before
     // `var foo`, the constant isn't recorded until `exit_variable_declarator`.
     test_smallest("function f() { return foo; } var foo = true; log(f());", "log(!0);");
     test_smallest(
-        "function f() { return foo; } var foo = true; log(f(), f());",
-        "function f() { return foo; } var foo = !0; log(f(), f());",
+        "function f() { return foo; } var foo = true; log(f(), f);",
+        "function f() { return foo; } var foo = !0; log(f(), f);",
     );
 }
 

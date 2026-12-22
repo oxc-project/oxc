@@ -89,11 +89,15 @@ impl<'a> PeepholeOptimizations {
         symbol_id: SymbolId,
         ctx: &TraverseCtx<'a>,
     ) -> ValueOrigin {
+        // A `for-in` or `for-of` binding has its value before the body runs.
+        if declaration_kind.is_lexical() && ctx.ancestor(1).is_parent_of_for_statement_left() {
+            return ValueOrigin::InitializedLocal;
+        }
         // Save this before later references are visited. By the time we join
         // declarations the whole statement list has already been traversed.
         if declaration_kind == VariableDeclarationKind::Let
             && decl.init.as_ref().is_none_or(|init| ctx.is_expression_undefined(init))
-            && !ctx.state.symbols.seen_references.has_bit(symbol_id.index())
+            && !crate::revisit::has_seen_reference(ctx, symbol_id)
         {
             return ValueOrigin::BareLet;
         }
@@ -169,7 +173,7 @@ impl<'a> PeepholeOptimizations {
         let references = symbols.usage(alias);
         if references.has_writes()
             || references.has_only_member_write_target_reads()
-            || symbols.seen_references.has_bit(alias.index())
+            || crate::revisit::has_seen_reference(ctx, alias)
             || symbols.is_implicitly_observable(alias)
             || ctx.is_tree_shake_only()
             || !Self::can_remove_unused_declarators(ctx)
@@ -187,18 +191,17 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let alias_scope = ctx.current_scope_id();
+        // A closure can read a `var` before its initializer, but not a lexical binding.
+        let is_lexical = scoping.symbol_flags(alias).is_block_scoped();
         if scoping.get_resolved_references(alias).any(|read| {
             let scope = read.scope_id();
             scope != alias_scope
-                && (Self::read_crosses_function_boundary(scope, alias_scope, ctx)
+                && ((!is_lexical && Self::read_crosses_function_boundary(scope, alias_scope, ctx))
                     || scoping.find_binding(scope, ident.name) != Some(source))
         }) {
             return None;
         }
-        let effect = symbols.member_write_effect(alias);
-        if effect.is_hazardous() {
-            ctx.state.symbols.record_member_write_effect(source, effect);
-        }
+        ctx.state.symbols.copy_member_write_effect(alias, source);
         Some(InitializedValue::LocalAlias(ident.name, source))
     }
 
@@ -289,7 +292,7 @@ impl<'a> PeepholeOptimizations {
         if !ctx.current_scope_flags().is_strict_mode() && frame.annex_b_functions.contains(&name) {
             return None;
         }
-        let allow_local = !ctx.state.symbols.seen_references.has_bit(symbol_id.index())
+        let allow_local = !crate::revisit::has_seen_reference(ctx, symbol_id)
             && !ctx.state.symbols.is_implicitly_observable(symbol_id)
             && Self::can_remove_unused_declarators(ctx);
         let allow_closure = !frame.hoisted_var_inlining_unsafe && !init.may_have_side_effects(ctx);
@@ -348,7 +351,7 @@ impl<'a> PeepholeOptimizations {
                 caller_references += scoping.get_resolved_reference_ids(owner).len();
                 if caller_references > MAX_CALLER_REFERENCES
                     || len == pending.len()
-                    || symbols.seen_references.has_bit(owner.index())
+                    || crate::revisit::has_seen_reference(ctx, owner)
                     || symbols.is_implicitly_observable(owner)
                     || scoping.symbol_scope_id(owner) != body
                     || !scoping.symbol_redeclarations(owner).is_empty()
@@ -470,7 +473,7 @@ impl<'a> PeepholeOptimizations {
         }
         match &symbol_value.initialized_value {
             Some(InitializedValue::LocalAlias(name, source)) => {
-                ctx.replace_identifier_read(ident, *name, *source);
+                ctx.replace_identifier(ident, *name, *source);
             }
             Some(InitializedValue::Constant(constant))
                 if symbol_value.can_inline_initialized_constant(
