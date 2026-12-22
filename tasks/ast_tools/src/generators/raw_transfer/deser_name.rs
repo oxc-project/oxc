@@ -34,33 +34,35 @@ impl DeserializeFunctionName for TypeDef {
     }
 }
 
-macro_rules! impl_deser_name_simple {
-    ($ty:ident) => {
-        impl DeserializeFunctionName for $ty {
-            fn plain_name<'s>(&'s self, _schema: &'s Schema) -> Cow<'s, str> {
-                Cow::Borrowed(self.name())
-            }
-        }
-    };
+impl DeserializeFunctionName for StructDef {
+    fn plain_name<'s>(&'s self, _schema: &'s Schema) -> Cow<'s, str> {
+        Cow::Borrowed(self.name())
+    }
 }
 
-impl_deser_name_simple!(StructDef);
-impl_deser_name_simple!(EnumDef);
-
-macro_rules! impl_deser_name_concat {
-    ($ty:ident, $prefix:expr) => {
-        impl DeserializeFunctionName for $ty {
-            fn plain_name<'s>(&'s self, schema: &'s Schema) -> Cow<'s, str> {
-                format_cow!("{}{}", $prefix, self.inner_type(schema).plain_name(schema))
-            }
-        }
-    };
+impl DeserializeFunctionName for EnumDef {
+    fn plain_name<'s>(&'s self, _schema: &'s Schema) -> Cow<'s, str> {
+        Cow::Borrowed(self.name())
+    }
 }
 
-impl_deser_name_concat!(OptionDef, "Option");
-// Used in composite wrapper names such as `deserializeOptionBox*` and `deserializeVecBox*`
-impl_deser_name_concat!(BoxDef, "Box");
-impl_deser_name_concat!(VecDef, "Vec");
+impl DeserializeFunctionName for OptionDef {
+    fn plain_name<'s>(&'s self, schema: &'s Schema) -> Cow<'s, str> {
+        format_cow!("Option{}", self.inner_type(schema).plain_name(schema))
+    }
+}
+
+impl DeserializeFunctionName for BoxDef {
+    fn plain_name<'s>(&'s self, schema: &'s Schema) -> Cow<'s, str> {
+        format_cow!("Box{}", self.inner_type(schema).plain_name(schema))
+    }
+}
+
+impl DeserializeFunctionName for VecDef {
+    fn plain_name<'s>(&'s self, schema: &'s Schema) -> Cow<'s, str> {
+        format_cow!("Vec{}", self.inner_type(schema).plain_name(schema))
+    }
+}
 
 impl DeserializeFunctionName for PrimitiveDef {
     fn plain_name<'s>(&'s self, _schema: &'s Schema) -> Cow<'s, str> {
