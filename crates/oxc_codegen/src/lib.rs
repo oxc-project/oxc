@@ -1128,6 +1128,17 @@ impl<'a> Codegen<'a> {
         }
     }
 
+    fn print_multiline_list<T: Gen>(&mut self, items: &[T], ctx: Context) {
+        for (index, item) in items.iter().enumerate() {
+            if index != 0 {
+                self.print_comma();
+            }
+            self.print_soft_newline();
+            self.print_indent();
+            item.print(self, ctx);
+        }
+    }
+
     #[inline]
     fn print_member_object(&mut self, object: &Expression<'_>, ctx: Context) {
         self.print_chain_operand(object, ctx.intersection(Context::FORBID_CALL));
