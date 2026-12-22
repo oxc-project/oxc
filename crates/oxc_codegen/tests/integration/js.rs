@@ -852,6 +852,11 @@ fn in_expr_in_yield_expression() {
                 format!("{keyword}(1 in o)"),
             ),
             (
+                format!("{keyword} (x, 1 in o)"),
+                format!("{keyword} (x, 1 in o)"),
+                format!("{keyword}(x,1 in o)"),
+            ),
+            (
                 format!("x = {keyword} (1 in o)"),
                 format!("x = {keyword} (1 in o)"),
                 format!("x={keyword}(1 in o)"),

@@ -110,6 +110,12 @@ fn test_comments_preserved_once_and_idempotent() {
         "function f(){return (// before\nx) /* after */;}",
         "function f(){throw (/* before */ x /* inner */) /* after */;}",
         "function* f(){yield* // before\n(x /* inner */); yield /* end */;}",
+        "function* f(){yield* /* before */ (x, y);}",
+        "function* f(){yield* (// before\nx, y);}",
+        "function* f(){for (yield* /* before */ (x, y in z);;);}",
+        "function* f(){for (yield* (x, (y in z /* keep */));;);}",
+        "function* f(){(yield* (x, y /* inner */) /* outer */) + z;}",
+        "function* f(){yield (/* before */ x, y);}",
         "function* f(){return yield (// before\nx /* inner */);}",
         "function f(){return (// #__NO_SIDE_EFFECTS__\n() => {});}",
         "function f(){return (// #__NO_SIDE_EFFECTS__\nfunction() {})();}",
@@ -485,6 +491,10 @@ fn restricted_operand_comments() {
     test_same("function f() {\n\treturn value /* keep */;\n}\n");
     test_same("function f() {\n\tthrow value // keep\n\t;\n}\n");
     test_same("function* f() {\n\tyield* items /* keep */;\n}\n");
+    test(
+        "function* f(){yield* /* before */ (x, y);}",
+        "function* f() {\n\tyield* (/* before */ x, y);\n}\n",
+    );
     let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
     test_with_parse_options(
         "function* f(){yield* // keep\n(items);}",
