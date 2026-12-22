@@ -133,7 +133,7 @@
           "ignoreReplacesDocs": true,
           "overrideReplacesDocs": true,
           "augmentsExtendsReplacesDocs": false,
-          "implementsReplacesDocs": false,
+          "implementsReplacesDocs": true,
           "exemptDestructuredRootsFromChecks": false,
           "tagNamePreference": {}
         },
@@ -12435,7 +12435,7 @@
         },
         "implementsReplacesDocs": {
           "description": "Only for `require-(yields|returns|description|example|param|throws)` rule",
-          "default": false,
+          "default": true,
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
         },
@@ -17607,7 +17607,7 @@
             "ignoreReplacesDocs": true,
             "overrideReplacesDocs": true,
             "augmentsExtendsReplacesDocs": false,
-            "implementsReplacesDocs": false,
+            "implementsReplacesDocs": true,
             "exemptDestructuredRootsFromChecks": false,
             "tagNamePreference": {}
           },
@@ -18904,6 +18904,14 @@
     "RequireParamConfig": {
       "type": "object",
       "properties": {
+        "autoIncrementBase": {
+          "description": "The number that `unnamedRootBase` names start from. Defaults to `0`.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0,
+          "markdownDescription": "The number that `unnamedRootBase` names start from. Defaults to `0`."
+        },
         "checkConstructors": {
           "description": "Whether to check constructor methods. Defaults to `true`.",
           "default": true,
@@ -18946,9 +18954,28 @@
           "type": "string",
           "markdownDescription": "Regex pattern to match types that exempt parameters from checking."
         },
+        "enableFixer": {
+          "description": "Whether to add the missing `@param` tags when fixing. Defaults to `true`.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to add the missing `@param` tags when fixing. Defaults to `true`."
+        },
+        "enableRestElementFixer": {
+          "description": "Set to `false` to skip a rest parameter and any destructured parameter that contains a\nrest element. Defaults to `true`.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Set to `false` to skip a rest parameter and any destructured parameter that contains a\nrest element. Defaults to `true`."
+        },
+        "enableRootFixer": {
+          "description": "Whether to add the missing `@param` tags of destructured roots that were named\nautomatically from `unnamedRootBase`. Defaults to `true`.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to add the missing `@param` tags of destructured roots that were named\nautomatically from `unnamedRootBase`. Defaults to `true`."
+        },
         "exemptedBy": {
           "description": "List of JSDoc tags that exempt functions from `@param` checking.",
           "default": [
+            "inheritDoc",
             "inheritdoc"
           ],
           "type": "array",
@@ -18968,6 +18995,17 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Set if you wish TypeScript interfaces to exempt checks for the existence of `@param`'s.\nWill check for a type defining the function itself (on a variable declaration) or if there is a single destructured object with a type. Defaults to `false`."
+        },
+        "unnamedRootBase": {
+          "description": "Names for undocumented destructured roots, used in messages and fixes. With a single name,\nroots are numbered from `autoIncrementBase` (`root0`, `root1`, ...). With several names, they\nare used in order and the last one is numbered. Defaults to `[\"root\"]`.",
+          "default": [
+            "root"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Names for undocumented destructured roots, used in messages and fixes. With a single name,\nroots are numbered from `autoIncrementBase` (`root0`, `root1`, ...). With several names, they\nare used in order and the last one is numbered. Defaults to `[\"root\"]`."
         },
         "useDefaultObjectProperties": {
           "description": "Set to `true` if you wish to expect documentation of properties on objects supplied as default values. Defaults to `false`.",
@@ -19029,9 +19067,16 @@
           "type": "boolean",
           "markdownDescription": "Whether to check getter methods."
         },
+        "enableFixer": {
+          "description": "Whether to enable the fixer, which adds an empty `@returns` tag.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Whether to enable the fixer, which adds an empty `@returns` tag."
+        },
         "exemptedBy": {
           "description": "Tags that exempt functions from requiring `@returns`.",
           "default": [
+            "inheritDoc",
             "inheritdoc"
           ],
           "type": "array",
