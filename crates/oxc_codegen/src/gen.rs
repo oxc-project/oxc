@@ -825,17 +825,8 @@ impl Gen for Function<'_> {
                 id.print(p, ctx);
                 p.print_inline_trailing_comments(id.node_id());
             }
-            if let Some(type_parameters) = &self.type_parameters {
-                type_parameters.print(p, ctx);
-            }
-            p.print_parameters(&self.params, self.this_param.as_deref(), ctx);
-            if let Some(return_type) = &self.return_type {
-                p.print_type_annotation(return_type, ctx);
-            }
-            if let Some(body) = &self.body {
-                p.print_soft_space_after_comments();
-                body.print(p, ctx);
-            } else {
+            p.print_function_signature_and_body(self, ctx);
+            if self.body.is_none() {
                 p.print_semicolon();
             }
             if self.pife {
@@ -919,6 +910,20 @@ impl Gen for FormalParameterRest<'_> {
 }
 
 impl Codegen<'_> {
+    fn print_function_signature_and_body(&mut self, func: &Function<'_>, ctx: Context) {
+        if let Some(type_parameters) = &func.type_parameters {
+            type_parameters.print(self, ctx);
+        }
+        self.print_parameters(&func.params, func.this_param.as_deref(), ctx);
+        if let Some(return_type) = &func.return_type {
+            self.print_type_annotation(return_type, ctx);
+        }
+        if let Some(body) = &func.body {
+            self.print_soft_space_after_comments();
+            body.print(self, ctx);
+        }
+    }
+
     fn print_parameters(
         &mut self,
         params: &FormalParameters<'_>,
@@ -2145,17 +2150,7 @@ impl Gen for ObjectMethodProperty<'_> {
         }
         print_signature_key(self.node_id(), &self.key, false, p, ctx);
         p.print_comments_before_punctuation(func.node_id());
-        if let Some(type_parameters) = &func.type_parameters {
-            type_parameters.print(p, ctx);
-        }
-        p.print_parameters(&func.params, func.this_param.as_deref(), ctx);
-        if let Some(return_type) = &func.return_type {
-            p.print_type_annotation(return_type, ctx);
-        }
-        if let Some(body) = &func.body {
-            p.print_soft_space_after_comments();
-            body.print(p, ctx);
-        }
+        p.print_function_signature_and_body(func, ctx);
     }
 }
 
@@ -3476,17 +3471,8 @@ impl Gen for MethodDefinition<'_> {
         }
         print_member_key(&self.key, self.optional, after, p, ctx);
         p.print_comments_before_punctuation(self.value.node_id());
-        if let Some(type_parameters) = self.value.type_parameters.as_ref() {
-            type_parameters.print(p, ctx);
-        }
-        p.print_parameters(&self.value.params, self.value.this_param.as_deref(), ctx);
-        if let Some(return_type) = &self.value.return_type {
-            p.print_type_annotation(return_type, ctx);
-        }
-        if let Some(body) = &self.value.body {
-            p.print_soft_space_after_comments();
-            body.print(p, ctx);
-        } else {
+        p.print_function_signature_and_body(&self.value, ctx);
+        if self.value.body.is_none() {
             p.print_semicolon();
         }
     }
