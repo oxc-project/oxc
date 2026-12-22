@@ -40,7 +40,7 @@ pdf.mjs:
   sys peak growth: 1152328 # 1.15 MB
   arena allocs: 18441
   arena reallocs: 369
-  arena size: 11023560 # 11.02 MB
+  arena size: 11026232 # 11.03 MB
 
 antd.js:
   file size: 6686316 # 6.69 MB
