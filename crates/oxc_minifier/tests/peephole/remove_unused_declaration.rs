@@ -1,7 +1,8 @@
 use oxc_span::SourceType;
 
+use super::dead_code_elimination;
 use crate::{
-    CompressOptions, CompressOptionsUnused, TreeShakeOptions, test_options,
+    CompressOptions, CompressOptionsUnused, TreeShakeOptions, run, test_options,
     test_options_once_with_iterations, test_options_source_type, test_options_with_iterations,
     test_same_options, test_same_options_source_type, test_same_smallest, test_smallest,
 };
@@ -1216,4 +1217,97 @@ fn remove_unused_import_defer_statements() {
             ..CompressOptions::smallest()
         },
     );
+}
+
+// ---- Strict mode code in classes ----
+
+/// Expressions in a class whose behavior depends on strict mode. `g` is any function.
+const STRICT_MODE_DEPENDENT: &[&str] = &[
+    "g(function() { return this })",
+    "g(function() { return () => this })",
+    "g(function(a = this) { return a })",
+    "g({ get a() { return this } })",
+    "g({ a() { return super.b } })",
+    "g(() => { o.x = 2 })",
+    "o.x++",
+    "[o.x] = g()",
+    "g(() => { for (o.x of g()) g() })",
+    "undeclared = g()",
+    "{ undeclared } = g()",
+    "g(() => { undeclared ||= 1 })",
+    "g(function f() { f = 1 })",
+    "delete o.x",
+    "g(function(a) { return a = 1, arguments })",
+    "g(function f() { return f.caller })",
+    "g(() => { { function f() {} g(f), g(f) } g(typeof f) })",
+    "g((a) => { switch (a) { case 1: function f() {} g(f), g(f) } g(typeof f) })",
+    "g(class extends g(function() { return this }) {})",
+    "g(class { [g(function() { return this })]() {} })",
+];
+
+/// Expressions that behave the same in both modes.
+const STRICT_MODE_INDEPENDENT: &[&str] = &[
+    "g()",
+    "g(this)",
+    "g(() => this)",
+    "g(arguments)",
+    "g(function(a) { return a })",
+    "g((a) => { a = 1, g(a), g(a) })",
+    "g(() => (0, eval)('var a'))",
+    "g(() => { { async function f() {} g(f), g(f) } })",
+    "g(typeof undeclared)",
+    "g(class { a = this; b() { return this.c = 1 } static d() { delete this.c } })",
+];
+
+#[test]
+fn keep_unused_class_with_strict_mode_dependent_code() {
+    for expr in STRICT_MODE_DEPENDENT {
+        for class in [
+            format!("class A {{ unused() {{}} [({expr})]() {{}} }}"),
+            format!("class A {{ unused() {{}} static [({expr})] = 1 }}"),
+            format!("class A extends ({expr}) {{ unused() {{}} }}"),
+            format!("(class {{ unused() {{}} accessor [({expr})] = 1 }})"),
+            format!("(class extends ({expr}) {{ unused() {{}} }})"),
+        ] {
+            assert_removes_class(&class, SourceType::cjs(), false);
+            assert_removes_class(&format!("'use strict'; {class}"), SourceType::cjs(), true);
+            let function = format!("g(function() {{ 'use strict'; {class} }})");
+            assert_removes_class(&function, SourceType::cjs(), true);
+            assert_removes_class(&class, SourceType::mjs(), true);
+        }
+    }
+    // Direct `eval` already keeps declarations around it.
+    let class = "(class { unused() {} [g(() => eval('var a'))] = 1 })";
+    assert_removes_class(class, SourceType::cjs(), false);
+    assert_removes_class(class, SourceType::mjs(), true);
+}
+
+#[test]
+fn remove_unused_class_with_strict_mode_independent_code() {
+    for expr in STRICT_MODE_INDEPENDENT {
+        for class in [
+            format!("class A {{ unused() {{}} [({expr})]() {{}} }}"),
+            format!("class A extends ({expr}) {{ unused() {{}} }}"),
+            format!("(class {{ unused() {{}} static [({expr})] = 1 }})"),
+        ] {
+            assert_removes_class(&class, SourceType::cjs(), true);
+        }
+    }
+    for class in [
+        "class A { unused() { o.x = 1 } [g()]() { return this } }",
+        "class A { unused = o.x = 1; [g()] = this }",
+        "class A { unused() {} static a = function() { return this }; [g()] = 1 }",
+    ] {
+        assert_removes_class(class, SourceType::cjs(), true);
+    }
+}
+
+/// Check in both modes whether the class with the member `unused` is removed.
+#[track_caller]
+fn assert_removes_class(source: &str, source_type: SourceType, removed: bool) {
+    let compressed = run(source, source_type, Some(CompressOptions::smallest()));
+    let dce = dead_code_elimination::run(source, source_type, Some(CompressOptions::dce()));
+    for output in [compressed, dce] {
+        assert_eq!(!output.contains("unused"), removed, "\nfor source\n{source}\ngot\n{output}");
+    }
 }
