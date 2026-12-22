@@ -153,7 +153,17 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
+    pub(crate) fn has_trailing_comments(&self, id: NodeId) -> bool {
+        self.has_comment_in_slot(id, Slot::Trailing)
+    }
+
+    #[inline]
+    pub(crate) fn has_dangling_comments(&self, id: NodeId) -> bool {
+        self.has_comment_in_slot(id, Slot::Dangling)
+    }
+
+    #[inline]
+    fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
         self.has_any_comments_in_slot(slot)
             && self
                 .comment_slots

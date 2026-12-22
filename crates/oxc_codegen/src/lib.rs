@@ -1048,7 +1048,7 @@ impl<'a> Codegen<'a> {
         while let Expression::ParenthesizedExpression(paren) = expr {
             if !self.comments.is_empty()
                 && (self.has_leading_or_trailing_comments(expr.node_id())
-                    || self.has_comment_in_slot(paren.expression.node_id(), Slot::Trailing))
+                    || self.has_trailing_comments(paren.expression.node_id()))
             {
                 self.print_commented_string(expr, string);
                 return;
@@ -1056,8 +1056,8 @@ impl<'a> Codegen<'a> {
             expr = &paren.expression;
         }
         if self.options.minify
-            && !self.has_comment_in_slot(string.node_id(), Slot::Trailing)
-            && !self.has_comment_in_slot(stmt.node_id(), Slot::Dangling)
+            && !self.has_trailing_comments(string.node_id())
+            && !self.has_dangling_comments(stmt.node_id())
         {
             self.print_inline_leading_comments(string.node_id());
             self.print_string_literal_as_template(string);
@@ -1151,7 +1151,7 @@ impl<'a> Codegen<'a> {
             _ => false,
         };
         if self.has_expression_leading_comment(expr)
-            || (needs_parens && self.has_comment_in_slot(expr.node_id(), Slot::Trailing))
+            || (needs_parens && self.has_trailing_comments(expr.node_id()))
         {
             self.print_ascii_byte(b'(');
             self.print_leading_comments_before_expression(expr);
