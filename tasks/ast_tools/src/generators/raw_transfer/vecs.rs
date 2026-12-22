@@ -1,8 +1,10 @@
 //! Deserializers for `Vec`s.
 
+use rustc_hash::FxHashSet;
+
 use crate::{
     codegen::DeriveId,
-    schema::{Schema, VecDef, extensions::layout::GetLayout},
+    schema::{Schema, TypeDef, TypeId, VecDef, extensions::layout::GetLayout},
     utils::write_it,
 };
 
@@ -18,13 +20,38 @@ use super::{
 pub const VEC_PTR_FIELD_OFFSET: u32 = 0;
 pub const VEC_LEN_FIELD_OFFSET: u32 = 8;
 
+/// Get `TypeId`s of `Vec`s which are concatenated onto another field's value
+/// (in structs with fields marked `#[estree(prepend_to)]` or `#[estree(append_to)]`).
+///
+/// Deserializers for these `Vec`s take an optional array to push elements onto.
+pub(super) fn get_concat_target_vec_ids(schema: &Schema) -> FxHashSet<TypeId> {
+    let mut concat_target_vec_ids = FxHashSet::default();
+    for type_def in &schema.types {
+        if let TypeDef::Struct(struct_def) = type_def {
+            for field in &struct_def.fields {
+                if field.estree.prepend_field_index.is_some() && field.type_def(schema).is_vec() {
+                    concat_target_vec_ids.insert(field.type_id);
+                }
+                if let Some(append_field_index) = field.estree.append_field_index {
+                    let append_field = &struct_def.fields[append_field_index];
+                    if append_field.type_def(schema).is_vec() {
+                        concat_target_vec_ids.insert(append_field.type_id);
+                    }
+                }
+            }
+        }
+    }
+    concat_target_vec_ids
+}
+
 /// Generate deserialize function for a `Vec`.
 ///
-/// Elements are pushed onto `arr` if it is provided, or onto a new array otherwise.
+/// If the `Vec` is a concat target (see [`get_concat_target_vec_ids`]), elements are pushed
+/// onto `arr` if it is provided, or onto a new array otherwise.
 pub(super) fn generate_vec(
     vec_def: &VecDef,
     code: &mut String,
-    is_concat_target: bool,
+    concat_target_vec_ids: &FxHashSet<TypeId>,
     enum_payloads: &FieldlessEnums,
     estree_derive_id: DeriveId,
     schema: &Schema,
@@ -41,6 +68,8 @@ pub(super) fn generate_vec(
 
     let ptr_pos32 = pos32_offset(VEC_PTR_FIELD_OFFSET);
     let len_pos32 = pos32_offset(VEC_LEN_FIELD_OFFSET);
+
+    let is_concat_target = concat_target_vec_ids.contains(&vec_def.id);
 
     // `| 0` on calculations involving `i` removes TurboFan's overflow checks on them
     // (see `pos_offset`). TurboFan can't always prove that incrementing `i` can't overflow.

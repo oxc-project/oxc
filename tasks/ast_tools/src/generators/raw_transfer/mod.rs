@@ -16,8 +16,6 @@
 //! - `post_process.rs`: Visitor which post-processes deserializer code after minification.
 //! - `constants.rs`: Constants describing layout of the raw transfer buffer.
 
-use rustc_hash::FxHashSet;
-
 use oxc_allocator::Allocator;
 use oxc_ast::ast::Program;
 use oxc_ast_visit::VisitMut;
@@ -60,7 +58,7 @@ use post_process::PostProcess;
 use primitives::generate_primitive;
 use structs::generate_struct;
 use tables::generate_tables;
-use vecs::generate_vec;
+use vecs::{generate_vec, get_concat_target_vec_ids};
 
 /// Generator for raw transfer deserializer.
 pub struct RawTransferGenerator;
@@ -326,22 +324,7 @@ fn generate_deserializers(
         export declare function resetBuffer(): void;
     ".to_string();
 
-    let mut concat_target_vec_ids = FxHashSet::default();
-    for type_def in &schema.types {
-        if let TypeDef::Struct(struct_def) = type_def {
-            for field in &struct_def.fields {
-                if field.estree.prepend_field_index.is_some() && field.type_def(schema).is_vec() {
-                    concat_target_vec_ids.insert(field.type_id);
-                }
-                if let Some(append_field_index) = field.estree.append_field_index {
-                    let append_field = &struct_def.fields[append_field_index];
-                    if append_field.type_def(schema).is_vec() {
-                        concat_target_vec_ids.insert(append_field.type_id);
-                    }
-                }
-            }
-        }
-    }
+    let concat_target_vec_ids = get_concat_target_vec_ids(schema);
 
     // Collect values of fieldless enums before generating any deserializers,
     // as deserializers which contain those enums need their offsets in `ENUM_PAYLOADS`
@@ -375,7 +358,7 @@ fn generate_deserializers(
                 generate_vec(
                     vec_def,
                     &mut code,
-                    concat_target_vec_ids.contains(&vec_def.id),
+                    &concat_target_vec_ids,
                     &enum_payloads,
                     estree_derive_id,
                     schema,
