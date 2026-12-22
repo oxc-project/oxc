@@ -2180,7 +2180,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       patternTypeAnnotation,
       paramOptional,
       paramTypeAnnotation,
-      paramEnd,
       hasInitializer = int32[pos32 + 16] !== 0;
     accessibility = ENUM_PAYLOADS[(uint8[(pos + 13) | 0] & 3) + 34];
     readonly = uint8[(pos + 14) | 0] !== 0;
@@ -2261,10 +2260,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           paramTypeAnnotation = pattern.typeAnnotation =
             deserializeTSTypeAnnotation(typeAnnotationPtr);
           pattern.end = paramTypeAnnotation.end;
-        } else if (paramOptional) {
-          paramEnd = int32[pos32 + 1];
-          pattern.end = paramEnd;
-        }
+        } else paramOptional && (pattern.end = int32[pos32 + 1]);
       }
     }
     return param;

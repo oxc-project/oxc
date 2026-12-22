@@ -336,8 +336,11 @@ impl ESTree for VariableDeclaratorId<'_, '_> {
                 var typeAnnotation
                     = pattern.typeAnnotation
                     = DESER[TSTypeAnnotation](typeAnnotationPtr);
-                pattern.end = typeAnnotation.end;
-                if (RANGE) pattern.range[1] = typeAnnotation.end;
+                if (RANGE) {
+                    pattern.range[1] = pattern.end = typeAnnotation.end;
+                } else {
+                    pattern.end = typeAnnotation.end;
+                }
                 if (PARENT) parent = previousParent;
             }
         }
@@ -392,8 +395,11 @@ impl ESTree for CatchParameterConverter<'_, '_> {
                     decorators = rest.decorators = DESER[Vec<Decorator>](
                         POS_OFFSET<FormalParameterRest>.decorators
                     );
-                    start = rest.start = decorators[0].start;
-                    if (RANGE) rest.range[0] = start;
+                    if (RANGE) {
+                        rest.range[0] = rest.start = decorators[0].start;
+                    } else {
+                        rest.start = decorators[0].start;
+                    }
                 }
                 // This is an `Option<Box<TSTypeAnnotation>>`. 0 means `None`.
                 var typeAnnotationPtr = DESER[i32](POS_OFFSET<FormalParameterRest>.type_annotation);
@@ -401,8 +407,11 @@ impl ESTree for CatchParameterConverter<'_, '_> {
                     var typeAnnotation
                         = rest.typeAnnotation
                         = DESER[TSTypeAnnotation](typeAnnotationPtr);
-                    rest.end = typeAnnotation.end;
-                    if (RANGE) rest.range[1] = typeAnnotation.end;
+                    if (RANGE) {
+                        rest.range[1] = rest.end = typeAnnotation.end;
+                    } else {
+                        rest.end = typeAnnotation.end;
+                    }
                 }
             }
             params.push(rest);
@@ -457,7 +466,7 @@ impl ESTree for FormalParameterRest<'_> {
         // which use them, so the minifier can remove them when it removes those blocks
         var param, start, end, accessibility, readonly, override, optional, leftTypeAnnotation,
             typeAnnotation, pattern, initializer, assignStart, assignEnd, assignParam,
-            patternTypeAnnotation, paramOptional, paramTypeAnnotation, paramEnd;
+            patternTypeAnnotation, paramOptional, paramTypeAnnotation;
         var previousParent = parent;
         var hasInitializer = DESER[i32](POS_OFFSET.initializer) !== 0;
 
@@ -494,8 +503,11 @@ impl ESTree for FormalParameterRest<'_> {
                         leftTypeAnnotation
                             = pattern.typeAnnotation
                             = DESER[TSTypeAnnotation](typeAnnotationPtr);
-                        pattern.end = leftTypeAnnotation.end;
-                        if (RANGE) pattern.range[1] = leftTypeAnnotation.end;
+                        if (RANGE) {
+                            pattern.range[1] = pattern.end = leftTypeAnnotation.end;
+                        } else {
+                            pattern.end = leftTypeAnnotation.end;
+                        }
                         if (PARENT) parent = param;
                     }
                     param.right = DESER[Option<Box<Expression>>](POS_OFFSET.initializer);
@@ -513,12 +525,18 @@ impl ESTree for FormalParameterRest<'_> {
                         typeAnnotation
                             = param.typeAnnotation
                             = DESER[TSTypeAnnotation](typeAnnotationPtr);
-                        param.end = typeAnnotation.end;
-                        if (RANGE) param.range[1] = typeAnnotation.end;
+                        if (RANGE) {
+                            param.range[1] = param.end = typeAnnotation.end;
+                        } else {
+                            param.end = typeAnnotation.end;
+                        }
                         if (PARENT) parent = previousParent;
                     } else if (optional) {
-                        param.end = DESER[i32]( POS_OFFSET.span.end );
-                        if (RANGE) param.range[1] = DESER[i32]( POS_OFFSET.span.end );
+                        if (RANGE) {
+                            param.range[1] = param.end = DESER[i32]( POS_OFFSET.span.end );
+                        } else {
+                            param.end = DESER[i32]( POS_OFFSET.span.end );
+                        }
                     }
                 }
             } else {
@@ -559,8 +577,11 @@ impl ESTree for FormalParameterRest<'_> {
                         patternTypeAnnotation
                             = pattern.typeAnnotation
                             = DESER[TSTypeAnnotation](typeAnnotationPtr);
-                        pattern.end = patternTypeAnnotation.end;
-                        if (RANGE) pattern.range[1] = patternTypeAnnotation.end;
+                        if (RANGE) {
+                            pattern.range[1] = pattern.end = patternTypeAnnotation.end;
+                        } else {
+                            pattern.end = patternTypeAnnotation.end;
+                        }
                         if (PARENT) parent = assignParam;
                     }
                     assignParam.right = initializer;
@@ -576,13 +597,18 @@ impl ESTree for FormalParameterRest<'_> {
                         paramTypeAnnotation
                             = pattern.typeAnnotation
                             = DESER[TSTypeAnnotation](typeAnnotationPtr);
-                        pattern.end = paramTypeAnnotation.end;
-                        if (RANGE) pattern.range[1] = paramTypeAnnotation.end;
+                        if (RANGE) {
+                            pattern.range[1] = pattern.end = paramTypeAnnotation.end;
+                        } else {
+                            pattern.end = paramTypeAnnotation.end;
+                        }
                         if (PARENT) parent = param;
                     } else if (paramOptional) {
-                        paramEnd = DESER[i32]( POS_OFFSET.span.end );
-                        pattern.end = paramEnd;
-                        if (RANGE) pattern.range[1] = paramEnd;
+                        if (RANGE) {
+                            pattern.range[1] = pattern.end = DESER[i32]( POS_OFFSET.span.end );
+                        } else {
+                            pattern.end = DESER[i32]( POS_OFFSET.span.end );
+                        }
                     }
                 }
             }
