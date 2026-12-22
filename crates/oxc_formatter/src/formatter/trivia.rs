@@ -234,19 +234,23 @@ fn content_before(elements: &[FormatElement<'_>]) -> Option<ContentBefore> {
 /// The last printed comment, if it is a line comment at the end of the current line: written there, or waiting for the line's end.
 pub fn pending_line_comment<'a>(f: &JsFormatter<'_, 'a>) -> Option<&'a Comment> {
     let comment = f.context().comments().printed_comments().last()?;
-    (comment.is_line() && ends_with_line_comment(f.elements()) == Some(true)).then_some(comment)
+    if !comment.is_line() {
+        return None;
+    }
+    let text = f.source_text().text_for(&comment.span).trim_end();
+    (ends_with_line_comment(f.elements(), text) == Some(true)).then_some(comment)
 }
 
-/// Whether a line comment waits for the end of the line `elements` end on, or was just written there.
+/// Whether a line comment waits for the end of the line `elements` end on, or the one of `text` was just written there.
 /// `false` behind a soft line too, only the printer knows if it breaks. `None` with nothing to tell.
-fn ends_with_line_comment(elements: &[FormatElement<'_>]) -> Option<bool> {
+fn ends_with_line_comment(elements: &[FormatElement<'_>], comment: &str) -> Option<bool> {
     for element in elements.iter().rev() {
         match element {
             FormatElement::Tag(Tag::EndLineSuffix) => return Some(true),
-            FormatElement::Text { text, .. } if text.starts_with("//") => return Some(true),
+            FormatElement::Text { text, .. } if text.as_str() == comment => return Some(true),
             FormatElement::Line(_) | FormatElement::LineSuffixBoundary => return Some(false),
             FormatElement::Interned(interned) => {
-                if let Some(ends) = ends_with_line_comment(interned) {
+                if let Some(ends) = ends_with_line_comment(interned, comment) {
                     return Some(ends);
                 }
             }
