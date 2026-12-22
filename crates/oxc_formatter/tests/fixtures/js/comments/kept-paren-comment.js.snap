@@ -26,6 +26,10 @@ x = (a & (b | c // c
 )) !== 1;
 foo((a & (b | c // c
 )) !== 1, d);
+x = (a && (b || c // c
+)) !== 1;
+const z = (a && (b || c // c
+)) + 1;
 x = a || (b ? c : (d // e
 ));
 
@@ -83,6 +87,12 @@ foo(
     1,
   d,
 );
+x =
+  (a && (b || c)) !== // c
+  1;
+const z =
+  (a && (b || c)) + // c
+  1;
 x = a || (b ? c : d); // e
 
 // A dropped pair holds nothing: the comment moves behind the `;`
@@ -138,6 +148,12 @@ foo(
     1,
   d,
 );
+x =
+  (a && (b || c)) !== // c
+  1;
+const z =
+  (a && (b || c)) + // c
+  1;
 x = a || (b ? c : d); // e
 
 // A dropped pair holds nothing: the comment moves behind the `;`
