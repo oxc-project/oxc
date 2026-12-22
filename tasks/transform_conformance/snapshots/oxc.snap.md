@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 392/512
+Passed: 393/513
 
 # All Passed:
 * babel-plugin-transform-class-static-block
@@ -23,7 +23,7 @@ Passed: 392/512
 * plugin-tagged-template-transform
 
 
-# babel-plugin-transform-explicit-resource-management (5/6)
+# babel-plugin-transform-explicit-resource-management (6/7)
 * export-class-name/input.js
 Symbol reference IDs mismatch for "C":
 after transform: SymbolId(1): [ReferenceId(1), ReferenceId(2), ReferenceId(3), ReferenceId(7)]
