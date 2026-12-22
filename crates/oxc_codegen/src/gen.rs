@@ -3431,34 +3431,19 @@ impl Gen for MethodDefinition<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
         p.print_decorators(&self.decorators, ctx);
-        if let Some(accessibility) = &self.accessibility {
-            p.print_space_before_identifier();
-            p.print_str(accessibility.as_str());
-            p.print_soft_space();
-        }
-        if self.r#type == MethodDefinitionType::TSAbstractMethodDefinition {
-            p.print_space_before_identifier();
-            p.print_str("abstract");
-            p.print_soft_space();
-        }
-        p.print_class_member_modifiers(self.r#static, self.r#override);
+        p.print_class_member_modifiers(
+            self.accessibility,
+            self.r#type.is_abstract(),
+            self.r#static,
+            self.r#override,
+        );
         match &self.kind {
             MethodDefinitionKind::Constructor | MethodDefinitionKind::Method => {}
-            MethodDefinitionKind::Get => {
-                p.print_space_before_identifier();
-                p.print_str("get");
-                p.print_soft_space();
-            }
-            MethodDefinitionKind::Set => {
-                p.print_space_before_identifier();
-                p.print_str("set");
-                p.print_soft_space();
-            }
+            MethodDefinitionKind::Get => p.print_class_modifier("get"),
+            MethodDefinitionKind::Set => p.print_class_modifier("set"),
         }
         if self.value.r#async {
-            p.print_space_before_identifier();
-            p.print_str("async");
-            p.print_soft_space();
+            p.print_class_modifier("async");
         }
         let comments = p.take_comments(self.node_id(), Slot::Dangling);
         let (before, after) = split_member_comments(&self.key, comments.as_deref());
@@ -3483,36 +3468,24 @@ impl Gen for PropertyDefinition<'_> {
         p.add_source_mapping(self.span);
         p.print_decorators(&self.decorators, ctx);
         if self.declare {
-            p.print_space_before_identifier();
-            p.print_str("declare");
-            p.print_soft_space();
+            p.print_class_modifier("declare");
         }
-        if let Some(accessibility) = self.accessibility {
-            p.print_space_before_identifier();
-            p.print_str(accessibility.as_str());
-            p.print_soft_space();
-        }
-        if self.r#type == PropertyDefinitionType::TSAbstractPropertyDefinition {
-            p.print_space_before_identifier();
-            p.print_str("abstract");
-            p.print_soft_space();
-        }
-        p.print_class_member_modifiers(self.r#static, self.r#override);
+        p.print_class_member_modifiers(
+            self.accessibility,
+            self.r#type.is_abstract(),
+            self.r#static,
+            self.r#override,
+        );
         if self.readonly {
-            p.print_space_before_identifier();
-            p.print_str("readonly");
-            p.print_soft_space();
+            p.print_class_modifier("readonly");
         }
         print_signature_key(self.node_id(), &self.key, self.optional, p, ctx);
-        if self.definite {
-            p.print_ascii_byte(b'!');
-        }
-        if let Some(type_annotation) = &self.type_annotation {
-            p.print_type_annotation(type_annotation, ctx);
-        }
-        if let Some(value) = &self.value {
-            p.print_initializer(value, Context::empty());
-        }
+        p.print_class_field_suffix(
+            self.definite,
+            self.type_annotation.as_deref(),
+            self.value.as_ref(),
+            ctx,
+        );
     }
 }
 
@@ -3520,17 +3493,12 @@ impl Gen for AccessorProperty<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
         p.print_decorators(&self.decorators, ctx);
-        if let Some(accessibility) = self.accessibility {
-            p.print_space_before_identifier();
-            p.print_str(accessibility.as_str());
-            p.print_soft_space();
-        }
-        if self.r#type.is_abstract() {
-            p.print_space_before_identifier();
-            p.print_str("abstract");
-            p.print_soft_space();
-        }
-        p.print_class_member_modifiers(self.r#static, self.r#override);
+        p.print_class_member_modifiers(
+            self.accessibility,
+            self.r#type.is_abstract(),
+            self.r#static,
+            self.r#override,
+        );
         p.print_space_before_identifier();
         p.print_str("accessor");
         if self.key.is_computed() || matches!(self.key, PropertyKey::PrivateIdentifier(_)) {
@@ -3539,15 +3507,12 @@ impl Gen for AccessorProperty<'_> {
             p.print_hard_space();
         }
         print_signature_key(self.node_id(), &self.key, false, p, ctx);
-        if self.definite {
-            p.print_ascii_byte(b'!');
-        }
-        if let Some(type_annotation) = &self.type_annotation {
-            p.print_type_annotation(type_annotation, ctx);
-        }
-        if let Some(value) = &self.value {
-            p.print_initializer(value, Context::empty());
-        }
+        p.print_class_field_suffix(
+            self.definite,
+            self.type_annotation.as_deref(),
+            self.value.as_ref(),
+            ctx,
+        );
     }
 }
 
@@ -3596,16 +3561,48 @@ impl Codegen<'_> {
         self.print_leading_comments(id);
     }
 
-    fn print_class_member_modifiers(&mut self, is_static: bool, is_override: bool) {
+    fn print_class_modifier(&mut self, modifier: &str) {
+        self.print_space_before_identifier();
+        self.print_str(modifier);
+        self.print_soft_space();
+    }
+
+    fn print_class_member_modifiers(
+        &mut self,
+        accessibility: Option<TSAccessibility>,
+        is_abstract: bool,
+        is_static: bool,
+        is_override: bool,
+    ) {
+        if let Some(accessibility) = accessibility {
+            self.print_class_modifier(accessibility.as_str());
+        }
+        if is_abstract {
+            self.print_class_modifier("abstract");
+        }
         if is_static {
-            self.print_space_before_identifier();
-            self.print_str("static");
-            self.print_soft_space();
+            self.print_class_modifier("static");
         }
         if is_override {
-            self.print_space_before_identifier();
-            self.print_str("override");
-            self.print_soft_space();
+            self.print_class_modifier("override");
+        }
+    }
+
+    fn print_class_field_suffix(
+        &mut self,
+        definite: bool,
+        type_annotation: Option<&TSTypeAnnotation<'_>>,
+        value: Option<&Expression<'_>>,
+        ctx: Context,
+    ) {
+        if definite {
+            self.print_ascii_byte(b'!');
+        }
+        if let Some(type_annotation) = type_annotation {
+            self.print_type_annotation(type_annotation, ctx);
+        }
+        if let Some(value) = value {
+            self.print_initializer(value, Context::empty());
         }
     }
 
