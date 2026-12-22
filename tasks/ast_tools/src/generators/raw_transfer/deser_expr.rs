@@ -93,7 +93,7 @@ pub(super) fn generate_deser_expr(
             generate_deser_expr(cell_def.inner_type(ctx.schema), pos, minimal_preamble, ctx)
         }
         _ => {
-            let expr = format!("{}({})", type_def.deser_name(ctx.schema), pos.pos());
+            let expr = type_def.deser_call(&pos.pos(), None, ctx);
             let position = match type_def.innermost_type(ctx.schema) {
                 TypeDef::Primitive(primitive_def) if is_string_type(primitive_def) => {
                     StructFieldPosition::After

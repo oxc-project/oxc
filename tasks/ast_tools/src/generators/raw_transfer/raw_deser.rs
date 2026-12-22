@@ -380,7 +380,8 @@ impl<'s> DeserReplacer<'s> {
             );
             // Arguments may contain `DESER` themselves
             let args = args.iter().map(|arg| self.replace(arg)).collect::<Vec<_>>();
-            write_it!(out, "{}({})", type_def.deser_name(self.ctx.schema), args.join(", "));
+            let arr = args.get(1).map(String::as_str);
+            out.push_str(&type_def.deser_call(&args[0], arr, self.ctx));
         }
     }
 

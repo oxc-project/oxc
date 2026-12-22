@@ -363,32 +363,31 @@ impl<'s> StructDeserializerGenerator<'s> {
             let first_len_offset = first_offset + VEC_LEN_FIELD_OFFSET;
             debug_assert!(first_len_offset.is_multiple_of(4));
             let first_len_pos32 = format!("(pos >> 2) + {}", first_len_offset >> 2);
-            let first_fn = first_vec.deser_name(self.ctx.schema);
+            let first_deser = first_vec.deser_call(&first_pos, None, self.ctx);
             let second_pos = pos_offset(struct_offset + concat_fields[1].offset_64());
-            let second_fn = second_vec.deser_name(self.ctx.schema);
+            let second_deser = second_vec.deser_call(&second_pos, None, self.ctx);
+            let both_deser = second_vec.deser_call(&second_pos, Some(&first_deser), self.ctx);
             write_it!(
                 preamble,
-                "var {field_name} = STATE.int32[{first_len_pos32}] === 0 ? {second_fn}({second_pos}) : {second_fn}({second_pos}, {first_fn}({first_pos}));\n"
+                "var {field_name} = STATE.int32[{first_len_pos32}] === 0 ? {second_deser} : {both_deser};\n"
             );
         } else {
             for (index, &field) in concat_fields.iter().enumerate() {
                 let field_pos = pos_offset(struct_offset + field.offset_64());
                 match field.type_def(self.ctx.schema) {
                     TypeDef::Vec(vec_def) => {
-                        let field_fn = vec_def.deser_name(self.ctx.schema);
                         if index == 0 {
-                            write_it!(preamble, "var {field_name} = {field_fn}({field_pos});\n");
+                            let deser = vec_def.deser_call(&field_pos, None, self.ctx);
+                            write_it!(preamble, "var {field_name} = {deser};\n");
                         } else {
-                            write_it!(
-                                preamble,
-                                "{field_name} = {field_fn}({field_pos}, {field_name});\n"
-                            );
+                            let deser = vec_def.deser_call(&field_pos, Some(field_name), self.ctx);
+                            write_it!(preamble, "{field_name} = {deser};\n");
                         }
                     }
                     TypeDef::Option(option_def) => {
                         let option_field_name = get_struct_field_name(field).to_string();
-                        let field_fn = option_def.deser_name(self.ctx.schema);
-                        write_it!(preamble, "var {option_field_name} = {field_fn}({field_pos});\n");
+                        let deser = option_def.deser_call(&field_pos, None, self.ctx);
+                        write_it!(preamble, "var {option_field_name} = {deser};\n");
                         if index == 0 {
                             write_it!(
                                 preamble,

@@ -10,10 +10,25 @@ use crate::{
     utils::{format_cow, upper_case_first},
 };
 
-/// Trait to get deserializer function name for a type.
+use super::context::Context;
+
+/// Trait to get deserializer function name for a type, and generate calls to it.
 pub(super) trait DeserializeFunctionName {
     fn deser_name(&self, schema: &Schema) -> String {
         format!("deserialize{}", self.plain_name(schema))
+    }
+
+    /// Generate a JS expression which calls the deserializer function for this type.
+    ///
+    /// - `pos`: Expression for position of the value to deserialize.
+    /// - `arr`: Expression for array to push elements onto, if any.
+    ///   Only the deserializers for `Vec`s which are concat targets take one.
+    fn deser_call(&self, pos: &str, arr: Option<&str>, ctx: &Context) -> String {
+        let fn_name = self.deser_name(ctx.schema);
+        match arr {
+            Some(arr) => format!("{fn_name}({pos}, {arr})"),
+            None => format!("{fn_name}({pos})"),
+        }
     }
 
     fn plain_name<'s>(&'s self, schema: &'s Schema) -> Cow<'s, str>;
