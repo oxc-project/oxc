@@ -4486,49 +4486,32 @@ impl Gen for TSThisParameter<'_> {
 
 impl Gen for TSSignature<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        match self {
-            Self::TSIndexSignature(signature) => signature.print(p, ctx),
-            Self::TSPropertySignature(signature) => signature.r#gen(p, ctx),
-            Self::TSCallSignatureDeclaration(signature) => {
-                if let Some(type_parameters) = signature.type_parameters.as_ref() {
-                    type_parameters.print(p, ctx);
-                }
-                p.print_parameters(&signature.params, signature.this_param.as_deref(), ctx);
-                if let Some(return_type) = &signature.return_type {
-                    p.print_type_annotation(return_type, ctx);
-                }
+        let (type_parameters, params, this_param, return_type) = match self {
+            Self::TSIndexSignature(sig) => return sig.print(p, ctx),
+            Self::TSPropertySignature(sig) => return sig.r#gen(p, ctx),
+            Self::TSCallSignatureDeclaration(sig) => {
+                (&sig.type_parameters, &sig.params, sig.this_param.as_deref(), &sig.return_type)
             }
-            Self::TSConstructSignatureDeclaration(signature) => {
+            Self::TSConstructSignatureDeclaration(sig) => {
                 p.print_str("new ");
-                if let Some(type_parameters) = signature.type_parameters.as_ref() {
-                    type_parameters.print(p, ctx);
-                }
-                p.print_parameters(&signature.params, None, ctx);
-                if let Some(return_type) = &signature.return_type {
-                    p.print_type_annotation(return_type, ctx);
-                }
+                (&sig.type_parameters, &sig.params, None, &sig.return_type)
             }
-            Self::TSMethodSignature(signature) => {
-                match signature.kind {
+            Self::TSMethodSignature(sig) => {
+                match sig.kind {
                     TSMethodSignatureKind::Method => {}
                     TSMethodSignatureKind::Get => p.print_str("get "),
                     TSMethodSignatureKind::Set => p.print_str("set "),
                 }
-                print_signature_key(
-                    signature.node_id(),
-                    &signature.key,
-                    signature.optional,
-                    p,
-                    ctx,
-                );
-                if let Some(type_parameters) = &signature.type_parameters {
-                    type_parameters.print(p, ctx);
-                }
-                p.print_parameters(&signature.params, signature.this_param.as_deref(), ctx);
-                if let Some(return_type) = &signature.return_type {
-                    p.print_type_annotation(return_type, ctx);
-                }
+                print_signature_key(sig.node_id(), &sig.key, sig.optional, p, ctx);
+                (&sig.type_parameters, &sig.params, sig.this_param.as_deref(), &sig.return_type)
             }
+        };
+        if let Some(type_parameters) = type_parameters {
+            type_parameters.print(p, ctx);
+        }
+        p.print_parameters(params, this_param, ctx);
+        if let Some(return_type) = return_type {
+            p.print_type_annotation(return_type, ctx);
         }
     }
 }
