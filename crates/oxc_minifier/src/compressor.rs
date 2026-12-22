@@ -86,13 +86,15 @@ impl<'a> Compressor<'a> {
     /// caller does not have to build it again.
     ///
     /// The returned `Scoping` agrees with `program` on every binding, resolved reference and
-    /// unresolved reference. It differs from a newly built one in these ways:
+    /// unresolved reference, and on the parent and strictness of every scope. It differs from a newly built one in these ways:
     ///
     /// - The entries of removed symbols, references and scopes stay in their tables, so
     ///   `Scoping::symbol_ids` also yields symbols that are not bound in any scope.
     /// - The references created here have `NodeId::DUMMY` as their `Reference::node_id`.
     /// - In `catch (e) { var e }`, a `var` that is kept only for its hoisting is bound to the
     ///   enclosing `var` symbol, not to an unused catch parameter.
+    /// - Code that was in a removed class can become sloppy mode code, where the name of a function
+    ///   in a block is hoisted. References to that name outside the block keep the symbol they had.
     ///
     /// # Precondition
     ///

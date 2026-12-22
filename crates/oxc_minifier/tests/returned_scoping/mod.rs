@@ -89,6 +89,8 @@ pub fn assert_matches_new_scoping(program: &Program<'_>, scoping: &Scoping) {
         );
     }
 
+    let scopes =
+        old.scopes.iter().copied().zip(new.scopes.iter().copied()).collect::<FxHashMap<_, _>>();
     for ((name, old_id), (_, new_id)) in old.references.iter().zip(&new.references) {
         let old_reference = scoping.get_reference(*old_id);
         let new_reference = new_scoping.get_reference(*new_id);
@@ -101,6 +103,11 @@ pub fn assert_matches_new_scoping(program: &Program<'_>, scoping: &Scoping) {
             old_reference.flags(),
             new_reference.flags(),
             "flags of a reference to `{name}`"
+        );
+        assert_eq!(
+            scopes.get(&old_reference.scope_id()),
+            Some(&new_reference.scope_id()),
+            "scope of a reference to `{name}`"
         );
     }
 
@@ -119,9 +126,14 @@ pub fn assert_matches_new_scoping(program: &Program<'_>, scoping: &Scoping) {
             .collect::<FxHashMap<_, _>>();
         assert_eq!(old_bindings, new_bindings, "bindings of a scope");
         assert_eq!(
-            scoping.scope_flags(*old_id).contains_direct_eval(),
-            new_scoping.scope_flags(*new_id).contains_direct_eval(),
-            "direct eval flag of a scope"
+            scoping.scope_flags(*old_id),
+            new_scoping.scope_flags(*new_id),
+            "flags of a scope"
+        );
+        assert_eq!(
+            scoping.scope_parent_id(*old_id).map(|id| scopes.get(&id).copied()),
+            new_scoping.scope_parent_id(*new_id).map(Some),
+            "parent of a scope"
         );
     }
     assert_eq!(
@@ -190,6 +202,52 @@ fn shadowed_functions() {
     dce_source_type("var f = 1; foo(f); switch (1) { default: function f() {} }", script);
     dce_source_type("if (false) { function f() {} } { function f() {} foo(f) }", script);
     dce_source_type("var f = 1; { let f; { function f() {} foo(f) } }", script);
+}
+
+/// Rolldown walks the ancestors of `Reference::scope_id`.
+#[test]
+fn moved_code() {
+    // A removed block or class.
+    dce("export function f() { { g(() => a) } }");
+    dce("export function f() { if (true) { g(() => a); g(a) } }");
+    dce("class A { [g(() => a)] = 1 }");
+    dce("class A extends g(() => a) {}");
+    dce("class A { static { g(() => a) } }");
+    // Unwrapping this block does not request another pass.
+    dce("export function f() { for (;;) { g(() => a) } }");
+    // A variable inlined into a loop head, which is in the scope of the loop.
+    dce(
+        "export async function f() { var iter = { get a() {} }; for await (var x of iter) return 1 }",
+    );
+    dce("export function f() { var iter = g(() => a); for (let x of iter) h(x) }");
+    // An inlined function call.
+    dce("export function f() { (() => { g(() => a) })() }");
+}
+
+/// The scope of a parameter decorator is the class, not the constructor.
+#[test]
+fn parameter_decorators() {
+    dce_source_type(
+        "export class A { constructor(@d(x, () => y) x, @d(x) ...z) { { g(() => a) } } }",
+        SourceType::ts(),
+    );
+}
+
+/// Class code is strict, but what is left of a removed class is not.
+#[test]
+fn strict_mode_of_removed_class() {
+    let script = SourceType::cjs();
+    dce_source_type("class A { [(() => { let q = 1; g(q); })()] = 1; }", script);
+    dce_source_type("class A extends (() => { let q = 1; return g(q); })() {}", script);
+    dce_source_type("class A { [g(() => { 'use strict'; { h(() => a) } })] = 1 }", script);
+    dce_source_type("'use strict'; class A { [g(() => { { h(() => a) } })] = 1 }", script);
+    // A script keeps its top-level classes.
+    let nested = "function f() { class A { [(() => { let q = 1; g(q); })()] = 1; } } f()";
+    dce_source_type(nested, SourceType::script());
+    let nested = "function f() { class A extends (() => { let q = 1; return g(q); })() {} } f()";
+    dce_source_type(nested, SourceType::script());
+    // The name of a function in a block is hoisted once the block is sloppy mode code.
+    dce_source_type("class A { [g(() => { { function f() {} h(f); i(f) } })] = 1 }", script);
 }
 
 /// Rolldown reads `ReferenceFlags::MemberWriteTarget` to find writes to imports.

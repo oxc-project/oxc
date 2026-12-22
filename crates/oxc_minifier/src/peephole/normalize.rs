@@ -369,7 +369,7 @@ impl<'a> Normalize {
         {
             return None;
         }
-        ctx.state.unresolved_reference_removed();
+        ctx.state.request_scoping_prune();
         Some(match name {
             "undefined" => Expression::new_void_0(ident.span, ctx),
             "Infinity" => Expression::new_numeric_literal(ident.span, f64::INFINITY, None, ctx),
@@ -416,7 +416,7 @@ impl<'a> Normalize {
         if Self::is_unary_delete_ancestor(ctx.ancestors()) {
             return None;
         }
-        ctx.state.unresolved_reference_removed();
+        ctx.state.request_scoping_prune();
         Some(ctx.value_to_expr(e.object.span(), ConstantValue::Number(f64::NAN)))
     }
 

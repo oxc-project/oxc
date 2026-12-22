@@ -156,8 +156,8 @@ pub struct MinifierState<'a> {
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
 
-    /// Whether this run may have removed bindings or unresolved references, which the pass flush
-    /// does not prune from `Scoping`.
+    /// Whether this run may have removed bindings or unresolved references, or moved code to
+    /// another scope. The pass flush does not update `Scoping` for either.
     scoping_needs_prune: bool,
 
     /// Reused statement indices for retrying declarations dirtied while the
@@ -304,8 +304,9 @@ impl<'a> MinifierState<'a> {
         self.scoping_needs_prune
     }
 
-    /// Record that `Normalize` removed an unresolved reference without a revisit request.
-    pub(crate) fn unresolved_reference_removed(&mut self) {
+    /// Record a change that makes `Scoping` stale but requests no revisit: `Normalize` removed an
+    /// unresolved reference, or code moved out of its scope.
+    pub(crate) fn request_scoping_prune(&mut self) {
         self.scoping_needs_prune = true;
     }
 
