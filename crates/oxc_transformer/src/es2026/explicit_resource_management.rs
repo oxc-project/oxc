@@ -372,6 +372,11 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExplicitResourceManagement<'a> {
                         | Statement::ExportAllDeclaration(_) => {
                             program_body.push(stmt);
                         }
+                        // Leave ambient declarations for TypeScript erasure. Lowering them to
+                        // `var` would overwrite their ambient flags and create runtime exports.
+                        match_declaration!(Statement) if stmt.to_declaration().declare() => {
+                            program_body.push(stmt);
+                        }
                         Statement::ExportDefaultDeclaration(ref mut export_default_decl) => {
                             let (var_id, span) = match &mut export_default_decl.declaration {
                                 ExportDefaultDeclarationKind::ClassDeclaration(class_decl)
@@ -451,17 +456,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExplicitResourceManagement<'a> {
                         Statement::ExportDeclaration(export_declaration) => {
                             let decl = &export_declaration.declaration;
 
-                            if matches!(
+                            if !matches!(
                                 decl,
-                                Declaration::FunctionDeclaration(_)
-                                | Declaration::TSTypeAliasDeclaration(_)
-                                | Declaration::TSInterfaceDeclaration(_)
-                                | Declaration::TSEnumDeclaration(_)
-                                | Declaration::TSExternalModuleDeclaration(_)
-                                | Declaration::TSNamespaceDeclaration(_)
-                                // Note: `TSGlobalDeclaration` cannot be exported
-                                | Declaration::TSImportEqualsDeclaration(_)
-                            ) {
+                                Declaration::ClassDeclaration(_)
+                                    | Declaration::VariableDeclaration(_)
+                            ) || decl.declare()
+                            {
                                 program_body.push(Statement::ExportDeclaration(export_declaration));
 
                                 return (program_body, inner_block);

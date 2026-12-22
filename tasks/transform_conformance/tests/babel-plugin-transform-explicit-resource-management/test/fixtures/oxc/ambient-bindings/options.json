@@ -1,0 +1,3 @@
+{
+  "plugins": ["transform-typescript", "transform-explicit-resource-management"]
+}

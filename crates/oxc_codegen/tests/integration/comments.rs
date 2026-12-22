@@ -7,12 +7,17 @@ use crate::{
 fn test_comments_preserved_once_and_idempotent() {
     use oxc_allocator::Allocator;
     use oxc_codegen::Codegen;
-    use oxc_parser::Source;
+    use oxc_parser::{ParseOptions, Source};
     use oxc_span::SourceType;
 
-    fn print_and_collect_comments(source: &str, minify: bool) -> (String, Vec<&str>) {
+    fn print_and_collect_comments(
+        source: &str,
+        minify: bool,
+        preserve_parens: bool,
+    ) -> (String, Vec<&str>) {
         let allocator = Allocator::default();
-        let ret = Source::from_str(source, SourceType::tsx(), &allocator).parse();
+        let ret = Source::from_str(source, SourceType::tsx(), &allocator)
+            .parse_with_options(ParseOptions { preserve_parens, ..ParseOptions::default() });
         assert!(ret.diagnostics.is_empty(), "Invalid source: {source}");
         let mut comments: Vec<_> =
             ret.program.comments.iter().map(|comment| comment.span.source_text(source)).collect();
@@ -32,6 +37,9 @@ fn test_comments_preserved_once_and_idempotent() {
         "function f() { \"use strict\" // note\n; // after\n return 1; }",
         "((\"text\" /* inner */) /* outer */); foo();",
         "if (x) {} // a\nelse /* b */ if (y) {}",
+        "if (x); else if /** keep */ (y);",
+        "if (x) {} else if // keep\n(y) {}",
+        "if (x) {} else /* a */ if /* b */ (y) {} else if /* c */ (z) {}",
         "if (x) /* a */ ; /* b */ else /* c */ ;",
         "do /* empty */ ; // next\nwhile (x);",
         "try {} // a\ncatch (e // b\n) {} // c\nfinally {}",
@@ -44,6 +52,8 @@ fn test_comments_preserved_once_and_idempotent() {
         "function f() { return new.// keep\ntarget; }",
         "const o = { get /* open */ [/* key */ k /* end */] /* params */ () {} };",
         "const a = [.../* spread */ xs, /* end */];",
+        "[a, (/* before */ b, c /* after */), d];",
+        "[(// before\na, b // after\n)];",
         "const t = tag /* tag */ `value = ${x /* inner */}`;",
         "(x // trailing\n)++;",
         "++ /* outer */ (/* before */ x /* after */);",
@@ -73,6 +83,9 @@ fn test_comments_preserved_once_and_idempotent() {
         "/*0*/async /*1*/ function /*2*/ * /*3*/foo(/*4*/ a /*5*/, /*6*/) /*7*/ { /*8*/ }",
         "/* same */ /* same */",
         "const a = [,, /* hole */, /* last */];",
+        "[/* first */, // second\n,];",
+        "[, /* first */, // second\n];",
+        "[a, /* first */, // second\nb];",
         "a / /* @__PURE__ */ fn();",
         "(/* target */ obj[k] /* inner */) /* left */ += /* right */ (y /* value */);",
         "(x) // left\n= y;",
@@ -80,20 +93,41 @@ fn test_comments_preserved_once_and_idempotent() {
         "const x = a // test\n? /* yes */ b // then\n: /* no */ c;",
         "a /* first */, /* second */ b, // b\nc;",
         "((/* left */ a && b /* inner */) /* outer */) || /* right */ c;",
+        "(x = y) /* a */ + // b\nz;",
+        "a / /* a */ (// b\nb + c);",
+        "function* f() { yield /* a */ * // b\ny; }",
+        "function* f() { yield /* a */ (// b\nx); }",
+        "type T = /* a */ (// b\nA & B) | C;",
+        "type T = A | /* a */ ((// b\nB) & C);",
+        "type T = (A & B) /* a */ | // b\nC;",
+        "type T = (A | B) /* a */ & // b\nC;",
         "(/* left */ {}) + 1;",
         "const f = (/* fn */ function () {}) + x;",
         "class C { #x; test(o) { return #x /* key */ in /* target */ o; } }",
         "async (//line\nx) => x;",
+        "(x,\n// keep\n) => x;",
+        "async (x,\n//! keep\n) => x;",
+        "(x,\n/* a\nb */\n) => x;",
+        "(x,\n// first\n/* second */\n) => x;",
         "function f(){return /* before */ (() => 1);}",
         "function f(){return (// before\nx) /* after */;}",
         "function f(){throw (/* before */ x /* inner */) /* after */;}",
         "function* f(){yield* // before\n(x /* inner */); yield /* end */;}",
+        "function* f(){yield* /* before */ (x, y);}",
+        "function* f(){yield* (// before\nx, y);}",
+        "function* f(){for (yield* /* before */ (x, y in z);;);}",
+        "function* f(){for (yield* (x, (y in z /* keep */));;);}",
+        "function* f(){(yield* (x, y /* inner */) /* outer */) + z;}",
+        "function* f(){yield (/* before */ x, y);}",
+        "function* f(){return yield (// before\nx /* inner */);}",
         "function f(){return (// #__NO_SIDE_EFFECTS__\n() => {});}",
         "function f(){return (// #__NO_SIDE_EFFECTS__\nfunction() {})();}",
         "function f(){return (// #__KEY__\n\"x\") + 1;}",
         "function f(){return (// #__KEY__\n\"x\");}",
         "function* f(){yield (// line\nx); throw (// #__PURE__\n/* inner */ foo());}",
         "a = (b + c /* inner */) /* outer */ * d;",
+        "(x = y /* keep */) + z;",
+        "(x += y // keep\n) * z;",
         "const x = (/* inner */ a /* left */ + // right\nb) /* outer */;",
         "x // left\n= /* rhs */ (y /* inner */) // end\n;",
         "(/* before */ {x} = obj) /* after */;",
@@ -101,6 +135,12 @@ fn test_comments_preserved_once_and_idempotent() {
         "obj // receiver\n?. // name\nmethod // callee\n?.(// arg\nx // end\n);",
         "a?. // bracket\n[// key\nx // end\n] /* call */ (y);",
         "a?. /* gap */ (/* first */ a, /* second */ b);",
+        "(a, b /* callee */)();",
+        "(a, b // callee\n)?.();",
+        "function f() { return (a, b /* callee */)(); }",
+        "(a ? b : c /* callee */)();",
+        "(a, b // tag\n)`x`;",
+        "f((a, b /* first */), c);",
         "new // callee\nC // args\n();",
         "new /* callee */ C /* args */ (/* before */ ... /* spread */ items);",
         "function f() { return (// before\nfn /* after */)(); }",
@@ -111,6 +151,21 @@ fn test_comments_preserved_once_and_idempotent() {
         r#"Object.defineProperty(/* obj */ exports, /* key */ "x", {});"#,
         r#"exports /* lhs */ [/* key */ "x" /* end */] = 1;"#,
         "type T = Box</* arg */ A | /* union */ B /* end */>;",
+        "function f<const /* keep */ T>() {}",
+        "class C<const /* a */ in /* b */ out /** c */ T> {}",
+        "interface I<out /* keep */ T> {}",
+        "type T<// a\nin /*! b */ out /* c */ U> = { x: U };",
+        "type T</* a */ in /*! b */ out U> = {};",
+        "type T<U,\n// keep\nin /* a */ out V> = {};",
+        "type T<A, B,\n// keep\n> = B;",
+        "type T<A,\n/* keep */\n> = A;",
+        "function f<T, // first\n/* second */>() {}",
+        "const f = <T,\n// keep\n>(x: T) => <A />;",
+        "enum E { A,\n// keep\n}",
+        "enum E { A, B = 1, // first\n/* second */ }",
+        "enum E { A // first\n// second\n/* third */, B }",
+        "type T = [A,\n/* keep */\n];",
+        "type T = [a: A, b: B, // first\n/* second */];",
         "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
         "const n /* count */: number /* units */ = 1;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
@@ -118,14 +173,25 @@ fn test_comments_preserved_once_and_idempotent() {
         r#"declare module "m" with /* attrs */ { type: "css"; /* inside */ } /* end */;"#,
         "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
         "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
+        "<A>{(/* before */ a, b /* after */)}</A>;",
+        "<A value={(// before\na, b // after\n)} />;",
+        "<A {...(/* props */ a, b)}>{...(c, d /* children */)}</A>;",
         "<Foo // name\n id={x} /* last */ />;",
         "< /* open */ >< /* name */ Foo a /* key */= /* value */ {x /* end */} /></ /* close */ >;",
     ] {
-        for minify in [false, true] {
-            let (first, original) = print_and_collect_comments(source, minify);
-            let (second, printed) = print_and_collect_comments(&first, minify);
-            assert_eq!(printed, original, "for source: {source}\noutput: {first}");
-            assert_eq!(first, second, "for source: {source}");
+        for preserve_parens in [true, false] {
+            for minify in [false, true] {
+                let (first, original) = print_and_collect_comments(source, minify, preserve_parens);
+                let (second, printed) = print_and_collect_comments(&first, minify, preserve_parens);
+                assert_eq!(
+                    printed, original,
+                    "{source}\n{first}\nminify={minify} preserve_parens={preserve_parens}"
+                );
+                assert_eq!(
+                    first, second,
+                    "{source}\nminify={minify} preserve_parens={preserve_parens}"
+                );
+            }
         }
     }
     test("function f(){return (// c\nx);}", "function f() {\n\treturn (\n\t// c\n\tx);\n}\n");
@@ -161,6 +227,7 @@ fn minify_keeps_comments_in_place() {
         ("({ x: /* same */ x } = obj);", "({x:/* same */x}=obj);"),
         ("const [a, , // hole\nb] = xs;", "const[a,,// hole\nb]=xs;"),
         ("const f = (x /* a */) /* b */ => x;", "const f=(x/* a */)/* b */=>x;"),
+        ("(x,\n/* keep */\n) => x;", "x/* keep */=>x;"),
         ("function f(.../* a */ xs /* b */) {}", "function f(.../* a */xs/* b */){}"),
         (
             "@dec /* a */ @other // b\n class C { @d // c\n m(@e // p\n ...xs) {} }",
@@ -307,6 +374,7 @@ fn expression_operand_comments() {
 
 #[test]
 fn object_and_array_literal_comments() {
+    test("[a, /* first */, // second\nb];", "[\n\ta,\n\t/* first */ // second\n\t,\n\tb\n];\n");
     test_same("const o = { x /* key */: x };\n");
     test_same("const o = { [k /* inside */] /* outside */: v };\n");
     test_same("const o = { .../* spread */ value };\n");
@@ -330,6 +398,15 @@ fn destructuring_comments() {
 
 #[test]
 fn parameter_list_comments() {
+    test_ts(
+        "interface I<in /* a */ out /* b */ T> {}",
+        "interface I</* a */ in out /* b */ T> {}\n",
+    );
+    test_ts("type T<A,\n// keep\n> = A;", "type T<\n\tA,\n\t// keep\n> = A;\n");
+    test(
+        "function f<T, // first\n/* second */>() {}",
+        "function f<\n\tT,\n\t// first\n\t/* second */\n>() {}\n",
+    );
     test_same("const f = async /* keep */ function() {};\n");
     test_same("const f = async function // keep\n* g() {};\n");
     test_same("type F = <T,> /* open */(x: T) /* close */ => T;\n");
@@ -393,6 +470,11 @@ fn control_flow_comments() {
     test_same("try {} catch /* param */ (err) {}\n");
     test_same("switch (x) {\n\tdefault /* last */: break;\n}\n");
     test_same("if (x) {} /* a */ else if (y) {} /* b */ else {}\n");
+    test("if (x) {} else /* a */ if /* b */ (y) {}", "if (x) {} else /* a */ /* b */ if (y) {}\n");
+    test(
+        "function f() { if (x) {} else if // keep\n(y) {} }",
+        "function f() {\n\tif (x) {} else\n\t// keep\n\tif (y) {}\n}\n",
+    );
     test_same("try {} /* a */ catch (/* b */ e /* c */) /* d */ {} /* e */ finally {}\n");
     test_same("try {} // a\ncatch (e // b\n) {} // c\nfinally {}\n");
     test_same("do {} /* a */ while (/* b */ x /* c */);\n");
@@ -406,14 +488,39 @@ fn control_flow_comments() {
 
 #[test]
 fn restricted_operand_comments() {
+    test(
+        "function* f() { yield /* a */ * // b\ny; }",
+        "function* f() {\n\tyield* (\n\t/* a */ // b\n\ty);\n}\n",
+    );
     test_same("function f() {\n\treturn value /* keep */;\n}\n");
     test_same("function f() {\n\tthrow value // keep\n\t;\n}\n");
     test_same("function* f() {\n\tyield* items /* keep */;\n}\n");
+    test(
+        "function* f(){yield* /* before */ (x, y);}",
+        "function* f() {\n\tyield* (/* before */ x, y);\n}\n",
+    );
+    let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
     test_with_parse_options(
         "function* f(){yield* // keep\n(items);}",
         "function* f() {\n\tyield* (\n\t// keep\n\titems);\n}\n",
-        oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+        options,
     );
+    let expected = "function* f() {\n\tyield* (\n\t// before\n\tx /* inner */);\n}\n";
+    test_with_parse_options("function* f(){yield* // before\n(x /* inner */);}", expected, options);
+    test_with_parse_options(expected, expected, options);
+    for (source, expected) in [
+        (
+            "throw (// #__PURE__\n/* inner */ foo());",
+            "throw (\n/* inner */ // #__PURE__\nfoo());\n",
+        ),
+        (
+            "throw (// #__PURE__\n/* inner */ new Foo());",
+            "throw (\n/* inner */ // #__PURE__\nnew Foo());\n",
+        ),
+    ] {
+        test_with_parse_options(source, expected, options);
+        test_with_parse_options(expected, expected, options);
+    }
 }
 
 #[test]
@@ -462,6 +569,7 @@ fn typescript_type_annotation_comments() {
 
 #[test]
 fn typescript_inline_type_comments() {
+    test("type T = [A,\n// keep\n];", "type T = [\n\tA,\n\t// keep\n];\n");
     test_same("type T = (x: unknown) => asserts /* name */ x is X;\n");
     test_same("type T<V,> = V extends infer U /* name */ extends X ? U : never;\n");
     let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
@@ -497,6 +605,11 @@ fn typescript_declaration_comments() {
         "enum E {\n\tA /* a */ = 1,\n\t\"B\" /* b */ = 2,\n\t[/* c */ \"C\" /* d */] = 3,\n\t[/* e */ `D` /* f */] = 4\n}\n",
     );
     test_same("enum E {\n\tA, // first\n\tB = /* value */ 2\n}\n");
+    test_same("enum E {\n\tA,\n\t// keep\n}\n");
+    test(
+        "enum E { A // first\n/* second */, B }",
+        "enum E {\n\tA, // first\n\t/* second */\n\tB\n}\n",
+    );
     test_same("enum E {\n\tA // key\n\t= 1\n}\n");
     test_same(
         "interface I {\n\treadonly /* key */ x /* optional */?: number; // first\n\tf /* call */(): void;\n}\n",
@@ -611,6 +724,35 @@ fn assignment_and_expression_comments() {
 #[test]
 fn operand_comments_with_stripped_parentheses() {
     let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
+    for (source, expected) in [
+        (
+            "[a,(/* before */b,c/* after */),d];",
+            "[\n\ta,\n\t(/* before */ b, c /* after */),\n\td\n];\n",
+        ),
+        ("<A>{(/* before */a,b/* after */)}</A>;", "<A>{(/* before */ a, b /* after */)}</A>;\n"),
+        ("(a,b/* callee */)();", "(a, b /* callee */)();\n"),
+        ("(a?b:c/* callee */)();", "(a ? b : c /* callee */)();\n"),
+        ("f(a?b:c/* first */,d);", "f(\n\ta ? b : c /* first */,\n\td\n);\n"),
+        ("a = (b + c /* inner */) /* outer */ * d;", "a = (b + c /* inner */) * /* outer */ d;\n"),
+        ("(x=y/* inner */)/* outer */+z;", "(x = y /* inner */) + /* outer */ z;\n"),
+        (
+            "type T = (A & B) /* a */ | (// b\nC | D);",
+            "type T = A & B | /* a */ (\n// b\nC | D);\n",
+        ),
+        ("({x}=y/* inner */)/* outer */;", "({x} = y /* inner */) /* outer */;\n"),
+        (
+            "const z = ((x + y /* sum */) /* inner */) * (a + b // right\n);",
+            "const z = (x + y /* sum */) * /* inner */ (a + b // right\n);\n",
+        ),
+    ] {
+        test_with_parse_options(source, expected, options);
+        test_with_parse_options(expected, expected, options);
+    }
+    for source in ["for ((a in b /* left */) + c;;) {}\n", "for (a && (b in c /* right */);;) {}\n"]
+    {
+        test_same(source);
+        test_with_parse_options(source, source, options);
+    }
     for source in [
         "const x = (/* keep */ a + b) * c;\n",
         "const x = (/* keep */ a && b) ?? c;\n",
@@ -1838,6 +1980,7 @@ pub mod options {
     fn test() {
         let code = "
 //! Top Legal Comment
+/** JSDoc Legal Comment @license */
 function foo() {
     /** JSDoc Comment */
     function bar() {
@@ -1888,9 +2031,11 @@ function foo() {
                         if legal.is_none() {
                             assert!(!printed.contains("Top Legal Comment"));
                             assert!(!printed.contains("Function Legal Comment"));
+                            assert!(!printed.contains("JSDoc Legal Comment"));
                         } else {
                             assert!(printed.contains("Top Legal Comment"));
                             assert!(printed.contains("Function Legal Comment"));
+                            assert!(printed.contains("JSDoc Legal Comment"));
                         }
                     }
                 }

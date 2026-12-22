@@ -2,7 +2,7 @@ commit: 3bdf15a6
 
 runtime Summary:
 AST Parsed     : 18425/18425 (100.00%)
-Positive Passed: 17477/18425 (94.85%)
+Positive Passed: 17479/18425 (94.87%)
 codegen Error: tasks/coverage/test262/test/language/eval-code/direct/var-env-func-init-global-update-configurable.js
 Test262Error: f descriptor should be enumerable; f descriptor should be writable
 
@@ -1251,9 +1251,6 @@ Test262Error: Expected SameValue(«"xFn"», «"xFn"») to be false
 minify Error: tasks/coverage/test262/test/language/expressions/object/dstr/meth-ary-ptrn-elem-id-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
 
-minify Error: tasks/coverage/test262/test/language/expressions/object/dstr/meth-dflt-ary-ptrn-elem-ary-elision-init.js
-timeout: global
-
 minify Error: tasks/coverage/test262/test/language/expressions/object/dstr/meth-dflt-ary-ptrn-elem-id-init-fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false
 
@@ -1334,9 +1331,6 @@ TypeError: Cannot read properties of undefined (reading 'enumerable')
 
 minify Error: tasks/coverage/test262/test/language/expressions/optional-chaining/member-expression.js
 Test262Error: Expected SameValue(«"a"», «""») to be true
-
-minify Error: tasks/coverage/test262/test/language/expressions/unsigned-right-shift/S9.6_A1.js
-timeout: global
 
 minify Error: tasks/coverage/test262/test/language/function-code/block-decl-onlystrict.js
 TypeError: Cannot read properties of undefined (reading 'constructor')

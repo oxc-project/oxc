@@ -126,21 +126,40 @@ fn lower_precedence(precedence: Precedence) -> Precedence {
 
 #[derive(Clone, Copy)]
 pub struct BinaryExpressionVisitor<'a> {
-    pub e: Binaryish<'a>,
-    pub precedence: Precedence,
-    pub ctx: Context,
-
-    pub left_precedence: Precedence,
-
-    pub operator: BinaryishOperator,
-    pub wrap: bool,
-    pub keep_left_parens: bool,
-    pub right_precedence: Precedence,
+    e: Binaryish<'a>,
+    precedence: Precedence,
+    ctx: Context,
+    left_precedence: Precedence,
+    operator: BinaryishOperator,
+    wrap: bool,
+    keep_left_parens: bool,
+    right_precedence: Precedence,
 }
 
 impl<'a> BinaryExpressionVisitor<'a> {
-    pub fn gen_expr(v: Self, p: &mut Codegen<'a>) {
-        let mut v = v;
+    fn new(
+        e: Binaryish<'a>,
+        precedence: Precedence,
+        ctx: Context,
+        parent_operator: BinaryishOperator,
+    ) -> Self {
+        Self {
+            e,
+            precedence,
+            ctx,
+            left_precedence: Precedence::Lowest,
+            operator: parent_operator,
+            wrap: false,
+            keep_left_parens: false,
+            right_precedence: Precedence::Lowest,
+        }
+    }
+
+    pub fn gen_expr(e: Binaryish<'_>, p: &mut Codegen<'a>, precedence: Precedence, ctx: Context) {
+        // SAFETY: The stack is shared with nested calls. Each call drains only the entries
+        // it pushed, so the extended borrow is never used after this call returns.
+        let e = unsafe { std::mem::transmute::<Binaryish<'_>, Binaryish<'a>>(e) };
+        let mut v = Self::new(e, precedence, ctx, e.operator());
         let stack_bottom = p.binary_expr_stack.len();
         loop {
             v.check_and_prepare(p);
@@ -161,6 +180,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
                 prepare_operand(p, left, &mut v.left_precedence)
             };
             v.keep_left_parens = keep_left_parens;
+            let left_ctx = v.operand_context(v.left_precedence);
             let left_binary = match left {
                 Expression::BinaryExpression(e) => Some(Binaryish::Binary(e)),
                 Expression::LogicalExpression(e) => Some(Binaryish::Logical(e)),
@@ -169,23 +189,14 @@ impl<'a> BinaryExpressionVisitor<'a> {
 
             let Some(left_binary) = left_binary else {
                 if !cjs_module_lexer::try_print_equality_string(p, v.operator, left) {
-                    left.gen_expr(p, v.left_precedence, v.ctx);
+                    left.gen_expr(p, v.left_precedence, left_ctx);
                 }
                 v.visit_right_and_finish(p);
                 break;
             };
 
             p.binary_expr_stack.push(v);
-            v = BinaryExpressionVisitor {
-                e: left_binary,
-                precedence: v.left_precedence,
-                ctx: v.ctx,
-                left_precedence: Precedence::Lowest,
-                operator: v.operator,
-                wrap: false,
-                keep_left_parens: false,
-                right_precedence: Precedence::Lowest,
-            };
+            v = Self::new(left_binary, v.left_precedence, left_ctx, v.operator);
         }
 
         loop {
@@ -198,7 +209,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
         }
     }
 
-    pub fn check_and_prepare(&mut self, p: &mut Codegen) {
+    fn check_and_prepare(&mut self, p: &mut Codegen) {
         let e = self.e;
         let operator = e.operator();
         let operator_precedence = operator.precedence();
@@ -285,7 +296,13 @@ impl<'a> BinaryExpressionVisitor<'a> {
         }
     }
 
-    pub fn visit_right_and_finish(&self, p: &mut Codegen) {
+    fn operand_context(&self, precedence: Precedence) -> Context {
+        // Only operands already wrapped for comments use Lowest. The existing parentheses
+        // also protect an `in` expression in a `for` initializer.
+        if precedence == Precedence::Lowest { self.ctx - Context::FORBID_IN } else { self.ctx }
+    }
+
+    fn visit_right_and_finish(&self, p: &mut Codegen) {
         if self.keep_left_parens || p.has_any_comments_in_slot(Slot::Trailing) {
             let left = self.e.left_operand();
             if let Expression::ParenthesizedExpression(paren) = left {
@@ -305,20 +322,21 @@ impl<'a> BinaryExpressionVisitor<'a> {
             Binaryish::Logical(expr) => &expr.right,
             Binaryish::Binary(expr) => &expr.right,
         };
-        if p.has_any_comments_in_slot(Slot::Dangling) {
-            p.print_dangling_operand_comments(self.e.node_id());
-        }
-        if p.has_any_comments_in_slot(Slot::Leading) {
+        if p.has_any_comments_in_slot(Slot::Dangling)
+            && let Some(comments) = p.take_comments(self.e.node_id(), Slot::Dangling)
+        {
+            p.print_expression_comment_groups(right, false, comments);
+        } else if p.has_any_comments_in_slot(Slot::Leading) {
             p.print_leading_comments_before_expression(right);
         }
-        let wrap_right = p.has_comment_in_slot(right.node_id(), Slot::Trailing);
+        let wrap_right = p.has_trailing_comments(right.node_id());
         if wrap_right {
             p.print_ascii_byte(b'(');
         }
         let mut precedence = if wrap_right { Precedence::Lowest } else { self.right_precedence };
         let (operand, keep_right_parens) = prepare_operand(p, right, &mut precedence);
         if !cjs_module_lexer::try_print_equality_string(p, self.operator, operand) {
-            operand.gen_expr(p, precedence, self.ctx);
+            operand.gen_expr(p, precedence, self.operand_context(precedence));
         }
         if let Expression::ParenthesizedExpression(paren) = right
             && (keep_right_parens || p.has_any_comments_in_slot(Slot::Trailing))
@@ -330,6 +348,8 @@ impl<'a> BinaryExpressionVisitor<'a> {
             p.print_ascii_byte(b')');
         }
         if self.wrap {
+            // After `)` the comment would attach to the outer operator on reparse.
+            p.print_inline_trailing_comments(self.e.node_id());
             p.print_ascii_byte(b')');
         }
     }
@@ -384,7 +404,7 @@ fn prepare_parenthesized_operand<'a>(
     }
     while let Expression::ParenthesizedExpression(paren) = expr {
         expr = &paren.expression;
-        if keep_all || p.has_comment_in_slot(expr.node_id(), Slot::Trailing) {
+        if keep_all || p.has_trailing_comments(expr.node_id()) {
             p.print_ascii_byte(b'(');
             *precedence = Precedence::Lowest;
             if keep_all {

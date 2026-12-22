@@ -858,6 +858,7 @@ function printConditionalExpression(
 
 /**
  * Wraps from `PREC_COMMA` upwards.
+ * Parentheses around the sequence allow `in` even in a `for` initializer.
  * `CTX_FORBID_CALL` is cleared for the elements, since every position which sets that flag
  * also passes a precedence at or above `PREC_COMMA`, so the parens are already written by then.
  *
@@ -875,7 +876,7 @@ function printSequenceExpression(
   const wrap = precedence >= PREC_COMMA;
   if (wrap) write(state, "(", CAT_OTHER);
 
-  const innerCtx = ctx & ~CTX_FORBID_CALL;
+  const innerCtx = wrap ? ctx & ~(CTX_FORBID_CALL | CTX_FORBID_IN) : ctx & ~CTX_FORBID_CALL;
   const { expressions } = node;
   const { length } = expressions;
   for (let i = 0; i < length; i++) {

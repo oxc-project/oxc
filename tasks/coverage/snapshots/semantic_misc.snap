@@ -1,19 +1,6 @@
 semantic_misc Summary:
 AST Parsed     : 218/218 (100.00%)
-Positive Passed: 212/218 (97.25%)
-semantic Error: tasks/coverage/misc/pass/declare-let-private.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["private"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/misc/pass/import-equals-modifiers.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["A", "Ambient", "Exported", "ExportedExternal", "ExportedType"]
-rebuilt        : ScopeId(0): ["A", "Exported", "ExportedExternal"]
-Symbol reference IDs mismatch for "A":
-after transform: SymbolId(0): [ReferenceId(1), ReferenceId(2), ReferenceId(3), ReferenceId(6), ReferenceId(7)]
-rebuilt        : SymbolId(0): [ReferenceId(2), ReferenceId(3), ReferenceId(4)]
-
+Positive Passed: 216/218 (99.08%)
 semantic Error: tasks/coverage/misc/pass/oxc-11593.ts
 Unresolved reference IDs mismatch for "String":
 after transform: [ReferenceId(11), ReferenceId(12)]
@@ -29,14 +16,4 @@ rebuilt        : [ReferenceId(172), ReferenceId(187), ReferenceId(294), Referenc
 Unresolved reference IDs mismatch for "Object":
 after transform: [ReferenceId(162), ReferenceId(166), ReferenceId(170), ReferenceId(179), ReferenceId(221), ReferenceId(223), ReferenceId(260), ReferenceId(262), ReferenceId(299), ReferenceId(301), ReferenceId(338), ReferenceId(340), ReferenceId(377), ReferenceId(381), ReferenceId(420), ReferenceId(422), ReferenceId(459), ReferenceId(463), ReferenceId(502), ReferenceId(504), ReferenceId(541), ReferenceId(545), ReferenceId(584), ReferenceId(586), ReferenceId(623), ReferenceId(627), ReferenceId(666), ReferenceId(668), ReferenceId(834), ReferenceId(838), ReferenceId(871), ReferenceId(875), ReferenceId(884), ReferenceId(888)]
 rebuilt        : [ReferenceId(163), ReferenceId(167), ReferenceId(178), ReferenceId(182), ReferenceId(285), ReferenceId(289), ReferenceId(358), ReferenceId(362), ReferenceId(431), ReferenceId(435), ReferenceId(619), ReferenceId(626), ReferenceId(771), ReferenceId(775), ReferenceId(803), ReferenceId(807), ReferenceId(818), ReferenceId(822)]
-
-semantic Error: tasks/coverage/misc/pass/readonly-constructor.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["C", "D", "E", "_defineProperty"]
-rebuilt        : ScopeId(0): ["C", "D", "_defineProperty"]
-
-semantic Error: tasks/coverage/misc/pass/reserved-kw-ambient-context.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["C", "C2", "f", "f2"]
-rebuilt        : ScopeId(0): ["C"]
 

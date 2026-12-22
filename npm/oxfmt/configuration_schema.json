@@ -68,13 +68,13 @@
       "markdownDescription": "When expressions wrap lines, print operators at the start of new lines (`\"start\"`)\nor at the end of previous lines (`\"end\"`).\n\n- Languages: JS, JSX, TS, TSX\n- Default: `\"end\"`"
     },
     "htmlWhitespaceSensitivity": {
-      "description": "Specify the global whitespace sensitivity.\n\nFor Astro, it applies under `astro.compressHTML: \"html\"` and `\"none\"`; `\"jsx\"` lays out the template as JSX.\n\n- Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro\n- Default: `\"css\"`",
+      "description": "Specify the global whitespace sensitivity.\n\nFor Astro, it applies in every `astro.compressHTML` mode.\nUnder `\"jsx\"`, where whitespace with a line break renders nothing, `\"ignore\"` can drop a rendered space:\n`<p>a <i>x</i> b</p>` prints `a<i>x</i>b`.\n\n- Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro\n- Default: `\"css\"`",
       "allOf": [
         {
           "$ref": "#/definitions/HtmlWhitespaceSensitivityConfig"
         }
       ],
-      "markdownDescription": "Specify the global whitespace sensitivity.\n\nFor Astro, it applies under `astro.compressHTML: \"html\"` and `\"none\"`; `\"jsx\"` lays out the template as JSX.\n\n- Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro\n- Default: `\"css\"`"
+      "markdownDescription": "Specify the global whitespace sensitivity.\n\nFor Astro, it applies in every `astro.compressHTML` mode.\nUnder `\"jsx\"`, where whitespace with a line break renders nothing, `\"ignore\"` can drop a rendered space:\n`<p>a <i>x</i> b</p>` prints `a<i>x</i>b`.\n\n- Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro\n- Default: `\"css\"`"
     },
     "ignorePatterns": {
       "description": "Ignore files matching these glob patterns.\nPatterns use gitignore-style matching, rooted at the directory containing the configuration file.\nFiles outside that directory cannot be matched; patterns containing `..` are rejected as a configuration error.\n\n- Default: `[]`",
@@ -414,13 +414,13 @@
           "markdownDescription": "When expressions wrap lines, print operators at the start of new lines (`\"start\"`)\nor at the end of previous lines (`\"end\"`).\n\n- Languages: JS, JSX, TS, TSX\n- Default: `\"end\"`"
         },
         "htmlWhitespaceSensitivity": {
-          "description": "Specify the global whitespace sensitivity.\n\nFor Astro, it applies under `astro.compressHTML: \"html\"` and `\"none\"`; `\"jsx\"` lays out the template as JSX.\n\n- Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro\n- Default: `\"css\"`",
+          "description": "Specify the global whitespace sensitivity.\n\nFor Astro, it applies in every `astro.compressHTML` mode.\nUnder `\"jsx\"`, where whitespace with a line break renders nothing, `\"ignore\"` can drop a rendered space:\n`<p>a <i>x</i> b</p>` prints `a<i>x</i>b`.\n\n- Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro\n- Default: `\"css\"`",
           "allOf": [
             {
               "$ref": "#/definitions/HtmlWhitespaceSensitivityConfig"
             }
           ],
-          "markdownDescription": "Specify the global whitespace sensitivity.\n\nFor Astro, it applies under `astro.compressHTML: \"html\"` and `\"none\"`; `\"jsx\"` lays out the template as JSX.\n\n- Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro\n- Default: `\"css\"`"
+          "markdownDescription": "Specify the global whitespace sensitivity.\n\nFor Astro, it applies in every `astro.compressHTML` mode.\nUnder `\"jsx\"`, where whitespace with a line break renders nothing, `\"ignore\"` can drop a rendered space:\n`<p>a <i>x</i> b</p>` prints `a<i>x</i>b`.\n\n- Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro\n- Default: `\"css\"`"
         },
         "insertFinalNewline": {
           "description": "Whether to insert a final newline at the end of the file.\n\n- Languages: All\n- Default: `true`\n- Overrides `.editorconfig.insert_final_newline`",

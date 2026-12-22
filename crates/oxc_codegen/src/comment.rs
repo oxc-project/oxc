@@ -12,7 +12,7 @@ use oxc_syntax::node::NodeId;
 
 use crate::{Codegen, LegalComment, options::CommentOptions};
 
-type CommentList = SmallVec<[Comment; 1]>;
+pub type CommentList = SmallVec<[Comment; 1]>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Slot {
@@ -153,7 +153,17 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
+    pub(crate) fn has_trailing_comments(&self, id: NodeId) -> bool {
+        self.has_comment_in_slot(id, Slot::Trailing)
+    }
+
+    #[inline]
+    pub(crate) fn has_dangling_comments(&self, id: NodeId) -> bool {
+        self.has_comment_in_slot(id, Slot::Dangling)
+    }
+
+    #[inline]
+    fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
         self.has_any_comments_in_slot(slot)
             && self
                 .comment_slots
@@ -251,8 +261,7 @@ impl Codegen<'_> {
                 && last.is_line()
             {
                 self.print_after_token(rest);
-                self.print_comma();
-                self.print_soft_space();
+                self.print_comma_and_soft_space();
                 self.print_comment(last);
                 self.print_hard_newline();
                 return;
@@ -267,7 +276,7 @@ impl Codegen<'_> {
             && let Some((last, rest)) = comments.split_last()
         {
             self.print_after_token(rest);
-            self.print_soft_space();
+            self.print_soft_space_after_comments();
             self.print_comment(last);
             if last.is_line() {
                 self.print_hard_newline();
@@ -289,13 +298,34 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn print_ts_comments_after_token(&mut self, id: NodeId, slot: Slot) {
-        if let Some(comments) = self.take_comments(id, slot) {
-            if slot == Slot::Leading && comments[0].preceded_by_newline() {
+    pub(crate) fn print_leading_comments_before_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+            self.print_before_token(&comments);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_leading_comments_after_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+            if comments[0].preceded_by_newline() {
                 self.print_inline_comment_group(&comments);
             } else {
                 self.print_after_token(&comments);
             }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_dangling_comments_before_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_before_token(&comments);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_dangling_comments_after_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_after_token(&comments);
         }
     }
 
@@ -323,7 +353,10 @@ impl Codegen<'_> {
             self.print_str(kind.canonical(newline_after));
             return;
         };
-        if self.restricted_start == Some(self.code_len())
+        if self.restricted_argument.is_unwrapped() && matches!(kind, AnnotationKind::Pure) {
+            self.print_inline_leading_comments(id);
+        }
+        if self.restricted_argument.at_start(self.code_len())
             && comments.iter().any(|comment| comment.is_line() || comment.is_multiline_block())
         {
             self.wrap_restricted_argument();
@@ -384,12 +417,31 @@ impl Codegen<'_> {
 
     #[cold]
     fn print_statement_comment_groups(&mut self, id: NodeId, prints_dangling: bool) {
-        let mut leading = self.take_comments(id, Slot::Leading);
-        if !prints_dangling && let Some(dangling) = self.take_comments(id, Slot::Dangling) {
-            leading.get_or_insert_default().extend(dangling);
-        }
+        let leading = if prints_dangling {
+            self.take_comments(id, Slot::Leading)
+        } else {
+            self.take_leading_comments_with(id, Slot::Dangling)
+        };
         if let Some(comments) = leading {
             self.print_comments(&comments);
+        }
+    }
+
+    #[inline]
+    fn take_leading_comments_with(&mut self, id: NodeId, slot: Slot) -> Option<CommentList> {
+        let Some(mut leading) = self.take_comments(id, Slot::Leading) else {
+            return self.take_comments(id, slot);
+        };
+        if let Some(comments) = self.take_comments(id, slot) {
+            leading.extend(comments);
+        }
+        Some(leading)
+    }
+
+    #[cold]
+    pub(crate) fn print_inline_leading_comments_with(&mut self, id: NodeId, slot: Slot) {
+        if let Some(comments) = self.take_leading_comments_with(id, slot) {
+            self.print_inline_comment_group(&comments);
         }
     }
 
@@ -452,7 +504,7 @@ impl Codegen<'_> {
     #[cold]
     pub(crate) fn print_after_token(&mut self, comments: &[Comment]) {
         for comment in comments {
-            self.print_soft_space();
+            self.print_soft_space_after_comments();
             self.print_comment(comment);
             if comment.is_line() {
                 self.print_hard_newline();
@@ -533,12 +585,16 @@ impl Codegen<'_> {
             }
             return;
         }
-        self.print_expression_comment_groups(expression, space);
+        self.print_expression_comment_groups(expression, space, CommentList::new());
     }
 
     #[cold]
-    fn print_expression_comment_groups(&mut self, mut expression: &Expression<'_>, space: bool) {
-        let mut merged = CommentList::new();
+    pub(crate) fn print_expression_comment_groups(
+        &mut self,
+        mut expression: &Expression<'_>,
+        space: bool,
+        mut merged: CommentList,
+    ) {
         while !is_pife_function(expression) {
             if let Some(group) = self.take_comments(expression.node_id(), Slot::Leading) {
                 if merged.is_empty() {
@@ -572,9 +628,12 @@ impl Codegen<'_> {
         let Some((first, rest)) = comments.split_first() else {
             return;
         };
-        self.wrap_restricted_argument();
+        if self.restricted_argument.at_start(self.code_len()) {
+            self.wrap_restricted_argument();
+        }
 
         if first.preceded_by_newline() || would_strand_comments(comments) {
+            self.clear_pending_indent_space();
             // Skip printing newline if this comment is already on a newline.
             if let Some(b) = self.last_byte() {
                 match b {

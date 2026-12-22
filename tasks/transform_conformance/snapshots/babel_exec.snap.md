@@ -2,7 +2,7 @@ commit: 3b0ad9e9
 
 node: v26.15.1
 
-Passed: 521 of 656 (79.42%)
+Passed: 530 of 656 (80.79%)
 
 Failures:
 
@@ -245,22 +245,6 @@ AssertionError: expected function to throw an error, but it didn't
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:167:5
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:17:7
 
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-createParenthesizedExpressions-exec.test.js
-AssertionError: expected undefined to be { x: 1, m: [Function m] } // Object.is equality
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-createParenthesizedExpressions-exec.test.js:25:31
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-createParenthesizedExpressions-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-exec.test.js
-AssertionError: expected undefined to be { x: 1, m: [Function m] } // Object.is equality
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-exec.test.js:25:31
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-member-tagged-template-exec.test.js
-AssertionError: expected { Object: [Function Object], …(144), …(6) } to be [Function Foo] // Object.is equality
-    at Foo.test (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-member-tagged-template-exec.test.js:7:64)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-member-tagged-template-exec.test.js:15:11
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-member-tagged-template-exec.test.js:15:7
-
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js
 TypeError: Private element is not present on this object
     at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
@@ -300,11 +284,6 @@ AssertionError: expected [Function Foo] to be undefined
 AssertionError: expected { Object: [Function Object], …(144), …(6) } to be undefined
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-static-strict-mode-exec.test.js:22:17
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-static-strict-mode-exec.test.js:15:7
-
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-parenthesized-exec-exec.test.js
-AssertionError: expected undefined to be C{} // Object.is equality
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-parenthesized-exec-exec.test.js:46:23
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-parenthesized-exec-exec.test.js:21:7
 
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-ts-exec-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-ts-exec-exec.test.js:17
@@ -546,32 +525,6 @@ TypeError: Private element is not present on this object
     at C.get (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:9:2)
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:35:19
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-chain-call-createParenthesizedExpressions-exec.test.js
-AssertionError: expected { Object: [Function Object], …(144), …(6) } to be Foo{} // Object.is equality
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-chain-call-createParenthesizedExpressions-exec.test.js:16:22
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-chain-call-createParenthesizedExpressions-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-chain-call-exec.test.js
-AssertionError: expected { Object: [Function Object], …(144), …(6) } to be Foo{} // Object.is equality
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-chain-call-exec.test.js:16:22
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-chain-call-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-tagged-template-exec.test.js
-AssertionError: expected { Object: [Function Object], …(144), …(6) } to be Foo{} // Object.is equality
-    at new Foo (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-tagged-template-exec.test.js:9:22)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-tagged-template-exec.test.js:13:1
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-tagged-template-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-tagged-template-createParenthesizedExpressions-exec.test.js
-AssertionError: expected { Object: [Function Object], …(144), …(6) } to be Foo{} // Object.is equality
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-tagged-template-createParenthesizedExpressions-exec.test.js:12:19
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-tagged-template-createParenthesizedExpressions-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-tagged-template-exec.test.js
-AssertionError: expected { Object: [Function Object], …(144), …(6) } to be Foo{} // Object.is equality
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-tagged-template-exec.test.js:12:19
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-tagged-template-exec.test.js:17:7
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-privateFieldsAsProperties-assignment-exec.test.js
 ReferenceError: _Foo_brand is not defined

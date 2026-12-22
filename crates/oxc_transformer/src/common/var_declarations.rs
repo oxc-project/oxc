@@ -18,13 +18,15 @@ use oxc_allocator::ArenaVec;
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_data_structures::stack::SparseStack;
 use oxc_span::SPAN;
-use oxc_traverse::{BoundIdentifier, ast_operations::GatherNodeParts};
+use oxc_syntax::scope::ScopeId;
+use oxc_traverse::{Ancestor, BoundIdentifier, ast_operations::GatherNodeParts};
 
 use crate::context::TraverseCtx;
 
 /// Store for `VariableDeclarator`s to be added to enclosing statement block.
 pub struct VarDeclarationsStore<'a> {
     stack: SparseStack<Declarators<'a>>,
+    pub(crate) parameter_depth: u32,
 }
 
 /// Declarators to be inserted in a statement block.
@@ -43,7 +45,39 @@ impl<'a> Declarators<'a> {
 impl<'a> VarDeclarationsStore<'a> {
     /// Create new `VarDeclarationsStore`.
     pub fn new() -> Self {
-        Self { stack: SparseStack::new() }
+        Self { stack: SparseStack::new(), parameter_depth: 0 }
+    }
+
+    /// Scope of a `var` inserted into the current statement list.
+    pub(crate) fn var_scope_id(&self, ctx: &TraverseCtx<'a>) -> ScopeId {
+        if self.parameter_depth == 0 {
+            ctx.current_hoist_scope_id()
+        } else {
+            Self::enclosing_body_scope_id(ctx, false)
+        }
+    }
+
+    /// Scope of a lexical declaration inserted into the current statement list.
+    pub(crate) fn block_scope_id(&self, ctx: &TraverseCtx<'a>) -> ScopeId {
+        if self.parameter_depth == 0 {
+            ctx.current_block_scope_id()
+        } else {
+            Self::enclosing_body_scope_id(ctx, true)
+        }
+    }
+
+    // Parameters enter the function scope before its body can receive declarations.
+    // Find the nearest enclosing body, skipping any nested parameter lists.
+    fn enclosing_body_scope_id(ctx: &TraverseCtx<'a>, lexical: bool) -> ScopeId {
+        ctx.ancestors()
+            .find_map(|ancestor| match ancestor {
+                Ancestor::BlockStatementBody(block) if lexical => block.scope_id().get(),
+                Ancestor::FunctionBody(function) => function.scope_id().get(),
+                Ancestor::ArrowFunctionExpressionBody(arrow) => arrow.scope_id().get(),
+                Ancestor::StaticBlockBody(block) => block.scope_id().get(),
+                _ => None,
+            })
+            .unwrap_or_else(|| ctx.scoping().root_scope_id())
     }
 
     /// Add a `var` declaration to be inserted at top of current enclosing statement block,

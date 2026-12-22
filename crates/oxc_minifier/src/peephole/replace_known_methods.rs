@@ -471,7 +471,8 @@ impl<'a> PeepholeOptimizations {
     /// Each call in an array `concat` chain reads its arguments' elements before the next call
     /// evaluates its arguments. Merging the calls delays those reads, so a later argument can
     /// mutate an earlier one first: `[].concat(arr).concat(arr.pop())`.
-    /// Arguments of the same call are already evaluated together, so only later calls matter.
+    /// A getter on an earlier argument can also change a value read by a later argument,
+    /// even when that read has no side effects.
     fn array_concat_calls_can_merge<'b>(
         calls: impl Iterator<Item = &'b Arguments<'a>>,
         ctx: &TraverseCtx<'a>,
@@ -484,7 +485,11 @@ impl<'a> PeepholeOptimizations {
         for arguments in calls {
             if may_read_object
                 && arguments.iter().any(|argument| {
-                    argument.as_expression().is_none_or(|e| e.may_have_side_effects(ctx))
+                    argument.as_expression().is_none_or(|e| {
+                        e.may_have_side_effects(ctx)
+                            || (!e.is_literal_value(true, ctx)
+                                && Self::is_expression_that_reference_may_change(e, ctx))
+                    })
                 })
             {
                 return false;
