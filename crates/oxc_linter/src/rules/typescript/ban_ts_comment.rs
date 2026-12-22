@@ -204,9 +204,6 @@ impl Rule for BanTsComment {
     }
 
     fn run_once(&self, ctx: &LintContext) {
-        // TypeScript only honors `@ts-nocheck` before the first statement, so a
-        // `@ts-nocheck` comment on or after the line of the first statement has
-        // no effect. Skip it, matching `@typescript-eslint/ban-ts-comment`.
         let program = ctx.nodes().program();
         let first_statement_start = program
             .directives
@@ -363,7 +360,7 @@ pub fn find_ts_comment_directive(
 #[test]
 fn test() {
     use crate::{fixer::FixKind, tester::Tester};
-    // A total of 51 test cases passed successfully.
+
     let pass = vec![
         // ts-expect-error
         ("// just a comment containing @ts-expect-error somewhere", None),
@@ -637,27 +634,6 @@ fn test() {
         ),
         ("/** @ts-nocheck */", None),
         ("/* @ts-nocheck */", None),
-        // `@ts-nocheck` only takes effect before the first statement, so
-        // TypeScript ignores it afterwards and typescript-eslint skips it.
-        ("export const a = 1;\n// @ts-nocheck\nexport const b = 2;", None),
-        ("export const a = 1; // @ts-nocheck", None),
-        (
-            r#"
-"use strict";
-// @ts-nocheck
-export const a = 1;
-"#,
-            None,
-        ),
-        (
-            r"
-if (false) {
-    // @ts-nocheck: Unreachable code error
-    console.log('hello');
-}
-            ",
-            None,
-        ),
         // ts-check
         ("// just a comment containing @ts-check somewhere", None),
         (
@@ -742,9 +718,27 @@ if (false) {
                 },
             ])),
         ),
+        ("export const a = 1;\n// @ts-nocheck\nexport const b = 2;", None),
+        ("export const a = 1; // @ts-nocheck", None),
+        (
+            r#"
+"use strict";
+// @ts-nocheck
+export const a = 1;
+"#,
+            None,
+        ),
+        (
+            r"
+if (false) {
+    // @ts-nocheck: Unreachable code error
+    console.log('hello');
+}
+            ",
+            None,
+        ),
     ];
 
-    // A total of 56 test cases failed.
     let fail = vec![
         // ts-expect-error
         ("// @ts-expect-error", Some(serde_json::json!([{ "ts-expect-error": true }]))),
