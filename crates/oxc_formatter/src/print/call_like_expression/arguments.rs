@@ -188,7 +188,7 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
                 &f.elements()[start..]
                 && content.will_break()
             {
-                group.propagate_expand();
+                group.expand();
             }
         }
     }
@@ -369,10 +369,10 @@ fn should_group_first_argument(
 
     // Don't group if there are comments around the first argument:
     // - Before the first argument
-    // - After the first argument (next non-whitespace is not a comma)
+    // - After the first argument, before the comma (its dropped parens may follow)
     // - End-of-line comments between the first and second argument
     if f.comments().has_comment_before(first_span.start)
-        || !f.source_text().next_non_whitespace_byte_is(first_span.end, b',')
+        || !f.comments().comments_before_character(first_span.end, b',').is_empty()
         || f.comments()
             .comments_in_range(first_span.end, second.span().start)
             .iter()
@@ -416,9 +416,9 @@ fn should_group_last_argument_impl(
         f.comments().comments_in_range(penultimate.span().end, last_span.start).last().is_some_and(
             |c| {
                 // Exclude end-of-line comments (treated as previous node's comment)
-                // and comments followed by a comma
+                // and comments before the comma (the penultimate argument's, possibly inside its dropped parens)
                 !c.followed_by_newline()
-                    && !f.source_text().next_non_whitespace_byte_is(c.span.end, b',')
+                    && !f.source_text().bytes_contain(c.span.end, last_span.start, b',')
             },
         )
     } else {

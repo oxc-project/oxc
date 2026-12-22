@@ -15,7 +15,7 @@ use crate::{AstNode, ast_util::is_method_call, context::LintContext, rule::Rule}
 
 fn reduce_likely_array_spread_diagnostic(spread_span: Span, reduce_span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Do not spread accumulators in Array.prototype.reduce()")
-        .with_help("It looks like you're spreading an `Array`. Consider using the `Array.push` or `Array.concat` methods to mutate the accumulator instead.")
+        .with_help("To append items, use `Array.prototype.push()`. Return the accumulator, not the new length.")
         .with_note("Using spreads within accumulators leads to `O(n^2)` time complexity.")
         .with_labels([
             spread_span.label("From this spread"),
@@ -94,7 +94,7 @@ declare_oxc_lint!(
     ///
     /// Examples of **incorrect** code for this rule:
     /// ```javascript
-    /// arr.reduce((acc, x) => ({ ...acc, [x]: fn(x) }), {})
+    /// arr.reduce((acc, x) => [...acc, fn(x)], [])
     /// Object.keys(obj).reduce((acc, el) => ({ ...acc, [el]: fn(el) }), {})
     ///
     /// let foo = []; for (let i = 0; i < 10; i++) { foo = [...foo, i]; }
@@ -106,9 +106,13 @@ declare_oxc_lint!(
     ///   // ...
     /// }
     ///
-    /// arr.reduce((acc, x) => acc.push(fn(x)), [])
+    /// arr.reduce((acc, x) => {
+    ///   acc.push(fn(x))
+    ///   return acc
+    /// }, [])
     /// Object.keys(obj).reduce((acc, el) => {
     ///   acc[el] = fn(el)
+    ///   return acc
     /// }, {})
     /// // spreading non-accumulators should be avoided if possible, but is not
     /// // banned by this rule

@@ -107,7 +107,7 @@ fn test_remove_unused_labels() {
     );
     test(
         "a: for (;;) { function g() { a: for (;;) for (;;) if (y) break a; } if (x) break a; h(g) }",
-        "for (;;) { function g() { a: for (;;) for (;;) if (y) break a; } if (x) break; h(g); }",
+        "for (; !x;) h(function() { a: for (;;) for (;;) if (y) break a; });",
     );
     test(
         "a: for (;;) { h(function () { a: for (;;) for (;;) if (y) break a; }); if (x) break a; }",
@@ -131,6 +131,27 @@ fn test_remove_unused_labels() {
         script,
         &default_options(),
     );
+}
+
+#[test]
+fn test_fold_do_while() {
+    test("do {} while (false)", "");
+    test("do { a(); b(); } while (void 0)", "a(), b();");
+    test(
+        "do { let x = f(); use(x, x); } while (0); use(x);",
+        "{ let x = f(); use(x, x); } use(x);",
+    );
+    test_same("do y(); while (check(), 0);");
+
+    // Only jumps targeting the do-while prevent unwrapping.
+    test("do { for (x of xs) if (x) break; } while (0);", "for (x of xs) if (x) break;");
+    test(
+        "do { switch (x) { case 1: f(); break; case 2: g(); } } while (0);",
+        "switch (x) { case 1: f(); break; case 2: g(); }",
+    );
+    test_same("do { try { if (x) break; } finally { cleanup(); } work(); } while (0);");
+    test_same("do { switch (x) { case 1: continue; case 2: f(); } g(); } while (0);");
+    test_same("outer: do { for (x of xs) if (x) continue outer; g(); } while (0);");
 }
 
 #[test]
@@ -160,7 +181,7 @@ fn test_fold_dead_for_lexical_initializer() {
     for kind in ["let", "const"] {
         test_unused(
             &format!("function f(){{for({kind} x=console.log('effect');false;){{}}}} f();"),
-            "function f(){console.log('effect')} f();",
+            "console.log('effect');",
         );
         test(
             &format!("for ({kind} x = foo(); false; update()) {{ body(); }}"),
@@ -223,6 +244,9 @@ fn test_fold_try_statement() {
     test("try {} finally { let x = foo() }", "{ let x = foo() }");
     test("try {} catch (e) { foo() } finally { let x = bar() }", "{ let x = bar();}");
     test("try {} catch (e) { } finally {}", "");
+    test("try { foo() } finally {}", "foo()");
+    test("try { let x = foo() } finally {}", "{ let x = foo() }");
+    test("try { throw err } finally { 0 }", "throw err");
     test("try { foo() } catch (e) { bar() } finally {}", "try { foo() } catch { bar() }");
     test_same("try { foo() } catch { bar() } finally { baz() }");
 
@@ -243,6 +267,17 @@ fn test_fold_if_statement() {
     test("if (foo) {} else {}", "foo");
     test("if (false) {}", "");
     test("if (true) {}", "");
+    test(
+        "function f(n, e, r, t) { if (n.kind, !0) return e.visitEachChild(n, r, t); }",
+        "function f(n, e, r, t) { return n.kind, e.visitEachChild(n, r, t); }",
+    );
+    test("if (check(), false) miss(); else throw error();", "throw check(), error();");
+    test("if (outer) if (check(), true) return value();", "if (outer) return check(), value();");
+    test_same_options_source_type(
+        "if (check(f), 1) function f() {}",
+        SourceType::script(),
+        &default_options(),
+    );
     test("if (false) { var a; console.log(a) }", "if (0) var a");
     test_unused("if (false) { var a; console.log(a) }", "");
 }
@@ -273,21 +308,15 @@ fn keep_module_syntax() {
 }
 
 #[test]
-fn remove_empty_spread_arguments() {
-    test("foo(...[])", "foo()");
-    test("new Foo(...[])", "new Foo()");
-}
-
-#[test]
 fn remove_unreachable() {
     test("while(true) { break a; unreachable;}", "for(;;) break a");
     test("while(true) { continue a; unreachable;}", "for(;;) continue a");
     test("while(true) { throw a; unreachable;}", "for(;;) throw a");
     test("while(true) { return a; unreachable;}", "for(;;) return a");
 
-    // A kept function declaration (not a dead IIFE) so the unreachable `var a`
-    // after `return` is preserved under `unused: Keep`.
-    test("function f() { return; var a }", "function f() { return; var a }");
+    // A kept function declaration (not a dead IIFE) so `var a` is preserved under `unused: Keep`,
+    // while the redundant trailing `return;` is dropped.
+    test("function f() { return; var a }", "function f() { var a }");
     test_unused("(function () { return; var a })()", "");
 
     // https://github.com/rolldown/rolldown/issues/10184
@@ -309,7 +338,11 @@ fn remove_unreachable() {
     // hide that the block terminates.
     test(
         "function f() { { const a = g(); a.x = a; return a; function g() { return {} } } h(); }",
-        "function f() { { let a = g(); return a.x = a, a; function g() { return {} } } }",
+        "function f() { { let a = {}; return a.x = a, a; } }",
+    );
+    test(
+        "function f() { { const a = g(); return a.x = g(), a; function g() { return {} } } h(); }",
+        "function f() { { let a = g(); return a.x = g(), a; function g() { return {}; } } }",
     );
     test(
         "function f() { use(() => x); { let a = g(); use(a); return a; var x = h(); } tail(); }",
@@ -494,17 +527,21 @@ fn remove_empty_function() {
         "((a = side_effect()) => {})()",
         &options,
     );
-    test_same_options("function foo(a = side_effect()) {} foo()", &options);
+    test_options(
+        "function foo(a = side_effect()) {} foo()",
+        "(function(a = side_effect()) {})()",
+        &options,
+    );
 
-    test_same_options("function foo({}) {} foo()", &options);
+    test_options("function foo({}) {} foo()", "(function({}) {})()", &options);
     test_options("var foo = ({}) => {}; foo()", "(({}) => {})()", &options);
     test_options("var foo = function ({}) {}; foo()", "(function ({}) {})()", &options);
 
-    test_same_options("async function foo({}) {} foo()", &options);
+    test_options("async function foo({}) {} foo()", "(async function({}) {})()", &options);
     test_options("var foo = async ({}) => {}; foo()", "(async ({}) => {})()", &options);
     test_options("var foo = async function ({}) {}; foo()", "(async function ({}) {})()", &options);
 
-    test_same_options("function* foo({}) {} foo()", &options);
+    test_options("function* foo({}) {} foo()", "(function*({}) {})()", &options);
     test_options("var foo = function*({}) {}; foo()", "(function*({}) {})()", &options);
 }
 

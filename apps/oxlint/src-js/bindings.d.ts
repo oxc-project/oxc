@@ -70,7 +70,8 @@ export declare function applyFixes(sourceText: string, fixesJson: string): strin
  *
  * # Panics
  *
- * Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
+ * Panics if `offset` is after `ACTIVE_SIZE`, or is in the region at the start of the buffer
+ * which the allocator never uses, or if committing memory fails.
  */
 export declare function commitBuffer(buffer: ArrayBuffer, offset: number): void
 
@@ -93,7 +94,7 @@ export type JsCreateWorkspaceCb = ((arg: string) => Promise<undefined>)
 export type JsDestroyWorkspaceCb = ((arg: string) => void)
 
 /** JS callback to lint a file. */
-export type JsLintFileCb = ((arg0: string, arg1: number, arg2: Uint8Array | undefined | null, arg3: Array<number>, arg4: Array<number>, arg5: string, arg6: string, arg7: boolean, arg8?: string | undefined | null) => string | null)
+export type JsLintFileCb = ((arg0: string, arg1: number, arg2: RawTransferBuffer | undefined | null, arg3: Array<number>, arg4: Array<number>, arg5: string, arg6: string, arg7: boolean, arg8?: string | undefined | null) => string | null)
 
 /** JS callback to load JavaScript config files. */
 export type JsLoadJsConfigsCb = ((arg: Array<string>) => Promise<string>)
@@ -138,9 +139,11 @@ export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, se
  * Caller must ensure:
  * * The buffer was created by `createBuffer`.
  * * The buffer's committed region starts at or before `source_start`.
- *   On Windows, that may require calling `commitBuffer` first.
+ *   On Linux and Windows, that may require calling `commitBuffer` first.
  * * Source text is written into the buffer.
  * * Start of source text is at `source_start` bytes from the start of the buffer.
+ * * `source_start` is a multiple of `SOURCE_ALIGNMENT`.
+ * * `source_start` is not before `MIN_CHUNK_START_OFFSET`.
  * * Source text's UTF-8 byte length is `source_len`.
  * * This section of bytes in the buffer comprises a valid UTF-8 string.
  * * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
@@ -151,7 +154,8 @@ export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, se
  *
  * # Panics
  *
- * Panics if source text is too long, or AST takes more memory than is available in the buffer.
+ * Panics if source text is too long, `source_start` is not a multiple of `SOURCE_ALIGNMENT`
+ * is before `MIN_CHUNK_START_OFFSET`, or AST takes more memory than is available in the buffer.
  */
 export declare function parseRawSync(filename: string, buffer: ArrayBuffer, sourceStart: number, sourceLen: number, options?: ParserOptions | undefined | null): void
 
@@ -163,6 +167,9 @@ export interface ParserOptions {
   /** Ignore non-fatal parsing errors */
   ignoreNonFatalErrors?: boolean
 }
+
+/** Raw transfer buffer. Passed to JS as an `ArrayBuffer`. */
+export type RawTransferBuffer = ArrayBuffer
 
 /** Returns `true` if raw transfer is supported on this platform. */
 export declare function rawTransferSupported(): boolean

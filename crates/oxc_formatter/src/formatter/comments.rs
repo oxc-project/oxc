@@ -227,8 +227,9 @@ impl<'a> Comments<'a> {
         let original_limit = self.view_limit;
         let limit_index = self.printed_count
             + self.inner[self.printed_count..].partition_point(|c| c.span.start < end_pos);
-        // Only update if we're actually limiting the view
-        if limit_index < self.inner.len() {
+        // Only update if we're actually limiting the view, never widening an enclosing limit
+        // (a nested node's end can be past where its ancestor hides from)
+        if limit_index < self.view_limit.unwrap_or(self.inner.len()) {
             self.view_limit = Some(limit_index);
         }
         original_limit

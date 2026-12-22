@@ -35,7 +35,7 @@ env:
 jobs:
   test-ubuntu:
     name: Test Linux
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: &required-linux-runner namespace-profile-linux-x64-default;job.priority=1
     env:
       # Fail if the CPU doesn't support AVX2, so AVX2 can't quietly go untested.
       # See `DynCpu::for_each_supported` in `oxc_simd` crate.
@@ -203,7 +203,7 @@ jobs:
       ${{ github.event.pull_request.stack == null
       || github.event.pull_request.base.ref == github.event.pull_request.stack.base.ref
       || github.event.pull_request.stack.position == github.event.pull_request.stack.size }}
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: *required-linux-runner
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - uses: $/.github/actions/check-changes
@@ -252,7 +252,7 @@ jobs:
   test-napi-compiler:
     name: Test NAPI Compiler
     if: *not-mid-stack
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: *required-linux-runner
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - uses: $/.github/actions/check-changes
@@ -359,7 +359,7 @@ jobs:
   test-napi-oxlint:
     name: Test NAPI Oxlint
     if: *not-mid-stack
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: *required-linux-runner
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - uses: $/.github/actions/check-changes
@@ -389,7 +389,7 @@ jobs:
   test-napi-oxfmt:
     name: Test NAPI Oxfmt
     if: *not-mid-stack
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: *required-linux-runner
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - uses: $/.github/actions/check-changes
@@ -623,7 +623,7 @@ jobs:
 
   lint:
     name: Lint
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: *required-linux-runner
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - uses: oxc-project/setup-node@f46a72f95efdc55273fcd042d61c84e723b2892c # v1.4.1
@@ -674,7 +674,7 @@ jobs:
   conformance:
     name: Conformance
     if: *not-mid-stack
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: *required-linux-runner
     env:
       # Fail if the CPU doesn't support AVX2, so AVX2 can't quietly go untested.
       # See `DynCpu::for_each_supported` in `oxc_simd` crate.
@@ -900,7 +900,7 @@ jobs:
   minification:
     name: Minification Size
     if: *not-mid-stack
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: *required-linux-runner
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
@@ -968,7 +968,7 @@ jobs:
   allocs:
     name: Allocations
     if: *not-mid-stack
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: *required-linux-runner
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - uses: $/.github/actions/check-changes
@@ -995,7 +995,7 @@ jobs:
   ast_changes:
     name: AST Changes
     if: *not-mid-stack
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: *required-linux-runner
     env:
       # `paths-filter` only sees this PR's own diff. Above the bottom of a native GitHub stack, that misses
       # the changes in the PRs below it (which skip this job), so run regardless. See comment above `jobs`.

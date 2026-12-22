@@ -122,7 +122,9 @@ pub struct FormatConfig {
     pub single_quote: Option<bool>,
     /// Use single quotes instead of double quotes in JSX.
     ///
-    /// - Languages: JSX, TSX
+    /// For Astro, it applies to the template under `astro.compressHTML: "jsx"`, laid out as JSX.
+    ///
+    /// - Languages: JSX, TSX, Astro
     /// - Default: `false`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub jsx_single_quote: Option<bool>,
@@ -208,8 +210,9 @@ pub struct FormatConfig {
     /// With `"off"`, these parts are kept as-is.
     ///
     /// NOTE: Some languages behave differently.
-    /// For Svelte, formatting fails with `"off"`, a limitation of `prettier-plugin-svelte`.
-    /// For Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).
+    /// For Svelte, `{}` expressions and block heads are Svelte's own syntax and are still formatted; `<script>` and `<style>` are kept as-is.
+    /// For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
+    /// (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
     ///
     /// - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
     /// - Default: `"auto"`
@@ -231,7 +234,9 @@ pub struct FormatConfig {
 
     /// Specify the global whitespace sensitivity.
     ///
-    /// - Languages: HTML, Angular, Vue, Handlebars, Svelte
+    /// For Astro, it applies under `astro.compressHTML: "html"` and `"none"`; `"jsx"` lays out the template as JSX.
+    ///
+    /// - Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
     /// - Default: `"css"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub html_whitespace_sensitivity: Option<HtmlWhitespaceSensitivityConfig>,
@@ -301,29 +306,31 @@ pub struct FormatConfig {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub jsdoc: Option<JsdocUserConfig>,
 
-    /// Options for `prettier-plugin-svelte`.
-    ///
-    /// Pass `true` or an object to enable `.svelte` file formatting, `false` to disable (handy in overrides).
+    /// Options for Svelte files, which are always formatted.
     /// Setting `true` resets to defaults, dropping options inherited from a parent scope.
     ///
-    /// NOTE: `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
+    /// `true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;
+    /// `false` disables them.
+    ///
+    /// NOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
     /// Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
     ///
-    /// - Languages: Svelte
-    /// - Default: Disabled
+    /// - Languages: Svelte, MDX
+    /// - Default: Svelte files formatted with the defaults below, MDX code blocks disabled
     #[serde(skip_serializing_if = "Option::is_none")]
     pub svelte: Option<SvelteUserConfig>,
 
-    /// Options for `prettier-plugin-astro`.
-    ///
-    /// Pass `true` or an object to enable `.astro` file formatting, `false` to disable (handy in overrides).
+    /// Options for Astro files, which are always formatted.
     /// Setting `true` resets to defaults, dropping options inherited from a parent scope.
     ///
-    /// NOTE: `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
+    /// `true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;
+    /// `false` disables them.
+    ///
+    /// NOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
     /// Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
     ///
-    /// - Languages: Astro
-    /// - Default: Disabled
+    /// - Languages: Astro, MDX
+    /// - Default: Astro files formatted with the defaults below, MDX code blocks disabled
     #[serde(skip_serializing_if = "Option::is_none")]
     pub astro: Option<AstroUserConfig>,
 }
@@ -335,22 +342,6 @@ impl FormatConfig {
     /// which owns the never-diverge invariant.
     pub fn is_embedded_formatting_enabled(&self) -> bool {
         !matches!(self.embedded_language_formatting, Some(EmbeddedLanguageFormattingConfig::Off))
-    }
-
-    /// Whether `prettier-plugin-svelte` is enabled by this config.
-    ///
-    /// Enabled when `svelte` is set to `true` or an object;
-    /// disabled when unset or `false`.
-    pub fn is_svelte_enabled(&self) -> bool {
-        matches!(self.svelte, Some(SvelteUserConfig::Bool(true) | SvelteUserConfig::Object(_)))
-    }
-
-    /// Whether `prettier-plugin-astro` is enabled by this config.
-    ///
-    /// Enabled when `astro` is set to `true` or an object;
-    /// disabled when unset or `false`.
-    pub fn is_astro_enabled(&self) -> bool {
-        matches!(self.astro, Some(AstroUserConfig::Bool(true) | AstroUserConfig::Object(_)))
     }
 
     /// The `sortTailwindcss` settings, `None` when sorting is off.
@@ -972,16 +963,48 @@ impl SvelteUserConfig {
     }
 }
 
+/// `svelte.sortOrder`: `prettier-plugin-svelte`'s `svelteSortOrder` choices,
+/// the four sections in an order, or `none` to keep the order written.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum SvelteSortOrderConfig {
+    OptionsScriptsMarkupStyles,
+    OptionsScriptsStylesMarkup,
+    OptionsMarkupStylesScripts,
+    OptionsMarkupScriptsStyles,
+    OptionsStylesMarkupScripts,
+    OptionsStylesScriptsMarkup,
+    ScriptsOptionsMarkupStyles,
+    ScriptsOptionsStylesMarkup,
+    MarkupOptionsStylesScripts,
+    MarkupOptionsScriptsStyles,
+    StylesOptionsMarkupScripts,
+    StylesOptionsScriptsMarkup,
+    ScriptsMarkupOptionsStyles,
+    ScriptsStylesOptionsMarkup,
+    MarkupStylesOptionsScripts,
+    MarkupScriptsOptionsStyles,
+    StylesMarkupOptionsScripts,
+    StylesScriptsOptionsMarkup,
+    ScriptsMarkupStylesOptions,
+    ScriptsStylesMarkupOptions,
+    MarkupStylesScriptsOptions,
+    MarkupScriptsStylesOptions,
+    StylesMarkupScriptsOptions,
+    StylesScriptsMarkupOptions,
+    None,
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SvelteConfig {
-    /// The order in which Svelte component sections are printed.
-    /// Join `options`, `scripts`, `markup`, `styles` with `-` in the desired order,
-    /// or use `none` to keep the original order.
+    /// The order in which Svelte component sections are printed:
+    /// `options`, `scripts`, `markup` and `styles` joined with `-` in the desired order,
+    /// or `none` to keep the original order.
     ///
     /// - Default: `"options-scripts-markup-styles"`
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub sort_order: Option<String>,
+    pub sort_order: Option<SvelteSortOrderConfig>,
     /// Whether to allow attribute shorthand if attribute name and expression are the same.
     ///
     /// - Default: `true`
@@ -1028,7 +1051,8 @@ pub struct AstroConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skip_frontmatter: Option<bool>,
     /// Mirror of Astro's `compressHTML` config.
-    /// Tells the formatter which whitespace the compiler will collapse.
+    /// Tells the formatter which whitespace the compiler will collapse, and so how the template lays out:
+    /// `"jsx"` as JSX (as `prettier-plugin-astro` prints it), `"html"` and `"none"` as HTML.
     ///
     /// - Default: `"jsx"`
     #[serde(rename = "compressHTML", skip_serializing_if = "Option::is_none")]

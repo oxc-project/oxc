@@ -157,11 +157,11 @@ mod tests {
     #[test]
     fn regex_names_use_canonical_flags_without_raw_text() {
         use crate::ast::{PropertyKey, RegExp, RegExpFlags, RegExpPattern};
-        use crate::builder::AstBuilder;
+        use crate::builder::DummyAstBuilder;
         use oxc_span::SPAN;
 
         let allocator = Allocator::new();
-        let ast = AstBuilder::new(&allocator);
+        let ast = DummyAstBuilder::new(&allocator);
         for raw in [None, Some("/a/ig".into()), Some("/a/gi".into())] {
             let regex = RegExp {
                 pattern: RegExpPattern { text: "a".into(), pattern: None },
@@ -174,11 +174,11 @@ mod tests {
 
     #[test]
     fn numeric_keys_use_javascript_names() {
-        use crate::{ast::PropertyKey, builder::AstBuilder};
+        use crate::{ast::PropertyKey, builder::DummyAstBuilder};
         use oxc_span::SPAN;
 
         let allocator = Allocator::new();
-        let ast = AstBuilder::new(&allocator);
+        let ast = DummyAstBuilder::new(&allocator);
         for (value, raw, name) in
             [(1e21, "1e21", "1e+21"), (1e-7, "1e-7", "1e-7"), (f64::INFINITY, "2e308", "Infinity")]
         {

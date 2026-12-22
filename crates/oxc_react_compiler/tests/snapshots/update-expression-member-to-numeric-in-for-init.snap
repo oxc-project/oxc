@@ -1,0 +1,83 @@
+---
+source: crates/oxc_react_compiler/tests/snapshot.rs
+input_file: crates/oxc_react_compiler/fixtures/update-expression-member-to-numeric-in-for-init.js
+---
+import { c as _c } from "react/compiler-runtime";
+// Member `++`/`--` in `for` initializers lowers through promoted temporaries
+// that must be hoisted out of the `for` header while preserving user loop
+// declarations, `const`/`let` kinds, and ToNumeric semantics.
+function Component(t0) {
+	const $ = _c(12);
+	let t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26;
+	const { initial } = t0;
+	let counter;
+	let sum;
+	if ($[0] !== initial) {
+		counter = {
+			a: initial,
+			b: initial,
+			c: initial,
+			d: initial,
+			e: initial,
+			f: initial,
+			g: initial
+		};
+		sum = 0;
+		for (let i = (t14 = counter.a, t15 = t14++, counter.a = t14, t15); i < 3; i++) {
+			sum = sum + i;
+		}
+		for (let i_0 = 0, j = (t16 = counter.b, t17 = ++t16, counter.b = t16, t17); i_0 < 2; i_0++) {
+			sum = sum + (i_0 + j);
+		}
+		for (let t0$0 = (t18 = counter.c, t19 = t18++, counter.c = t18, t19); t0$0 < 2; t0$0++) {
+			sum = sum + t0$0;
+		}
+		for (const k = (t20 = counter.d, t21 = t20++, counter.d = t20, t21); sum < 20; sum = sum + 10, sum) {
+			sum = sum + k;
+		}
+		for (let [a, b] = (t22 = counter.e, t23 = t22++, counter.e = t22, [t23, 1]); a < 2; a++) {
+			sum = sum + (a + b);
+		}
+		for (let y = (t24 = counter.f, t24++, counter.f = t24, void 0); sum < 25; sum = sum + 10, sum) {
+			sum = sum + 2;
+		}
+		for (const unused_0 = (t25 = counter.g, t26 = t25++, counter.g = t25, t26), y_0 = initial ? 1 : 2; sum < 30; sum = sum + 10, sum) {
+			sum = sum + y_0;
+		}
+		$[0] = initial;
+		$[1] = counter;
+		$[2] = sum;
+	} else {
+		counter = $[1];
+		sum = $[2];
+	}
+	const t1 = String(sum);
+	const t2 = String(counter.a);
+	const t3 = String(counter.b);
+	const t4 = String(counter.c);
+	const t5 = String(counter.d);
+	const t6 = String(counter.e);
+	const t7 = String(counter.f);
+	const t8 = String(counter.g);
+	let t9;
+	if ($[3] !== t1 || $[4] !== t2 || $[5] !== t3 || $[6] !== t4 || $[7] !== t5 || $[8] !== t6 || $[9] !== t7 || $[10] !== t8) {
+		t9 = <div>{t1}|{t2}|{t3}|{t4}|{t5}|{t6}|{t7}|{t8}</div>;
+		$[3] = t1;
+		$[4] = t2;
+		$[5] = t3;
+		$[6] = t4;
+		$[7] = t5;
+		$[8] = t6;
+		$[9] = t7;
+		$[10] = t8;
+		$[11] = t9;
+	} else {
+		t9 = $[11];
+	}
+	return t9;
+}
+export const FIXTURE_ENTRYPOINT = {
+	fn: Component,
+	params: [{ initial: 0 }],
+	sequentialRenders: [{ initial: 0 }, { initial: "1" }]
+};

@@ -1,6 +1,6 @@
 /*
  * Re-export `parse` and `parseSync` functions with type definitions patched
- * to expose hidden `experimentalRawTransfer`, `experimentalLazy`, and `experimentalParent` options.
+ * to expose hidden `experimentalParent`, `experimentalTokens`, and `experimentalLazy` options.
  */
 
 import * as parser from "../src-js/index.js";
@@ -10,7 +10,6 @@ import type { ParserOptions as OriginalParserOptions } from "../src-js/index.js"
 export type * from "../src-js/index.js";
 
 interface ExperimentalParserOptions {
-  experimentalRawTransfer?: boolean;
   experimentalParent?: boolean;
   experimentalTokens?: boolean;
   experimentalLazy?: boolean;

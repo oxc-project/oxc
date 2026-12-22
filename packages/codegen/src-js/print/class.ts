@@ -23,6 +23,7 @@ import {
 } from "./write.ts";
 import { printExpression } from "./expression.ts";
 import { printFunctionBody, printParenParams } from "./function.ts";
+import { withoutParens } from "./parens.ts";
 import { printSpaceBeforeIdentifier } from "./space.ts";
 import { printIndent } from "./indent.ts";
 import { CTX_NONE } from "./operators.ts";
@@ -155,6 +156,10 @@ function decoratorNeedsWrap(expr: ESTree.Expression): boolean {
     debugAssert(expr.type === exprType);
     expr = expr.callee;
     exprType = expr.type;
+  } else if (exprType === "ParenthesizedExpression") {
+    debugAssert(expr.type === exprType);
+    const innerType = withoutParens(expr.expression).type;
+    return innerType !== "FunctionExpression" && innerType !== "ArrowFunctionExpression";
   }
 
   for (;;) {

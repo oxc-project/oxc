@@ -1,0 +1,34 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// A comment before a variable's `:` stays there, as before a declaration's
+@var /* c */ : { a: b; }
+@var2 /* c */ : /* d */ 1;
+@c /* c */: // d
+  1;
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// A comment before a variable's `:` stays there, as before a declaration's
+@var /* c */: {
+  a: b;
+};
+@var2 /* c */: /* d */ 1;
+@c /* c */: // d
+  1;
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// A comment before a variable's `:` stays there, as before a declaration's
+@var /* c */: {
+  a: b;
+};
+@var2 /* c */: /* d */ 1;
+@c /* c */: // d
+  1;
+
+===================== End =====================

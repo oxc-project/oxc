@@ -70,6 +70,14 @@ fn lone_surrogates_and_replacement_characters() {
 #[test]
 fn identifiers() {
     test("let café = 1; café++;", "let caf\\u00E9 = 1;\ncaf\\u00E9++;\n");
+    // Exercise the head, overlap and tail of short names and the longer fallback.
+    for len in 2..=17 {
+        for offset in [0, (len - 2) / 2, len - 2] {
+            let before = "a".repeat(offset);
+            let after = "b".repeat(len - 2 - offset);
+            test(&format!("{before}é{after};"), &format!("{before}\\u00E9{after};\n"));
+        }
+    }
     // Above the BMP an identifier escape must be a code point escape, not a surrogate pair.
     test("let 𠮷 = 1;", "let \\u{20BB7} = 1;\n");
     test(

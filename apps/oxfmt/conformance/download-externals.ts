@@ -38,11 +38,54 @@ export const sources = [
     repo: "sveltejs/prettier-plugin-svelte/test/formatting/samples",
     version: `prettier-plugin-svelte@${pkg.dependencies["prettier-plugin-svelte"]}`,
   },
+  {
+    name: "plugin-svelte-printer",
+    repo: "sveltejs/prettier-plugin-svelte/test/printer/samples",
+    version: `prettier-plugin-svelte@${pkg.dependencies["prettier-plugin-svelte"]}`,
+  },
+  // At rsvelte's corpus commits (baseballyama/rsvelte `corpus/_registry/sources.json`), whose formatter matches the plugin on them:
+  // a Svelte 5 component library (snippets, `bind:`, spreads, Tailwind), an app's components (`on:`, `style:`, `<style>`, `{#await}`, `<svelte:*>`),
+  // and a headless one (`{@render}`, spreads of machine props, `<svelte:element>`)
+  {
+    name: "shadcn-svelte",
+    repo: "huntabyte/shadcn-svelte/docs/src/lib/registry/ui",
+    version: "dabbd4c00fbca1feef29a2a155b2eecf6bb4ea7a",
+  },
+  {
+    name: "appwrite-console",
+    repo: "appwrite/console/src/lib/components",
+    version: "95d2265c7802723a4908e004a1e4d209c163d7b6",
+  },
+  {
+    name: "skeleton-svelte",
+    repo: "skeletonlabs/skeleton/packages/skeleton-svelte/src/components",
+    version: "d910f5096c4e96b5901eda84d5a5b46e582806f1",
+  },
   // astro
   {
     name: "plugin-astro",
     repo: "withastro/prettier-plugin-astro/test/fixtures",
     version: `v${pkg.dependencies["prettier-plugin-astro"]}`,
+  },
+  {
+    name: "astro-starlight",
+    repo: "withastro/starlight/packages/starlight",
+    version: "@astrojs/starlight@0.43.2",
+  },
+  {
+    name: "astro-examples",
+    repo: "withastro/astro/examples",
+    version: "astro@7.4.9",
+  },
+  {
+    name: "astrowind",
+    repo: "arthelokyo/astrowind/src",
+    version: "v1.0.0-beta.65",
+  },
+  {
+    name: "fulldev-ui",
+    repo: "fulldotdev/ui/src",
+    version: "v0.20.0",
   },
   // graphql
   {

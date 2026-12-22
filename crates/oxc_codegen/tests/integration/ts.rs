@@ -13,14 +13,14 @@ use crate::{
 #[test]
 fn infinite_numeric_literals() {
     use oxc_allocator::Allocator;
-    use oxc_ast::{ast::*, builder::AstBuilder};
+    use oxc_ast::{ast::*, builder::DummyAstBuilder};
     use oxc_codegen::{Codegen, Context, Gen};
     use oxc_span::SPAN;
 
     test_ts("type T = { 2e308: 2e308 };", "type T = {\n\t2e308: 2e308;\n};\n");
 
     let allocator = Allocator::new();
-    let ast = AstBuilder::new(&allocator);
+    let ast = DummyAstBuilder::new(&allocator);
     let key = PropertyKey::new_static_numeric_literal(SPAN, f64::INFINITY, None, &ast);
     let literal = TSLiteral::new_numeric_literal(SPAN, f64::INFINITY, None, &ast);
     let ctx = Context::default().with_typescript();
@@ -507,6 +507,8 @@ fn minify_heritage_and_mapped_space() {
 
 #[test]
 fn ts_as_expression_in_binary_expr() {
+    test_same("const result = (value as T) | mask;\n");
+    test_same("const result = (value as T) & mask;\n");
     test_idempotency("key in (that as object)");
     test_idempotency("'foo' in (x as Record<string, unknown>)");
     test_idempotency("(x as object) instanceof Map");
@@ -663,9 +665,15 @@ fn decorator_parens_with_preserve_parens_off() {
             "class A {\n\t#x;\n\t@a.#x.y m() {}\n\t@(f().#x) n() {}\n}\n",
         ),
         ("@(a.b<T>()) class C {}", "@a.b<T>() class C {}\n"),
+        ("@(function() {}) class C {}", "@(function() {}) class C {}\n"),
+        ("@(() => {}) class C {}", "@(() => {}) class C {}\n"),
+        ("@((function() {}) as any) class C {}", "@((function() {}) as any) class C {}\n"),
+        ("@((() => {}) as any) class C {}", "@((() => {}) as any) class C {}\n"),
     ] {
         test_with_parse_options(source, expected, parse_options);
     }
+    test_ts("@((function() {}) as any) class C {}", "@((function() {}) as any) class C {}\n");
+    test_ts("@((() => {}) as any) class C {}", "@((() => {}) as any) class C {}\n");
 }
 
 #[test]

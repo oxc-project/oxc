@@ -1,14 +1,18 @@
 //! ES2022: Class Properties
 //! Transform of class property declarations (instance or static properties).
 
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_span::{SPAN, Span};
 use oxc_str::static_ident;
 use oxc_syntax::reference::ReferenceFlags;
 
 use crate::{
-    common::helper_loader::{Helper, helper_call},
+    common::{
+        computed_key::key_needs_temp_var,
+        duplicate::duplicate_expression,
+        helper_loader::{Helper, helper_call},
+    },
     context::TraverseCtx,
     utils::ast_builder::{
         create_assignment, create_variable_declaration, take_literal_property_key,
@@ -67,18 +71,19 @@ impl<'a> ClassProperties<'a> {
         span: Span,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
-        if self.private_fields_as_properties {
-            let this = Expression::new_this_expression(SPAN, ctx);
+        let this = Expression::new_this_expression(SPAN, ctx);
+        if self.current_class().bindings.private_fields_as_properties() {
             self.create_private_init_assignment_loose(ident, value, this, span, ctx)
         } else {
-            self.create_private_instance_init_assignment_not_loose(ident, value, span, ctx)
+            self.create_private_field_init_assignment_not_loose(ident, this, value, span, ctx)
         }
     }
 
-    /// `_classPrivateFieldInitSpec(this, _prop, value)`
-    fn create_private_instance_init_assignment_not_loose(
+    /// `_classPrivateFieldInitSpec(receiver, _prop, value)`
+    fn create_private_field_init_assignment_not_loose(
         &self,
         ident: &PrivateIdentifier<'a>,
+        receiver: Expression<'a>,
         value: Expression<'a>,
         span: Span,
         ctx: &mut TraverseCtx<'a>,
@@ -87,7 +92,7 @@ impl<'a> ClassProperties<'a> {
         let prop = &private_props[&ident.name];
         let arguments = ArenaVec::from_array_in(
             [
-                Argument::new_this_expression(SPAN, ctx),
+                Argument::from(receiver),
                 Argument::from(prop.binding.create_read_expression(ctx)),
                 Argument::from(value),
             ],
@@ -137,14 +142,7 @@ impl<'a> ClassProperties<'a> {
 
             // Convert to assignment or `_defineProperty` call, depending on `loose` option
             let class_details = self.current_class();
-            let class_binding = if class_details.is_declaration {
-                // Class declarations always have a name except `export default class {}`.
-                // For default export, binding is created when static prop found in 1st pass.
-                class_details.bindings.name.as_ref().unwrap()
-            } else {
-                // Binding is created when static prop found in 1st pass.
-                class_details.bindings.temp.as_ref().unwrap()
-            };
+            let class_binding = class_details.bindings.outer_binding(class_details.is_declaration);
 
             let assignee = class_binding.create_read_expression(ctx);
             let init_expr = self.create_init_assignment(prop, value, assignee, true, ctx);
@@ -167,7 +165,15 @@ impl<'a> ClassProperties<'a> {
         span: Span,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if self.private_fields_as_properties {
+        let class_details = self.current_class();
+        let private_prop = &class_details.private_props.lowered().unwrap()[&ident.name];
+        if private_prop.uses_weakmap {
+            let class_binding = class_details.bindings.outer_binding(class_details.is_declaration);
+            let receiver = class_binding.create_read_expression(ctx);
+            let init = self
+                .create_private_field_init_assignment_not_loose(ident, receiver, value, span, ctx);
+            self.insert_expr_after_class(init, ctx);
+        } else if class_details.bindings.private_fields_as_properties() {
             self.insert_private_static_init_assignment_loose(ident, value, span, ctx);
         } else {
             self.insert_private_static_init_assignment_not_loose(ident, value, span, ctx);
@@ -183,16 +189,8 @@ impl<'a> ClassProperties<'a> {
         span: Span,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        // TODO: This logic appears elsewhere. De-duplicate it.
         let class_details = self.current_class();
-        let class_binding = if class_details.is_declaration {
-            // Class declarations always have a name except `export default class {}`.
-            // For default export, binding is created when static prop found in 1st pass.
-            class_details.bindings.name.as_ref().unwrap()
-        } else {
-            // Binding is created when static prop found in 1st pass.
-            class_details.bindings.temp.as_ref().unwrap()
-        };
+        let class_binding = class_details.bindings.outer_binding(class_details.is_declaration);
 
         let assignee = class_binding.create_read_expression(ctx);
         let assignment =
@@ -240,6 +238,48 @@ impl<'a> ClassProperties<'a> {
 
 // Used for both instance and static properties
 impl<'a> ClassProperties<'a> {
+    /// Whether the property key must be left in place when the initializer is moved out of the
+    /// class, so that another transform can still read it.
+    ///
+    /// Legacy decorators lower a decorated field of a class declaration on class exit, passing
+    /// the field's key to `_decorate`. This transform takes instance field initializers out on
+    /// class body entry, before the decorators transform runs, so a decorated field must keep a
+    /// readable copy of its key. Static fields are only converted on class exit, by which time
+    /// legacy decorators have taken the decorators off the field, so this never applies to them.
+    fn keep_key_for_legacy_decorators(
+        &self,
+        prop: &PropertyDefinition<'a>,
+        is_static: bool,
+    ) -> bool {
+        !is_static
+            && self.legacy_decorators
+            && self.current_class().is_declaration
+            && !prop.decorators.is_empty()
+    }
+
+    /// Clone a static literal property key as an `Expression`, leaving the key in place.
+    ///
+    /// The key is side-effect free, so the copy can be used in the initializer assignment.
+    fn clone_literal_property_key(key: &PropertyKey<'a>, ctx: &TraverseCtx<'a>) -> Expression<'a> {
+        // `take_literal_property_key` on a clone, rather than on the key itself,
+        // so the original key stays on the field.
+        let mut cloned_key = key.clone_in(ctx.allocator());
+        take_literal_property_key(&mut cloned_key, ctx).unwrap()
+    }
+
+    /// Duplicate a side-effect free computed property key, leaving the original key in place.
+    ///
+    /// The key is left on the field for legacy decorators to read, and the copy is used in the
+    /// initializer assignment.
+    fn clone_computed_property_key(
+        key: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Expression<'a> {
+        let (original_key, new_key) = duplicate_expression(key.take_in(ctx), false, ctx);
+        *key = original_key;
+        new_key
+    }
+
     /// `assignee.prop = value` or `_defineProperty(assignee, "prop", value)`
     /// `#[inline]` because the caller has been checked `self.set_public_class_fields`.
     /// After inlining, the two `self.set_public_class_fields` checks may be folded into one.
@@ -272,6 +312,7 @@ impl<'a> ClassProperties<'a> {
     ) -> Expression<'a> {
         // In-built static props `name` and `length` need to be set with `_defineProperty`
         let needs_define = |name: &str| is_static && (name == "name" || name == "length");
+        let keep_key = self.keep_key_for_legacy_decorators(prop, is_static);
 
         let left = match &mut prop.key {
             PropertyKey::StaticIdentifier(ident) => {
@@ -297,12 +338,20 @@ impl<'a> ClassProperties<'a> {
             | PropertyKey::StaticNumericLiteral(_)
             | PropertyKey::StaticBigIntLiteral(_)) => {
                 // `class C { 'x' = true; 123 = false; }`
-                let key = take_literal_property_key(key, ctx).unwrap();
+                let key = if keep_key {
+                    Self::clone_literal_property_key(key, ctx)
+                } else {
+                    take_literal_property_key(key, ctx).unwrap()
+                };
                 MemberExpression::new_computed_member_expression(SPAN, assignee, key, false, ctx)
             }
             key @ match_expression!(PropertyKey) => {
                 let key = key.to_expression_mut();
-                let key = self.create_computed_key_temp_var_if_required(key, is_static, ctx);
+                let key = if keep_key && !key_needs_temp_var(key, ctx) {
+                    Self::clone_computed_property_key(key, ctx)
+                } else {
+                    self.create_computed_key_temp_var_if_required(key, is_static, ctx)
+                };
                 MemberExpression::new_computed_member_expression(SPAN, assignee, key, false, ctx)
             }
             PropertyKey::PrivateIdentifier(_) => {
@@ -329,6 +378,7 @@ impl<'a> ClassProperties<'a> {
         is_static: bool,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
+        let keep_key = self.keep_key_for_legacy_decorators(prop, is_static);
         let key = match &mut prop.key {
             PropertyKey::StaticIdentifier(ident) => {
                 Expression::new_string_literal(ident.span, ident.name, None, ctx)
@@ -337,11 +387,19 @@ impl<'a> ClassProperties<'a> {
             | PropertyKey::StaticNumericLiteral(_)
             | PropertyKey::StaticBigIntLiteral(_)) => {
                 // `class C { 'x' = true; 123 = false; }`
-                take_literal_property_key(key, ctx).unwrap()
+                if keep_key {
+                    Self::clone_literal_property_key(key, ctx)
+                } else {
+                    take_literal_property_key(key, ctx).unwrap()
+                }
             }
             key @ match_expression!(PropertyKey) => {
                 let key = key.to_expression_mut();
-                self.create_computed_key_temp_var_if_required(key, is_static, ctx)
+                if keep_key && !key_needs_temp_var(key, ctx) {
+                    Self::clone_computed_property_key(key, ctx)
+                } else {
+                    self.create_computed_key_temp_var_if_required(key, is_static, ctx)
+                }
             }
             PropertyKey::PrivateIdentifier(_) => {
                 // Handled in `convert_instance_property` and `convert_static_property`

@@ -4,6 +4,59 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
+
+### 🚀 Features
+
+- 2788916 allocator: Implement `CloneIn` for tuples (#31590) (overlookmotel)
+- 53675d7 allocator: Add `Allocator::used_ranges` method (#31456) (overlookmotel)
+- e4bc240 allocator: Fixed-size allocators never allocate at very start of block (#31445) (overlookmotel)
+- 560afe3 parser: Align `Source`'s contents on 64 (#31369) (overlookmotel)
+
+### ⚡ Performance
+
+- cd7728a allocator: Vectorize ArenaVec extension from owned iterators (#31672) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+### 💥 BREAKING CHANGES
+
+- 147b401 allocator: [**BREAKING**] Release fixed-size blocks in `Arena`'s drop (#31074) (overlookmotel)
+- c42ebcc allocator: [**BREAKING**] Remove `Allocator::from_raw_parts` and `from_raw_parts` Cargo feature (#30949) (overlookmotel)
+- 4b44d21 allocator: [**BREAKING**] Move `Allocator::set_cursor_ptr` behind `fixed_size` Cargo feature (#30947) (overlookmotel)
+
+### 🚀 Features
+
+- 6f8e8f6 allocator: Implement `CloneIn` for `ArenaHashSet` (#31251) (overlookmotel)
+- b963584 allocator, napi/parser, oxlint/plugins: Fixed-size allocators use `mmap` on Linux (#31150) (overlookmotel)
+- 6905d3e allocator: Add `Allocator::from_fixed_size_block` method (#30890) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- d5d6a69 linter/plugins: Create buffers for JS plugins without NAPI-RS `Uint8Array` (#31168) (overlookmotel)
+- 3f65628 allocator: Fix clippy warnings on 32-bit and big-endian systems (#31155) (overlookmotel)
+- 3648ea7 napi/parser, linter/plugins: Create raw transfer buffers on Rust side (#30892) (overlookmotel)
+
+### ⚡ Performance
+
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
+
+### 📚 Documentation
+
+- 629d289 allocator: Clarify wording around freeing memory in fixed-size allocator comments (#31145) (overlookmotel)
+- 69d7524 allocator: Document methods of `VirtualMemory` implementation for Miri (#31144) (overlookmotel)
+- f260e1b allocator: Clarify comments in fixed-size allocators implementation (#31143) (overlookmotel)
+- 29ae7d5 allocator: Fix outdated comments (#30898) (overlookmotel)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
 ## [0.162.0] - 2026-12-07
 
 ### 🚀 Features

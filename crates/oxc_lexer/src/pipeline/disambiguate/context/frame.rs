@@ -133,6 +133,8 @@ pub(super) struct Frame {
     pub(super) reg: StmtReg,
     /// Modifier bits: an Object or ClassBody member's, or the async before a Group or an Angle.
     pub(super) mods: u8,
+    /// Decorators of a class expression wait here for their `class`.
+    pub(super) decorated: bool,
     pub(super) open_questions: u16,
 }
 

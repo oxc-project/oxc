@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
  * @param {string} filename - Filename
  * @param {string} sourceText - Source text of file
  * @param {Object} options - Parsing options
- * @returns {Object} - Object with property getters for `program`, `module`, `comments`, and `errors`
+ * @returns {Object} - Object with `program`, `module`, `comments`, and `errors` properties
  */
 export function parseSyncRaw(filename, sourceText, options) {
   return parseSyncRawImpl(filename, sourceText, options, deserialize);
@@ -33,7 +33,7 @@ export function parseSyncRaw(filename, sourceText, options) {
  * @param {string} filename - Filename
  * @param {string} sourceText - Source text of file
  * @param {Object} options - Parsing options
- * @returns {Object} - Object with property getters for `program`, `module`, `comments`, and `errors`
+ * @returns {Object} - Object with `program`, `module`, `comments`, and `errors` properties
  */
 export function parse(filename, sourceText, options) {
   return parseAsyncRawImpl(filename, sourceText, options, deserialize);
@@ -62,7 +62,7 @@ const deserializerNames = [
  * @param {number} sourceStartPos - Position of first byte of source text in buffer
  * @param {number} sourceByteLen - Length of source text in UTF-8 bytes
  * @param {Object} options - Parsing options
- * @returns {Object} - Object with property getters for `program`, `module`, `comments`, and `errors`
+ * @returns {Object} - Object with `program`, `module`, `comments`, and `errors` properties
  */
 function deserialize(buffer, sourceText, sourceStartPos, sourceByteLen, options) {
   const isJs = isJsAst(buffer),
@@ -101,47 +101,14 @@ function deserialize(buffer, sourceText, sourceStartPos, sourceByteLen, options)
   }
 
   // Deserialize tokens
-  const tokens = options.experimentalTokens ? deserializeTokens(buffer, sourceText, isJs) : null;
+  if (options.experimentalTokens) {
+    data.tokens = deserializeTokens(buffer, sourceText, isJs);
+  }
 
   // Return buffer to cache, to be reused
   returnBufferToCache(buffer);
 
-  // We cannot lazily deserialize in the getters, because the buffer might be re-used to parse
-  // another file before the getter is called
-  if (tokens !== null) {
-    return {
-      get program() {
-        return data.program;
-      },
-      get module() {
-        return data.module;
-      },
-      get comments() {
-        return data.comments;
-      },
-      get tokens() {
-        return tokens;
-      },
-      get errors() {
-        return data.errors;
-      },
-    };
-  }
-
-  return {
-    get program() {
-      return data.program;
-    },
-    get module() {
-      return data.module;
-    },
-    get comments() {
-      return data.comments;
-    },
-    get errors() {
-      return data.errors;
-    },
-  };
+  return data;
 }
 
 // `ESTreeKind` discriminants (set by Rust side)
