@@ -353,10 +353,10 @@ impl Codegen<'_> {
             self.print_str(kind.canonical(newline_after));
             return;
         };
-        if self.restricted_start.is_some() && matches!(kind, AnnotationKind::Pure) {
+        if self.restricted_argument.is_unwrapped() && matches!(kind, AnnotationKind::Pure) {
             self.print_inline_leading_comments(id);
         }
-        if self.restricted_start == Some(self.code_len())
+        if self.restricted_argument.at_start(self.code_len())
             && comments.iter().any(|comment| comment.is_line() || comment.is_multiline_block())
         {
             self.wrap_restricted_argument();
@@ -605,7 +605,9 @@ impl Codegen<'_> {
         let Some((first, rest)) = comments.split_first() else {
             return;
         };
-        self.wrap_restricted_argument();
+        if self.restricted_argument.at_start(self.code_len()) {
+            self.wrap_restricted_argument();
+        }
 
         if first.preceded_by_newline() || would_strand_comments(comments) {
             // Skip printing newline if this comment is already on a newline.

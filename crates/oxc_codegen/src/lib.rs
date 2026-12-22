@@ -156,7 +156,7 @@ pub struct Codegen<'a> {
     start_of_stmt: usize,
     start_of_arrow_expr: usize,
     start_of_default_export: usize,
-    restricted_start: Option<usize>,
+    restricted_argument: RestrictedArgument,
 
     /// Track the current indentation level
     indent: u32,
@@ -174,6 +174,30 @@ pub struct Codegen<'a> {
 
     #[cfg(feature = "sourcemap")]
     sourcemap_builder: Option<SourcemapBuilder<'a>>,
+}
+
+/// A line break before the first token after `return`, `throw` or `yield` requires parentheses.
+#[derive(Clone, Copy)]
+enum RestrictedArgument {
+    /// The comment printer opened a parenthesis that the argument printer must close.
+    Wrapped,
+    /// Output position before printing the argument.
+    Unwrapped(usize),
+    Inactive,
+}
+
+impl RestrictedArgument {
+    fn is_wrapped(self) -> bool {
+        matches!(self, Self::Wrapped)
+    }
+
+    fn is_unwrapped(self) -> bool {
+        matches!(self, Self::Unwrapped(_))
+    }
+
+    fn at_start(self, position: usize) -> bool {
+        matches!(self, Self::Unwrapped(start) if start == position)
+    }
 }
 
 /// How [`Codegen::print_non_ascii_escaped`] escapes a non-ASCII character, by the grammar
@@ -237,7 +261,7 @@ impl<'a> Codegen<'a> {
             start_of_stmt: 0,
             start_of_arrow_expr: 0,
             start_of_default_export: 0,
-            restricted_start: None,
+            restricted_argument: RestrictedArgument::Inactive,
             is_jsx: false,
             indent: 0,
             quote: Quote::Double,
@@ -812,7 +836,8 @@ impl<'a> Codegen<'a> {
             expr.print_expr(self, precedence, ctx);
             return;
         }
-        let previous = self.restricted_start.replace(self.code_len());
+        let previous = self.restricted_argument;
+        self.restricted_argument = RestrictedArgument::Unwrapped(self.code_len());
         match expr {
             Expression::ParenthesizedExpression(_) => {
                 self.print_inline_leading_comments(expr.node_id());
@@ -827,17 +852,15 @@ impl<'a> Codegen<'a> {
         }
         expr.print_expr(self, precedence, ctx);
         self.print_inline_trailing_comments(expr.node_id());
-        if self.restricted_start.is_none() {
+        if self.restricted_argument.is_wrapped() {
             self.print_ascii_byte(b')');
         }
-        self.restricted_start = previous;
+        self.restricted_argument = previous;
     }
 
     fn wrap_restricted_argument(&mut self) {
-        if self.restricted_start == Some(self.code_len()) {
-            self.print_ascii_byte(b'(');
-            self.restricted_start = None;
-        }
+        self.print_ascii_byte(b'(');
+        self.restricted_argument = RestrictedArgument::Wrapped;
     }
 
     #[inline]
