@@ -4296,24 +4296,23 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeTSMappedType = (pos) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      node = {
-        type: "TSMappedType",
-        key: null,
-        constraint: null,
-        nameType: null,
-        typeAnnotation: null,
-        optional: null,
-        readonly: ENUM_PAYLOADS[(uint8[(pos + 97) | 0] & 3) + 43],
-        start: int32[pos32],
-        end: int32[pos32 + 1],
-      };
+      optional = ENUM_PAYLOADS[(uint8[(pos + 96) | 0] & 3) + 43];
+    optional === null && (optional = false);
+    var node = {
+      type: "TSMappedType",
+      key: null,
+      constraint: null,
+      nameType: null,
+      typeAnnotation: null,
+      optional,
+      readonly: ENUM_PAYLOADS[(uint8[(pos + 97) | 0] & 3) + 43],
+      start: int32[pos32],
+      end: int32[pos32 + 1],
+    };
     node.key = deserializeBindingIdentifier((pos + 16) | 0);
     node.constraint = deserializeTSType((pos + 48) | 0);
     node.nameType = deserializeOptionTSType((pos + 64) | 0);
     node.typeAnnotation = deserializeOptionTSType((pos + 80) | 0);
-    var optional = ENUM_PAYLOADS[(uint8[(pos + 96) | 0] & 3) + 43];
-    optional === null && (optional = false);
-    node.optional = optional;
     return node;
   },
   deserializeTSTemplateLiteralType = (pos) => {

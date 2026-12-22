@@ -5967,14 +5967,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
-      previousParent = parent,
+      optional = ENUM_PAYLOADS[(uint8[(pos + 96) | 0] & 3) + 43];
+    optional === null && (optional = false);
+    var previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("TSMappedType")),
         (node$0.key = null),
         (node$0.constraint = null),
         (node$0.nameType = null),
         (node$0.typeAnnotation = null),
-        (node$0.optional = null),
+        (node$0.optional = optional),
         (node$0.readonly = ENUM_PAYLOADS[(uint8[(pos + 97) | 0] & 3) + 43]),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
@@ -5986,9 +5988,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     node.constraint = deserializeTSType((pos + 48) | 0);
     node.nameType = deserializeOptionTSType((pos + 64) | 0);
     node.typeAnnotation = deserializeOptionTSType((pos + 80) | 0);
-    var optional = ENUM_PAYLOADS[(uint8[(pos + 96) | 0] & 3) + 43];
-    optional === null && (optional = false);
-    node.optional = optional;
     parent = previousParent;
     return node;
   },

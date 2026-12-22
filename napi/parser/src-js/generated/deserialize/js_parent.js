@@ -4783,14 +4783,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeTSMappedType = (pos) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
+      optional = ENUM_PAYLOADS[(uint8[(pos + 96) | 0] & 3) + 43];
+    optional === null && (optional = false);
+    var previousParent = parent,
       node = (parent = {
         type: "TSMappedType",
         key: null,
         constraint: null,
         nameType: null,
         typeAnnotation: null,
-        optional: null,
+        optional,
         readonly: ENUM_PAYLOADS[(uint8[(pos + 97) | 0] & 3) + 43],
         start: int32[pos32],
         end: int32[pos32 + 1],
@@ -4800,9 +4802,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     node.constraint = deserializeTSType((pos + 48) | 0);
     node.nameType = deserializeOptionTSType((pos + 64) | 0);
     node.typeAnnotation = deserializeOptionTSType((pos + 80) | 0);
-    var optional = ENUM_PAYLOADS[(uint8[(pos + 96) | 0] & 3) + 43];
-    optional === null && (optional = false);
-    node.optional = optional;
     parent = previousParent;
     return node;
   },

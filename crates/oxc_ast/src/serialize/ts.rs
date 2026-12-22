@@ -358,7 +358,8 @@ impl ESTree for TSGlobalDeclarationId<'_, '_> {
         var optional = DESER[Option<TSMappedTypeModifierOperator>](POS_OFFSET.optional);
         if (optional === null) optional = false;
         optional
-    "
+    ",
+    raw_deser_inline
 )]
 pub struct TSMappedTypeOptional<'a, 'b>(pub &'b TSMappedType<'a>);
 
