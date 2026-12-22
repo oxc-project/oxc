@@ -4,7 +4,7 @@
 
 import { readdir, readFile } from "node:fs/promises";
 import { join as pathJoin } from "node:path";
-import { describe, it } from "vitest";
+import { describe, it } from "vite-plus/test";
 
 import { checkFixture, TEST262_DIR_PATH, test262SourceType } from "./utils/common.ts";
 

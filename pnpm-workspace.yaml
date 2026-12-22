@@ -24,13 +24,16 @@ catalog:
   json-schema-to-typescript: ^16.0.0
   publint: 0.3.25
   rolldown: 1.2.14
-  tsdown: 0.23.1
-  vite-plus: 1.10.0
-  vitest: 5.0.3
+  vite-plus: 1.11.1
+  vitest: 5.1.2
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  "@vitest/browser-playwright": 5.1.2
 
 overrides:
   rolldown: "catalog:"
   emnapi: "catalog:"
+  vite@*: "catalog:"
+  vitest@*: "catalog:"
 
 packageExtensions:
   fbt@1.0.2:

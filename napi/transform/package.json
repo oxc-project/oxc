@@ -47,7 +47,7 @@
     "build-wasm-dev": "pnpm run build-dev --target wasm32-wasip1-threads --dts transform.wasi.d.cts",
     "build-wasip1": "pnpm run build-wasip1-dev --release",
     "build-wasip1-dev": "pnpm run build-dev --target wasm32-wasip1 --dts transform.wasip1.d.cts",
-    "test": "vitest run --dir ./test"
+    "test": "vp test run --dir ./test"
   },
   "devDependencies": {
     "@emnapi/core": "catalog:",
@@ -55,7 +55,7 @@
     "@napi-rs/cli": "catalog:",
     "@types/node": "catalog:",
     "publint": "catalog:",
-    "vitest": "catalog:"
+    "vite-plus": "catalog:"
   },
   "napi": {
     "binaryName": "transform",

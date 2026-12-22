@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { execa } from "execa";
 
 const CLI_PATH = join(import.meta.dirname, "..", "..", "..", "dist", "cli.js");
