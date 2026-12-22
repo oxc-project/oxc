@@ -223,6 +223,8 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         match test_boolean {
             Some(false) => match &for_stmt.init {
                 Some(ForStatementInit::VariableDeclaration(decl)) if !decl.kind.is_var() => {
+                    // The new block's list has no exit of its own in this pass.
+                    ctx.state.request_late_rewrite();
                     ctx.replace_statement_with(stmt, |stmt, ctx| {
                         let Statement::ForStatement(for_stmt) = stmt else { unreachable!() };
                         let scope_id = for_stmt.scope_id();
@@ -353,6 +355,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         });
     }
 
+    #[inline]
     pub fn try_fold_expression_stmt(
         stmt: &mut Statement<'a>,
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
@@ -580,6 +583,12 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         }
     }
 
+    /// Record which function declarations are side-effect free. Runs on entry,
+    /// and in tree-shake-only mode again on exit from a declaration that
+    /// changed in between, so the calls after it in the same pass see the
+    /// stronger summary.
+    #[expect(clippy::inline_always, reason = "runs on entry to every statement")]
+    #[inline(always)]
     pub fn keep_track_of_pure_functions(
         stmt: &mut Statement<'a>,
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
@@ -729,7 +738,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             ctx.state.symbols.clear_function_summary(symbol_id);
             return;
         }
-        if ctx.scoping().get_resolved_references(symbol_id).all(|r| r.flags().is_read_only()) {
+        if ctx.scoping_references_for_writes(symbol_id).all(|r| r.flags().is_read_only()) {
             ctx.state.symbols.set_function_summary(
                 symbol_id,
                 if returns_undefined {

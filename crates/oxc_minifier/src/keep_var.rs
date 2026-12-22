@@ -73,6 +73,8 @@ impl<'a> KeepVar<'a> {
 
         for (name, span, symbol_id) in &mut self.vars {
             let declared_symbol = Self::declared_symbol(*name, *span, *symbol_id, scope_id, ctx);
+            ctx.state.symbols.mark_binding_reemitted(*symbol_id);
+            ctx.state.symbols.mark_binding_reemitted(declared_symbol);
             if declared_symbol != *symbol_id {
                 // Identity drops skip the drop walk. Retire the old declaration if
                 // rebinding replaces it; callers can also discard a canonical regeneration.
@@ -124,7 +126,7 @@ impl<'a> KeepVar<'a> {
         match scoping.find_binding(scope_id, name) {
             Some(catch)
                 if scoping.symbol_flags(catch).is_catch_variable()
-                    && !scoping.symbol_is_unused(catch) =>
+                    && !ctx.scoping_symbol_is_unused(catch) =>
             {
                 // The regenerated `var` redeclares the surviving catch parameter, which links
                 // that catch to `var_binding` (see `Scoping::catch_var_binding`).

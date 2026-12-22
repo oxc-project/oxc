@@ -25,6 +25,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// Try to fold a AND / OR node.
     ///
     /// port from [closure-compiler](https://github.com/google/closure-compiler/blob/09094b551915a6487a980a783831cba58b5739d1/src/com/google/javascript/jscomp/PeepholeFoldConstants.java#L587)
+    #[inline]
     pub fn try_fold_and_or(
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,

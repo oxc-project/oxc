@@ -108,6 +108,8 @@ impl<'a> Compressor<'a> {
         loop {
             let outcome = compression_pass::run_peephole_pass(program, ctx);
             if !outcome.needs_another_pass {
+                #[cfg(debug_assertions)]
+                compression_pass::debug_assert_skipped_pass_is_idle(&outcome, program, ctx);
                 break;
             }
             if let Some(max) = max_iterations {

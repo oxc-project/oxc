@@ -835,7 +835,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         }
 
         // Check `a = 0` or `a = k`
-        let reference_count = |symbol| ctx.scoping().get_resolved_reference_ids(symbol).len();
+        let reference_count = |symbol| ctx.scoping_reference_ids(symbol).len();
         let matches_offset = |expr: &Expression<'a>| {
             let Expression::NumericLiteral(number) = expr else { return false };
             number.value == offset
@@ -1384,7 +1384,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         if ctx.options().keep_names.function {
             return;
         }
-        if func.id.as_ref().is_some_and(|id| ctx.scoping().symbol_is_unused(id.symbol_id()))
+        if func.id.as_ref().is_some_and(|id| ctx.scoping_symbol_is_unused(id.symbol_id()))
             && !ctx.scoping().scope_flags(func.scope_id()).contains_direct_eval()
         {
             func.id = None;
@@ -1405,7 +1405,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             return;
         }
 
-        if class.id.as_ref().is_some_and(|id| ctx.scoping().symbol_is_unused(id.symbol_id()))
+        if class.id.as_ref().is_some_and(|id| ctx.scoping_symbol_is_unused(id.symbol_id()))
             && !ctx.scoping().scope_flags(class.scope_id()).contains_direct_eval()
         {
             class.id = None;
@@ -1557,7 +1557,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         if ctx.supports_feature(ESFeature::ES2019OptionalCatchBinding)
             && let Some(param) = &catch.param
             && let BindingPattern::BindingIdentifier(ident) = &param.pattern
-            && (catch.body.body.is_empty() || ctx.scoping().symbol_is_unused(ident.symbol_id()))
+            && (catch.body.body.is_empty() || ctx.scoping_symbol_is_unused(ident.symbol_id()))
             // Direct eval can reference the catch parameter even when static analysis sees no use.
             && !ctx.scoping().scope_flags(catch.scope_id()).contains_direct_eval()
             // Don't remove catch parameter when the body has a `var` with the same name.

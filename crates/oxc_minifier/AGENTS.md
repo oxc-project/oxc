@@ -117,6 +117,14 @@ for the reasoning.
 - **Only over-approximate within a pass.** Until the pass completes, a symbol may
   look more used than it is, never less. Don't delete references or clear flags
   mid-pass; the drop helpers update the usage table, which is exact at all times.
+- **Read cross-pass facts through tracked queries.** Tree-shake-only mode runs
+  another pass only when a fact a decision read has changed since (see
+  [Demand-driven passes](./docs/CORRECTNESS.md#demand-driven-passes)). Query
+  `Scoping` references with the `ctx.scoping_*` helpers, not `ctx.scoping()`.
+  A new fact that carries over between passes needs read tracking or explicit
+  invalidation, and a rewrite that only an exited child enables must happen in
+  place or explicitly request another pass in that mode. Debug builds check
+  this by running the skipped pass.
 - **Don't** create symbols or function declarations, move a reference into a
   different owning function, make a dead function reachable, or form a direct
   `eval`. Function liveness relies on these (see the transform contract in

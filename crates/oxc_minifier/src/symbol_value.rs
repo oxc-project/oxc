@@ -139,6 +139,17 @@ impl ReferenceCounts {
     pub fn has_only_member_write_target_reads(self) -> bool {
         self.writes == 0 && self.reads == self.member_write_target_reads
     }
+
+    /// Every distinction a count-based decision makes: unused, zero / one /
+    /// many reads and writes, and member-write-target-only reads. Two counts
+    /// in the same bucket answer every such query the same way.
+    #[inline]
+    pub fn bucket(self) -> u8 {
+        u8::from(self.live == 0)
+            | ((self.reads.min(2) as u8) << 1)
+            | ((self.writes.min(2) as u8) << 3)
+            | (u8::from(self.has_only_member_write_target_reads()) << 5)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

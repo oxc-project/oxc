@@ -19,6 +19,9 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         match try_fold_chain_at_element(&mut e.expression, ctx) {
             ChainFold::Unfolded { .. } => {}
             ChainFold::Flipped { has_optional } => {
+                // The accesses already exited; without `?.` they can fold:
+                // `"abc"?.length` → `"abc".length` → `3`.
+                ctx.state.request_late_rewrite();
                 // For `(known_obj)?.foo?.bar` the inner `?.` flips, but the
                 // outer `?.bar` keeps the wrapper alive.
                 if has_optional {

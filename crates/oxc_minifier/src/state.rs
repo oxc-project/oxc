@@ -1,5 +1,3 @@
-use std::marker::PhantomData;
-
 use rustc_hash::FxHashSet;
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, BitSet};
@@ -11,8 +9,10 @@ use oxc_str::{Ident, IdentHashSet};
 use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
 
 use crate::{
-    CompressOptions, comment_owners::PreservedComments, peephole::PlacementBindings,
-    symbol_state::SymbolState,
+    CompressOptions,
+    comment_owners::PreservedComments,
+    peephole::PlacementBindings,
+    symbol_state::{FactReads, FactReadsLike, NoFactReads, SymbolState},
 };
 
 /// Compression pipeline selected for this run.
@@ -32,6 +32,12 @@ pub enum CompressionMode {
 /// pipeline cannot reach is dropped.
 pub trait Mode {
     const TREE_SHAKE_ONLY: bool;
+
+    /// Tracks which symbol facts a pass read, if the mode needs it.
+    type FactReads<'a>: FactReadsLike<'a>;
+
+    /// Per-pass bookkeeping for the demand-driven pass check, if the mode needs it.
+    type PassChanges: DcePassChangesLike;
 }
 
 /// See [`CompressionMode::Full`].
@@ -39,6 +45,8 @@ pub struct FullMode;
 
 impl Mode for FullMode {
     const TREE_SHAKE_ONLY: bool = false;
+    type FactReads<'a> = NoFactReads;
+    type PassChanges = NoDcePassChanges;
 }
 
 /// See [`CompressionMode::TreeShakeOnly`].
@@ -46,6 +54,8 @@ pub struct TreeShakeOnlyMode;
 
 impl Mode for TreeShakeOnlyMode {
     const TREE_SHAKE_ONLY: bool = true;
+    type FactReads<'a> = FactReads<'a>;
+    type PassChanges = DcePassChanges;
 }
 
 /// Immutable configuration shared by all compression passes in one run.
@@ -56,11 +66,119 @@ struct CompressionConfig {
     no_inline: FxHashSet<u32>,
 }
 
+/// Bookkeeping that only tree-shake-only mode needs, to decide whether another
+/// pass is demanded. `Mode::PassChanges` selects the implementation
+/// statically. The default methods are the full-mode behavior: record nothing.
+pub trait DcePassChangesLike: Default {
+    /// Number of AST changes recorded so far in the run, so a rewrite can tell
+    /// whether a step changed anything. Wraps.
+    fn ast_changes(&self) -> u32 {
+        0
+    }
+
+    /// Call on entry to every function or variable declaration statement.
+    fn enter_declaration(&mut self) {}
+
+    /// Call on exit from the statement of the matching `enter_declaration`.
+    /// Returns whether an AST change was recorded in between.
+    fn exit_declaration(&mut self) -> bool {
+        false
+    }
+
+    #[cfg_attr(debug_assertions, track_caller)]
+    fn record_ast_change(&mut self) {}
+
+    fn request_late_rewrite(&mut self) {}
+
+    fn late_rewrite(&self) -> bool {
+        false
+    }
+
+    /// Clear the per-pass flags at a pass boundary.
+    fn reset(&mut self) {}
+
+    #[cfg(debug_assertions)]
+    fn take_change_sites(&mut self) -> ChangeSites {
+        ChangeSites::default()
+    }
+}
+
+/// Full mode asks for another pass after any AST change, so it tracks nothing.
+#[derive(Default)]
+pub struct NoDcePassChanges;
+
+impl DcePassChangesLike for NoDcePassChanges {}
+
+#[derive(Default)]
+pub struct DcePassChanges {
+    /// See [`DcePassChangesLike::ast_changes`].
+    ast_changes: u32,
+
+    /// How many declaration statements enclose the current node.
+    open_declarations: u32,
+
+    /// How many of `open_declarations`, counted from the outermost, changed
+    /// since they were entered. A change is inside all of them at once, so the
+    /// unchanged ones are always the innermost.
+    changed_declarations: u32,
+
+    /// A rewrite left an already exited node foldable in a way that no tracked
+    /// symbol fact represents, such as removing a switch case.
+    late_rewrite: bool,
+
+    /// The first few call sites that recorded an AST change this pass, for
+    /// the debug check that a skipped pass would have changed nothing.
+    #[cfg(debug_assertions)]
+    change_sites: ChangeSites,
+}
+
+impl DcePassChangesLike for DcePassChanges {
+    fn ast_changes(&self) -> u32 {
+        self.ast_changes
+    }
+
+    fn enter_declaration(&mut self) {
+        self.open_declarations += 1;
+    }
+
+    fn exit_declaration(&mut self) -> bool {
+        let changed = self.changed_declarations == self.open_declarations;
+        self.open_declarations -= 1;
+        self.changed_declarations = self.changed_declarations.min(self.open_declarations);
+        changed
+    }
+
+    fn record_ast_change(&mut self) {
+        self.ast_changes = self.ast_changes.wrapping_add(1);
+        self.changed_declarations = self.open_declarations;
+        #[cfg(debug_assertions)]
+        self.change_sites.record(std::panic::Location::caller());
+    }
+
+    fn request_late_rewrite(&mut self) {
+        self.late_rewrite = true;
+    }
+
+    fn late_rewrite(&self) -> bool {
+        self.late_rewrite
+    }
+
+    fn reset(&mut self) {
+        self.late_rewrite = false;
+        debug_assert_eq!(self.open_declarations, 0, "unbalanced declarations");
+    }
+
+    #[cfg(debug_assertions)]
+    fn take_change_sites(&mut self) -> ChangeSites {
+        std::mem::take(&mut self.change_sites)
+    }
+}
+
 /// Changes accumulated between two pass-completion boundaries. Live from
 /// `MinifierState::new` so the pre-loop `Normalize` pass records drops through
 /// the same typed helpers as the peephole loop; consumed and reset or resized
 /// by [`crate::compression_pass`] after Normalize and every peephole pass.
-pub struct PassChanges<'a> {
+pub struct PassChanges<'a, M: Mode = FullMode> {
     /// Whether the completed pass changed facts or AST shape in a way that
     /// requires another peephole traversal. This signal does not itself force
     /// liveness analysis; changes to graph inputs gate that work independently.
@@ -94,9 +212,12 @@ pub struct PassChanges<'a> {
     /// are seen by their statement list's own minimization, which runs later,
     /// so recording them would only cost time.
     pub(crate) record_dirty_symbols: bool,
+
+    /// Bookkeeping for the demand-driven pass check, empty in full mode.
+    pub(crate) dce: M::PassChanges,
 }
 
-impl<'a> PassChanges<'a> {
+impl<'a, M: Mode> PassChanges<'a, M> {
     pub fn new(references_len: usize, allocator: &'a Allocator) -> Self {
         Self {
             revisit_requested: false,
@@ -106,6 +227,7 @@ impl<'a> PassChanges<'a> {
             reemitted_declarations: FxHashSet::default(),
             dirty_symbols: ArenaVec::new_in(&allocator),
             record_dirty_symbols: false,
+            dce: M::PassChanges::default(),
         }
     }
 
@@ -151,8 +273,6 @@ impl BodyFrame<'_> {
 }
 
 pub struct MinifierState<'a, M: Mode = FullMode> {
-    mode: PhantomData<M>,
-
     /// Source semantics and compression options fixed for the lifetime of this
     /// run.
     config: CompressionConfig,
@@ -162,7 +282,7 @@ pub struct MinifierState<'a, M: Mode = FullMode> {
 
     /// Dense per-pass values, persistent metadata, and optional
     /// reachability data indexed by semantic symbols.
-    pub(crate) symbols: SymbolState<'a>,
+    pub(crate) symbols: SymbolState<'a, M::FactReads<'a>>,
 
     /// Private-name usage scoped by nested classes. This tracks `#name`
     /// strings, not semantic `SymbolId`s, so it deliberately stays outside
@@ -178,11 +298,12 @@ pub struct MinifierState<'a, M: Mode = FullMode> {
 
     /// Per-pass change accumulator populated by typed mutation helpers and
     /// consumed by `compression_pass` after Normalize and every peephole pass.
-    pub(crate) pass_changes: PassChanges<'a>,
+    pub(crate) pass_changes: PassChanges<'a, M>,
 
     /// Reused statement indices for retrying declarations dirtied while the
     /// current statement list was minimized.
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
+
     pub(crate) placement_function_scopes: ArenaVec<'a, ScopeId>,
     pub(crate) placement_bindings: Option<PlacementBindings<'a>>,
 
@@ -216,7 +337,6 @@ impl<'a, M: Mode> MinifierState<'a, M> {
             .collect();
         let symbols = SymbolState::new(source_type, &options, scoping, allocator);
         Self {
-            mode: PhantomData,
             config: CompressionConfig { source_type, options, no_inline },
             comment_moves: (!program.comments.is_empty()).then(Vec::new),
             preserved_comments: PreservedComments::new(&program.comments),
@@ -310,14 +430,39 @@ impl<'a, M: Mode> MinifierState<'a, M> {
 
     /// Record an AST change and schedule the traversal needed to consume it.
     /// Typed mutation helpers use this as their AST-change entry point.
+    #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn record_ast_change(&mut self) {
+        self.pass_changes.dce.record_ast_change();
         self.request_revisit();
+    }
+
+    /// Request a follow-up pass for a rewrite that leaves an already exited node
+    /// foldable without changing a tracked symbol fact.
+    pub(crate) fn request_late_rewrite(&mut self) {
+        self.pass_changes.dce.request_late_rewrite();
     }
 
     /// Return whether the completed pass requested another traversal, then
     /// reset the signal for the next pass.
     pub(crate) fn take_revisit_requested(&mut self) -> bool {
         std::mem::take(&mut self.pass_changes.revisit_requested)
+    }
+
+    #[cfg(debug_assertions)]
+    pub(crate) fn take_change_sites(&mut self) -> ChangeSites {
+        self.pass_changes.dce.take_change_sites()
+    }
+
+    /// Whether another pass can decide anything differently: a fact some
+    /// decision read this pass has changed since, a shape rewrite needs the
+    /// normal traversal, or the flush will change declarations or direct-`eval`
+    /// scope flags, which are not tracked per read. See
+    /// [Demand-driven passes](../docs/CORRECTNESS.md#demand-driven-passes).
+    pub(crate) fn revisit_is_demanded(&self) -> bool {
+        self.pass_changes.dce.late_rewrite()
+            || !self.pass_changes.removed_declarations.is_empty()
+            || self.pass_changes.direct_eval_dropped
+            || self.symbols.read_fact_changed()
     }
 
     /// Whether every per-pass change has been consumed.
@@ -364,5 +509,31 @@ impl<'a> PrivateMemberUsageStack<'a> {
 
     pub fn is_used(&self, name: &Ident<'a>) -> bool {
         self.stack.last().contains(name)
+    }
+}
+
+/// The first few distinct call sites that recorded an AST change. A fixed
+/// array, so debug builds allocate no more than release builds.
+#[cfg(debug_assertions)]
+#[derive(Debug, Default)]
+pub struct ChangeSites([Option<&'static std::panic::Location<'static>>; 8]);
+
+#[cfg(debug_assertions)]
+impl ChangeSites {
+    fn record(&mut self, site: &'static std::panic::Location<'static>) {
+        for slot in &mut self.0 {
+            match slot {
+                Some(recorded) if *recorded == site => return,
+                Some(_) => {}
+                None => {
+                    *slot = Some(site);
+                    return;
+                }
+            }
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &'static std::panic::Location<'static>> {
+        self.0.iter().flatten().copied()
     }
 }
