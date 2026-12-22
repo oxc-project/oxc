@@ -837,6 +837,7 @@ impl Linter {
             is_ts,
             is_jsx,
             has_bom,
+            source_is_ascii: span_converter.source_is_ascii(),
         };
         // `RawTransferMetadata` is at offset `ACTIVE_SIZE` in the block, immediately before the `ChunkFooter`.
         // SAFETY: `Allocator` was created by `FixedSizeAllocator`, so it's a fixed-size allocator,

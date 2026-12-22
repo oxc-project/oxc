@@ -8,6 +8,7 @@ import {
   MODULE_KIND_SCRIPT,
   MODULE_KIND_MODULE,
   MODULE_KIND_COMMONJS,
+  SOURCE_IS_ASCII_FLAG_POS,
 } from "../generated/constants.ts";
 
 // We use the deserializer which removes `ParenthesizedExpression`s from AST,
@@ -35,7 +36,7 @@ import type { ScopeManager } from "./scope.ts";
 import type { Token } from "./tokens.ts";
 import type { BufferViews, Node } from "./types.ts";
 
-const { utf8Slice } = Buffer.prototype;
+const { utf8Slice, latin1Slice } = Buffer.prototype;
 
 // Buffer containing AST. Set before linting a file by `setupSourceForFile`.
 export let buffer: BufferViews | null = null;
@@ -76,7 +77,15 @@ export function initSourceText(): void {
   // in range so they're always valid SMIs.
   // This makes it safe to use `>>` for division on these numbers without risking turning them into negative numbers.
   // So we can use the cheaper `>>` operator instead of `>>>` in various places.
-  sourceText = utf8Slice.call(buffer.uint8, sourceStartPos, sourceStartPos + sourceByteLen);
+  //
+  // Rust side sets a flag in buffer if source text is all ASCII. If it is, decode it as Latin-1,
+  // which is faster than decoding it as UTF-8, and gives the same result for ASCII.
+  const { uint8 } = buffer,
+    sourceEndPos = sourceStartPos + sourceByteLen;
+  sourceText =
+    uint8[SOURCE_IS_ASCII_FLAG_POS] !== 0
+      ? latin1Slice.call(uint8, sourceStartPos, sourceEndPos)
+      : utf8Slice.call(uint8, sourceStartPos, sourceEndPos);
 }
 
 /**

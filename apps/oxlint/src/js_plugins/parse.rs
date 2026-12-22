@@ -191,7 +191,7 @@ unsafe fn parse_raw_impl(
 /// Returns metadata, to be written into end of buffer.
 fn parse_source(
     source: Source<'_>,
-    source_is_ascii: bool,
+    mut source_is_ascii: bool,
     options: &ParserOptions,
 ) -> RawTransferMetadata {
     let ignore_non_fatal_errors = options.ignore_non_fatal_errors.unwrap_or(false);
@@ -264,7 +264,10 @@ fn parse_source(
             None
         } else if has_bom {
             #[expect(clippy::cast_possible_truncation)]
-            Some(Utf8ToUtf16::new_with_offset(source_text, BOM_LEN as u32))
+            let converter = Utf8ToUtf16::new_with_offset(source_text, BOM_LEN as u32);
+            // Check if rest of source without the BOM is ASCII
+            source_is_ascii = converter.source_is_ascii();
+            Some(converter)
         } else {
             Some(Utf8ToUtf16::new(source_text))
         };
@@ -321,5 +324,6 @@ fn parse_source(
         is_ts: source_type.is_typescript(),
         is_jsx: source_type.is_jsx(),
         has_bom,
+        source_is_ascii,
     }
 }

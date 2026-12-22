@@ -63,6 +63,11 @@ export const IS_JSX_FLAG_POS = 2147483581;
 export const HAS_BOM_FLAG_POS = 2147483582;
 
 /**
+ * Byte offset of the `source_is_ascii` flag within the buffer.
+ */
+export const SOURCE_IS_ASCII_FLAG_POS = 2147483583;
+
+/**
  * Byte offset of the tokens offset within the buffer, divided by 4 (for `Int32Array` indexing).
  */
 export const TOKENS_OFFSET_POS_32 = 536870892;

@@ -72,6 +72,8 @@ pub(super) struct Constants {
     is_jsx_pos: u32,
     /// Offset within buffer of `bool` indicating if source text has BOM
     has_bom_pos: u32,
+    /// Offset within buffer of `bool` indicating if source text is all ASCII
+    source_is_ascii_pos: u32,
     /// Offset within buffer of `u32` containing position of lexer `Token`s
     tokens_offset_pos: u32,
     /// Offset within buffer of `u32` containing number of lexer `Token`s
@@ -131,6 +133,8 @@ pub(super) fn get_constants(schema: &Schema) -> Constants {
     let is_ts_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_ts").offset_64();
     let is_jsx_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_jsx").offset_64();
     let has_bom_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("has_bom").offset_64();
+    let source_is_ascii_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("source_is_ascii").offset_64();
     let tokens_offset_pos =
         raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_offset").offset_64();
     let tokens_len_pos =
@@ -183,6 +187,7 @@ pub(super) fn get_constants(schema: &Schema) -> Constants {
         is_ts_pos,
         is_jsx_pos,
         has_bom_pos,
+        source_is_ascii_pos,
         tokens_offset_pos,
         tokens_len_pos,
         non_ascii_strs_end_offset_pos,
@@ -213,6 +218,7 @@ pub(super) fn generate_constants(consts: Constants) -> (String, TokenStream) {
         is_ts_pos,
         is_jsx_pos,
         has_bom_pos,
+        source_is_ascii_pos,
         tokens_offset_pos,
         tokens_len_pos,
         program_offset,
@@ -303,6 +309,11 @@ pub(super) fn generate_constants(consts: Constants) -> (String, TokenStream) {
          * Byte offset of the `has_bom` flag within the buffer.
          */
         export const HAS_BOM_FLAG_POS = {has_bom_pos};
+
+        /**
+         * Byte offset of the `source_is_ascii` flag within the buffer.
+         */
+        export const SOURCE_IS_ASCII_FLAG_POS = {source_is_ascii_pos};
 
         /**
          * Byte offset of the tokens offset within the buffer, divided by 4 (for `Int32Array` indexing).

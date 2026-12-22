@@ -23,6 +23,8 @@ pub struct Utf8ToUtf16 {
     source_start_addr: usize,
     /// UTF-8 offset of end of source text.
     source_end_offset: usize,
+    /// `true` if source text is entirely ASCII.
+    source_is_ascii: bool,
 }
 
 impl Utf8ToUtf16 {
@@ -37,7 +39,8 @@ impl Utf8ToUtf16 {
         // If no translations have been added after the first `0, 0` dummy, then source is entirely ASCII.
         // Remove the dummy entry.
         // Therefore, `translations` always has at least 2 entries, if it has any.
-        if translations.len() == 1 {
+        let source_is_ascii = translations.len() == 1;
+        if source_is_ascii {
             // In conformance tests, force offset conversion to happen on all inputs,
             // even if they are pure ASCII
             if cfg!(feature = "conformance") {
@@ -48,7 +51,7 @@ impl Utf8ToUtf16 {
         }
 
         let (source_start_addr, source_end_offset) = source_location(source_text, 0);
-        Self { translations, source_start_addr, source_end_offset }
+        Self { translations, source_start_addr, source_end_offset, source_is_ascii }
     }
 
     /// Create new [`Utf8ToUtf16`] conversion table from source text with an offset.
@@ -67,8 +70,22 @@ impl Utf8ToUtf16 {
 
         build_translations(source_text, &mut translations, offset);
 
+        // If no translations have been added after the first 2 entries,
+        // then source is entirely ASCII
+        let source_is_ascii = translations.len() == 2;
+
         let (source_start_addr, source_end_offset) = source_location(source_text, offset);
-        Self { translations, source_start_addr, source_end_offset }
+        Self { translations, source_start_addr, source_end_offset, source_is_ascii }
+    }
+
+    /// Returns `true` if the source text which this [`Utf8ToUtf16`] was created from
+    /// is entirely ASCII.
+    ///
+    /// If it was created with [`Utf8ToUtf16::new_with_offset`], that's the source text without
+    /// the bytes trimmed from its start (e.g. a BOM).
+    #[inline]
+    pub fn source_is_ascii(&self) -> bool {
+        self.source_is_ascii
     }
 
     /// Create a [`Utf8ToUtf16Converter`] converter, to convert offsets from UTF-8 to UTF-16.

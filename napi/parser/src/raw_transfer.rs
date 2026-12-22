@@ -423,7 +423,8 @@ fn parse_source(
     let data_offset = ptr::from_ref(data).cast::<u8>() as u32;
 
     // Return metadata, to be written into end of buffer.
-    // `is_jsx` and `has_bom` are only used by Oxlint, so they're always `false` here.
+    // `is_jsx`, `has_bom` and `source_is_ascii` are only used by Oxlint,
+    // so they're always `false` here.
     RawTransferMetadata {
         data_offset,
         tokens_offset,
@@ -432,6 +433,7 @@ fn parse_source(
         is_ts,
         is_jsx: false,
         has_bom: false,
+        source_is_ascii: false,
     }
 }
 

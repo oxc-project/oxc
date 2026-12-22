@@ -245,6 +245,9 @@ pub struct RawTransferMetadata {
     pub is_jsx: bool,
     /// `true` if source text has a BOM. Only used by Oxlint. Always `false` in `napi/parser`.
     pub has_bom: bool,
+    /// `true` if source text is all ASCII. Excludes the BOM, if source text has one.
+    /// Only used by Oxlint. Always `false` in `napi/parser`.
+    pub source_is_ascii: bool,
 }
 
 #[cfg(test)]
