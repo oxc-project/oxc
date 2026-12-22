@@ -95,6 +95,11 @@ and the `drop_*` / `replace_*` helpers keep the table current, so read counts
 drop as soon as a reference is dropped. The checks that read a symbol value's
 counts read the table.
 
+The state and the traversal are generic over a `Mode`, so each pipeline
+compiles its own copy: `FullState` for `minify` and `DceState` for tree-shake-only
+mode. `ctx.is_tree_shake_only()` is a constant in each copy, and code that a
+pipeline cannot reach is dropped.
+
 ### Pass Completion (`compression_pass.rs`)
 
 After normalization and each peephole traversal, pass completion prunes removed

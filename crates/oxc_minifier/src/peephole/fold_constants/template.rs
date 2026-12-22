@@ -9,12 +9,16 @@ use oxc_str::JSStr;
 
 use super::super::PeepholeOptimizations;
 use crate::TraverseCtx;
+use crate::state::{MinifierState, Mode};
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// Inline constant values in template literals
     ///
     /// - `foo${1}bar${i}` => `foo1bar${i}`
-    pub fn inline_template_literal(t: &mut TemplateLiteral<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn inline_template_literal(
+        t: &mut TemplateLiteral<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         // Single pass: compute the side-effect / `evaluate_to_js_string` checks once (previously they
         // ran in an `.any()` pre-scan and then again in the drain loop) and collect the inline-able
         // expressions as `(index, value)`. Bail out cheaply when there is nothing to inline, leaving
@@ -80,7 +84,10 @@ impl<'a> PeepholeOptimizations {
     ///
     /// The nested template evaluates and converts its substitutions in the same order, and its
     /// result is already a string.
-    pub fn inline_nested_template_literals(t: &mut TemplateLiteral<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn inline_nested_template_literals(
+        t: &mut TemplateLiteral<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let (has_nested_template, expression_count) = t.expressions.iter().fold(
             (false, 0),
             |(has_nested_template, expression_count), expr| {
@@ -125,7 +132,7 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn append_template_element(
         left: &mut TemplateElement<'a>,
         right: &TemplateElement<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         left.tail = right.tail;
         if right.value.raw.is_empty() {

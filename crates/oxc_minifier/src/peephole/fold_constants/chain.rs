@@ -7,9 +7,13 @@ use oxc_ecmascript::{
 
 use super::super::PeepholeOptimizations;
 use crate::TraverseCtx;
+use crate::state::{MinifierState, Mode};
 
-impl<'a> PeepholeOptimizations {
-    pub fn fold_chain_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
+    pub fn fold_chain_expr(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::ChainExpression(e) = expr else { return };
         let span = e.span;
         match try_fold_chain_at_element(&mut e.expression, ctx) {
@@ -71,9 +75,9 @@ enum ChainFold<'a> {
 /// Nested `ChainExpression`s (e.g. `(a?.b)?.c`) are not descended into —
 /// the compressor's separate flattening pass merges them into a single
 /// chain on a later iteration, after which this fold fires.
-fn try_fold_chain_at_element<'a>(
+fn try_fold_chain_at_element<'a, M: Mode>(
     elem: &mut ChainElement<'a>,
-    ctx: &TraverseCtx<'a>,
+    ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
 ) -> ChainFold<'a> {
     let (optional, base) = match elem {
         ChainElement::CallExpression(c) => {
@@ -90,7 +94,10 @@ fn try_fold_chain_at_element<'a>(
     try_fold_chain_step(optional, base, ctx)
 }
 
-fn try_fold_chain_at_expr<'a>(expr: &mut Expression<'a>, ctx: &TraverseCtx<'a>) -> ChainFold<'a> {
+fn try_fold_chain_at_expr<'a, M: Mode>(
+    expr: &mut Expression<'a>,
+    ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+) -> ChainFold<'a> {
     let (optional, base) = match expr {
         Expression::CallExpression(c) => {
             let c = &mut **c;
@@ -104,10 +111,10 @@ fn try_fold_chain_at_expr<'a>(expr: &mut Expression<'a>, ctx: &TraverseCtx<'a>) 
     try_fold_chain_step(optional, base, ctx)
 }
 
-fn try_fold_chain_step<'a>(
+fn try_fold_chain_step<'a, M: Mode>(
     optional_mut: &mut bool,
     base: &mut Expression<'a>,
-    ctx: &TraverseCtx<'a>,
+    ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
 ) -> ChainFold<'a> {
     let optional = *optional_mut;
     match try_fold_chain_at_expr(base, ctx) {
@@ -141,11 +148,11 @@ fn member_expression_optional_and_object_mut<'a, 'b>(
     }
 }
 
-fn try_fold_at_optional<'a>(
+fn try_fold_at_optional<'a, M: Mode>(
     optional: &mut bool,
     base: &mut Expression<'a>,
     has_optional: bool,
-    ctx: &TraverseCtx<'a>,
+    ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
 ) -> Option<ChainFold<'a>> {
     if !*optional || has_optional {
         return None;

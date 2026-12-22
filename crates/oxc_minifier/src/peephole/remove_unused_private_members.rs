@@ -3,15 +3,19 @@ use oxc_ecmascript::side_effects::MayHaveSideEffects;
 use oxc_str::Ident;
 
 use crate::TraverseCtx;
+use crate::state::{MinifierState, Mode};
 
 use super::PeepholeOptimizations;
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// Remove unused private fields and methods from class body
     ///
     /// This function uses the private member usage collected during the main traverse
     /// to remove unused private fields and methods from the class body.
-    pub fn remove_unused_private_members(body: &mut ClassBody<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn remove_unused_private_members(
+        body: &mut ClassBody<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.current_scope_flags().contains_direct_eval() {
             return;
         }

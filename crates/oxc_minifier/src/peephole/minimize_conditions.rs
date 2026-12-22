@@ -8,14 +8,18 @@ use oxc_ecmascript::{
 use oxc_span::GetSpan;
 use oxc_syntax::precedence::GetPrecedence;
 
-use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
+use crate::{
+    CompressOptionsUnused, TraverseCtx,
+    generated::ancestor::Ancestor,
+    state::{MinifierState, Mode},
+};
 
 use super::PeepholeOptimizations;
 
 /// Minimize Conditions
 ///
 /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/PeepholeMinimizeConditions.java>
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     // The goal of this function is to "rotate" the AST if it's possible to use the
     // left-associative property of the operator to avoid unnecessary parentheses.
     //
@@ -27,7 +31,7 @@ impl<'a> PeepholeOptimizations {
         op: LogicalOperator,
         a: Expression<'a>,
         b: Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         // "(a, b) op c" => "a, b op c"
         if let Expression::SequenceExpression(mut sequence_expr) = a {
@@ -104,7 +108,10 @@ impl<'a> PeepholeOptimizations {
     //  ^^^^^^^^^^^^^^ `ctx.expression_value_type(&e.left).is_boolean()` is `true`.
     // `x >> +y !== 0` -> `!!(x >> +y)`
     //  ^^^^^^^ `e.left.is_int32_or_uint32(ctx)` is `true`.
-    pub fn minimize_binary(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn minimize_binary(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::BinaryExpression(e) = expr else { return };
         if !e.operator.is_equality() {
             return;
@@ -168,7 +175,10 @@ impl<'a> PeepholeOptimizations {
     ///
     /// In `IsLooselyEqual`, `true` and `false` are converted to `1` and `0` first.
     /// <https://tc39.es/ecma262/multipage/abstract-operations.html#sec-islooselyequal>
-    pub fn minimize_loose_boolean(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn minimize_loose_boolean(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::BinaryExpression(e) = e else { return };
         if !matches!(e.operator, BinaryOperator::Equality | BinaryOperator::Inequality) {
             return;
@@ -213,7 +223,7 @@ impl<'a> PeepholeOptimizations {
     /// This can only be done for resolved identifiers as this would avoid setting `a` when `a` is truthy.
     pub fn minimize_normal_assignment_to_combined_logical_assignment(
         expr: &mut AssignmentExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if !ctx.supports_feature(ESFeature::ES2021LogicalAssignmentOperators)
             || !matches!(expr.operator, AssignmentOperator::Assign)
@@ -252,7 +262,7 @@ impl<'a> PeepholeOptimizations {
     /// Compress `a = a + b` to `a += b`
     pub fn minimize_normal_assignment_to_combined_assignment(
         expr: &mut AssignmentExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if !matches!(expr.operator, AssignmentOperator::Assign) {
             return;
@@ -275,7 +285,7 @@ impl<'a> PeepholeOptimizations {
     /// `return x += y` → `return x + y` when the assignment is the only read of a local.
     pub fn minimize_returned_assignment(
         assign: &mut AssignmentExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         if !matches!(
             ctx.parent(),
@@ -331,7 +341,7 @@ impl<'a> PeepholeOptimizations {
     #[expect(clippy::float_cmp)]
     pub fn minimize_assignment_to_update_expression(
         expr: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let Expression::AssignmentExpression(e) = expr else { return };
         if e.operator != AssignmentOperator::Subtraction || !e.left.is_simple_assignment_target() {

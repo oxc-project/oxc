@@ -8,9 +8,9 @@ use rustc_hash::FxHashSet;
 use oxc_syntax::scope::{ScopeFlags, ScopeId};
 
 use super::TraverseCtx;
-use crate::state::MinifierState;
+use crate::state::{MinifierState, Mode};
 
-impl<'a> TraverseCtx<'a, MinifierState<'a>> {
+impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
     /// Remove this pass's dropped references from `Scoping`.
     pub(crate) fn prune_removed_references(&mut self) {
         // Disjoint-field borrows: `state.pass_changes` and `scoping` don't overlap.

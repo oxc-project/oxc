@@ -9,7 +9,12 @@ use oxc_semantic::ScopeFlags;
 use oxc_span::GetSpan;
 use oxc_str::Ident;
 
-use crate::{TraverseCtx, keep_var::KeepVar, symbol_metadata::FunctionSummary};
+use crate::{
+    TraverseCtx,
+    keep_var::KeepVar,
+    state::{MinifierState, Mode},
+    symbol_metadata::FunctionSummary,
+};
 
 use super::{PeepholeOptimizations, minimize_statements::Jump};
 
@@ -19,10 +24,13 @@ use super::{PeepholeOptimizations, minimize_statements::Jump};
 ///
 /// See `KeepVar` at the end of this file for `var` hoisting logic.
 /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/PeepholeRemoveDeadCode.java>
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// Remove block from single line blocks
     /// `{ block } -> block`
-    pub fn try_optimize_block(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_optimize_block(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::BlockStatement(s) = stmt else { return };
         match s.body.len() {
             0 => {
@@ -72,7 +80,7 @@ impl<'a> PeepholeOptimizations {
     }
 
     #[expect(clippy::float_cmp)]
-    pub fn try_fold_if(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_fold_if(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>) {
         let Statement::IfStatement(if_stmt) = stmt else { return };
         if if_stmt.alternate.as_ref().is_some_and(Self::is_statement_empty) {
             if_stmt.alternate = None;
@@ -155,7 +163,10 @@ impl<'a> PeepholeOptimizations {
         });
     }
 
-    pub(super) fn fold_empty_if(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn fold_empty_if(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         ctx.replace_statement_with(stmt, |stmt, ctx| {
             let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
             let IfStatement { mut test, span, .. } = if_stmt.unbox();
@@ -188,7 +199,7 @@ impl<'a> PeepholeOptimizations {
         )
     }
 
-    pub fn try_fold_for(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_fold_for(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>) {
         let Statement::ForStatement(for_stmt) = stmt else { return };
         if let Some(init) = &mut for_stmt.init
             && let Some(init_expr) = init.as_expression_mut()
@@ -282,7 +293,10 @@ impl<'a> PeepholeOptimizations {
     /// ```js
     /// a: break a;
     /// ```
-    pub fn try_fold_labeled(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_fold_labeled(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::LabeledStatement(s) = stmt else { return };
         let id = s.label.name;
 
@@ -320,7 +334,10 @@ impl<'a> PeepholeOptimizations {
     /// ```
     ///
     /// Labeled function declarations are kept to preserve their sloppy-mode hoisting.
-    pub fn remove_unused_label(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn remove_unused_label(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::LabeledStatement(labeled) = stmt else { return };
         let label = labeled.label.name;
         let rewriter = LabelJumpRewriter::rewrite(&mut labeled.body, label);
@@ -336,7 +353,10 @@ impl<'a> PeepholeOptimizations {
         });
     }
 
-    pub fn try_fold_expression_stmt(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_fold_expression_stmt(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::ExpressionStatement(expr_stmt) = stmt else { return };
         if Self::remove_unused_expression(&mut expr_stmt.expression, ctx) {
             let new_stmt = Statement::new_empty_statement(expr_stmt.span, ctx);
@@ -344,7 +364,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub fn try_fold_switch(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_fold_switch(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::SwitchStatement(switch_stmt) = stmt else { return };
 
         // Remove empty case clauses that don't affect behavior.
@@ -433,7 +456,7 @@ impl<'a> PeepholeOptimizations {
         is_empty && stmt.test.as_ref().is_none_or(Expression::is_literal)
     }
 
-    pub fn try_fold_try(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_fold_try(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>) {
         let Statement::TryStatement(s) = stmt else { return };
         if s.block.body.is_empty()
             && let Some(handler) = &mut s.handler
@@ -483,7 +506,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Try folding conditional expression (?:) if the condition results of the condition is known.
-    pub fn try_fold_conditional_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_fold_conditional_expression(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::ConditionalExpression(e) = expr else { return };
         let Some(v) = e.test.evaluate_value_to_boolean(ctx) else { return };
 
@@ -506,7 +532,10 @@ impl<'a> PeepholeOptimizations {
         });
     }
 
-    pub fn remove_sequence_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn remove_sequence_expression(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::SequenceExpression(e) = expr else { return };
         let should_keep_as_sequence_expr = e
             .expressions
@@ -551,7 +580,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub fn keep_track_of_pure_functions(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn keep_track_of_pure_functions(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         match stmt {
             Statement::FunctionDeclaration(f) => {
                 if let Some(body) = &f.body {
@@ -627,7 +659,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn is_pure_function_params(params: &FormalParameters<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn is_pure_function_params(
+        params: &FormalParameters<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         // Destructuring can throw. Default initializers run for missing or `undefined`
         // arguments, and function summaries are call-independent, so reject an initializer
         // that may have side effects. TDZ-only throws follow the minifier's documented
@@ -640,7 +675,7 @@ impl<'a> PeepholeOptimizations {
 
     pub(super) fn classify_function_expression_summary(
         f: &Function<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> FunctionSummary {
         if f.r#async || f.generator || !Self::is_pure_function_params(&f.params, ctx) {
             return FunctionSummary::Unknown;
@@ -665,7 +700,7 @@ impl<'a> PeepholeOptimizations {
         generator: bool,
         body_has_side_effects: bool,
         returns_undefined: bool,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if r#async || generator || !Self::is_pure_function_params(params, ctx) {
             return;
@@ -706,7 +741,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub fn remove_dead_code_call_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn remove_dead_code_call_expression(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::CallExpression(e) = expr else { return };
         let returns_undefined = match &e.callee {
             Expression::Identifier(ident) => {
@@ -741,7 +779,7 @@ impl<'a> PeepholeOptimizations {
     /// * `access_value` - The expression that may need to be kept as indirect reference (`foo.bar` in the example above)
     pub fn should_keep_indirect_access(
         access_value: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         // Example case: `x = (0, class {})` (`x.name === ""`) -> `x = class {}` (`x.name === "x"`)
         if ctx.is_expression_whose_name_needs_to_be_kept(access_value)
@@ -787,7 +825,7 @@ impl<'a> PeepholeOptimizations {
     ///
     /// Destructuring targets and member assignments do not name the value.
     /// `__proto__: class {}` does not either, but it is kept for simplicity.
-    fn is_named_evaluation_position(ctx: &TraverseCtx<'a>) -> bool {
+    fn is_named_evaluation_position(ctx: &TraverseCtx<'a, MinifierState<'a, M>>) -> bool {
         match ctx.parent() {
             Ancestor::AssignmentExpressionRight(assign) => {
                 let operator = *assign.operator();
@@ -817,7 +855,7 @@ impl<'a> PeepholeOptimizations {
     pub fn preserve_indirect_access(
         span: Span,
         expr: Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         Expression::new_sequence_expression(
             span.merge(expr.span()),
@@ -830,7 +868,7 @@ impl<'a> PeepholeOptimizations {
     pub fn preserve_indirect_access_if_needed(
         span: Span,
         expr: Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         if Self::should_keep_indirect_access(&expr, ctx) {
             Self::preserve_indirect_access(span, expr, ctx)
@@ -839,7 +877,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub fn remove_dead_code_exit_class_body(body: &mut ClassBody<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn remove_dead_code_exit_class_body(
+        body: &mut ClassBody<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let len = body.body.len();
         body.body.retain(|e| !matches!(e, ClassElement::StaticBlock(s) if s.body.is_empty()));
         if body.body.len() != len {

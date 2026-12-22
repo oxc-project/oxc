@@ -3,10 +3,11 @@ use oxc_ast::ast::*;
 use oxc_syntax::identifier::is_identifier_name_patched;
 
 use crate::TraverseCtx;
+use crate::state::{FullMode, MinifierState, Mode};
 
 use super::PeepholeOptimizations;
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// Converts property accesses from quoted string or bracket access syntax to dot or unquoted string
     /// syntax, where possible. Dot syntax is more compact.
     ///
@@ -16,7 +17,7 @@ impl<'a> PeepholeOptimizations {
     /// `foo?.['bar']` -> `foo?.bar`
     pub fn convert_to_dotted_properties(
         expr: &mut MemberExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let MemberExpression::ComputedMemberExpression(e) = expr else { return };
         let Expression::StringLiteral(s) = &e.expression else { return };
@@ -37,7 +38,9 @@ impl<'a> PeepholeOptimizations {
         if e.optional {
             return;
         }
-        if let Some(n) = TraverseCtx::string_to_equivalent_number_value(v) {
+        if let Some(n) =
+            TraverseCtx::<MinifierState<'_, FullMode>>::string_to_equivalent_number_value(v)
+        {
             let new_expr = Expression::new_numeric_literal(s.span, n, None, ctx);
             ctx.replace_expression(&mut e.expression, new_expr);
         }

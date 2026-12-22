@@ -14,16 +14,23 @@ use oxc_ecmascript::{
 use oxc_span::GetSpan;
 
 use super::PeepholeOptimizations;
-use crate::{TraverseCtx, generated::ancestor::Ancestor};
+use crate::{
+    TraverseCtx,
+    generated::ancestor::Ancestor,
+    state::{MinifierState, Mode},
+};
 
 pub(super) use logical::is_cjs_module_exports_hint;
 
 /// Constant Folding
 ///
 /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/PeepholeFoldConstants.java>
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     #[expect(clippy::float_cmp)]
-    pub fn fold_unary_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn fold_unary_expr(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::UnaryExpression(e) = expr else { return };
         match e.operator {
             // Do not fold `void 0` back to `undefined`.
@@ -75,11 +82,14 @@ impl<'a> PeepholeOptimizations {
     /// Whether the current node is the operand of `delete`. `delete "a".length` deletes a
     /// non-configurable property, so it is false (or throws in strict mode), while deleting the
     /// folded value would be true.
-    pub(super) fn is_delete_argument(ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn is_delete_argument(ctx: &TraverseCtx<'a, MinifierState<'a, M>>) -> bool {
         matches!(ctx.parent(), Ancestor::UnaryExpressionArgument(unary) if unary.operator().is_delete())
     }
 
-    pub fn fold_static_member_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn fold_static_member_expr(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::StaticMemberExpression(e) = expr else { return };
         if Self::is_delete_argument(ctx) {
             return;
@@ -97,7 +107,10 @@ impl<'a> PeepholeOptimizations {
         ctx.replace_expression(expr, changed);
     }
 
-    pub fn fold_computed_member_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn fold_computed_member_expr(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::ComputedMemberExpression(e) = expr else { return };
         if Self::is_delete_argument(ctx) {
             return;
@@ -112,7 +125,10 @@ impl<'a> PeepholeOptimizations {
         ctx.replace_expression(expr, changed);
     }
 
-    pub fn fold_call_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn fold_call_expression(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::CallExpression(e) = expr else { return };
         if !ctx.is_global_expr("Number", &e.callee) {
             return;
@@ -152,8 +168,14 @@ impl<'a> PeepholeOptimizations {
         ctx.replace_expression(expr, new_expr);
     }
 
-    pub fn fold_object_exp(e: &mut ObjectExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        fn should_fold_spread_element<'a>(e: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    pub fn fold_object_exp(
+        e: &mut ObjectExpression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
+        fn should_fold_spread_element<'a, M: Mode>(
+            e: &Expression<'a>,
+            ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+        ) -> bool {
             match e {
                 Expression::ArrayExpression(o) if o.elements.is_empty() => true,
                 Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_) => true,
@@ -232,7 +254,7 @@ impl<'a> PeepholeOptimizations {
 
     fn is_spread_inlineable_object_literal(
         e: &ObjectExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         e.properties.iter().all(|p| match p {
             ObjectPropertyKind::SpreadProperty(_) => true,

@@ -70,7 +70,7 @@ use crate::{
     TraverseCtx,
     compression_pass::has_unique_span,
     oracle_journal::{At, OracleJournal},
-    state::MinifierState,
+    state::{MinifierState, Mode},
     symbol_value::ReferenceCounts,
     traverse_context::{
         RedeclaredBindings, as_direct_eval_call, catch_parameter_symbol, redeclared_symbols,
@@ -83,7 +83,10 @@ use crate::{
 /// and pruned declarations, but before it resets
 /// [`crate::state::PassChanges`], which still holds this pass's removed
 /// references and pruned declarations. See the module docs for the checks.
-pub fn assert_semantic_consistent(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) {
+pub fn assert_semantic_consistent<'a, M: Mode>(
+    program: &Program<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+) {
     let scoping = ctx.scoping.scoping();
     let MinifierState {
         pass_changes,
@@ -423,7 +426,10 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
 /// Record where every reference in `program` is, so a later failure can name
 /// the span of a reference that was dropped without a helper. Run before
 /// Normalize; every oracle walk refreshes the spans after that.
-pub fn record_reference_spans(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) {
+pub fn record_reference_spans<'a, M: Mode>(
+    program: &Program<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+) {
     struct SpanRecorder<'j>(&'j mut OracleJournal);
     impl<'a> Visit<'a> for SpanRecorder<'_> {
         fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {

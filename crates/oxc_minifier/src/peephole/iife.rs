@@ -15,16 +15,20 @@ use oxc_syntax::{reference::ReferenceId, scope::ScopeFlags, symbol::SymbolId};
 use crate::{
     TraverseCtx,
     generated::ancestor::Ancestor,
+    state::{FullMode, MinifierState, Mode},
     symbol_value::{FreshValueKind, InitializedValue, ValueOrigin},
 };
 
 use super::PeepholeOptimizations;
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// Seed parameter constants before traversing an immediately invoked function.
     /// The arguments stay at the call site, preserving their evaluation order.
     #[inline(never)]
-    pub(super) fn init_iife_parameter_values(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn init_iife_parameter_values(
+        call: &CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let params = match &call.callee {
             Expression::ArrowFunctionExpression(arrow) => &arrow.params,
             Expression::FunctionExpression(function) => {
@@ -81,7 +85,7 @@ impl<'a> PeepholeOptimizations {
     /// and to allow `(async () => {})()` / `(function* () {})()` (whose return
     /// value isn't a meaningful result) to collapse in those positions too.
     /// Fixes <https://github.com/oxc-project/oxc/issues/17480>.
-    fn is_expression_result_unused(ctx: &TraverseCtx<'a>) -> bool {
+    fn is_expression_result_unused(ctx: &TraverseCtx<'a, MinifierState<'a, M>>) -> bool {
         match ctx.parent() {
             Ancestor::ExpressionStatementExpression(_) => true,
             // `using` runs [Symbol.dispose] at scope exit even for unused bindings.
@@ -99,7 +103,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     #[inline(never)]
-    pub(super) fn unwrap_iife_with_local(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn unwrap_iife_with_local(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::CallExpression(call) = expr else { return };
         let call = &mut **call;
         let [argument] = call.arguments.as_mut_slice() else { return };
@@ -269,7 +276,7 @@ impl<'a> PeepholeOptimizations {
     fn promotable_iife_body<'b>(
         statements: &'b mut [Statement<'a>],
         scope_id: ScopeId,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<PromotableBody<'a, 'b>> {
         const MAX_LOCALS: usize = 3;
         let (Statement::ReturnStatement(ret), prefix) = statements.split_last_mut()? else {
@@ -356,7 +363,7 @@ impl<'a> PeepholeOptimizations {
         is_arrow: bool,
         param: &BindingIdentifier<'a>,
         argument: &mut Argument<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let Expression::BinaryExpression(binary) = result else { return None };
         let binary = binary.as_mut();
@@ -410,7 +417,7 @@ impl<'a> PeepholeOptimizations {
         name: Ident<'a>,
         binding: SymbolId,
         reads: usize,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let wrapper_len = "(=>)()".len() + param.name.len() + name.len();
         let growth = reads.saturating_mul(name.len().saturating_sub(param.name.len()));
@@ -418,7 +425,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Leave a single-use initializer available for statement-level inlining.
-    fn keep_single_use_initializer(binding: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    fn keep_single_use_initializer(
+        binding: SymbolId,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let references = ctx.state.symbols.references(binding);
         references.has_single_read()
             && !references.has_writes()
@@ -429,7 +439,7 @@ impl<'a> PeepholeOptimizations {
 
     fn stable_iife_argument(
         argument: &Argument<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<(Ident<'a>, SymbolId)> {
         let Argument::Identifier(ident) = argument else { return None };
         let scoping = ctx.scoping();
@@ -447,7 +457,10 @@ impl<'a> PeepholeOptimizations {
         Some((ident.name, symbol_id))
     }
 
-    pub(super) fn substitute_iife_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn substitute_iife_call(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::CallExpression(call) = expr else { return };
         let Some(result) = Self::take_iife_result(call, ctx) else { return };
         let replacement = Self::prepend_iife_argument_effects(call, result, ctx);
@@ -458,7 +471,7 @@ impl<'a> PeepholeOptimizations {
     /// The caller preserves the effects of any arguments we leave behind.
     fn take_iife_result(
         call: &mut CallExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let IifeCallee { params, scope_id, async_or_generator, body } =
             Self::iife_callee(&mut call.callee, ctx)?;
@@ -555,7 +568,7 @@ impl<'a> PeepholeOptimizations {
         params: &FormalParameters<'a>,
         arguments: &mut ArenaVec<'a, Argument<'a>>,
         body: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let Expression::Identifier(ident) = body else { return None };
         let scoping = ctx.scoping();
@@ -600,7 +613,7 @@ impl<'a> PeepholeOptimizations {
         body: &mut Expression<'a>,
         flags: ScopeFlags,
         is_pure: bool,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let scoping = ctx.scoping();
         if let Expression::AssignmentExpression(assign) = body
@@ -737,7 +750,7 @@ impl<'a> PeepholeOptimizations {
     fn first_iife_read_mut<'b>(
         mut expr: &'b mut Expression<'a>,
         reference_id: ReferenceId,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<&'b mut Expression<'a>> {
         loop {
             expr = match expr {
@@ -771,7 +784,7 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn take_iife_block(
         call: &mut CallExpression<'a>,
         destination: ScopeId,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Statement<'a>> {
         if call.optional || (call.pure && ctx.annotations()) || ctx.state.is_no_inline(call.span) {
             return None;
@@ -891,7 +904,7 @@ impl<'a> PeepholeOptimizations {
         body: &mut FunctionBody<'a>,
         scope_id: ScopeId,
         destination: ScopeId,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<ScopeId> {
         let scoping = ctx.scoping();
         let flags = scoping.scope_flags(scope_id);
@@ -956,7 +969,7 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn rename_local_references(
         names: &ArenaHashMap<'a, SymbolId, Ident<'a>>,
         body: &mut FunctionBody<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if !names.is_empty() {
             LocalReferenceRenamer { names, ctx }.visit_function_body(body);
@@ -965,7 +978,7 @@ impl<'a> PeepholeOptimizations {
 
     fn iife_callee<'b>(
         callee: &'b mut Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<IifeCallee<'a, 'b>> {
         match callee {
             Expression::FunctionExpression(function) => {
@@ -998,14 +1011,17 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn is_iife_name_unused(id: Option<&BindingIdentifier<'a>>, ctx: &TraverseCtx<'a>) -> bool {
+    fn is_iife_name_unused(
+        id: Option<&BindingIdentifier<'a>>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         id.is_none_or(|id| ctx.symbol_has_no_live_references(id.symbol_id()))
     }
 
     fn prepend_iife_argument_effects(
         call: &mut CallExpression<'a>,
         result: Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         let span = call.span;
         if !call.arguments.is_empty() {
@@ -1090,12 +1106,12 @@ struct PromotableBody<'a, 'b> {
     result: &'b mut Expression<'a>,
 }
 
-struct LocalReferenceRenamer<'a, 'b> {
+struct LocalReferenceRenamer<'a, 'b, M: Mode = FullMode> {
     names: &'b ArenaHashMap<'a, SymbolId, Ident<'a>>,
-    ctx: &'b mut TraverseCtx<'a>,
+    ctx: &'b mut TraverseCtx<'a, MinifierState<'a, M>>,
 }
 
-impl<'a> VisitJsMut<'a> for LocalReferenceRenamer<'a, '_> {
+impl<'a, M: Mode> VisitJsMut<'a> for LocalReferenceRenamer<'a, '_, M> {
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
         if let Some(symbol_id) = self.ctx.scoping().get_reference(ident.reference_id()).symbol_id()
             && let Some(&name) = self.names.get(&symbol_id)
@@ -1110,15 +1126,15 @@ impl<'a> VisitJsMut<'a> for LocalReferenceRenamer<'a, '_> {
     }
 }
 
-struct IifeBindingRenamer<'a, 'b> {
+struct IifeBindingRenamer<'a, 'b, M: Mode = FullMode> {
     symbol_id: SymbolId,
     name: Ident<'a>,
     binding: Option<SymbolId>,
     locals: &'b [VariableDeclarator<'a>],
-    ctx: &'b mut TraverseCtx<'a>,
+    ctx: &'b mut TraverseCtx<'a, MinifierState<'a, M>>,
 }
 
-impl<'a> VisitJsMut<'a> for IifeBindingRenamer<'a, '_> {
+impl<'a, M: Mode> VisitJsMut<'a> for IifeBindingRenamer<'a, '_, M> {
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
         let Some(symbol_id) = self.ctx.scoping().get_reference(ident.reference_id()).symbol_id()
         else {
@@ -1144,7 +1160,10 @@ impl<'a> VisitJsMut<'a> for IifeBindingRenamer<'a, '_> {
     }
 }
 
-fn expand_renamed_shorthand<'a>(property: &mut ObjectProperty<'a>, ctx: &mut TraverseCtx<'a>) {
+fn expand_renamed_shorthand<'a, M: Mode>(
+    property: &mut ObjectProperty<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+) {
     if property.shorthand
         && let Expression::Identifier(ident) = &property.value
         && !property.key.is_specific_id(ident.name)
@@ -1153,14 +1172,14 @@ fn expand_renamed_shorthand<'a>(property: &mut ObjectProperty<'a>, ctx: &mut Tra
     }
 }
 
-struct IifeArgumentInliner<'a, 'b> {
+struct IifeArgumentInliner<'a, 'b, M: Mode = FullMode> {
     reads: &'b [(ReferenceId, usize)],
     arguments: Option<&'b mut [Argument<'a>]>,
     remaining: usize,
-    ctx: &'b mut TraverseCtx<'a>,
+    ctx: &'b mut TraverseCtx<'a, MinifierState<'a, M>>,
 }
 
-impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
+impl<'a, M: Mode> VisitJsMut<'a> for IifeArgumentInliner<'a, '_, M> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         if self.remaining == 0 {
             return;

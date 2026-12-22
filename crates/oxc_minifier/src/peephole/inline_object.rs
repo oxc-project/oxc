@@ -10,7 +10,12 @@ use oxc_span::GetSpan;
 use oxc_syntax::number::ToJsString;
 
 use super::PeepholeOptimizations;
-use crate::{TraverseCtx, generated::ancestor::Ancestor, symbol_value::FreshValueKind};
+use crate::{
+    TraverseCtx,
+    generated::ancestor::Ancestor,
+    state::{FullMode, MinifierState, Mode},
+    symbol_value::FreshValueKind,
+};
 
 #[derive(Default)]
 pub struct ObjectReads<'a> {
@@ -44,10 +49,10 @@ enum PropertyState<'a> {
 }
 
 impl<'a> ObjectReads<'a> {
-    fn register(
+    fn register<M: Mode>(
         ident: &BindingIdentifier<'a>,
         object: &ObjectExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let symbol_id = ident.symbol_id();
         let usage = ctx.state.symbols.usage(symbol_id);
@@ -93,9 +98,9 @@ impl<'a> ObjectReads<'a> {
         );
     }
 
-    fn for_reference<'ctx>(
+    fn for_reference<'ctx, M: Mode>(
         ident: &IdentifierReference<'a>,
-        ctx: &'ctx mut TraverseCtx<'a>,
+        ctx: &'ctx mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<&'ctx mut Self> {
         let symbol_id = ctx.scoping().get_reference(ident.reference_id()).symbol_id()?;
         if ctx.state.symbols.value(symbol_id)?.kind != FreshValueKind::Object
@@ -130,7 +135,7 @@ impl<'a> ObjectReads<'a> {
         self.properties.clear();
     }
 
-    pub(super) fn finish_pass(ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn finish_pass<M: Mode>(ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>) {
         let scoping = ctx.scoping.scoping();
         let mut revisit = false;
         ctx.state.symbols.object_reads.retain(|&symbol_id, object| {
@@ -155,7 +160,11 @@ impl<'a> ObjectReads<'a> {
         }
     }
 
-    fn resolve(&mut self, object: &ObjectExpression<'a>, ctx: &TraverseCtx<'a>) -> Option<()> {
+    fn resolve<M: Mode>(
+        &mut self,
+        object: &ObjectExpression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> Option<()> {
         for property in &object.properties {
             let name = property.key()?.literal_name()?;
             if name == "__proto__" || property.may_have_side_effects(ctx) {
@@ -193,7 +202,11 @@ impl<'a> ObjectReads<'a> {
         }
     }
 
-    fn prune_properties(&self, object: &mut ObjectExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn prune_properties<M: Mode>(
+        &self,
+        object: &mut ObjectExpression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         object.properties.retain(|property| {
             let name = property.key().and_then(PropertyKey::literal_name).unwrap();
             if self
@@ -219,10 +232,13 @@ impl Property<'_> {
         let budget = access_size + 2 * access_size / (self.reads - 1);
         match value {
             ConstantValue::String(value) => {
-                PeepholeOptimizations::is_escaped_template_literal_shorter(*value, budget - 1)
+                PeepholeOptimizations::<FullMode>::is_escaped_template_literal_shorter(
+                    *value,
+                    budget - 1,
+                )
             }
             ConstantValue::Number(value) => {
-                PeepholeOptimizations::number_literal_source_len(*value)
+                PeepholeOptimizations::<FullMode>::number_literal_source_len(*value)
                     .is_some_and(|len| len <= budget)
             }
             ConstantValue::BigInt(_) => false,
@@ -233,7 +249,7 @@ impl Property<'_> {
     }
 }
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     fn object_member_key(member: &MemberExpression<'a>) -> Option<StaticPropertyName<'a>> {
         match member {
             MemberExpression::ComputedMemberExpression(computed)
@@ -248,7 +264,7 @@ impl<'a> PeepholeOptimizations {
     /// `({ a: 1, b: 2 }).b` → `2`
     pub(super) fn try_fold_object_property_access(
         member: &mut MemberExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let name = Self::object_member_key(member)?;
         let Expression::ObjectExpression(object) = member.object_mut() else { return None };
@@ -276,7 +292,10 @@ impl<'a> PeepholeOptimizations {
         Some(value.take_in(ctx))
     }
 
-    pub(super) fn visit_object_member(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn visit_object_member(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.state.symbols.object_reads.is_empty() {
             return;
         }
@@ -303,7 +322,7 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn init_object_properties(
         ident: &BindingIdentifier<'a>,
         object: &mut ObjectExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let symbol_id = ident.symbol_id();
         let Some(reads) = ctx.state.symbols.object_reads.get(&symbol_id) else {

@@ -11,14 +11,15 @@ use oxc_syntax::operator::BinaryOperator;
 
 use super::super::PeepholeOptimizations;
 use crate::TraverseCtx;
+use crate::state::{MinifierState, Mode};
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// Lower bound for the minified size of a string addition operand, along with
     /// whether folding it would materialize a non-inlineable tracked constant or a call
     /// that `replace_known_global_methods` kept because its value prints longer.
     fn string_expression_size_lower_bound(
         expr: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<(usize, bool)> {
         let result = match expr {
             Expression::StringLiteral(lit) => {
@@ -62,7 +63,10 @@ impl<'a> PeepholeOptimizations {
 
     /// The length of a concatenation of string literals and tracked string
     /// constants, without building the string. `None` for other operands.
-    fn string_concatenation_len(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> Option<usize> {
+    fn string_concatenation_len(
+        expr: &Expression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> Option<usize> {
         match expr {
             Expression::StringLiteral(lit) => Some(lit.value.len()),
             Expression::Identifier(ident) => {
@@ -84,7 +88,7 @@ impl<'a> PeepholeOptimizations {
     fn string_fold_is_longer(
         e: &BinaryExpression<'a>,
         result_len: impl FnOnce() -> Option<usize>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let Some((left_size, left_has_non_inlineable)) =
             Self::string_expression_size_lower_bound(&e.left, ctx)
@@ -103,7 +107,7 @@ impl<'a> PeepholeOptimizations {
     // Simplified version of `tryFoldAdd` from closure compiler.
     pub(super) fn try_fold_add(
         e: &mut BinaryExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         if !e.may_have_side_effects(ctx) {
             // Every link of a long chain is visited, so reject before evaluating
@@ -186,7 +190,7 @@ impl<'a> PeepholeOptimizations {
         left_expr: &mut Expression<'a>,
         right_expr: &mut Expression<'a>,
         parent_span: Span,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         if let Expression::TemplateLiteral(left) = left_expr {
             // "`${a}b` + `x${y}`" => "`${a}bx${y}`"

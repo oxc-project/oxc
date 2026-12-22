@@ -46,9 +46,9 @@ impl WalkConfig {
                     TraverseCtx,
                 };
             },
-            trait_bound: quote! { Tr: Traverse<'a> },
-            ctx_ty: quote! { TraverseCtx<'a> },
-            has_state: false,
+            trait_bound: quote! { Tr: Traverse<'a, State> },
+            ctx_ty: quote! { TraverseCtx<'a, State> },
+            has_state: true,
         }
     }
 }

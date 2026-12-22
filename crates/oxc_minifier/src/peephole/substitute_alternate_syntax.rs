@@ -1,6 +1,7 @@
 use std::iter::repeat_with;
 
 use crate::generated::ancestor::Ancestor;
+use crate::state::{FullMode, MinifierState, Mode};
 use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
@@ -27,8 +28,11 @@ use super::PeepholeOptimizations;
 /// expressions, replacing IFs with HOOKs, replacing object constructors
 /// with literals, and simplifying returns.
 /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/PeepholeSubstituteAlternateSyntax.java>
-impl<'a> PeepholeOptimizations {
-    pub fn substitute_object_property(prop: &mut ObjectProperty<'a>, ctx: &mut TraverseCtx<'a>) {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
+    pub fn substitute_object_property(
+        prop: &mut ObjectProperty<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         // <https://tc39.es/ecma262/2024/multipage/ecmascript-language-expressions.html#sec-runtime-semantics-propertydefinitionevaluation>
         if let PropertyKey::StringLiteral(str) | PropertyKey::StaticStringLiteral(str) = &prop.key {
             // "{ __proto__ }" sets prototype, while "{ ['__proto__'] }" does not
@@ -46,7 +50,7 @@ impl<'a> PeepholeOptimizations {
 
     pub fn substitute_object_method_property(
         prop: &mut ObjectMethodProperty<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::try_compress_property_key(&mut prop.key, ctx);
     }
@@ -61,7 +65,7 @@ impl<'a> PeepholeOptimizations {
     /// any other in-place rewrite.
     fn normalize_object_property_shorthand(
         prop: &mut ObjectProperty<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if prop.shorthand {
             return;
@@ -84,21 +88,21 @@ impl<'a> PeepholeOptimizations {
 
     pub fn substitute_assignment_target_property_property(
         prop: &mut AssignmentTargetPropertyProperty<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::try_compress_property_key(&mut prop.name, ctx);
     }
 
     pub fn substitute_assignment_target_property(
         prop: &mut AssignmentTargetProperty<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::try_compress_assignment_target_property(prop, ctx);
     }
 
     pub fn try_compress_assignment_target_property(
         prop: &mut AssignmentTargetProperty<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         // `a: a` -> `a`, `a: a = b` -> `a = b`
         if let AssignmentTargetProperty::AssignmentTargetPropertyProperty(assign_target_prop_prop) =
@@ -125,27 +129,30 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub fn substitute_binding_property(prop: &mut BindingProperty<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_binding_property(
+        prop: &mut BindingProperty<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         Self::try_compress_property_key(&mut prop.key, ctx);
     }
 
     pub fn substitute_method_definition(
         prop: &mut MethodDefinition<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::substitute_class_property_key(&mut prop.key, prop.r#static, true, ctx);
     }
 
     pub fn substitute_property_definition(
         prop: &mut PropertyDefinition<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::substitute_class_property_key(&mut prop.key, prop.r#static, false, ctx);
     }
 
     pub fn substitute_accessor_property(
         prop: &mut AccessorProperty<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::substitute_class_property_key(&mut prop.key, prop.r#static, false, ctx);
     }
@@ -160,7 +167,7 @@ impl<'a> PeepholeOptimizations {
         key: &mut PropertyKey<'a>,
         is_static: bool,
         is_method: bool,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if let PropertyKey::StringLiteral(str) = &*key
             && let Some(value) = str.value.as_str()
@@ -178,13 +185,16 @@ impl<'a> PeepholeOptimizations {
         Self::try_compress_property_key(key, ctx);
     }
 
-    pub fn substitute_for_statement(stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_for_statement(
+        stmt: &mut ForStatement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         Self::try_rewrite_arguments_copy_loop(stmt, ctx);
     }
 
     pub fn substitute_variable_declaration(
         decl: &mut VariableDeclaration<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if decl.kind != VariableDeclarationKind::Let {
             return;
@@ -200,16 +210,25 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub fn substitute_call_expression(expr: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_call_expression(
+        expr: &mut CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         Self::try_flatten_arguments(&mut expr.arguments, ctx);
         Self::try_rewrite_object_callee_indirect_call(expr, ctx);
     }
 
-    pub fn substitute_new_expression(expr: &mut NewExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_new_expression(
+        expr: &mut NewExpression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         Self::try_flatten_arguments(&mut expr.arguments, ctx);
     }
 
-    pub fn substitute_chain_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_chain_expression(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::ChainExpression(e) = expr else { return };
         Self::try_flatten_nested_chain_expression(e, ctx);
         Self::substitute_chain_call_expression(e, ctx);
@@ -217,7 +236,7 @@ impl<'a> PeepholeOptimizations {
 
     pub fn substitute_swap_binary_expressions(
         e: &mut BinaryExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if e.operator.is_equality()
             && (e.left.is_literal() || e.left.is_no_substitution_template() || e.left.is_void_0())
@@ -231,7 +250,7 @@ impl<'a> PeepholeOptimizations {
     /// `() => { return foo })` -> `() => foo`
     pub fn substitute_arrow_expression(
         arrow_expr: &mut ArrowFunctionExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if let Some(body) = arrow_expr.get_function_body_mut()
             && body.directives.is_empty()
@@ -254,7 +273,10 @@ impl<'a> PeepholeOptimizations {
     /// - `typeof foo.bar != "undefined"` -> `foo.bar !== undefined` (for any expression e.g.`typeof (foo + "")`)
     ///
     /// Enabled by `compress.typeofs`
-    pub fn substitute_typeof_undefined(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_typeof_undefined(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::BinaryExpression(e) = expr else { return };
         let Expression::UnaryExpression(unary_expr) = &e.left else { return };
         if !unary_expr.operator.is_typeof() {
@@ -289,7 +311,10 @@ impl<'a> PeepholeOptimizations {
     ///
     /// - `1 - +b` => `1 - b` (for other operators as well)
     /// - `+a - 1` => `a - 1` (for other operators as well)
-    pub fn substitute_unary_plus(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_unary_plus(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::UnaryExpression(e) = expr else { return };
         if e.operator != UnaryOperator::UnaryPlus {
             return;
@@ -379,7 +404,7 @@ impl<'a> PeepholeOptimizations {
     /// `a || (b || c);` -> `(a || b) || c;`
     pub fn substitute_rotate_logical_expression(
         expr: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let Expression::LogicalExpression(e) = expr else { return };
         let Expression::LogicalExpression(right) = &e.right else { return };
@@ -410,7 +435,7 @@ impl<'a> PeepholeOptimizations {
     /// - `a * (b / c)` -> `b / c * a`
     pub fn substitute_rotate_binary_expression(
         expr: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let Expression::BinaryExpression(e) = expr else { return };
 
@@ -482,7 +507,10 @@ impl<'a> PeepholeOptimizations {
     /// - If `foo` is an object, then `!!foo` is `true`. If `foo` is null, then `!!foo` is `false`.
     ///
     /// This compression is safe for `document.all` because `typeof document.all` is not `'object'`.
-    pub fn substitute_is_object_and_not_null(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_is_object_and_not_null(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::LogicalExpression(e) = expr else { return };
         let inversed = match e.operator {
             LogicalOperator::And => false,
@@ -528,7 +556,7 @@ impl<'a> PeepholeOptimizations {
         left: &Expression<'a>,
         right: &Expression<'a>,
         span: Span,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
         inversed: bool,
     ) -> Option<Expression<'a>> {
         let pair = Self::commutative_pair(
@@ -656,7 +684,10 @@ impl<'a> PeepholeOptimizations {
         ))
     }
 
-    pub fn substitute_loose_equals_undefined(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_loose_equals_undefined(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::BinaryExpression(e) = expr else { return };
         // `foo == void 0` -> `foo == null`, `foo == undefined` -> `foo == null`
         // `foo != void 0` -> `foo == null`, `foo == undefined` -> `foo == null`
@@ -697,7 +728,10 @@ impl<'a> PeepholeOptimizations {
     ///   for (var r = [], a = 1; a < arguments.length; a++)
     ///     r[a - 1] = arguments[a];
     /// ```
-    fn try_rewrite_arguments_copy_loop(for_stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn try_rewrite_arguments_copy_loop(
+        for_stmt: &mut ForStatement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         // In non-strict mode, a different value may be reassigned to the `arguments` variable
         if !ctx.current_scope_flags().is_strict_mode() {
             return;
@@ -914,7 +948,10 @@ impl<'a> PeepholeOptimizations {
     ///
     /// `return undefined` -> `return`
     /// `return void 0` -> `return`
-    pub fn substitute_return_statement(stmt: &mut ReturnStatement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_return_statement(
+        stmt: &mut ReturnStatement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Some(argument) = &stmt.argument else { return };
         if !match argument {
             Expression::Identifier(ident) => ctx.is_identifier_undefined(ident),
@@ -936,7 +973,10 @@ impl<'a> PeepholeOptimizations {
 
     /// Remove `void 0` from a non-delegating `yield`.
     /// `yield void 0` -> `yield`
-    pub fn substitute_yield_expression(expr: &mut YieldExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_yield_expression(
+        expr: &mut YieldExpression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if !expr.delegate
             && expr.argument.as_ref().is_some_and(Expression::is_void_0)
             && let Some(old) = expr.argument.take()
@@ -950,7 +990,10 @@ impl<'a> PeepholeOptimizations {
     /// `Number(0)` -> `0`
     /// `String()` -> `''`
     /// `BigInt(1)` -> `1`
-    pub fn substitute_simple_function_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_simple_function_call(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::CallExpression(e) = expr else { return };
         if e.optional || e.arguments.len() >= 2 {
             return;
@@ -1009,7 +1052,7 @@ impl<'a> PeepholeOptimizations {
     /// `window.Array()`, `new Array()`, `Array()`  -> `[]`
     pub fn substitute_object_or_array_constructor(
         expr: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let (span, callee, args, is_new) = match expr {
             Expression::NewExpression(new) => {
@@ -1091,7 +1134,10 @@ impl<'a> PeepholeOptimizations {
     /// `new AggregateError()` -> `AggregateError()`
     /// `new Function()` -> `Function()`
     /// `new RegExp()` -> `RegExp()`
-    pub fn substitute_global_new_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_global_new_expression(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::NewExpression(e) = expr else { return };
         let Expression::Identifier(ident) = &e.callee else { return };
         let name = ident.name.as_str();
@@ -1120,7 +1166,7 @@ impl<'a> PeepholeOptimizations {
 
     pub fn substitute_chain_call_expression(
         expr: &mut ChainExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if let ChainElement::CallExpression(call_expr) = &mut expr.expression {
             // `window.Object?.()` -> `Object?.()`
@@ -1140,7 +1186,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub fn substitute_template_literal(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_template_literal(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::TemplateLiteral(t) = expr else { return };
         // Tagged templates have observable raw text and do not reach this expression pass.
         if !t.expressions.is_empty() {
@@ -1169,7 +1218,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     // <https://github.com/swc-project/swc/blob/4e2dae558f60a9f5c6d2eac860743e6c0b2ec562/crates/swc_ecma_minifier/src/compress/pure/properties.rs>
-    fn try_compress_property_key(key: &mut PropertyKey<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn try_compress_property_key(
+        key: &mut PropertyKey<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         match key {
             // `-2`, `-0`, `Infinity` and `NaN` are not valid literal keys, so they keep their brackets.
             PropertyKey::NumericLiteral(n) if n.value.is_finite() && n.value.is_sign_positive() => {
@@ -1187,7 +1239,10 @@ impl<'a> PeepholeOptimizations {
                         ctx.replace_property_key(key, new_key);
                         return;
                     }
-                    if let Some(value) = TraverseCtx::string_to_equivalent_number_value(value)
+                    if let Some(value) =
+                        TraverseCtx::<
+                            MinifierState<'_, FullMode>,
+                        >::string_to_equivalent_number_value(value)
                         && value >= 0.0
                     {
                         let new_key =
@@ -1210,7 +1265,10 @@ impl<'a> PeepholeOptimizations {
 
     // `foo(...[1,2,3])` -> `foo(1,2,3)`
     // `new Foo(...[1,2,3])` -> `new Foo(1,2,3)`
-    fn try_flatten_arguments(args: &mut ArenaVec<'a, Argument<'a>>, ctx: &mut TraverseCtx<'a>) {
+    fn try_flatten_arguments(
+        args: &mut ArenaVec<'a, Argument<'a>>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         Self::flatten_spreads(args, ctx, |arg| {
             let Argument::SpreadElement(spread) = arg else { return None };
             let Expression::ArrayExpression(array) = &mut spread.argument else { return None };
@@ -1220,7 +1278,7 @@ impl<'a> PeepholeOptimizations {
 
     fn flatten_spreads<Item: From<Argument<'a>>>(
         items: &mut ArenaVec<'a, Item>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
         spread_elements: impl Fn(&mut Item) -> Option<&mut ArenaVec<'a, ArrayExpressionElement<'a>>>,
     ) {
         let mut size = items.len();
@@ -1261,7 +1319,7 @@ impl<'a> PeepholeOptimizations {
     /// `(foo?.bar)?.baz` -> `foo?.bar?.baz`
     fn try_flatten_nested_chain_expression(
         expr: &mut ChainExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let object = match &mut expr.expression {
             ChainElement::StaticMemberExpression(member) => &mut member.object,
@@ -1295,7 +1353,7 @@ impl<'a> PeepholeOptimizations {
     /// <https://tc39.es/ecma262/2025/multipage/fundamental-objects.html#sec-object-value>
     fn try_rewrite_object_callee_indirect_call(
         expr: &mut CallExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let Expression::CallExpression(inner_call) = &mut expr.callee else { return };
         if inner_call.optional || inner_call.arguments.len() != 1 {
@@ -1319,7 +1377,10 @@ impl<'a> PeepholeOptimizations {
     /// e.g. `var a = function f() {}` -> `var a = function () {}`
     ///
     /// This compression is not safe if the code relies on `Function::name`.
-    pub fn try_remove_name_from_functions(func: &mut Function<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_remove_name_from_functions(
+        func: &mut Function<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.options().keep_names.function {
             return;
         }
@@ -1336,7 +1397,10 @@ impl<'a> PeepholeOptimizations {
     /// e.g. `var a = class C {}` -> `var a = class {}`
     ///
     /// This compression is not safe if the code relies on `Class::name`.
-    pub fn try_remove_name_from_classes(class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_remove_name_from_classes(
+        class: &mut Class<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.options().keep_names.class {
             return;
         }
@@ -1352,7 +1416,7 @@ impl<'a> PeepholeOptimizations {
     /// `new Int8Array(0)` -> `new Int8Array()` (also for other TypedArrays)
     pub fn substitute_typed_array_constructor(
         e: &mut NewExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let Expression::Identifier(ident) = &e.callee else { return };
         let name = ident.name.as_str();
@@ -1368,7 +1432,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Transforms boolean expression `true` => `!0` `false` => `!1`.
-    pub fn substitute_boolean(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_boolean(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::BooleanLiteral(lit) = expr else { return };
         let num =
             Expression::new_numeric_literal(lit.span, if lit.value { 0.0 } else { 1.0 }, None, ctx);
@@ -1387,7 +1454,7 @@ impl<'a> PeepholeOptimizations {
     /// the code to be longer.
     pub fn try_flatten_array_expression_elements(
         expr: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let Expression::ArrayExpression(array) = expr else {
             return;
@@ -1404,7 +1471,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Transforms long array expression with string literals to `"str1,str2".split(',')`
-    pub fn substitute_array_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_array_expression(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         // this threshold is chosen by hand by checking the minsize output
         const THRESHOLD: usize = 40;
 
@@ -1480,7 +1550,10 @@ impl<'a> PeepholeOptimizations {
         DELIMITERS.into_iter().find(|&delimiter| strings.clone().all(|s| !s.contains(delimiter)))
     }
 
-    pub fn substitute_catch_clause(catch: &mut CatchClause<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn substitute_catch_clause(
+        catch: &mut CatchClause<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.supports_feature(ESFeature::ES2019OptionalCatchBinding)
             && let Some(param) = &catch.param
             && let BindingPattern::BindingIdentifier(ident) = &param.pattern
@@ -1506,7 +1579,10 @@ impl<'a> PeepholeOptimizations {
     /// - `-(a, b)` -> `a, -b`
     /// - `await (a, b)` -> `a, await b`
     /// - `yield (a, b)` -> `a, yield b`
-    pub fn fold_sequence_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn fold_sequence_expression(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let argument = match expr {
             Expression::BinaryExpression(binary_expr) => &mut binary_expr.left,
             Expression::LogicalExpression(logical_expr) => &mut logical_expr.left,
@@ -1555,7 +1631,7 @@ impl<'a> PeepholeOptimizations {
 
     fn transform_new_expr_to_call_expr(
         expr: Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         let Expression::NewExpression(new_expr) = expr else { unreachable!() };
         let e = new_expr.unbox();

@@ -1,19 +1,26 @@
 use super::{FindVarOrTaggedTemplate, PeepholeOptimizations, minimize_statements::FindNestedJump};
 use crate::keep_var::KeepVar;
-use crate::{TraverseCtx, is_terminated::IsTerminated};
+use crate::{
+    TraverseCtx,
+    is_terminated::IsTerminated,
+    state::{MinifierState, Mode},
+};
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::{BinaryOperator, Expression, Statement, SwitchCase, SwitchStatement};
 use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{constant_evaluation::ConstantEvaluation, side_effects::MayHaveSideEffects};
 use oxc_span::{ContentEq, SPAN};
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// Empties a terminated case body that matches the next non-empty body, so the
     /// case falls through to it instead. Bodies that declare `var`s or top-level
     /// bindings, or contain tagged templates, are left in place.
     ///
     /// `case 1: f(); break; case 2: f(); break;` => `case 1: case 2: f(); break;`
-    pub fn merge_identical_switch_cases(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn merge_identical_switch_cases(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::SwitchStatement(switch_stmt) = stmt else { return };
         let cases = &mut switch_stmt.cases;
         let Some(last_body_index) = cases.iter().rposition(|case| !case.consequent.is_empty())
@@ -63,7 +70,10 @@ impl<'a> PeepholeOptimizations {
     /// switch-scoped binding.
     ///
     /// `switch (a) { case 1: b(); break; default: c() }` => `if (a === 1) { b(); } else { c(); }`
-    pub fn fold_switch_with_default_to_if(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn fold_switch_with_default_to_if(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::SwitchStatement(switch_stmt) = stmt else { return };
         if ctx.parent().is_labeled_statement() {
             return;
@@ -139,7 +149,7 @@ impl<'a> PeepholeOptimizations {
     /// into it and no later test can match the same value or have side effects.
     fn drop_break_only_switch_cases(
         cases: &mut ArenaVec<'a, SwitchCase<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if cases.iter().any(SwitchCase::is_default_case) {
             return;
@@ -182,7 +192,10 @@ impl<'a> PeepholeOptimizations {
 
     /// Drops cases that cannot run for the chosen discriminant while preserving any
     /// observable case tests and hoisted `var` bindings.
-    pub fn drop_unreachable_switch_cases(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn drop_unreachable_switch_cases(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::SwitchStatement(switch_stmt) = stmt else { return };
         if switch_stmt.cases.len() <= 1 {
             return;
@@ -302,7 +315,7 @@ impl<'a> PeepholeOptimizations {
 
     fn make_sequence_expression(
         mut expressions: ArenaVec<'a, Expression<'a>>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         if expressions.len() == 1 {
             expressions.pop().unwrap()

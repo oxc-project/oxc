@@ -3,6 +3,7 @@ use std::{iter, mem};
 use crate::{
     CompressOptionsUnused, TraverseCtx,
     generated::ancestor::Ancestor,
+    state::{FullMode, MinifierState, Mode},
     symbol_value::{FreshValueKind, ValueOrigin},
 };
 use oxc_allocator::{ArenaVec, TakeIn};
@@ -19,9 +20,12 @@ use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 use super::PeepholeOptimizations;
 use super::fold_constants::is_cjs_module_exports_hint;
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// `SimplifyUnusedExpr`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L534>
-    pub fn remove_unused_expression(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    pub fn remove_unused_expression(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         match e {
             Expression::ArrayExpression(_) => Self::remove_unused_array_expr(e, ctx),
             Expression::AssignmentExpression(_) => Self::remove_unused_assignment_expr(e, ctx),
@@ -45,7 +49,9 @@ impl<'a> PeepholeOptimizations {
 
     /// Scope of the derived constructor whose `this` is used at the current position.
     /// Only derived constructors have the TDZ for `this` before `super()`.
-    pub(crate) fn derived_constructor_this_scope(ctx: &TraverseCtx<'a>) -> Option<ScopeId> {
+    pub(crate) fn derived_constructor_this_scope(
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> Option<ScopeId> {
         for scope_id in ctx.ancestor_scopes() {
             let flags = ctx.scoping().scope_flags(scope_id);
             if flags.is_block() || flags.is_arrow() {
@@ -79,7 +85,10 @@ impl<'a> PeepholeOptimizations {
         None
     }
 
-    fn remove_unused_unary_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_unary_expr(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::UnaryExpression(unary_expr) = e else { return false };
         match unary_expr.operator {
             UnaryOperator::Void | UnaryOperator::LogicalNot => {
@@ -98,7 +107,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn remove_unused_sequence_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_sequence_expr(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::SequenceExpression(sequence_expr) = e else { return false };
         sequence_expr.expressions.retain_mut(|e| {
             if Self::remove_unused_expression(e, ctx) {
@@ -111,7 +123,10 @@ impl<'a> PeepholeOptimizations {
         sequence_expr.expressions.is_empty()
     }
 
-    fn remove_unused_logical_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_logical_expr(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         // Preserve `0 && (module.exports = { ... })` — see
         // `is_cjs_module_exports_hint` in `fold_constants/logical.rs`. esbuild emits
         // this shape on Node platform as a `cjs-module-lexer` hint
@@ -233,7 +248,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     // `([1,2,3, foo()])` -> `foo()`
-    fn remove_unused_array_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_array_expr(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::ArrayExpression(array_expr) = e else {
             return false;
         };
@@ -300,7 +318,7 @@ impl<'a> PeepholeOptimizations {
 
     fn keep_side_effects(
         mut expr: Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         if Self::remove_unused_expression(&mut expr, ctx) {
             ctx.drop_expression(&expr);
@@ -314,7 +332,7 @@ impl<'a> PeepholeOptimizations {
         e: &mut Expression<'a>,
         span: Span,
         mut exprs: ArenaVec<'a, Expression<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         match exprs.len() {
             0 => true,
@@ -330,7 +348,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn remove_unused_new_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_new_expr(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::NewExpression(new_expr) = e else { return false };
         if (new_expr.pure && ctx.annotations()) || ctx.manual_pure_functions(&new_expr.callee) {
             let span = new_expr.span;
@@ -342,7 +363,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Check both definition-time effects and the work done by the default constructor.
-    pub(super) fn class_construction_is_inert(class: &Class<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn class_construction_is_inert(
+        class: &Class<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         class.decorators.is_empty()
             && class.heritage_expression().is_none_or(|heritage| {
                 let Expression::Identifier(ident) = heritage else { return false };
@@ -366,7 +390,7 @@ impl<'a> PeepholeOptimizations {
 
     fn heritage_has_inert_constructor(
         ident: &IdentifierReference<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let scoping = ctx.scoping();
         let Some(reference_id) = ident.reference_id.get() else { return false };
@@ -409,7 +433,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     // "`${1}2${foo()}3`" -> "`${foo()}`"
-    fn remove_unused_template_literal(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_template_literal(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::TemplateLiteral(temp_lit) = e else { return false };
         if temp_lit.expressions.is_empty() {
             return true;
@@ -452,7 +479,7 @@ impl<'a> PeepholeOptimizations {
         pending: &mut ArenaVec<'a, Expression<'a>>,
         out: &mut ArenaVec<'a, Expression<'a>>,
         span: Span,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if pending.is_empty() {
             return;
@@ -475,7 +502,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     // `({ 1: 1, [foo()]: bar() })` -> `foo(), bar()`
-    fn remove_unused_object_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_object_expr(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::ObjectExpression(object_expr) = e else {
             return false;
         };
@@ -525,14 +555,17 @@ impl<'a> PeepholeOptimizations {
         pending: &mut ArenaVec<'a, ObjectPropertyKind<'a>>,
         out: &mut ArenaVec<'a, Expression<'a>>,
         span: Span,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if !pending.is_empty() {
             out.push(Expression::new_object_expression(span, pending.take_in(ctx), ctx));
         }
     }
 
-    fn remove_unused_conditional_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_conditional_expr(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         if !e.may_have_side_effects(ctx) {
             return true;
         }
@@ -583,7 +616,10 @@ impl<'a> PeepholeOptimizations {
         false
     }
 
-    fn remove_unused_binary_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_binary_expr(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::BinaryExpression(binary_expr) = e else {
             return false;
         };
@@ -635,7 +671,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// returns whether the passed expression is a string
-    fn fold_string_addition_chain(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn fold_string_addition_chain(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::BinaryExpression(binary_expr) = e else {
             return e.to_primitive(ctx).is_string() == Some(true);
         };
@@ -678,7 +717,10 @@ impl<'a> PeepholeOptimizations {
         false
     }
 
-    fn remove_unused_call_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_call_expr(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::CallExpression(call_expr) = e else { return false };
 
         let is_pure = {
@@ -717,7 +759,7 @@ impl<'a> PeepholeOptimizations {
     /// the policy lives in one place.
     pub(super) fn has_side_effects_or_preserved_iife(
         e: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         // Check the cheap preservation case first: in tree-shake-only mode an
         // IIFE call is always kept, so its (potentially deep) body walk is skipped.
@@ -731,7 +773,7 @@ impl<'a> PeepholeOptimizations {
 
     pub fn fold_arguments_into_needed_expressions(
         args: &mut ArenaVec<'a, Argument<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> ArenaVec<'a, Expression<'a>> {
         let mut out: ArenaVec<'a, Expression<'a>> = ArenaVec::with_capacity_in(args.len(), ctx);
         for arg in args.drain(..) {
@@ -750,7 +792,7 @@ impl<'a> PeepholeOptimizations {
 
     pub fn remove_unused_assignment_expr(
         e: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let Expression::AssignmentExpression(assign_expr) = e else { return false };
         if matches!(
@@ -822,7 +864,10 @@ impl<'a> PeepholeOptimizations {
     ///   member-write hazard (compound/update/chained ops, potential
     ///   `__proto__` setters) — the persistent member-write effect in the
     ///   symbol metadata. See `docs/ASSUMPTIONS.md`.
-    fn remove_unused_member_assignment(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_member_assignment(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         if Self::is_script_root_scope(ctx) {
             return false;
         }
@@ -965,7 +1010,7 @@ impl<'a> PeepholeOptimizations {
     /// non-member assignment targets.
     fn resolve_member_assign_object_symbol(
         assign_expr: &AssignmentExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<SymbolId> {
         // Only handle single-level member expressions (A.foo, not a.b.c).
         let object = match &assign_expr.left {
@@ -989,7 +1034,10 @@ impl<'a> PeepholeOptimizations {
     /// 3. The symbol creates a fresh value and is not otherwise observable
     /// 4. No `__proto__` write may have installed a setter that another
     ///    reference could trigger
-    fn is_member_assign_to_unused_binding(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    fn is_member_assign_to_unused_binding(
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         // A potential `__proto__` write anywhere in the program is recorded by
         // Normalize, so traversal order does not matter. It may have installed
         // a setter that a sibling property write triggers. Bail while
@@ -1017,7 +1065,10 @@ impl<'a> PeepholeOptimizations {
         ctx.state.symbols.references(symbol_id).has_only_member_write_target_reads()
     }
 
-    fn remove_unused_class_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn remove_unused_class_expr(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::ClassExpression(c) = e else { return false };
         if let Some(exprs) = Self::remove_unused_class(c, ctx) {
             let span = c.span;
@@ -1028,7 +1079,7 @@ impl<'a> PeepholeOptimizations {
 
     pub fn remove_unused_class(
         c: &mut Class<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<ArenaVec<'a, Expression<'a>>> {
         match Self::classify_class_removability(c, &*ctx) {
             ClassRemovability::Keep => return None,
@@ -1178,7 +1229,7 @@ struct PrivateNameDependency<'body, 'a> {
 
 impl<'a> VisitJs<'a> for PrivateNameDependency<'_, 'a> {
     fn visit_private_identifier(&mut self, id: &PrivateIdentifier<'a>) {
-        self.found |= PeepholeOptimizations::declared_private_member_names(self.body)
+        self.found |= PeepholeOptimizations::<FullMode>::declared_private_member_names(self.body)
             .any(|name| name == id.name);
     }
 }
