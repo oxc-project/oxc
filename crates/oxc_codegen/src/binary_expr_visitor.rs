@@ -126,21 +126,40 @@ fn lower_precedence(precedence: Precedence) -> Precedence {
 
 #[derive(Clone, Copy)]
 pub struct BinaryExpressionVisitor<'a> {
-    pub e: Binaryish<'a>,
-    pub precedence: Precedence,
-    pub ctx: Context,
-
-    pub left_precedence: Precedence,
-
-    pub operator: BinaryishOperator,
-    pub wrap: bool,
-    pub keep_left_parens: bool,
-    pub right_precedence: Precedence,
+    e: Binaryish<'a>,
+    precedence: Precedence,
+    ctx: Context,
+    left_precedence: Precedence,
+    operator: BinaryishOperator,
+    wrap: bool,
+    keep_left_parens: bool,
+    right_precedence: Precedence,
 }
 
 impl<'a> BinaryExpressionVisitor<'a> {
-    pub fn gen_expr(v: Self, p: &mut Codegen<'a>) {
-        let mut v = v;
+    fn new(
+        e: Binaryish<'a>,
+        precedence: Precedence,
+        ctx: Context,
+        parent_operator: BinaryishOperator,
+    ) -> Self {
+        Self {
+            e,
+            precedence,
+            ctx,
+            left_precedence: Precedence::Lowest,
+            operator: parent_operator,
+            wrap: false,
+            keep_left_parens: false,
+            right_precedence: Precedence::Lowest,
+        }
+    }
+
+    pub fn gen_expr(e: Binaryish<'_>, p: &mut Codegen<'a>, precedence: Precedence, ctx: Context) {
+        // SAFETY: The stack is shared with nested calls. Each call drains only the entries
+        // it pushed, so the extended borrow is never used after this call returns.
+        let e = unsafe { std::mem::transmute::<Binaryish<'_>, Binaryish<'a>>(e) };
+        let mut v = Self::new(e, precedence, ctx, e.operator());
         let stack_bottom = p.binary_expr_stack.len();
         loop {
             v.check_and_prepare(p);
@@ -176,16 +195,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
             };
 
             p.binary_expr_stack.push(v);
-            v = BinaryExpressionVisitor {
-                e: left_binary,
-                precedence: v.left_precedence,
-                ctx: v.ctx,
-                left_precedence: Precedence::Lowest,
-                operator: v.operator,
-                wrap: false,
-                keep_left_parens: false,
-                right_precedence: Precedence::Lowest,
-            };
+            v = Self::new(left_binary, v.left_precedence, v.ctx, v.operator);
         }
 
         loop {
@@ -198,7 +208,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
         }
     }
 
-    pub fn check_and_prepare(&mut self, p: &mut Codegen) {
+    fn check_and_prepare(&mut self, p: &mut Codegen) {
         let e = self.e;
         let operator = e.operator();
         let operator_precedence = operator.precedence();
@@ -272,7 +282,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
         }
     }
 
-    pub fn visit_right_and_finish(&self, p: &mut Codegen) {
+    fn visit_right_and_finish(&self, p: &mut Codegen) {
         if self.keep_left_parens || p.has_any_comments_in_slot(Slot::Trailing) {
             let left = self.e.left_operand();
             if let Expression::ParenthesizedExpression(paren) = left {
