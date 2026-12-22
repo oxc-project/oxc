@@ -1966,6 +1966,7 @@ pub mod options {
     fn test() {
         let code = "
 //! Top Legal Comment
+/** JSDoc Legal Comment @license */
 function foo() {
     /** JSDoc Comment */
     function bar() {
@@ -2016,9 +2017,11 @@ function foo() {
                         if legal.is_none() {
                             assert!(!printed.contains("Top Legal Comment"));
                             assert!(!printed.contains("Function Legal Comment"));
+                            assert!(!printed.contains("JSDoc Legal Comment"));
                         } else {
                             assert!(printed.contains("Top Legal Comment"));
                             assert!(printed.contains("Function Legal Comment"));
+                            assert!(printed.contains("JSDoc Legal Comment"));
                         }
                     }
                 }
