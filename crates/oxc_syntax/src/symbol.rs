@@ -151,6 +151,14 @@ impl SymbolFlags {
         self.intersects(Self::Value | Self::Import)
     }
 
+    /// Whether a single declaration contributes a runtime binding.
+    /// For merged symbols, use `Scoping::has_runtime_declaration`.
+    #[inline]
+    pub fn is_runtime_declaration(self) -> bool {
+        self.is_value()
+            && !self.intersects(Self::Ambient | Self::FunctionOverloadSignature | Self::EnumMember)
+    }
+
     #[inline]
     pub fn is_const_variable(self) -> bool {
         self.contains(Self::ConstVariable)
