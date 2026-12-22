@@ -31,7 +31,7 @@ fn run_with_iterations(
         .map_or(0, |options| Compressor::new(&allocator).dead_code_elimination(program, options));
     let code = Codegen::new().build(program).code;
     if let Some(options) = options {
-        assert_returned_scoping(source_text, source_type, options, &code);
+        assert_returned_scoping(source_text, source_type, &options, &code);
     }
     (code, iterations)
 }
@@ -41,7 +41,7 @@ fn run_with_iterations(
 fn assert_returned_scoping(
     source_text: &str,
     source_type: SourceType,
-    options: CompressOptions,
+    options: &CompressOptions,
     expected: &str,
 ) {
     let allocator = Allocator::default();
@@ -54,7 +54,7 @@ fn assert_returned_scoping(
     );
     assert_eq!(Codegen::new().build(program).code, expected);
     assert_matches_new_scoping(program, &scoping);
-    assert_second_run_matches(source_text, source_type, &options);
+    assert_second_run_matches(source_text, source_type, options);
 }
 
 #[track_caller]
