@@ -12,7 +12,7 @@ use oxc_syntax::node::NodeId;
 
 use crate::{Codegen, LegalComment, options::CommentOptions};
 
-type CommentList = SmallVec<[Comment; 1]>;
+pub type CommentList = SmallVec<[Comment; 1]>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Slot {
@@ -585,12 +585,16 @@ impl Codegen<'_> {
             }
             return;
         }
-        self.print_expression_comment_groups(expression, space);
+        self.print_expression_comment_groups(expression, space, CommentList::new());
     }
 
     #[cold]
-    fn print_expression_comment_groups(&mut self, mut expression: &Expression<'_>, space: bool) {
-        let mut merged = CommentList::new();
+    pub(crate) fn print_expression_comment_groups(
+        &mut self,
+        mut expression: &Expression<'_>,
+        space: bool,
+        mut merged: CommentList,
+    ) {
         while !is_pife_function(expression) {
             if let Some(group) = self.take_comments(expression.node_id(), Slot::Leading) {
                 if merged.is_empty() {

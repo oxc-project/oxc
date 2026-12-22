@@ -90,6 +90,14 @@ fn test_comments_preserved_once_and_idempotent() {
         "const x = a // test\n? /* yes */ b // then\n: /* no */ c;",
         "a /* first */, /* second */ b, // b\nc;",
         "((/* left */ a && b /* inner */) /* outer */) || /* right */ c;",
+        "(x = y) /* a */ + // b\nz;",
+        "a / /* a */ (// b\nb + c);",
+        "function* f() { yield /* a */ * // b\ny; }",
+        "function* f() { yield /* a */ (// b\nx); }",
+        "type T = /* a */ (// b\nA & B) | C;",
+        "type T = A | /* a */ ((// b\nB) & C);",
+        "type T = (A & B) /* a */ | // b\nC;",
+        "type T = (A | B) /* a */ & // b\nC;",
         "(/* left */ {}) + 1;",
         "const f = (/* fn */ function () {}) + x;",
         "class C { #x; test(o) { return #x /* key */ in /* target */ o; } }",
@@ -470,6 +478,10 @@ fn control_flow_comments() {
 
 #[test]
 fn restricted_operand_comments() {
+    test(
+        "function* f() { yield /* a */ * // b\ny; }",
+        "function* f() {\n\tyield* (\n\t/* a */ // b\n\ty);\n}\n",
+    );
     test_same("function f() {\n\treturn value /* keep */;\n}\n");
     test_same("function f() {\n\tthrow value // keep\n\t;\n}\n");
     test_same("function* f() {\n\tyield* items /* keep */;\n}\n");
@@ -709,6 +721,10 @@ fn operand_comments_with_stripped_parentheses() {
         ("f(a?b:c/* first */,d);", "f(\n\ta ? b : c /* first */,\n\td\n);\n"),
         ("a = (b + c /* inner */) /* outer */ * d;", "a = (b + c /* inner */) * /* outer */ d;\n"),
         ("(x=y/* inner */)/* outer */+z;", "(x = y /* inner */) + /* outer */ z;\n"),
+        (
+            "type T = (A & B) /* a */ | (// b\nC | D);",
+            "type T = A & B | /* a */ (\n// b\nC | D);\n",
+        ),
         ("({x}=y/* inner */)/* outer */;", "({x} = y /* inner */) /* outer */;\n"),
         (
             "const z = ((x + y /* sum */) /* inner */) * (a + b // right\n);",
