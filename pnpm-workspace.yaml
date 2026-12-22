@@ -24,6 +24,8 @@ catalog:
   json-schema-to-typescript: ^16.0.0
   publint: 0.3.25
   rolldown: 1.2.14
+  oxfmt: ^0.84.0
+  oxlint: ^1.99.0
   vite-plus: 1.11.1
   vitest: 5.1.2
   vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
@@ -32,8 +34,11 @@ catalog:
 overrides:
   rolldown: "catalog:"
   emnapi: "catalog:"
-  vite@*: "catalog:"
-  vitest@*: "catalog:"
+  vite: "catalog:"
+  vitest: "catalog:"
+  # Dogfood oxlint and oxfmt releases without waiting for a vite-plus release that bundles them
+  vite-plus>oxfmt: "catalog:"
+  vite-plus>oxlint: "catalog:"
 
 packageExtensions:
   fbt@1.0.2:
