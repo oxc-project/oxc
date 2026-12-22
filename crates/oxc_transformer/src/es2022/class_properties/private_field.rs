@@ -1270,7 +1270,12 @@ impl<'a> ClassProperties<'a> {
         {
             // The PrivateFieldExpression must be transformed, so we can convert it to a normal expression here.
             let mut chain_expr = Self::convert_chain_expression_to_expression(expr, ctx);
-            let bind_context = matches!(ctx.ancestor(1), Ancestor::CallExpressionCallee(_));
+            let bind_context =
+                match ctx.ancestors().find(|ancestor| !ancestor.is_parenthesized_expression()) {
+                    Some(Ancestor::CallExpressionCallee(call)) => Some(*call.optional()),
+                    Some(Ancestor::TaggedTemplateExpressionTag(_)) => Some(false),
+                    _ => None,
+                };
             let result = self
                 .transform_private_field_expression_of_chain_expression(&mut chain_expr, bind_context, ctx)
                 .expect("The ChainExpression must contain at least one optional expression, so it can never be `None` here.");
@@ -1348,7 +1353,7 @@ impl<'a> ClassProperties<'a> {
             Expression::PrivateFieldExpression(field)
                 if self.private_field_needs_lowering(&field.field) =>
             {
-                self.transform_private_field_expression_of_chain_expression(expr, false, ctx)
+                self.transform_private_field_expression_of_chain_expression(expr, None, ctx)
             }
             match_member_expression!(Expression) => self
                 .transform_member_expression_of_chain_expression(
@@ -1440,7 +1445,7 @@ impl<'a> ClassProperties<'a> {
     fn transform_private_field_expression_of_chain_expression(
         &mut self,
         expr: &mut Expression<'a>,
-        bind_context: bool,
+        bind_context: Option<bool>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
         let Expression::PrivateFieldExpression(field_expr) = expr else { unreachable!() };
@@ -1454,11 +1459,9 @@ impl<'a> ClassProperties<'a> {
             self.transform_first_optional_expression(object, ctx)
         };
 
-        if bind_context {
+        if let Some(optional) = bind_context {
             // `(Foo?.#m)();` -> `(Foo === null || Foo === void 0 ? void 0 : _m._.bind(Foo))();`
             // Only bind when the private field is the chain's result, not an intermediate object.
-            let optional =
-                matches!(ctx.ancestor(1), Ancestor::CallExpressionCallee(call) if *call.optional());
             *expr = self.transform_bindable_private_field(field_expr, optional, ctx);
         } else {
             self.transform_private_field_expression(expr, ctx);
@@ -1867,7 +1870,9 @@ impl<'a> ClassProperties<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Expression::TaggedTemplateExpression(tagged_temp_expr) = expr else { unreachable!() };
-        let Expression::PrivateFieldExpression(field_expr) = &mut tagged_temp_expr.tag else {
+        let Expression::PrivateFieldExpression(field_expr) =
+            tagged_temp_expr.tag.get_inner_expression_mut()
+        else {
             return;
         };
 

@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 767/1282
+Passed: 769/1282
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -202,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (214/284)
+# babel-plugin-transform-class-properties (215/284)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -276,9 +276,6 @@ x Output mismatch
 x Output mismatch
 
 * private/parenthesized-optional-member-call-with-transform/input.js
-x Output mismatch
-
-* private/parenthesized-optional-member-tagged-template/input.js
 x Output mismatch
 
 * private/reevaluated-in-loop/input.js
@@ -458,7 +455,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-private-methods (43/159)
+# babel-plugin-transform-private-methods (44/159)
 * accessors-assumption-privateFieldsAsProperties/basic/input.js
 x Output mismatch
 
@@ -562,9 +559,6 @@ x Output mismatch
 x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
 
 * private-method/loop/input.js
-x Output mismatch
-
-* private-method/parenthesized-optional-tagged-template/input.js
 x Output mismatch
 
 * private-method/super/input.js

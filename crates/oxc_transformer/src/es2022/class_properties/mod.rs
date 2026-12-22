@@ -464,7 +464,8 @@ impl<'a> ClassProperties<'a> {
                 SimpleAssignmentTarget::PrivateFieldExpression(field) => Some(&field.field),
                 _ => None,
             },
-            Expression::TaggedTemplateExpression(tagged) => match &tagged.tag {
+            Expression::TaggedTemplateExpression(tagged) => match tagged.tag.get_inner_expression()
+            {
                 Expression::PrivateFieldExpression(field) => Some(&field.field),
                 _ => None,
             },
