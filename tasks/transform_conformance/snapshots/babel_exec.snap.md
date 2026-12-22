@@ -2,7 +2,7 @@ commit: 3b0ad9e9
 
 node: v26.15.1
 
-Passed: 528 of 656 (80.49%)
+Passed: 530 of 656 (80.79%)
 
 Failures:
 
@@ -244,16 +244,6 @@ AssertionError: expected function to throw an error, but it didn't
     at Foo.test (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:67:8)
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:167:5
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-createParenthesizedExpressions-exec.test.js
-AssertionError: expected undefined to be { x: 1, m: [Function m] } // Object.is equality
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-createParenthesizedExpressions-exec.test.js:25:31
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-createParenthesizedExpressions-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-exec.test.js
-AssertionError: expected undefined to be { x: 1, m: [Function m] } // Object.is equality
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-exec.test.js:25:31
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-chain-end-exec.test.js:17:7
 
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js
 TypeError: Private element is not present on this object
