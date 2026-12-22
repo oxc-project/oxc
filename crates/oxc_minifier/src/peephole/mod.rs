@@ -37,7 +37,7 @@ use oxc_span::GetSpan;
 
 use crate::{
     Traverse, TraverseCtx,
-    state::{BodyFrame, FullMode, MinifierState, Mode},
+    state::{BodyFrame, DcePassChangesLike, FullMode, MinifierState, Mode},
 };
 
 pub use self::inline_function::PlacementBindings;
@@ -265,7 +265,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         if ctx.state.symbols.value(symbol_id).is_some() {
             ctx.state.symbols.references(symbol_id).has_writes()
         } else {
-            scoping.symbol_is_mutated(symbol_id)
+            ctx.scoping_symbol_is_mutated(symbol_id)
         }
     }
 
@@ -366,6 +366,215 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             .scope_ancestors(read_scope)
             .take_while(|&scope_id| scope_id != stop_scope)
             .any(|scope_id| scoping.scope_flags(scope_id).is_function())
+    }
+}
+
+impl<'a, M: Mode> PeepholeOptimizations<M> {
+    #[inline]
+    fn exit_expression_impl(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
+        // Tree-shaking mode: fewer passes than full minify below. Only the ones
+        // that remove code, plus the constant folds those removals need. The
+        // folds stay on because the removal passes don't evaluate compound
+        // conditions themselves: `if ('production' === 'production')` must fold
+        // to `true` before the dead branch can be dropped. Passes that only
+        // shrink code (`substitute_*`, `minimize_*`) are left out.
+        if ctx.is_tree_shake_only() {
+            match expr {
+                Expression::TemplateLiteral(t) => {
+                    Self::inline_template_literal(t, ctx);
+                }
+                Expression::ObjectExpression(e) => Self::fold_object_exp(e, ctx),
+                Expression::BinaryExpression(_) => {
+                    Self::fold_binary_expr(expr, ctx);
+                    Self::fold_binary_typeof_comparison(expr, ctx);
+                }
+                Expression::UnaryExpression(_) => Self::fold_unary_expr(expr, ctx),
+                Expression::StaticMemberExpression(_) => {
+                    Self::fold_static_member_expr(expr, ctx);
+                }
+                Expression::ComputedMemberExpression(_) => {
+                    Self::fold_computed_member_expr(expr, ctx);
+                }
+                Expression::LogicalExpression(_) => Self::fold_logical_expr(expr, ctx),
+                Expression::ChainExpression(_) => Self::fold_chain_expr(expr, ctx),
+                Expression::CallExpression(_) => {
+                    Self::fold_call_expression(expr, ctx);
+                    Self::substitute_iife_call(expr, ctx);
+                    Self::remove_dead_code_call_expression(expr, ctx);
+                }
+                Expression::ConditionalExpression(_) => {
+                    Self::try_fold_conditional_expression(expr, ctx);
+                }
+                Expression::SequenceExpression(_) => {
+                    Self::remove_sequence_expression(expr, ctx);
+                    return;
+                }
+                Expression::AssignmentExpression(_) => {
+                    Self::remove_unused_assignment_expr(expr, ctx);
+                }
+                _ => return,
+            }
+            // A fold that keeps side effects builds a sequence, which has no exit of its own.
+            if matches!(expr, Expression::SequenceExpression(_)) {
+                Self::remove_sequence_expression(expr, ctx);
+            }
+        } else {
+            match expr {
+                Expression::TemplateLiteral(t) => {
+                    Self::inline_template_literal(t, ctx);
+                    Self::inline_nested_template_literals(t, ctx);
+                    Self::substitute_template_literal(expr, ctx);
+                }
+                Expression::ObjectExpression(e) => Self::fold_object_exp(e, ctx),
+                Expression::BinaryExpression(e) => {
+                    Self::substitute_swap_binary_expressions(e, ctx);
+                    Self::fold_binary_expr(expr, ctx);
+                    Self::fold_binary_typeof_comparison(expr, ctx);
+                    Self::fold_sequence_expression(expr, ctx);
+                    Self::minimize_loose_boolean(expr, ctx);
+                    Self::minimize_binary(expr, ctx);
+                    Self::minimize_bitwise_binary_expr(expr, ctx);
+                    Self::substitute_loose_equals_undefined(expr, ctx);
+                    Self::substitute_typeof_undefined(expr, ctx);
+                    Self::substitute_rotate_binary_expression(expr, ctx);
+                }
+                Expression::UnaryExpression(e) => {
+                    if e.operator.is_not() {
+                        Self::minimize_expression_in_boolean_context(&mut e.argument, ctx);
+                    }
+                    Self::fold_unary_expr(expr, ctx);
+                    Self::minimize_unary(expr, ctx);
+                    Self::substitute_unary_plus(expr, ctx);
+                    Self::fold_sequence_expression(expr, ctx);
+                }
+                Expression::YieldExpression(e) => {
+                    Self::substitute_yield_expression(e, ctx);
+                    Self::fold_sequence_expression(expr, ctx);
+                }
+                Expression::AwaitExpression(_) => {
+                    Self::fold_sequence_expression(expr, ctx);
+                }
+                Expression::StaticMemberExpression(_) => {
+                    Self::visit_object_member(expr, ctx);
+                    Self::fold_static_member_expr(expr, ctx);
+                    Self::replace_known_property_access(expr, ctx);
+                }
+                Expression::ComputedMemberExpression(_) => {
+                    Self::visit_object_member(expr, ctx);
+                    Self::fold_computed_member_expr(expr, ctx);
+                    Self::replace_known_property_access(expr, ctx);
+                }
+                Expression::LogicalExpression(_) => {
+                    Self::fold_logical_expr(expr, ctx);
+                    Self::fold_sequence_expression(expr, ctx);
+                    Self::minimize_logical_expression(expr, ctx);
+                    Self::substitute_is_object_and_not_null(expr, ctx);
+                    Self::substitute_rotate_logical_expression(expr, ctx);
+                }
+                Expression::ChainExpression(_) => {
+                    Self::visit_object_member(expr, ctx);
+                    Self::fold_chain_expr(expr, ctx);
+                    Self::substitute_chain_expression(expr, ctx);
+                }
+                Expression::CallExpression(_) => {
+                    Self::fold_call_expression(expr, ctx);
+                    Self::substitute_iife_call(expr, ctx);
+                    Self::remove_dead_code_call_expression(expr, ctx);
+                    Self::replace_concat_chain(expr, ctx);
+                    Self::replace_known_global_methods(expr, ctx);
+                    Self::substitute_simple_function_call(expr, ctx);
+                    Self::substitute_object_or_array_constructor(expr, ctx);
+                }
+                Expression::ConditionalExpression(logical_expr) => {
+                    Self::minimize_expression_in_boolean_context(&mut logical_expr.test, ctx);
+                    if let Some(changed) = Self::minimize_conditional_expression(logical_expr, ctx)
+                    {
+                        ctx.replace_expression(expr, changed);
+                    }
+                    Self::try_fold_conditional_expression(expr, ctx);
+                }
+                Expression::AssignmentExpression(e) => {
+                    Self::minimize_normal_assignment_to_combined_logical_assignment(e, ctx);
+                    Self::minimize_normal_assignment_to_combined_assignment(e, ctx);
+                    if let Some(binary) = Self::minimize_returned_assignment(e, ctx) {
+                        ctx.replace_expression(expr, binary);
+                    } else {
+                        Self::minimize_assignment_to_update_expression(expr, ctx);
+                        Self::remove_unused_assignment_expr(expr, ctx);
+                    }
+                }
+                Expression::SequenceExpression(_) => {
+                    Self::remove_sequence_expression(expr, ctx);
+                    Self::minimize_sequence_expression(expr, ctx);
+                }
+                Expression::ArrowFunctionExpression(e) => Self::substitute_arrow_expression(e, ctx),
+                Expression::FunctionExpression(e) => Self::try_remove_name_from_functions(e, ctx),
+                Expression::ClassExpression(e) => Self::try_remove_name_from_classes(e, ctx),
+                Expression::NewExpression(e) => {
+                    Self::substitute_typed_array_constructor(e, ctx);
+                    Self::substitute_global_new_expression(expr, ctx);
+                    Self::substitute_object_or_array_constructor(expr, ctx);
+                }
+                Expression::BooleanLiteral(_) => Self::substitute_boolean(expr, ctx),
+                Expression::ArrayExpression(_) => {
+                    Self::try_flatten_array_expression_elements(expr, ctx);
+                    Self::substitute_array_expression(expr, ctx);
+                }
+                Expression::Identifier(_) => Self::inline_identifier_reference(expr, ctx),
+                _ => {}
+            }
+        }
+    }
+
+    /// Tree-shake-only statement exit passes.
+    #[inline]
+    fn exit_statement_tree_shake_only(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
+        match stmt {
+            Statement::BlockStatement(_) => {
+                Self::try_optimize_block(stmt, ctx);
+                return;
+            }
+            Statement::IfStatement(_) => Self::try_fold_if(stmt, ctx),
+            Statement::ForStatement(_) => Self::try_fold_for(stmt, ctx),
+            Statement::TryStatement(_) => Self::try_fold_try(stmt, ctx),
+            Statement::LabeledStatement(_) => Self::try_fold_labeled(stmt, ctx),
+            Statement::SwitchStatement(_) => {
+                Self::drop_unreachable_switch_cases(stmt, ctx);
+                Self::try_fold_switch(stmt, ctx);
+            }
+            Statement::FunctionDeclaration(_) => {
+                if ctx.state.pass_changes.dce.changed_this_pass() {
+                    Self::keep_track_of_pure_functions(stmt, true, ctx);
+                }
+                Self::remove_unused_function_declaration(stmt, ctx);
+            }
+            Statement::VariableDeclaration(_) => {
+                if ctx.state.pass_changes.dce.changed_this_pass() {
+                    Self::keep_track_of_pure_functions(stmt, true, ctx);
+                }
+            }
+            Statement::ClassDeclaration(_) => {
+                Self::remove_unused_class_declaration(stmt, ctx);
+            }
+            Statement::ExpressionStatement(_) => {
+                Self::try_fold_expression_stmt(stmt, ctx);
+            }
+            Statement::ImportDeclaration(_) => {
+                Self::remove_unused_import_specifiers(stmt, ctx);
+            }
+            _ => return,
+        }
+        // A fold that leaves a block (`try {} finally { a }` → `{ a }`) has already
+        // exited it as something else.
+        if matches!(stmt, Statement::BlockStatement(_)) {
+            Self::try_optimize_block(stmt, ctx);
+        }
     }
 }
 
@@ -511,7 +720,7 @@ impl<'a, M: Mode> Traverse<'a, MinifierState<'a, M>> for PeepholeOptimizations<M
         stmt: &mut Statement<'a>,
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
-        Self::keep_track_of_pure_functions(stmt, ctx);
+        Self::keep_track_of_pure_functions(stmt, false, ctx);
     }
 
     fn exit_statement(
@@ -520,30 +729,7 @@ impl<'a, M: Mode> Traverse<'a, MinifierState<'a, M>> for PeepholeOptimizations<M
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.is_tree_shake_only() {
-            match stmt {
-                Statement::BlockStatement(_) => Self::try_optimize_block(stmt, ctx),
-                Statement::IfStatement(_) => Self::try_fold_if(stmt, ctx),
-                Statement::ForStatement(_) => Self::try_fold_for(stmt, ctx),
-                Statement::TryStatement(_) => Self::try_fold_try(stmt, ctx),
-                Statement::LabeledStatement(_) => Self::try_fold_labeled(stmt, ctx),
-                Statement::SwitchStatement(_) => {
-                    Self::drop_unreachable_switch_cases(stmt, ctx);
-                    Self::try_fold_switch(stmt, ctx);
-                }
-                Statement::FunctionDeclaration(_) => {
-                    Self::remove_unused_function_declaration(stmt, ctx);
-                }
-                Statement::ClassDeclaration(_) => {
-                    Self::remove_unused_class_declaration(stmt, ctx);
-                }
-                Statement::ExpressionStatement(_) => {
-                    Self::try_fold_expression_stmt(stmt, ctx);
-                }
-                Statement::ImportDeclaration(_) => {
-                    Self::remove_unused_import_specifiers(stmt, ctx);
-                }
-                _ => {}
-            }
+            Self::exit_statement_tree_shake_only(stmt, ctx);
         } else {
             match stmt {
                 Statement::BlockStatement(_) => Self::try_optimize_block(stmt, ctx),
@@ -704,153 +890,7 @@ impl<'a, M: Mode> Traverse<'a, MinifierState<'a, M>> for PeepholeOptimizations<M
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
-        // Tree-shaking mode: fewer passes than full minify below. Only the ones
-        // that remove code, plus the constant folds those removals need. The
-        // folds stay on because the removal passes don't evaluate compound
-        // conditions themselves: `if ('production' === 'production')` must fold
-        // to `true` before the dead branch can be dropped. Passes that only
-        // shrink code (`substitute_*`, `minimize_*`) are left out.
-        if ctx.is_tree_shake_only() {
-            match expr {
-                Expression::TemplateLiteral(t) => {
-                    Self::inline_template_literal(t, ctx);
-                }
-                Expression::ObjectExpression(e) => Self::fold_object_exp(e, ctx),
-                Expression::BinaryExpression(_) => {
-                    Self::fold_binary_expr(expr, ctx);
-                    Self::fold_binary_typeof_comparison(expr, ctx);
-                }
-                Expression::UnaryExpression(_) => Self::fold_unary_expr(expr, ctx),
-                Expression::StaticMemberExpression(_) => {
-                    Self::fold_static_member_expr(expr, ctx);
-                }
-                Expression::ComputedMemberExpression(_) => {
-                    Self::fold_computed_member_expr(expr, ctx);
-                }
-                Expression::LogicalExpression(_) => Self::fold_logical_expr(expr, ctx),
-                Expression::ChainExpression(_) => Self::fold_chain_expr(expr, ctx),
-                Expression::CallExpression(_) => {
-                    Self::fold_call_expression(expr, ctx);
-                    Self::substitute_iife_call(expr, ctx);
-                    Self::remove_dead_code_call_expression(expr, ctx);
-                }
-                Expression::ConditionalExpression(_) => {
-                    Self::try_fold_conditional_expression(expr, ctx);
-                }
-                Expression::SequenceExpression(_) => {
-                    Self::remove_sequence_expression(expr, ctx);
-                }
-                Expression::AssignmentExpression(_) => {
-                    Self::remove_unused_assignment_expr(expr, ctx);
-                }
-                _ => {}
-            }
-        } else {
-            match expr {
-                Expression::TemplateLiteral(t) => {
-                    Self::inline_template_literal(t, ctx);
-                    Self::inline_nested_template_literals(t, ctx);
-                    Self::substitute_template_literal(expr, ctx);
-                }
-                Expression::ObjectExpression(e) => Self::fold_object_exp(e, ctx),
-                Expression::BinaryExpression(e) => {
-                    Self::substitute_swap_binary_expressions(e, ctx);
-                    Self::fold_binary_expr(expr, ctx);
-                    Self::fold_binary_typeof_comparison(expr, ctx);
-                    Self::fold_sequence_expression(expr, ctx);
-                    Self::minimize_loose_boolean(expr, ctx);
-                    Self::minimize_binary(expr, ctx);
-                    Self::minimize_bitwise_binary_expr(expr, ctx);
-                    Self::substitute_loose_equals_undefined(expr, ctx);
-                    Self::substitute_typeof_undefined(expr, ctx);
-                    Self::substitute_rotate_binary_expression(expr, ctx);
-                }
-                Expression::UnaryExpression(e) => {
-                    if e.operator.is_not() {
-                        Self::minimize_expression_in_boolean_context(&mut e.argument, ctx);
-                    }
-                    Self::fold_unary_expr(expr, ctx);
-                    Self::minimize_unary(expr, ctx);
-                    Self::substitute_unary_plus(expr, ctx);
-                    Self::fold_sequence_expression(expr, ctx);
-                }
-                Expression::YieldExpression(e) => {
-                    Self::substitute_yield_expression(e, ctx);
-                    Self::fold_sequence_expression(expr, ctx);
-                }
-                Expression::AwaitExpression(_) => {
-                    Self::fold_sequence_expression(expr, ctx);
-                }
-                Expression::StaticMemberExpression(_) => {
-                    Self::visit_object_member(expr, ctx);
-                    Self::fold_static_member_expr(expr, ctx);
-                    Self::replace_known_property_access(expr, ctx);
-                }
-                Expression::ComputedMemberExpression(_) => {
-                    Self::visit_object_member(expr, ctx);
-                    Self::fold_computed_member_expr(expr, ctx);
-                    Self::replace_known_property_access(expr, ctx);
-                }
-                Expression::LogicalExpression(_) => {
-                    Self::fold_logical_expr(expr, ctx);
-                    Self::fold_sequence_expression(expr, ctx);
-                    Self::minimize_logical_expression(expr, ctx);
-                    Self::substitute_is_object_and_not_null(expr, ctx);
-                    Self::substitute_rotate_logical_expression(expr, ctx);
-                }
-                Expression::ChainExpression(_) => {
-                    Self::visit_object_member(expr, ctx);
-                    Self::fold_chain_expr(expr, ctx);
-                    Self::substitute_chain_expression(expr, ctx);
-                }
-                Expression::CallExpression(_) => {
-                    Self::fold_call_expression(expr, ctx);
-                    Self::substitute_iife_call(expr, ctx);
-                    Self::remove_dead_code_call_expression(expr, ctx);
-                    Self::replace_concat_chain(expr, ctx);
-                    Self::replace_known_global_methods(expr, ctx);
-                    Self::substitute_simple_function_call(expr, ctx);
-                    Self::substitute_object_or_array_constructor(expr, ctx);
-                }
-                Expression::ConditionalExpression(logical_expr) => {
-                    Self::minimize_expression_in_boolean_context(&mut logical_expr.test, ctx);
-                    if let Some(changed) = Self::minimize_conditional_expression(logical_expr, ctx)
-                    {
-                        ctx.replace_expression(expr, changed);
-                    }
-                    Self::try_fold_conditional_expression(expr, ctx);
-                }
-                Expression::AssignmentExpression(e) => {
-                    Self::minimize_normal_assignment_to_combined_logical_assignment(e, ctx);
-                    Self::minimize_normal_assignment_to_combined_assignment(e, ctx);
-                    if let Some(binary) = Self::minimize_returned_assignment(e, ctx) {
-                        ctx.replace_expression(expr, binary);
-                    } else {
-                        Self::minimize_assignment_to_update_expression(expr, ctx);
-                        Self::remove_unused_assignment_expr(expr, ctx);
-                    }
-                }
-                Expression::SequenceExpression(_) => {
-                    Self::remove_sequence_expression(expr, ctx);
-                    Self::minimize_sequence_expression(expr, ctx);
-                }
-                Expression::ArrowFunctionExpression(e) => Self::substitute_arrow_expression(e, ctx),
-                Expression::FunctionExpression(e) => Self::try_remove_name_from_functions(e, ctx),
-                Expression::ClassExpression(e) => Self::try_remove_name_from_classes(e, ctx),
-                Expression::NewExpression(e) => {
-                    Self::substitute_typed_array_constructor(e, ctx);
-                    Self::substitute_global_new_expression(expr, ctx);
-                    Self::substitute_object_or_array_constructor(expr, ctx);
-                }
-                Expression::BooleanLiteral(_) => Self::substitute_boolean(expr, ctx),
-                Expression::ArrayExpression(_) => {
-                    Self::try_flatten_array_expression_elements(expr, ctx);
-                    Self::substitute_array_expression(expr, ctx);
-                }
-                Expression::Identifier(_) => Self::inline_identifier_reference(expr, ctx),
-                _ => {}
-            }
-        }
+        Self::exit_expression_impl(expr, ctx);
     }
 
     fn enter_call_expression(

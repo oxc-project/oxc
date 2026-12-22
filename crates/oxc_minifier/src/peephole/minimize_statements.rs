@@ -4,7 +4,7 @@ use oxc_allocator::{ArenaBox, ArenaVec, BitSet, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::{
-    BoundNames,
+    BoundNames, GlobalContext, ToJsString,
     constant_evaluation::{ConstantEvaluation, DetermineValueType, IsLiteralValue, ValueType},
     side_effects::MayHaveSideEffects,
 };
@@ -20,7 +20,7 @@ use crate::{
     symbol_value::ValueOrigin,
 };
 
-use super::PeepholeOptimizations;
+use super::{Normalize, PeepholeOptimizations};
 
 type StatementIter<'a> = <ArenaVec<'a, Statement<'a>> as IntoIterator>::IntoIter;
 
@@ -302,7 +302,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         }
         // Even a later function declaration can be called before this statement.
         // Check only this binding's references, never rescan the statements between slots.
-        !ctx.scoping().get_resolved_references(symbol_id).any(|reference| {
+        !ctx.scoping_references(symbol_id).any(|reference| {
             Self::read_crosses_function_boundary(reference.scope_id(), ctx.current_scope_id(), ctx)
         })
     }
@@ -401,8 +401,11 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
                 unreachable!("only variable declarations are queued");
             };
             let kind = var_decl.kind;
+            let mut previous = None;
+            let mut removed_leading = false;
             var_decl.declarations.retain_mut(|decl| {
                 if !Self::should_remove_unused_declarator(decl, kind, ctx) {
+                    previous = Some(Self::inlinable_symbol(decl));
                     return true;
                 }
                 // Reuse the unused-expression reducer. If it leaves an
@@ -411,13 +414,22 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
                 if let Some(mut init) = decl.init.take() {
                     if !Self::remove_unused_expression(&mut init, ctx) {
                         decl.init = Some(init);
+                        previous = Some(Self::inlinable_symbol(decl));
                         return true;
                     }
                     ctx.drop_expression(&init);
                 }
                 ctx.drop_variable_declarator(decl);
+                match previous {
+                    Some(previous) => Self::revisit_if_single_use(previous, ctx),
+                    None => removed_leading = true,
+                }
                 false
             });
+            if removed_leading {
+                let previous = Self::last_declared_symbol(&stmts[..statement_index], ctx);
+                Self::revisit_if_single_use(previous, ctx);
+            }
         }
         ctx.state.dirty_statement_scratch = worklist;
 
@@ -425,6 +437,49 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         stmts.retain(|stmt| {
             !matches!(stmt, Statement::VariableDeclaration(decl) if decl.declarations.is_empty())
         });
+    }
+
+    /// The symbol whose initializer single-use inlining could move out of `decl`.
+    fn inlinable_symbol(decl: &VariableDeclarator<'a>) -> Option<SymbolId> {
+        decl.init.as_ref()?;
+        decl.id.get_binding_identifier().map(BindingIdentifier::symbol_id)
+    }
+
+    /// [`Self::inlinable_symbol`] of the declarator that directly precedes
+    /// whatever follows `stmts`.
+    fn last_declared_symbol(
+        stmts: &[Statement<'a>],
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> Option<SymbolId> {
+        let mut end = stmts.len();
+        loop {
+            end = Self::skip_hoisted_functions(&stmts[..end], ctx);
+            let Statement::VariableDeclaration(var_decl) = stmts[..end].last()? else {
+                return None;
+            };
+            if let Some(decl) = var_decl.declarations.last() {
+                return Self::inlinable_symbol(decl);
+            }
+            end -= 1;
+        }
+    }
+
+    /// A declarator was removed after single-use inlining ran, so the code
+    /// after it now directly follows `previous`. Ask for the pass that inlines
+    /// `previous` there if it is read once.
+    fn revisit_if_single_use(
+        previous: Option<SymbolId>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
+        if ctx.is_tree_shake_only()
+            && let Some(symbol_id) = previous
+            && ctx.state.symbols.value(symbol_id).is_some()
+        {
+            let references = ctx.state.symbols.references(symbol_id);
+            if !references.has_multiple_reads() && !references.has_writes() {
+                ctx.state.request_late_rewrite();
+            }
+        }
     }
 
     /// Some parsers cannot parse long conditional expressions.
@@ -586,18 +641,24 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
-        if let Some(first_decl) = var_decl.declarations.first_mut()
-            && let Some(first_decl_init) = first_decl.init.as_mut()
-        {
-            Self::substitute_single_use_symbol_in_statement(first_decl_init, result, ctx, false);
-            // "var a; var b = (a = 1, c);" => "var a = 1; var b = c;"
-            Self::merge_leading_assignments_to_declaration(first_decl_init, false, result, ctx);
+        loop {
+            if let Some(first_decl) = var_decl.declarations.first_mut()
+                && let Some(first_decl_init) = first_decl.init.as_mut()
+                && Self::inline_preceding_statements_into_init(first_decl_init, result, ctx)
+            {
+                Self::record_inlined_initializer(first_decl, ctx);
+            }
+            let first_inlined = Self::substitute_single_use_symbol_within_declaration(
+                var_decl.kind,
+                &mut var_decl.declarations,
+                ctx,
+            );
+            // The new first declarator now follows the preceding statements directly:
+            // `var a = x; var b = y, c = { a, b };` → `var c = { a: x, b: y };`
+            if !first_inlined || !ctx.is_tree_shake_only() {
+                break;
+            }
         }
-        Self::substitute_single_use_symbol_within_declaration(
-            var_decl.kind,
-            &mut var_decl.declarations,
-            ctx,
-        );
 
         let kind = var_decl.kind;
         if var_decl
@@ -628,8 +689,10 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         }
         let mut original_id = Some(var_decl.node_id());
         let VariableDeclaration { span, declarations, declare, .. } = var_decl.unbox();
+        let mut follows_removed = false;
         for mut decl in declarations {
             if Self::should_remove_unused_declarator(&decl, kind, ctx) {
+                follows_removed = true;
                 // `init` is `mut` because `remove_unused_expression` rewrites
                 // it in place (peeling pure-call wrappers, etc). It is taken
                 // out first because it may survive as an expression statement
@@ -637,6 +700,14 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
                 if let Some(mut init) = decl.init.take() {
                     if Self::remove_unused_expression(&mut init, ctx) {
                         ctx.drop_expression(&init);
+                    } else if ctx.is_tree_shake_only() {
+                        let stmt = Statement::new_expression_statement(init.span(), init, ctx);
+                        ctx.notice_change();
+                        if let Some(id) = original_id {
+                            ctx.state.preserved_comments.record_effect(id, &stmt);
+                        }
+                        let Statement::ExpressionStatement(stmt) = stmt else { unreachable!() };
+                        Self::handle_expression_statement(stmt, result, ctx);
                     } else {
                         let index = result.len();
                         Self::push_new_expression_stmt_to_result(init, result, ctx);
@@ -652,6 +723,14 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
                 // records the mutation for the fixed-point loop driver.
                 ctx.drop_variable_declarator(&decl);
             } else {
+                // The removed declarator may have been all that kept the ones before it apart.
+                if follows_removed
+                    && ctx.is_tree_shake_only()
+                    && let Some(init) = &mut decl.init
+                    && Self::inline_preceding_statements_into_init(init, result, ctx)
+                {
+                    Self::record_inlined_initializer(&decl, ctx);
+                }
                 if let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last_mut()
                     && kind == prev_var_decl.kind
                 {
@@ -671,18 +750,56 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         }
     }
 
+    /// Returns whether a single-use value was inlined into `init`.
+    fn inline_preceding_statements_into_init(
+        init: &mut Expression<'a>,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
+        let inlined = Self::substitute_single_use_symbol_in_statement(init, result, ctx, false);
+        // "var a; var b = (a = 1, c);" => "var a = 1; var b = c;"
+        Self::merge_leading_assignments_to_declaration(init, false, result, ctx);
+        inlined
+    }
+
+    /// `decl`'s value was recorded before a single-use value was inlined into
+    /// its initializer. If that made it constant (`var a = 1, b = a` →
+    /// `var b = 1`), the next pass can fold the reads of `decl`.
+    fn record_inlined_initializer(
+        decl: &VariableDeclarator<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
+        if ctx.is_tree_shake_only()
+            && let Some(init) = &decl.init
+            && let BindingPattern::BindingIdentifier(id) = &decl.id
+            && !ctx.state.symbols.has_initialized_constant(id.symbol_id())
+            && init.evaluate_value(ctx).is_some()
+        {
+            ctx.state.symbols.mark_value_improved(id.symbol_id());
+        }
+    }
+
     fn handle_expression_statement(
         mut expr_stmt: ArenaBox<'a, ExpressionStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(
+        let inlined = Self::substitute_single_use_symbol_in_statement(
             &mut expr_stmt.expression,
             result,
             ctx,
             false,
         );
+        // The unused expression was simplified before it held the inlined value.
+        if inlined
+            && ctx.is_tree_shake_only()
+            && Self::remove_unused_expression(&mut expr_stmt.expression, ctx)
+        {
+            let dropped = Statement::ExpressionStatement(expr_stmt);
+            ctx.drop_statement(&dropped);
+            return;
+        }
 
         // In a derived constructor, `this` after an unconditional `super()` is safe to drop.
         // Walk backwards through preceding sibling statements looking for `super()`.
@@ -742,7 +859,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             return false;
         };
         scoping.symbol_flags(symbol).is_function()
-            && scoping.get_resolved_reference_ids(symbol).len() == 1
+            && ctx.scoping_reference_ids_for_count(symbol).len() == 1
     }
 
     /// Merge a single assignment into a matching uninitialized declarator of the
@@ -819,10 +936,11 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
 
     fn merge_statement_head_expression(
         expr: &mut Expression<'a>,
+        target: SubstitutionTarget,
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(expr, result, ctx, false);
+        Self::substitute_single_use_symbol_in_statement_target(expr, target, result, ctx, false);
         Self::merge_leading_assignments_to_declaration(expr, false, result, ctx);
         Self::merge_last_expression_into_sequence(expr, result, ctx);
     }
@@ -901,7 +1019,12 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
 
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
-        Self::merge_statement_head_expression(&mut switch_stmt.discriminant, result, ctx);
+        Self::merge_statement_head_expression(
+            &mut switch_stmt.discriminant,
+            SubstitutionTarget::Condition,
+            result,
+            ctx,
+        );
 
         if !ctx.is_tree_shake_only()
             && switch_stmt.cases.len() == 1
@@ -960,7 +1083,12 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
 
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
-        Self::merge_statement_head_expression(&mut if_stmt.test, result, ctx);
+        Self::merge_statement_head_expression(
+            &mut if_stmt.test,
+            SubstitutionTarget::Condition,
+            result,
+            ctx,
+        );
 
         if ctx.options().sequences {
             if let Some(Statement::IfStatement(prev_if_stmt)) = result.last_mut()
@@ -1099,11 +1227,20 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             // `return undefined` has a different semantic in async generator function.
             && !ctx.is_closest_function_scope_an_async_generator()
         {
-            let argument = ret_stmt.argument.take().unwrap();
-            if argument.may_have_side_effects(ctx) {
+            let mut argument = ret_stmt.argument.take().unwrap();
+            // The new expression statement has no exit of its own in this pass.
+            if ctx.is_tree_shake_only() && Self::remove_unused_expression(&mut argument, ctx) {
+                ctx.drop_expression(&argument);
+            } else if argument.may_have_side_effects(ctx) {
                 // `x; return a,void 0;` -> `x,a,void 0; return;`
                 // `return a,void 0;` -> `a,void 0; return;`
-                Self::push_new_expression_stmt_to_result(argument, result, ctx);
+                if ctx.is_tree_shake_only() {
+                    let stmt = ExpressionStatement::boxed(argument.span(), argument, ctx);
+                    ctx.notice_change();
+                    Self::handle_expression_statement(stmt, result, ctx);
+                } else {
+                    Self::push_new_expression_stmt_to_result(argument, result, ctx);
+                }
             } else {
                 // `return void 0;` -> `return;`
                 ctx.drop_expression(&argument);
@@ -1310,7 +1447,12 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
 
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
-        Self::merge_statement_head_expression(&mut throw_stmt.argument, result, ctx);
+        Self::merge_statement_head_expression(
+            &mut throw_stmt.argument,
+            SubstitutionTarget::Throw,
+            result,
+            ctx,
+        );
 
         // `if (a) throw b; throw c;` => `throw a ? b : c;`
         if ctx.options().sequences {
@@ -1356,22 +1498,29 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             match init {
                 ForStatementInit::VariableDeclaration(var_decl) => {
                     let declaration_kind = var_decl.kind;
-                    if let Some(first_decl) = var_decl.declarations.first_mut()
-                        && let Some(first_decl_init) = first_decl.init.as_mut()
-                    {
-                        let is_block_scoped_decl = !declaration_kind.is_var();
-                        Self::substitute_single_use_symbol_in_statement(
-                            first_decl_init,
-                            result,
+                    loop {
+                        if let Some(first_decl) = var_decl.declarations.first_mut()
+                            && let Some(first_decl_init) = first_decl.init.as_mut()
+                        {
+                            let is_block_scoped_decl = !declaration_kind.is_var();
+                            if Self::substitute_single_use_symbol_in_statement(
+                                first_decl_init,
+                                result,
+                                ctx,
+                                is_block_scoped_decl,
+                            ) {
+                                Self::record_inlined_initializer(first_decl, ctx);
+                            }
+                        }
+                        let first_inlined = Self::substitute_single_use_symbol_within_declaration(
+                            var_decl.kind,
+                            &mut var_decl.declarations,
                             ctx,
-                            is_block_scoped_decl,
                         );
+                        if !first_inlined || !ctx.is_tree_shake_only() {
+                            break;
+                        }
                     }
-                    Self::substitute_single_use_symbol_within_declaration(
-                        var_decl.kind,
-                        &mut var_decl.declarations,
-                        ctx,
-                    );
                 }
                 match_expression!(ForStatementInit) => {
                     let init = init.to_expression_mut();
@@ -1389,18 +1538,24 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         if let Some(ForStatementInit::VariableDeclaration(var_decl)) = &mut for_stmt.init {
             let declaration_kind = var_decl.kind;
             let old_len = var_decl.declarations.len();
+            let mut previous = None;
             var_decl.declarations.retain_mut(|decl| {
                 let should_keep =
                     !Self::should_remove_unused_declarator(decl, declaration_kind, ctx)
                         || decl.init.as_ref().is_some_and(|init| {
                             Self::has_side_effects_or_preserved_iife(init, ctx)
                         });
-                if !should_keep {
+                if should_keep {
+                    previous = Some(Self::inlinable_symbol(decl));
+                } else {
                     // Same leak hazard as `remove_unused_variable_declaration`:
                     // the `retain` silently drops the declarator, so its refs
                     // (init and TS type annotation) need an explicit walk to
                     // reach `PassChanges`.
                     ctx.drop_variable_declarator(decl);
+                    let previous =
+                        previous.unwrap_or_else(|| Self::last_declared_symbol(result, ctx));
+                    Self::revisit_if_single_use(previous, ctx);
                 }
                 should_keep
             });
@@ -1593,8 +1748,26 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         if keep_block {
             result.push(Statement::BlockStatement(block_stmt));
         } else {
-            result.append(&mut block_stmt.unbox().body);
             ctx.notice_change();
+            let mut body = block_stmt.unbox().body;
+            if ctx.is_tree_shake_only() {
+                // The body was minimized as its own list. Its statements now have new
+                // preceding siblings, for example a declaration to inline from.
+                let start = result.len();
+                let mut stmts = body.into_iter();
+                while let Some(stmt) = stmts.next() {
+                    Self::minimize_statement(stmt, &mut stmts, result, ctx);
+                }
+                // The enclosing list only checks its last statement for a jump, so
+                // `return; var a;` hides one. The next pass drops what follows it.
+                if let Some([jumps @ .., _]) = result.get(start..)
+                    && jumps.iter().any(Statement::is_terminated)
+                {
+                    ctx.state.request_late_rewrite();
+                }
+            } else {
+                result.append(&mut body);
+            }
         }
     }
 
@@ -1683,6 +1856,25 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
         non_scoped_literal_only: bool,
     ) -> bool {
+        Self::substitute_single_use_symbol_in_statement_target(
+            expr_in_stmt,
+            SubstitutionTarget::Other,
+            stmts,
+            ctx,
+            non_scoped_literal_only,
+        )
+    }
+
+    /// [`Self::substitute_single_use_symbol_in_statement`] for a target that
+    /// needs special handling, see [`SubstitutionTarget`].
+    #[inline]
+    fn substitute_single_use_symbol_in_statement_target(
+        expr_in_stmt: &mut Expression<'a>,
+        target: SubstitutionTarget,
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+        non_scoped_literal_only: bool,
+    ) -> bool {
         if Self::is_script_root_scope(ctx)
             || ctx.current_scope_flags().contains_direct_eval()
             || expr_in_stmt.is_literal()
@@ -1707,6 +1899,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             let old_len = prev_var_decl.declarations.len();
             let new_len = Self::substitute_single_use_symbol_in_expression_from_declarators(
                 expr_in_stmt,
+                target,
                 &mut prev_var_decl.declarations,
                 ctx,
                 non_scoped_literal_only,
@@ -1743,6 +1936,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         inlined
     }
 
+    /// Returns whether the first declarator was inlined into a later one.
     fn substitute_single_use_symbol_within_declaration(
         kind: VariableDeclarationKind,
         declarations: &mut ArenaVec<'a, VariableDeclarator<'a>>,
@@ -1755,7 +1949,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             return false;
         }
 
-        let mut changed = false;
+        let mut first_inlined = false;
         let mut i = 1;
         while i < declarations.len() {
             let (prev_decls, [decl, ..]) = declarations.split_at_mut(i) else { unreachable!() };
@@ -1765,10 +1959,14 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             };
             let old_len = prev_decls.len();
             let new_len = Self::substitute_single_use_symbol_in_expression_from_declarators(
-                decl_init, prev_decls, ctx, false,
+                decl_init,
+                SubstitutionTarget::Other,
+                prev_decls,
+                ctx,
+                false,
             );
             if old_len != new_len {
-                changed = true;
+                first_inlined |= new_len == 0;
                 let drop_count = old_len - new_len;
                 // Same drop-walk requirement as the truncate above: the
                 // drained declarators' type annotations can hold references.
@@ -1776,10 +1974,11 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
                     ctx.drop_variable_declarator(&decl);
                 }
                 i -= drop_count;
+                Self::record_inlined_initializer(&declarations[i], ctx);
             }
             i += 1;
         }
-        changed
+        first_inlined
     }
 
     /// Returns new length.
@@ -1792,6 +1991,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// leak past the incremental scoping refresh.
     fn substitute_single_use_symbol_in_expression_from_declarators(
         target_expr: &mut Expression<'a>,
+        target: SubstitutionTarget,
         declarators: &mut [VariableDeclarator<'a>],
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
         non_scoped_literal_only: bool,
@@ -1838,7 +2038,13 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             if non_scoped_literal_only && !prev_decl_init.is_literal_value(false, ctx) {
                 return true;
             }
-            !SingleUseSubstituter::substitute(target_expr, prev_decl_id.name, prev_decl_init, ctx)
+            !SingleUseSubstituter::substitute(
+                target_expr,
+                target,
+                prev_decl_id.name,
+                prev_decl_init,
+                ctx,
+            )
         });
         match last_non_inlined_index {
             None => 0,
@@ -1882,30 +2088,169 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
     }
 }
 
+/// What the expression that receives a single-use value is to its statement.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SubstitutionTarget {
+    /// A `throw` argument, which is never marked pure.
+    Throw,
+    /// An `if` test or `switch` discriminant. The statement has already exited,
+    /// so a constant condition needs another pass to fold.
+    Condition,
+    Other,
+}
+
 /// `substituteSingleUseSymbolInExpr`: <https://github.com/evanw/esbuild/blob/v0.25.9/internal/js_parser/js_parser.go#L9642>
 struct SingleUseSubstituter<'a, 'b, M: Mode = FullMode> {
     search_for: Ident<'a>,
     replacement: &'b mut Expression<'a>,
     replacement_has_side_effect: bool,
+    /// Whether the expression about to be visited may be marked pure. Only
+    /// the target itself can be a `throw` argument, which never is.
+    may_set_pure: bool,
+    /// Tree-shake-only mode: a parent may fold once it holds the replacement.
+    replacement_enables_fold: bool,
     ctx: &'b mut TraverseCtx<'a, MinifierState<'a, M>>,
 }
 
 impl<'a, 'b, M: Mode> SingleUseSubstituter<'a, 'b, M> {
     fn substitute(
         target_expr: &mut Expression<'a>,
+        target: SubstitutionTarget,
         search_for: Ident<'a>,
         replacement: &'b mut Expression<'a>,
         ctx: &'b mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let replacement_has_side_effect = replacement.may_have_side_effects(ctx);
-        let mut substituter = Self { search_for, replacement, replacement_has_side_effect, ctx };
-        substituter.visit_expr(target_expr) == ControlFlow::Break(true)
+        let replacement_enables_fold =
+            ctx.is_tree_shake_only() && Self::is_foldable_operand(replacement, ctx);
+        // `(0, () => {})` keeps its `0` only in some positions.
+        let is_sequence = matches!(replacement, Expression::SequenceExpression(_));
+        let mut substituter = Self {
+            search_for,
+            replacement,
+            replacement_has_side_effect,
+            may_set_pure: target != SubstitutionTarget::Throw,
+            replacement_enables_fold,
+            ctx,
+        };
+        let inlined = substituter.visit_expr(target_expr) == ControlFlow::Break(true);
+        if inlined
+            && replacement_enables_fold
+            && (is_sequence
+                || target == SubstitutionTarget::Condition
+                    && (target_expr.evaluate_value_to_boolean(substituter.ctx).is_some()
+                        || target_expr.evaluate_value(substituter.ctx).is_some()))
+        {
+            substituter.ctx.state.request_late_rewrite();
+        }
+        inlined
+    }
+
+    /// Whether the tree-shake-only folds can learn more from `expr` than from
+    /// the identifier it replaces.
+    fn is_foldable_operand(
+        expr: &Expression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
+        match expr {
+            // An alias of a constant: `var a = 1, b = a; b || c()`.
+            Expression::Identifier(_) => expr.evaluate_value(ctx).is_some(),
+            Expression::ThisExpression(_)
+            | Expression::CallExpression(_)
+            | Expression::AwaitExpression(_)
+            | Expression::YieldExpression(_)
+            | Expression::StaticMemberExpression(_)
+            | Expression::ComputedMemberExpression(_)
+            | Expression::PrivateFieldExpression(_) => false,
+            _ => true,
+        }
+    }
+
+    /// Whether a tree-shake-only exit pass may fold `expr` now that one of its
+    /// operands was replaced. It may report a fold that does not happen, which
+    /// only costs a pass.
+    fn may_fold(expr: &Expression<'a>, ctx: &TraverseCtx<'a, MinifierState<'a, M>>) -> bool {
+        let is_constant = |e: &Expression<'a>| e.evaluate_value(ctx).is_some();
+        let is_known_boolean = |e: &Expression<'a>| e.evaluate_value_to_boolean(ctx).is_some();
+        match expr {
+            Expression::TemplateLiteral(e) => {
+                e.expressions.iter().any(|e| e.to_js_string(ctx).is_some() || is_constant(e))
+            }
+            Expression::ObjectExpression(e) => e.properties.iter().any(|property| {
+                matches!(property, ObjectPropertyKind::SpreadProperty(spread)
+                    if spread.argument.is_literal()
+                        || matches!(
+                            spread.argument,
+                            Expression::ObjectExpression(_)
+                                | Expression::ArrayExpression(_)
+                                | Expression::ArrowFunctionExpression(_)
+                                | Expression::FunctionExpression(_)
+                        )
+                        || is_constant(&spread.argument))
+            }),
+            Expression::BinaryExpression(e) => {
+                let is_known_operand =
+                    |e: &Expression<'a>| is_constant(e) || e.to_js_string(ctx).is_some();
+                // `a + "b" + "c"` and `typeof a === "undefined"` fold with one constant operand.
+                let is_operand = |e: &Expression<'a>| {
+                    matches!(
+                        e,
+                        Expression::BinaryExpression(_)
+                            | Expression::TemplateLiteral(_)
+                            | Expression::UnaryExpression(_)
+                    ) || is_known_operand(e)
+                };
+                is_constant(expr)
+                    || (is_known_operand(&e.left) || is_known_operand(&e.right))
+                        && is_operand(&e.left)
+                        && is_operand(&e.right)
+            }
+            Expression::UnaryExpression(_)
+            | Expression::StaticMemberExpression(_)
+            | Expression::ComputedMemberExpression(_) => is_constant(expr),
+            Expression::LogicalExpression(e) => {
+                is_known_boolean(&e.left)
+                    || is_known_boolean(&e.right)
+                    || e.operator.is_coalesce() && !e.left.value_type(ctx).is_undetermined()
+            }
+            Expression::ConditionalExpression(e) => is_known_boolean(&e.test),
+            Expression::ChainExpression(_) => true,
+            Expression::CallExpression(e) => {
+                matches!(
+                    e.callee,
+                    Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
+                ) || ctx.is_global_expr("Number", &e.callee)
+            }
+            Expression::SequenceExpression(e) => {
+                // An unused item can also shrink: `({} + a(), b)` → `(`${a()}`, b)`.
+                e.expressions.iter().rev().skip(1).any(|e| !e.is_literal())
+            }
+            _ => false,
+        }
+    }
+
+    /// Visit `target_expr` with [`Self::visit_expr_inner`]. In tree-shake-only
+    /// mode, an inlined value can enable a fold in an expression that has
+    /// already exited (`` `${a}px` `` → `` `${12}px` ``). No fact read records
+    /// that, so ask for the pass that folds it.
+    fn visit_expr(&mut self, target_expr: &mut Expression<'a>) -> ControlFlow<bool> {
+        let was_operand = target_expr.is_identifier_reference();
+        let result = self.visit_expr_inner(target_expr);
+        if result == ControlFlow::Break(true)
+            && self.replacement_enables_fold
+            && !was_operand
+            && Self::may_fold(target_expr, self.ctx)
+        {
+            self.ctx.state.request_late_rewrite();
+        }
+        result
     }
 
     /// Returns `ControlFlow::Break(true)` when the expression is successfully replaced.
     /// Returns `ControlFlow::Break(false)` when the expression is not replaced, and cannot try the subsequent expressions.
     /// Returns `ControlFlow::Continue(())` when the expression is not replaced, and can try the subsequent expressions.
-    fn visit_expr(&mut self, target_expr: &mut Expression<'a>) -> ControlFlow<bool> {
+    fn visit_expr_inner(&mut self, target_expr: &mut Expression<'a>) -> ControlFlow<bool> {
+        let may_set_pure = std::mem::replace(&mut self.may_set_pure, true);
         match target_expr {
             Expression::Identifier(id) => {
                 if id.name == self.search_for {
@@ -2119,7 +2464,17 @@ impl<'a, 'b, M: Mode> SingleUseSubstituter<'a, 'b, M> {
             }
             Expression::NewExpression(new_expr) => {
                 self.visit_expr(&mut new_expr.callee)?;
-                self.visit_arguments(&mut new_expr.arguments)?;
+                let arguments = self.visit_arguments(&mut new_expr.arguments);
+                // `exit_new_expression` already ran, and the inlined argument may
+                // make the call pure (`new DataView(new ArrayBuffer(1))`). Check
+                // now so this pass's removals see it.
+                if arguments == ControlFlow::Break(true)
+                    && may_set_pure
+                    && self.ctx.is_tree_shake_only()
+                {
+                    Normalize::set_pure_or_no_side_effects_to_new_expr(new_expr, self.ctx);
+                }
+                arguments?;
             }
             Expression::ArrayExpression(array_expr) => {
                 for elem in &mut array_expr.elements {

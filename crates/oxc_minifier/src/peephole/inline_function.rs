@@ -127,7 +127,7 @@ impl Candidate {
         let root_scope_id = scoping.root_scope_id();
 
         let sole_use_scope = |symbol_id| {
-            if let &[reference_id] = scoping.get_resolved_reference_ids(symbol_id)
+            if let &[reference_id] = ctx.scoping_reference_ids_for_count(symbol_id)
                 && let reference = scoping.get_reference(reference_id)
                 && !reference.is_write()
                 && !ctx.state.symbols.is_implicitly_observable(symbol_id)
@@ -573,9 +573,7 @@ impl<'a> CallResultBinding<'a, '_> {
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
             || scoping.get_binding(destination, name) != Some(symbol_id)
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
-            || scoping
-                .get_resolved_references(symbol_id)
-                .any(|reference| reference.flags().is_write_only())
+            || ctx.scoping_references(symbol_id).any(|reference| reference.flags().is_write_only())
         {
             return None;
         }
@@ -810,7 +808,7 @@ impl<'a, M: Mode> VisitJsMut<'a> for DeclarationInliner<'a, '_, M> {
                 && func.params.items.len() > 1
                 && func.params.items.iter().any(|param| {
                     matches!(&param.pattern, BindingPattern::BindingIdentifier(id)
-                        if self.ctx.scoping().get_resolved_reference_ids(id.symbol_id()).len() > 1)
+                        if self.ctx.scoping_reference_ids_for_count(id.symbol_id()).len() > 1)
                 })
                 && let Some(block) =
                     PeepholeOptimizations::take_iife_block(call, self.destination, self.ctx)

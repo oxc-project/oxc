@@ -18,7 +18,7 @@ use oxc_span::Span;
 use oxc_str::{Ident, format_str};
 use oxc_syntax::{
     node::NodeId,
-    reference::{ReferenceFlags, ReferenceId},
+    reference::{Reference, ReferenceFlags, ReferenceId},
     scope::{ScopeFlags, ScopeId},
     symbol::SymbolFlags,
 };
@@ -123,6 +123,7 @@ impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
         ident.is_global_reference(self.scoping())
     }
 
+    #[inline]
     fn tracked_value_for_reference_id(
         &self,
         reference_id: ReferenceId,
@@ -131,7 +132,8 @@ impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
         if self.state.symbols.references(symbol_id).has_writes() {
             return None;
         }
-        self.state.symbols.value(symbol_id)
+        // `references` recorded the read.
+        self.state.symbols.value_after_references(symbol_id)
     }
 
     pub fn eval_binary(&self, e: &BinaryExpression<'a>) -> Option<Expression<'a>> {
@@ -333,7 +335,7 @@ impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
         #[cfg(debug_assertions)]
         {
             let current = self.current_reference_counts(symbol_id);
-            let counted = self.state.symbols.usage(symbol_id);
+            let counted = self.state.symbols.usage_untracked(symbol_id);
             assert!(
                 counted == current,
                 "reference counts for `{}` are stale in {}: counted {counted:?}, current \
@@ -416,7 +418,7 @@ impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
     /// Used by the `replace_*` / `drop_*` helpers.
     #[inline]
     #[cfg_attr(debug_assertions, track_caller)]
-    fn dropped_subtree_collector(&mut self) -> DroppedSubtreeCollector<'a, '_> {
+    fn dropped_subtree_collector(&mut self) -> DroppedSubtreeCollector<'a, '_, M> {
         DroppedSubtreeCollector::new(
             &mut self.state.pass_changes,
             &mut self.state.symbols,
@@ -481,9 +483,9 @@ impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
                         ReferenceEventKind::MarkedMemberWriteTarget,
                         Location::caller(),
                     );
-                    self.state.symbols.forget_reference(symbol_id, reference.flags());
+                    let old_flags = reference.flags();
                     reference.flags_mut().insert(ReferenceFlags::MemberWriteTarget);
-                    self.state.symbols.record_reference(symbol_id, reference.flags());
+                    self.state.symbols.reflag_reference(symbol_id, old_flags, reference.flags());
                 }
                 if member.property.name == "__proto__" {
                     self.state.symbols.record_member_write_effect(
@@ -573,13 +575,70 @@ impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
     /// `Scoping::symbol_is_unused` only sees them leave on the next pass. The
     /// usage table drops them at once. Bindings without a value this pass
     /// still ask scoping, as before the table existed.
+    #[inline]
     pub fn symbol_has_no_live_references(&self, symbol_id: SymbolId) -> bool {
         self.debug_assert_reference_counts_current(symbol_id);
         if self.state.symbols.value(symbol_id).is_some() {
             self.state.symbols.usage(symbol_id).is_unused()
         } else {
-            self.scoping().symbol_is_unused(symbol_id)
+            self.scoping_symbol_is_unused(symbol_id)
         }
+    }
+
+    // `Scoping`'s per-symbol reference queries. Peephole code must use these
+    // instead of calling `Scoping` directly: `Scoping` keeps the references
+    // dropped this pass until the flush, so the next pass may answer
+    // differently, and these record the read for the fixed-point loop (see
+    // `docs/CORRECTNESS.md#demand-driven-passes`).
+
+    /// `Scoping::symbol_is_unused`.
+    #[inline]
+    pub fn scoping_symbol_is_unused(&self, symbol_id: SymbolId) -> bool {
+        self.state.symbols.mark_pass_start_counts_queried(symbol_id);
+        self.scoping().symbol_is_unused(symbol_id)
+    }
+
+    /// `Scoping::symbol_is_mutated`.
+    #[inline]
+    pub fn scoping_symbol_is_mutated(&self, symbol_id: SymbolId) -> bool {
+        self.state.symbols.mark_pass_start_counts_queried(symbol_id);
+        self.scoping().symbol_is_mutated(symbol_id)
+    }
+
+    /// `Scoping::get_resolved_reference_ids`, for a caller that only compares
+    /// their number with zero, one or two, or matches a single reference.
+    #[inline]
+    pub fn scoping_reference_ids_for_count(&self, symbol_id: SymbolId) -> &[ReferenceId] {
+        self.state.symbols.mark_pass_start_counts_queried(symbol_id);
+        self.scoping().get_resolved_reference_ids(symbol_id)
+    }
+
+    /// `Scoping::get_resolved_reference_ids`.
+    #[inline]
+    pub fn scoping_reference_ids(&self, symbol_id: SymbolId) -> &[ReferenceId] {
+        self.state.symbols.mark_pass_start_references_queried(symbol_id);
+        self.scoping().get_resolved_reference_ids(symbol_id)
+    }
+
+    /// `Scoping::get_resolved_references`.
+    #[inline]
+    pub fn scoping_references(
+        &self,
+        symbol_id: SymbolId,
+    ) -> impl DoubleEndedIterator<Item = &Reference> + '_ {
+        self.state.symbols.mark_pass_start_references_queried(symbol_id);
+        self.scoping().get_resolved_references(symbol_id)
+    }
+
+    /// `Scoping::get_resolved_references`, for a caller that only checks
+    /// whether any reference writes the symbol.
+    #[inline]
+    pub fn scoping_references_for_writes(
+        &self,
+        symbol_id: SymbolId,
+    ) -> impl DoubleEndedIterator<Item = &Reference> + '_ {
+        self.state.symbols.mark_pass_start_counts_queried(symbol_id);
+        self.scoping().get_resolved_references(symbol_id)
     }
 
     /// Create a read reference to `name`, bound to `symbol_id` when given, and
@@ -727,6 +786,7 @@ impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
     /// leaving a dummy node in the arena. The closure must report any discarded
     /// subtrees through the `drop_*` helpers; values moved into its result are not dropped.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_expression_with(
         &mut self,
         slot: &mut Expression<'a>,
@@ -770,6 +830,7 @@ impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
     /// leaving a dummy node in the arena. The closure must report any discarded
     /// subtrees through the `drop_*` helpers; values moved into its result are not dropped.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_statement_with(
         &mut self,
         slot: &mut Statement<'a>,
@@ -821,6 +882,7 @@ impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
     /// happened. Prefer the `replace_*` helpers when the mutation IS a slot
     /// replacement.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn notice_change(&mut self) {
         self.state.record_ast_change();
     }
@@ -896,5 +958,10 @@ impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
     pub fn drop_switch_case(&mut self, switch_case: &SwitchCase<'a>) {
         self.dropped_subtree_collector().visit_switch_case(switch_case);
         self.state.record_ast_change();
+        if self.is_tree_shake_only() {
+            // Removing a case can change the enclosing switch or function's
+            // shape without changing a tracked symbol fact.
+            self.state.request_late_rewrite();
+        }
     }
 }
