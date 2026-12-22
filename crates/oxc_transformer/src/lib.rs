@@ -142,6 +142,14 @@ impl<'a> Transformer<'a> {
     ) -> TransformerReturn {
         let allocator = self.allocator;
         let decorator_mode = self.decorator.mode(&self.env, &scoping);
+        if self.decorator.legacy
+            && self.decorator.lower.is_some()
+            && scoping.has_decorators_or_auto_accessors()
+        {
+            self.state.error(oxc_diagnostics::OxcDiagnostic::warn(
+                "When `decorator.legacy` is enabled, `decorator.lower` is ignored.",
+            ));
+        }
         self.state.init_class_lowering(&self.env, decorator_mode);
 
         let ast_builder = AstBuilder::from_program(allocator, program);
