@@ -182,8 +182,10 @@ impl Rule for NoDuplicates {
             for (_, requested_modules) in
                 attribute_groups.into_iter().sorted_by(|(a, _), (b, _)| a.cmp(b))
             {
-                // When prefer_inline is false, 0 is value, 1 is type named, 2 is type namespace and 3 is type default
-                // When prefer_inline is true, 0 is value and type named, 2 is type // namespace and 3 is type default
+                // When prefer_inline is false, 0 is value, 1 is type named, 2 is value namespace,
+                // 3 is type default and 4 is type namespace
+                // When prefer_inline is true, 0 is value and type named, 2 is value and type
+                // namespace and 3 is type default
                 let mut import_entries_maps: FxHashMap<u8, Vec<&RequestedModule>> =
                     FxHashMap::default();
                 // Side-effect and top-level type-only imports cannot be merged directly. A runtime
@@ -209,13 +211,22 @@ impl Rule for NoDuplicates {
                         }
                         continue;
                     }
-                    let mut flags = [true; 4];
+                    let mut flags = [true; 5];
                     let mut pushed_to_key0 = false;
                     for import_entry in import_entries {
                         let key = if import_entry.is_type {
                             match import_entry.import_name {
                                 ImportImportName::Name(_) => u8::from(!self.prefer_inline),
-                                ImportImportName::NamespaceObject => 2,
+                                // `import type * as X` cannot merge with a value namespace import
+                                // (`import * as Y`), only with another type namespace import, so
+                                // it gets its own group unless `prefer_inline` groups them together.
+                                ImportImportName::NamespaceObject => {
+                                    if self.prefer_inline {
+                                        2
+                                    } else {
+                                        4
+                                    }
+                                }
                                 ImportImportName::Default(_) | ImportImportName::Source(_) => 3,
                             }
                         } else {
@@ -242,7 +253,7 @@ impl Rule for NoDuplicates {
                     }
                 }
 
-                for i in 0..4 {
+                for i in 0..5 {
                     if i == 0 && !key0_has_runtime_specifiers {
                         check_duplicates(
                             ctx,
@@ -765,6 +776,11 @@ fn test() {
         (r"import type * as something from './foo'; import { y } from './foo';", None),
         (r"import y from './foo'; import type * as something from './foo';", None),
         (r"import { y } from './foo'; import type * as something from './foo';", None),
+        // A type-only namespace import and a value namespace import cannot be
+        // merged into one statement, so they are not duplicates.
+        // See https://github.com/oxc-project/oxc/issues/31944
+        (r"import type * as something from './foo'; import * as other from './foo';", None),
+        (r"import * as other from './foo'; import type * as something from './foo';", None),
         // A type-only import is not a duplicate of a bare side-effect import.
         (r"import type { Foo } from './foo'; import './foo';", None),
         (
@@ -1137,6 +1153,12 @@ import type {Bar // comment
         (
             r"import * as ns1 from './foo'; import * as ns2 from './foo'",
             r"import * as ns1 from './foo'; import * as ns2 from './foo'",
+            None,
+        ),
+        // Two type-only namespace imports also cannot be merged.
+        (
+            r"import type * as ns1 from './foo'; import type * as ns2 from './foo'",
+            r"import type * as ns1 from './foo'; import type * as ns2 from './foo'",
             None,
         ),
         // Conflicting default names cannot be merged.
