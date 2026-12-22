@@ -328,6 +328,84 @@ and as the value's leading comment for object properties and type aliases (own-l
 A type annotation before the operator (`let d: Foo = // prettier-ignore`) is not the target either way;
 Prettier keeps it verbatim too (its trailing attachment), we format it.
 
+## default-value-binding-comment
+
+- Why: invariant
+- Pin: `tests/fixtures/js/comments/default-value-binding-comment.js`, `tests/fixtures/ts/comments/enum-initializer-binding-comment.ts`
+
+```js
+// input
+function f(a = (
+  /* @__PURE__ */
+  g()), b = // prettier-ignore
+  c   +d) {}
+
+// ours
+function f(
+  a =
+    /* @__PURE__ */
+    g(),
+  b =
+    // prettier-ignore
+    c   +d,
+) {}
+
+// prettier
+function f(
+  /* @__PURE__ */
+  a = g(),
+  b = c + d, // prettier-ignore
+) {}
+```
+
+A comment binding to a default value or an enum member's initializer (a pure annotation, a JSDoc cast, a suppression) stays before it.
+Prettier moves it to the left side, where it applies to nothing.
+Any other comment there leads or trails the whole, as in Prettier.
+
+## jsx-spread-suppression
+
+- Why: invariant
+- Pin: `tests/fixtures/js/jsx/spread-suppression.jsx`
+- Conformance:
+  - `externals/prettier/jsx/ignore/spread.js`
+
+```jsx
+// input
+x = <div {.../* prettier-ignore */ a   +b} />;
+x = <div {...(/* prettier-ignore */ a   +b).c} />;
+
+// ours
+x = <div {...(/* prettier-ignore */ a   +b)} />;
+x = <div {...(/* prettier-ignore */ a   +b).c} />;
+
+// prettier
+x = <div {/* prettier-ignore */ ...(a   +b)} />;
+x = <div {.../* prettier-ignore */ (a   +b).c} />;
+```
+
+A suppression stays behind the `...`, right before what it targets, as a JSDoc cast and a pure annotation do.
+Prettier moves it before the `...` or out of the parens, where its target is another node on the second pass.
+
+## line-comments-apart
+
+- Why: invariant
+- Pin: `tests/fixtures/js/comments/line-comments-apart.js`
+
+```js
+// input
+x = (b // inner
+); // outer
+
+// ours
+x = b; // inner
+// outer
+
+// prettier
+x = b; // inner // outer
+```
+
+A comment does not join the line comment that ends up before it on the line: the two would be one comment.
+
 ## union-leading-pipe-comment-normalization
 
 - Why: invariant
@@ -1394,6 +1472,7 @@ Its function declarations keep the same-line block comment outside (`function fo
 A function's own-line comment before its `(` stays there too (`function foo` + break + `// c` + break + `(a) {}`); Prettier moves it into the parameters.
 Before `<`, Prettier glues an own-line comment back onto the callee's line (`foo// c` + `<T>(a)`); we keep it own-line.
 Before an optional call's `?.`, Prettier moves an own-line comment into the arguments as well; we keep it own-line.
+A suppression before the `<` keeps the type arguments as written.
 The type arguments of a superclass, an `implements` class and an `extends` interface follow the same rule (`class A extends B /* c */<C> {}`); Prettier moves a line-ending comment there behind them (`B<C> /* c */`).
 
 ## instantiation-expression-parens

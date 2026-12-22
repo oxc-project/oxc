@@ -406,7 +406,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                     // After the superclass and its own parens: `extends (B<T>)` would make `B<T>` the superclass
                     if let Some(type_arguments) = type_arguments {
                         if implements.is_empty() {
-                            type_arguments.write(f);
+                            FormatNodeWithoutTrailingComments(&type_arguments).fmt(f);
                         } else {
                             type_arguments.fmt(f);
                         }

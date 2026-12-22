@@ -9,12 +9,13 @@ use crate::{
         prelude::*,
         trivia::{DanglingIndentMode, FormatDanglingComments, FormatTrailingComments},
     },
+    parentheses::NeedsParentheses,
     print::semicolon::{
         OptionalSemicolon, has_same_line_block_comments_before_paren, is_same_line_block_run,
         right_edge_leaf_end,
     },
     utils::{
-        expression::LeftSide,
+        expression::{ExpressionLeftSide, LeftSide},
         format_node_without_trailing_comments::format_content_without_comments_after,
     },
     write,
@@ -184,9 +185,9 @@ enum ArgumentParens {
     None,
 }
 
-fn argument_parens(
-    argument: &AstNode<'_, '_, Expression<'_>>,
-    f: &JsFormatter<'_, '_>,
+fn argument_parens<'a>(
+    argument: &AstNode<'_, 'a, Expression<'a>>,
+    f: &JsFormatter<'_, 'a>,
 ) -> ArgumentParens {
     if !argument.is_jsx() && has_argument_leading_comments(argument, f) {
         ArgumentParens::Always
@@ -262,13 +263,39 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatAdjacentArgument<'a, '_> {
     }
 }
 
+/// Whether `comment` binds to the left side starting at `start` and prints on its line in the parens that one gets,
+/// so it puts no break behind the keyword:
+/// `return (/* @__PURE__ */` + break + `a() || b).c` -> `return (/* @__PURE__ */ a() || b).c`
+fn joins_added_parens<'a>(
+    argument: &AstNode<'_, 'a, Expression<'a>>,
+    comment: &Comment,
+    start: u32,
+    f: &JsFormatter<'_, 'a>,
+) -> bool {
+    comment.is_block()
+        && !comment.is_multiline_block()
+        && !comment.preceded_by_newline()
+        && comment.span.start >= argument.span().start
+        // It, or one before it
+        && f.comments().is_preceded_by_binding_comment(comment.span.end)
+        // Gets lines of its own in the parens (`write_suppressed_expression`)
+        && !f.comments().is_suppressed(start)
+        && ExpressionLeftSide::from(*argument).iter(f.allocator()).any(|side| {
+            matches!(side, ExpressionLeftSide::Expression(side)
+                if side.span().start == start && side.needs_parentheses(f))
+        })
+}
+
 /// Tests if the passed in argument has any leading comments. This is the case if
 /// * the argument has any leading comment
 /// * the argument's left side has any leading comment.
 ///
 /// Traversing the left nodes is necessary in case the first node is parenthesized because
 /// parentheses will be removed (and be re-added by the return statement, but only if the argument breaks)
-fn has_argument_leading_comments(argument: &AstNode<Expression>, f: &JsFormatter<'_, '_>) -> bool {
+fn has_argument_leading_comments<'a>(
+    argument: &AstNode<'_, 'a, Expression<'a>>,
+    f: &JsFormatter<'_, 'a>,
+) -> bool {
     let comments = f.context().comments();
 
     // Comments inside type cast parens (e.g., `/** @type {X} */ (/* here */ expr)`) are handled
@@ -284,6 +311,7 @@ fn has_argument_leading_comments(argument: &AstNode<Expression>, f: &JsFormatter
         if leading_comments.iter().any(|comment| {
             (comment.is_multiline_block() || comment.followed_by_newline())
                 && type_cast_comment_end.is_none_or(|end| comment.span.start < end)
+                && !joins_added_parens(argument, comment, start, f)
         }) {
             return true;
         }

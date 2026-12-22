@@ -74,3 +74,12 @@ require((// c
 for (a in (
   // c
   b || c).d) {}
+// One binding to the start of the argument joins it in the added parens
+function g() {
+  return (/* @__PURE__ */
+    a() || b).c;
+  return (/* @__PURE__ */ /* c */
+    a() ? b : c)`x`;
+  return (/* @__PURE__ */
+    a()).c;
+}

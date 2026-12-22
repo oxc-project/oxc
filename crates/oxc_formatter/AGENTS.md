@@ -348,17 +348,16 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - A line comment between a default value's `=` and a function or a call taking one (`(a = // c` + break + `() => { ... })`) trails the pattern,
   so it rides into the body's `{` line and goes own-line there on a second pass: not a fixpoint.
   The fix is the `=` rule of `AssignmentLike` (break + indent after a line comment)
-- A line-ending pure annotation in a `return` argument's left-edge parens (`return (/* @__PURE__ */` + break + `a() || b).c;`)
-  wraps the argument on the first pass only, not a fixpoint: it joins `a()`'s line inside the added parens, where `has_argument_leading_comments` no longer sees a break
 - A line comment before the `;` of a body nested in a `do` (`do if (a) b() // c` + break + `; while (d)`) breaks after the `do` on the second pass only, not a fixpoint:
   `riding_line_comment` excludes a do-while's own body, not one nested in it
+- A second comment behind the `;` of a do-while's body (`do b // c` + break + `; // d` + break + `while (e)`) is indented as the body on the first pass only, not a fixpoint
+- A blank line before a comment in an argument's dropped parens (`f(a, (` + blank line + `/* c */ b))`) breaks the arguments on the first pass only, not a fixpoint
 - A line comment on the `in` / `of` line of a `for` head (`for (a in // c` + break + `(b || c).d) {}`) moves past the parens on a second pass,
   and a line-ending block comment after a `<T>` assertion joins the type: not a fixpoint
 - A comment between an import's or export's `}` and its `from` prints behind the `from` (`import { a } /* c */ from "a"` -> `import { a } from /* c */ "a"`),
   neither its source side nor Prettier's place (`{ a /* c */ }`)
-- A line comment moved behind the `;` from dropped parens joins a line comment already there, merging two comments into one (Prettier too):
-  `x = (b // inner` + break + `); // outer` -> `x = b; // inner // outer`, a `return` argument too.
-  The fix keeps a break between them (the moved one, or the one already there, goes own-line)
+- A line comment waiting for the end of its line is passed by a block comment printed inline after it, so the two change order:
+  `a // c` + break + `. /* d */ b` -> `a./* d */ b; // c`
 - A line comment in an arrow's assignment body parens (`x = () => (a = b // c` + break + `);`) prints outside the kept parens and breaks after `=>` on the first pass only, not a fixpoint (Prettier is stable there):
   the right edge walk stops at that body (`arrow_body_keeps_trailing_comment_inside_parens`), which holds for block comments only
 - The right edge walk (`right_edge_leaf_end`) does not go into a TS `as` / `satisfies` type,

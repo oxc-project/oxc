@@ -15,7 +15,6 @@ use crate::{
     ast_nodes::{AstNode, AstNodes},
     format_args,
     formatter::{
-        Comments,
         prelude::*,
         trivia::{DanglingIndentMode, FormatDanglingComments, FormatLeadingComments},
     },
@@ -377,14 +376,15 @@ fn write_jsx_spread<'a>(
     let has_comment = comments.has_comment_before(comments_start)
         || comments.has_comment_in_range(argument_span.end, span.end);
     let format_inner = format_with(|f| {
-        // Before the `...`, except a type cast or a pure annotation behind it, which binds to the argument
+        // Before the `...`, except one behind it that binds to the argument
+        // (DIVERGENCES.md#jsx-spread-suppression)
         let comments = f.context().comments();
         let (before, after) = comments.split_at_token_before(comments_start);
-        let count = after
-            .iter()
-            .take_while(|c| !(Comments::is_pure_comment(c) || comments.is_type_cast_comment(c)))
-            .count();
+        let count = after.iter().take_while(|c| !comments.is_binding_comment(c)).count();
         let leading = &comments.comments_before(comments_start)[..before.len() + count];
+        if leading.iter().any(|c| comments.is_suppression_comment(c)) {
+            f.context_mut().comments_mut().mark_suppressed_after_operator(argument_span.start);
+        }
         write!(f, [FormatLeadingComments::Comments(leading), "...", argument]);
     });
 

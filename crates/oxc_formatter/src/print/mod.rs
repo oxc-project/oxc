@@ -412,15 +412,16 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentTargetRest<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentTargetWithDefault<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, [self.binding(), space(), "=", space(), self.init()]);
+        write_with_default_value(&self.binding(), self.init(), f);
     }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentTargetPropertyIdentifier<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, self.binding());
-        if let Some(expr) = &self.init() {
-            write!(f, [space(), "=", space(), expr]);
+        if let Some(init) = self.init() {
+            write_with_default_value(&self.binding(), init, f);
+        } else {
+            write!(f, self.binding());
         }
     }
 }
@@ -1215,29 +1216,44 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentPattern<'a>> {
     }
 }
 
-/// A pattern or a parameter with its default value: `left = right`.
+/// A pattern or a parameter with its default value, an enum member with its initializer: `left = right`.
 fn write_with_default_value<'a>(
     left: &impl Format<'a, JsFormatContext<'a>>,
     right: AstNode<'_, 'a, Expression<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
+    // Including the ones in the dropped parens of the value (`a = (// c` + break + `b, c).d`)
+    let right_start = expression_comments_start(right.inner(), f);
+    let comments = f.context().comments();
+    // From the first one binding to the value on, they stay before it
+    let (_, after_operator) = comments.split_at_token_before(right_start);
+    let binding = after_operator.iter().position(|comment| comments.is_binding_comment(comment));
+    let binding = binding.map_or(&[][..], |index| &after_operator[index..]);
+    let movable_end = binding.first().map_or(right_start, |comment| comment.span.start);
+
     let left = left.memoized();
     // Format `left` early before writing leading comments, so that comments
     // inside `left` are not treated as leading comments of `= right`
+    // (a raw hide, as in `AssignmentLike`: the binding one may be a suppression)
+    let limit = f.context_mut().comments_mut().limit_comments_up_to(movable_end);
     left.inspect(f);
+    f.context_mut().comments_mut().restore_view_limit(limit);
 
-    // Including the ones in the dropped parens of the value (`a = (// c` + break + `b, c).d`)
-    let right_start = expression_comments_start(right.inner(), f);
-    let own_line = f.context().comments().own_line_comments_before(right_start);
+    let own_line = f.context().comments().own_line_comments_before(movable_end);
     write!(f, [FormatLeadingComments::Comments(own_line), group(&left)]);
 
     // The end-of-line ones trail `left`, which takes them itself when they are not in parens
-    let rest = f.context().comments().comments_before(right_start);
+    let rest = f.context().comments().comments_before(movable_end);
     if rest.last().is_some_and(Comment::followed_by_newline) {
         write!(f, FormatTrailingComments::Comments(rest));
     }
 
-    write!(f, [space(), "=", space(), right]);
+    write!(f, [space(), "="]);
+    if binding.iter().any(|comment| comment.is_line() || comment.preceded_by_newline()) {
+        write!(f, indent(&format_args!(hard_line_break(), right)));
+    } else {
+        write!(f, [space(), right]);
+    }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ObjectPattern<'a>> {
@@ -1432,39 +1448,44 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, TSEnum
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumMember<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         let id = self.id();
-        // Enum member names behave like object property keys for `quoteProps`;
-        // intercept them here (like `ImportAttribute`) so the generic `StringLiteral` writer stays context-free.
-        if matches!(id.as_ref(), TSEnumMemberName::ComputedTemplateString(_)) {
-            write_delimited(
-                "[",
-                |f| left_edge_leaf_start(&id.as_kind().as_ast_nodes(), f),
-                id.span().end,
-                &id,
-                "]",
-                f,
-            );
-        } else if let (
-            // NOTE: `ComputedString` (`['baz']`, rejected by TSC but parsed by Oxc) is included
-            TSEnumMemberName::String(_) | TSEnumMemberName::ComputedString(_),
-            AstNodeKind::StringLiteral(string),
-        ) = (id.as_ref(), id.as_kind())
-        {
-            let format = FormatLiteralStringToken::new(
-                f.source_text().text_for(&string),
-                /* jsx */ false,
-                StringLiteralParentKind::Member,
-            )
-            .clean_text(f);
+        let is_computed = matches!(id.as_ref(), TSEnumMemberName::ComputedTemplateString(_));
 
-            string.format_leading_comments(f);
-            write!(f, format);
-            string.format_trailing_comments(f);
-        } else {
-            write!(f, [id]);
-        }
+        let name = format_with(|f| {
+            if is_computed {
+                write!(f, "[");
+            }
+
+            // Enum member names behave like object property keys for `quoteProps`;
+            // intercept them here (like `ImportAttribute`) so the generic `StringLiteral` writer stays context-free.
+            if let (
+                // NOTE: `ComputedString` (`['baz']`, rejected by TSC but parsed by Oxc) is included
+                TSEnumMemberName::String(_) | TSEnumMemberName::ComputedString(_),
+                AstNodeKind::StringLiteral(string),
+            ) = (id.as_ref(), id.as_kind())
+            {
+                let format = FormatLiteralStringToken::new(
+                    f.source_text().text_for(&string),
+                    /* jsx */ false,
+                    StringLiteralParentKind::Member,
+                )
+                .clean_text(f);
+
+                string.format_leading_comments(f);
+                write!(f, format);
+                string.format_trailing_comments(f);
+            } else {
+                write!(f, [id]);
+            }
+
+            if is_computed {
+                write!(f, "]");
+            }
+        });
 
         if let Some(init) = self.initializer() {
-            write!(f, [space(), "=", space(), init]);
+            write_with_default_value(&name, init, f);
+        } else {
+            write!(f, name);
         }
     }
 }
