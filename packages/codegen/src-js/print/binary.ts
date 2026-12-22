@@ -3,7 +3,13 @@
 import { debugAssert, typeAssertIs } from "../asserts.ts";
 import { CAT_CLOSE_BRACKET, CAT_OTHER } from "./categories.ts";
 import { write } from "./write.ts";
-import { printPrivateInExpression, printExpression } from "./expression.ts";
+import {
+  printPrivateInExpression,
+  printExpression,
+  hasClosingAngle,
+  hasOpenAngle,
+  isRightShift,
+} from "./expression.ts";
 import { BIN_PRECEDENCE, CTX_FORBID_IN, PADDED_BIN_OPERATORS } from "./operators.ts";
 import {
   PREC_CALL,
@@ -215,22 +221,49 @@ function binCheckAndPrepare(
     ) {
       v.leftPrecedence = PREC_CALL;
     }
-  } else if (
-    TS
-    && (eOperator === "|" || eOperator === "&")
-    && (leftType === "TSAsExpression" || leftType === "TSSatisfiesExpression")
-  ) {
+  } else if (TS && typeAbsorbsOperator(left, eOperator)) {
+    // Without parentheses the operator becomes part of the type
     v.leftPrecedence = PREC_COMPARE;
+  } else if (TS && (eOperator === "|" || eOperator === "&")) {
+    // `|` and `&` also join types: `(a < b) | c > d` would reparse as `a<b | c> d`
+    const forbidIn = (v.ctx & CTX_FORBID_IN) !== 0;
+    if (hasClosingAngle(e.right, forbidIn) && hasOpenAngle(left, forbidIn)) {
+      v.leftPrecedence = PREC_PREFIX;
+    }
   } else if (
     TS
-    && eOperator === ">"
+    && (eOperator === ">" || eOperator === "<")
     && leftType === "BinaryExpression"
     && (left as BinaryExpression).operator === "<"
+    && (eOperator === ">" || isRightShift(e.right))
   ) {
     // Without parentheses TypeScript can reparse `(a < b) > c` as a generic call,
-    // tagged template or instantiation expression
+    // tagged template or instantiation expression. Likewise `(a < b) < (c >> d)`,
+    // where `>>` closes two lists.
     v.leftPrecedence = PREC_COMPARE;
   }
+}
+
+/**
+ * Whether `operator`, printed after `left`, would become part of its `as` or `satisfies` type.
+ * Port of `type_absorbs_operator` in `binary_expr_visitor.rs`.
+ *
+ * @param left - Left operand, with any parens unwrapped
+ * @param operator - Operator which follows it
+ */
+function typeAbsorbsOperator(left: Expression, operator: string): boolean {
+  if (left.type !== "TSAsExpression" && left.type !== "TSSatisfiesExpression") return false;
+  // `|` and `&` turn any type into a union or intersection
+  if (operator === "|" || operator === "&") return true;
+  if (operator !== "<") return false;
+  // `<` starts type arguments, unless the type cannot take any
+  const type = left.typeAnnotation;
+  if (type.type === "TSTypeReference") return type.typeArguments == null;
+  return !(
+    type.type.endsWith("Keyword")
+    || type.type === "TSThisType"
+    || type.type === "TSLiteralType"
+  );
 }
 
 /**

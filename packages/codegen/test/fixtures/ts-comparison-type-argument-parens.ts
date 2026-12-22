@@ -33,3 +33,28 @@ class C {
 (x => a < b), c > /d/;
 (y = x => z => a < b), c > /d/;
 for (y = x => (a < b), c > /d/; ; ) {}
+
+(a < b), c | d > /e/;
+(a < b), c & d > /e/;
+(a < b | c), d > /e/;
+(a < b & c), d > /e/;
+(a < b) | c > d;
+(x | a < b) | y | (c > d);
+(a < b) & (c >> d);
+(a < b) < (c >> d);
+(a as T) < b;
+(a satisfies T) << b;
+f((a < b), c > /d/);
+new F((a < b), c > (d || e));
+f(x, (a < b), ...y, c > /d/);
+[(a < b), c > /d/];
+[(a < b), c, d > /e/];
+[x, (a < b), , c > /d/];
+!(a < b), c > d;
+((a < b), c), d > /e/;
+(a < b), (c, d > /e/);
+(a < b), c < (d >> /e/);
+x as any < y;
+x as X<Y> < y;
+d, b > (c < a), e >> /f/;
+((a < b) < c), (d >> `t`) << e;

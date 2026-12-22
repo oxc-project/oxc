@@ -930,6 +930,64 @@ fn ts_comparison_parens() {
     test_ts("for (y = x => (a < b), c > /d/;;) {}", "for (y = ((x) => a < b), c > /d/;;) {}\n");
     test_idempotency("for (y = x => (a < b), c > /d/;;) {}");
 
+    // `|` and `&` join types, so either angle can be on either side of them
+    for code in [
+        "(a < b), c | d > /e/;",
+        "(a < b), c & d > /e/;",
+        "(a < b | c), d > /e/;",
+        "(a < b & c), d > /e/;",
+    ] {
+        test_ts(code, &format!("{code}\n"));
+        test_idempotency(code);
+    }
+    test_ts("(a < b) | c > d;", "(a < b) | c > d;\n");
+    test_idempotency("(a < b) | c > d;");
+    test_ts("(a < b) & (c >> /d/);", "(a < b) & c >> /d/;\n");
+    test_idempotency("(a < b) & (c >> /d/);");
+    test_ts("(a < b) < (c >> /d/);", "(a < b) < c >> /d/;\n");
+    test_idempotency("(a < b) < (c >> /d/);");
+
+    // No parentheses where the type cannot take type arguments, or the `<` is already inside some
+    for code in ["x as any < y;\n", "x as X<Y> < y;\n", "d, b > (c < a), e >> /f/;\n"] {
+        test_ts(code, code);
+    }
+
+    // A `>>` stays bare as the left operand of another shift
+    test_ts("((a < b) < c), (d >> `t`) << e;", "(a < b < c), d >> `t` << e;\n");
+    test_idempotency("((a < b) < c), (d >> `t`) << e;");
+
+    // `>>` closes two lists, so it counts even as the right operand of `<`
+    test_ts("(a < b), c < (d >> /e/);", "(a < b), c < d >> /e/;\n");
+    test_idempotency("(a < b), c < (d >> /e/);");
+
+    // `as` and `satisfies` end in a type, which a following `<` would extend
+    for code in ["(a as T) < b;", "(a satisfies T) << b;"] {
+        test_ts(code, &format!("{code}\n"));
+        test_idempotency(code);
+    }
+
+    // Arguments and array elements form the same kind of list as a sequence
+    for code in [
+        "f((a < b), c > /d/);",
+        "new F((a < b), c > (d || e));",
+        "f(x, (a < b), ...y, c > /d/);",
+        "[(a < b), c > /d/];",
+    ] {
+        test_ts(code, &format!("{code}\n"));
+        test_idempotency(code);
+    }
+    test_ts("[(a < b), c, d > /e/];", "[\n\t(a < b),\n\tc,\n\td > /e/\n];\n");
+    test_idempotency("[(a < b), c, d > /e/];");
+
+    // A sequence nested in a sequence prints bare unless it has to be wrapped
+    test_ts("((a < b), c), d > /e/;", "(a < b, c), d > /e/;\n");
+    test_idempotency("((a < b), c), d > /e/;");
+    test_ts("(a < b), (c, d > /e/);", "(a < b), c, d > /e/;\n");
+    test_idempotency("(a < b), (c, d > /e/);");
+
+    // A unary operand is parenthesized, which closes its `<`
+    test_ts("!(a < b), c > d;", "!(a < b), c > d;\n");
+
     // Also works when `preserve_parens` is false
     let no_parens = ParseOptions { preserve_parens: false, ..ParseOptions::default() };
     test_with_parse_options("(null < 356) > /a/;", "(null < 356) > /a/;\n", no_parens);

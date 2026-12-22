@@ -1240,6 +1240,11 @@ impl<'a> Codegen<'a> {
                 || arguments
                     .iter()
                     .any(|item| self.has_leading_or_trailing_comments(item.node_id())));
+        let last_closing_angle = r#gen::last_closing_angle(
+            self,
+            arguments.iter().map(Argument::as_expression),
+            Context::empty(),
+        );
         if !multiline && quoted_argument.is_none() {
             // The scan above ruled out comments on each argument. Spread and parentheses
             // can have comments on the inner expression. JSX and assignments (including
@@ -1249,6 +1254,13 @@ impl<'a> Codegen<'a> {
                     self.print_comma_and_soft_space();
                 }
                 match argument {
+                    _ if index < last_closing_angle
+                        && argument.as_expression().is_some_and(|e| {
+                            r#gen::leaves_angle_open(self, e, Context::empty())
+                        }) =>
+                    {
+                        self.wrap(true, |p| argument.print(p, ctx));
+                    }
                     // An opening parenthesis or comma already separates the name.
                     Argument::Identifier(ident) => {
                         let name = self.get_identifier_reference_name(ident);
@@ -1282,6 +1294,7 @@ impl<'a> Codegen<'a> {
                 quoted_argument,
                 ctx,
                 multiline,
+                last_closing_angle,
             );
         }
         // End mapping at the gen position OF `)`, not past it. Matches
@@ -1298,6 +1311,7 @@ impl<'a> Codegen<'a> {
         quoted_argument: Option<usize>,
         ctx: Context,
         multiline: bool,
+        last_closing_angle: usize,
     ) {
         let dangling = self.take_comments(id, Slot::Dangling);
         if multiline {
@@ -1325,7 +1339,11 @@ impl<'a> Codegen<'a> {
                     && matches!(
                         item,
                         Argument::TSAsExpression(_) | Argument::TSSatisfiesExpression(_)
-                    );
+                    )
+                    || index < last_closing_angle
+                        && item
+                            .as_expression()
+                            .is_some_and(|e| r#gen::leaves_angle_open(self, e, Context::empty()));
                 self.wrap(wrap, |p| item.print(p, ctx));
             }
             if index + 1 < arguments.len() {

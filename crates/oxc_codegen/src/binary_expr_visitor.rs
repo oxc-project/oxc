@@ -4,14 +4,39 @@
 
 use std::ops::Not;
 
-use oxc_ast::ast::{BinaryExpression, Expression, LogicalExpression, ParenthesizedExpression};
+use oxc_ast::ast::{
+    BinaryExpression, Expression, LogicalExpression, ParenthesizedExpression, TSType,
+};
 use oxc_syntax::{
     node::NodeId,
     operator::{BinaryOperator, LogicalOperator},
     precedence::{GetPrecedence, Precedence},
 };
 
-use crate::{Codegen, Context, Operator, cjs_module_lexer, comment::Slot, r#gen::GenExpr};
+use crate::{
+    Codegen, Context, Operator, cjs_module_lexer,
+    comment::Slot,
+    r#gen::{GenExpr, expr_has_closing_angle, expr_has_open_angle, is_right_shift},
+};
+
+/// Whether `operator`, printed after `left`, would become part of its `as` or `satisfies` type.
+fn type_absorbs_operator(left: &Expression<'_>, operator: BinaryOperator) -> bool {
+    let ty = match left {
+        Expression::TSAsExpression(e) => &e.type_annotation,
+        Expression::TSSatisfiesExpression(e) => &e.type_annotation,
+        _ => return false,
+    };
+    match operator {
+        // `|` and `&` turn any type into a union or intersection.
+        BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd => true,
+        // `<` starts type arguments, unless the type cannot take any.
+        BinaryOperator::LessThan => match ty {
+            TSType::TSTypeReference(reference) => reference.type_arguments.is_none(),
+            _ => !ty.is_keyword_or_literal(),
+        },
+        _ => false,
+    }
+}
 
 #[derive(Clone, Copy)]
 pub enum Binaryish<'a> {
@@ -268,25 +293,33 @@ impl<'a> BinaryExpressionVisitor<'a> {
                 };
                 self.right_precedence = lower_precedence;
             }
+            BinaryishOperator::Binary(operator) if type_absorbs_operator(e.left(), operator) => {
+                // Without parentheses, the operator becomes part of the type in
+                // `(value as Type) | other` or `(value satisfies Type) < other`.
+                self.left_precedence = Precedence::Compare;
+            }
             BinaryishOperator::Binary(BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd) => {
-                // Without parentheses, `|` or `&` becomes part of the type in
-                // `(value as Type) | other` or `(value satisfies Type) & other`.
-                if matches!(
-                    e.left(),
-                    Expression::TSAsExpression(_) | Expression::TSSatisfiesExpression(_)
-                ) {
-                    self.left_precedence = Precedence::Compare;
+                // `|` and `&` also join types: `(a < b) | c > d` would reparse as `a<b | c> d`.
+                if p.is_typescript
+                    && expr_has_closing_angle(e.right(), self.ctx)
+                    && expr_has_open_angle(e.left(), self.ctx)
+                {
+                    self.left_precedence = Precedence::Prefix;
                 }
             }
-            BinaryishOperator::Binary(BinaryOperator::GreaterThan) => {
+            BinaryishOperator::Binary(
+                operator @ (BinaryOperator::GreaterThan | BinaryOperator::LessThan),
+            ) => {
                 // In TypeScript, `(a < b) > c` without parentheses can be reparsed as a
                 // generic call `a<b>(...)`, tagged template `a<b>`...``, or instantiation
-                // expression `a<b>` (e.g. before `/regex/`).
+                // expression `a<b>` (e.g. before `/regex/`). Likewise `(a < b) < (c >> d)`,
+                // where `>>` closes two lists.
                 if p.is_typescript
                     && matches!(
                         e.left(),
                         Expression::BinaryExpression(left) if left.operator == BinaryOperator::LessThan
                     )
+                    && (operator == BinaryOperator::GreaterThan || is_right_shift(e.right()))
                 {
                     self.left_precedence = Precedence::Compare;
                 }
