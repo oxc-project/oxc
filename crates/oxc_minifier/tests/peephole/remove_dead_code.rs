@@ -326,7 +326,7 @@ fn keep_var_scopes_in_dead_code() {
     );
     test(
         "let a = b(); if (false) for (var i = () => { var a = d(); return a + a; };;) e(i); f(a, i);",
-        "let a = b(); if (0) var i; f(a, i);",
+        "let a = b(); var i; f(a, i);",
     );
 }
 
