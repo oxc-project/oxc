@@ -2,7 +2,7 @@ commit: 3b0ad9e9
 
 semantic_babel Summary:
 AST Parsed     : 2386/2386 (100.00%)
-Positive Passed: 2284/2386 (95.73%)
+Positive Passed: 2286/2386 (95.81%)
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 Cannot use export statement outside a module
 
@@ -24,28 +24,6 @@ Expected a semicolon or an implicit semicolon after a statement, but found none
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/es2015/let/export-default-let-with-linebreak-and-keyword/input.js
 Cannot use export statement outside a module
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/es2022/class-private-properties/await-in-private-property-in-params-of-async-arrow/input.js
-Bindings mismatch:
-after transform: ScopeId(0): ["_asyncToGenerator", "_classPrivateFieldInitSpec"]
-rebuilt        : ScopeId(0): ["_asyncToGenerator", "_classPrivateFieldInitSpec", "_x"]
-Bindings mismatch:
-after transform: ScopeId(1): ["_x", "x"]
-rebuilt        : ScopeId(1): ["x"]
-Symbol scope ID mismatch for "_x":
-after transform: SymbolId(1): ScopeId(1)
-rebuilt        : SymbolId(2): ScopeId(0)
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/es2022/class-properties/await-identifier-in-computed-property-inside-params-of-function-inside-params-of-async-function/input.js
-Bindings mismatch:
-after transform: ScopeId(0): ["_asyncToGenerator", "_defineProperty"]
-rebuilt        : ScopeId(0): ["_asyncToGenerator", "_await", "_defineProperty"]
-Bindings mismatch:
-after transform: ScopeId(2): ["_await", "f", "x"]
-rebuilt        : ScopeId(2): ["f", "x"]
-Symbol scope ID mismatch for "_await":
-after transform: SymbolId(3): ScopeId(2)
-rebuilt        : SymbolId(2): ScopeId(0)
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/es2026/async-explicit-resource-management/valid-for-using-binding-of-of/input.js
 Symbol reference IDs mismatch for "of":

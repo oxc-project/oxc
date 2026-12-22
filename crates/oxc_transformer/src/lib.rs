@@ -476,20 +476,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         self.x2_es2022.enter_assignment_target(node, ctx);
     }
 
-    fn enter_formal_parameters(
-        &mut self,
-        node: &mut FormalParameters<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        self.x2_es2020.enter_formal_parameters(node, ctx);
+    fn enter_formal_parameters(&mut self, _: &mut FormalParameters<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.var_declarations.parameter_depth += 1;
     }
 
-    fn exit_formal_parameters(
-        &mut self,
-        node: &mut FormalParameters<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        self.x2_es2020.exit_formal_parameters(node, ctx);
+    fn exit_formal_parameters(&mut self, _: &mut FormalParameters<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.var_declarations.parameter_depth -= 1;
     }
 
     fn enter_formal_parameter(
