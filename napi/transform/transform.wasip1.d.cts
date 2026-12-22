@@ -610,6 +610,9 @@ export interface TransformOptions {
    * * `'es2015'`
    * * `['es2020', 'chrome58', 'edge16', 'firefox57', 'node12', 'safari11']`
    *
+   * An engine without compatibility data for a syntax feature, such as `ie11` or `hermes`, is
+   * assumed not to support it.
+   *
    * @default `esnext` (No transformation)
    *
    * @see {@link https://oxc.rs/docs/guide/usage/transformer/lowering#target}
