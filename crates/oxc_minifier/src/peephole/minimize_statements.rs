@@ -1663,7 +1663,7 @@ impl<'a> PeepholeOptimizations {
             ctx.move_binding(symbol_id, scope_id);
         }
         if !names.is_empty() {
-            BindingRenamer { names: &names, ctx }.visit_statements(&mut block.body);
+            BindingRenamer { names: &names, filter: None, ctx }.visit_statements(&mut block.body);
         }
         true
     }

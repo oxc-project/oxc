@@ -3,9 +3,9 @@ use rustc_hash::FxHashMap;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_str::Ident;
-use oxc_syntax::symbol::SymbolId;
+use oxc_syntax::{scope::ScopeFlags, symbol::SymbolId};
 
-use crate::TraverseCtx;
+use crate::{TraverseCtx, function_filter::FunctionFilter};
 
 use super::PeepholeOptimizations;
 
@@ -15,6 +15,8 @@ use super::PeepholeOptimizations;
 /// AST to the caller.
 pub struct BindingRenamer<'a, 'b> {
     pub names: &'b FxHashMap<SymbolId, Ident<'a>>,
+    /// The functions that contain all of them, if the walk could enter others.
+    pub filter: Option<&'b FunctionFilter<'a>>,
     pub ctx: &'b mut TraverseCtx<'a>,
 }
 
@@ -26,6 +28,20 @@ impl<'a> BindingRenamer<'a, '_> {
 }
 
 impl<'a> VisitJsMut<'a> for BindingRenamer<'a, '_> {
+    fn visit_function(&mut self, function: &mut Function<'a>, flags: ScopeFlags) {
+        if self.filter.is_none_or(|filter| filter.contains(function.scope_id())) {
+            walk_js_mut::walk_function(self, function, flags);
+        } else if let Some(id) = &mut function.id {
+            self.visit_binding_identifier(id);
+        }
+    }
+
+    fn visit_arrow_function_expression(&mut self, arrow: &mut ArrowFunctionExpression<'a>) {
+        if self.filter.is_none_or(|filter| filter.contains(arrow.scope_id())) {
+            walk_js_mut::walk_arrow_function_expression(self, arrow);
+        }
+    }
+
     fn visit_binding_identifier(&mut self, ident: &mut BindingIdentifier<'a>) {
         if let Some(&name) = self.names.get(&ident.symbol_id()) {
             ident.name = name;

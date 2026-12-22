@@ -201,12 +201,14 @@ pub fn inline_multi_use_functions<'a>(
     symbols.dedup();
     // Each round inlines functions into the ones that call them, which can then be inlined too.
     let mut inlined = false;
-    loop {
-        let round = inline_round(&symbols, program, ctx);
-        inlined |= round.inlined;
-        if !(round.inlined && round.deferred) {
+    let mut deferred = symbols.to_vec();
+    while !deferred.is_empty() {
+        let round = inline_round(&deferred, program, ctx);
+        if !round.inlined {
             break;
         }
+        inlined = true;
+        deferred = round.deferred;
     }
     symbols.clear();
     ctx.state.multi_use_functions = symbols;
@@ -215,8 +217,8 @@ pub fn inline_multi_use_functions<'a>(
 
 struct InlineRound {
     inlined: bool,
-    /// Another round could inline a function that this one skipped.
-    deferred: bool,
+    /// The functions that another round could inline, in order.
+    deferred: Vec<SymbolId>,
 }
 
 fn inline_round<'a>(
@@ -251,9 +253,17 @@ fn inline_round<'a>(
         names.entry(symbol_id).or_insert_with(|| ctx.rename_local_binding(symbol_id));
     }
     if !names.is_empty() {
-        BindingRenamer { names: &names, ctx }.visit_program(program);
+        let scoping = ctx.scoping();
+        let scopes = names.keys().flat_map(|&symbol_id| {
+            let references = scoping.get_resolved_references(symbol_id).map(Reference::scope_id);
+            references.chain([scoping.symbol_scope_id(symbol_id)])
+        });
+        let filter = FunctionFilter::new(scopes, scoping, ctx.allocator());
+        BindingRenamer { names: &names, filter: Some(&filter), ctx }.visit_program(program);
     }
     let scope_id = ctx.current_scope_id();
+    let scopes = calls.values().map(|call| call.scope_id);
+    let filter = FunctionFilter::new(scopes, ctx.scoping(), ctx.allocator());
     CallInliner { functions: &functions, calls, filter: &filter, ctx }.visit_program(program);
     ctx.set_current_scope_id(scope_id);
     InlineRound { inlined: true, deferred }
@@ -612,8 +622,8 @@ struct InlinePlan<'a> {
     calls: FxHashMap<ReferenceId, PlannedCall<'a>>,
     /// Bindings to rename because they would capture a name in a body.
     shadowing: Vec<SymbolId>,
-    /// A function was only skipped because it calls, or is called by, one that is inlined.
-    deferred: bool,
+    /// Functions that were only skipped because they call, or are called by, one that is inlined.
+    deferred: Vec<SymbolId>,
 }
 
 /// Choose the functions to inline.
@@ -631,7 +641,7 @@ fn plan_calls<'a>(
     // The functions to inline, and everything their bodies refer to.
     let mut inlined = FxHashSet::default();
     let mut used_by_inlined = FxHashSet::default();
-    let mut deferred = false;
+    let mut deferred = vec![];
     for calls in calls.chunk_by(|a, b| a.function == b.function) {
         let index = calls[0].function;
         let symbol_id = symbols[index];
@@ -654,7 +664,7 @@ fn plan_calls<'a>(
         if used_by_inlined.contains(&symbol_id)
             || function.symbols().any(|symbol_id| inlined.contains(&symbol_id))
         {
-            deferred = true;
+            deferred.push(symbol_id);
             continue;
         }
 

@@ -736,7 +736,7 @@ impl<'a> PeepholeOptimizations {
             }
             let mut names = FxHashMap::default();
             names.insert(local, ctx.rename_local_binding(local));
-            let mut renamer = BindingRenamer { names: &names, ctx };
+            let mut renamer = BindingRenamer { names: &names, filter: None, ctx };
             renamer.visit_formal_parameters(params);
             renamer.visit_function_body(body);
         }
@@ -889,7 +889,7 @@ impl<'a> PeepholeOptimizations {
             ctx.make_binding_let(symbol_id, parameter_scope);
         }
         if !conflicts.is_empty() {
-            BindingRenamer { names: &conflicts, ctx }.visit_function_body(body);
+            BindingRenamer { names: &conflicts, filter: None, ctx }.visit_function_body(body);
         }
         Some(parameter_scope)
     }

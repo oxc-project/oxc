@@ -1099,7 +1099,7 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
             }
         }
         if !renames.is_empty() {
-            BindingRenamer { names: &renames, ctx: self.ctx }.visit_function_body(it);
+            BindingRenamer { names: &renames, filter: None, ctx: self.ctx }.visit_function_body(it);
         }
     }
 
