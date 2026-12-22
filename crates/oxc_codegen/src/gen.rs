@@ -273,10 +273,10 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
         }
         stmt if wrap_to_avoid_ambiguous_else(stmt) => {
             p.print_soft_space();
-            p.print_block_start(stmt.span());
-            stmt.print(p, ctx);
-            p.needs_semicolon = false;
-            p.print_block_end(stmt.span());
+            p.print_curly_braces(stmt.span(), false, |p| {
+                stmt.print(p, ctx);
+                p.needs_semicolon = false;
+            });
             if if_stmt.alternate.is_some() {
                 p.print_soft_space();
             } else {
