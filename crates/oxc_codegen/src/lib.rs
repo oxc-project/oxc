@@ -918,6 +918,22 @@ impl<'a> Codegen<'a> {
         self.print_ascii_byte(b'}');
     }
 
+    fn print_braced_body(
+        &mut self,
+        id: NodeId,
+        span: Span,
+        empty: bool,
+        print: impl FnOnce(&mut Self),
+    ) {
+        let dangling = self.take_comments(id, Slot::Dangling);
+        self.print_curly_braces(span, empty && dangling.is_none(), |p| {
+            print(p);
+            if let Some(comments) = dangling {
+                p.print_standalone_comments(&comments);
+            }
+        });
+    }
+
     fn print_block_start(&mut self, span: Span) {
         self.add_source_mapping(span);
         self.print_ascii_byte(b'{');
@@ -966,13 +982,8 @@ impl<'a> Codegen<'a> {
 
     fn print_block_statement(&mut self, stmt: &BlockStatement<'_>, ctx: Context) {
         self.print_inline_leading_comments(stmt.node_id());
-        let dangling = self.take_comments(stmt.node_id(), Slot::Dangling);
-        let single_line = stmt.body.is_empty() && dangling.is_none();
-        self.print_curly_braces(stmt.span, single_line, |p| {
+        self.print_braced_body(stmt.node_id(), stmt.span, stmt.body.is_empty(), |p| {
             p.print_stmts(&stmt.body, ctx);
-            if let Some(comments) = dangling {
-                p.print_standalone_comments(&comments);
-            }
         });
         self.needs_semicolon = false;
     }
