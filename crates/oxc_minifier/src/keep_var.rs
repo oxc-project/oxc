@@ -9,6 +9,7 @@ use oxc_syntax::{
     scope::ScopeId,
     symbol::{SymbolFlags, SymbolId},
 };
+use rustc_hash::FxHashMap;
 
 use crate::traverse_context::redeclared_symbols;
 
@@ -19,8 +20,8 @@ pub struct KeepVar<'a> {
     /// own scope, whose parent is the scope that declares them.
     ///
     /// In sloppy-mode JavaScript, Annex B.3.2 / B.3.3 / B.3.4 hoists a `var`
-    /// binding for these declarations into the enclosing var scope unless a
-    /// lexical declaration blocks the hoist.
+    /// binding for these declarations into the enclosing var scope unless
+    /// another declaration of the name blocks the hoist.
     functions: Vec<(Ident<'a>, Span, SymbolId, ScopeId)>,
 }
 
@@ -73,6 +74,11 @@ impl<'a> KeepVar<'a> {
         }
     }
 
+    /// Forget the functions, whose names then lose their Annex B `var`.
+    pub fn ignore_functions(&mut self) {
+        self.functions.clear();
+    }
+
     /// Declare the collected `var`s in the current scope.
     pub fn get_variable_declaration(
         self,
@@ -96,15 +102,16 @@ impl<'a> KeepVar<'a> {
             let var_scope_id =
                 scoping.scope_ancestors(scope_id).find(|&id| scoping.scope_flags(id).is_var());
 
-            for (name, span, symbol_id, func_scope_id) in self.functions {
+            let functions = std::mem::take(&mut self.functions);
+            for &(name, span, symbol_id, func_scope_id) in &functions {
                 if self.vars.iter().any(|(existing_name, _, _)| *existing_name == name) {
                     continue;
                 }
-                if Self::is_hoist_blocked(name, symbol_id, func_scope_id, scope_id, ctx) {
+                if Self::is_hoist_blocked(name, func_scope_id, &functions, ctx) {
                     continue;
                 }
                 let resolved_symbol_id = var_scope_id
-                    .and_then(|var_scope| scoping.get_binding(var_scope, name))
+                    .and_then(|var_scope| ctx.scoping().get_binding(var_scope, name))
                     .unwrap_or(symbol_id);
                 self.single_declaration_id = None;
                 self.vars.push((name, span, resolved_symbol_id));
@@ -151,26 +158,20 @@ impl<'a> KeepVar<'a> {
         Some(declaration)
     }
 
-    /// Whether a `var` for the removed function `symbol_id` would conflict with another
-    /// declaration of `name`, so Annex B does not hoist it. `scope_id` is where the `var`
-    /// would be placed.
+    /// Whether the removed function with `func_scope_id` gets no `var`: Annex B does not hoist it past
+    /// another declaration of `name`, or a `var` could conflict with one.
     fn is_hoist_blocked(
         name: Ident<'a>,
-        symbol_id: SymbolId,
         func_scope_id: ScopeId,
-        scope_id: ScopeId,
-        ctx: &crate::TraverseCtx<'a>,
+        removed: &[(Ident<'a>, Span, SymbolId, ScopeId)],
+        ctx: &mut crate::TraverseCtx<'a>,
     ) -> bool {
-        let scoping = ctx.scoping();
-        // `if (x) function f() {}` shares its symbol with a function of the block around it.
-        if !scoping.symbol_redeclarations(symbol_id).is_empty()
-            && scoping.scope_parent_id(func_scope_id).is_some_and(|parent| {
-                !scoping.scope_flags(parent).is_var()
-                    && scoping.scope_ancestors(scope_id).any(|id| id == parent)
-            })
-        {
+        // Another function of the name either blocks the hoist, hoists the name itself or could
+        // not share a block with the `var`.
+        if Self::has_other_function(name, func_scope_id, removed, ctx) {
             return true;
         }
+        let scoping = ctx.scoping();
         for ancestor in scoping.scope_ancestors(func_scope_id).skip(1) {
             if ctx.state.removed_lexicals.contains(&(ancestor, name)) {
                 return true;
@@ -180,31 +181,58 @@ impl<'a> KeepVar<'a> {
             if flags.intersects(SymbolFlags::BlockScopedVariable | SymbolFlags::Class) {
                 return true;
             }
+            // Assignments in a `catch (e)` block write to the parameter. They could be merged
+            // into the `var`, which is not linked to it.
+            if flags.is_catch_variable() && binding.is_some_and(|id| scoping.symbol_is_mutated(id))
+            {
+                return true;
+            }
             let scope_flags = scoping.scope_flags(ancestor);
             if scope_flags.is_var() {
                 // A parameter, another `var` or the implicit `arguments` already declares the
                 // name. With parameter expressions, a `var` would even be a separate binding.
-                if flags.contains(SymbolFlags::FunctionScopedVariable)
-                    || (name == "arguments" && scope_flags.is_function() && !scope_flags.is_arrow())
-                {
-                    return true;
-                }
-                // Semantic analysis binds a block function here instead of in its block, so
-                // this can be a function of a block around `scope_id`. It declares the name
-                // anyway.
-                return ancestor != scope_id && binding != Some(symbol_id) && flags.is_function();
-            }
-            // In a block, a function is a lexical declaration. Plain functions can share the
-            // block, so they only block the hoist from around the removed code.
-            if flags.contains(SymbolFlags::AsyncOrGeneratorFunction)
-                || (flags.is_function()
-                    && binding != Some(symbol_id)
-                    && scoping.scope_ancestors(scope_id).any(|id| id == ancestor))
-            {
-                return true;
+                // Direct `eval` could declare it too.
+                return flags.contains(SymbolFlags::FunctionScopedVariable)
+                    || scope_flags.contains_direct_eval()
+                    || (name == "arguments"
+                        && scope_flags.is_function()
+                        && !scope_flags.is_arrow());
             }
         }
         false
+    }
+
+    /// Whether the function around `func_scope_id` had another function called `name` in any of
+    /// its blocks when the run started, besides the plain ones in `removed`.
+    fn has_other_function(
+        name: Ident<'a>,
+        func_scope_id: ScopeId,
+        removed: &[(Ident<'a>, Span, SymbolId, ScopeId)],
+        ctx: &mut crate::TraverseCtx<'a>,
+    ) -> bool {
+        let scoping = ctx.scoping.scoping();
+        let var_scope = |scope_id: ScopeId| {
+            scoping.scope_ancestors(scope_id).find(|&id| scoping.scope_flags(id).is_var())
+        };
+        let functions = ctx.state.functions_by_var_scope.get_or_insert_with(|| {
+            let mut functions = FxHashMap::<ScopeId, Vec<SymbolId>>::default();
+            for id in scoping.symbol_ids().filter(|&id| scoping.symbol_flags(id).is_function()) {
+                if let Some(scope_id) = var_scope(scoping.symbol_scope_id(id)) {
+                    functions.entry(scope_id).or_default().push(id);
+                }
+            }
+            functions
+        });
+        scoping.scope_parent_id(func_scope_id).and_then(var_scope).is_some_and(|scope_id| {
+            functions.get(&scope_id).is_some_and(|functions| {
+                functions.iter().any(|&id| {
+                    // Functions in the same block share a symbol, so one of them can be live.
+                    scoping.symbol_name(id) == name
+                        && (!scoping.symbol_redeclarations(id).is_empty()
+                            || !removed.iter().any(|&(_, _, removed_id, _)| removed_id == id))
+                })
+            })
+        })
     }
 
     /// The symbol for a regenerated `var` identifier placed in `scope_id`: the binding semantic

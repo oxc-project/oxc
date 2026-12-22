@@ -854,6 +854,87 @@ fn test_keep_var_annex_b_function_conflicts() {
         &options,
     );
 
+    // Another function of the name can block the hoist, or hoists the name itself. A `var` could
+    // then change which function wins, or be invalid next to a labeled function.
+    test_options_source_type(
+        "function t() { if (true) { l: function g() { return 5; } } else { function g() { return 6; } } return g; } console.log(t());",
+        "function t() { l: function g() { return 5; } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { { if (false) { function g() { return 5; } } { l: function g() { return 6; } } console.log(g); } } t();",
+        "function t() { { l: function g() { return 6; } console.log(g); } } t();",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (true) function g() { return 6; } else function h() {} if (true) function g() { return 8; } return g() + typeof h; } console.log(t());",
+        "function t() { function g() { return 6; } function g() { return 8; } return g() + typeof h; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { async function g() {} if (foo()) function g() {} } return typeof g; } console.log(t());",
+        "function t() { return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { if (foo()) function g() {} function* g() {} } return typeof g; } console.log(t());",
+        "function t() { return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { function g() {} } g = 3; if (foo()) { function g() { return 7; } } return g; } console.log(t());",
+        "function t() { if (g = 3, foo()) { function g() { return 7; } } return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // `if (x) function g() {}` shares its symbol with the live function of the block around it.
+    test_options_source_type(
+        "function t() { if (foo()) { function g() { return 1; } return g; if (foo()) function g() { return 2; } else { function g() { return 3; } } } return g; } console.log(t());",
+        "function t() { if (foo()) { function g() { return 1; } return g; } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (foo()) { async function g() {} return [g, g]; if (foo()) function g() {} { function g() {} } } return g; } console.log(t());",
+        "function t() { if (foo()) { async function g() {} return [g, g]; } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { async function g() {} if (foo()) function g() {} { function g() {} } } return typeof g; } console.log(t());",
+        "function t() { return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Assignments to a `catch` parameter must not be merged into the `var`.
+    test_options_source_type(
+        "function t() { try { foo(); } catch (e) { if (false) { function e() {} } e = 5; e = foo(); console.log(e, e); } return typeof e; } console.log(t());",
+        "function t() { try { foo(); } catch (e) { e = 5, e = foo(), console.log(e, e); } return typeof e; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { try { foo(); } catch (e) { if (false) { function e() {} } for (e of [1, 2]) foo(); } return typeof e; } console.log(t());",
+        "function t() { try { foo(); } catch (e) { for (e of [1, 2]) foo(); } return typeof e; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Direct `eval` could declare the name itself.
+    test_options_source_type(
+        "function t() { if (true) { let x = foo(); eval('x'); } else { function g() {} } return typeof g; } console.log(t());",
+        "function t() { { let x = foo(); eval('x'); } return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+
     // Parameters and `arguments` already declare the name. With parameter expressions, a `var`
     // would be a separate binding that `h` does not see.
     test_options_source_type(
