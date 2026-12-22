@@ -1,5 +1,3 @@
-use cow_utils::CowUtils;
-
 use oxc_ast::{AstKind, ast::Argument};
 use oxc_codegen::CodegenOptions;
 use oxc_diagnostics::OxcDiagnostic;
@@ -239,18 +237,21 @@ fn strip_data_prefix(s: &str) -> Option<&str> {
     s.strip_prefix("data-").or_else(|| s.strip_prefix("DATA-"))
 }
 
-/// converts a kebab-case string (after data- prefix is removed) to camelCase
+/// Converts the part of a `data-*` attribute name after `data-` to its `dataset` property name.
+///
+/// Only a hyphen followed by an ASCII lowercase letter is removed. Any other hyphen is part of the
+/// property name, so `foo-1` stays `foo-1`.
+///
+/// <https://html.spec.whatwg.org/multipage/dom.html#dom-dataset>
 fn dash_to_camel_case(s: &str) -> String {
-    let s_lower = s.cow_to_lowercase();
-    let mut result = String::with_capacity(s_lower.len());
-    let mut capitalize_next = false;
+    let mut result = String::with_capacity(s.len());
+    let mut chars = s.chars().map(|c| c.to_ascii_lowercase()).peekable();
 
-    for c in s_lower.chars() {
-        if c == '-' {
-            capitalize_next = true;
-        } else if capitalize_next {
-            result.push(c.to_ascii_uppercase());
-            capitalize_next = false;
+    while let Some(c) = chars.next() {
+        if c == '-'
+            && let Some(letter) = chars.next_if(char::is_ascii_lowercase)
+        {
+            result.push(letter.to_ascii_uppercase());
         } else {
             result.push(c);
         }
@@ -512,6 +513,14 @@ fn test() {
         (r#"element.setAttribute("DATA--FOO", "🦄");"#, r#"element.dataset.Foo = "🦄";"#),
         (r#"element.setAttribute("DATA- ", "🦄");"#, r#"element.dataset[" "] = "🦄";"#),
         (r#"element.setAttribute("DATA-Foo-bar", "🦄");"#, r#"element.dataset.fooBar = "🦄";"#),
+        // Only a hyphen followed by an ASCII lowercase letter is converted.
+        (r#"element.setAttribute("data-foo-1", "🦄");"#, r#"element.dataset["foo-1"] = "🦄";"#),
+        (
+            r#"element.setAttribute("data-foo--bar", "🦄");"#,
+            r#"element.dataset["foo-Bar"] = "🦄";"#,
+        ),
+        (r#"element.setAttribute("data-foo-", "🦄");"#, r#"element.dataset["foo-"] = "🦄";"#),
+        (r#"element.setAttribute("data-x-É", "🦄");"#, r#"element.dataset["x-É"] = "🦄";"#),
         (r#"element.setAttribute('data-a"b', "zaz");"#, r#"element.dataset["a\"b"] = "zaz";"#),
         (
             r#"optional?.element.setAttribute("data-unicorn", "🦄");"#,
@@ -531,6 +540,7 @@ fn test() {
         (r#"element.removeAttribute("data-foo.bar");"#, r#"delete element.dataset["foo.bar"];"#),
         (r#"element.removeAttribute("data-foo-bar");"#, r"delete element.dataset.fooBar;"),
         (r#"element.removeAttribute("data-foo");"#, r"delete element.dataset.foo;"),
+        (r#"element.removeAttribute("data-foo-1");"#, r#"delete element.dataset["foo-1"];"#),
         (r#"element.removeAttribute('data-a"b');"#, r#"delete element.dataset["a\"b"];"#),
         (
             r##"element.querySelector("#selector").removeAttribute("data-AllowAccess");"##,
@@ -574,6 +584,7 @@ fn test() {
             r#"Object.hasOwn(element.dataset, "fooBar");"#,
         ),
         (r#"element.hasAttribute("data-foo");"#, r#"Object.hasOwn(element.dataset, "foo");"#),
+        (r#"element.hasAttribute("data-foo-1");"#, r#"Object.hasOwn(element.dataset, "foo-1");"#),
         (
             r##"element.querySelector("#selector").hasAttribute("data-AllowAccess");"##,
             r##"Object.hasOwn(element.querySelector("#selector").dataset, "allowaccess");"##,
@@ -601,6 +612,7 @@ fn test() {
         (r#"element.getAttribute("data-foo.bar");"#, r#"element.dataset["foo.bar"];"#),
         (r#"element.getAttribute("data-foo-bar");"#, r"element.dataset.fooBar;"),
         (r#"element.getAttribute("data-foo");"#, r"element.dataset.foo;"),
+        (r#"element.getAttribute("data-foo-1");"#, r#"element.dataset["foo-1"];"#),
         (r#"element.getAttribute('data-a"b');"#, r#"element.dataset["a\"b"];"#),
         (
             r##"element.querySelector("#selector").getAttribute("data-AllowAccess");"##,
