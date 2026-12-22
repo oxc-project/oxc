@@ -28,7 +28,7 @@ use crate::{
     },
     source_text::{SourceTextExt, line_breaks},
     utils::{
-        call_expression::is_test_call_expression,
+        call_expression::{has_comment_around_arguments, is_test_call_expression},
         expression::{as_call_expression_without_chain_wrappers, expression_comments_start},
         is_long_curried_call,
         member_chain::simple_argument::SimpleArgument,
@@ -991,20 +991,23 @@ fn is_commonjs_or_amd_call(
         return false;
     };
 
+    // Joins the arguments with spaces like a test call, no place for a comment,
+    // nor for one in the dropped parens at an argument's left edge
+    if !matches!(ident.name.as_str(), "require" | "define")
+        || has_comment_around_arguments(call, f.comments())
+        || arguments.iter().filter_map(Argument::as_expression).any(|argument| {
+            f.comments().has_any_comment_in_range(
+                argument.span().start,
+                expression_comments_start(argument, f),
+            )
+        })
+    {
+        return false;
+    }
+
     match ident.name.as_str() {
         "require" => {
             let first_argument = &arguments[0];
-            let first_start = first_argument
-                .as_expression()
-                .map_or(first_argument.span().start, |first| expression_comments_start(first, f));
-            // A line comment after the first argument breaks them like any other call
-            let first_end = first_argument.span().end;
-            let end = arguments.get(1).map_or(call.span.end, |second| second.span().start);
-            if f.comments().has_comment_before(first_start)
-                || f.comments().comments_in_range(first_end, end).iter().any(Comment::is_line)
-            {
-                return false;
-            }
             match arguments.len() {
                 // `require` can be called with any expression that resolves to a
                 // string. This check is only an escape hatch to allow a complex

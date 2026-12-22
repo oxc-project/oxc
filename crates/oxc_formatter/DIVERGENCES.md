@@ -680,6 +680,30 @@ x = [.../* c */ a];
 A block comment alone on its line behind an operator or a keyword (`...`, a type annotation's `:`, a conditional's `:`) keeps both breaks.
 Prettier moves it to the operator's line, then its second pass joins the next line to it: not a fixpoint, and a `-next-line` target is lost.
 
+## require-define-argument-comment
+
+- Why: uniform-rule (same construct, same output: `it("a", () => {}` + `// c` + break + `)`)
+- Pin: `tests/fixtures/js/arguments/require-comments.js`
+
+```js
+// input
+define(["a"], function () {} // c
+);
+
+// ours
+define(
+  ["a"],
+  function () {}, // c
+);
+
+// prettier
+define(["a"], function () {}); // c
+```
+
+`require` and `define` join their arguments on one line, as a test call does.
+Like for a test call, a comment around the arguments turns that layout off, so it stays in the call.
+Prettier does so for a test call and right after the first argument of `require` only.
+
 ## export-namespace-comment
 
 - Why: uniform-rule (same construct, same output: `import /* c */ * as a`)

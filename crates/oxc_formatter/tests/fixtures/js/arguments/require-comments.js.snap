@@ -21,6 +21,12 @@ require("a"
 // c
 )
 require("a" /* c */)
+require(["a"], /* c */ function () {});
+define(["a"], function () {} // c
+);
+define(["a"], // c
+  function () {});
+require(["a"], function () { b });
 
 ==================== Output ====================
 ------------------
@@ -35,11 +41,16 @@ const x = require(
 require(
   "a", // c
 );
-define("a"); // c
+define(
+  "a", // c
+);
 require("a" /* c */);
-require(["a"], function () {
-  b;
-}); // c
+require(
+  ["a"],
+  function () {
+    b;
+  }, // c
+);
 require(
   "a", // c
   "b",
@@ -52,6 +63,18 @@ require(
   // c
 );
 require("a" /* c */);
+require(["a"], /* c */ function () {});
+define(
+  ["a"],
+  function () {}, // c
+);
+define(
+  ["a"], // c
+  function () {},
+);
+require(["a"], function () {
+  b;
+});
 
 -------------------
 { printWidth: 100 }
@@ -65,11 +88,16 @@ const x = require(
 require(
   "a", // c
 );
-define("a"); // c
+define(
+  "a", // c
+);
 require("a" /* c */);
-require(["a"], function () {
-  b;
-}); // c
+require(
+  ["a"],
+  function () {
+    b;
+  }, // c
+);
 require(
   "a", // c
   "b",
@@ -82,5 +110,17 @@ require(
   // c
 );
 require("a" /* c */);
+require(["a"], /* c */ function () {});
+define(
+  ["a"],
+  function () {}, // c
+);
+define(
+  ["a"], // c
+  function () {},
+);
+require(["a"], function () {
+  b;
+});
 
 ===================== End =====================

@@ -17,3 +17,9 @@ require("a"
 // c
 )
 require("a" /* c */)
+require(["a"], /* c */ function () {});
+define(["a"], function () {} // c
+);
+define(["a"], // c
+  function () {});
+require(["a"], function () { b });
