@@ -137,10 +137,10 @@ impl<'a> SourcemapBuilder<'a> {
     }
 
     pub fn add_source_mapping_for_name(&mut self, output: &[u8], span: Span, name: &str) {
-        let original_name = self.original_name(span, name);
-        // The token name should be original name.
-        // If it hasn't changed, name should be `None` to reduce `SourceMap` size.
-        let token_name = if original_name == Some(name) { None } else { original_name };
+        // Unchanged identifiers usually borrow their spelling from the source.
+        let token_name = self
+            .original_name(span, name)
+            .filter(|&original| !std::ptr::eq(original, name) && original != name);
         self.add_source_mapping(output, span.start, token_name);
     }
 
@@ -962,24 +962,16 @@ mod test {
 
     #[test]
     fn add_source_mapping_for_name() {
-        let mut builder = SourcemapBuilder::new(Path::new("x.js"), "ab");
-        builder.add_source_mapping_for_name(b"", Span::new(0, 1), "a");
+        let source = "abcde";
+        let mut builder = SourcemapBuilder::new(Path::new("x.js"), source);
+        builder.add_source_mapping_for_name(b"", Span::new(0, 1), &source[..1]);
         builder.add_source_mapping_for_name(b"a", Span::new(1, 2), "c");
+        let copied = source[2..3].to_owned();
+        builder.add_source_mapping_for_name(b"ac", Span::new(2, 3), &copied);
+        builder.add_source_mapping_for_name(b"acc", Span::new(3, 5), &source[3..4]);
         let sm = builder.into_sourcemap();
-        // The name `a` not change.
-        assert_eq!(
-            sm.get_source_view_token(0_u32)
-                .as_ref()
-                .and_then(oxc_sourcemap::SourceViewToken::get_name),
-            None
-        );
-        // The name `b` -> `c`, save `b` to token.
-        assert_eq!(
-            sm.get_source_view_token(1_u32)
-                .as_ref()
-                .and_then(oxc_sourcemap::SourceViewToken::get_name),
-            Some("b")
-        );
+        let names = sm.get_source_view_tokens().map(|token| token.get_name()).collect::<Vec<_>>();
+        assert_eq!(names, [None, Some("b"), None, Some("de")]);
     }
 
     #[test]
