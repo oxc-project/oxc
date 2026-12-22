@@ -1,0 +1,55 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+import {
+
+// c
+a } from "b"
+import { x,
+
+// c
+y } from "b"
+export {
+
+// c
+a } from "b"
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+import {
+  // c
+  a,
+} from "b";
+import {
+  x,
+
+  // c
+  y,
+} from "b";
+export {
+  // c
+  a,
+} from "b";
+
+-------------------
+{ printWidth: 100 }
+-------------------
+import {
+  // c
+  a,
+} from "b";
+import {
+  x,
+
+  // c
+  y,
+} from "b";
+export {
+  // c
+  a,
+} from "b";
+
+===================== End =====================

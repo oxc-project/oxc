@@ -997,7 +997,12 @@ fn is_commonjs_or_amd_call(
             let first_start = first_argument
                 .as_expression()
                 .map_or(first_argument.span().start, |first| expression_comments_start(first, f));
-            if f.comments().has_comment_before(first_start) {
+            // A line comment after the first argument breaks them like any other call
+            let first_end = first_argument.span().end;
+            let end = arguments.get(1).map_or(call.span.end, |second| second.span().start);
+            if f.comments().has_comment_before(first_start)
+                || f.comments().comments_in_range(first_end, end).iter().any(Comment::is_line)
+            {
                 return false;
             }
             match arguments.len() {

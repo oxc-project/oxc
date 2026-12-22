@@ -99,7 +99,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ImportExpression<'a>> {
 
 /// A callee, then the comments before its `opener` (as `FormatBeforeOpener` does),
 /// bounded past a source pair the callee re-prints with block comments inside, which it prints there ([`kept_parens_content_end`]).
-struct FormatCalleeBeforeOpener<'a, 'b>(&'b AstNode<'b, 'a, Expression<'a>>, u8);
+pub struct FormatCalleeBeforeOpener<'a, 'b>(pub &'b AstNode<'b, 'a, Expression<'a>>, pub u8);
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatCalleeBeforeOpener<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {

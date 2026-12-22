@@ -140,7 +140,14 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExportDefaultDeclaration<'a>> {
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExportAllDeclaration<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         let prefix = format_with(|f| {
-            write!(f, ["export", space(), self.export_kind(), "*", space()]);
+            write!(f, ["export", space(), self.export_kind()]);
+            if self.exported.is_some() {
+                // Before the `*`, not the name
+                let comments =
+                    f.context().comments().comments_before_character(self.span.start, b'*');
+                write!(f, FormatLeadingComments::Comments(comments));
+            }
+            write!(f, ["*", space()]);
             if let Some(name) = &self.exported() {
                 write!(f, ["as", space(), name, space()]);
             }
@@ -200,11 +207,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, Export
         f.join_with(soft_line_break_or_space()).entries(
             FormatSeparatedIter::new(self.iter(), ",")
                 .with_trailing_separator(trailing_separator)
-                .map(|specifier| {
+                .enumerate()
+                .map(|(index, specifier)| {
                     format_with(move |f| {
-                        // Should add empty line before the specifier if there are comments before it.
+                        // Keep the empty line before the comments of a specifier, except the first one's.
                         let specifier_span = specifier.span();
-                        if f.context().comments().has_comment_before(specifier_span.start)
+                        if index > 0
+                            && f.context().comments().has_comment_before(specifier_span.start)
                             && f.lines_before(specifier_span) > 1
                         {
                             write!(f, [empty_line()]);

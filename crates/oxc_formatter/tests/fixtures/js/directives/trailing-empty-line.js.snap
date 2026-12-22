@@ -1,0 +1,56 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+function a() {"use strict";
+
+}
+x = () => {"use strict";
+
+}
+function b() {"use strict";
+
+// c
+}
+function c() {"use strict";
+
+;}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+function a() {
+  "use strict";
+}
+x = () => {
+  "use strict";
+};
+function b() {
+  "use strict";
+
+  // c
+}
+function c() {
+  "use strict";
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+function a() {
+  "use strict";
+}
+x = () => {
+  "use strict";
+};
+function b() {
+  "use strict";
+
+  // c
+}
+function c() {
+  "use strict";
+}
+
+===================== End =====================

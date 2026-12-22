@@ -680,6 +680,29 @@ x = [.../* c */ a];
 A block comment alone on its line behind an operator or a keyword (`...`, a type annotation's `:`, a conditional's `:`) keeps both breaks.
 Prettier moves it to the operator's line, then its second pass joins the next line to it: not a fixpoint, and a `-next-line` target is lost.
 
+## statement-body-comment-before-semicolon
+
+- Why: invariant
+- Pin: `tests/fixtures/js/semicolons/statement-body-comment-before-semicolon.js`
+
+```js
+// input
+if (a) b() // c
+; else d()
+
+// ours
+if (a) b(); // c
+else d();
+
+// prettier (first pass; its second pass produces ours)
+if (a)
+  b(); // c
+else d();
+```
+
+A line comment between a body and its `;` on a later line prints behind the `;`,
+where the next pass reads it as the whole statement's: it does not break the body onto its own line.
+
 ## conditional-type-extends-comments
 
 - Why: invariant
@@ -1290,7 +1313,7 @@ while a last-argument arrow prints the same under both.
 ## callee-arguments-gap-comment
 
 - Why: invariant
-- Pin: `tests/fixtures/js/calls/callee-opener-comment.js`, `tests/fixtures/js/comments/parameters-own-line-comment.js`, `tests/fixtures/ts/calls/callee-opener-comment.ts`
+- Pin: `tests/fixtures/js/calls/callee-opener-comment.js`, `tests/fixtures/js/comments/parameters-own-line-comment.js`, `tests/fixtures/ts/calls/callee-opener-comment.ts`, `tests/fixtures/ts/comments/class-heritage-type-arguments.ts`
 - Conformance:
   - `externals/prettier/js/last-argument-expansion/edge_case.js`
   - `externals/prettier/typescript/call/callee-comments.ts`
@@ -1329,6 +1352,7 @@ Its function declarations keep the same-line block comment outside (`function fo
 A function's own-line comment before its `(` stays there too (`function foo` + break + `// c` + break + `(a) {}`); Prettier moves it into the parameters.
 Before `<`, Prettier glues an own-line comment back onto the callee's line (`foo// c` + `<T>(a)`); we keep it own-line.
 Before an optional call's `?.`, Prettier moves an own-line comment into the arguments as well; we keep it own-line.
+A superclass's type arguments follow the same rule (`class A extends B /* c */<C> {}`); Prettier moves a line-ending comment there behind them (`B<C> /* c */`).
 
 ## instantiation-expression-parens
 

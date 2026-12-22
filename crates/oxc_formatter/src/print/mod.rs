@@ -1871,8 +1871,17 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTSSignature<'a, '_> {
             return write!(f, [self.signature]);
         }
 
-        write!(f, [&self.signature]);
+        // The comments behind the source separator (inside the span) stay behind the printed one
+        write!(f, FormatNodeWithoutTrailingComments(self.signature));
+        self.write_separator(f);
+        let (parent, following) =
+            (self.signature.parent().span(), self.signature.following_span_start());
+        format_trailing_comments(parent, self.signature.span(), following).fmt(f);
+    }
+}
 
+impl<'a> FormatTSSignature<'a, '_> {
+    fn write_separator(&self, f: &mut JsFormatter<'_, 'a>) {
         match f.options().semicolons {
             Semicolons::Always => {
                 if self.next_signature.is_none() {

@@ -4,13 +4,23 @@ use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
+    format_args,
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _,
-        prelude::{empty_line, format_once, hard_line_break, soft_line_indent_or_space, space},
-        trivia::{FormatCommentBeforeContent, FormatLeadingComments, FormatTrailingComments},
+        prelude::{
+            empty_line, format_once, hard_line_break, line_suffix, soft_line_indent_or_space, space,
+        },
+        trivia::{
+            FormatCommentBeforeContent, FormatLeadingComments, FormatTrailingComments,
+            format_comment_text,
+        },
     },
-    print::semicolon::write_suppressed_statement,
-    utils::format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+    print::semicolon::{
+        right_edge_leaf_end, trailing_comments_to_move_behind_semicolon, write_suppressed_statement,
+    },
+    utils::format_node_without_trailing_comments::{
+        FormatNodeWithoutTrailingComments, format_content_without_comments_after,
+    },
     write,
 };
 
@@ -227,6 +237,53 @@ impl<'a, 'b> FormatStatementBody<'a, 'b> {
     }
 }
 
+impl<'a> FormatStatementBody<'a, '_> {
+    /// The body's same-line comments ending with a line one, when its `;` or a dropped `)` is on a later line:
+    /// ```js
+    /// if (a) b() // c
+    /// ;[d].e()
+    /// ```
+    /// It rides behind the `;` without breaking the head's group:
+    /// on the next pass it is behind the whole statement, which prints it.
+    /// Not before a do-while's `while`: the comment ends the body's line there.
+    ///
+    /// Returns the body's content end, the comments before the line one, and the line one.
+    fn riding_line_comment(
+        &self,
+        f: &JsFormatter<'_, 'a>,
+    ) -> Option<(u32, &'a [Comment], &'a Comment)> {
+        let body_span = self.body.span();
+        if matches!(self.body.parent(), AstNodes::DoWhileStatement(_))
+            || !f.comments().has_comment_before(body_span.end)
+            || f.comments().is_span_suppressed(body_span)
+        {
+            return None;
+        }
+        let content_end = match self.body.as_kind() {
+            AstNodeKind::ExpressionStatement(statement) => {
+                right_edge_leaf_end(&statement.expression(), f)
+            }
+            AstNodeKind::VariableDeclaration(declaration) => {
+                let declarator = declaration.declarations().last()?;
+                declarator.init().map_or(declarator.span.end, |init| right_edge_leaf_end(&init, f))
+            }
+            _ => return None,
+        };
+        let mut comments =
+            trailing_comments_to_move_behind_semicolon(f, content_end, body_span.end)?;
+        if comments.is_empty() {
+            // Behind the dropped parens (`(b) // c`)
+            let parens_end = f.comments().end_including_source_parens(content_end, body_span.end);
+            comments = f.context().comments().end_of_line_comments_after(parens_end);
+        }
+        if comments.iter().any(|comment| f.comments().is_suppression_comment(comment)) {
+            return None;
+        }
+        let (line_comment, comments) = comments.split_last()?;
+        line_comment.is_line().then_some((content_end, comments, line_comment))
+    }
+}
+
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatStatementBody<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         let kind = self.body.as_kind();
@@ -242,6 +299,12 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatStatementBody<'a, '_> {
             write!(f, [block]);
         } else if self.force_space {
             write!(f, [space(), self.body]);
+        } else if let Some((content_end, comments, line_comment)) = self.riding_line_comment(f) {
+            let content = soft_line_indent_or_space(self.body);
+            format_content_without_comments_after(&content, content_end, f);
+            write!(f, FormatTrailingComments::Comments(comments));
+            f.context_mut().comments_mut().increment_printed_count(line_comment);
+            write!(f, line_suffix(&format_args!(space(), format_comment_text(line_comment))));
         } else {
             write!(
                 f,
