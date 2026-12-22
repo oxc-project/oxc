@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 603/1104
+Passed: 792/1282
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -202,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (74/130)
+# babel-plugin-transform-class-properties (215/284)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -221,13 +221,16 @@ x Output mismatch
 * assumption-setPublicClassFields/computed/input.js
 x Output mismatch
 
-* assumption-setPublicClassFields/foobar/input.js
-x Output mismatch
-
 * assumption-setPublicClassFields/static-super-loose/input.js
 x Output mismatch
 
 * class-name-tdz/general/input.js
+x Output mismatch
+
+* class-name-tdz/static-edgest-case/input.js
+x Output mismatch
+
+* class-name-tdz/static-general/input.js
 x Output mismatch
 
 * class-name-tdz/static-loose/input.js
@@ -236,7 +239,19 @@ x Output mismatch
 * class-name-tdz/typescript-type/input.ts
 x Output mismatch
 
+* nested-class/super-call-in-decorator/input.js
+x Output mismatch
+
+* nested-class/super-property-in-accessor-key/input.js
+x Output mismatch
+
+* nested-class/super-property-in-decorator/input.js
+x Output mismatch
+
 * private/class-shadow-builtins/input.mjs
+x Output mismatch
+
+* private/instance-new-target/input.js
 x Output mismatch
 
 * private/optional-chain-cast-to-boolean/input.js
@@ -257,31 +272,25 @@ x Output mismatch
 * private/optional-chain-member-optional-call-with-transform/input.js
 x Output mismatch
 
-* private/parenthesized-optional-member-call/input.js
+* private/parenthesized-optional-chain-cast-to-boolean-createParenthesizedExpressions/input.js
 x Output mismatch
 
 * private/parenthesized-optional-member-call-with-transform/input.js
 x Output mismatch
 
-* private/parenthesized-optional-member-tagged-template/input.js
-x Output mismatch
-
-* private/static-self-field/input.js
-x Output mismatch
-
-* private/static-self-method/input.js
+* private/reevaluated-in-loop/input.js
 x Output mismatch
 
 * private/static-shadow/input.js
 x Output mismatch
 
-* private/tagged-template-static/input.js
+* private/static-strict-mode/input.js
+x Output mismatch
+
+* private-loose/canonical/input.js
 x Output mismatch
 
 * private-loose/class-shadow-builtins/input.mjs
-x Output mismatch
-
-* private-loose/native-classes/input.js
 x Output mismatch
 
 * private-loose/optional-chain-before-member-call/input.js
@@ -329,9 +338,6 @@ x Output mismatch
 * private-loose/parenthesized-optional-member-call-with-transform/input.js
 x Output mismatch
 
-* private-loose/reevaluated/input.js
-x Output mismatch
-
 * public/accessor-property-unsupported/input.js
 x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
 
@@ -344,7 +350,34 @@ x Expected transform error, but transformation succeeded: Unable to transform ar
 * public/class-shadow-builtins/input.mjs
 x Output mismatch
 
-* public/foobar/input.js
+* public/computed/input.js
+x Output mismatch
+
+* public/computed-strict-mode/input.js
+x Output mismatch
+
+* public/delete-super-property/input.js
+x Output mismatch
+
+* public/instance-new-target/input.js
+x Output mismatch
+
+* public/static-strict-mode/input.js
+x Output mismatch
+
+* public/super-destructuring-array-pattern/input.js
+x Expected transform error, but transformation succeeded: Destructuring to a super field is not supported yet.
+
+* public/super-destructuring-array-pattern-1/input.js
+x Expected transform error, but transformation succeeded: Destructuring to a super field is not supported yet.
+
+* public/super-destructuring-object-pattern/input.js
+x Expected transform error, but transformation succeeded: Destructuring to a super field is not supported yet.
+
+* public/super-destructuring-object-pattern-1/input.js
+x Expected transform error, but transformation succeeded: Destructuring to a super field is not supported yet.
+
+* public/super-statement-createParenthesizedExpressions/input.js
 x Output mismatch
 
 * public-loose/arrow-static-this-without-transform/input.js
@@ -354,6 +387,12 @@ x Expected transform error, but transformation succeeded: Unable to transform ar
 x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
 
 * public-loose/class-shadow-builtins/input.mjs
+x Output mismatch
+
+* public-loose/computed/input.js
+x Output mismatch
+
+* public-loose/static-super/input.js
 x Output mismatch
 
 * regression/6153/input.js
@@ -416,7 +455,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-private-methods (19/155)
+# babel-plugin-transform-private-methods (44/159)
 * accessors-assumption-privateFieldsAsProperties/basic/input.js
 x Output mismatch
 
@@ -501,64 +540,28 @@ x Expected transform error, but transformation succeeded: Duplicate private name
 * misc/strict-mode/input.js
 x Output mismatch
 
+* misc/strict-mode-classes/input.js
+x Output mismatch
+
+* misc/strict-mode-classes-heritage/input.js
+x Output mismatch
+
+* misc/strict-mode-classes-tdz/input.js
+x Output mismatch
+
 * misc/strict-mode-pure/input.js
 x Output mismatch
 
-* misc/strict-mode-super/input.js
-x Output mismatch
-
-* misc/strict-mode-yield-key/input.js
+* misc/strict-mode-renamed-class/input.js
 x Output mismatch
 
 * private-method/accessor-property-unsupported/input.js
 x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
 
-* private-method/assignment/input.js
-x Output mismatch
-
-* private-method/async/input.js
-x Output mismatch
-
-* private-method/before-fields/input.js
-x Output mismatch
-
-* private-method/class-binding/input.js
-x Output mismatch
-
-* private-method/class-expression/input.js
-x Output mismatch
-
-* private-method/context/input.js
-x Output mismatch
-
-* private-method/destructuring/input.js
-x Output mismatch
-
-* private-method/exfiltrated/input.js
-x Output mismatch
-
-* private-method/generator/input.js
-x Output mismatch
-
 * private-method/loop/input.js
 x Output mismatch
 
-* private-method/parenthesized-optional-tagged-template/input.js
-x Output mismatch
-
-* private-method/preserve-comments/input.js
-x Output mismatch
-
-* private-method/read-only/input.js
-x Output mismatch
-
-* private-method/reassignment/input.js
-x Output mismatch
-
 * private-method/super/input.js
-x Output mismatch
-
-* private-method/tagged-template/input.js
 x Output mismatch
 
 * private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/assignment/input.js
@@ -659,34 +662,7 @@ x Output mismatch
     `----
 
 
-* private-static-method/basic/input.js
-x Output mismatch
-
-* private-static-method/class-check/input.js
-x Output mismatch
-
-* private-static-method/class-expression/input.js
-x Output mismatch
-
-* private-static-method/exfiltrated/input.js
-x Output mismatch
-
-* private-static-method/generator/input.js
-x Output mismatch
-
-* private-static-method/preserve-comments/input.js
-x Output mismatch
-
 * private-static-method/read-only/input.js
-x Output mismatch
-
-* private-static-method/super/input.js
-x Output mismatch
-
-* private-static-method/tagged-template/input.js
-x Output mismatch
-
-* private-static-method/this/input.js
 x Output mismatch
 
 * private-static-method-assumption-privateFieldsAsProperties-constantSuper/async/input.js
@@ -858,11 +834,14 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-private-property-in-object (2/41)
+# babel-plugin-transform-private-property-in-object (25/61)
 * assumption-noUninitializedPrivateFieldAccess/static-field/input.js
 x Output mismatch
 
 * assumption-privateFieldsAsProperties/accessor/input.js
+x Output mismatch
+
+* assumption-privateFieldsAsProperties/compiled-classes/input.js
 x Output mismatch
 
 * assumption-privateFieldsAsProperties/field/input.js
@@ -892,6 +871,9 @@ x Output mismatch
 * assumption-privateFieldsAsSymbols/accessor/input.js
 x Output mismatch
 
+* assumption-privateFieldsAsSymbols/compiled-classes/input.js
+x Output mismatch
+
 * assumption-privateFieldsAsSymbols/field/input.js
 x Output mismatch
 
@@ -919,55 +901,40 @@ x Output mismatch
 * private/static-shadow/input.js
 x Output mismatch
 
-* private-assumption-privateFieldsAsProperties/static-shadow/input.js
+* private-assumption-privateFieldsAsProperties/accessor/input.js
 x Output mismatch
 
-* to-native-fields/accessor/input.js
+* private-assumption-privateFieldsAsProperties/field/input.js
+x Output mismatch
+
+* private-assumption-privateFieldsAsProperties/method/input.js
+x Output mismatch
+
+* private-assumption-privateFieldsAsProperties/nested-class/input.js
+x Output mismatch
+
+* private-assumption-privateFieldsAsProperties/nested-class-other-redeclared/input.js
+x Output mismatch
+
+* private-assumption-privateFieldsAsProperties/nested-class-redeclared/input.js
+x Output mismatch
+
+* private-assumption-privateFieldsAsProperties/static-accessor/input.js
+x Output mismatch
+
+* private-assumption-privateFieldsAsProperties/static-field/input.js
+x Output mismatch
+
+* private-assumption-privateFieldsAsProperties/static-method/input.js
+x Output mismatch
+
+* private-assumption-privateFieldsAsProperties/static-shadow/input.js
 x Output mismatch
 
 * to-native-fields/accessor-property-unsupported/input.js
 x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please add "@babel/plugin-proposal-decorators" to your configuration.
 
 * to-native-fields/class-expression-in-default-param/input.js
-x Output mismatch
-
-* to-native-fields/class-expression-instance/input.js
-x Output mismatch
-
-* to-native-fields/class-expression-static/input.js
-x Output mismatch
-
-* to-native-fields/field/input.js
-x Output mismatch
-
-* to-native-fields/half-constructed-instance/input.js
-x Output mismatch
-
-* to-native-fields/half-constructed-static/input.js
-x Output mismatch
-
-* to-native-fields/method/input.js
-x Output mismatch
-
-* to-native-fields/multiple-checks/input.js
-x Output mismatch
-
-* to-native-fields/nested-class/input.js
-x Output mismatch
-
-* to-native-fields/nested-class-other-redeclared/input.js
-x Output mismatch
-
-* to-native-fields/nested-class-redeclared/input.js
-x Output mismatch
-
-* to-native-fields/static-accessor/input.js
-x Output mismatch
-
-* to-native-fields/static-field/input.js
-x Output mismatch
-
-* to-native-fields/static-method/input.js
 x Output mismatch
 
 * to-native-fields/static-shadow/input.js
