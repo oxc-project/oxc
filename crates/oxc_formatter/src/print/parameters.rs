@@ -11,7 +11,10 @@ use crate::{
         trivia::{FormatTrailingComments, format_trailing_comments},
     },
     options::{FormatTrailingCommas, TrailingSeparator},
-    utils::call_expression::{is_angular_test_wrapper, is_test_call_expression},
+    utils::{
+        call_expression::{is_angular_test_wrapper, is_test_call_expression},
+        statement_body::write_comments_between_blocks,
+    },
     write,
 };
 
@@ -37,19 +40,26 @@ pub fn get_this_param<'b, 'a>(
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameters<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        // `function foo /**/ () {}`
-        //               ^^^ keep comments printed before parameters
-        // An own-line one leads what is inside the parens (as Prettier), except for an arrow, whose span starts here
+        // They stay before the `(`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
         let comments = f.context().comments().comments_before(self.span.start);
-        let comments = if matches!(self.parent(), AstNodes::ArrowFunctionExpression(_)) {
-            comments
-        } else {
-            &comments[..comments.iter().take_while(|c| !c.preceded_by_newline()).count()]
-        };
+        if comments.iter().any(Comment::preceded_by_newline)
+            && !matches!(self.parent(), AstNodes::ArrowFunctionExpression(_))
+        {
+            write_comments_between_blocks(comments, f);
+            // A group of its own: the breaks around the comments do not break the parameters
+            write!(f, group(&format_with(|f| self.write_list(f))));
+            return;
+        }
+        // `function foo /**/ () {}`
         if !comments.is_empty() {
             write!(f, [space(), FormatTrailingComments::Comments(comments)]);
         }
+        self.write_list(f);
+    }
+}
 
+impl<'a> AstNode<'_, 'a, FormalParameters<'a>> {
+    fn write_list(&self, f: &mut JsFormatter<'_, 'a>) {
         let parentheses_not_needed = if let AstNodes::ArrowFunctionExpression(arrow) = self.parent()
         {
             can_avoid_parentheses(arrow, f)
@@ -375,13 +385,8 @@ pub fn should_hug_function_parameters<'a>(
     }
 
     // `(/* comment before */ only_parameter /* comment after */)`
-    // An own-line one before a function's `(` prints inside (see `FormalParameters::write`)
     let has_comment_around = |span: Span| {
-        (!matches!(parameters.parent(), AstNodes::ArrowFunctionExpression(_))
-            && f.comments()
-                .comment_right_before(parameters.span.start)
-                .is_some_and(Comment::preceded_by_newline))
-            || f.comments().has_any_comment_in_range(parameters.span.start, span.start)
+        f.comments().has_any_comment_in_range(parameters.span.start, span.start)
             || f.comments().has_any_comment_in_range(span.end, parameters.span.end)
     };
 

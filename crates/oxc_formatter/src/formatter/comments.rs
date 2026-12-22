@@ -880,11 +880,6 @@ impl<'a> Comments<'a> {
         self.binding_comment_index(self.all_comments_before(pos), pos).is_some()
     }
 
-    /// The comment before `pos`, printed or not, with only whitespace in between.
-    pub fn comment_right_before(&self, pos: u32) -> Option<&'a Comment> {
-        self.all_comments_before(pos).last().filter(|comment| self.is_right_before(comment, pos))
-    }
-
     /// Checks if a comment forms the type cast pattern:
     /// a type cast comment immediately followed by an opening parenthesis.
     pub fn is_type_cast_comment_followed_by_paren(&self, comment: &Comment) -> bool {

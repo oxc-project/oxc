@@ -680,28 +680,6 @@ x = [.../* c */ a];
 A block comment alone on its line behind an operator or a keyword (`...`, a type annotation's `:`, a conditional's `:`) keeps both breaks, not right after an opening delimiter.
 Prettier moves it to the operator's line, then its second pass joins the next line to it: not a fixpoint, and a `-next-line` target is lost.
 
-## own-line-comment-before-parameters
-
-- Why: invariant
-- Pin: `tests/fixtures/js/comments/parameters-own-line-comment.js`
-
-```js
-// input
-function h
-/* c */
-() {}
-
-// ours
-function h(/* c */) {}
-
-// prettier (first pass, then its second pass)
-function h() /* c */
-{}
-function h /* c */() {}
-```
-
-An own-line comment before a function's `(` goes inside it, as Prettier does when there is a parameter to lead.
-
 ## conditional-type-extends-comments
 
 - Why: invariant
@@ -1203,7 +1181,7 @@ while a last-argument arrow prints the same under both.
 ## callee-arguments-gap-comment
 
 - Why: invariant
-- Pin: `tests/fixtures/js/calls/callee-opener-comment.js`, `tests/fixtures/ts/calls/callee-opener-comment.ts`
+- Pin: `tests/fixtures/js/calls/callee-opener-comment.js`, `tests/fixtures/js/comments/parameters-own-line-comment.js`, `tests/fixtures/ts/calls/callee-opener-comment.ts`
 - Conformance:
   - `externals/prettier/js/last-argument-expansion/edge_case.js`
   - `externals/prettier/typescript/call/callee-comments.ts`
@@ -1239,6 +1217,7 @@ foo(/* c */ a);
 Prettier keeps an end-of-line comment there (`foo // c` + `(a)`, the same as ours) but moves a same-line block comment and an own-line comment into the arguments,
 where the `(` no longer starts the own-line one's next line (a `-next-line` target lost).
 Its function declarations keep the same-line block comment outside (`function foo /* c */(a) {}`).
+A function's own-line comment before its `(` stays there too (`function foo` + break + `// c` + break + `(a) {}`); Prettier moves it into the parameters.
 Before `<`, Prettier glues an own-line comment back onto the callee's line (`foo// c` + `<T>(a)`); we keep it own-line.
 Before an optional call's `?.`, Prettier moves an own-line comment into the arguments as well; we keep it own-line.
 

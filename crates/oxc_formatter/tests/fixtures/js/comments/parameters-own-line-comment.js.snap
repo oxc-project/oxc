@@ -2,8 +2,8 @@
 source: crates/oxc_formatter/tests/fixtures/mod.rs
 ---
 ==================== Input ====================
-// DIVERGENCES.md#own-line-comment-before-parameters
-// An own-line comment before a function's `(` leads the first parameter
+// DIVERGENCES.md#callee-arguments-gap-comment
+// An own-line comment before a function's `(` stays there, as a call's
 function f
 /* c */
 (a, b) {}
@@ -22,60 +22,95 @@ class A {
 function j
 // c
 ({ a }) {}
+function k
+/* eslint-disable-next-line no-unused-vars */
+(a) {}
+const l = {
+  m
+  // c
+  (a) {},
+};
+function o
+// c
+(aaaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccccccccccccccccccccccc) {}
 
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
 ------------------
-// DIVERGENCES.md#own-line-comment-before-parameters
-// An own-line comment before a function's `(` leads the first parameter
-function f(
-  /* c */
-  a,
-  b,
-) {}
-function g(
-  // c
-  a,
-) {}
-function h(/* c */) {}
+// DIVERGENCES.md#callee-arguments-gap-comment
+// An own-line comment before a function's `(` stays there, as a call's
+function f
+/* c */
+(a, b) {}
+function g
+// c
+(a) {}
+function h
+/* c */
+() {}
 function i /* c */(a) {}
 class A {
-  m(
-    /* c */
-    a,
-  ) {}
+  m
+  /* c */
+  (a) {}
 }
-function j(
+function j
+// c
+({ a }) {}
+function k
+/* eslint-disable-next-line no-unused-vars */
+(a) {}
+const l = {
+  m
   // c
-  { a },
+  (a) {},
+};
+function o
+// c
+(
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+  ccccccccccccccccccccccccccccccccccccc,
 ) {}
 
 -------------------
 { printWidth: 100 }
 -------------------
-// DIVERGENCES.md#own-line-comment-before-parameters
-// An own-line comment before a function's `(` leads the first parameter
-function f(
-  /* c */
-  a,
-  b,
-) {}
-function g(
-  // c
-  a,
-) {}
-function h(/* c */) {}
+// DIVERGENCES.md#callee-arguments-gap-comment
+// An own-line comment before a function's `(` stays there, as a call's
+function f
+/* c */
+(a, b) {}
+function g
+// c
+(a) {}
+function h
+/* c */
+() {}
 function i /* c */(a) {}
 class A {
-  m(
-    /* c */
-    a,
-  ) {}
+  m
+  /* c */
+  (a) {}
 }
-function j(
+function j
+// c
+({ a }) {}
+function k
+/* eslint-disable-next-line no-unused-vars */
+(a) {}
+const l = {
+  m
   // c
-  { a },
+  (a) {},
+};
+function o
+// c
+(
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+  ccccccccccccccccccccccccccccccccccccc,
 ) {}
 
 ===================== End =====================
