@@ -1920,6 +1920,9 @@ impl Gen for ArrayExpressionElement<'_> {
             return;
         }
         if !p.comments.is_empty() {
+            if matches!(self, Self::SequenceExpression(_)) {
+                return p.print_parenthesized_expression(self.to_expression(), Context::empty());
+            }
             p.print_inline_leading_comments(self.node_id());
         }
         match self {
