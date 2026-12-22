@@ -200,6 +200,30 @@ fn test_function_overload_signature_flags() {
 }
 
 #[test]
+fn test_runtime_declarations_of_merged_symbols() {
+    let tester = SemanticTester::ts(
+        "function f(x: string): string;
+         function f(x: string) { return x; }
+         interface Service {}
+         declare const Service: Service;
+         import type T = require('types');
+         import V = require('values');",
+    );
+    let semantic = tester.build();
+    let scoping = semantic.scoping();
+    let f = scoping.get_root_binding("f".into()).unwrap();
+    let declarations = scoping.symbol_redeclarations(f);
+    assert!(!declarations[0].flags.is_runtime_declaration());
+    assert!(declarations[1].flags.is_runtime_declaration());
+    assert!(scoping.has_runtime_declaration(f));
+
+    let service = scoping.get_root_binding("Service".into()).unwrap();
+    assert!(!scoping.has_runtime_declaration(service));
+    assert!(!scoping.has_runtime_declaration(scoping.get_root_binding("T".into()).unwrap()));
+    assert!(scoping.has_runtime_declaration(scoping.get_root_binding("V".into()).unwrap()));
+}
+
+#[test]
 fn test_var_simple() {
     SemanticTester::js("let x; { let y; }")
         .has_some_symbol("x")

@@ -477,6 +477,20 @@ impl Scoping {
         )
     }
 
+    /// Whether any declaration of this symbol contributes a runtime binding.
+    /// Merged flags can include an ambient declaration or overload signature
+    /// alongside a runtime implementation.
+    #[inline]
+    pub fn has_runtime_declaration(&self, symbol_id: SymbolId) -> bool {
+        let flags = self.symbol_flags(symbol_id);
+        flags.is_runtime_declaration()
+            || (flags.is_value()
+                && self
+                    .symbol_redeclarations(symbol_id)
+                    .iter()
+                    .any(|decl| decl.flags.is_runtime_declaration()))
+    }
+
     /// Iterate redeclared symbols with their declarations, in unspecified order.
     /// See [`Scoping::symbol_redeclarations`].
     pub fn redeclared_symbols(&self) -> impl Iterator<Item = (SymbolId, &[Redeclaration])> + '_ {
