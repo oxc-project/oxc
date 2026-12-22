@@ -81,7 +81,7 @@ const bufferRecycleRegistry =
  *
  * Object also includes `dispose` and `visit` functions.
  *
- * @param {Uint8Array} buffer - Buffer containing AST in raw form
+ * @param {Object} buffer - Buffer containing AST in raw form
  * @param {string} sourceText - Source for the file
  * @param {number} sourceStartPos - Position of first byte of source text in buffer
  * @param {number} sourceByteLen - Length of source text in UTF-8 bytes

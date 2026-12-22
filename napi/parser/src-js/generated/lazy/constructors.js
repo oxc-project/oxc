@@ -70,7 +70,7 @@ export class Program {
 const DebugProgram = class Program {};
 
 function constructExpression(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
@@ -160,7 +160,7 @@ function constructExpression(pos, ast) {
     case 50:
       return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Expression`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for Expression`);
   }
 }
 
@@ -448,7 +448,7 @@ export class ArrayExpression {
 const DebugArrayExpression = class ArrayExpression {};
 
 function constructArrayExpressionElement(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
@@ -542,7 +542,9 @@ function constructArrayExpressionElement(pos, ast) {
     case 65:
       return constructBoxElision((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayExpressionElement`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for ArrayExpressionElement`,
+      );
   }
 }
 
@@ -635,7 +637,7 @@ export class ObjectExpression {
 const DebugObjectExpression = class ObjectExpression {};
 
 function constructObjectPropertyKind(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxObjectProperty((pos + 8) | 0, ast);
     case 1:
@@ -643,7 +645,7 @@ function constructObjectPropertyKind(pos, ast) {
     case 2:
       return constructBoxSpreadElement((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ObjectPropertyKind`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ObjectPropertyKind`);
   }
 }
 
@@ -689,7 +691,7 @@ export class ObjectProperty {
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer.uint8[internal.pos + 16] < 64;
   }
 
   toJSON() {
@@ -753,12 +755,12 @@ export class ObjectMethodProperty {
 
   get method() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 12] === 0;
+    return internal.ast.buffer.uint8[internal.pos + 12] === 0;
   }
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer.uint8[internal.pos + 16] < 64;
   }
 
   toJSON() {
@@ -782,7 +784,7 @@ export class ObjectMethodProperty {
 const DebugObjectMethodProperty = class ObjectMethodProperty {};
 
 function constructObjectMethodKind(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "init";
     case 1:
@@ -790,12 +792,12 @@ function constructObjectMethodKind(pos, ast) {
     case 2:
       return "set";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ObjectMethodKind`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ObjectMethodKind`);
   }
 }
 
 function constructPropertyKey(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
@@ -895,7 +897,7 @@ function constructPropertyKey(pos, ast) {
     case 68:
       return constructBoxPrivateIdentifier((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for PropertyKey`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for PropertyKey`);
   }
 }
 
@@ -1108,7 +1110,7 @@ export class TemplateElementValue {
 const DebugTemplateElementValue = class TemplateElementValue {};
 
 function constructMemberExpression(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 48:
       return constructBoxComputedMemberExpression((pos + 8) | 0, ast);
     case 49:
@@ -1116,7 +1118,7 @@ function constructMemberExpression(pos, ast) {
     case 50:
       return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for MemberExpression`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for MemberExpression`);
   }
 }
 
@@ -1547,7 +1549,7 @@ export class SpreadElement {
 const DebugSpreadElement = class SpreadElement {};
 
 function constructArgument(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
@@ -1639,7 +1641,7 @@ function constructArgument(pos, ast) {
     case 64:
       return constructBoxSpreadElement((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Argument`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for Argument`);
   }
 }
 
@@ -2038,7 +2040,7 @@ export class AssignmentExpression {
 const DebugAssignmentExpression = class AssignmentExpression {};
 
 function constructAssignmentTarget(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
@@ -2060,12 +2062,12 @@ function constructAssignmentTarget(pos, ast) {
     case 50:
       return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTarget`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for AssignmentTarget`);
   }
 }
 
 function constructSimpleAssignmentTarget(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
@@ -2083,18 +2085,22 @@ function constructSimpleAssignmentTarget(pos, ast) {
     case 50:
       return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for SimpleAssignmentTarget`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for SimpleAssignmentTarget`,
+      );
   }
 }
 
 function constructAssignmentTargetPattern(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 8:
       return constructBoxArrayAssignmentTarget((pos + 8) | 0, ast);
     case 9:
       return constructBoxObjectAssignmentTarget((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetPattern`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for AssignmentTargetPattern`,
+      );
   }
 }
 
@@ -2247,7 +2253,7 @@ export class AssignmentTargetRest {
 const DebugAssignmentTargetRest = class AssignmentTargetRest {};
 
 function constructArrayAssignmentTargetElement(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
@@ -2274,13 +2280,13 @@ function constructArrayAssignmentTargetElement(pos, ast) {
       return constructBoxElision((pos + 8) | 0, ast);
     default:
       throw new Error(
-        `Unexpected discriminant ${ast.buffer[pos]} for ArrayAssignmentTargetElement`,
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for ArrayAssignmentTargetElement`,
       );
   }
 }
 
 function constructAssignmentTargetMaybeDefault(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
@@ -2305,7 +2311,7 @@ function constructAssignmentTargetMaybeDefault(pos, ast) {
       return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
       throw new Error(
-        `Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetMaybeDefault`,
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for AssignmentTargetMaybeDefault`,
       );
   }
 }
@@ -2363,13 +2369,15 @@ export class AssignmentTargetWithDefault {
 const DebugAssignmentTargetWithDefault = class AssignmentTargetWithDefault {};
 
 function constructAssignmentTargetProperty(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxAssignmentTargetPropertyIdentifier((pos + 8) | 0, ast);
     case 1:
       return constructBoxAssignmentTargetPropertyProperty((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetProperty`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for AssignmentTargetProperty`,
+      );
   }
 }
 
@@ -2462,7 +2470,7 @@ export class AssignmentTargetPropertyProperty {
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer.uint8[internal.pos + 16] < 64;
   }
 
   toJSON() {
@@ -2664,7 +2672,7 @@ export class ChainExpression {
 const DebugChainExpression = class ChainExpression {};
 
 function constructChainElement(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxCallExpression((pos + 8) | 0, ast);
     case 1:
@@ -2676,7 +2684,7 @@ function constructChainElement(pos, ast) {
     case 50:
       return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ChainElement`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ChainElement`);
   }
 }
 
@@ -2727,7 +2735,7 @@ export class ParenthesizedExpression {
 const DebugParenthesizedExpression = class ParenthesizedExpression {};
 
 function constructStatement(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBlockStatement((pos + 8) | 0, ast);
     case 1:
@@ -2801,7 +2809,7 @@ function constructStatement(pos, ast) {
     case 71:
       return constructBoxTSNamespaceExportDeclaration((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Statement`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for Statement`);
   }
 }
 
@@ -2956,7 +2964,7 @@ export class BlockStatement {
 const DebugBlockStatement = class BlockStatement {};
 
 function constructDeclaration(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 32:
       return constructBoxVariableDeclaration((pos + 8) | 0, ast);
     case 33:
@@ -2978,7 +2986,7 @@ function constructDeclaration(pos, ast) {
     case 41:
       return constructBoxTSImportEqualsDeclaration((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Declaration`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for Declaration`);
   }
 }
 
@@ -3046,7 +3054,7 @@ export class VariableDeclaration {
 const DebugVariableDeclaration = class VariableDeclaration {};
 
 function constructVariableDeclarationKind(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "var";
     case 1:
@@ -3058,7 +3066,9 @@ function constructVariableDeclarationKind(pos, ast) {
     case 4:
       return "await using";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for VariableDeclarationKind`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for VariableDeclarationKind`,
+      );
   }
 }
 
@@ -3433,7 +3443,7 @@ export class ForStatement {
 const DebugForStatement = class ForStatement {};
 
 function constructForStatementInit(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
@@ -3525,7 +3535,7 @@ function constructForStatementInit(pos, ast) {
     case 64:
       return constructBoxVariableDeclaration((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ForStatementInit`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ForStatementInit`);
   }
 }
 
@@ -3588,7 +3598,7 @@ export class ForInStatement {
 const DebugForInStatement = class ForInStatement {};
 
 function constructForStatementLeft(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
@@ -3612,7 +3622,7 @@ function constructForStatementLeft(pos, ast) {
     case 50:
       return constructBoxPrivateFieldExpression((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ForStatementLeft`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ForStatementLeft`);
   }
 }
 
@@ -4271,7 +4281,7 @@ export class DebuggerStatement {
 const DebugDebuggerStatement = class DebuggerStatement {};
 
 function constructBindingPattern(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBindingIdentifier((pos + 8) | 0, ast);
     case 1:
@@ -4281,7 +4291,7 @@ function constructBindingPattern(pos, ast) {
     case 3:
       return constructBoxAssignmentPattern((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for BindingPattern`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for BindingPattern`);
   }
 }
 
@@ -4427,7 +4437,7 @@ export class BindingProperty {
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer.uint8[internal.pos + 16] < 64;
   }
 
   toJSON() {
@@ -4498,7 +4508,7 @@ export class ArrayPattern {
 const DebugArrayPattern = class ArrayPattern {};
 
 function constructArrayPatternElement(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBindingIdentifier((pos + 8) | 0, ast);
     case 1:
@@ -4510,7 +4520,7 @@ function constructArrayPatternElement(pos, ast) {
     case 65:
       return constructBoxElision((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayPatternElement`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ArrayPatternElement`);
   }
 }
 
@@ -4653,7 +4663,7 @@ export class Function {
 const DebugFunction = class Function {};
 
 function constructFunctionType(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "FunctionDeclaration";
     case 1:
@@ -4663,7 +4673,7 @@ function constructFunctionType(pos, ast) {
     case 3:
       return "TSEmptyBodyFunctionExpression";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for FunctionType`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for FunctionType`);
   }
 }
 
@@ -4792,7 +4802,7 @@ export class FormalParameter {
 const DebugFormalParameter = class FormalParameter {};
 
 function constructFormalParameterKind(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "FormalParameter";
     case 1:
@@ -4802,7 +4812,7 @@ function constructFormalParameterKind(pos, ast) {
     case 3:
       return "Signature";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for FormalParameterKind`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for FormalParameterKind`);
   }
 }
 
@@ -4855,7 +4865,7 @@ export class FunctionBody {
 const DebugFunctionBody = class FunctionBody {};
 
 function constructArrowFunctionBody(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
@@ -4947,7 +4957,7 @@ function constructArrowFunctionBody(pos, ast) {
     case 64:
       return constructBoxFunctionBody((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrowFunctionBody`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ArrowFunctionBody`);
   }
 }
 
@@ -5164,13 +5174,13 @@ export class Class {
 const DebugClass = class Class {};
 
 function constructClassType(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "ClassDeclaration";
     case 1:
       return "ClassExpression";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ClassType`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ClassType`);
   }
 }
 
@@ -5223,7 +5233,7 @@ export class ClassBody {
 const DebugClassBody = class ClassBody {};
 
 function constructClassElement(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxStaticBlock((pos + 8) | 0, ast);
     case 1:
@@ -5235,7 +5245,7 @@ function constructClassElement(pos, ast) {
     case 4:
       return constructBoxTSIndexSignature((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ClassElement`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ClassElement`);
   }
 }
 
@@ -5312,7 +5322,7 @@ export class MethodDefinition {
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 40] < 64;
+    return internal.ast.buffer.uint8[internal.pos + 40] < 64;
   }
 
   toJSON() {
@@ -5340,13 +5350,13 @@ export class MethodDefinition {
 const DebugMethodDefinition = class MethodDefinition {};
 
 function constructMethodDefinitionType(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "MethodDefinition";
     case 1:
       return "TSAbstractMethodDefinition";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for MethodDefinitionType`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for MethodDefinitionType`);
   }
 }
 
@@ -5438,7 +5448,7 @@ export class PropertyDefinition {
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 40] < 64;
+    return internal.ast.buffer.uint8[internal.pos + 40] < 64;
   }
 
   toJSON() {
@@ -5469,18 +5479,20 @@ export class PropertyDefinition {
 const DebugPropertyDefinition = class PropertyDefinition {};
 
 function constructPropertyDefinitionType(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "PropertyDefinition";
     case 1:
       return "TSAbstractPropertyDefinition";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for PropertyDefinitionType`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for PropertyDefinitionType`,
+      );
   }
 }
 
 function constructMethodDefinitionKind(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "constructor";
     case 1:
@@ -5490,7 +5502,7 @@ function constructMethodDefinitionKind(pos, ast) {
     case 3:
       return "set";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for MethodDefinitionKind`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for MethodDefinitionKind`);
   }
 }
 
@@ -5591,7 +5603,7 @@ export class StaticBlock {
 const DebugStaticBlock = class StaticBlock {};
 
 function constructModuleDeclaration(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 64:
       return constructBoxImportDeclaration((pos + 8) | 0, ast);
     case 65:
@@ -5609,18 +5621,18 @@ function constructModuleDeclaration(pos, ast) {
     case 71:
       return constructBoxTSNamespaceExportDeclaration((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ModuleDeclaration`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ModuleDeclaration`);
   }
 }
 
 function constructAccessorPropertyType(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "AccessorProperty";
     case 1:
       return "TSAbstractAccessorProperty";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AccessorPropertyType`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for AccessorPropertyType`);
   }
 }
 
@@ -5697,7 +5709,7 @@ export class AccessorProperty {
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 40] < 64;
+    return internal.ast.buffer.uint8[internal.pos + 40] < 64;
   }
 
   toJSON() {
@@ -5858,18 +5870,18 @@ export class ImportDeclaration {
 const DebugImportDeclaration = class ImportDeclaration {};
 
 function constructImportPhase(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "source";
     case 1:
       return "defer";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportPhase`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ImportPhase`);
   }
 }
 
 function constructImportDeclarationSpecifier(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxImportSpecifier((pos + 8) | 0, ast);
     case 1:
@@ -5877,7 +5889,9 @@ function constructImportDeclarationSpecifier(pos, ast) {
     case 2:
       return constructBoxImportNamespaceSpecifier((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportDeclarationSpecifier`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for ImportDeclarationSpecifier`,
+      );
   }
 }
 
@@ -6118,13 +6132,13 @@ export class ImportAttribute {
 const DebugImportAttribute = class ImportAttribute {};
 
 function constructImportAttributeKey(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return new IdentifierName((pos + 8) | 0, ast);
     case 1:
       return new StringLiteral((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportAttributeKey`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ImportAttributeKey`);
   }
 }
 
@@ -6463,7 +6477,7 @@ export class ExportSpecifier {
 const DebugExportSpecifier = class ExportSpecifier {};
 
 function constructExportDefaultDeclarationKind(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
@@ -6560,13 +6574,13 @@ function constructExportDefaultDeclarationKind(pos, ast) {
       return constructBoxTSInterfaceDeclaration((pos + 8) | 0, ast);
     default:
       throw new Error(
-        `Unexpected discriminant ${ast.buffer[pos]} for ExportDefaultDeclarationKind`,
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for ExportDefaultDeclarationKind`,
       );
   }
 }
 
 function constructModuleExportName(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return new IdentifierName((pos + 8) | 0, ast);
     case 1:
@@ -6574,7 +6588,7 @@ function constructModuleExportName(pos, ast) {
     case 2:
       return new StringLiteral((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ModuleExportName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ModuleExportName`);
   }
 }
 
@@ -7343,7 +7357,7 @@ export class JSXClosingFragment {
 const DebugJSXClosingFragment = class JSXClosingFragment {};
 
 function constructJSXElementName(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxJSXIdentifier((pos + 8) | 0, ast);
     case 1:
@@ -7355,7 +7369,7 @@ function constructJSXElementName(pos, ast) {
     case 4:
       return constructBoxThisExpression((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXElementName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXElementName`);
   }
 }
 
@@ -7464,7 +7478,7 @@ export class JSXMemberExpression {
 const DebugJSXMemberExpression = class JSXMemberExpression {};
 
 function constructJSXMemberExpressionObject(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
@@ -7472,7 +7486,9 @@ function constructJSXMemberExpressionObject(pos, ast) {
     case 2:
       return constructBoxThisExpression((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXMemberExpressionObject`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXMemberExpressionObject`,
+      );
   }
 }
 
@@ -7523,7 +7539,7 @@ export class JSXExpressionContainer {
 const DebugJSXExpressionContainer = class JSXExpressionContainer {};
 
 function constructJSXExpression(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
@@ -7615,7 +7631,7 @@ function constructJSXExpression(pos, ast) {
     case 64:
       return constructBoxJSXEmptyExpression((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXExpression`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXExpression`);
   }
 }
 
@@ -7660,13 +7676,13 @@ export class JSXEmptyExpression {
 const DebugJSXEmptyExpression = class JSXEmptyExpression {};
 
 function constructJSXAttributeItem(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxJSXAttribute((pos + 8) | 0, ast);
     case 1:
       return constructBoxJSXSpreadAttribute((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeItem`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXAttributeItem`);
   }
 }
 
@@ -7769,18 +7785,18 @@ export class JSXSpreadAttribute {
 const DebugJSXSpreadAttribute = class JSXSpreadAttribute {};
 
 function constructJSXAttributeName(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxJSXIdentifier((pos + 8) | 0, ast);
     case 1:
       return constructBoxJSXNamespacedName((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXAttributeName`);
   }
 }
 
 function constructJSXAttributeValue(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxStringLiteral((pos + 8) | 0, ast);
     case 1:
@@ -7790,7 +7806,7 @@ function constructJSXAttributeValue(pos, ast) {
     case 3:
       return constructBoxJSXFragment((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeValue`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXAttributeValue`);
   }
 }
 
@@ -7843,7 +7859,7 @@ export class JSXIdentifier {
 const DebugJSXIdentifier = class JSXIdentifier {};
 
 function constructJSXChild(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxJSXText((pos + 8) | 0, ast);
     case 1:
@@ -7855,7 +7871,7 @@ function constructJSXChild(pos, ast) {
     case 4:
       return constructBoxJSXSpreadChild((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXChild`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXChild`);
   }
 }
 
@@ -8172,7 +8188,7 @@ export class TSEnumMember {
 const DebugTSEnumMember = class TSEnumMember {};
 
 function constructTSEnumMemberName(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxIdentifierName((pos + 8) | 0, ast);
     case 1:
@@ -8182,7 +8198,7 @@ function constructTSEnumMemberName(pos, ast) {
     case 3:
       return constructBoxTemplateLiteral((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSEnumMemberName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSEnumMemberName`);
   }
 }
 
@@ -8279,7 +8295,7 @@ export class TSLiteralType {
 const DebugTSLiteralType = class TSLiteralType {};
 
 function constructTSLiteral(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxBooleanLiteral((pos + 8) | 0, ast);
     case 1:
@@ -8293,12 +8309,12 @@ function constructTSLiteral(pos, ast) {
     case 5:
       return constructBoxUnaryExpression((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSLiteral`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSLiteral`);
   }
 }
 
 function constructTSType(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxTSAnyKeyword((pos + 8) | 0, ast);
     case 1:
@@ -8374,7 +8390,7 @@ function constructTSType(pos, ast) {
     case 37:
       return constructBoxJSDocUnknownType((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSType`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSType`);
   }
 }
 
@@ -8637,7 +8653,7 @@ export class TSTypeOperator {
 const DebugTSTypeOperator = class TSTypeOperator {};
 
 function constructTSTypeOperatorOperator(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "keyof";
     case 1:
@@ -8645,7 +8661,9 @@ function constructTSTypeOperatorOperator(pos, ast) {
     case 2:
       return "readonly";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeOperatorOperator`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for TSTypeOperatorOperator`,
+      );
   }
 }
 
@@ -8946,7 +8964,7 @@ export class TSRestType {
 const DebugTSRestType = class TSRestType {};
 
 function constructTSTupleElement(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxTSAnyKeyword((pos + 8) | 0, ast);
     case 1:
@@ -9026,7 +9044,7 @@ function constructTSTupleElement(pos, ast) {
     case 65:
       return constructBoxTSRestType((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTupleElement`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSTupleElement`);
   }
 }
 
@@ -9643,7 +9661,7 @@ export class TSTypeReference {
 const DebugTSTypeReference = class TSTypeReference {};
 
 function constructTSTypeName(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
@@ -9651,7 +9669,7 @@ function constructTSTypeName(pos, ast) {
     case 2:
       return constructBoxThisExpression((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSTypeName`);
   }
 }
 
@@ -9944,7 +9962,7 @@ export class TSTypeAliasDeclaration {
 const DebugTSTypeAliasDeclaration = class TSTypeAliasDeclaration {};
 
 function constructTSAccessibility(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "private";
     case 1:
@@ -9952,7 +9970,7 @@ function constructTSAccessibility(pos, ast) {
     case 2:
       return "public";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSAccessibility`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSAccessibility`);
   }
 }
 
@@ -10175,7 +10193,7 @@ export class TSPropertySignature {
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer.uint8[internal.pos + 16] < 64;
   }
 
   toJSON() {
@@ -10199,7 +10217,7 @@ export class TSPropertySignature {
 const DebugTSPropertySignature = class TSPropertySignature {};
 
 function constructTSSignature(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxTSIndexSignature((pos + 8) | 0, ast);
     case 1:
@@ -10211,7 +10229,7 @@ function constructTSSignature(pos, ast) {
     case 4:
       return constructBoxTSMethodSignature((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSSignature`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSSignature`);
   }
 }
 
@@ -10338,7 +10356,7 @@ export class TSCallSignatureDeclaration {
 const DebugTSCallSignatureDeclaration = class TSCallSignatureDeclaration {};
 
 function constructTSMethodSignatureKind(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "method";
     case 1:
@@ -10346,7 +10364,7 @@ function constructTSMethodSignatureKind(pos, ast) {
     case 2:
       return "set";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSMethodSignatureKind`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSMethodSignatureKind`);
   }
 }
 
@@ -10407,7 +10425,7 @@ export class TSMethodSignature {
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer.uint8[internal.pos + 16] < 64;
   }
 
   toJSON() {
@@ -10655,13 +10673,13 @@ export class TSTypePredicate {
 const DebugTSTypePredicate = class TSTypePredicate {};
 
 function constructTSTypePredicateName(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxIdentifierName((pos + 8) | 0, ast);
     case 1:
       return constructBoxTSThisType((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypePredicateName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSTypePredicateName`);
   }
 }
 
@@ -10794,24 +10812,28 @@ export class TSNamespaceDeclaration {
 const DebugTSNamespaceDeclaration = class TSNamespaceDeclaration {};
 
 function constructTSNamespaceDeclarationKind(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "module";
     case 1:
       return "namespace";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSNamespaceDeclarationKind`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for TSNamespaceDeclarationKind`,
+      );
   }
 }
 
 function constructTSNamespaceDeclarationBody(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxTSNamespaceDeclaration((pos + 8) | 0, ast);
     case 1:
       return constructBoxTSModuleBlock((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSNamespaceDeclarationBody`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for TSNamespaceDeclarationBody`,
+      );
   }
 }
 
@@ -11062,7 +11084,7 @@ export class TSTypeQuery {
 const DebugTSTypeQuery = class TSTypeQuery {};
 
 function constructTSTypeQueryExprName(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxIdentifierReference((pos + 8) | 0, ast);
     case 1:
@@ -11072,7 +11094,7 @@ function constructTSTypeQueryExprName(pos, ast) {
     case 3:
       return constructBoxTSImportType((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeQueryExprName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSTypeQueryExprName`);
   }
 }
 
@@ -11141,13 +11163,13 @@ export class TSImportType {
 const DebugTSImportType = class TSImportType {};
 
 function constructTSImportTypeQualifier(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxIdentifierName((pos + 8) | 0, ast);
     case 1:
       return constructBoxTSImportTypeQualifiedName((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSImportTypeQualifier`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSImportTypeQualifier`);
   }
 }
 
@@ -11402,7 +11424,7 @@ export class TSMappedType {
 const DebugTSMappedType = class TSMappedType {};
 
 function constructTSMappedTypeModifierOperator(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "true";
     case 1:
@@ -11411,7 +11433,7 @@ function constructTSMappedTypeModifierOperator(pos, ast) {
       return "-";
     default:
       throw new Error(
-        `Unexpected discriminant ${ast.buffer[pos]} for TSMappedTypeModifierOperator`,
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for TSMappedTypeModifierOperator`,
       );
   }
 }
@@ -11687,7 +11709,7 @@ export class TSImportEqualsDeclaration {
 const DebugTSImportEqualsDeclaration = class TSImportEqualsDeclaration {};
 
 function constructTSModuleReference(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return constructBoxTSExternalModuleReference((pos + 8) | 0, ast);
     case 1:
@@ -11695,7 +11717,7 @@ function constructTSModuleReference(pos, ast) {
     case 2:
       return constructBoxTSQualifiedName((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSModuleReference`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSModuleReference`);
   }
 }
 
@@ -11982,13 +12004,13 @@ export class TSInstantiationExpression {
 const DebugTSInstantiationExpression = class TSInstantiationExpression {};
 
 function constructImportOrExportKind(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "value";
     case 1:
       return "type";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportOrExportKind`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ImportOrExportKind`);
   }
 }
 
@@ -12137,7 +12159,7 @@ export class JSDocUnknownType {
 const DebugJSDocUnknownType = class JSDocUnknownType {};
 
 function constructCommentKind(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "Line";
     case 1:
@@ -12149,7 +12171,7 @@ function constructCommentKind(pos, ast) {
     case 4:
       return "Line";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for CommentKind`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for CommentKind`);
   }
 }
 
@@ -12230,7 +12252,7 @@ export class SourceType {
 const DebugSourceType = class SourceType {};
 
 function constructModuleKind(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "script";
     case 1:
@@ -12238,7 +12260,7 @@ function constructModuleKind(pos, ast) {
     case 3:
       return "commonjs";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ModuleKind`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ModuleKind`);
   }
 }
 
@@ -12371,7 +12393,7 @@ export class ImportEntry {
 const DebugImportEntry = class ImportEntry {};
 
 function constructImportImportName(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return new NameSpan((pos + 8) | 0, ast);
     case 1:
@@ -12381,7 +12403,7 @@ function constructImportImportName(pos, ast) {
     case 3:
       return new Span((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportImportName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ImportImportName`);
   }
 }
 
@@ -12454,7 +12476,7 @@ export class ExportEntry {
 const DebugExportEntry = class ExportEntry {};
 
 function constructExportImportName(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return new NameSpan((pos + 8) | 0, ast);
     case 1:
@@ -12466,12 +12488,12 @@ function constructExportImportName(pos, ast) {
     case 4:
       return new Span((pos + 8) | 0, ast);
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ExportImportName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ExportImportName`);
   }
 }
 
 function constructExportExportName(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return new NameSpan((pos + 8) | 0, ast);
     case 1:
@@ -12479,12 +12501,12 @@ function constructExportExportName(pos, ast) {
     case 2:
       return "null";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ExportExportName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ExportExportName`);
   }
 }
 
 function constructExportLocalName(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return new NameSpan((pos + 8) | 0, ast);
     case 1:
@@ -12492,7 +12514,7 @@ function constructExportLocalName(pos, ast) {
     case 2:
       return "null";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ExportLocalName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ExportLocalName`);
   }
 }
 
@@ -12541,7 +12563,7 @@ export class DynamicImport {
 const DebugDynamicImport = class DynamicImport {};
 
 function constructAssignmentOperator(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "=";
     case 1:
@@ -12575,12 +12597,12 @@ function constructAssignmentOperator(pos, ast) {
     case 15:
       return "??=";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentOperator`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for AssignmentOperator`);
   }
 }
 
 function constructBinaryOperator(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "==";
     case 1:
@@ -12626,12 +12648,12 @@ function constructBinaryOperator(pos, ast) {
     case 21:
       return "instanceof";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for BinaryOperator`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for BinaryOperator`);
   }
 }
 
 function constructLogicalOperator(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "||";
     case 1:
@@ -12639,12 +12661,12 @@ function constructLogicalOperator(pos, ast) {
     case 2:
       return "??";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for LogicalOperator`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for LogicalOperator`);
   }
 }
 
 function constructUnaryOperator(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "+";
     case 1:
@@ -12660,18 +12682,18 @@ function constructUnaryOperator(pos, ast) {
     case 6:
       return "delete";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for UnaryOperator`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for UnaryOperator`);
   }
 }
 
 function constructUpdateOperator(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "++";
     case 1:
       return "--";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for UpdateOperator`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for UpdateOperator`);
   }
 }
 
@@ -12850,7 +12872,7 @@ export class ErrorCode {
 const DebugErrorCode = class ErrorCode {};
 
 function constructErrorSeverity(pos, ast) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       return "Error";
     case 1:
@@ -12858,7 +12880,7 @@ function constructErrorSeverity(pos, ast) {
     case 2:
       return "Advice";
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ErrorSeverity`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ErrorSeverity`);
   }
 }
 
@@ -13079,8 +13101,7 @@ const DebugStaticExport = class StaticExport {};
 
 function constructStr(pos, ast) {
   const pos32 = pos >> 2,
-    { buffer } = ast,
-    { int32 } = buffer,
+    { uint8, int32 } = ast.buffer,
     len = int32[pos32 + 2];
   if (len === 0) return "";
 
@@ -13093,17 +13114,17 @@ function constructStr(pos, ast) {
   // Longer strings use `TextDecoder`
   // TODO: Find best switch-over point
   const end = pos + len;
-  if (len > 50) return decodeStr(buffer.subarray(pos, end));
+  if (len > 50) return decodeStr(uint8.subarray(pos, end));
 
   // Shorter strings decode by hand to avoid native call
   let out = "",
     c;
   do {
-    c = buffer[pos++];
+    c = uint8[pos++];
     if (c < 0x80) {
       out += fromCodePoint(c);
     } else {
-      out += decodeStr(buffer.subarray(pos - 1, end));
+      out += decodeStr(uint8.subarray(pos - 1, end));
       break;
     }
   } while (pos < end);
@@ -13335,7 +13356,7 @@ function constructBoxObjectMethodProperty(pos, ast) {
 }
 
 function constructBool(pos, ast) {
-  return ast.buffer[pos] !== 0;
+  return ast.buffer.uint8[pos] !== 0;
 }
 
 function constructBoxIdentifierName(pos, ast) {
@@ -13372,9 +13393,8 @@ function constructOptionBoxTSTypeParameterInstantiation(pos, ast) {
 }
 
 function constructJSStr(pos, ast) {
-  const uint8 = ast.buffer;
+  const { uint8, int32 } = ast.buffer;
   if (uint8[pos + 12] === 0) return constructStr(pos, ast);
-  const { int32 } = uint8;
 
   var pos32 = pos >> 2,
     len = int32[pos32 + 2];
@@ -13474,7 +13494,7 @@ function constructBoxAssignmentTargetPropertyProperty(pos, ast) {
 }
 
 function constructOptionExpression(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
+  if (ast.buffer.uint8[pos] === 255) return null;
   return constructExpression(pos, ast);
 }
 
@@ -13602,12 +13622,12 @@ function constructOptionBoxTSTypeAnnotation(pos, ast) {
 }
 
 function constructOptionStatement(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
+  if (ast.buffer.uint8[pos] === 255) return null;
   return constructStatement(pos, ast);
 }
 
 function constructOptionForStatementInit(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
+  if (ast.buffer.uint8[pos] === 255) return null;
   return constructForStatementInit(pos, ast);
 }
 
@@ -13641,7 +13661,7 @@ function constructOptionBoxBlockStatement(pos, ast) {
 }
 
 function constructOptionCatchParameter(pos, ast) {
-  if (ast.buffer[(pos + 16) | 0] === 255) return null;
+  if (ast.buffer.uint8[(pos + 16) | 0] === 255) return null;
   return new CatchParameter(pos, ast);
 }
 
@@ -13752,7 +13772,7 @@ function constructOptionBoxExpression(pos, ast) {
 }
 
 function constructOptionTSAccessibility(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
+  if (ast.buffer.uint8[pos] === 255) return null;
   return constructTSAccessibility(pos, ast);
 }
 
@@ -13829,7 +13849,7 @@ function constructBoxTSNamespaceExportDeclaration(pos, ast) {
 }
 
 function constructOptionImportPhase(pos, ast) {
-  if (ast.buffer[pos] === 2) return null;
+  if (ast.buffer.uint8[pos] === 2) return null;
   return constructImportPhase(pos, ast);
 }
 
@@ -13892,7 +13912,7 @@ function constructExportSpecifier(pos, ast) {
 }
 
 function constructOptionModuleExportName(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
+  if (ast.buffer.uint8[pos] === 255) return null;
   return constructModuleExportName(pos, ast);
 }
 
@@ -13906,7 +13926,7 @@ function constructOptionStr(pos, ast) {
 }
 
 function constructU8(pos, ast) {
-  return ast.buffer[pos];
+  return ast.buffer.uint8[pos];
 }
 
 function constructBoxJSXOpeningElement(pos, ast) {
@@ -13959,7 +13979,7 @@ function constructBoxJSXSpreadAttribute(pos, ast) {
 }
 
 function constructOptionJSXAttributeValue(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
+  if (ast.buffer.uint8[pos] === 255) return null;
   return constructJSXAttributeValue(pos, ast);
 }
 
@@ -14158,7 +14178,7 @@ function constructBoxTSQualifiedName(pos, ast) {
 }
 
 function constructOptionTSType(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
+  if (ast.buffer.uint8[pos] === 255) return null;
   return constructTSType(pos, ast);
 }
 
@@ -14227,7 +14247,7 @@ function constructOptionBoxObjectExpression(pos, ast) {
 }
 
 function constructOptionTSImportTypeQualifier(pos, ast) {
-  if (ast.buffer[pos] === 2) return null;
+  if (ast.buffer.uint8[pos] === 2) return null;
   return constructTSImportTypeQualifier(pos, ast);
 }
 
@@ -14236,7 +14256,7 @@ function constructBoxTSImportTypeQualifiedName(pos, ast) {
 }
 
 function constructOptionTSMappedTypeModifierOperator(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
+  if (ast.buffer.uint8[pos] === 255) return null;
   return constructTSMappedTypeModifierOperator(pos, ast);
 }
 
@@ -14255,7 +14275,7 @@ function constructU64(pos, ast) {
 }
 
 function constructOptionU64(pos, ast) {
-  if (ast.buffer[pos] === 0) return null;
+  if (ast.buffer.uint8[pos] === 0) return null;
   return constructU64((pos + 8) | 0, ast);
 }
 

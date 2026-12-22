@@ -3,13 +3,14 @@
 
 import type { Program } from "./types.d.ts";
 
-type BufferWithArrays = Uint8Array & {
+type BufferViews = {
+  uint8: Uint8Array;
   int32: Int32Array;
   float64: Float64Array;
 };
 
 export declare function deserializeProgramOnly(
-  buffer: BufferWithArrays,
+  buffer: BufferViews,
   sourceText: string,
   sourceStartPosInput: number,
   sourceByteLen: number,

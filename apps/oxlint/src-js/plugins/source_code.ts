@@ -33,12 +33,12 @@ import type { Comment } from "./comments.ts";
 import type { Ranged } from "./location.ts";
 import type { ScopeManager } from "./scope.ts";
 import type { Token } from "./tokens.ts";
-import type { BufferWithArrays, Node } from "./types.ts";
+import type { BufferViews, Node } from "./types.ts";
 
 const { utf8Slice } = Buffer.prototype;
 
 // Buffer containing AST. Set before linting a file by `setupSourceForFile`.
-export let buffer: BufferWithArrays | null = null;
+export let buffer: BufferViews | null = null;
 
 // Indicates if the original source text has a BOM. Set before linting a file by `setupSourceForFile`.
 let hasBOM = false;
@@ -55,7 +55,7 @@ export let ast: Program | null = null;
  * @param bufferInput - Buffer containing AST
  * @param hasBOMInput - `true` if file's original source text has Unicode BOM
  */
-export function setupSourceForFile(bufferInput: BufferWithArrays, hasBOMInput: boolean): void {
+export function setupSourceForFile(bufferInput: BufferViews, hasBOMInput: boolean): void {
   buffer = bufferInput;
   hasBOM = hasBOMInput;
 }
@@ -76,7 +76,7 @@ export function initSourceText(): void {
   // in range so they're always valid SMIs.
   // This makes it safe to use `>>` for division on these numbers without risking turning them into negative numbers.
   // So we can use the cheaper `>>` operator instead of `>>>` in various places.
-  sourceText = utf8Slice.call(buffer, sourceStartPos, sourceStartPos + sourceByteLen);
+  sourceText = utf8Slice.call(buffer.uint8, sourceStartPos, sourceStartPos + sourceByteLen);
 }
 
 /**
@@ -163,7 +163,7 @@ export function getSourceType(): ModuleKind {
   if (ast !== null) return ast.sourceType;
   debugAssertIsNonNull(buffer);
   const programPos = buffer.int32[DATA_POINTER_POS_32];
-  const discriminant = buffer[programPos + MODULE_KIND_OFFSET];
+  const discriminant = buffer.uint8[programPos + MODULE_KIND_OFFSET];
   switch (discriminant) {
     case MODULE_KIND_SCRIPT:
       return "script";
@@ -183,7 +183,7 @@ export function getSourceType(): ModuleKind {
 export function fileIsJsx(): boolean {
   debugAssertIsNonNull(buffer);
   // Flag is `bool` in Rust, so 0 = false, 1 = true
-  return buffer[IS_JSX_FLAG_POS] !== 0;
+  return buffer.uint8[IS_JSX_FLAG_POS] !== 0;
 }
 
 /**
@@ -193,7 +193,7 @@ export function fileIsJsx(): boolean {
 export function fileIsTs(): boolean {
   debugAssertIsNonNull(buffer);
   // Flag is `bool` in Rust, so 0 = false, 1 = true
-  return buffer[IS_TS_FLAG_POS] !== 0;
+  return buffer.uint8[IS_TS_FLAG_POS] !== 0;
 }
 
 // `SourceCode` object.

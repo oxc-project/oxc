@@ -255,8 +255,8 @@ fn generate_deserializers(
         }};
 
         const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, deserialize) => {{
-            var {{ int32 }} = buffer;
-            STATE.uint8 = buffer;
+            var {{ uint8, int32 }} = buffer;
+            STATE.uint8 = uint8;
             STATE.int32 = int32;
             STATE.float64 = buffer.float64;
 
@@ -271,7 +271,7 @@ fn generate_deserializers(
             var sourceIsAscii = sourceText.length === sourceByteLen;
             STATE.sourceTextLatin = sourceIsAscii
                 ? sourceText
-                : latin1Slice.call(buffer, sourceStartPos, sourceStartPos + sourceByteLen);
+                : latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
 
             // Rust side copies strings in source text which contain non-ASCII characters
             // into a region of the arena which ends at `nonAsciiStrsEndPos`.
@@ -290,13 +290,14 @@ fn generate_deserializers(
     let code_type_definition_linter = "
         import type { Program } from './types.d.ts';
 
-        type BufferWithArrays = Uint8Array & {
+        type BufferViews = {
+            uint8: Uint8Array;
             int32: Int32Array;
             float64: Float64Array;
         };
 
         export declare function deserializeProgramOnly(
-            buffer: BufferWithArrays,
+            buffer: BufferViews,
             sourceText: string,
             sourceStartPosInput: number,
             sourceByteLen: number,
@@ -310,13 +311,14 @@ fn generate_deserializers(
     let code_type_definition_parser = "
         import type * as ESTree from '@oxc-project/types';
 
-        type BufferWithArrays = Uint8Array & {
+        type BufferViews = {
+            uint8: Uint8Array;
             int32: Int32Array;
             float64: Float64Array;
         };
 
         export declare function deserialize(
-            buffer: BufferWithArrays,
+            buffer: BufferViews,
             sourceText: string,
             sourceByteLen: number
         ): ESTree.Program;

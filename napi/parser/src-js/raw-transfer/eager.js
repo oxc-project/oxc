@@ -57,7 +57,7 @@ const deserializerNames = [
 /**
  * Deserialize whole AST from buffer.
  *
- * @param {Uint8Array} buffer - Buffer containing AST in raw form
+ * @param {Object} buffer - Buffer containing AST in raw form
  * @param {string} sourceText - Source for the file
  * @param {number} sourceStartPos - Position of first byte of source text in buffer
  * @param {number} sourceByteLen - Length of source text in UTF-8 bytes
@@ -139,7 +139,7 @@ const TOKEN_SIZE = 16;
 
 /**
  * Deserialize tokens from buffer.
- * @param {Uint8Array} buffer - Buffer containing AST in raw form
+ * @param {Object} buffer - Buffer containing AST in raw form
  * @param {string} sourceText - Source for the file
  * @param {boolean} isJs - `true` if parsing in JS mode
  * @returns {Object[]} - Array of token objects

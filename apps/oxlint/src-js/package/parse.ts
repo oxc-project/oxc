@@ -15,7 +15,7 @@ import {
   COMMITTED_START_POINTER_POS,
 } from "../generated/constants.ts";
 
-import type { BufferWithArrays } from "../plugins/types.ts";
+import type { BufferViews } from "../plugins/types.ts";
 import type { ParserOptions as ParseOptions } from "../bindings.js";
 
 export type { ParseOptions };
@@ -27,7 +27,7 @@ const ONE_GIB = 1 << 30;
 const textEncoder = new TextEncoder();
 
 // Buffer for raw transfer
-let buffer: BufferWithArrays | null = null;
+let buffer: BufferViews | null = null;
 
 // View of the bottom 32 bits of the pointer to start of the buffer's committed region,
 // which is stored in `ChunkFooter`. That's the offset of start of the committed region.
@@ -70,6 +70,8 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   const sourceStartPos =
     (ACTIVE_SIZE - SOURCE_PADDING - maxSourceByteLen) & ~(SOURCE_ALIGNMENT - 1);
 
+  const arrayBuffer = buffer.uint8.buffer;
+
   // On Linux and Windows, memory in the buffer is committed lazily, and the committed region
   // grows downwards from end of the buffer. Memory before the start of the committed region
   // must not be written to.
@@ -77,9 +79,9 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   // On other platforms, start of the committed region is fixed, close to start of the buffer,
   // so this branch is never taken.
   const committedStartPos = committedStartView[0];
-  if (sourceStartPos < committedStartPos) commitBuffer(buffer.buffer, sourceStartPos);
+  if (sourceStartPos < committedStartPos) commitBuffer(arrayBuffer, sourceStartPos);
 
-  const sourceBuffer = new Uint8Array(buffer.buffer, sourceStartPos, maxSourceByteLen);
+  const sourceBuffer = new Uint8Array(arrayBuffer, sourceStartPos, maxSourceByteLen);
   const { read, written: sourceByteLen } = textEncoder.encodeInto(sourceText, sourceBuffer);
   if (read !== sourceText.length) throw new Error("Failed to write source text into buffer");
   debugAssert(sourceByteLen <= maxSourceByteLen);
@@ -88,7 +90,7 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   const sourceIsAscii = sourceByteLen === sourceText.length;
 
   // Parse into buffer
-  parseRawSync(path, buffer.buffer, sourceStartPos, sourceByteLen, sourceIsAscii, options);
+  parseRawSync(path, arrayBuffer, sourceStartPos, sourceByteLen, sourceIsAscii, options);
 
   // Check parsing succeeded.
   // 0 is used as sentinel value to indicate parsing failed.
@@ -98,17 +100,17 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
 }
 
 /**
- * Create a `Uint8Array` which is 2 GiB in size, with its start aligned on 4 GiB.
+ * Create a buffer which is 2 GiB in size, with its start aligned on 4 GiB.
  *
  * Store it in `buffer`, and also in `buffers` array, so it's accessible to `lintFileImpl` by passing `0`as `bufferId`.
  *
  * The buffer is created on Rust side, as an `ArrayBuffer` of `BLOCK_SIZE` bytes.
  * Rust side frees its memory when the `ArrayBuffer` is garbage collected.
  *
- * `buffer` itself, and `int32` and `float64` views of `buffer`, are `BUFFER_SIZE` bytes,
- * which excludes `ChunkFooter`.
+ * `buffer` is an object containing `uint8`, `int32` and `float64` views of the `ArrayBuffer`
+ * (see `BufferViews`). The views are `BUFFER_SIZE` bytes, which excludes `ChunkFooter`.
  * This ensures this critical data cannot be accidentally overwritten on JS side.
- * We pass the `ArrayBuffer` (`buffer.buffer`) to Rust.
+ * We pass the `ArrayBuffer` (`buffer.uint8.buffer`) to Rust.
  * `committedStartView` is a view of the bottom 32 bits of the pointer to start of the buffer's committed region,
  * which is stored in `ChunkFooter`.
  *
@@ -119,9 +121,11 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
 export function initBuffer() {
   // Create buffer
   const arrayBuffer = createBuffer();
-  buffer = new Uint8Array(arrayBuffer, 0, BUFFER_SIZE) as BufferWithArrays;
-  buffer.int32 = new Int32Array(arrayBuffer, 0, BUFFER_SIZE / 4);
-  buffer.float64 = new Float64Array(arrayBuffer, 0, BUFFER_SIZE / 8);
+  buffer = {
+    uint8: new Uint8Array(arrayBuffer, 0, BUFFER_SIZE),
+    int32: new Int32Array(arrayBuffer, 0, BUFFER_SIZE / 4),
+    float64: new Float64Array(arrayBuffer, 0, BUFFER_SIZE / 8),
+  };
 
   committedStartView = new Int32Array(arrayBuffer, COMMITTED_START_POINTER_POS, 1);
 

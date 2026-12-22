@@ -349,7 +349,7 @@ export function initTokensBuffer(): void {
   // Create typed array views over just the tokens region of the buffer.
   // These are zero-copy views over the same underlying `ArrayBuffer`.
   // Views persist for the lifetime of the file (cleared in `resetTokens`).
-  const arrayBuffer = buffer.buffer;
+  const arrayBuffer = buffer.uint8.buffer;
   tokensUint8 = new Uint8Array(arrayBuffer, tokensPos, tokensLen << TOKEN_SIZE_SHIFT);
   tokensInt32 = new Int32Array(arrayBuffer, tokensPos, tokensLen << TOKEN_SIZE32_SHIFT);
 

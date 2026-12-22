@@ -214,7 +214,7 @@ function walkProgram(pos, ast, visitors) {
 }
 
 function walkExpression(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
@@ -348,7 +348,7 @@ function walkExpression(pos, ast, visitors) {
       walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Expression`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for Expression`);
   }
 }
 
@@ -394,7 +394,7 @@ function walkArrayExpression(pos, ast, visitors) {
 }
 
 function walkArrayExpressionElement(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
@@ -534,7 +534,9 @@ function walkArrayExpressionElement(pos, ast, visitors) {
       walkBoxElision((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayExpressionElement`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for ArrayExpressionElement`,
+      );
   }
 }
 
@@ -560,7 +562,7 @@ function walkObjectExpression(pos, ast, visitors) {
 }
 
 function walkObjectPropertyKind(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxObjectProperty((pos + 8) | 0, ast, visitors);
       return;
@@ -571,7 +573,7 @@ function walkObjectPropertyKind(pos, ast, visitors) {
       walkBoxSpreadElement((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ObjectPropertyKind`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ObjectPropertyKind`);
   }
 }
 
@@ -610,7 +612,7 @@ function walkObjectMethodProperty(pos, ast, visitors) {
 }
 
 function walkPropertyKey(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
@@ -759,7 +761,7 @@ function walkPropertyKey(pos, ast, visitors) {
       walkBoxPrivateIdentifier((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for PropertyKey`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for PropertyKey`);
   }
 }
 
@@ -917,7 +919,7 @@ function walkSpreadElement(pos, ast, visitors) {
 }
 
 function walkArgument(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
@@ -1054,7 +1056,7 @@ function walkArgument(pos, ast, visitors) {
       walkBoxSpreadElement((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Argument`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for Argument`);
   }
 }
 
@@ -1177,7 +1179,7 @@ function walkAssignmentExpression(pos, ast, visitors) {
 }
 
 function walkAssignmentTarget(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
@@ -1209,12 +1211,12 @@ function walkAssignmentTarget(pos, ast, visitors) {
       walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTarget`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for AssignmentTarget`);
   }
 }
 
 function walkSimpleAssignmentTarget(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
@@ -1240,7 +1242,9 @@ function walkSimpleAssignmentTarget(pos, ast, visitors) {
       walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for SimpleAssignmentTarget`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for SimpleAssignmentTarget`,
+      );
   }
 }
 
@@ -1295,7 +1299,7 @@ function walkAssignmentTargetRest(pos, ast, visitors) {
 }
 
 function walkArrayAssignmentTargetElement(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
@@ -1334,13 +1338,13 @@ function walkArrayAssignmentTargetElement(pos, ast, visitors) {
       return;
     default:
       throw new Error(
-        `Unexpected discriminant ${ast.buffer[pos]} for ArrayAssignmentTargetElement`,
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for ArrayAssignmentTargetElement`,
       );
   }
 }
 
 function walkAssignmentTargetMaybeDefault(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
@@ -1376,7 +1380,7 @@ function walkAssignmentTargetMaybeDefault(pos, ast, visitors) {
       return;
     default:
       throw new Error(
-        `Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetMaybeDefault`,
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for AssignmentTargetMaybeDefault`,
       );
   }
 }
@@ -1399,7 +1403,7 @@ function walkAssignmentTargetWithDefault(pos, ast, visitors) {
 }
 
 function walkAssignmentTargetProperty(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxAssignmentTargetPropertyIdentifier((pos + 8) | 0, ast, visitors);
       return;
@@ -1407,7 +1411,9 @@ function walkAssignmentTargetProperty(pos, ast, visitors) {
       walkBoxAssignmentTargetPropertyProperty((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetProperty`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for AssignmentTargetProperty`,
+      );
   }
 }
 
@@ -1499,7 +1505,7 @@ function walkChainExpression(pos, ast, visitors) {
 }
 
 function walkChainElement(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxCallExpression((pos + 8) | 0, ast, visitors);
       return;
@@ -1516,7 +1522,7 @@ function walkChainElement(pos, ast, visitors) {
       walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ChainElement`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ChainElement`);
   }
 }
 
@@ -1537,7 +1543,7 @@ function walkParenthesizedExpression(pos, ast, visitors) {
 }
 
 function walkStatement(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBlockStatement((pos + 8) | 0, ast, visitors);
       return;
@@ -1647,7 +1653,7 @@ function walkStatement(pos, ast, visitors) {
       walkBoxTSNamespaceExportDeclaration((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Statement`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for Statement`);
   }
 }
 
@@ -1689,7 +1695,7 @@ function walkBlockStatement(pos, ast, visitors) {
 }
 
 function walkDeclaration(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 32:
       walkBoxVariableDeclaration((pos + 8) | 0, ast, visitors);
       return;
@@ -1721,7 +1727,7 @@ function walkDeclaration(pos, ast, visitors) {
       walkBoxTSImportEqualsDeclaration((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Declaration`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for Declaration`);
   }
 }
 
@@ -1852,7 +1858,7 @@ function walkForStatement(pos, ast, visitors) {
 }
 
 function walkForStatementInit(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
@@ -1989,7 +1995,7 @@ function walkForStatementInit(pos, ast, visitors) {
       walkBoxVariableDeclaration((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ForStatementInit`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ForStatementInit`);
   }
 }
 
@@ -2012,7 +2018,7 @@ function walkForInStatement(pos, ast, visitors) {
 }
 
 function walkForStatementLeft(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
@@ -2047,7 +2053,7 @@ function walkForStatementLeft(pos, ast, visitors) {
       walkBoxPrivateFieldExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ForStatementLeft`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ForStatementLeft`);
   }
 }
 
@@ -2247,7 +2253,7 @@ function walkDebuggerStatement(pos, ast, visitors) {
 }
 
 function walkBindingPattern(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBindingIdentifier((pos + 8) | 0, ast, visitors);
       return;
@@ -2261,7 +2267,7 @@ function walkBindingPattern(pos, ast, visitors) {
       walkBoxAssignmentPattern((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for BindingPattern`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for BindingPattern`);
   }
 }
 
@@ -2334,7 +2340,7 @@ function walkArrayPattern(pos, ast, visitors) {
 }
 
 function walkArrayPatternElement(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBindingIdentifier((pos + 8) | 0, ast, visitors);
       return;
@@ -2351,7 +2357,7 @@ function walkArrayPatternElement(pos, ast, visitors) {
       walkBoxElision((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayPatternElement`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ArrayPatternElement`);
   }
 }
 
@@ -2440,7 +2446,7 @@ function walkFunctionBody(pos, ast, visitors) {
 }
 
 function walkArrowFunctionBody(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
@@ -2577,7 +2583,7 @@ function walkArrowFunctionBody(pos, ast, visitors) {
       walkBoxFunctionBody((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrowFunctionBody`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ArrowFunctionBody`);
   }
 }
 
@@ -2659,7 +2665,7 @@ function walkClassBody(pos, ast, visitors) {
 }
 
 function walkClassElement(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxStaticBlock((pos + 8) | 0, ast, visitors);
       return;
@@ -2676,7 +2682,7 @@ function walkClassElement(pos, ast, visitors) {
       walkBoxTSIndexSignature((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ClassElement`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ClassElement`);
   }
 }
 
@@ -2793,7 +2799,7 @@ function walkImportDeclaration(pos, ast, visitors) {
 }
 
 function walkImportDeclarationSpecifier(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxImportSpecifier((pos + 8) | 0, ast, visitors);
       return;
@@ -2804,7 +2810,9 @@ function walkImportDeclarationSpecifier(pos, ast, visitors) {
       walkBoxImportNamespaceSpecifier((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportDeclarationSpecifier`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for ImportDeclarationSpecifier`,
+      );
   }
 }
 
@@ -2879,7 +2887,7 @@ function walkImportAttribute(pos, ast, visitors) {
 }
 
 function walkImportAttributeKey(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkIdentifierName((pos + 8) | 0, ast, visitors);
       return;
@@ -2887,7 +2895,7 @@ function walkImportAttributeKey(pos, ast, visitors) {
       walkStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportAttributeKey`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ImportAttributeKey`);
   }
 }
 
@@ -2993,7 +3001,7 @@ function walkExportSpecifier(pos, ast, visitors) {
 }
 
 function walkExportDefaultDeclarationKind(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
@@ -3137,13 +3145,13 @@ function walkExportDefaultDeclarationKind(pos, ast, visitors) {
       return;
     default:
       throw new Error(
-        `Unexpected discriminant ${ast.buffer[pos]} for ExportDefaultDeclarationKind`,
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for ExportDefaultDeclarationKind`,
       );
   }
 }
 
 function walkModuleExportName(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkIdentifierName((pos + 8) | 0, ast, visitors);
       return;
@@ -3154,7 +3162,7 @@ function walkModuleExportName(pos, ast, visitors) {
       walkStringLiteral((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ModuleExportName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for ModuleExportName`);
   }
 }
 
@@ -3286,7 +3294,7 @@ function walkJSXClosingFragment(pos, ast, visitors) {
 }
 
 function walkJSXElementName(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxJSXIdentifier((pos + 8) | 0, ast, visitors);
       return;
@@ -3303,7 +3311,7 @@ function walkJSXElementName(pos, ast, visitors) {
       walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXElementName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXElementName`);
   }
 }
 
@@ -3342,7 +3350,7 @@ function walkJSXMemberExpression(pos, ast, visitors) {
 }
 
 function walkJSXMemberExpressionObject(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
@@ -3353,7 +3361,9 @@ function walkJSXMemberExpressionObject(pos, ast, visitors) {
       walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXMemberExpressionObject`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXMemberExpressionObject`,
+      );
   }
 }
 
@@ -3374,7 +3384,7 @@ function walkJSXExpressionContainer(pos, ast, visitors) {
 }
 
 function walkJSXExpression(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
@@ -3511,7 +3521,7 @@ function walkJSXExpression(pos, ast, visitors) {
       walkBoxJSXEmptyExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXExpression`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXExpression`);
   }
 }
 
@@ -3521,7 +3531,7 @@ function walkJSXEmptyExpression(pos, ast, visitors) {
 }
 
 function walkJSXAttributeItem(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxJSXAttribute((pos + 8) | 0, ast, visitors);
       return;
@@ -3529,7 +3539,7 @@ function walkJSXAttributeItem(pos, ast, visitors) {
       walkBoxJSXSpreadAttribute((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeItem`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXAttributeItem`);
   }
 }
 
@@ -3567,7 +3577,7 @@ function walkJSXSpreadAttribute(pos, ast, visitors) {
 }
 
 function walkJSXAttributeName(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxJSXIdentifier((pos + 8) | 0, ast, visitors);
       return;
@@ -3575,12 +3585,12 @@ function walkJSXAttributeName(pos, ast, visitors) {
       walkBoxJSXNamespacedName((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXAttributeName`);
   }
 }
 
 function walkJSXAttributeValue(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxStringLiteral((pos + 8) | 0, ast, visitors);
       return;
@@ -3594,7 +3604,7 @@ function walkJSXAttributeValue(pos, ast, visitors) {
       walkBoxJSXFragment((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeValue`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXAttributeValue`);
   }
 }
 
@@ -3604,7 +3614,7 @@ function walkJSXIdentifier(pos, ast, visitors) {
 }
 
 function walkJSXChild(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxJSXText((pos + 8) | 0, ast, visitors);
       return;
@@ -3621,7 +3631,7 @@ function walkJSXChild(pos, ast, visitors) {
       walkBoxJSXSpreadChild((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXChild`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for JSXChild`);
   }
 }
 
@@ -3713,7 +3723,7 @@ function walkTSEnumMember(pos, ast, visitors) {
 }
 
 function walkTSEnumMemberName(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxIdentifierName((pos + 8) | 0, ast, visitors);
       return;
@@ -3727,7 +3737,7 @@ function walkTSEnumMemberName(pos, ast, visitors) {
       walkBoxTemplateLiteral((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSEnumMemberName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSEnumMemberName`);
   }
 }
 
@@ -3764,7 +3774,7 @@ function walkTSLiteralType(pos, ast, visitors) {
 }
 
 function walkTSLiteral(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxBooleanLiteral((pos + 8) | 0, ast, visitors);
       return;
@@ -3784,12 +3794,12 @@ function walkTSLiteral(pos, ast, visitors) {
       walkBoxUnaryExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSLiteral`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSLiteral`);
   }
 }
 
 function walkTSType(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxTSAnyKeyword((pos + 8) | 0, ast, visitors);
       return;
@@ -3902,7 +3912,7 @@ function walkTSType(pos, ast, visitors) {
       walkBoxJSDocUnknownType((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSType`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSType`);
   }
 }
 
@@ -4088,7 +4098,7 @@ function walkTSRestType(pos, ast, visitors) {
 }
 
 function walkTSTupleElement(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxTSAnyKeyword((pos + 8) | 0, ast, visitors);
       return;
@@ -4207,7 +4217,7 @@ function walkTSTupleElement(pos, ast, visitors) {
       walkBoxTSRestType((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTupleElement`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSTupleElement`);
   }
 }
 
@@ -4299,7 +4309,7 @@ function walkTSTypeReference(pos, ast, visitors) {
 }
 
 function walkTSTypeName(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
@@ -4310,7 +4320,7 @@ function walkTSTypeName(pos, ast, visitors) {
       walkBoxThisExpression((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSTypeName`);
   }
 }
 
@@ -4469,7 +4479,7 @@ function walkTSPropertySignature(pos, ast, visitors) {
 }
 
 function walkTSSignature(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxTSIndexSignature((pos + 8) | 0, ast, visitors);
       return;
@@ -4486,7 +4496,7 @@ function walkTSSignature(pos, ast, visitors) {
       walkBoxTSMethodSignature((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSSignature`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSSignature`);
   }
 }
 
@@ -4615,7 +4625,7 @@ function walkTSTypePredicate(pos, ast, visitors) {
 }
 
 function walkTSTypePredicateName(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxIdentifierName((pos + 8) | 0, ast, visitors);
       return;
@@ -4623,7 +4633,7 @@ function walkTSTypePredicateName(pos, ast, visitors) {
       walkBoxTSThisType((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypePredicateName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSTypePredicateName`);
   }
 }
 
@@ -4663,7 +4673,7 @@ function walkTSNamespaceDeclaration(pos, ast, visitors) {
 }
 
 function walkTSNamespaceDeclarationBody(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxTSNamespaceDeclaration((pos + 8) | 0, ast, visitors);
       return;
@@ -4671,7 +4681,9 @@ function walkTSNamespaceDeclarationBody(pos, ast, visitors) {
       walkBoxTSModuleBlock((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSNamespaceDeclarationBody`);
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer.uint8[pos]} for TSNamespaceDeclarationBody`,
+      );
   }
 }
 
@@ -4758,7 +4770,7 @@ function walkTSTypeQuery(pos, ast, visitors) {
 }
 
 function walkTSTypeQueryExprName(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxIdentifierReference((pos + 8) | 0, ast, visitors);
       return;
@@ -4772,7 +4784,7 @@ function walkTSTypeQueryExprName(pos, ast, visitors) {
       walkBoxTSImportType((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeQueryExprName`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSTypeQueryExprName`);
   }
 }
 
@@ -4796,7 +4808,7 @@ function walkTSImportType(pos, ast, visitors) {
 }
 
 function walkTSImportTypeQualifier(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxIdentifierName((pos + 8) | 0, ast, visitors);
       return;
@@ -4804,7 +4816,7 @@ function walkTSImportTypeQualifier(pos, ast, visitors) {
       walkBoxTSImportTypeQualifiedName((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSImportTypeQualifier`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSImportTypeQualifier`);
   }
 }
 
@@ -4967,7 +4979,7 @@ function walkTSImportEqualsDeclaration(pos, ast, visitors) {
 }
 
 function walkTSModuleReference(pos, ast, visitors) {
-  switch (ast.buffer[pos]) {
+  switch (ast.buffer.uint8[pos]) {
     case 0:
       walkBoxTSExternalModuleReference((pos + 8) | 0, ast, visitors);
       return;
@@ -4978,7 +4990,7 @@ function walkTSModuleReference(pos, ast, visitors) {
       walkBoxTSQualifiedName((pos + 8) | 0, ast, visitors);
       return;
     default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSModuleReference`);
+      throw new Error(`Unexpected discriminant ${ast.buffer.uint8[pos]} for TSModuleReference`);
   }
 }
 
@@ -5456,7 +5468,7 @@ function walkBoxAssignmentTargetPropertyProperty(pos, ast, visitors) {
 }
 
 function walkOptionExpression(pos, ast, visitors) {
-  if (!(ast.buffer[pos] === 255)) walkExpression(pos, ast, visitors);
+  if (!(ast.buffer.uint8[pos] === 255)) walkExpression(pos, ast, visitors);
 }
 
 function walkBoxBlockStatement(pos, ast, visitors) {
@@ -5583,11 +5595,11 @@ function walkOptionBoxTSTypeAnnotation(pos, ast, visitors) {
 }
 
 function walkOptionStatement(pos, ast, visitors) {
-  if (!(ast.buffer[pos] === 255)) walkStatement(pos, ast, visitors);
+  if (!(ast.buffer.uint8[pos] === 255)) walkStatement(pos, ast, visitors);
 }
 
 function walkOptionForStatementInit(pos, ast, visitors) {
-  if (!(ast.buffer[pos] === 255)) walkForStatementInit(pos, ast, visitors);
+  if (!(ast.buffer.uint8[pos] === 255)) walkForStatementInit(pos, ast, visitors);
 }
 
 function walkOptionLabelIdentifier(pos, ast, visitors) {
@@ -5618,7 +5630,7 @@ function walkOptionBoxBlockStatement(pos, ast, visitors) {
 }
 
 function walkOptionCatchParameter(pos, ast, visitors) {
-  if (!(ast.buffer[(pos + 16) | 0] === 255)) walkCatchParameter(pos, ast, visitors);
+  if (!(ast.buffer.uint8[(pos + 16) | 0] === 255)) walkCatchParameter(pos, ast, visitors);
 }
 
 function walkBoxBindingIdentifier(pos, ast, visitors) {
@@ -5738,7 +5750,7 @@ function walkOptionBoxExpression(pos, ast, visitors) {
 }
 
 function walkOptionClassHeritage(pos, ast, visitors) {
-  if (!(ast.buffer[pos] === 255)) walkClassHeritage(pos, ast, visitors);
+  if (!(ast.buffer.uint8[pos] === 255)) walkClassHeritage(pos, ast, visitors);
 }
 
 function walkVecTSClassImplements(pos, ast, visitors) {
@@ -5877,7 +5889,7 @@ function walkVecExportSpecifier(pos, ast, visitors) {
 }
 
 function walkOptionModuleExportName(pos, ast, visitors) {
-  if (!(ast.buffer[pos] === 255)) walkModuleExportName(pos, ast, visitors);
+  if (!(ast.buffer.uint8[pos] === 255)) walkModuleExportName(pos, ast, visitors);
 }
 
 function walkBoxJSXOpeningElement(pos, ast, visitors) {
@@ -5939,7 +5951,7 @@ function walkBoxJSXSpreadAttribute(pos, ast, visitors) {
 }
 
 function walkOptionJSXAttributeValue(pos, ast, visitors) {
-  if (!(ast.buffer[pos] === 255)) walkJSXAttributeValue(pos, ast, visitors);
+  if (!(ast.buffer.uint8[pos] === 255)) walkJSXAttributeValue(pos, ast, visitors);
 }
 
 function walkBoxJSXExpressionContainer(pos, ast, visitors) {
@@ -6148,7 +6160,7 @@ function walkBoxTSQualifiedName(pos, ast, visitors) {
 }
 
 function walkOptionTSType(pos, ast, visitors) {
-  if (!(ast.buffer[pos] === 255)) walkTSType(pos, ast, visitors);
+  if (!(ast.buffer.uint8[pos] === 255)) walkTSType(pos, ast, visitors);
 }
 
 function walkVecTSTypeParameter(pos, ast, visitors) {
@@ -6221,7 +6233,7 @@ function walkOptionBoxObjectExpression(pos, ast, visitors) {
 }
 
 function walkOptionTSImportTypeQualifier(pos, ast, visitors) {
-  if (!(ast.buffer[pos] === 2)) walkTSImportTypeQualifier(pos, ast, visitors);
+  if (!(ast.buffer.uint8[pos] === 2)) walkTSImportTypeQualifier(pos, ast, visitors);
 }
 
 function walkBoxTSImportTypeQualifiedName(pos, ast, visitors) {

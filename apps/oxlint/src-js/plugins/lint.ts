@@ -24,7 +24,7 @@ import {
 import { walkProgram, ancestors } from "../generated/walk.js";
 
 import type { VisitFn, EnterExit } from "./visitor.ts";
-import type { AfterHook, BufferWithArrays } from "./types.ts";
+import type { AfterHook, BufferViews } from "./types.ts";
 import type { RuleTiming } from "./timing.ts";
 
 // Buffers cache.
@@ -32,7 +32,7 @@ import type { RuleTiming } from "./timing.ts";
 // All buffers sent from Rust are stored in this array, indexed by `bufferId` (also sent from Rust).
 // Buffers are only added to this array, never removed, so no buffers will be garbage collected
 // until the process exits.
-export const buffers: (BufferWithArrays | null)[] = [];
+export const buffers: (BufferViews | null)[] = [];
 
 // Array of `after` hooks to run after traversal. This array reused for every file.
 const afterHooks: AfterHook[] = [];
@@ -145,16 +145,18 @@ export function lintFileImpl(
   // Do this before checks below, so the buffer is stored even if there's an error.
   // Rust only sends each buffer once, so if it wasn't stored, later calls with this `bufferId`
   // would find no buffer.
-  let buffer: BufferWithArrays;
+  let buffer: BufferViews;
   if (arrayBuffer === null) {
     // Rust will only send a `bufferId` alone, if it previously sent a buffer with this same ID
     buffer = buffers[bufferId]!;
   } else {
     // `arrayBuffer` is `BLOCK_SIZE` bytes. Views only cover the first `BUFFER_SIZE` bytes,
     // which excludes `ChunkFooter`, so it can't be accidentally overwritten on JS side.
-    buffer = new Uint8Array(arrayBuffer, 0, BUFFER_SIZE) as BufferWithArrays;
-    buffer.int32 = new Int32Array(arrayBuffer, 0, BUFFER_SIZE / 4);
-    buffer.float64 = new Float64Array(arrayBuffer, 0, BUFFER_SIZE / 8);
+    buffer = {
+      uint8: new Uint8Array(arrayBuffer, 0, BUFFER_SIZE),
+      int32: new Int32Array(arrayBuffer, 0, BUFFER_SIZE / 4),
+      float64: new Float64Array(arrayBuffer, 0, BUFFER_SIZE / 8),
+    };
 
     for (let i = bufferId - buffers.length; i >= 0; i--) {
       buffers.push(null);
@@ -203,7 +205,7 @@ export function lintFileImpl(
   //
   // But... source text and AST can be accessed in body of `create` method, or `before` hook, via `context.sourceCode`.
   // So we pass the buffer to source code module here, so it can decode source text / deserialize AST on demand.
-  const hasBOM = buffer[HAS_BOM_FLAG_POS] !== 0;
+  const hasBOM = buffer.uint8[HAS_BOM_FLAG_POS] !== 0;
   setupSourceForFile(buffer, hasBOM);
 
   // Pass settings and globals JSON to modules that handle them

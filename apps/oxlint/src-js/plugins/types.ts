@@ -23,11 +23,16 @@ export interface Node extends Span {}
 
 export type NodeOrToken = Node | Token | Comment;
 
-// Buffer with typed array views of itself stored as properties.
+// Raw transfer buffer, as typed array views of its `ArrayBuffer`.
 // Raw transfer buffers are always backed by an `ArrayBuffer` (not a `SharedArrayBuffer`).
-// The buffer always starts at the start of its `ArrayBuffer` (`byteOffset` is 0),
-// so positions in the buffer are also positions in the `ArrayBuffer`.
-export interface BufferWithArrays extends Uint8Array<ArrayBuffer> {
+// The views always start at the start of the `ArrayBuffer` (`byteOffset` is 0),
+// so positions in the views are also positions in the `ArrayBuffer`.
+//
+// The views are properties of a plain object, not of the `Uint8Array`. Adding properties to
+// a typed array would change its map (V8's hidden class), and make the initial `Uint8Array` map
+// unstable. V8 can only track the type of object properties containing objects with stable maps.
+export interface BufferViews {
+  uint8: Uint8Array<ArrayBuffer>;
   int32: Int32Array;
   float64: Float64Array;
 }

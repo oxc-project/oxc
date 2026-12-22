@@ -47,7 +47,7 @@ export function parseSyncRawImpl(filename, sourceText, options, convert) {
 
   parseRawSyncBinding(
     filename,
-    buffer.buffer,
+    buffer.uint8.buffer,
     sourceStartPos,
     sourceByteLen,
     sourceIsAscii,
@@ -144,7 +144,7 @@ export async function parseAsyncRawImpl(filename, sourceText, options, convert) 
 
   await parseRawBinding(
     filename,
-    buffer.buffer,
+    buffer.uint8.buffer,
     sourceStartPos,
     sourceByteLen,
     sourceIsAscii,
@@ -210,7 +210,7 @@ const textEncoder = new TextEncoder();
  *
  * @param {string} sourceText - Source text of file
  * @returns {Object} - Object of form `{ buffer, sourceStartPos, sourceByteLen }`.
- *   - `buffer`: `Uint8Array` containing the AST in raw form.
+ *   - `buffer`: Buffer containing the AST in raw form (see `createBuffer`).
  *   - `sourceStartPos`: Position of first byte of source text in buffer
  *   - `sourceByteLen`: Length of source text in UTF-8 bytes
  *     (which may not be equal to `sourceText.length` if source contains non-ASCII characters).
@@ -236,6 +236,8 @@ export function prepareRaw(sourceText) {
   // Reuse existing buffer, or create a new one
   const buffer = buffers.length > 0 ? buffers.pop() : createBuffer();
 
+  const arrayBuffer = buffer.uint8.buffer;
+
   // Write source into end of buffer.
   // Maximum size of a string encoded in UTF-8 is 3 x the length of the string in UTF-16 characters
   // (a source which consists entirely of 3-byte UTF-8 characters).
@@ -256,9 +258,9 @@ export function prepareRaw(sourceText) {
   // On other platforms, start of the committed region is fixed, close to start of the buffer,
   // so this branch is never taken.
   const committedStartPos = buffer.committedStartView[0];
-  if (sourceStartPos < committedStartPos) commitBuffer(buffer.buffer, sourceStartPos);
+  if (sourceStartPos < committedStartPos) commitBuffer(arrayBuffer, sourceStartPos);
 
-  const sourceBuffer = new Uint8Array(buffer.buffer, sourceStartPos, maxSourceByteLen);
+  const sourceBuffer = new Uint8Array(arrayBuffer, sourceStartPos, maxSourceByteLen);
   const { read, written: sourceByteLen } = textEncoder.encodeInto(sourceText, sourceBuffer);
   if (read !== sourceText.length) throw new Error("Failed to write source text into buffer");
 
@@ -269,18 +271,18 @@ export function prepareRaw(sourceText) {
  * Get if AST should be parsed as JS or TS.
  * Rust side sets a `bool` in this position in buffer which is `true` if TS.
  *
- * @param {Uint8Array} buffer - Buffer containing AST in raw form
+ * @param {Object} buffer - Buffer containing AST in raw form (see `createBuffer`)
  * @returns {boolean} - `true` if AST is JS, `false` if TS
  */
 export function isJsAst(buffer) {
-  return buffer[IS_TS_FLAG_POS] === 0;
+  return buffer.uint8[IS_TS_FLAG_POS] === 0;
 }
 
 /**
  * Return buffer to cache, to be reused.
  * Set a timer to clear buffers.
  *
- * @param {Uint8Array} buffer - Buffer
+ * @param {Object} buffer - Buffer (see `createBuffer`)
  * @returns {undefined}
  */
 export function returnBufferToCache(buffer) {
@@ -307,29 +309,36 @@ function clearBuffersCache() {
 }
 
 /**
- * Create a `Uint8Array` which is 2 GiB in size, with its start aligned on 4 GiB.
+ * Create a buffer which is 2 GiB in size, with its start aligned on 4 GiB.
  *
  * The buffer is created on Rust side, as an `ArrayBuffer` of `BLOCK_SIZE` bytes.
  * Rust side frees its memory when the `ArrayBuffer` is garbage collected.
  *
- * `buffer` itself, and `int32` and `float64` views of `buffer`, are `BUFFER_SIZE` bytes,
- * which excludes `ChunkFooter`.
- * This ensures this critical data cannot be accidentally overwritten on JS side.
- * We pass the `ArrayBuffer` (`buffer.buffer`) to Rust.
- * `committedStartView` is a view of the bottom 32 bits of the pointer to start of the buffer's committed region,
- * which is stored in `ChunkFooter`. That's the offset of start of the committed region (see `prepareRaw`).
+ * Returns an object containing views of the `ArrayBuffer`:
+ * - `uint8`, `int32` and `float64` views are `BUFFER_SIZE` bytes, which excludes `ChunkFooter`.
+ *   This ensures this critical data cannot be accidentally overwritten on JS side.
+ * - `committedStartView` is a view of the bottom 32 bits of the pointer to start of the buffer's
+ *   committed region, which is stored in `ChunkFooter`. That's the offset of start of the committed
+ *   region (see `prepareRaw`).
+ *
+ * We pass the `ArrayBuffer` (`buffer.uint8.buffer`) to Rust.
+ *
+ * The views are properties of a plain object, not of the `Uint8Array`. Adding properties to
+ * a typed array would change its map (V8's hidden class), and make the initial `Uint8Array` map
+ * unstable. V8 can only track the type of object properties containing objects with stable maps.
  *
  * Note: On systems with virtual memory, this only consumes *virtual* memory.
  * It does not consume physical memory until data is actually written to the buffer.
  * Physical memory consumed corresponds to the quantity of data actually written.
  *
- * @returns {Uint8Array} - Buffer
+ * @returns {Object} - Buffer, of form `{ uint8, int32, float64, committedStartView }`
  */
 function createBuffer() {
   const arrayBuffer = createBufferBinding();
-  const buffer = new Uint8Array(arrayBuffer, 0, BUFFER_SIZE);
-  buffer.int32 = new Int32Array(arrayBuffer, 0, BUFFER_SIZE / 4);
-  buffer.float64 = new Float64Array(arrayBuffer, 0, BUFFER_SIZE / 8);
-  buffer.committedStartView = new Int32Array(arrayBuffer, COMMITTED_START_POINTER_POS, 1);
-  return buffer;
+  return {
+    uint8: new Uint8Array(arrayBuffer, 0, BUFFER_SIZE),
+    int32: new Int32Array(arrayBuffer, 0, BUFFER_SIZE / 4),
+    float64: new Float64Array(arrayBuffer, 0, BUFFER_SIZE / 8),
+    committedStartView: new Int32Array(arrayBuffer, COMMITTED_START_POINTER_POS, 1),
+  };
 }

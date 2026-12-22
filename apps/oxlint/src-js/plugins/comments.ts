@@ -252,7 +252,7 @@ export function initCommentsBuffer(): void {
 
   // Create typed array views over the comments region of the buffer.
   // These are zero-copy views over the same underlying `ArrayBuffer`.
-  const arrayBuffer = buffer.buffer;
+  const arrayBuffer = buffer.uint8.buffer;
   commentsUint8 = new Uint8Array(arrayBuffer, commentsPos, commentsLen * COMMENT_SIZE);
   commentsInt32 = new Int32Array(arrayBuffer, commentsPos, commentsLen * COMMENT_SIZE32);
 

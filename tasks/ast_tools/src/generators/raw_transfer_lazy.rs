@@ -909,7 +909,7 @@ fn generate_added_field_value(
         .replace_all(&raw_deser, |captures: &Captures| {
             let field = struct_def.field_by_name(&captures[1]);
             let pos = internal_pos_offset(field.offset_64());
-            format!("internal.ast.buffer[{pos}]")
+            format!("internal.ast.buffer.uint8[{pos}]")
         })
         .into_owned()
 }
@@ -980,9 +980,9 @@ fn generate_enum(
         #[rustfmt::skip]
         write_it!(state.constructors, "
             function {construct_fn_name}(pos, ast) {{
-                switch(ast.buffer[pos]) {{
+                switch(ast.buffer.uint8[pos]) {{
                     {construct_cases}
-                    default: throw new Error(`Unexpected discriminant ${{ast.buffer[pos]}} for {type_name}`);
+                    default: throw new Error(`Unexpected discriminant ${{ast.buffer.uint8[pos]}} for {type_name}`);
                 }}
             }}
         ");
@@ -995,9 +995,9 @@ fn generate_enum(
         #[rustfmt::skip]
         write_it!(state.walkers, "
             function {walk_fn_name}(pos, ast, visitors) {{
-                switch(ast.buffer[pos]) {{
+                switch(ast.buffer.uint8[pos]) {{
                     {walk_cases}
-                    default: throw new Error(`Unexpected discriminant ${{ast.buffer[pos]}} for {type_name}`);
+                    default: throw new Error(`Unexpected discriminant ${{ast.buffer.uint8[pos]}} for {type_name}`);
                 }}
             }}
         ");
@@ -1015,8 +1015,8 @@ fn generate_primitive(primitive_def: &PrimitiveDef, state: &mut State, schema: &
         "Str" | "Ident" => return,
         // Dummy type
         "PointerAlign" | "NodeIdCounter" => return,
-        "bool" => "return ast.buffer[pos] !== 0;",
-        "u8" => "return ast.buffer[pos];",
+        "bool" => "return ast.buffer.uint8[pos] !== 0;",
+        "u8" => "return ast.buffer.uint8[pos];",
         // "u16" => "return uint16[pos >> 1];",
         "u32" => "return ast.buffer.int32[pos >> 2] >>> 0;",
         "i32" => "return ast.buffer.int32[pos >> 2];",
@@ -1043,9 +1043,8 @@ fn generate_primitive(primitive_def: &PrimitiveDef, state: &mut State, schema: &
         "JSStr" => {
             js_str_body = format!(
                 "
-                const uint8 = ast.buffer;
+                const {{ uint8, int32 }} = ast.buffer;
                 if (uint8[pos + 12] === 0) return constructStr(pos, ast);
-                const {{ int32 }} = uint8;
                 {WTF8_DESERIALIZER_BODY}
             "
             );
@@ -1071,8 +1070,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, state: &mut State, schema: &
 // TODO: Alter this in line with the more efficient version in eager deserializer
 static STR_DESERIALIZER_BODY: &str = "
     const pos32 = pos >> 2,
-        { buffer } = ast,
-        { int32 } = buffer,
+        { uint8, int32 } = ast.buffer,
         len = int32[pos32 + 2];
     if (len === 0) return '';
 
@@ -1085,17 +1083,17 @@ static STR_DESERIALIZER_BODY: &str = "
     // Longer strings use `TextDecoder`
     // TODO: Find best switch-over point
     const end = pos + len;
-    if (len > 50) return decodeStr(buffer.subarray(pos, end));
+    if (len > 50) return decodeStr(uint8.subarray(pos, end));
 
     // Shorter strings decode by hand to avoid native call
     let out = '',
         c;
     do {
-        c = buffer[pos++];
+        c = uint8[pos++];
         if (c < 0x80) {
             out += fromCodePoint(c);
         } else {
-            out += decodeStr(buffer.subarray(pos - 1, end));
+            out += decodeStr(uint8.subarray(pos - 1, end));
             break;
         }
     } while (pos < end);
@@ -1122,7 +1120,7 @@ fn generate_option(
     let (none_condition, payload_pos) = if option_def.layout_64().size == inner_layout.size {
         let niche = inner_layout.niche.clone().unwrap();
         let none_condition = match niche.size {
-            1 => format!("ast.buffer[{}] === {}", pos_offset(niche.offset), niche.value()),
+            1 => format!("ast.buffer.uint8[{}] === {}", pos_offset(niche.offset), niche.value()),
             // 2 => format!("ast.buffer.uint16[{}] === {}", pos_offset_shift(niche.offset, 1), niche.value()),
             4 => format!(
                 "ast.buffer.int32[{}] === {}",
@@ -1151,7 +1149,7 @@ fn generate_option(
         };
         (none_condition, Cow::Borrowed("pos"))
     } else {
-        ("ast.buffer[pos] === 0".to_string(), pos_offset(inner_layout.align))
+        ("ast.buffer.uint8[pos] === 0".to_string(), pos_offset(inner_layout.align))
     };
 
     // Generate construct function

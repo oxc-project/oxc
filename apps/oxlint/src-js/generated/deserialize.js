@@ -92,8 +92,8 @@ export const deserializeProgramOnly = (buffer, sourceText, sourceStartPos, sourc
   };
 
 const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, deserialize) => {
-    var { int32 } = buffer;
-    STATE.uint8 = buffer;
+    var { uint8, int32 } = buffer;
+    STATE.uint8 = uint8;
     STATE.int32 = int32;
     STATE.float64 = buffer.float64;
     STATE.sourceText = sourceText;
@@ -101,7 +101,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     STATE.sourceTextLatin =
       sourceText.length === sourceByteLen
         ? sourceText
-        : latin1Slice.call(buffer, sourceStartPos, sourceStartPos + sourceByteLen);
+        : latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
     // Rust side copies strings in source text which contain non-ASCII characters
     // into a region of the arena which ends at `nonAsciiStrsEndPos`.
     // Strings which start before it are those copies, so contain non-ASCII characters.
