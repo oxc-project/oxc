@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     env,
     fmt::Debug,
     io::{ErrorKind, Write},
@@ -9,7 +10,7 @@ use std::{
 use cow_utils::CowUtils;
 use ignore::{gitignore::Gitignore, overrides::OverrideBuilder};
 
-use oxc_config::GitignoreChecker;
+use oxc_config::{GitignoreChecker, PathGlob};
 use oxc_diagnostics::{
     DiagnosticSender, DiagnosticService, GraphicalReportHandler, GraphicalTheme, OxcDiagnostic,
 };
@@ -99,6 +100,22 @@ impl CliRunner {
 
         let mut paths = paths;
         let provided_path_count = paths.len();
+
+        // An invalid glob is kept as a path, it can be a deleted file like `[id.ts` from lint-staged.
+        // `!pattern` is kept as well, as a glob it would match every other file.
+        // Such paths are skipped like any other missing path.
+        let mut globs = vec![];
+        paths.retain(|path| {
+            let Some(arg) = path.to_str().filter(|arg| !arg.starts_with('!')) else { return true };
+            match PathGlob::new(arg, &self.cwd) {
+                Ok(Some(glob)) if !glob.is_negated() => {
+                    globs.push(glob);
+                    false
+                }
+                _ => true,
+            }
+        });
+
         let now = Instant::now();
 
         let filters = match Self::get_filters(filter) {
@@ -185,17 +202,25 @@ impl CliRunner {
             paths.push(self.cwd.clone());
         }
 
+        // A relative glob is walked from the cwd, so that the ignore rules apply as for `oxlint .`.
+        // An absolute one is walked from its base, like a directory passed as a path.
+        let mut globs_by_base = BTreeMap::<&Path, Vec<&PathGlob>>::new();
+        for glob in &globs {
+            globs_by_base.entry(glob.base()).or_default().push(glob);
+        }
+
         // The walker never filters gitignored walk roots (including roots inside a gitignored directory),
         // so filter them here, unless the `vcs` ignore source is disabled.
         // (Aligns with during walk filtering behavior)
         if !ignore_options.no_ignore.vcs {
             let mut gitignore_checker = GitignoreChecker::new();
             paths.retain(|p| !gitignore_checker.is_gitignored_walk_root(p, &self.cwd));
+            globs_by_base.retain(|p, _| !gitignore_checker.is_gitignored_walk_root(p, &self.cwd));
         }
 
         // If explicit paths were provided but all have been filtered,
         // or the default cwd target is gitignored, return early.
-        if paths.is_empty() {
+        if paths.is_empty() && globs_by_base.is_empty() {
             if debug_files {
                 return crate::mode::run_debug_files(
                     std::iter::empty::<&Path>(),
@@ -213,8 +238,20 @@ impl CliRunner {
             );
         }
 
-        let walker = Walk::new(&paths, &self.cwd, &ignore_options, override_builder);
-        let mut paths = walker.paths();
+        let walk = |roots: &[PathBuf]| {
+            Walk::new(roots, &self.cwd, &ignore_options, override_builder.clone()).paths()
+        };
+        let mut paths = if paths.is_empty() { vec![] } else { walk(&paths) };
+        if !globs_by_base.is_empty() {
+            // The roots of a walk share how Git ignores apply, so each base gets its own walk.
+            for (base, globs) in globs_by_base {
+                paths.extend(walk(&[base.to_path_buf()]).into_iter().filter(|path| {
+                    globs.iter().any(|glob| glob.matches(Path::new(path.as_ref())))
+                }));
+            }
+            paths.sort_unstable();
+            paths.dedup();
+        }
 
         // NAPI tests build `oxlint` with `testing` feature enabled.
         // In NAPI tests, sort file paths if oxlint is run with `--threads 1`.
@@ -1208,6 +1245,96 @@ mod test {
     #[test]
     fn debug_files() {
         Tester::new().test_and_snapshot(&["--debug", "files", "fixtures/cli/linter"]);
+    }
+
+    fn glob_fixture() -> tempfile::TempDir {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let root = temp_dir.path();
+        fs::create_dir_all(root.join("src/sub")).unwrap();
+        fs::create_dir(root.join("app")).unwrap();
+        for file in
+            ["src/a.ts", "src/sub/b.tsx", "src/c.js", "src/ignored.ts", "app/[id].ts", "app/i.ts"]
+        {
+            fs::write(root.join(file), "debugger;\n").unwrap();
+        }
+        fs::write(root.join(".gitignore"), "ignored.ts\n").unwrap();
+        temp_dir
+    }
+
+    // https://github.com/oxc-project/oxc/issues/13556
+    #[test]
+    fn glob_paths() {
+        let fixture = glob_fixture();
+        let root = fixture.path();
+        let absolute_glob = format!("{}/src/**/*.ts", root.display());
+
+        for (args, expected) in [
+            (vec!["src/**/*.{ts,tsx}"], "src/a.ts\nsrc/sub/b.tsx\n"),
+            (vec!["./src/*.ts"], "src/a.ts\n"),
+            (vec![absolute_glob.as_str()], "src/a.ts\n"),
+            // Without a `/`, matches at any depth
+            (vec!["*.ts"], "app/[id].ts\napp/i.ts\nsrc/a.ts\n"),
+            // Files selected more than once are listed once
+            (
+                vec!["src", "**/*.ts", "src/a.ts"],
+                "app/[id].ts\napp/i.ts\nsrc/a.ts\nsrc/c.js\nsrc/sub/b.tsx\n",
+            ),
+        ] {
+            let args = [&["--debug=files"], args.as_slice()].concat();
+            let (stdout, _) = Tester::new().with_cwd(root.to_path_buf()).test_output(&args);
+            assert_eq!(stdout, expected, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn glob_like_paths() {
+        let fixture = glob_fixture();
+        let run =
+            |args: &[&str]| Tester::new().with_cwd(fixture.path().to_path_buf()).test_output(args);
+
+        // An existing path is not a glob
+        let (stdout, _) = run(&["--debug=files", "app/[id].ts"]);
+        assert_eq!(stdout, "app/[id].ts\n");
+
+        // An invalid glob and `!pattern` are skipped like a missing path
+        let (stdout, _) =
+            run(&["--debug=files", "src/[deleted.ts", "!src/**", "./!src/**", "src/c.js"]);
+        assert_eq!(stdout, "src/c.js\n");
+
+        let (_, result) = run(&["none/**/*.ts"]);
+        assert!(matches!(result, CliRunResult::LintNoFilesFound), "{result:?}");
+    }
+
+    #[test]
+    fn globs_in_linked_worktree() {
+        // A walk reads `info/exclude` of a linked worktree only when it starts inside the worktree.
+        let temp_dir = tempfile::tempdir().unwrap();
+        let root = temp_dir.path();
+        let git_dir = "main/.git/worktrees/linked";
+        for dir in ["main/.git/info", git_dir, "linked/src"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        fs::write(root.join("main/.git/info/exclude"), "excluded.ts\n").unwrap();
+        fs::write(root.join(git_dir).join("commondir"), "../..\n").unwrap();
+        let link = format!("gitdir: {}\n", root.join(git_dir).display());
+        fs::write(root.join("linked/.git"), link).unwrap();
+        for file in ["a.ts", "excluded.ts"] {
+            fs::write(root.join("linked/src").join(file), "debugger;\n").unwrap();
+        }
+
+        let outside = format!("{}/none*.ts", root.display());
+        let (stdout, _) = Tester::new().with_cwd(root.join("linked")).test_output(&[
+            "--debug=files",
+            "src/*.ts",
+            outside.as_str(),
+        ]);
+        assert_eq!(stdout, "src/a.ts\n");
+
+        let inside = format!("{}/linked/src/*.ts", root.display());
+        let (stdout, _) = Tester::new()
+            .with_cwd(root.to_path_buf())
+            .test_output(&["--debug=files", inside.as_str()]);
+        assert_eq!(stdout, "linked/src/a.ts\n");
     }
 
     #[test]

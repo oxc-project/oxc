@@ -154,7 +154,7 @@ Arguments:
 
 ## Available positional items:
 - _`PATH`_ &mdash; 
-  Single file, single path or list of paths
+  Files, directories, or quoted glob patterns
 
 
 

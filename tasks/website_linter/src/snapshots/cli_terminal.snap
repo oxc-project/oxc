@@ -103,7 +103,7 @@ Inline Configuration Comments
                               can be used at a time.
 
 Available positional items:
-    PATH                      Single file, single path or list of paths
+    PATH                      Files, directories, or quoted glob patterns
 
 Available options:
         --rules               List all the rules that are currently registered
