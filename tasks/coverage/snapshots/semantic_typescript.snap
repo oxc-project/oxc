@@ -2,7 +2,7 @@ commit: fa381208
 
 semantic_typescript Summary:
 AST Parsed     : 5891/5891 (100.00%)
-Positive Passed: 4247/5891 (72.09%)
+Positive Passed: 4251/5891 (72.16%)
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/acceptableAlias1.ts
 Bindings mismatch:
 after transform: ScopeId(1): ["N", "X", "_M"]
@@ -23038,17 +23038,6 @@ Unresolved references mismatch:
 after transform: ["Model"]
 rebuilt        : []
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/staticFieldWithInterfaceContext.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["_Class", "_Class10", "_Class11", "_Class12", "_Class13", "_Class14", "_Class15", "_Class2", "_Class4", "_Class5", "_Class6", "_Class7", "_Class8", "_Class9", "_defineProperty", "c", "c10", "c11", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "ex", "f"]
-rebuilt        : ScopeId(0): ["_Class", "_Class10", "_Class11", "_Class12", "_Class13", "_Class14", "_Class15", "_Class2", "_Class3", "_Class4", "_Class5", "_Class6", "_Class7", "_Class8", "_Class9", "_defineProperty", "c", "c10", "c11", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "ex", "f"]
-Bindings mismatch:
-after transform: ScopeId(4): ["_Class3", "c"]
-rebuilt        : ScopeId(3): ["c"]
-Symbol scope ID mismatch for "_Class3":
-after transform: SymbolId(20): ScopeId(4)
-rebuilt        : SymbolId(3): ScopeId(0)
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/staticInitializersAndLegacyClassDecorators.ts
 Bindings mismatch:
 after transform: ScopeId(0): ["C1", "C2", "_C", "_C2", "_decorate", "_defineProperty", "dec"]
@@ -25911,28 +25900,6 @@ Unresolved references mismatch:
 after transform: ["arguments", "require"]
 rebuilt        : ["a", "arguments", "b", "c", "d", "e", "require"]
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/classExpressions/classWithStaticFieldInParameterBindingPattern.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["_defineProperty"]
-rebuilt        : ScopeId(0): ["_Class", "_defineProperty"]
-Bindings mismatch:
-after transform: ScopeId(1): ["_Class", "b"]
-rebuilt        : ScopeId(1): ["b"]
-Symbol scope ID mismatch for "_Class":
-after transform: SymbolId(1): ScopeId(1)
-rebuilt        : SymbolId(1): ScopeId(0)
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/classExpressions/classWithStaticFieldInParameterInitializer.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["_defineProperty"]
-rebuilt        : ScopeId(0): ["_Class", "_defineProperty"]
-Bindings mismatch:
-after transform: ScopeId(1): ["_Class", "b"]
-rebuilt        : ScopeId(1): ["b"]
-Symbol scope ID mismatch for "_Class":
-after transform: SymbolId(1): ScopeId(1)
-rebuilt        : SymbolId(1): ScopeId(0)
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/members/instanceAndStaticMembers/thisAndSuperInStaticMembers1.ts
 Bindings mismatch:
 after transform: ScopeId(0): ["B", "C", "_C", "_defineProperty", "_extends", "_objectDestructuringEmpty", "_super$a", "_super$a2", "_super$a3", "_super$a4", "_super$a5", "_superPropGet", "_superPropSet", "_this", "_this2", "_x"]
@@ -25976,23 +25943,6 @@ rebuilt        : <None>
 Unresolved references mismatch:
 after transform: ["require", "undefined"]
 rebuilt        : ["B", "require", "undefined"]
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNameClassExpressionLoop.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["_C_brand", "_classPrivateFieldInitSpec", "_classPrivateMethodInitSpec", "_myField", "array"]
-rebuilt        : ScopeId(0): ["_C_brand", "_classPrivateFieldInitSpec", "_classPrivateMethodInitSpec", "_get_accessor", "_method", "_myField", "_set_accessor", "array"]
-Bindings mismatch:
-after transform: ScopeId(2): ["_get_accessor", "_method", "_set_accessor"]
-rebuilt        : ScopeId(2): []
-Symbol scope ID mismatch for "_method":
-after transform: SymbolId(5): ScopeId(2)
-rebuilt        : SymbolId(7): ScopeId(0)
-Symbol scope ID mismatch for "_get_accessor":
-after transform: SymbolId(6): ScopeId(2)
-rebuilt        : SymbolId(8): ScopeId(0)
-Symbol scope ID mismatch for "_set_accessor":
-after transform: SymbolId(7): ScopeId(2)
-rebuilt        : SymbolId(9): ScopeId(0)
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNameConstructorSignature.ts
 Bindings mismatch:
