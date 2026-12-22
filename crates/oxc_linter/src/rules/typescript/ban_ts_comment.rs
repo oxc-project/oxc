@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_span::Span;
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     context::{ContextHost, LintContext},
@@ -204,6 +204,16 @@ impl Rule for BanTsComment {
     }
 
     fn run_once(&self, ctx: &LintContext) {
+        // TypeScript only honors `@ts-nocheck` before the first statement, so a
+        // `@ts-nocheck` comment on or after the line of the first statement has
+        // no effect. Skip it, matching `@typescript-eslint/ban-ts-comment`.
+        let program = ctx.nodes().program();
+        let first_statement_start = program
+            .directives
+            .first()
+            .map(|directive| directive.span.start)
+            .or_else(|| program.body.first().map(|stmt| stmt.span().start));
+
         let comments = ctx.comments();
         for comm in comments {
             let raw = ctx.source_range(comm.content_span());
@@ -215,6 +225,12 @@ impl Rule for BanTsComment {
                 }
 
                 if raw.trim_start().starts_with('/') && is_file_directive {
+                    continue;
+                }
+
+                if directive == TsCommentDirective::NoCheck
+                    && first_statement_start.is_some_and(|start| start <= comm.span.start)
+                {
                     continue;
                 }
 
@@ -621,6 +637,27 @@ fn test() {
         ),
         ("/** @ts-nocheck */", None),
         ("/* @ts-nocheck */", None),
+        // `@ts-nocheck` only takes effect before the first statement, so
+        // TypeScript ignores it afterwards and typescript-eslint skips it.
+        ("export const a = 1;\n// @ts-nocheck\nexport const b = 2;", None),
+        ("export const a = 1; // @ts-nocheck", None),
+        (
+            r#"
+"use strict";
+// @ts-nocheck
+export const a = 1;
+"#,
+            None,
+        ),
+        (
+            r"
+if (false) {
+    // @ts-nocheck: Unreachable code error
+    console.log('hello');
+}
+            ",
+            None,
+        ),
         // ts-check
         ("// just a comment containing @ts-check somewhere", None),
         (
@@ -707,7 +744,7 @@ fn test() {
         ),
     ];
 
-    // A total of 57 test cases failed.
+    // A total of 56 test cases failed.
     let fail = vec![
         // ts-expect-error
         ("// @ts-expect-error", Some(serde_json::json!([{ "ts-expect-error": true }]))),
@@ -956,15 +993,6 @@ if (false) {
         ("// @ts-nocheck", Some(serde_json::json!([{ "ts-nocheck": true}]))),
         ("// @ts-nocheck", None),
         ("// @ts-nocheck: Suppress next line", None),
-        (
-            r"
-if (false) {
-    // @ts-nocheck: Unreachable code error
-    console.log('hello');
-}
-            ",
-            None,
-        ),
         ("// @ts-nocheck", Some(serde_json::json!([{ "ts-nocheck": "allow-with-description" }]))),
         (
             "// @ts-nocheck: TS1234 because xyz",
