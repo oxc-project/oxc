@@ -13,6 +13,7 @@ The modules under `src/react_compiler_*` mirror the upstream `react_compiler_*` 
 ## Upstream alignment
 
 - Treat upstream `main` as the spec: the Rust port in `compiler/crates` first, then the TypeScript it mirrors; keep pass structure, names, error messages, and error categories aligned
+  - Avoid abbreviating names. For example, use `ReactiveFunctionFeatures` instead of `RfFeatures`
   - Do not pin behavior to a published npm release such as `babel-plugin-react-compiler@1.0.0`; when a release and `main` differ, follow `main`
   - Compare against an up-to-date checkout of `main`, and cite the upstream file and commit when porting a change
 - Diverge only when upstream emits incorrect output, crashes or hangs, reports a lint false positive, or for an Oxlint-only extension

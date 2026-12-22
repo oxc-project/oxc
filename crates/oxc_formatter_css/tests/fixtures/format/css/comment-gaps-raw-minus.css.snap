@@ -1,0 +1,25 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+/* A raw `-` token is no prefix token (it may be an operator): a comment beside it takes its spaces (DIVERGENCES.md#comment-gaps) */
+b{b: -/* a */url(/* c */x)}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+/* A raw `-` token is no prefix token (it may be an operator): a comment beside it takes its spaces (DIVERGENCES.md#comment-gaps) */
+b {
+  b: - /* a */ url(/* c */ x);
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+/* A raw `-` token is no prefix token (it may be an operator): a comment beside it takes its spaces (DIVERGENCES.md#comment-gaps) */
+b {
+  b: - /* a */ url(/* c */ x);
+}
+
+===================== End =====================

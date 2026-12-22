@@ -4,6 +4,173 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
+- 2390e12 syntax,ast: [**BREAKING**] Add arena-backed `NodeIdCounter` to Program (#31021) (Cameron)
+
+### 🚀 Features
+
+- b2a46fc minifier: Fold common conditional expressions (#31731) (Dunqing)
+- 5a74bcf minifier: Merge consecutive exported declarations (#31708) (Dunqing)
+- e2b1c2c minifier: Avoid duplicating retained constants (#31706) (Dunqing)
+- f8beeed minifier: Inline `this`, sequences and assignments in binary IIFEs (#31755) (Cameron)
+- a94c766 minifier: Inline stable arguments in multi-parameter IIFEs (#31754) (Cameron)
+- a95a532 minifier: Fold redundant operands in nullish coalescing chains (#31780) (Cameron)
+- ca17b68 minifier: Drop unused wrappers and collections with safe arguments (#31767) (Cameron)
+- 399fd41 minifier: Fold logical expressions that read the same binding twice (#31751) (Cameron)
+- 3036525 minifier: Drop unused writes from returned compound assignments (#31749) (Cameron)
+- 66cb5c0 minifier: Inline IIFE arguments used as both binary operands (#31748) (Cameron)
+- 8343120 minifier: Inline arrow IIFEs that reuse a stable argument (#31746) (Cameron)
+- 1e59bfe minifier: Fold numeric identities with string literals (#31742) (Cameron)
+- 8bb9332 minifier: Drop redundant switch cases that only break (#31740) (Cameron)
+- 8805f71 minifier: Extract common trailing expressions from conditional branches (#31739) (Cameron)
+- 9467bfa minifier: Merge conditional `new` expressions with the same constructor (#31738) (Cameron)
+- fcedaef minifier: Unwrap `do...while` loops with a statically falsy condition (#31736) (Cameron)
+- b5eef51 minifier: Fold single-case switches with non-literal tests (#31737) (Cameron)
+- 18b34cb minifier: Fold `Object.keys` calls on literals (#31735) (Cameron)
+- 4ea30a1 minifier: Remove empty `finally` blocks without a `catch` (#31734) (Cameron)
+- 23d3040 minifier: Honor `@__NOINLINE__` on call expressions (#31295) (Cameron)
+- 9b14934 minifier: Fold property reads on object literals (#31697) (Cameron)
+- 1dfdf56 minifier: Prune unused object properties when arrow functions are read (#31676) (Cameron)
+- a5fe6c7 minifier: Remove unused methods and function properties from read-only objects (#31675) (Cameron)
+- f5ef29a minifier: Inline constant properties of read-only object literals (#31562) (Cameron)
+- 3b9c30f minifier: Remove unused properties from read-only object literals (#31521) (Cameron)
+- 1ce58a5 minifier: Fold `Array.prototype.reverse` calls on array literals (#31619) (Cameron)
+- 27616f3 minifier: Fold constant `String.prototype.endsWith` calls (#31612) (Cameron)
+- 10e2c84 minifier: Inline single-use arrow initializers at call sites (#31557) (Cameron)
+- 5f38bcd minifier: Fold constant `String.prototype.includes` calls (#31555) (Cameron)
+- 8d69390 minifier: Fold `includes` on constant arrays (#31553) (Cameron)
+- 72e8f84 minifier: Fold `indexOf` and `lastIndexOf` on constant arrays (#31529) (Cameron)
+- a4ffb1a minifier: Fold constant `String.prototype.at` calls (#31528) (Cameron)
+- a40b88b minifier: Fold constant `String.prototype.codePointAt` calls (#31527) (Cameron)
+- 5372330 minifier: Fold indexed `split` calls on string literals (#31524) (Cameron)
+- 62e4da2 minifier: Fold constant `String.fromCodePoint` calls (#31476) (Cameron)
+- cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
+- 6d6bf1d mangler: Reuse short import names to avoid unnecessary aliases (#31400) (Cameron)
+- 9f7725f minifier: Inline single-use var initializers derived from stable primitives (#31410) (Cameron)
+- 14edcc8 minifier: Inline readonly var constants in sloppy functions (#31398) (Cameron)
+- fd0467a minifier: Inline aliases of initialized locals and hoisted functions (#31386) (Cameron)
+- 1eb2d84 minifier: Inline single-use functions and static block constants in class bodies (#31385) (Cameron)
+- a1153a5 minifier: Inline local aliases of function parameters with multiple reads (#31381) (Cameron)
+- 2c37ebc minifier: Remove the expression limit for nested function inlining (#31380) (Cameron)
+- 9eaef34 minifier: Inline hoisted var constants when readers are only reachable after initialization (#31378) (Cameron)
+- e6c1382 minifier: Inline single-use functions in conditional callees (#31376) (Cameron)
+- b404f36 minifier: Remove the statement limit for nested function inlining (#31364) (Cameron)
+- 2cab12d minifier: Inline numeric constants by printed length and read count (#31367) (Cameron)
+- 7ad95ab minifier: Rename shadowing locals and parameters when inlining functions (#31363) (Cameron)
+- b06a038 minifier: Fuse expression statements across hoisted function declarations (#31362) (Cameron)
+- 901d38d minifier: Inline single-use var function initializers into nested calls (#31359) (Cameron)
+- 2ad708d minifier: Unwrap IIFEs that write a property and reuse the argument (#31358) (Cameron)
+- 577b5f3 minifier: Unwrap two-argument property assignment IIFEs (#31355) (Cameron)
+- 29b1f90 minifier: Collapse assignments into computed keys of property writes (#31350) (Cameron)
+
+### 🐛 Bug Fixes
+
+- b456467 minifier: Preserve bundler annotations when inlining dynamic import arguments (#31839) (Cameron)
+- 8d992cb codegen: Preserve comments using node IDs (#31578) (Cameron)
+- 02eb3e2 minifier: Preserve leading legal comments when removing statements (#31643) (Cameron)
+- 6fd356c minifier: Preserve shorthand `__proto__` when folding object spreads (#31810) (Cameron)
+- 3f081c9 ecmascript: Preserve throwing coercions and `Error` cause getters (#31766) (Cameron)
+- 247327b minifier: Check the outer constructor in nested `new` expressions (#31765) (Cameron)
+- d43963c ecmascript: Preserve throws for invalid typed array lengths (#31764) (Cameron)
+- f51c715 ecmascript: Preserve throws for invalid `WeakMap` and `WeakSet` keys (#31757) (Cameron)
+- b90ffcd minifier: Fold updates into nested sequence expressions (#31741) (Cameron)
+- 13a5604 minifier: Record a change when marking `new RegExp` or `new ArrayBuffer` pure (#31462) (Dunqing)
+- d225ce3 minifier: Collapse trailing assignments across nested sequence boundaries (#31588) (Cameron)
+- ab33eed minifier: Merge leading assignments in nested sequences into declarations (#31585) (Cameron)
+- 53d5596 minifier: Escape control characters in rebuilt template raw text (#31548) (Dunqing)
+- c5f5c29 minifier: Keep private names in computed keys within class scope (#31441) (Cameron)
+- 0a58240 parser: Only apply `PURE` comments before parentheses to a lone call (#30585) (Dunqing)
+- 1592a3b minifier: Respect shadowed `window` and `NaN` bindings (#31438) (Cameron)
+- abd7ae6 minifier: Preserve potentially nonterminating loops when inlining IIFEs (#31248) (Cameron)
+- 5e6a5c7 minifier: Preserve the array binding when rewriting arguments copy loops (#31382) (Cameron)
+
+### ⚡ Performance
+
+- 4746699 minifier: Bound string fold allocation (#31707) (Dunqing)
+- d5b3bf5 minifier: Keep IIFE helpers out of line during traversal (#31682) (Cameron)
+- 311c948 minifier: Skip rebuilding empty and simple single-statement lists (#31681) (Cameron)
+- 8f40664 minifier: Store persistent symbol metadata in an ArenaVec (#31536) (Cameron)
+- fdc38d2 mangler: Defer slot liveness for wide root scopes (#31522) (Cameron)
+- 28d067d minifier: Skip call purity lookups when no functions are annotated (#31535) (Cameron)
+- 3b3b23b minifier: Short-circuit operand type checks in equality comparisons (#31534) (Cameron)
+- b846646 mangler: Skip slot liveness walks for scopes without nested bindings (#31517) (Cameron)
+- b9a4290 mangler: Store slot symbols in a flat buffer (#31516) (Cameron)
+- 17bdfcc minifier: Resolve name conflicts during function inlining (#31373) (Cameron)
+- 026014e mangler: Favor reusable slots for sibling parameters in wide scopes (#31366) (Cameron)
+- 7060a2f mangler: Allocate slot liveness bitsets only for nonlocal uses (#31322) (Cameron)
+
+### 📚 Documentation
+
+- 31bc807 agents: Scope compiler testing guidance to the owning crates (#31781) (Cameron)
+- e437148 minifier: Clarify coercion assumptions for unknown argument types (#31690) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+### 🚀 Features
+
+- 53649e2 minifier: Unwrap IIFEs with local declarations (#31329) (Cameron)
+- 27887f2 minifier: Inline small functions with control flow at nested direct calls (#31289) (Cameron)
+- a0cfc47 minifier: Treat omitted trailing IIFE parameters as `undefined` (#31284) (Cameron)
+- 51269c9 minifier: Remove redundant `break` and `continue` in nested statements (#31281) (Cameron)
+- 9ea2bbd minifier: Chain consecutive assignments of the same local value (#31277) (Cameron)
+- c11cd3d minifier: Chain consecutive assignments of equal primitive values (#31276) (Cameron)
+- 8bbb04d minifier: Fold constant `if` conditions with side effects (#31280) (Cameron)
+- a0c0f3c minifier: Collapse assignments into member expression bases (#31275) (Cameron)
+- 9170137 minifier: Collapse assignments into following local copies (#31269) (Cameron)
+- 224bf4d minifier: Collapse assignments into following reads in sequences (#31267) (Cameron)
+- 5d30acd minifier: Unwrap standalone IIFEs with simple parameters (#31265) (Cameron)
+- 2621d2d minifier: Unwrap standalone IIFEs with control flow (#31264) (Cameron)
+- 4689a14 minifier: Inline read-only `var` constants in the same body (#31258) (Cameron)
+- 38609a2 minifier: Inline literal IIFE arguments in class expressions (#31255) (Cameron)
+- bffc6f0 minifier: Inline single-use function declarations at direct calls in nested functions (#31214) (Cameron)
+- 991882c minifier: Reuse stable arguments when unwrapping IIFEs (#31240) (Cameron)
+- 684a1bb minifier: Unwrap IIFEs with repeated parameter reads (#31236) (Cameron)
+- da99ca3 minifier: Unwrap standalone IIFEs as lexical blocks (#31230) (Cameron)
+- c31b9a1 minifier: Inline IIFE arguments at the first evaluated read (#31231) (Cameron)
+- e32fee4 minifier: Inline returned IIFE arguments and single-use literals (#31227) (Cameron)
+- b4dd3d6 minifier: Unwrap IIFEs with unused parameters (#31225) (Cameron)
+- 0072664 minifier: Unwrap parameterless function IIFEs with a single expression or return (#31224) (Cameron)
+- 2fb91d7 minifier: Inline single-use function declarations into nested blocks (#31212) (Cameron)
+- d0fbc60 minifier: Drop redundant trailing returns before identical return (#31190) (Cameron)
+- 365babf minifier: Collapse update expressions into following reads in sequences (#31187) (Cameron)
+- ffd57d0 minifier: Fold empty `if` statements in DCE mode (#31176) (Cameron)
+- 4e32297 minifier: Inline single-use function declarations in same scope (#31102) (Cameron)
+- e28f8f7 ecmascript: Treat built-in static and prototype property reads as side-effect-free (#31104) (Cameron)
+- 8e11593 minifier: Classify inline function expressions for pure call folding (#31101) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 54b7a5d minifier: Join uninitialized let declarations after folding assignments (#31325) (Dunqing)
+- 92fcaa6 minifier: Inline hoisted var constants after literal property writes (#31317) (Dunqing)
+- 0a3f7bc minifier: Avoid partial IIFE argument substitution (#31249) (Cameron)
+- 91557de minifier: Fix clippy warning in release builds (#31164) (overlookmotel)
+- aca29e9 minifier: Request another pass after in-place peephole rewrites (#30648) (Dunqing)
+- ece4d90 minifier: Remove broken operand filter in subtraction folding (#31086) (Cameron)
+- 5c715dc ecmascript: Treat object spread with a getter as not a literal value (#30726) (Dunqing)
+
+### ⚡ Performance
+
+- b8ede63 mangler: Reuse frequent initials in two-character binding names (#31271) (Cameron)
+- 2029b23 minifier: Skip inlining unused pure IIFE bodies (#31257) (Cameron)
+- d97765d minifier: Reuse a sorted `ArenaVec` for function placement scopes (#31256) (Cameron)
+- 07f97c7 minifier: Dissolve IIFE scopes as soon as the wrapper is removed (#31250) (Cameron)
+- c1ce055 minifier: Reduce redundant fixed-point scans (#25589) (Kotaro Chikuba)
+- 338a319 minifier: Remove unused declarations using same-pass reference counts (#31120) (Dunqing)
+- d0cdc90 minifier: Update read counts as soon as references are dropped (#30004) (Cameron)
+- ced340b minifier: Allocate inline placeholder only when a function is placed (#31107) (Dunqing)
+
+### 📚 Documentation
+
+- 3db9f29 minifier: Add a semantic bookkeeping checklist (#30647) (Dunqing)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
 ## [0.162.0] - 2026-12-07
 
 ### 💥 BREAKING CHANGES

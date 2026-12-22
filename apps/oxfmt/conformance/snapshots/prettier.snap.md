@@ -1,8 +1,27 @@
+## Summary
+
+| language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
+| :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| javascript | 914/999 | 91.49% | 1 | 7 | 13 | 1 |  | 63 |
+| jsx | 44/44 | 100.00% |  |  |  |  |  |  |
+| typescript | 555/608 | 91.28% |  | 1 | 9 |  | 1 | 42 |
+| tsx | 19/19 | 100.00% |  |  |  |  |  |  |
+| json | 169/169 | 100.00% |  |  |  |  |  |  |
+| json5 | 172/172 | 100.00% |  |  |  |  |  |  |
+| jsonc | 158/158 | 100.00% |  |  |  |  |  |  |
+| css | 133/157 | 84.71% | 1 |  | 22 | 1 |  |  |
+| scss | 76/104 | 73.08% | 6 | 1 | 21 |  |  |  |
+| less | 223/252 | 88.49% | 2 | 3 | 24 |  |  |  |
+| graphql | 115/116 | 99.14% |  |  | 1 |  |  |  |
+| yaml | 1007/1022 | 98.53% |  |  | 15 |  |  |  |
+| markdown | 1341/1352 | 99.19% | 2 |  | 9 |  |  |  |
+| html | 154/166 | 92.77% | 11 |  | 1 |  |  |  |
+| angular-html | 64/87 | 73.56% | 11 | 1 | 10 | 1 |  |  |
+| vue | 79/93 | 84.95% | 9 |  | 5 |  |  |  |
+
 ## javascript
 
-1181/1284 (91.98%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/js/arrow-function/comments/multiple-comments-before-arrow.js (💥, 71.43%)
   - ❓unclassified
@@ -112,8 +131,6 @@
   - ❓unclassified
 - externals/prettier/js/ignore/semi/class-expression-decorator.js (💥💥, 25.00%)
   - ❓unclassified
-- externals/prettier/js/ignore/semi/directive.js (💥✨, 88.89%)
-  - ❓unclassified
 - externals/prettier/js/label/comment.js (💥, 58.82%)
   - ❓unclassified
 - externals/prettier/js/last-argument-expansion/dangling-comment-in-arrow-function.js (💥, 0.00%)
@@ -142,6 +159,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/js/comments/variable-declarator.js (💥💥, 82.35%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
+- externals/prettier/js/comments/while-like/with.js (💥, 98.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#with-object-binary-indent
 - externals/prettier/js/embeded/indention/19518.js (💥, 92.31%)
   - apps/oxfmt/DIVERGENCES.md#pre-like-template-expression
 - externals/prettier/js/export-default/class_instance.js (💥, 0.00%)
@@ -156,8 +175,6 @@
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
 - externals/prettier/js/identifier/parentheses/let.js (💥💥, 92.73%)
   - crates/oxc_formatter/DIVERGENCES.md#start-token-no-double-parens
-- externals/prettier/js/ignore/issue-11077.js (💥, 93.33%)
-  - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
 - externals/prettier/js/ignore/issue-9335.js (💥, 33.33%)
   - crates/oxc_formatter/DIVERGENCES.md#heritage-keyword-comment
 - externals/prettier/js/import-assertions/empty.js (💥, 71.43%)
@@ -195,15 +212,9 @@
 - externals/prettier/js/shebang/shebang.js (BOM)
 - externals/prettier/js/shebang/snippet: Empty file with shebang (BOM)
 
-## jsx
-
-44/44 (100.00%)
-
 ## typescript
 
-647/699 (92.56%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/typescript/as/as-const/as-const.ts (💥, 66.67%)
   - ❓unclassified
@@ -313,27 +324,20 @@
 - externals/prettier/typescript/prettier-ignore/mapped-types.ts
 - externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts
 
-## tsx
+### Error
 
-21/21 (100.00%)
-
-## json
-
-367/367 (100.00%)
-
-## json5
-
-193/193 (100.00%)
-
-## jsonc
-
-169/169 (100.00%)
+- externals/prettier/typescript/assignment/issue-5370.ts: Trailing comma not allowed.
+  - ❓unclassified
+- externals/prettier/typescript/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts: A parameter initializer is only allowed in a function or constructor implementation.
+  - ❓unclassified
+- externals/prettier/typescript/interface2/break/break.ts: Trailing comma not allowed.
+  - ❓unclassified
+- externals/prettier/typescript/trailing-comma/type-parameters-vs-arguments.ts: Trailing comma not allowed.
+  - ❓unclassified
 
 ## css
 
-138/164 (84.15%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/css/atrule/supports.css (💥, 95.22%)
   - crates/oxc_formatter_css/DIVERGENCES.md#supports-declaration-as-in-rule
@@ -398,9 +402,7 @@
 
 ## scss
 
-116/153 (75.82%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/css/font/font.css (💥, 79.41%)
   - crates/oxc_formatter_css/DIVERGENCES.md#slash-spacing
@@ -467,13 +469,13 @@
 
 ## less
 
-224/252 (88.89%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/css/font/font.css (💥, 79.41%)
   - crates/oxc_formatter_css/DIVERGENCES.md#slash-spacing
   - crates/oxc_formatter_css/DIVERGENCES.md#math-function-operator-spacing
+- externals/prettier/less/case/variable.less (💥, 97.18%)
+  - crates/oxc_formatter_css/DIVERGENCES.md#less-variable-value-comments
 - externals/prettier/less/comments/between-decl.less (💥, 89.19%)
   - crates/oxc_formatter_css/DIVERGENCES.md#declaration-colon-comments
   - crates/oxc_formatter_css/DIVERGENCES.md#block-comment-ending-line
@@ -538,13 +540,14 @@
 
 ## graphql
 
-119/119 (100.00%)
+### Differs from Prettier
+
+- externals/prettier/graphql/string/carriage-return.graphql (💥, 82.35%)
+  - crates/oxc_formatter_graphql/DIVERGENCES.md#string-escapes-kept
 
 ## yaml
 
-1605/1625 (98.77%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/yaml/block-value/snippet: "foo: >+\n" (💥💥💥, 0.00%)
   - crates/oxc_formatter_yaml/DIVERGENCES.md#eof-blank-lines
@@ -579,14 +582,14 @@
 
 ## markdown
 
-1488/1501 (99.13%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/markdown/blockquote/ignore-code.md (💥✨✨, 99.67%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#ignored-block-trailing-quote-line
 - externals/prettier/markdown/blockquote/notext-end.md (💥💥✨, 94.07%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#line-shapes
+- externals/prettier/markdown/break/wrap.md (💥, 80.00%)
+  - crates/oxc_formatter_markdown/DIVERGENCES.md#hard-break-next-line-width
 - externals/prettier/markdown/code/0-indent-js.md (💥, 90.00%)
   - apps/oxfmt/DIVERGENCES.md#blank-line-in-text-in-container
 - externals/prettier/markdown/code/lwc/lwc.md (💥✨, 90.00%)
@@ -595,8 +598,6 @@
   - crates/oxc_formatter_markdown/DIVERGENCES.md#indented-code-tab
 - externals/prettier/markdown/commonmark-test-suite/snippet: example-412.md (Emphasis and strong emphasis) (💥, 0.00%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#stray-delimiters
-- externals/prettier/markdown/markdown/real-world-case.md (💥💥, 99.81%)
-  - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
 - externals/prettier/markdown/splitCjkText/chinese-japanese.md (💥, 78.79%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#cj-adjacent-space-wraps
 - externals/prettier/markdown/splitCjkText/cjkMixed.md (💥, 36.36%)
@@ -608,9 +609,7 @@
 
 ## html
 
-224/237 (94.51%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/html/basics/broken-html.html (💥, 88.89%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unclosed-at-end
@@ -640,9 +639,7 @@
 
 ## angular-html
 
-82/128 (64.06%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/angular/angular/angularjs.html (💥💥💥💥💥, 54.99%)
   - apps/oxfmt/DIVERGENCES.md#js-in-angular-angularjs-attributes-as-written
@@ -701,9 +698,7 @@
 
 ## vue
 
-165/187 (88.24%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/vue/event-binding/assignment.vue (💥, 55.88%)
   - apps/oxfmt/DIVERGENCES.md#js-in-vue-handler-lone-statement

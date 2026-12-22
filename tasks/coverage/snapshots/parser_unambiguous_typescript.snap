@@ -1,5 +1,5 @@
-commit: 7141cc0b
+commit: fa381208
 
 parser_unambiguous_typescript Summary:
-AST Parsed     : 16845/16845 (100.00%)
-Positive Passed: 16845/16845 (100.00%)
+AST Parsed     : 17047/17047 (100.00%)
+Positive Passed: 17047/17047 (100.00%)

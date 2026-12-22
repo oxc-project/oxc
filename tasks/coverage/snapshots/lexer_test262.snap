@@ -1,8 +1,8 @@
-commit: b0f0d097
+commit: 3bdf15a6
 
 lexer_test262 Summary:
-AST Parsed     : 52335/52335 (100.00%)
-Positive Passed: 52327/52335 (99.98%)
+AST Parsed     : 52618/52618 (100.00%)
+Positive Passed: 52610/52618 (99.98%)
 Comments: tasks/coverage/test262/test/language/comments/multi-line-asi-line-separator.js
 
 Comments: tasks/coverage/test262/test/language/comments/multi-line-asi-paragraph-separator.js

@@ -275,6 +275,10 @@ jobs:
     needs:
       - build
       - build-freebsd
+    if: >-
+      !cancelled() &&
+      needs.build.result == 'success' &&
+      needs.build-freebsd.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       id-token: write # for `pnpm publish --provenance`

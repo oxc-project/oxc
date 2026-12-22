@@ -4,6 +4,76 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- d2991ec transformer/decorators: [**BREAKING**] Lower decorators by default when a target is set (4/4) (#28882) (Dunqing)
+- 1ef5475 transformer/decorators: [**BREAKING**] Handle class decorators that replace the class (3/4) (#29751) (Dunqing)
+- 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
+- 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
+
+### 🚀 Features
+
+- ebec927 transformer/decorators: Lower `@dec` on class members and classes (2/4) (#29750) (Dunqing)
+- 6378a9e transformer/decorators: Lower `accessor` fields without decorators (#29749) (Dunqing)
+- cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
+
+### 🐛 Bug Fixes
+
+- b81cae9 react_compiler: Fixes a bug in CowRadixTree that suppresses validations (#31791) (Joe Savona)
+- 14a70e6 transformer/object-rest-spread: Preserve `__proto__` after a spread (#31733) (Cameron)
+- 1cd09d8 transformer/optional-chaining: Isolate temporaries in parameter defaults (#23641) (Jerry Zhao)
+- 2f1d600 transformer/typescript: Keep decorated field key IDs on emitted assignments (#31646) (Cameron)
+- e99efb7 react-compiler: Outline captured closures across reactive scopes to prevent V8 context leaks (#31541) (lauren)
+- 0f85391 codegen: Parenthesize destructuring assignments in argument lists (#31477) (Cameron)
+- 4eb3753 codegen: Cover generated lines which no mapping reaches (#31388) (Dunqing)
+- 30535c8 react_compiler: Preserve use() reads in nested callbacks (#31372) (Joe Savona)
+
+### ⚡ Performance
+
+- ff597d7 react_compiler: Unmemoized functions void downstream memoization (#31533) (Joe Savona)
+- ba88f57 react-compiler: Keep temporary IR out of the AST arena (#31655) (lauren)
+- 7ffe8cb react-compiler: Stop copying analysis state at every branch and loop (#31657) (lauren)
+- 2b23d90 react-compiler,linter: Exit early on files without React code (#31661) (lauren)
+- 5c9a5e4 react-compiler: Avoid cloning in codegen and prune the AST rewrite (#31656) (lauren)
+- 00b5018 react-compiler: Skip passes that have nothing to do (#31660) (lauren)
+- e5965c5 react-compiler: Avoid repeated work in type inference and validation (#31662) (lauren)
+- cf580bb react-compiler: Speed up memo block and dependency analysis (#31659) (lauren)
+- 0ea7b4b react-compiler: Remove per-function whole-file scans from lowering (#31658) (lauren)
+- 8bde1a1 react-compiler: Fix exponential variable renaming and speed up SSA (#31652) (lauren)
+- 9db4b16 transformer/class-properties: Skip initializer scans when names cannot clash (#31669) (Cameron)
+- 40509cf transformer/jsx: Reuse attribute literals and avoid single-child arrays (#31667) (Cameron)
+- a671901 transformer/react-refresh: Skip function bodies without candidate references (#31666) (Cameron)
+- 60ccea3 transformer/react-refresh: Skip call exits without a pending signature (#31665) (Cameron)
+- 8c94f44 transformer/jsx: Trim JSX text at line boundaries (#31664) (Cameron)
+- f1a7f1d transformer: Skip expression entry hooks for unaffected nodes (#31641) (Cameron)
+- 2f36fd2 transformer/react-refresh: Skip JSX binding collection without candidates (#31640) (Cameron)
+- 2b19236 transformer: Skip statement hooks for unaffected statement kinds (#31630) (Cameron)
+- 041ec22 transformer/react-jsx-source: Count JSX line breaks with sparse checkpoints (#31628) (Cameron)
+- 28e3f09 transformer/react-jsx-source: Index JSX source positions on demand (#31627) (Cameron)
+- ebcc072 transformer/styled-components: Skip hooks when no bindings are imported (#31626) (Cameron)
+
+### 📚 Documentation
+
+- 31bc807 agents: Scope compiler testing guidance to the owning crates (#31781) (Cameron)
+- ea64c5d react_compiler: Document the convention against abbreviated names (#31728) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+### 🐛 Bug Fixes
+
+- 4d45707 transformer/optional-chaining: Preserve the receiver across reassignment (#31338) (Cameron)
+- c0c026a react-compiler: Skip hoisting captured catch parameters (#31235) (Cameron)
+- 38ace54 transformer/react-jsx-source: Use ECMAScript line breaks for JSX locations (#31228) (Cameron)
+- 15eae4b transformer/object-rest-spread: Keep `var` in for loop heads (#29313) (Ashok Ram)
+- 100302f transformer/legacy-decorator: Pass key of decorated fields lowered by target (#30958) (oxc-captain[bot])
+- f6e1f2b react-compiler: Hoist temporary declarations from value blocks and for initializers (#31039) (Cameron)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
 ## [0.162.0] - 2026-12-07
 
 ### 💥 BREAKING CHANGES

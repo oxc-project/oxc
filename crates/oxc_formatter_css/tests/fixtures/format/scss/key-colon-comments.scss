@@ -1,0 +1,5 @@
+// A comment before the `:` after a name or a key stays before it (AGENTS.md "Comment placement")
+@each $k, $v in (key/* c */:/* d */value) {}
+.m { @include m($key/* c */:1); }
+@mixin m($a /* c */ : 1) { b: $a; }
+@use "x" with ($a /* c */ : 1);

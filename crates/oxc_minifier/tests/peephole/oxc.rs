@@ -106,8 +106,9 @@ fn tagged_template() {
     test("(1, o?.[k])()", "(0, o?.[k])()");
     test("(1, o?.f.g)()", "(0, o?.f.g)()");
     test("(1, o?.f())()", "(o?.f())()");
-    test_same(
+    test(
         "(function(o) { console.log((0, o?.f)(42)) })({ a: 'PASS', f(b) { return this.a || b } })",
+        "console.log((0, { a: 'PASS', f(b) { return this.a || b } }.f)(42))",
     );
 
     test("foo(true && o.f)", "foo(o.f)");
@@ -145,12 +146,12 @@ fn unused() {
           }
         })()
         ",
-        "(function() {
+        "{
           let v;
           window.foo = function() {
             return v ??= bar();
           }
-        })()
+        }
         ",
     );
     test_unused(
@@ -161,12 +162,12 @@ fn unused() {
           }
         })()
         ",
-        "(function() {
+        "{
           let v;
           window.foo = function() {
             return v ??= (console.log(), bar());
           }
-        })()
+        }
         ",
     );
     test_unused(
@@ -177,12 +178,12 @@ fn unused() {
           }
         })()
         ",
-        "(function() {
+        "{
           let v;
           window.foo = function() {
             return v ||= bar();
           }
-        })()
+        }
         ",
     );
     test_unused(
@@ -193,12 +194,12 @@ fn unused() {
           }
         })()
         ",
-        "(function() {
+        "{
           let v;
           window.foo = function() {
             return v += bar();
           }
-        })()
+        }
         ",
     );
 }

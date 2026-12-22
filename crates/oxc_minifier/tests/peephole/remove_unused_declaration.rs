@@ -8,10 +8,13 @@ use crate::{
 
 #[test]
 fn catch_var_preserves_enclosing_binding() {
-    test_same_smallest("function f() { try { throw 0 } catch (y) { var y = 1 } return y } use(f);");
+    test_smallest(
+        "function f() { try { throw 0 } catch (y) { var y = 1 } return y } use(f);",
+        "use(function() { try { throw 0 } catch (y) { var y = 1 } return y });",
+    );
     test_smallest(
         "function f() { while (false) { try {} catch (y) { var y = 1 } } return y } use(f);",
-        "function f() { var y; return y } use(f);",
+        "use(function() { var y; return y });",
     );
 }
 
@@ -27,7 +30,7 @@ fn catch_var_shadows_named_function_expression() {
 fn regenerated_var_links_enclosing_catch() {
     test_smallest(
         "function f() { try {} catch (a) { try { throw 2 } catch (a) { var a = 3 } a = 4 } return a } use(f);",
-        "function f() { try {} catch (a) { var a } return a } use(f);",
+        "use(function() { try {} catch (a) { var a } return a });",
     );
 }
 
@@ -35,7 +38,7 @@ fn regenerated_var_links_enclosing_catch() {
 fn regenerated_var_preserves_surviving_catch_binding() {
     test_smallest(
         "function f() { try { throw 0 } catch (y) { while (0) { try {} catch (y) { var y } } y = 2; use(y) } return y } use(f);",
-        "function f() { try { throw 0 } catch (y) { var y = 2; use(y) } return y } use(f);",
+        "use(function() { try { throw 0 } catch (y) { var y = 2; use(y) } return y });",
     );
 }
 
@@ -145,7 +148,7 @@ fn remove_unused_variable_declaration() {
     );
     test_options(
         "function foo() {return (()=>{ var []=arguments })()};foo()",
-        "function foo() {arguments;} foo();",
+        "(function() { arguments; })();",
         &options,
     );
     test_same_options_source_type(
@@ -302,7 +305,7 @@ fn remove_unused_pure_iife_init() {
 fn remove_unused_function_declaration() {
     let options = CompressOptions::smallest();
     test_options("function foo() {}", "", &options);
-    test_same_options("function foo() { bar } foo()", &options);
+    test_options("function foo() { bar } foo()", "bar;", &options);
     test_same_options("export function foo() {} foo()", &options);
     test_same_options("function foo() { bar } eval('foo()')", &options);
     test_options("function foo() { eval('foo()') }", "", &options);
@@ -420,6 +423,10 @@ fn remove_unused_class_declaration() {
     test_options("class C { [foo] = 1 }", "foo", &options);
     test_same_options("class C { static [foo] = bar }", &options);
     test_options("class C { static [foo] = 1 }", "foo", &options);
+    test_same_options("class C { [obj.#x]; #x }", &options);
+    test_same_options("class C { #m() {} [obj.#m()]() {} }", &options);
+    test_same_options("class C { #x; [register(() => #x in obj)] }", &options);
+    test_options("class C { #x; [foo()]() { return this.#x } }", "foo()", &options);
 
     // accessor
     test_options("class C { accessor foo = 1 }", "", &options);
@@ -496,10 +503,7 @@ fn remove_recursive_unused_nested_in_live_function() {
     // Dead recursion inside a used function: statement-level tree shaking
     // (rolldown's linker) cannot see inside bodies, so this must be handled
     // here.
-    test_smallest(
-        "function live() { function inner() { inner() } return 1; } g(live());",
-        "function live() { return 1; } g(live());",
-    );
+    test_smallest("function live() { function inner() { inner() } return 1; } g(live());", "g(1);");
 }
 
 // ---- Site-local self-recursive declarators ----
@@ -544,29 +548,25 @@ fn remove_self_recursive_for_init_declarator() {
 #[test]
 fn keep_recursive_declarator_and_class_cycles() {
     // const arrow cycle.
-    test_smallest(
-        "const a = () => b(); const b = () => a();",
-        "const a = () => b(), b = () => a();",
-    );
+    test_same_smallest("const a = () => b(), b = () => a();");
     // Class cycle with side-effect-free evaluation.
     test_same_smallest(
         "class A {\n\tm() {\n\t\tnew B();\n\t}\n}\nclass B {\n\tm() {\n\t\tnew A();\n\t}\n}",
     );
-    // Mixed function / const arrow / class cycle: the non-function members
-    // keep the function member live, so nothing is removed.
+    // Inlining the function leaves the const arrow / class cycle live.
     test_smallest(
         "function a() { b() } const b = () => { new C() }; class C { m() { a() } }",
-        "function a() {\n\tb();\n}\nconst b = () => {\n\tnew C();\n};\nclass C {\n\tm() {\n\t\ta();\n\t}\n}",
+        "const b = () => { new C() }; class C { m() { b() } }",
     );
 }
 
 #[test]
-fn keep_recursive_multi_declarator_cycle() {
-    // The declarator member of the cycle keeps the function member live, so
-    // the cycle survives even after the used sibling declarator is inlined.
+fn remove_recursive_multi_declarator_cycle_after_inlining() {
+    test_smallest("const a = () => b(); const b = () => a();", "");
+    // Inlining b turns a into a self-recursive declarator.
     test_smallest(
         "const a = () => b(), keep = 1; function b() { a() } console.log(keep);",
-        "const a = () => b();\nfunction b() {\n\ta();\n}\nconsole.log(1);",
+        "console.log(1);",
     );
 }
 
@@ -575,7 +575,10 @@ fn keep_recursive_multi_declarator_cycle() {
 // a bare statement slot.
 #[test]
 fn keep_declarator_cycle_in_bare_statement_slot() {
-    test_same_smallest("function a() {\n\tb();\n}\nif (g) var b = a;");
+    test_smallest(
+        "function a() {\n\tb();\n}\nif (g) var b = a;",
+        "if (g) var b = function() {\n\tb();\n};",
+    );
 }
 
 // Future extension: mutual declarator cycles need graph participation rather
@@ -583,11 +586,7 @@ fn keep_declarator_cycle_in_bare_statement_slot() {
 #[test]
 #[ignore = "TODO: extend recursive reachability to mutual variable declarators"]
 fn remove_recursive_unused_mutual_declarator_cycles() {
-    test_smallest("const a = () => b(); const b = () => a();", "");
-    test_smallest(
-        "const a = () => b(), keep = 1; function b() { a() } console.log(keep);",
-        "console.log(1);",
-    );
+    test_smallest("const a = () => b(), b = () => a();", "");
 }
 
 // Future extension: class evaluation needs a stable removability proof before
@@ -732,15 +731,33 @@ fn recursive_function_with_var_redeclaration() {
 }
 
 #[test]
-fn recursive_function_var_redeclaration_converges_on_count_pass() {
+fn recursive_function_var_redeclaration_uses_current_pass_reference_count() {
     let options = CompressOptions::smallest();
-    test_options_with_iterations("function f() { f() } var f;", "", 2, &options);
+    test_options_with_iterations("function f() { f() } var f;", "", 1, &options);
 
     // The first pass removes the function using published graph deadness.
-    // Its body reference is pruned only at the following flush, so a capped
-    // run conservatively retains the sibling `var` declaration.
+    // Dropping its body forgets the body's reference, so the sibling `var`
+    // sees no references left and both declarations go before the flush.
     let options = CompressOptions { max_iterations: Some(0), ..CompressOptions::smallest() };
-    test_options_once_with_iterations("function f() { f() } var f;", "var f;", 0, &options);
+    test_options_once_with_iterations("function f() { f() } var f;", "", 0, &options);
+
+    // Merging `x = g()` into the declarator leaves no assignment behind, so
+    // the binding is unused and only the call stays.
+    test_options_once_with_iterations("if (false) x; var x; x = g();", "g();", 0, &options);
+    // Dropping one read keeps a binding that still has another.
+    test_options_once_with_iterations(
+        "if (false) x; var x = g(); h(x);",
+        "var x = g(); h(x);",
+        0,
+        &options,
+    );
+    // A read from a closure that stays in the program also keeps it.
+    test_options_once_with_iterations(
+        "if (false) x; var x = g(); h(() => x);",
+        "var x = g(); h(() => x);",
+        0,
+        &options,
+    );
 }
 
 // ---- Export observability ----
@@ -800,12 +817,12 @@ fn keep_exported_binding_writes_when_a_dead_cycle_held_its_other_reads() {
 }
 
 // Export observability also gates `is_expression_result_unused`
-// (`substitute_alternate_syntax`). A dead cycle's removal can discard all
+// (`substitute_iife_call`). A dead cycle's removal can discard all
 // ordinary reads while importers still observe the binding. Without the
 // stable export bit, the empty async/generator IIFE arms
 // collapse the initializer to `void 0` — importers would read `undefined`
 // instead of a Promise / Generator object. (The pure-arrow arms share the
-// gate but their shapes dissolve on pass 1 via `try_take_iife_body`,
+// gate but their wrappers dissolve on pass 1,
 // before the count can zero; the async/generator family keeps its shape,
 // which is what makes this reachable.)
 #[test]
@@ -927,10 +944,18 @@ fn keep_sloppy_duplicate_block_functions() {
 fn keep_sloppy_annex_b_alias_member_write_after_cycle_removed() {
     let options = CompressOptions::smallest();
     let source = "function outer() { { function f() {} } { function f() {} f.x = 1; function d1() { consume(f); d2() } function d2() { d1() } } console.log(f.x); } outer();";
-    let expected = "function outer() { { function f() {} } { function f() {} f.x = 1; } console.log(f.x); } outer();";
-    for source_type in [SourceType::script(), SourceType::cjs()] {
-        test_options_source_type(source, expected, source_type, &options);
-    }
+    test_options_source_type(
+        source,
+        "function outer() { { function f() {} } { function f() {} f.x = 1; } console.log(f.x); } outer();",
+        SourceType::script(),
+        &options,
+    );
+    test_options_source_type(
+        source,
+        "(function() { { function f() {} } { function f() {} f.x = 1; } console.log(f.x); })();",
+        SourceType::cjs(),
+        &options,
+    );
 }
 
 #[test]
@@ -939,7 +964,7 @@ fn keep_script_root_var_in_nested_statement_after_cycle_removed() {
     let source = "function outer() { function d1() { return x + d2() } function d2() { return d1() } return 1 } outer(); switch (1) { case 1: var x = 42; }";
     // Script globals can be rebound through global-object properties without a
     // resolved write reference, so the call cannot reuse a pure summary.
-    let expected = "function outer() { return 1 } if (outer(), 1) var x = 42;";
+    let expected = "function outer() { return 1 } outer(); var x = 42;";
     test_options_source_type(source, expected, SourceType::script(), &options);
 
     // CommonJS top-level vars are wrapper-local, so ordinary counts may remove them.
@@ -1021,11 +1046,13 @@ fn for_head_reachability_uses_ordinary_references() {
 // reachability; no separate pin is needed.
 #[test]
 fn keep_using_declarator_cycle() {
-    test_same_smallest(
+    test_smallest(
         "function o() { using u = p; var p = function() { u() }; return 1 } g(o());",
+        "g(function() { using u = p; var p = function() { u() }; return 1; }());",
     );
-    test_same_smallest(
+    test_smallest(
         "async function o() { await using u = p; var p = function() { u() }; return 1 } g(o());",
+        "g(async function() { await using u = p; var p = function() { u() }; return 1; }());",
     );
     test_same_smallest("function f() {\n\tf();\n}\nusing resource = f;");
 }

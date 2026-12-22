@@ -1,0 +1,65 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<style>p{}</style>
+<p>x</p>
+<!-- a -->
+<!-- x -->
+<svelte:options runes />
+<!-- b -->
+
+==================== Output ====================
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "options-scripts-markup-styles" }
+--------------------------------------------------------------------
+<!-- x -->
+<svelte:options runes />
+
+<p>x</p>
+
+<!-- a -->
+
+<!-- b -->
+
+<style>p{}</style>
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "options-scripts-markup-styles" }
+---------------------------------------------------------------------
+<!-- x -->
+<svelte:options runes />
+
+<p>x</p>
+
+<!-- a -->
+
+<!-- b -->
+
+<style>p{}</style>
+
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "styles-markup-scripts-options" }
+--------------------------------------------------------------------
+<style>p{}</style>
+
+<p>x</p>
+<!-- a -->
+<!-- b -->
+
+<!-- x -->
+<svelte:options runes />
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "styles-markup-scripts-options" }
+---------------------------------------------------------------------
+<style>p{}</style>
+
+<p>x</p>
+<!-- a -->
+<!-- b -->
+
+<!-- x -->
+<svelte:options runes />
+
+===================== End =====================

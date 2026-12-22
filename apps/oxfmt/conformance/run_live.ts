@@ -121,6 +121,18 @@ const categories: Category[] = [
         excludes: ["syntax-error"],
         resolveFilePath: (name) => name.replace("/input.html", ".svelte"),
       },
+      // Each its own expected output
+      {
+        dir: join(EXTERNALS_DIR, "plugin-svelte-printer"),
+        ext: ".html",
+        resolveFilePath: (name) => name.replace(/\.html$/, ".svelte"),
+      },
+    ],
+    // A component library dense with Tailwind classes, an app's components, and a headless library
+    projects: [
+      { dir: join(EXTERNALS_DIR, "shadcn-svelte"), ext: ".svelte" },
+      { dir: join(EXTERNALS_DIR, "appwrite-console"), ext: ".svelte" },
+      { dir: join(EXTERNALS_DIR, "skeleton-svelte"), ext: ".svelte" },
     ],
     optionSets: [
       { printWidth: 80, svelte: {} },
@@ -143,6 +155,13 @@ const categories: Category[] = [
   {
     name: "astro",
     suites: [{ dir: join(EXTERNALS_DIR, "plugin-astro"), ext: "input.astro" }],
+    // Official components and starters, a popular template, and a UI kit dense with markup in expressions
+    projects: [
+      { dir: join(EXTERNALS_DIR, "astro-starlight"), ext: ".astro" },
+      { dir: join(EXTERNALS_DIR, "astro-examples"), ext: ".astro" },
+      { dir: join(EXTERNALS_DIR, "astrowind"), ext: ".astro" },
+      { dir: join(EXTERNALS_DIR, "fulldev-ui"), ext: ".astro" },
+    ],
     optionSets: [
       { printWidth: 80, astro: {} },
       {

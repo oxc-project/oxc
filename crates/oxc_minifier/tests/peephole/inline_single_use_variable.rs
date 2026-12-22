@@ -313,7 +313,7 @@ fn test_inline_past_readonly_variable() {
     );
     test(
         "function wrapper() { function x() {} var y = bar; return [x, y] }",
-        "function wrapper() { function x() {} return [x, bar] }",
+        "function wrapper() { return [function() {}, bar] }",
     );
     test_same(
         "function wrapper(bar) { Object.defineProperty(globalThis, 'foo', { value: () => { y = 1 } }); var x = foo, y = bar; return [x, y] }",
@@ -397,6 +397,7 @@ fn test_inline_eval_alias_stays_indirect() {
         "function f(a) { const e = eval; return e?.('typeof a'); }",
         "function f(a) { return eval?.('typeof a'); }",
     );
+    test("function f() { const e = eval; return e``; }", "function f() { return eval``; }");
     test_script(
         "function f(a, eval) { const e = eval; return e('typeof a'); }",
         "function f(a, eval) { return (0, eval)('typeof a'); }",
@@ -448,8 +449,9 @@ fn test_inline_read_before_await_tdz() {
     // Mirrors the upstream repro shape: `init` is called in an earlier
     // declaration's initializer (`let p = init(), v = ...`), before `v` is
     // initialized, so `v` is in its TDZ when `init` runs.
-    test_same(
+    test(
         "import { bar } from 'x'; let p = init(bar), v = ext(); async function init(fn) { let num = await foo(); fn(v, num) } export { p }",
+        "import { bar } from 'x'; let p = async function(fn) { let num = await foo(); fn(v, num); }(bar), v = ext(); export { p };",
     );
     test_same(
         "let v = ext(); export async function init(fn) { let num = await foo(); fn(v, num) }",
@@ -467,12 +469,14 @@ fn test_inline_read_before_await_tdz() {
     // TDZ, while the original resumes after `key` has been initialized.
     // `+ext()` gives the key a known primitive type, while the export keeps the
     // binding read in place so this exercises the TDZ guard itself.
-    test_same(
+    test(
         "let p = init({}); export let key = +ext(); async function init(obj) { let num = await foo(); obj[key] = num } export { p }",
+        "let p = async function(obj) { let num = await foo(); obj[key] = num; }({}); export let key = +ext(); export { p };",
     );
     // A yielded value has the same ordering hazard.
-    test_same(
+    test(
         "let iter = init({}), first = iter.next(); export let key = +ext(); function* init(obj) { let num = yield foo(); obj[key] = num } iter.next(0); export { first }",
+        "let iter = function*(obj) { let num = yield foo(); obj[key] = num; }({}), first = iter.next(); export let key = +ext(); iter.next(0); export { first };",
     );
     // `var` / parameter bindings are not TDZ-subject, so reordering the read
     // past the await is safe and still merges.
@@ -699,14 +703,7 @@ fn integration() {
         return args.concat(0)
         }
     ",
-        "
-        export function foo() {
-                return bar([...arguments]);
-        }
-        function bar(args) {
-                return args.concat(0);
-        }
-    ",
+        "export function foo() { return [...arguments, 0]; }",
     );
     test(
         "
@@ -837,15 +834,14 @@ fn inline_single_use_variable_past_function_declarations() {
             }
         }
         outer(true);",
-        "function outer(cond) {
+        "(function(cond) {
             function readF() { return f; }
             if (cond) {
                 var x = readF();
                 function f() {}
                 return x;
             }
-        }
-        outer(!0);",
+        })(!0);",
         SourceType::cjs(),
         &default_options(),
     );

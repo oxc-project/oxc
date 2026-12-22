@@ -68,7 +68,7 @@ impl Walk {
     }
 
     #[cpu_version(Generic)]
-    pub(super) fn type_op(&mut self, pos: usize, c: u8, len: usize) -> usize {
+    pub(super) fn type_op(&mut self, tokens: &TokensView, pos: usize, c: u8, len: usize) -> usize {
         let top = self.top_kind();
         match c {
             b'(' => {
@@ -105,7 +105,7 @@ impl Walk {
             b'}' => {
                 if top != FrameKind::TypeLit {
                     self.pop_virtual();
-                    self.close_brace();
+                    self.close_brace(tokens, pos);
                 } else if self.pop().is_interface {
                     // Interface body done: statement over.
                     self.end_statement();

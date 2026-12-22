@@ -29,6 +29,7 @@ src:
   - 'crates/oxc_minifier/src/**/*.rs'
   - 'crates/oxc_parser/src/**/*.rs'
   - 'crates/oxc_regular_expression/src/**/*.rs'
+  - 'crates/oxc_semantic/src/**/*.rs'
   - 'crates/oxc_span/src/**/*.rs'
   - 'crates/oxc_str/src/**/*.rs'
   - 'crates/oxc_syntax/src/**/*.rs'
