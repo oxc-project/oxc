@@ -1514,7 +1514,7 @@ impl GenExpr for Expression<'_> {
 impl GenExpr for ParenthesizedExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         if !p.comments.is_empty() && p.has_leading_or_trailing_comments(self.expression.node_id()) {
-            p.print_parenthesized_expression(&self.expression, ctx);
+            p.print_parenthesized_expression(&self.expression, ctx - Context::FORBID_IN);
         } else {
             self.expression.print_expr(p, precedence, ctx);
         }
@@ -2246,6 +2246,9 @@ impl GenExpr for YieldExpression<'_> {
                     p.print_restricted_argument(argument, Precedence::Yield, argument_ctx);
                 }
             }
+            if wrap {
+                p.print_inline_trailing_comments(self.node_id());
+            }
         });
     }
 }
@@ -2597,15 +2600,20 @@ impl Gen for AssignmentTargetRest<'_> {
 
 impl GenExpr for SequenceExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        p.wrap(precedence >= self.precedence(), |p| {
+        let wrap = precedence >= self.precedence();
+        p.wrap(wrap, |p| {
             let ctx = ctx.and_forbid_call(false);
+            let ctx = if wrap { ctx - Context::FORBID_IN } else { ctx };
             for (index, item) in self.expressions.iter().enumerate() {
                 if index == 0 && p.has_leading_comments(item.node_id()) {
                     p.print_parenthesized_expression(item, ctx);
                 } else {
                     item.print_expr(p, Precedence::Lowest, ctx);
                 }
-                let Some(next) = self.expressions.get(index + 1) else { break };
+                let Some(next) = self.expressions.get(index + 1) else {
+                    p.print_inline_trailing_comments(item.node_id());
+                    break;
+                };
                 let mut trailing = p.take_comments(item.node_id(), Slot::Trailing);
                 if index + 2 == self.expressions.len()
                     && let Some(dangling) = p.take_comments(self.node_id(), Slot::Dangling)
@@ -2625,6 +2633,9 @@ impl GenExpr for SequenceExpression<'_> {
                     p.print_comma();
                     p.print_expression_comments(next, true);
                 }
+            }
+            if wrap {
+                p.print_inline_trailing_comments(self.node_id());
             }
         });
     }

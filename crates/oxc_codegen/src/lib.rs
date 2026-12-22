@@ -850,7 +850,11 @@ impl<'a> Codegen<'a> {
                 if new.pure && self.annotation_breaks_line(new.node_id()) => {}
             _ => self.print_leading_comments_before_expression(expr),
         }
-        expr.print_expr(self, precedence, ctx);
+        if self.restricted_argument.is_wrapped() {
+            self.print_expression(expr);
+        } else {
+            expr.print_expr(self, precedence, ctx);
+        }
         self.print_inline_trailing_comments(expr.node_id());
         if self.restricted_argument.is_wrapped() {
             self.print_ascii_byte(b')');
