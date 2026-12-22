@@ -1,0 +1,129 @@
+name: Factory relay
+
+# Forwards issue and pull request events to the factory's `POST /webhook`, signed with the
+# webhook secret the way a GitHub App delivery is. This is oxc's copy of oxc-factory's
+# `.github/workflows/relay.yml`, cut down to the agents oxc turns on in `.agents/environment.json`
+# (triage, plan, build and review, with review limited to the factory's own pull requests):
+# `plan: run`, `plan: approved`, `plan: stop` and `implement: run` added to an issue, a tick in a
+# plan's status comment, a quote-reply of a plan's question or task, a writer's `/plan` comment, a
+# build branch's pull request closing and a merged pull request's closing go to the plan agent,
+# other issue events to triage, a writer's `/fix` comment on a build pull request to review, which
+# hands it to the plan agent, and other pull requests to review. Every person's new comment on an
+# issue is forwarded too: oxc's config re-runs triage on any comment (`triage.rerun.any_comment`),
+# and only triage's route can read that.
+#
+# It needs no App webhook, and it can reach a Worker behind Cloudflare Access: when
+# CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are set, it sends that service token.
+#
+# It runs with secrets on events anyone can cause, issues and comments from anyone included.
+# So it never checks out code and never puts event text into a command: the payload reaches
+# curl as a file. The factory's route() functions decide what starts a run; the `if` below only
+# skips events every one of them always ignores.
+#
+# A writer's `/plan` comment is matched with `contains()`, not `startsWith()`: GitHub expressions
+# have no trim, so leading whitespace or a quote marker must not hide the command. A comment that
+# only mentions `/plan` is forwarded too, and the plan agent's route drops it: it reads the first
+# line alone.
+#
+# Pull request events come through `pull_request`. Under it a fork's run gets no secrets, so the
+# `if` skips pull requests whose head is in another repository: they get no automatic review,
+# and a writer's `/review` comment still starts one. A same-repository pull request runs this
+# file as its merge ref has it, so its branch can change it for its own run; only people who
+# can push can open one, and they can reach the secrets anyway.
+#
+# GitHub runs no `pull_request` workflow for a pull request with merge conflicts, not even for
+# its closing. A merged pull request has no conflicts, so its closing does run this workflow:
+# the `if` forwards a closed pull request GitHub reports merged, whatever its head branch,
+# because a person's pull request names the person task it closes out in its body and comes from
+# a branch of the person's choosing. A closed pull request that did not merge is forwarded only
+# from a build branch, the one closing every `route()` acts on.
+#
+# oxc turns the rebase and captain agents off, so this file does not relay their events: there
+# is no `pull_request_target` `labeled` for `merge: run`, no `/merge` comment, and no
+# `@oxc-captain` mention. Turn an agent on in `.agents/environment.json` and add its clauses
+# here from oxc-factory's own relay file.
+on:
+  issues:
+    types: [opened, reopened, labeled]
+  issue_comment:
+    types: [created, edited]
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+
+permissions: {}
+
+jobs:
+  relay:
+    name: relay
+    if: >-
+      github.event.sender.type != 'Bot' &&
+      ((github.event_name == 'issues' &&
+      (github.event.action != 'labeled' || github.event.label.name == 'implement: run' ||
+      github.event.label.name == 'plan: run' || github.event.label.name == 'plan: approved' ||
+      github.event.label.name == 'plan: stop')) ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      ((github.event.action != 'closed' && !github.event.pull_request.draft) ||
+      (github.event.action == 'closed' &&
+      (github.event.pull_request.merged ||
+      startsWith(github.event.pull_request.head.ref, 'factory/build-'))))) ||
+      (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+      contains(join(github.event.issue.labels.*.name, ','), 'plan:') &&
+      ((github.event.action == 'edited' && github.event.comment.user.type == 'Bot') ||
+      (github.event.action == 'created' && (contains(github.event.comment.body, 'Question q') ||
+      contains(github.event.comment.body, 'Task t') ||
+      contains(github.event.comment.body, '/plan'))))) ||
+      (github.event_name == 'issue_comment' && github.event.action != 'edited' &&
+      github.event.issue.pull_request &&
+      (contains(github.event.comment.body, '/review') ||
+      contains(github.event.comment.body, '/fix'))) ||
+      (github.event_name == 'issue_comment' && github.event.action == 'created' &&
+      !github.event.issue.pull_request))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Forward to the factory
+        env:
+          # The deployed factory Worker's URL, e.g. https://factory.<subdomain>.workers.dev
+          FACTORY_URL: ${{ vars.FACTORY_URL }}
+          FACTORY_WEBHOOK_SECRET: ${{ secrets.FACTORY_WEBHOOK_SECRET }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          EVENT: ${{ github.event_name }}
+          # One delivery per relay run: re-running this job redelivers, and the factory dedupes it.
+          DELIVERY: actions-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FACTORY_URL" ] || [ -z "$FACTORY_WEBHOOK_SECRET" ]; then
+            echo "::error::Set the FACTORY_URL variable and the FACTORY_WEBHOOK_SECRET secret"; exit 1
+          fi
+          # Secrets stay off command lines: node reads the key from the environment, and curl
+          # reads the headers from a private file.
+          signature=$(node -e '
+            const { createHmac } = require("node:crypto");
+            const { readFileSync } = require("node:fs");
+            const body = readFileSync(process.env.GITHUB_EVENT_PATH);
+            process.stdout.write(createHmac("sha256", process.env.FACTORY_WEBHOOK_SECRET).update(body).digest("hex"));
+          ')
+          umask 077
+          headers="$RUNNER_TEMP/factory-headers"
+          response="$RUNNER_TEMP/factory-response"
+          trap 'rm -f "$headers" "$response"' EXIT
+          {
+            echo "Content-Type: application/json"
+            echo "X-GitHub-Event: $EVENT"
+            echo "X-GitHub-Delivery: $DELIVERY"
+            echo "X-Hub-Signature-256: sha256=$signature"
+            if [ -n "$CF_ACCESS_CLIENT_ID" ]; then
+              echo "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID"
+              echo "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"
+            fi
+          } > "$headers"
+          status=$(curl -sS -o "$response" -w '%{http_code}' -X POST -H @"$headers" \
+            --data-binary @"$GITHUB_EVENT_PATH" "${FACTORY_URL%/}/webhook")
+          # A redirect or 403 here is Cloudflare Access turning the request away.
+          if [[ "$status" != 2* ]]; then
+            echo "::error::The factory answered HTTP $status: $(head -c 300 "$response")"; exit 1
+          fi
+          echo "Delivered $EVENT as $DELIVERY: $(cat "$response")"
+          echo "Delivered \`$EVENT\` as \`$DELIVERY\`: \`$(cat "$response")\`" >> "$GITHUB_STEP_SUMMARY"
