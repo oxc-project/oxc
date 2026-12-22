@@ -126,19 +126,19 @@ fn test_comments_preserved_once_and_idempotent() {
         "<Foo // name\n id={x} /* last */ />;",
         "< /* open */ >< /* name */ Foo a /* key */= /* value */ {x /* end */} /></ /* close */ >;",
     ] {
-        for (minify, preserve_parens) in
-            [(false, true), (true, true), (false, false), (true, false)]
-        {
-            let (first, original) = print_and_collect_comments(source, minify, preserve_parens);
-            let (second, printed) = print_and_collect_comments(&first, minify, preserve_parens);
-            assert_eq!(
-                printed, original,
-                "{source}\n{first}\nminify={minify} preserve_parens={preserve_parens}"
-            );
-            assert_eq!(
-                first, second,
-                "{source}\nminify={minify} preserve_parens={preserve_parens}"
-            );
+        for preserve_parens in [true, false] {
+            for minify in [false, true] {
+                let (first, original) = print_and_collect_comments(source, minify, preserve_parens);
+                let (second, printed) = print_and_collect_comments(&first, minify, preserve_parens);
+                assert_eq!(
+                    printed, original,
+                    "{source}\n{first}\nminify={minify} preserve_parens={preserve_parens}"
+                );
+                assert_eq!(
+                    first, second,
+                    "{source}\nminify={minify} preserve_parens={preserve_parens}"
+                );
+            }
         }
     }
     test("function f(){return (// c\nx);}", "function f() {\n\treturn (\n\t// c\n\tx);\n}\n");
