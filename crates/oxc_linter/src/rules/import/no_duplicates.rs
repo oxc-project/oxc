@@ -757,11 +757,6 @@ fn test() {
         (r"import type * as something from './foo'; import { y } from './foo';", None),
         (r"import y from './foo'; import type * as something from './foo';", None),
         (r"import { y } from './foo'; import type * as something from './foo';", None),
-        // A type-only namespace import and a value namespace import cannot be
-        // merged into one statement, so they are not duplicates.
-        // See https://github.com/oxc-project/oxc/issues/31944
-        (r"import type * as something from './foo'; import * as other from './foo';", None),
-        (r"import * as other from './foo'; import type * as something from './foo';", None),
         // A type-only import is not a duplicate of a bare side-effect import.
         (r"import type { Foo } from './foo'; import './foo';", None),
         (
@@ -800,6 +795,21 @@ import { compile as compileNoMacro } from "../src/macro.ts";"#,
         (r"import * as x from './foo' with { type: 'json' }; import * as y from './foo';", None),
         (
             r"import './foo'; import type { Foo } from './foo'; import { Bar } from './foo' with { type: 'macro' };",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
+        (r"import type * as React from 'react'; import { type ReactElement } from 'react'", None),
+        (r"import type * as ReactTypes from 'react'; import * as ReactRuntime from 'react'", None),
+        (
+            r"import type React from 'react'; import { type ReactElement } from 'react'",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
+        (
+            r"import type ReactTypes from 'react'; import ReactRuntime from 'react'",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
+        (r"import * as ReactRuntime from 'react'; import type * as ReactTypes from 'react'", None),
+        (
+            r"import type * as ReactTypes from 'react'; import * as ReactRuntime from 'react'",
             Some(json!([{ "prefer-inline": true }])),
         ),
     ];
@@ -1063,6 +1073,22 @@ import { compile as compileNoMacro } from "../src/macro.ts";"#,
             None,
         ),
         (r"import '}{'; import '}{';", None),
+        (r"import { x } from './bar'; import { y } from './bar.js';", None),
+        (
+            r#"import { Foo } from "someImport";
+import {
+  BarLongNameToEnsureLineBreak,
+  BazManLongNameToEnsureLineBreak,
+} from "someImport";
+import { Qux } from "someImport";
+"#,
+            None,
+        ),
+        (r"import type * as React from './foo'; import type * as ReactDOM from './foo'", None),
+        (
+            r"import type {Observable} from './foo'; import {from} from './foo'",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
     ];
 
     let fix = vec![
@@ -1134,12 +1160,6 @@ import type {Bar // comment
         (
             r"import * as ns1 from './foo'; import * as ns2 from './foo'",
             r"import * as ns1 from './foo'; import * as ns2 from './foo'",
-            None,
-        ),
-        // Two type-only namespace imports also cannot be merged.
-        (
-            r"import type * as ns1 from './foo'; import type * as ns2 from './foo'",
-            r"import type * as ns1 from './foo'; import type * as ns2 from './foo'",
             None,
         ),
         // Conflicting default names cannot be merged.
@@ -1270,6 +1290,30 @@ import { /* }{ */ y } from '}{';",
             "import { a } from 'foo';\nimport { b, // note\u{2029} c } from 'foo';",
             "import { a,b,// note\u{2029} c\n } from 'foo';\n",
             None,
+        ),
+        (
+            r#"import { Foo } from "someImport";
+import {
+  BarLongNameToEnsureLineBreak,
+  BazManLongNameToEnsureLineBreak,
+} from "someImport";
+import { Qux } from "someImport";
+"#,
+            r#"import { Foo,
+  BarLongNameToEnsureLineBreak,
+  BazManLongNameToEnsureLineBreak,Qux } from "someImport";
+"#,
+            None,
+        ),
+        (
+            r"import type * as React from './foo'; import type * as ReactDOM from './foo'",
+            r"import type * as React from './foo'; import type * as ReactDOM from './foo'",
+            None,
+        ),
+        (
+            r"import type {Observable} from './foo'; import {from} from './foo'",
+            r"import {type Observable,from} from './foo'; ",
+            Some(json!([{ "prefer-inline": true }])),
         ),
     ];
 
