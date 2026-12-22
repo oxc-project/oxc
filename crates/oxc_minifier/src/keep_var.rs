@@ -1,6 +1,6 @@
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::{ast::*, builder::GetAstBuilder};
-use oxc_ast_visit::{VisitJs, walk_js};
+use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::BoundNames;
 use oxc_span::{SPAN, Span};
 use oxc_str::Ident;
@@ -15,14 +15,13 @@ use crate::traverse_context::redeclared_symbols;
 pub struct KeepVar<'a> {
     vars: Vec<(Ident<'a>, Span, SymbolId)>,
     single_declaration_id: Option<NodeId>,
-    /// Plain function declarations visited in the removed subtree, along with the
-    /// innermost lexical scope entered while walking to them.
+    /// Plain function declarations visited in the removed subtree, along with their
+    /// own scope, whose parent is the scope that declares them.
     ///
     /// In sloppy-mode JavaScript, Annex B.3.2 / B.3.3 / B.3.4 hoists a `var`
     /// binding for these declarations into the enclosing var scope unless a
     /// lexical declaration blocks the hoist.
-    functions: Vec<(Ident<'a>, Span, SymbolId, Option<ScopeId>)>,
-    current_scope_id: Option<ScopeId>,
+    functions: Vec<(Ident<'a>, Span, SymbolId, ScopeId)>,
 }
 
 impl<'a> VisitJs<'a> for KeepVar<'a> {
@@ -49,60 +48,6 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
     /// A `var` in an expression belongs to a function in it.
     fn visit_expression(&mut self, _: &Expression<'a>) {}
 
-    fn visit_block_statement(&mut self, it: &BlockStatement<'a>) {
-        let prev = self.current_scope_id;
-        if let Some(scope_id) = it.scope_id.get() {
-            self.current_scope_id = Some(scope_id);
-        }
-        walk_js::walk_block_statement(self, it);
-        self.current_scope_id = prev;
-    }
-
-    fn visit_for_statement(&mut self, it: &ForStatement<'a>) {
-        let prev = self.current_scope_id;
-        if let Some(scope_id) = it.scope_id.get() {
-            self.current_scope_id = Some(scope_id);
-        }
-        walk_js::walk_for_statement(self, it);
-        self.current_scope_id = prev;
-    }
-
-    fn visit_for_in_statement(&mut self, it: &ForInStatement<'a>) {
-        let prev = self.current_scope_id;
-        if let Some(scope_id) = it.scope_id.get() {
-            self.current_scope_id = Some(scope_id);
-        }
-        walk_js::walk_for_in_statement(self, it);
-        self.current_scope_id = prev;
-    }
-
-    fn visit_for_of_statement(&mut self, it: &ForOfStatement<'a>) {
-        let prev = self.current_scope_id;
-        if let Some(scope_id) = it.scope_id.get() {
-            self.current_scope_id = Some(scope_id);
-        }
-        walk_js::walk_for_of_statement(self, it);
-        self.current_scope_id = prev;
-    }
-
-    fn visit_switch_statement(&mut self, it: &SwitchStatement<'a>) {
-        let prev = self.current_scope_id;
-        if let Some(scope_id) = it.scope_id.get() {
-            self.current_scope_id = Some(scope_id);
-        }
-        walk_js::walk_switch_statement(self, it);
-        self.current_scope_id = prev;
-    }
-
-    fn visit_catch_clause(&mut self, it: &CatchClause<'a>) {
-        let prev = self.current_scope_id;
-        if let Some(scope_id) = it.scope_id.get() {
-            self.current_scope_id = Some(scope_id);
-        }
-        walk_js::walk_catch_clause(self, it);
-        self.current_scope_id = prev;
-    }
-
     fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
         if it.kind.is_var() {
             self.single_declaration_id = self.vars.is_empty().then(|| it.node_id());
@@ -115,12 +60,7 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
 
 impl<'a> KeepVar<'a> {
     pub fn new() -> Self {
-        Self {
-            vars: std::vec![],
-            single_declaration_id: None,
-            functions: std::vec![],
-            current_scope_id: None,
-        }
+        Self { vars: std::vec![], single_declaration_id: None, functions: std::vec![] }
     }
 
     fn collect_function_declaration(&mut self, it: &Function<'a>) {
@@ -129,7 +69,7 @@ impl<'a> KeepVar<'a> {
             && !it.generator
             && let Some(id) = &it.id
         {
-            self.functions.push((id.name, id.span, id.symbol_id(), self.current_scope_id));
+            self.functions.push((id.name, id.span, id.symbol_id(), it.scope_id()));
         }
     }
 
@@ -160,26 +100,7 @@ impl<'a> KeepVar<'a> {
                 if self.vars.iter().any(|(existing_name, _, _)| *existing_name == name) {
                     continue;
                 }
-                let start_scope_id = func_scope_id.unwrap_or(scope_id);
-                let mut blocked_by_lexical = false;
-                for ancestor in scoping.scope_ancestors(start_scope_id) {
-                    if ctx.state.removed_lexicals.contains(&(ancestor, name)) {
-                        blocked_by_lexical = true;
-                        break;
-                    }
-                    if let Some(binding_id) = scoping.get_binding(ancestor, name)
-                        && scoping
-                            .symbol_flags(binding_id)
-                            .intersects(SymbolFlags::BlockScopedVariable | SymbolFlags::Class)
-                    {
-                        blocked_by_lexical = true;
-                        break;
-                    }
-                    if Some(ancestor) == var_scope_id {
-                        break;
-                    }
-                }
-                if blocked_by_lexical {
+                if Self::is_hoist_blocked(name, symbol_id, func_scope_id, scope_id, ctx) {
                     continue;
                 }
                 let resolved_symbol_id = var_scope_id
@@ -228,6 +149,62 @@ impl<'a> KeepVar<'a> {
             declaration.set_node_id(id);
         }
         Some(declaration)
+    }
+
+    /// Whether a `var` for the removed function `symbol_id` would conflict with another
+    /// declaration of `name`, so Annex B does not hoist it. `scope_id` is where the `var`
+    /// would be placed.
+    fn is_hoist_blocked(
+        name: Ident<'a>,
+        symbol_id: SymbolId,
+        func_scope_id: ScopeId,
+        scope_id: ScopeId,
+        ctx: &crate::TraverseCtx<'a>,
+    ) -> bool {
+        let scoping = ctx.scoping();
+        // `if (x) function f() {}` shares its symbol with a function of the block around it.
+        if !scoping.symbol_redeclarations(symbol_id).is_empty()
+            && scoping.scope_parent_id(func_scope_id).is_some_and(|parent| {
+                !scoping.scope_flags(parent).is_var()
+                    && scoping.scope_ancestors(scope_id).any(|id| id == parent)
+            })
+        {
+            return true;
+        }
+        for ancestor in scoping.scope_ancestors(func_scope_id).skip(1) {
+            if ctx.state.removed_lexicals.contains(&(ancestor, name)) {
+                return true;
+            }
+            let binding = scoping.get_binding(ancestor, name);
+            let flags = binding.map_or(SymbolFlags::empty(), |id| scoping.symbol_flags(id));
+            if flags.intersects(SymbolFlags::BlockScopedVariable | SymbolFlags::Class) {
+                return true;
+            }
+            let scope_flags = scoping.scope_flags(ancestor);
+            if scope_flags.is_var() {
+                // A parameter, another `var` or the implicit `arguments` already declares the
+                // name. With parameter expressions, a `var` would even be a separate binding.
+                if flags.contains(SymbolFlags::FunctionScopedVariable)
+                    || (name == "arguments" && scope_flags.is_function() && !scope_flags.is_arrow())
+                {
+                    return true;
+                }
+                // Semantic analysis binds a block function here instead of in its block, so
+                // this can be a function of a block around `scope_id`. It declares the name
+                // anyway.
+                return ancestor != scope_id && binding != Some(symbol_id) && flags.is_function();
+            }
+            // In a block, a function is a lexical declaration. Plain functions can share the
+            // block, so they only block the hoist from around the removed code.
+            if flags.contains(SymbolFlags::AsyncOrGeneratorFunction)
+                || (flags.is_function()
+                    && binding != Some(symbol_id)
+                    && scoping.scope_ancestors(scope_id).any(|id| id == ancestor))
+            {
+                return true;
+            }
+        }
+        false
     }
 
     /// The symbol for a regenerated `var` identifier placed in `scope_id`: the binding semantic

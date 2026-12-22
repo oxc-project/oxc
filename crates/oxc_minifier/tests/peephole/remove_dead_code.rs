@@ -803,3 +803,75 @@ fn test_keep_var_annex_b_function_declarations() {
         &options,
     );
 }
+
+#[test]
+fn test_keep_var_annex_b_function_conflicts() {
+    let script = SourceType::cjs().with_script(true);
+    let options = CompressOptions::smallest();
+
+    // A `var` next to the live function, `async function` or `let` is a syntax error. Nested
+    // dead functions declare the name once.
+    test_options_source_type(
+        "function t() { { function g() { return 1; } if (false) { function g() {} } console.log(g()); } return g; } console.log(t());",
+        "function t() { { function g() { return 1; } console.log(g()); } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { { function g() { return 1; } if (false) function g() {} console.log(g()); } return g; } console.log(t());",
+        "function t() { { function g() { return 1; } console.log(g()); } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { var g; { function g() { return 1; } if (false) { function g() {} } console.log(g()); } return g; } console.log(t());",
+        "function t() { var g; { function g() { return 1; } console.log(g()); } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { { async function g() {} if (false) { function g() {} } console.log(g, g); } return typeof g; } console.log(t());",
+        "function t() { { async function g() {} console.log(g, g); } return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { for (let g = foo(), h = bar(g, g); false;) if (bar()) function g() {} return typeof g; } console.log(t());",
+        "function t() { { let g = foo(); bar(g, g); } return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { function g() {} { function g() {} } } return g; } console.log(t());",
+        "function t() { var g; return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { var g; { function g() { return 1; } if (false) function g() {} console.log(g()); } return g; } console.log(t());",
+        "function t() { var g; { function g() { return 1; } console.log(g()); } return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Parameters and `arguments` already declare the name. With parameter expressions, a `var`
+    // would be a separate binding that `h` does not see.
+    test_options_source_type(
+        "function t(g = 1, h = () => g) { if (false) { function g() {} } g = 2; return h(); } console.log(t());",
+        "function t(g = 1, h = () => g) { return g = 2, h(); } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t({ g } = { g: 1 }, h = () => g) { if (false) function g() {} g = 2; return h(); } console.log(t());",
+        "function t({ g } = { g: 1 }, h = () => g) { return g = 2, h(); } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { function arguments() {} } return arguments.length; } console.log(t(4));",
+        "function t() { return arguments.length; } console.log(t(4));",
+        script,
+        &options,
+    );
+}
