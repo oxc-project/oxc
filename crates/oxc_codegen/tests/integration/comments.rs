@@ -83,6 +83,9 @@ fn test_comments_preserved_once_and_idempotent() {
         "/*0*/async /*1*/ function /*2*/ * /*3*/foo(/*4*/ a /*5*/, /*6*/) /*7*/ { /*8*/ }",
         "/* same */ /* same */",
         "const a = [,, /* hole */, /* last */];",
+        "[/* first */, // second\n,];",
+        "[, /* first */, // second\n];",
+        "[a, /* first */, // second\nb];",
         "a / /* @__PURE__ */ fn();",
         "(/* target */ obj[k] /* inner */) /* left */ += /* right */ (y /* value */);",
         "(x) // left\n= y;",
@@ -371,6 +374,7 @@ fn expression_operand_comments() {
 
 #[test]
 fn object_and_array_literal_comments() {
+    test("[a, /* first */, // second\nb];", "[\n\ta,\n\t/* first */ // second\n\t,\n\tb\n];\n");
     test_same("const o = { x /* key */: x };\n");
     test_same("const o = { [k /* inside */] /* outside */: v };\n");
     test_same("const o = { .../* spread */ value };\n");
