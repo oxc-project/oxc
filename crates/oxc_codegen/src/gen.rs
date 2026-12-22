@@ -3772,24 +3772,7 @@ impl Gen for TSTypeParameterDeclaration<'_> {
                 p.print_comma();
             }
         } else {
-            // A line comment after the comma can be attached to the last parameter.
-            let trailing = dangling
-                .as_ref()
-                .and(self.params.last())
-                .and_then(|last| p.take_comments(last.node_id(), Slot::Trailing));
-            p.indent();
-            p.print_multiline_list(&self.params, ctx);
-            if let Some(comments) = dangling {
-                p.print_comma();
-                if let Some(trailing) = trailing {
-                    p.print_standalone_comments(&trailing);
-                }
-                p.print_standalone_comments(&comments);
-            } else {
-                p.print_soft_newline();
-            }
-            p.dedent();
-            p.print_indent();
+            p.print_multiline_type_list(&self.params, dangling.as_deref(), ctx);
         }
         p.print_ascii_byte(b'>');
         p.print_inline_trailing_comments(self.node_id());
@@ -3797,6 +3780,31 @@ impl Gen for TSTypeParameterDeclaration<'_> {
 }
 
 impl Codegen<'_> {
+    fn print_multiline_type_list<T: Gen + GetNodeId>(
+        &mut self,
+        items: &[T],
+        dangling: Option<&[Comment]>,
+        ctx: Context,
+    ) {
+        // A line comment after the comma can be attached to the last item.
+        let trailing = dangling
+            .and(items.last())
+            .and_then(|last| self.take_comments(last.node_id(), Slot::Trailing));
+        self.indent();
+        self.print_multiline_list(items, ctx);
+        if let Some(comments) = dangling {
+            self.print_comma();
+            if let Some(trailing) = trailing {
+                self.print_standalone_comments(&trailing);
+            }
+            self.print_standalone_comments(comments);
+        } else {
+            self.print_soft_newline();
+        }
+        self.dedent();
+        self.print_indent();
+    }
+
     fn print_type_annotation(&mut self, annotation: &TSTypeAnnotation<'_>, ctx: Context) {
         self.print_comments_before_punctuation(annotation.node_id());
         self.print_colon();
@@ -3905,8 +3913,16 @@ impl Gen for TSArrayType<'_> {
 impl Gen for TSTupleType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_ascii_byte(b'[');
-        p.print_list(&self.element_types, ctx);
-        p.print_dangling_comments(self.node_id());
+        if self.element_types.is_empty() {
+            p.print_dangling_comments(self.node_id());
+        } else if p.options.minify {
+            p.print_list(&self.element_types, ctx);
+            p.print_dangling_comments_after_token(self.node_id());
+        } else if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+            p.print_multiline_type_list(&self.element_types, Some(&comments), ctx);
+        } else {
+            p.print_list(&self.element_types, ctx);
+        }
         p.print_ascii_byte(b']');
     }
 }
@@ -4875,12 +4891,13 @@ impl Gen for TSEnumDeclaration<'_> {
 impl Gen for TSEnumBody<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_inline_leading_comments(self.node_id());
+        let keep_comma = p.has_dangling_comments(self.node_id());
         p.print_braced_body(self.node_id(), self.span, self.members.is_empty(), |p| {
             for (index, member) in self.members.iter().enumerate() {
                 p.print_leading_comments(member.node_id());
                 p.print_indent();
                 member.print(p, ctx);
-                if index != self.members.len() - 1 {
+                if index != self.members.len() - 1 || keep_comma {
                     p.print_comma();
                 }
                 p.print_ts_member_end(member.node_id());

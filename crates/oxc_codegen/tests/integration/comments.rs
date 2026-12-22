@@ -144,6 +144,11 @@ fn test_comments_preserved_once_and_idempotent() {
         "type T<A,\n/* keep */\n> = A;",
         "function f<T, // first\n/* second */>() {}",
         "const f = <T,\n// keep\n>(x: T) => <A />;",
+        "enum E { A,\n// keep\n}",
+        "enum E { A, B = 1, // first\n/* second */ }",
+        "enum E { A // first\n// second\n/* third */, B }",
+        "type T = [A,\n/* keep */\n];",
+        "type T = [a: A, b: B, // first\n/* second */];",
         "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
         "const n /* count */: number /* units */ = 1;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
@@ -538,6 +543,7 @@ fn typescript_type_annotation_comments() {
 
 #[test]
 fn typescript_inline_type_comments() {
+    test("type T = [A,\n// keep\n];", "type T = [\n\tA,\n\t// keep\n];\n");
     test_same("type T = (x: unknown) => asserts /* name */ x is X;\n");
     test_same("type T<V,> = V extends infer U /* name */ extends X ? U : never;\n");
     let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
@@ -573,6 +579,11 @@ fn typescript_declaration_comments() {
         "enum E {\n\tA /* a */ = 1,\n\t\"B\" /* b */ = 2,\n\t[/* c */ \"C\" /* d */] = 3,\n\t[/* e */ `D` /* f */] = 4\n}\n",
     );
     test_same("enum E {\n\tA, // first\n\tB = /* value */ 2\n}\n");
+    test_same("enum E {\n\tA,\n\t// keep\n}\n");
+    test(
+        "enum E { A // first\n/* second */, B }",
+        "enum E {\n\tA, // first\n\t/* second */\n\tB\n}\n",
+    );
     test_same("enum E {\n\tA // key\n\t= 1\n}\n");
     test_same(
         "interface I {\n\treadonly /* key */ x /* optional */?: number; // first\n\tf /* call */(): void;\n}\n",
