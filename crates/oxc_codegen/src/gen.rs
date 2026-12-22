@@ -581,13 +581,9 @@ impl Gen for SwitchStatement<'_> {
         p.print_control_flow_expression(&self.discriminant, Precedence::Lowest);
         p.print_ascii_byte(b')');
         p.print_soft_space();
-        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
-        p.print_curly_braces(self.span, self.cases.is_empty() && dangling.is_none(), |p| {
+        p.print_braced_body(self.node_id(), self.span, self.cases.is_empty(), |p| {
             for case in &self.cases {
                 case.print(p, ctx);
-            }
-            if let Some(comments) = dangling {
-                p.print_standalone_comments(&comments);
             }
         });
         p.print_soft_newline();
@@ -3429,13 +3425,8 @@ impl Gen for StaticBlock<'_> {
         p.add_source_mapping(self.span);
         p.print_str("static");
         p.print_soft_space();
-        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
-        let single_line = self.body.is_empty() && dangling.is_none();
-        p.print_curly_braces(self.span, single_line, |p| {
+        p.print_braced_body(self.node_id(), self.span, self.body.is_empty(), |p| {
             p.print_stmts(&self.body, ctx);
-            if let Some(comments) = dangling {
-                p.print_standalone_comments(&comments);
-            }
         });
         p.needs_semicolon = false;
     }
@@ -3895,22 +3886,6 @@ impl Codegen<'_> {
         annotation.print(self, ctx);
     }
 
-    fn print_ts_body(
-        &mut self,
-        id: NodeId,
-        span: Span,
-        empty: bool,
-        print: impl FnOnce(&mut Self),
-    ) {
-        let dangling = self.take_comments(id, Slot::Dangling);
-        self.print_curly_braces(span, empty && dangling.is_none(), |p| {
-            print(p);
-            if let Some(comments) = dangling {
-                p.print_standalone_comments(&comments);
-            }
-        });
-    }
-
     fn print_ts_members(
         &mut self,
         id: NodeId,
@@ -3918,7 +3893,7 @@ impl Codegen<'_> {
         members: &[TSSignature<'_>],
         ctx: Context,
     ) {
-        self.print_ts_body(id, span, members.is_empty(), |p| {
+        self.print_braced_body(id, span, members.is_empty(), |p| {
             for member in members {
                 p.print_leading_comments(member.node_id());
                 p.print_indent();
@@ -4815,7 +4790,7 @@ fn print_ts_module_attributes(attributes: &WithClause<'_>, p: &mut Codegen, ctx:
     // ESTree exposes only the entries. Anchor braces to the first and last entries
     // so native and ESTree codegen produce the same source maps.
     let span = Span::new(first.span.start, attributes.with_entries.last().unwrap().span.end);
-    p.print_ts_body(attributes.node_id(), span, false, |p| {
+    p.print_braced_body(attributes.node_id(), span, false, |p| {
         for attribute in &attributes.with_entries {
             p.print_leading_comments(attribute.node_id());
             p.print_indent();
@@ -4880,7 +4855,7 @@ impl Gen for TSModuleBlock<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_inline_leading_comments(self.node_id());
         let is_empty = self.directives.is_empty() && self.body.is_empty();
-        p.print_ts_body(self.node_id(), self.span, is_empty, |p| {
+        p.print_braced_body(self.node_id(), self.span, is_empty, |p| {
             p.print_directives_and_statements(&self.directives, &self.body, ctx);
         });
         p.needs_semicolon = false;
@@ -5006,7 +4981,7 @@ impl Gen for TSEnumDeclaration<'_> {
 impl Gen for TSEnumBody<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_inline_leading_comments(self.node_id());
-        p.print_ts_body(self.node_id(), self.span, self.members.is_empty(), |p| {
+        p.print_braced_body(self.node_id(), self.span, self.members.is_empty(), |p| {
             for (index, member) in self.members.iter().enumerate() {
                 p.print_leading_comments(member.node_id());
                 p.print_indent();
