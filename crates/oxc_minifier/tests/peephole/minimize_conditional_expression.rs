@@ -90,6 +90,10 @@ fn minimize_conditional_exprs() {
         "v = function(a) { return a != null ? a.b.c[d](e) : undefined }",
         "v = function(a) { return a?.b.c[d](e) }",
     );
+    test(
+        "function f(x) { return (x == null ? undefined : x.m)() }",
+        "function f(x) { return (0, x?.m)() }",
+    );
     test("var a; v = (a = _a) != null ? a.b.c[d](e) : undefined", "var a; v = (a = _a)?.b.c[d](e)");
     test("v = a != null ? a.b.c[d](e) : undefined", "v = a == null ? void 0 : a.b.c[d](e)"); // accessing global `a` may have a getter with side effects
     test(
