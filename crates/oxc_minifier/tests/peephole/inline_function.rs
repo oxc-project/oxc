@@ -447,8 +447,8 @@ fn nested_direct_calls() {
         "export function run(x) { return outer(x); }
         function outer(x) { return inner(x); }
         function inner(x) { return read(x); }",
-        "export function run(x) { return function(x) { return function(x) { return read(x); }(x); }(x); }",
-        1,
+        "export function run(x) { return read(x); }",
+        4,
         &CompressOptions::smallest(),
     );
     test_smallest(
@@ -457,7 +457,7 @@ fn nested_direct_calls() {
     );
     test_smallest(
         "function f(x) { return g(x); } export function outer(a) { return f(a); }",
-        "export function outer(a) { return function(x) { return g(x); }(a); }",
+        "export function outer(a) { return g(a); }",
     );
     test_smallest(
         "function f(t) { return normalize(t); } export function run(t) { if (!t) return; var item = f(t); use(item, item.a); }",
@@ -477,7 +477,7 @@ fn nested_direct_calls() {
     );
     test_smallest(
         "function a(x) { return b(x); } function b(x) { return a(x); } export function run(x) { return a(x); }",
-        "function a(x) { return function(x) { return a(x); }(x); } export function run(x) { return a(x); }",
+        "function a(x) { return a(x); } export function run(x) { return a(x); }",
     );
     test_smallest(
         "function f() { return g(); } function h() { return k(); } export const run = () => use(f(), h);",
@@ -720,7 +720,7 @@ fn nested_call_captures() {
         "export function run(read) { return outer(read); }
         function outer(x) { return inner(x); }
         function inner(x) { return read(x); }",
-        "export function run(read) { return function(x) { return inner(x); }(read); }
+        "export function run(read) { return inner(read); }
         function inner(x) { return read(x); }",
     );
     test_same_smallest(

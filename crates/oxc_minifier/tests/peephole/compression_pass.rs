@@ -1,6 +1,6 @@
 use crate::{
-    CompressOptions, test_options, test_options_with_iterations, test_smallest,
-    test_unspanned_bindings,
+    CompressOptions, test_options, test_options_once_with_iterations, test_options_with_iterations,
+    test_smallest, test_unspanned_bindings,
 };
 
 #[test]
@@ -145,17 +145,22 @@ fn iteration_counts() {
 
 #[test]
 fn inline_nested_call_in_forward_declaration_in_same_pass() {
-    test_options_with_iterations(
-        "export function create() {
-            return run;
-            function run(value) { return helper(value); }
-            function helper(value) { return transform(value); }
-        }",
+    let source = "export function create() {
+        return run;
+        function run(value) { return helper(value); }
+        function helper(value) { return transform(value); }
+    }";
+    test_options_once_with_iterations(
+        source,
         "export function create() {
             return function(value) { return function(value) { return transform(value); }(value); };
         }",
-        1,
-        &CompressOptions::smallest(),
+        0,
+        &CompressOptions { max_iterations: Some(0), ..CompressOptions::smallest() },
+    );
+    test_smallest(
+        source,
+        "export function create() { return function(value) { return transform(value); }; }",
     );
 }
 

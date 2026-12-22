@@ -807,7 +807,7 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
                         if self.ctx.scoping().get_resolved_reference_ids(id.symbol_id()).len() > 1)
                 })
                 && let Some(block) =
-                    PeepholeOptimizations::take_iife_block(call, self.destination, self.ctx)
+                    PeepholeOptimizations::take_iife_block(it, self.destination, self.ctx)
             {
                 self.ctx.replace_statement(it, block);
             }
