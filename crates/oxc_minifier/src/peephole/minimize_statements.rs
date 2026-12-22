@@ -1590,6 +1590,13 @@ impl<'a> PeepholeOptimizations {
             is_export |= ctx.state.symbols.is_implicitly_observable(id.symbol_id());
         };
         match stmt {
+            // Every `using` binding is implicitly observable because of disposal, so only one
+            // that something still refers to (such as `export { a }`) can be exported.
+            Statement::VariableDeclaration(declaration) if declaration.kind.is_using() => {
+                declaration.bound_names(&mut |id| {
+                    is_export |= !ctx.symbol_has_no_live_references(id.symbol_id());
+                });
+            }
             Statement::VariableDeclaration(declaration) if declaration.kind.is_lexical() => {
                 declaration.bound_names(&mut visit);
             }
