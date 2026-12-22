@@ -5,7 +5,7 @@
 //!
 //! - `structs.rs`, `enums.rs`, `primitives.rs`, `options.rs`, `vecs.rs`: Deserializer functions
 //!   for each kind of type.
-//! - `strings.rs`: JS code and constants for deserializing strings.
+//! - `strings.rs`: Deserializers for strings.
 //! - `deser_expr.rs`: JS expressions which deserialize a value where it's used.
 //! - `pos.rs`: JS expressions for positions in the buffer.
 //! - `deser_name.rs`: Names of deserializer functions.
@@ -58,7 +58,7 @@ use loc_field_adder::LocFieldAdder;
 use options::generate_option;
 use post_process::PostProcess;
 use primitives::generate_primitive;
-use strings::STRING_DECODE_CROSSOVER;
+use strings::generate_string_decode_arrays;
 use structs::generate_struct;
 use tables::regexp_flags_string;
 use vecs::generate_vec;
@@ -196,10 +196,6 @@ fn generate_deserializers(
 
         const {{ fromCharCode }} = String,
             {{ utf8Slice, latin1Slice }} = Buffer.prototype;
-
-        // Strings of up to this many bytes are decoded with `fromCharCode`, and longer strings
-        // with `utf8Slice`. See `deserializeStrSlow` for how this value was chosen.
-        const STRING_DECODE_CROSSOVER = {STRING_DECODE_CROSSOVER};
 
         /* IF LINTER */
         const AstNode = class {{
@@ -353,7 +349,7 @@ fn generate_deserializers(
     let enum_payloads = FieldlessEnums::new(estree_derive_id, schema);
     let enum_payloads_values = enum_payloads.values.join(", ");
     let regexp_flags = regexp_flags_string();
-    let string_decode_arrays_len = STRING_DECODE_CROSSOVER + 1;
+    let string_decode_arrays = generate_string_decode_arrays();
 
     // Tables which all deserializers share
     #[rustfmt::skip]
@@ -370,13 +366,7 @@ fn generate_deserializers(
         // creates. That covers the flags of almost all `RegExp`s. The rest are sequential strings.
         export const REGEXP_FLAGS = {regexp_flags}.split('.');
 
-        // Arrays used by `deserializeStrSlow` for passing to `String.fromCharCode`,
-        // indexed by length. These arrays are reused over and over, avoiding allocating
-        // a new temporary array for each string.
-        export const STRING_DECODE_ARRAYS = new Array({string_decode_arrays_len}).fill(null);
-        for (let i = 0; i <= {STRING_DECODE_CROSSOVER}; i++) {{
-            STRING_DECODE_ARRAYS[i] = new Array(i).fill(0);
-        }}
+        {string_decode_arrays}
     ");
 
     for type_def in &schema.types {

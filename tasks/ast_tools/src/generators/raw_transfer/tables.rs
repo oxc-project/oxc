@@ -1,6 +1,7 @@
 //! Tables which all deserializers share (`tables.js`).
 //!
-//! The JS code which defines the tables is in `generate_deserializers` (in `mod.rs`).
+//! The JS code which defines the tables is in `generate_deserializers` (in `mod.rs`),
+//! except for `STRING_DECODE_ARRAYS`, which is in `strings.rs`.
 
 /// Generate the string literal which deserializers split on `.` to create `REGEXP_FLAGS` table.
 ///

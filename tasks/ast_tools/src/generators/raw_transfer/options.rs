@@ -2,7 +2,7 @@
 
 use crate::{
     codegen::DeriveId,
-    schema::{Def, OptionDef, Schema, TypeDef, extensions::layout::GetLayout},
+    schema::{OptionDef, Schema, TypeDef, extensions::layout::GetLayout},
     utils::write_it,
 };
 
@@ -11,6 +11,7 @@ use super::{
     deser_name::DeserializeFunctionName,
     enums::FieldlessEnums,
     pos::{PosExpr, pos_offset, pos_offset_shift},
+    strings::{generate_option_string, is_string_type},
 };
 
 /// Generate deserialize function for an `Option`.
@@ -33,42 +34,12 @@ pub(super) fn generate_option(
 
     let fn_name = option_def.deser_name(schema);
 
-    // `Option`s of strings have a hand-written deserializer.
-    //
-    // `None` is a null pointer. Check for it first, and then use the same fast path as
-    // `deserializeStr`, reading the string's pointer only once.
-    //
-    // Subtracting `sourceStartPos` cannot overflow `int32`, and `| 0` removes TurboFan's
-    // overflow check (see `generate_deser_expr`).
+    // `Option`s of strings have a hand-written deserializer. `None` is a null pointer.
     if let TypeDef::Primitive(primitive_def) = inner_type
-        && matches!(primitive_def.name(), "&str" | "Str" | "Ident" | "JSStr")
+        && is_string_type(primitive_def)
     {
         assert_option_none_is_null_pointer(option_def, inner_type, &fn_name);
-
-        let slow_deser_fn = if primitive_def.name() == "JSStr" {
-            "deserializeJSStrSlow"
-        } else {
-            "deserializeStrSlow"
-        };
-
-        #[rustfmt::skip]
-        write_it!(code, "
-            const {fn_name} = (pos) => {{
-                var {{ int32 }} = STATE,
-                    pos32 = pos >> 2,
-                    offset = int32[pos32];
-
-                if (offset === 0) return null;
-
-                // String which starts at or after start of source text is within source text,
-                // and all ASCII. So slice it from `sourceTextLatin`.
-                offset = (offset - STATE.sourceStartPos) | 0;
-                return offset >= 0
-                    ? STATE.sourceTextLatin.substr(offset, int32[pos32 + 2])
-                    : {slow_deser_fn}(pos);
-            }};
-        ");
-
+        generate_option_string(primitive_def, &fn_name, code);
         return;
     }
 

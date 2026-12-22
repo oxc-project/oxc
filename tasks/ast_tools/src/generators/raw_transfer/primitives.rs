@@ -1,6 +1,6 @@
 //! Deserializers for primitives.
 //!
-//! JS code for deserializing strings is in `strings.rs`.
+//! Deserializers for strings are in `strings.rs`.
 
 use crate::{
     schema::{Def, PrimitiveDef, Schema},
@@ -9,10 +9,7 @@ use crate::{
 
 use super::{
     deser_name::DeserializeFunctionName,
-    strings::{
-        JS_STR_DESERIALIZER_BODY, STR_DESERIALIZER_BODY, STR_SLOW_DESERIALIZER_BODY,
-        WTF8_DESERIALIZER_BODY,
-    },
+    strings::{generate_string_primitive, is_string_type},
 };
 
 /// Generate deserialize function for a primitive.
@@ -22,10 +19,12 @@ pub(super) fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String
         return;
     }
 
-    #[expect(clippy::match_same_arms)]
+    if is_string_type(primitive_def) {
+        generate_string_primitive(primitive_def, code, schema);
+        return;
+    }
+
     let ret = match primitive_def.name() {
-        // Reuse deserializer for `&str`
-        "Str" | "Ident" => return,
         // Dummy type
         "PointerAlign" | "NodeIdCounter" => return,
         // Will be approximate if larger than `Number.MAX_SAFE_INTEGER`
@@ -46,31 +45,6 @@ pub(super) fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String
                 + (int32[pos32 + 2] >>> 0) * /* 2^64 */ 18446744073709551616
                 + (int32[pos32 + 3] >>> 0) * /* 2^96 */ 79228162514264337593543950336;
         ",
-        "&str" => {
-            // Slow path is in a separate function, to keep the fast path small,
-            // so V8 can inline it into callers
-            #[rustfmt::skip]
-            write_it!(code, "
-                const deserializeStrSlow = (pos) => {{
-                    {STR_SLOW_DESERIALIZER_BODY}
-                }};
-            ");
-            STR_DESERIALIZER_BODY
-        }
-        "JSStr" => {
-            // Slow path is in a separate function, as for `&str`.
-            // If string contains no lone surrogates, it's valid UTF-8, so use `&str`'s slow path.
-            #[rustfmt::skip]
-            write_it!(code, "
-                const deserializeJSStrSlow = (pos) => {{
-                    var {{ uint8 }} = STATE;
-                    if (uint8[(pos + 12) | 0] === 0) return deserializeStrSlow(pos);
-                    var {{ int32 }} = STATE;
-                    {WTF8_DESERIALIZER_BODY}
-                }};
-            ");
-            JS_STR_DESERIALIZER_BODY
-        }
         // Reuse deserializers for zeroed and atomic types
         type_name if type_name.starts_with("NonZero") => return,
         type_name if type_name.starts_with("Atomic") => return,

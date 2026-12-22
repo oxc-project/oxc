@@ -13,9 +13,9 @@ use crate::{
 use super::{
     deser_name::DeserializeFunctionName,
     enums::FieldlessEnums,
-    pos::{PosExpr, pos_offset, pos_offset_shift},
+    pos::PosExpr,
     primitives::InlinedPrimitive,
-    strings::STR_LEN_OFFSET,
+    strings::{generate_string_deser_expr, is_string_type},
     structs::StructFieldPosition,
 };
 
@@ -77,46 +77,13 @@ pub(super) fn generate_deser_expr(
             };
             (expr, None, StructFieldPosition::Inline)
         }
-        // String, with fast path of `deserializeStr` / `deserializeJSStr` inlined.
-        // Slices the string from `sourceTextLatin` if it's in source text,
-        // and otherwise calls the slow path deserializer.
+        // String, with fast path of `deserializeStr` / `deserializeJSStr` inlined
         TypeDef::Primitive(primitive_def)
             if let PosExpr::Offset(offset) = pos
-                && matches!(primitive_def.name(), "&str" | "Str" | "Ident" | "JSStr") =>
+                && is_string_type(primitive_def) =>
         {
-            // Subtracting `sourceStartPos` cannot overflow `int32`. Every string is in the source text
-            // or the arena, so its pointer is an offset in the buffer, which is less than `2 ** 31`.
-            //
-            // V8 doesn't know that, so TurboFan guards the subtraction with an overflow check,
-            // which deoptimizes if it fails. `| 0` truncates the result to `int32`, so an overflow
-            // would just wrap around, and TurboFan emits a plain subtraction with no check.
-            // The subtraction cannot overflow, so `| 0` never changes the result.
-            let str_offset = format!(
-                "(STATE.int32[{}] - STATE.sourceStartPos) | 0",
-                pos_offset_shift(offset, 2)
-            );
-
-            let (preamble, str_offset) = if minimal_preamble {
-                ("var strOffset;".to_string(), format!("(strOffset = {str_offset})"))
-            } else {
-                (format!("var strOffset = {str_offset};"), "strOffset".to_string())
-            };
-
-            let slow_deser_fn = if primitive_def.name() == "JSStr" {
-                "deserializeJSStrSlow"
-            } else {
-                "deserializeStrSlow"
-            };
-
-            // `JSStr` has its pointer and length at same offsets as `&str`
-            let expr = format!(
-                "({str_offset} >= 0
-                    ? STATE.sourceTextLatin.substr(strOffset, STATE.int32[{len}])
-                    : {slow_deser_fn}({pos}))",
-                len = pos_offset_shift(offset + STR_LEN_OFFSET, 2),
-                pos = pos_offset(offset)
-            );
-
+            let (expr, preamble) =
+                generate_string_deser_expr(primitive_def, offset, minimal_preamble);
             // String, so assign after creating object (see `StructFieldPosition::After`)
             (expr, Some(preamble), StructFieldPosition::After)
         }
@@ -141,9 +108,7 @@ pub(super) fn generate_deser_expr(
         _ => {
             let expr = format!("{}({})", type_def.deser_name(schema), pos.pos());
             let position = match type_def.innermost_type(schema) {
-                TypeDef::Primitive(primitive_def)
-                    if matches!(primitive_def.name(), "&str" | "Str" | "Ident" | "JSStr") =>
-                {
+                TypeDef::Primitive(primitive_def) if is_string_type(primitive_def) => {
                     StructFieldPosition::After
                 }
                 _ if is_parent_free(type_def, schema) => StructFieldPosition::Before,
