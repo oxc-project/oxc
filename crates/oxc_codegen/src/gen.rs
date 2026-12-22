@@ -2603,14 +2603,14 @@ impl GenExpr for SequenceExpression<'_> {
             let ctx = ctx.and_forbid_call(false);
             let ctx = if wrap { ctx - Context::FORBID_IN } else { ctx };
             let last_closing_angle = if p.is_typescript {
-                self.expressions.iter().rposition(expr_has_closing_angle)
+                self.expressions.iter().rposition(|item| expr_has_closing_angle(item, ctx))
             } else {
                 None
             };
             for (index, item) in self.expressions.iter().enumerate() {
                 let is_type_argument_ambiguous = last_closing_angle
                     .is_some_and(|last| index < last)
-                    && expr_ends_with_less_than(item)
+                    && expr_ends_with_less_than(item, ctx)
                     // Source parentheses that hold comments are already printed.
                     && !matches!(
                         item,
@@ -2657,7 +2657,7 @@ impl GenExpr for SequenceExpression<'_> {
 
 /// Returns `true` if printing `expr` unparenthesized can leave an open `<` operator
 /// that TypeScript might pair with a later `, ... >` in a sequence expression as type arguments.
-fn expr_ends_with_less_than(mut expr: &Expression<'_>) -> bool {
+fn expr_ends_with_less_than(mut expr: &Expression<'_>, ctx: Context) -> bool {
     loop {
         expr = match expr {
             Expression::ParenthesizedExpression(e) => &e.expression,
@@ -2676,6 +2676,11 @@ fn expr_ends_with_less_than(mut expr: &Expression<'_>) -> bool {
                 let Some(argument) = &e.argument else { return false };
                 argument
             }
+            // `pife` and `for` init arrows print inside parentheses, which close their body.
+            Expression::ArrowFunctionExpression(e) if !e.pife && !ctx.forbid_in() => {
+                let Some(body) = e.body.as_expression() else { return false };
+                body
+            }
             _ => return false,
         };
     }
@@ -2683,7 +2688,7 @@ fn expr_ends_with_less_than(mut expr: &Expression<'_>) -> bool {
 
 /// Returns `true` if `expr` contains an unparenthesized `>` / `>>` / `>>>` operator on its left
 /// spine that TypeScript could treat as closing a type argument list started earlier in a sequence.
-fn expr_has_closing_angle(mut expr: &Expression<'_>) -> bool {
+fn expr_has_closing_angle(mut expr: &Expression<'_>, ctx: Context) -> bool {
     // Like BinaryExpressionVisitor, keep long operator chains off the call stack.
     loop {
         expr = match expr {
@@ -2701,6 +2706,11 @@ fn expr_has_closing_angle(mut expr: &Expression<'_>) -> bool {
             }
             Expression::LogicalExpression(e) => &e.left,
             Expression::ConditionalExpression(e) => &e.test,
+            // `(x) => c` reads as a function type, so the `>` can be in a bare arrow's body.
+            Expression::ArrowFunctionExpression(e) if !e.pife && !ctx.forbid_in() => {
+                let Some(body) = e.body.as_expression() else { return false };
+                body
+            }
             _ => return false,
         };
     }

@@ -27,3 +27,9 @@ class C {
     (a && #p in a), c > /d/;
   }
 }
+
+(y = x => a < b), c > /d/;
+(a < b), x => c > /d/;
+(x => a < b), c > /d/;
+(y = x => z => a < b), c > /d/;
+for (y = x => (a < b), c > /d/; ; ) {}

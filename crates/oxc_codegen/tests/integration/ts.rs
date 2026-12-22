@@ -920,6 +920,16 @@ fn ts_comparison_parens() {
         CodegenOptions::minify(),
     );
 
+    // An arrow's expression body is part of the sequence item, on either side of the pair
+    test_ts("(y = x => a < b), c > /d/;", "(y = (x) => a < b), c > /d/;\n");
+    test_idempotency("(y = x => a < b), c > /d/;");
+    test_ts("(a < b), x => c > /d/;", "(a < b), (x) => c > /d/;\n");
+    test_idempotency("(a < b), x => c > /d/;");
+    // Parentheses already printed around an arrow close its body
+    test_ts("(x => a < b), c > /d/;", "((x) => a < b), c > /d/;\n");
+    test_ts("for (y = x => (a < b), c > /d/;;) {}", "for (y = ((x) => a < b), c > /d/;;) {}\n");
+    test_idempotency("for (y = x => (a < b), c > /d/;;) {}");
+
     // Also works when `preserve_parens` is false
     let no_parens = ParseOptions { preserve_parens: false, ..ParseOptions::default() };
     test_with_parse_options("(null < 356) > /a/;", "(null < 356) > /a/;\n", no_parens);

@@ -881,10 +881,11 @@ function printSequenceExpression(
   const { length } = expressions;
 
   // Index of the last item holding a `>` which TypeScript could pair with an earlier item's `<`
+  const forbidIn = (innerCtx & CTX_FORBID_IN) !== 0;
   let lastClosingAngle = 0;
   if (TS) {
     lastClosingAngle = length - 1;
-    while (lastClosingAngle > 0 && !hasClosingAngle(expressions[lastClosingAngle])) {
+    while (lastClosingAngle > 0 && !hasClosingAngle(expressions[lastClosingAngle], forbidIn)) {
       lastClosingAngle--;
     }
   }
@@ -892,7 +893,7 @@ function printSequenceExpression(
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);
     const expression = expressions[i];
-    if (TS && i < lastClosingAngle && endsWithLessThan(expression)) {
+    if (TS && i < lastClosingAngle && endsWithLessThan(expression, forbidIn)) {
       write(state, "(", CAT_OTHER);
       printExpression(expression, state, PREC_LOWEST, innerCtx);
       write(state, ")", CAT_CLOSE_BRACKET);
@@ -910,12 +911,19 @@ function printSequenceExpression(
  * Port of `expr_ends_with_less_than` in `gen.rs`.
  *
  * @param expression - Item of a sequence expression
+ * @param forbidIn - Whether the sequence is in a `for` init, where arrows are parenthesized
  */
-function endsWithLessThan(expression: ESTree.Expression): boolean {
+function endsWithLessThan(expression: ESTree.Expression, forbidIn: boolean): boolean {
   for (;;) {
     switch (expression.type) {
       case "ParenthesizedExpression":
+        // Parens around an arrow are printed (Oxc `pife`), so they close its body
+        if (withoutParens(expression).type === "ArrowFunctionExpression") return false;
         expression = expression.expression;
+        break;
+      case "ArrowFunctionExpression":
+        if (forbidIn || expression.body.type === "BlockStatement") return false;
+        expression = expression.body;
         break;
       case "BinaryExpression":
         if (expression.operator === "<") return true;
@@ -950,13 +958,20 @@ function endsWithLessThan(expression: ESTree.Expression): boolean {
  * Port of `expr_has_closing_angle` in `gen.rs`.
  *
  * @param expression - Item of a sequence expression
+ * @param forbidIn - Whether the sequence is in a `for` init, where arrows are parenthesized
  */
-function hasClosingAngle(expression: ESTree.Expression): boolean {
+function hasClosingAngle(expression: ESTree.Expression, forbidIn: boolean): boolean {
   // Loops to keep long operator chains off the call stack
   for (;;) {
     switch (expression.type) {
       case "ParenthesizedExpression":
+        if (withoutParens(expression).type === "ArrowFunctionExpression") return false;
         expression = expression.expression;
+        break;
+      case "ArrowFunctionExpression":
+        // `(x) => c` reads as a function type, so the `>` can be in the body
+        if (forbidIn || expression.body.type === "BlockStatement") return false;
+        expression = expression.body;
         break;
       case "BinaryExpression": {
         const { operator } = expression;
