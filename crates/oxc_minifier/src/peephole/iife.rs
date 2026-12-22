@@ -8,7 +8,7 @@ use oxc_ecmascript::{
     side_effects::MayHaveSideEffectsContext,
 };
 use oxc_semantic::{ScopeId, Scoping};
-use oxc_span::Span;
+use oxc_span::{GetSpan, Span};
 use oxc_str::Ident;
 use oxc_syntax::{reference::ReferenceId, scope::ScopeFlags, symbol::SymbolId};
 
@@ -769,10 +769,17 @@ impl<'a> PeepholeOptimizations {
     }
 
     pub(super) fn take_iife_block(
-        call: &mut CallExpression<'a>,
+        stmt: &mut Statement<'a>,
         destination: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
+        let (expr, returned) = match stmt {
+            Statement::ExpressionStatement(stmt) => (&mut stmt.expression, false),
+            Statement::ReturnStatement(stmt) => (stmt.argument.as_mut()?, true),
+            _ => return None,
+        };
+        let Expression::CallExpression(call) = expr else { return None };
+        let call = &mut **call;
         if call.optional || (call.pure && ctx.annotations()) || ctx.state.is_no_inline(call.span) {
             return None;
         }
@@ -794,12 +801,18 @@ impl<'a> PeepholeOptimizations {
         let flags = ctx.scoping().scope_flags(scope_id);
         if !body.directives.is_empty()
             || flags.contains_direct_eval()
-            || params.items.len() != call.arguments.len()
             || !params.is_simple_parameter_list()
         {
             return None;
         }
         let (last, preceding) = body.statements.split_last()?;
+        // Removing the caller's return must not let execution fall through.
+        if returned
+            && (!matches!(last, Statement::ReturnStatement(_))
+                || ctx.is_closest_function_scope_an_async_generator())
+        {
+            return None;
+        }
         let mut check = IifeScopeCheck {
             is_arrow: flags.is_arrow(),
             check_statements: true,
@@ -820,13 +833,13 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
 
-        let parameter_scope = if params.is_empty() {
+        let parameter_scope = if params.is_empty() && call.arguments.is_empty() {
             scope_id
         } else {
             Self::bind_iife_parameters(params, &call.arguments, body, scope_id, destination, ctx)?
         };
         let mut statements = body.statements.take_in(ctx);
-        if let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
+        if !returned && let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
             let span = ret.span;
             let argument = ret.argument.take();
             statements.pop();
@@ -838,48 +851,46 @@ impl<'a> PeepholeOptimizations {
         let block = |statements, scope| {
             Statement::new_block_statement_with_scope_id(body.span, statements, scope, ctx)
         };
+        if parameter_scope != scope_id {
+            // Evaluate all arguments outside the body's shadowing bindings.
+            statements = ArenaVec::from_array_in([block(statements, scope_id)], ctx);
+        }
+        // Extra arguments run between parameter initialization and the first body statement.
+        if call.arguments.len() > params.items.len() {
+            let extra = call.arguments.drain(params.items.len()..).map(|arg| {
+                Statement::new_expression_statement(arg.span(), arg.into_expression(), ctx)
+            });
+            statements.splice(0..0, extra);
+        }
         if !params.is_empty() {
-            let leading_let = if parameter_scope == scope_id
-                && ctx.options().join_vars
-                && let Some(Statement::VariableDeclaration(first)) = statements.first_mut()
-                && first.kind == VariableDeclarationKind::Let
-            {
-                Some(first)
-            } else {
-                None
-            };
-            let capacity = params.items.len()
-                + leading_let.as_ref().map_or(0, |first| first.declarations.len());
-            let mut declarations = ArenaVec::with_capacity_in(capacity, ctx);
-            for (param, argument) in params.items.drain(..).zip(call.arguments.drain(..)) {
-                declarations.push(VariableDeclarator::new(
+            let mut arguments = call.arguments.drain(..);
+            // A bare `let` initializes an omitted parameter to undefined on every invocation.
+            let declarations = params.items.take_in(ctx).into_iter().map(|param| {
+                VariableDeclarator::new(
                     param.span,
                     param.pattern,
                     None,
-                    Some(argument.into_expression()),
+                    arguments.next().map(Argument::into_expression),
                     false,
                     ctx,
-                ));
-            }
-            if let Some(first) = leading_let {
-                declarations.append(&mut first.declarations);
-                first.declarations = declarations;
+                )
+            });
+            if ctx.options().join_vars
+                && let Some(Statement::VariableDeclaration(first)) = statements.first_mut()
+                && first.kind == VariableDeclarationKind::Let
+            {
+                first.declarations.reserve_exact(declarations.len());
+                first.declarations.splice(0..0, declarations);
                 first.span = params.span;
             } else {
                 let declaration = Statement::new_variable_declaration(
                     params.span,
                     VariableDeclarationKind::Let,
-                    declarations,
+                    ArenaVec::from_iter_in(declarations, ctx),
                     false,
                     ctx,
                 );
-                if parameter_scope == scope_id {
-                    statements.insert(0, declaration);
-                } else {
-                    // Keep argument evaluation outside the body's shadowing bindings.
-                    statements =
-                        ArenaVec::from_array_in([declaration, block(statements, scope_id)], ctx);
-                }
+                statements.insert(0, declaration);
             }
         }
         Some(block(statements, parameter_scope))

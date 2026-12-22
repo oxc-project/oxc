@@ -404,7 +404,7 @@ fn inline_omitted_iife_arguments() {
     test_smallest("use(((x, y, z) => () => x + (y === z))(1));", "use(() => 2);");
     test_smallest(
         "(function (x, y) { effect(x === void 0, y === void 0) })(read());",
-        "(function (x, y) { effect(x === void 0, !0) })(read());",
+        "{ let x = read(); effect(x === void 0, !0) }",
     );
     test_smallest("((x, y) => effect(y === void 0))(sideEffect());", "sideEffect(), effect(!0);");
     test_smallest(
