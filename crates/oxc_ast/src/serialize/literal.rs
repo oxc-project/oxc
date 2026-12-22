@@ -131,25 +131,12 @@ impl ESTree for RegExpLiteralValue<'_, '_> {
 /// Converter for `RegExpFlags`.
 ///
 /// Serialize as a string, with flags in alphabetical order.
+///
+/// Raw transfer deserializer gets the string from `REGEXP_FLAGS`, a table of the strings for all
+/// possible values of `RegExpFlags`, which `oxc_ast_tools` defines in the deserializer
+/// (see `generators/raw_transfer.rs`).
 #[ast_meta]
-#[estree(
-    ts_type = "string",
-    raw_deser = "
-        var flagBits = DESER[u8](POS);
-        var flags = '';
-        // Alphabetical order
-        if (flagBits & 64) flags += 'd';
-        if (flagBits & 1) flags += 'g';
-        if (flagBits & 2) flags += 'i';
-        if (flagBits & 4) flags += 'm';
-        if (flagBits & 8) flags += 's';
-        if (flagBits & 16) flags += 'u';
-        if (flagBits & 128) flags += 'v';
-        if (flagBits & 32) flags += 'y';
-        flags
-    ",
-    raw_deser_inline
-)]
+#[estree(ts_type = "string", raw_deser = "REGEXP_FLAGS[DESER[u8](POS)]", raw_deser_inline)]
 pub struct RegExpFlagsConverter<'b>(pub &'b RegExpFlags);
 
 impl ESTree for RegExpFlagsConverter<'_> {

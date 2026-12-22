@@ -181,6 +181,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     "Warning",
     "Advice",
   ],
+  // `RegExp` flags string for each possible value of `RegExpFlags`, indexed by its bits.
+  // Deserializer for `RegExpFlags` gets the string from this table, rather than building it.
+  // Created with `split`, as V8 internalizes strings of 1 or 2 characters which `split`
+  // creates. That covers the flags of almost all `RegExp`s. The rest are sequential strings.
+  REGEXP_FLAGS =
+    ".g.i.gi.m.gm.im.gim.s.gs.is.gis.ms.gms.ims.gims.u.gu.iu.giu.mu.gmu.imu.gimu.su.gsu.isu.gisu.msu.gmsu.imsu.gimsu.y.gy.iy.giy.my.gmy.imy.gimy.sy.gsy.isy.gisy.msy.gmsy.imsy.gimsy.uy.guy.iuy.giuy.muy.gmuy.imuy.gimuy.suy.gsuy.isuy.gisuy.msuy.gmsuy.imsuy.gimsuy.d.dg.di.dgi.dm.dgm.dim.dgim.ds.dgs.dis.dgis.dms.dgms.dims.dgims.du.dgu.diu.dgiu.dmu.dgmu.dimu.dgimu.dsu.dgsu.disu.dgisu.dmsu.dgmsu.dimsu.dgimsu.dy.dgy.diy.dgiy.dmy.dgmy.dimy.dgimy.dsy.dgsy.disy.dgisy.dmsy.dgmsy.dimsy.dgimsy.duy.dguy.diuy.dgiuy.dmuy.dgmuy.dimuy.dgimuy.dsuy.dgsuy.disuy.dgisuy.dmsuy.dgmsuy.dimsuy.dgimsuy.v.gv.iv.giv.mv.gmv.imv.gimv.sv.gsv.isv.gisv.msv.gmsv.imsv.gimsv.uv.guv.iuv.giuv.muv.gmuv.imuv.gimuv.suv.gsuv.isuv.gisuv.msuv.gmsuv.imsuv.gimsuv.vy.gvy.ivy.givy.mvy.gmvy.imvy.gimvy.svy.gsvy.isvy.gisvy.msvy.gmsvy.imsvy.gimsvy.uvy.guvy.iuvy.giuvy.muvy.gmuvy.imuvy.gimuvy.suvy.gsuvy.isuvy.gisuvy.msuvy.gmsuvy.imsuvy.gimsuvy.dv.dgv.div.dgiv.dmv.dgmv.dimv.dgimv.dsv.dgsv.disv.dgisv.dmsv.dgmsv.dimsv.dgimsv.duv.dguv.diuv.dgiuv.dmuv.dgmuv.dimuv.dgimuv.dsuv.dgsuv.disuv.dgisuv.dmsuv.dgmsuv.dimsuv.dgimsuv.dvy.dgvy.divy.dgivy.dmvy.dgmvy.dimvy.dgimvy.dsvy.dgsvy.disvy.dgisvy.dmsvy.dgmsvy.dimsvy.dgimsvy.duvy.dguvy.diuvy.dgiuvy.dmuvy.dgmuvy.dimuvy.dgimuvy.dsuvy.dgsuvy.disuvy.dgisuvy.dmsuvy.dgmsuvy.dimsuvy.dgimsuvy".split(
+      ".",
+    ),
   deserializeProgram = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
@@ -3637,20 +3645,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         : deserializeStrSlow(pos);
     return node;
   },
-  deserializeRegExpFlags = (pos) => {
-    var flagBits = STATE.uint8[pos],
-      flags = "";
-    // Alphabetical order
-    flagBits & 64 && (flags += "d");
-    flagBits & 1 && (flags += "g");
-    flagBits & 2 && (flags += "i");
-    flagBits & 4 && (flags += "m");
-    flagBits & 8 && (flags += "s");
-    flagBits & 16 && (flags += "u");
-    flagBits & 128 && (flags += "v");
-    flagBits & 32 && (flags += "y");
-    return flags;
-  },
+  deserializeRegExpFlags = (pos) => REGEXP_FLAGS[STATE.uint8[pos]],
   deserializeJSXElement = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,

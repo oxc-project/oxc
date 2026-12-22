@@ -371,11 +371,19 @@ fn generate_deserializers(
     // as deserializers which contain those enums need their offsets in `ENUM_PAYLOADS`
     let enum_payloads = FieldlessEnums::new(estree_derive_id, schema);
     let enum_payloads_values = enum_payloads.values.join(", ");
+    let regexp_flags = regexp_flags_string();
+
     #[rustfmt::skip]
     write_it!(code, "
         // Values of fieldless enums' variants. Each enum has a contiguous range in the array,
         // indexed by discriminant. Lookups in the array are inlined at call sites.
         const ENUM_PAYLOADS = [{enum_payloads_values}];
+
+        // `RegExp` flags string for each possible value of `RegExpFlags`, indexed by its bits.
+        // Deserializer for `RegExpFlags` gets the string from this table, rather than building it.
+        // Created with `split`, as V8 internalizes strings of 1 or 2 characters which `split`
+        // creates. That covers the flags of almost all `RegExp`s. The rest are sequential strings.
+        const REGEXP_FLAGS = {regexp_flags}.split('.');
     ");
 
     for type_def in &schema.types {
@@ -741,6 +749,38 @@ fn generate_struct(
             {body}
         }};
     ");
+}
+
+/// Generate the string literal which deserializers split on `.` to create `REGEXP_FLAGS` table.
+///
+/// Contains the flags string for each possible value of `RegExpFlags`, in order of its bits,
+/// wrapped in quotes. e.g. 4th string (index 3) is `gi` (`g` is bit 0, `i` is bit 1).
+fn regexp_flags_string() -> String {
+    // Flags in alphabetical order, with their bits in `RegExpFlags`
+    // (defined in `oxc_ast/src/ast/literal.rs`)
+    const FLAGS: [(u8, char); 8] =
+        [(64, 'd'), (1, 'g'), (2, 'i'), (4, 'm'), (8, 's'), (16, 'u'), (128, 'v'), (32, 'y')];
+
+    // Each flag is set in half of the 256 possible values, and there are 255 `.` separators
+    // and 2 quotes
+    const LEN: usize = FLAGS.len() * 128 + 257;
+
+    let mut string = String::with_capacity(LEN);
+    for bits in 0..=u8::MAX {
+        string.push('.');
+        for &(bit, flag) in &FLAGS {
+            if bits & bit != 0 {
+                string.push(flag);
+            }
+        }
+    }
+
+    string.replace_range(..1, "\"");
+    string.push('"');
+
+    debug_assert_eq!(string.len(), LEN);
+
+    string
 }
 
 struct StructDeserializerGenerator<'s> {
