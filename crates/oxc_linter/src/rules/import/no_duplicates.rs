@@ -182,17 +182,20 @@ impl Rule for NoDuplicates {
             for (_, requested_modules) in
                 attribute_groups.into_iter().sorted_by(|(a, _), (b, _)| a.cmp(b))
             {
-                // When prefer_inline is false, 0 is value, 1 is type named, 2 is value namespace,
-                // 3 is type default and 4 is type namespace
-                // When prefer_inline is true, 0 is value and type named, 2 is value and type
-                // namespace and 3 is type default
-                let mut import_entries_maps: FxHashMap<u8, Vec<&RequestedModule>> =
-                    FxHashMap::default();
+                const VALUE: usize = 0;
+                const NAMED_TYPE: usize = 1;
+                const NAMESPACE: usize = 2;
+                const DEFAULT_TYPE: usize = 3;
+                const NAMESPACE_TYPE: usize = 4;
+                const GROUP_COUNT: usize = 5;
+
+                let named_type_group = if self.prefer_inline { VALUE } else { NAMED_TYPE };
+                let mut groups: [Vec<&RequestedModule>; GROUP_COUNT] = Default::default();
                 // Side-effect and top-level type-only imports cannot be merged directly. A runtime
                 // import with specifiers (including inline type specifiers) can absorb either.
-                let mut key0_side_effect_imports = Vec::new();
-                let mut key0_type_only_imports = Vec::new();
-                let mut key0_has_runtime_specifiers = false;
+                let mut side_effect_imports = Vec::new();
+                let mut type_only_imports = Vec::new();
+                let mut has_runtime_specifiers = false;
                 for requested_module in requested_modules {
                     let import_entries = module_record
                         .import_entries
@@ -200,81 +203,60 @@ impl Rule for NoDuplicates {
                         .filter(|entry| entry.module_request.span == requested_module.span)
                         .collect::<Vec<_>>();
                     if import_entries.is_empty() {
-                        let key = u8::from(requested_module.is_type && !self.prefer_inline);
-                        import_entries_maps.entry(key).or_default().push(requested_module);
-                        if key == 0 {
+                        let key = if requested_module.is_type { named_type_group } else { VALUE };
+                        groups[key].push(requested_module);
+                        if key == VALUE {
                             if requested_module.is_type {
-                                key0_type_only_imports.push(requested_module);
+                                type_only_imports.push(requested_module);
                             } else {
-                                key0_side_effect_imports.push(requested_module);
+                                side_effect_imports.push(requested_module);
                             }
                         }
                         continue;
                     }
-                    let mut flags = [true; 5];
-                    let mut pushed_to_key0 = false;
+                    let mut seen = [false; GROUP_COUNT];
                     for import_entry in import_entries {
-                        let key = if import_entry.is_type {
-                            match import_entry.import_name {
-                                ImportImportName::Name(_) => u8::from(!self.prefer_inline),
-                                // `import type * as X` cannot merge with a value namespace import
-                                // (`import * as Y`), only with another type namespace import, so
-                                // it gets its own group unless `prefer_inline` groups them together.
-                                ImportImportName::NamespaceObject => {
-                                    if self.prefer_inline {
-                                        2
-                                    } else {
-                                        4
-                                    }
-                                }
-                                ImportImportName::Default(_) | ImportImportName::Source(_) => 3,
+                        let key = match (&import_entry.import_name, import_entry.is_type) {
+                            (ImportImportName::NamespaceObject, true) => NAMESPACE_TYPE,
+                            (ImportImportName::NamespaceObject, false) => NAMESPACE,
+                            (ImportImportName::Name(_), true) => named_type_group,
+                            (ImportImportName::Default(_) | ImportImportName::Source(_), true) => {
+                                DEFAULT_TYPE
                             }
-                        } else {
-                            match import_entry.import_name {
-                                ImportImportName::NamespaceObject => 2,
-                                _ => 0,
-                            }
+                            (_, false) => VALUE,
                         };
 
-                        if flags[key as usize] {
-                            flags[key as usize] = false;
-                            import_entries_maps.entry(key).or_default().push(requested_module);
-                            if key == 0 {
-                                pushed_to_key0 = true;
-                            }
+                        if !seen[key] {
+                            seen[key] = true;
+                            groups[key].push(requested_module);
                         }
                     }
-                    if pushed_to_key0 {
+                    if seen[VALUE] {
                         if requested_module.is_type {
-                            key0_type_only_imports.push(requested_module);
+                            type_only_imports.push(requested_module);
                         } else {
-                            key0_has_runtime_specifiers = true;
+                            has_runtime_specifiers = true;
                         }
                     }
                 }
 
-                for i in 0..5 {
-                    if i == 0 && !key0_has_runtime_specifiers {
+                for (key, group) in groups.iter().enumerate() {
+                    if key == VALUE && !has_runtime_specifiers {
                         check_duplicates(
                             ctx,
                             &mut import_declarations,
                             self.prefer_inline,
-                            Some(&key0_side_effect_imports),
+                            &side_effect_imports,
                         );
                         check_duplicates(
                             ctx,
                             &mut import_declarations,
                             self.prefer_inline,
-                            Some(&key0_type_only_imports),
+                            &type_only_imports,
                         );
                         continue;
                     }
-                    check_duplicates(
-                        ctx,
-                        &mut import_declarations,
-                        self.prefer_inline,
-                        import_entries_maps.get(&i),
-                    );
+                    check_duplicates(ctx, &mut import_declarations, self.prefer_inline, group);
                 }
             }
         }
@@ -297,9 +279,8 @@ fn check_duplicates<'a>(
     ctx: &LintContext<'a>,
     import_declarations: &mut Option<FxHashMap<Span, &'a ImportDeclaration<'a>>>,
     prefer_inline: bool,
-    requested_modules: Option<&Vec<&RequestedModule>>,
+    requested_modules: &[&RequestedModule],
 ) {
-    let Some(requested_modules) = requested_modules else { return };
     if requested_modules.len() <= 1 {
         return;
     }
