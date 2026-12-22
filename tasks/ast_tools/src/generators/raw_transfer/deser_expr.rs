@@ -142,7 +142,7 @@ pub(super) fn is_inlined_type(type_def: &TypeDef, ctx: &Context) -> bool {
 ///
 /// Primitives, fieldless enums, and structs which have no `type` field and contain only such values,
 /// or are serialized by converters which are marked `raw_deser_inline`.
-fn is_parent_free(type_def: &TypeDef, schema: &Schema) -> bool {
+pub(super) fn is_parent_free(type_def: &TypeDef, schema: &Schema) -> bool {
     let is_inline_converter =
         |converter_name: &str| schema.meta_by_name(converter_name).estree.raw_deser_inline;
 

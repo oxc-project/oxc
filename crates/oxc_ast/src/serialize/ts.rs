@@ -54,12 +54,12 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
         end = DESER[i32](POS_OFFSET.span.end),
         declare = DESER[bool](POS_OFFSET.declare);
 
-    var id = DESER[StringLiteral](POS_OFFSET.id);
+    var id = DESER[StringLiteral](POS_OFFSET.id, PARENT_NODE);
     var withClausePos = DESER[i32](POS_OFFSET.attributes);
     var attributes = withClausePos === 0
         ? null
-        : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0);
-    var body = DESER[Option<Box<TSModuleBlock>>](POS_OFFSET.body);
+        : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0, PARENT_NODE);
+    var body = DESER[Option<Box<TSModuleBlock>>](POS_OFFSET.body, PARENT_NODE);
 
     // `attributes` and `body` fields are only present if they're not `null`.
     // Create object with one of several object literals, rather than spreading the fields into it,
@@ -153,8 +153,8 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
 
     // `id` and `body` are deserialized before creating the node, so `parent` doesn't need to be set
     // to the node while deserializing them. Their `parent` is set afterwards instead.
-    var body = DESER[TSNamespaceDeclarationBody](POS_OFFSET.body);
-    var id = DESER[BindingIdentifier](POS_OFFSET.id);
+    var body = DESER[TSNamespaceDeclarationBody](POS_OFFSET.body, PARENT_NODE);
+    var id = DESER[BindingIdentifier](POS_OFFSET.id, PARENT_NODE);
     var node;
     if (DESER[u8](POS_OFFSET.body) === DISCRIMINANT<TSNamespaceDeclarationBody>(TSModuleBlock)) {
         node = {
@@ -384,7 +384,7 @@ impl ESTree for TSMappedTypeOptional<'_, '_> {
 #[estree(
     ts_type = "IdentifierReference | ThisExpression | MemberExpression",
     raw_deser = "
-        var expression = DESER[TSTypeName](POS_OFFSET.expression);
+        var expression = DESER[TSTypeName](POS_OFFSET.expression, PARENT_NODE);
         if (DESER[u8](POS_OFFSET.expression) === DISCRIMINANT<TSTypeName>(QualifiedName)) {
             var object = expression.left;
             var { right } = expression;
@@ -454,7 +454,7 @@ impl ESTree for TSClassImplementsExpression<'_, '_> {
 #[estree(
     ts_type = "Expression",
     raw_deser = "
-        var expression = DESER[TSTypeName](POS_OFFSET.type_name);
+        var expression = DESER[TSTypeName](POS_OFFSET.type_name, PARENT_NODE);
         if (DESER[u8](POS_OFFSET.type_name) === DISCRIMINANT<TSTypeName>(QualifiedName)) {
             var object = expression.left;
             var { right } = expression;
@@ -547,7 +547,7 @@ impl ESTree for TSTypeNameAsMemberExpression<'_, '_> {
 #[ast_meta]
 #[estree(
     ts_type = "Array<TSIndexSignatureName>",
-    raw_deser = "[DESER[TSIndexSignatureName](POS_OFFSET.parameter)]"
+    raw_deser = "[DESER[TSIndexSignatureName](POS_OFFSET.parameter, PARENT_NODE)]"
 )]
 pub struct TSIndexSignatureParameters<'a, 'b>(pub &'b TSIndexSignature<'a>);
 
@@ -566,10 +566,10 @@ impl ESTree for TSIndexSignatureParameters<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        var params = DESER[Box<FormalParameters>](POS_OFFSET.params);
+        var params = DESER[Box<FormalParameters>](POS_OFFSET.params, PARENT_NODE);
         // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
         var thisParamPtr = DESER[i32](POS_OFFSET.this_param);
-        if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr));
+        if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr, PARENT_NODE));
         params
     "
 )]
@@ -589,10 +589,10 @@ impl ESTree for TSCallSignatureDeclarationParams<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        var params = DESER[Box<FormalParameters>](POS_OFFSET.params);
+        var params = DESER[Box<FormalParameters>](POS_OFFSET.params, PARENT_NODE);
         // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
         var thisParamPtr = DESER[i32](POS_OFFSET.this_param);
-        if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr));
+        if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr, PARENT_NODE));
         params
     "
 )]
@@ -612,10 +612,10 @@ impl ESTree for TSMethodSignatureParams<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        var params = DESER[Box<FormalParameters>](POS_OFFSET.params);
+        var params = DESER[Box<FormalParameters>](POS_OFFSET.params, PARENT_NODE);
         // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
         var thisParamPtr = DESER[i32](POS_OFFSET.this_param);
-        if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr));
+        if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr, PARENT_NODE));
         params
     "
 )]
@@ -650,10 +650,10 @@ impl ESTree for TSFunctionTypeParams<'_, '_> {
             ...(RANGE && { range: [start, end] }),
             ...(PARENT && { parent: PARENT_NODE }),
         };
-        node.typeAnnotation = DESER[TSType](POS_OFFSET.type_annotation);
+        node.typeAnnotation = DESER[TSType](POS_OFFSET.type_annotation, node);
         if (PARENT) PARENT_NODE = previousParent;
     } else {
-        node = DESER[TSType](POS_OFFSET.type_annotation);
+        node = DESER[TSType](POS_OFFSET.type_annotation, PARENT_NODE);
     }
     node
 ")]

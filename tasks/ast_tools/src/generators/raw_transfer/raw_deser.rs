@@ -17,7 +17,7 @@ use crate::{
 
 use super::{
     context::Context,
-    deser_expr::{generate_deser_expr, is_inlined_type},
+    deser_expr::{generate_deser_expr, is_inlined_type, is_parent_free},
     deser_name::DeserializeFunctionName,
     pos::{PosExpr, pos_offset},
     vecs::VEC_LEN_FIELD_OFFSET,
@@ -241,6 +241,16 @@ static DESER_POS_ARG_REGEX: Lazy<Regex> =
 
 /// Replacer for `DESER[Type](...)` in `raw_deser`.
 ///
+/// Arguments are:
+///
+/// 1. Position of the `Type`.
+/// 2. Parent of nodes which the `Type` contains. Required if a `Type` can contain a node
+///    (see [`is_parent_free`]), and not allowed otherwise. It's not used yet, and is discarded.
+/// 3. Array to push elements onto. Optional, and only allowed if `Type` is a `Vec` which is
+///    a concat target.
+///
+/// Excluding the parent argument:
+///
 /// - `DESER[Type](POS)` / `DESER[Type](POS_OFFSET.field)` (a single position argument)
 ///   is replaced with an expression which deserializes a `Type` at that position.
 ///   The deserializer is inlined, if the type is one which is inlined.
@@ -320,7 +330,29 @@ impl<'s> DeserReplacer<'s> {
     fn replace_call(&mut self, type_name: &str, args: &[&str], out: &mut String) {
         let type_def = self.ctx.schema.type_by_name(type_name);
 
-        if let [arg] = args
+        // Check the call has the right number of arguments
+        let takes_parent = !is_parent_free(type_def, self.ctx.schema);
+        let takes_arr = matches!(
+            type_def,
+            TypeDef::Vec(vec_def) if self.ctx.concat_target_vec_ids.contains(&vec_def.id)
+        );
+        let min_arg_count = 1 + usize::from(takes_parent);
+        let max_arg_count = min_arg_count + usize::from(takes_arr);
+        assert!(
+            (min_arg_count..=max_arg_count).contains(&args.len()),
+            "`DESER[{type_name}]` called with {} argument(s), but expects `pos`{}{}",
+            args.len(),
+            if takes_parent { ", `parent`" } else { "" },
+            if takes_arr { " (and optionally `arr`)" } else { "" },
+        );
+
+        // Parent is not passed to deserializers yet. Discard the argument.
+        let mut args = args.to_vec();
+        if takes_parent {
+            args.remove(1);
+        }
+
+        if let [arg] = args[..]
             && let Some(caps) = DESER_POS_ARG_REGEX.captures(arg)
         {
             // Offset is in capture 1 for `pos + N`, or capture 2 for `((pos + N) | 0)`

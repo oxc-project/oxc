@@ -13,7 +13,7 @@ use crate::ast::*;
 #[estree(
     ts_type = "JSXOpeningElement",
     raw_deser = "
-        var openingElement = DESER[Box<JSXOpeningElement>](POS_OFFSET.opening_element);
+        var openingElement = DESER[Box<JSXOpeningElement>](POS_OFFSET.opening_element, PARENT_NODE);
         if (THIS.closingElement === null) openingElement.selfClosing = true;
         openingElement
     "

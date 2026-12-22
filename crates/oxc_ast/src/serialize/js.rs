@@ -17,7 +17,7 @@ use super::{EmptyArray, Null};
 #[ast_meta]
 #[estree(
     ts_type = "Expression | null",
-    raw_deser = "DESER[Option<Expression>](POS_OFFSET.heritage)"
+    raw_deser = "DESER[Option<Expression>](POS_OFFSET.heritage, PARENT_NODE)"
 )]
 pub struct ClassSuperClass<'a, 'b>(pub &'b Class<'a>);
 
@@ -32,7 +32,7 @@ impl ESTree for ClassSuperClass<'_, '_> {
 #[ast_meta]
 #[estree(
     ts_type = "TSTypeParameterInstantiation | null",
-    raw_deser = "THIS.superClass === null ? null : DESER[Option<Box<TSTypeParameterInstantiation>>]((POS + (OFFSET.heritage + OFFSET<ClassHeritage>.type_arguments)) | 0)"
+    raw_deser = "THIS.superClass === null ? null : DESER[Option<Box<TSTypeParameterInstantiation>>]((POS + (OFFSET.heritage + OFFSET<ClassHeritage>.type_arguments)) | 0, PARENT_NODE)"
 )]
 #[ts]
 pub struct ClassSuperTypeArguments<'a, 'b>(pub &'b Class<'a>);
@@ -281,7 +281,7 @@ impl ESTree for BindingPatternKindAndTsFields<'_, '_> {
 #[estree(
     ts_type = "BindingPattern",
     raw_deser = "
-        var pattern = DESER[BindingPattern](POS_OFFSET.id);
+        var pattern = DESER[BindingPattern](POS_OFFSET.id, PARENT_NODE);
         if (IS_TS) {
             // This is an `Option<Box<TSTypeAnnotation>>`. 0 means `None`.
             var typeAnnotationPtr = DESER[i32](POS_OFFSET.type_annotation);
@@ -292,7 +292,7 @@ impl ESTree for BindingPatternKindAndTsFields<'_, '_> {
                 if (PARENT) PARENT_NODE = pattern;
                 var typeAnnotation
                     = pattern.typeAnnotation
-                    = DESER[TSTypeAnnotation](typeAnnotationPtr);
+                    = DESER[TSTypeAnnotation](typeAnnotationPtr, pattern);
                 if (RANGE) {
                     pattern.range[1] = pattern.end = typeAnnotation.end;
                 } else {
@@ -326,7 +326,7 @@ impl ESTree for VariableDeclaratorId<'_, '_> {
 #[estree(
     ts_type = "BindingPattern",
     raw_deser = "
-        var pattern = DESER[BindingPattern](POS_OFFSET.pattern);
+        var pattern = DESER[BindingPattern](POS_OFFSET.pattern, PARENT_NODE);
         if (IS_TS) {
             // This is an `Option<Box<TSTypeAnnotation>>`. 0 means `None`.
             var typeAnnotationPtr = DESER[i32](POS_OFFSET.type_annotation);
@@ -335,7 +335,7 @@ impl ESTree for VariableDeclaratorId<'_, '_> {
                 if (PARENT) PARENT_NODE = pattern;
                 var typeAnnotation
                     = pattern.typeAnnotation
-                    = DESER[TSTypeAnnotation](typeAnnotationPtr);
+                    = DESER[TSTypeAnnotation](typeAnnotationPtr, pattern);
                 if (RANGE) {
                     pattern.range[1] = pattern.end = typeAnnotation.end;
                 } else {
@@ -369,7 +369,7 @@ impl ESTree for CatchParameterConverter<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        var params = DESER[Vec<FormalParameter>](POS_OFFSET.items);
+        var params = DESER[Vec<FormalParameter>](POS_OFFSET.items, PARENT_NODE);
         pos = DESER[i32](POS_OFFSET.rest);
         if (pos !== 0) {
             var start, end, decorators,
@@ -388,12 +388,12 @@ impl ESTree for CatchParameterConverter<'_, '_> {
                     ...(RANGE && { range: [start, end] }),
                     ...(PARENT && { parent: previousParent }),
                 };
-            rest.argument = DESER[BindingPattern]( POS_OFFSET<FormalParameterRest>.rest.argument );
+            rest.argument = DESER[BindingPattern]( POS_OFFSET<FormalParameterRest>.rest.argument, rest );
             if (IS_TS) {
                 // `rest` already has `decorators: []`. Only replace it if there are any decorators.
                 if (DESER[i32](POS_OFFSET<FormalParameterRest>.decorators.len) !== 0) {
                     decorators = rest.decorators = DESER[Vec<Decorator>](
-                        POS_OFFSET<FormalParameterRest>.decorators
+                        POS_OFFSET<FormalParameterRest>.decorators, rest
                     );
                     if (RANGE) {
                         rest.range[0] = rest.start = decorators[0].start;
@@ -406,7 +406,7 @@ impl ESTree for CatchParameterConverter<'_, '_> {
                 if (typeAnnotationPtr !== 0) {
                     var typeAnnotation
                         = rest.typeAnnotation
-                        = DESER[TSTypeAnnotation](typeAnnotationPtr);
+                        = DESER[TSTypeAnnotation](typeAnnotationPtr, rest);
                     if (RANGE) {
                         rest.range[1] = rest.end = typeAnnotation.end;
                     } else {
@@ -495,14 +495,14 @@ impl ESTree for FormalParameterRest<'_> {
                         ...(RANGE && { range: [start, end] }),
                         ...(PARENT && { parent: previousParent }),
                     };
-                    param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
-                    pattern = param.left = DESER[BindingPattern](POS_OFFSET.pattern);
+                    param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators, param);
+                    pattern = param.left = DESER[BindingPattern](POS_OFFSET.pattern, param);
                     var typeAnnotationPtr = DESER[i32](POS_OFFSET.type_annotation);
                     if (typeAnnotationPtr !== 0) {
                         if (PARENT) PARENT_NODE = pattern;
                         leftTypeAnnotation
                             = pattern.typeAnnotation
-                            = DESER[TSTypeAnnotation](typeAnnotationPtr);
+                            = DESER[TSTypeAnnotation](typeAnnotationPtr, pattern);
                         if (RANGE) {
                             pattern.range[1] = pattern.end = leftTypeAnnotation.end;
                         } else {
@@ -510,12 +510,12 @@ impl ESTree for FormalParameterRest<'_> {
                         }
                         if (PARENT) PARENT_NODE = param;
                     }
-                    param.right = DESER[Option<Box<Expression>>](POS_OFFSET.initializer);
+                    param.right = DESER[Option<Box<Expression>>](POS_OFFSET.initializer, param);
                 } else {
-                    param = DESER[BindingPattern](POS_OFFSET.pattern);
+                    param = DESER[BindingPattern](POS_OFFSET.pattern, PARENT_NODE);
                     if (DESER[i32](POS_OFFSET.decorators.len) !== 0) {
                         if (PARENT) PARENT_NODE = param;
-                        param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
+                        param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators, param);
                         if (PARENT) PARENT_NODE = previousParent;
                     }
                     param.optional = optional;
@@ -524,7 +524,7 @@ impl ESTree for FormalParameterRest<'_> {
                         if (PARENT) PARENT_NODE = param;
                         typeAnnotation
                             = param.typeAnnotation
-                            = DESER[TSTypeAnnotation](typeAnnotationPtr);
+                            = DESER[TSTypeAnnotation](typeAnnotationPtr, param);
                         if (RANGE) {
                             param.range[1] = param.end = typeAnnotation.end;
                         } else {
@@ -553,10 +553,10 @@ impl ESTree for FormalParameterRest<'_> {
                     ...(RANGE && { range: [start, end] }),
                     ...(PARENT && { parent: previousParent }),
                 };
-                param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
+                param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators, param);
                 if (hasInitializer) {
-                    pattern = DESER[BindingPattern](POS_OFFSET.pattern);
-                    initializer = DESER[Option<Box<Expression>>](POS_OFFSET.initializer);
+                    pattern = DESER[BindingPattern](POS_OFFSET.pattern, param);
+                    initializer = DESER[Option<Box<Expression>>](POS_OFFSET.initializer, param);
                     assignParam = PARENT_NODE = {
                         type: 'AssignmentPattern',
                         decorators: [],
@@ -576,7 +576,7 @@ impl ESTree for FormalParameterRest<'_> {
                         if (PARENT) PARENT_NODE = pattern;
                         patternTypeAnnotation
                             = pattern.typeAnnotation
-                            = DESER[TSTypeAnnotation](typeAnnotationPtr);
+                            = DESER[TSTypeAnnotation](typeAnnotationPtr, pattern);
                         if (RANGE) {
                             pattern.range[1] = pattern.end = patternTypeAnnotation.end;
                         } else {
@@ -588,7 +588,7 @@ impl ESTree for FormalParameterRest<'_> {
                     if (PARENT && initializer !== null) initializer.parent = assignParam;
                     param.parameter = assignParam;
                 } else {
-                    pattern = param.parameter = DESER[BindingPattern](POS_OFFSET.pattern);
+                    pattern = param.parameter = DESER[BindingPattern](POS_OFFSET.pattern, param);
                     paramOptional = DESER[bool](POS_OFFSET.optional);
                     pattern.optional = paramOptional;
                     var typeAnnotationPtr = DESER[i32](POS_OFFSET.type_annotation);
@@ -596,7 +596,7 @@ impl ESTree for FormalParameterRest<'_> {
                         if (PARENT) PARENT_NODE = pattern;
                         paramTypeAnnotation
                             = pattern.typeAnnotation
-                            = DESER[TSTypeAnnotation](typeAnnotationPtr);
+                            = DESER[TSTypeAnnotation](typeAnnotationPtr, pattern);
                         if (RANGE) {
                             pattern.range[1] = pattern.end = paramTypeAnnotation.end;
                         } else {
@@ -623,10 +623,10 @@ impl ESTree for FormalParameterRest<'_> {
                     ...(RANGE && { range: [start, end] }),
                     ...(PARENT && { parent: previousParent }),
                 };
-                param.left = DESER[BindingPattern](POS_OFFSET.pattern);
-                param.right = DESER[Option<Box<Expression>>](POS_OFFSET.initializer);
+                param.left = DESER[BindingPattern](POS_OFFSET.pattern, param);
+                param.right = DESER[Option<Box<Expression>>](POS_OFFSET.initializer, param);
             } else {
-                param = DESER[BindingPattern](POS_OFFSET.pattern);
+                param = DESER[BindingPattern](POS_OFFSET.pattern, PARENT_NODE);
             }
         }
         if (PARENT) PARENT_NODE = previousParent;
@@ -766,11 +766,11 @@ impl ESTree for TSParameterPropertyAssignmentPattern<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        var params = DESER[Box<FormalParameters>](POS_OFFSET.params);
+        var params = DESER[Box<FormalParameters>](POS_OFFSET.params, PARENT_NODE);
         if (IS_TS) {
             // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
             var thisParamPtr = DESER[i32](POS_OFFSET.this_param);
-            if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr));
+            if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr, PARENT_NODE));
         }
         params
     "
@@ -800,7 +800,7 @@ impl ESTree for FunctionParams<'_, '_> {
     ts_type = "Array<ImportDeclarationSpecifier>",
     raw_deser = "
         // This is an `Option<Vec<ImportDeclarationSpecifier>>`. 0 means `None`.
-        DESER[i32](POS_OFFSET.specifiers) === 0 ? [] : DESER[Vec<ImportDeclarationSpecifier>](POS_OFFSET.specifiers)
+        DESER[i32](POS_OFFSET.specifiers) === 0 ? [] : DESER[Vec<ImportDeclarationSpecifier>](POS_OFFSET.specifiers, PARENT_NODE)
     "
 )]
 pub struct ImportDeclarationSpecifiers<'a, 'b>(pub &'b ImportDeclaration<'a>);
@@ -828,7 +828,7 @@ impl ESTree for ImportDeclarationSpecifiers<'_, '_> {
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
         var withClausePos = DESER[i32](POS_OFFSET.with_clause);
-        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0)
+        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0, PARENT_NODE)
     "
 )]
 pub struct ImportDeclarationWithClause<'a, 'b>(pub &'b ImportDeclaration<'a>);
@@ -848,7 +848,7 @@ impl ESTree for ImportDeclarationWithClause<'_, '_> {
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
         var withClausePos = DESER[i32](POS_OFFSET.with_clause);
-        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0)
+        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0, PARENT_NODE)
     "
 )]
 pub struct ExportFromDeclarationWithClause<'a, 'b>(pub &'b ExportFromDeclaration<'a>);
@@ -894,7 +894,7 @@ impl ESTree for ExportDeclarationExportKind<'_, '_> {
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
         var withClausePos = DESER[i32](POS_OFFSET.with_clause);
-        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0)
+        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0, PARENT_NODE)
     "
 )]
 pub struct ExportAllDeclarationWithClause<'a, 'b>(pub &'b ExportAllDeclaration<'a>);
@@ -1021,7 +1021,7 @@ impl ESTree for AssignmentTargetPropertyPropertyComputed<'_, '_> {
             ...(RANGE && { range: [keyStart, keyEnd] }),
             ...(PARENT && { parent: PARENT_NODE }),
         };
-        var init = DESER[Option<Expression>](POS_OFFSET.init);
+        var init = DESER[Option<Expression>](POS_OFFSET.init, PARENT_NODE);
         if (init !== null) {
             var left = value;
             value = {
@@ -1090,10 +1090,10 @@ impl ESTree for AssignmentTargetPropertyIdentifierInit<'_> {
             ...(RANGE && { range: [start, end] }),
             ...(PARENT && { parent: PARENT_NODE }),
         };
-        node.expression = DESER[Expression](POS_OFFSET.expression);
+        node.expression = DESER[Expression](POS_OFFSET.expression, node);
         if (PARENT) PARENT_NODE = previousParent;
     } else {
-        node = DESER[Expression](POS_OFFSET.expression);
+        node = DESER[Expression](POS_OFFSET.expression, PARENT_NODE);
     }
     node
 ")]

@@ -108,10 +108,10 @@ impl Program<'_> {
         ...(PARENT && { parent: null }),
     };
 
-    if (!LINTER) program.hashbang = DESER[Option<Hashbang>](POS_OFFSET.hashbang);
+    if (!LINTER) program.hashbang = DESER[Option<Hashbang>](POS_OFFSET.hashbang, program);
 
-    var body = DESER[Vec<Directive>](POS_OFFSET.directives);
-    program.body = DESER[Vec<Statement>](POS_OFFSET.body, body);
+    var body = DESER[Vec<Directive>](POS_OFFSET.directives, program);
+    program.body = DESER[Vec<Statement>](POS_OFFSET.body, program, body);
 
     if (PARENT) PARENT_NODE = null;
 
