@@ -79,6 +79,43 @@ impl<'a> Compressor<'a> {
         scoping: Scoping,
         options: CompressOptions,
     ) -> u8 {
+        self.run_dead_code_elimination(program, scoping, options).1
+    }
+
+    /// Like [`Self::dead_code_elimination_with_scoping`], but returns the `Scoping` so that the
+    /// caller does not have to build it again.
+    ///
+    /// The returned `Scoping` agrees with `program` on every binding, resolved reference and
+    /// unresolved reference. It differs from a newly built one in these ways:
+    ///
+    /// - The entries of removed symbols, references and scopes stay in their tables, so
+    ///   `Scoping::symbol_ids` also yields symbols that are not bound in any scope.
+    /// - The references created here have `NodeId::DUMMY` as their `Reference::node_id`.
+    /// - In `catch (e) { var e }`, a `var` that is kept only for its hoisting is bound to the
+    ///   enclosing `var` symbol, not to an unused catch parameter.
+    ///
+    /// # Precondition
+    ///
+    /// Same incoming-`scoping` consistency requirement as
+    /// [`Self::build_with_scoping`] — see its docs.
+    pub fn dead_code_elimination_returning_scoping(
+        self,
+        program: &mut Program<'a>,
+        scoping: Scoping,
+        options: CompressOptions,
+    ) -> Scoping {
+        let allocator = self.allocator;
+        let (mut ctx, _) = self.run_dead_code_elimination(program, scoping, options);
+        ctx.get_mut().prune_scoping(program, allocator);
+        ctx.into_scoping()
+    }
+
+    fn run_dead_code_elimination(
+        self,
+        program: &mut Program<'a>,
+        scoping: Scoping,
+        options: CompressOptions,
+    ) -> (ReusableTraverseCtx<'a>, u8) {
         let max_iterations = options.max_iterations;
         let state = MinifierState::new(
             program,
@@ -94,7 +131,8 @@ impl<'a> Compressor<'a> {
             remove_unnecessary_use_strict: false,
         };
         Normalize::new(normalize_options).build(program, &mut ctx);
-        Self::run_in_loop(max_iterations, program, &mut ctx)
+        let iterations = Self::run_in_loop(max_iterations, program, &mut ctx);
+        (ctx, iterations)
     }
 
     /// Fixed-point iteration loop for peephole optimizations.

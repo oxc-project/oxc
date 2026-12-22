@@ -98,9 +98,9 @@ impl<'a, F: FnMut(SymbolId, Span)> Visit<'a> for RedeclaredBindings<'_, F> {
 /// `pass_changes.direct_eval_dropped = true`; every binding of a redeclared
 /// symbol is added to `pass_changes.removed_declarations`. Marks for unresolved references
 /// are inert: the flush only filters per-symbol resolved-reference lists,
-/// which never contain unresolved ids (and `root_unresolved_references` is
-/// deliberately not pruned — no in-loop optimization consumes it and callers
-/// rebuild scoping).
+/// which never contain unresolved ids. No in-loop optimization consumes
+/// `root_unresolved_references`, so it is only pruned at the end of a run that
+/// returns its `Scoping` (see `TraverseCtx::prune_scoping`).
 ///
 /// There is deliberately no "resurrect" walk over replacement values: a
 /// `ReferenceId` marked removed can never reappear in a replacement. Subtrees

@@ -156,6 +156,10 @@ pub struct MinifierState<'a> {
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
 
+    /// Whether this run may have removed bindings or unresolved references, which the pass flush
+    /// does not prune from `Scoping`.
+    scoping_needs_prune: bool,
+
     /// Reused statement indices for retrying declarations dirtied while the
     /// current statement list was minimized.
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
@@ -198,6 +202,7 @@ impl<'a> MinifierState<'a> {
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
             reprocessing_statements: false,
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
+            scoping_needs_prune: false,
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
             placement_function_scopes: ArenaVec::new_in(&allocator),
             placement_bindings: None,
@@ -290,7 +295,18 @@ impl<'a> MinifierState<'a> {
     /// Return whether the completed pass requested another traversal, then
     /// reset the signal for the next pass.
     pub(crate) fn take_revisit_requested(&mut self) -> bool {
-        std::mem::take(&mut self.pass_changes.revisit_requested)
+        let requested = std::mem::take(&mut self.pass_changes.revisit_requested);
+        self.scoping_needs_prune |= requested;
+        requested
+    }
+
+    pub(crate) fn scoping_needs_prune(&self) -> bool {
+        self.scoping_needs_prune
+    }
+
+    /// Record that `Normalize` removed an unresolved reference without a revisit request.
+    pub(crate) fn unresolved_reference_removed(&mut self) {
+        self.scoping_needs_prune = true;
     }
 
     /// Whether every per-pass change has been consumed.
