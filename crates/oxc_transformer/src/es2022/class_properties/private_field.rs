@@ -14,6 +14,7 @@ use crate::{
     common::{
         duplicate::{duplicate_expression, duplicate_expression_twice},
         helper_loader::{Helper, helper_call_expr, helper_load},
+        optional_chain::{bind_member_receiver, is_chain_callee},
         var_declarations::VarDeclarationsStore,
     },
     context::TraverseCtx,
@@ -1252,7 +1253,15 @@ impl<'a> ClassProperties<'a> {
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if let Some((result, chain_expr)) = self.transform_chain_expression_impl(expr, ctx) {
+        if let Some((result, mut chain_expr)) = self.transform_chain_expression_impl(expr, ctx) {
+            // A conditional loses the reference needed by a parenthesized method call.
+            if matches!(
+                chain_expr,
+                Expression::StaticMemberExpression(_) | Expression::ComputedMemberExpression(_)
+            ) && is_chain_callee(ctx)
+            {
+                chain_expr = bind_member_receiver(chain_expr.into_member_expression(), ctx);
+            }
             *expr = Self::wrap_conditional_check(result, chain_expr, ctx);
         }
     }
@@ -1512,18 +1521,25 @@ impl<'a> ClassProperties<'a> {
             return result;
         }
 
-        let result = self.transform_chain_element_recursively(callee, ctx);
         if !is_optional {
-            return result;
+            return self.transform_chain_element_recursively(callee, ctx);
         }
 
-        // `o?.Foo.#self.getSelf?.()?.self.#m();`
-        //               ^^^^^^^^^^^  this is a optional function call, to make sure it has a proper context,
-        //                            we also need to assign `o?.Foo.#self` to a temp variable, and
-        //                            then use it as a first argument of `getSelf` call.
-        //
-        // TODO(improve-on-babel): Consider remove this logic, because it seems no runtime behavior change.
-        let result = result?;
+        // `(a?.#o.m)?.()` can continue the inner chain like `a?.#o.m?.()`.
+        // Keep the final member available for receiver capture below.
+        let result = if let Expression::ChainExpression(chain) = callee
+            && matches!(
+                chain.expression,
+                ChainElement::StaticMemberExpression(_) | ChainElement::ComputedMemberExpression(_)
+            ) {
+            let result = self.transform_chain_expression_element(&mut chain.expression, ctx)?;
+            *callee = Self::convert_chain_expression_to_expression(callee, ctx);
+            result
+        } else {
+            self.transform_chain_element_recursively(callee, ctx)?
+        };
+
+        // Capture the receiver before the conditional turns the member into a value.
         let object = callee.to_member_expression_mut().object_mut();
         let (assignment, context) = self.duplicate_object(object.take_in(ctx), ctx);
         *object = assignment;
@@ -1804,8 +1820,10 @@ impl<'a> ClassProperties<'a> {
         let Expression::UnaryExpression(unary_expr) = expr else { unreachable!() };
 
         if unary_expr.operator == UnaryOperator::Delete
-            && matches!(unary_expr.argument, Expression::ChainExpression(_))
+            && matches!(unary_expr.argument.get_inner_expression(), Expression::ChainExpression(_))
         {
+            // Leave any remaining optional accesses visible to the optional chaining transform.
+            unary_expr.argument = unary_expr.argument.take_in(ctx).into_inner_expression();
             self.transform_unary_expression_impl(expr, ctx);
         }
     }
