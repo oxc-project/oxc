@@ -134,7 +134,7 @@ impl ESTree for RegExpLiteralValue<'_, '_> {
 ///
 /// Raw transfer deserializer gets the string from `REGEXP_FLAGS`, a table of the strings for all
 /// possible values of `RegExpFlags`, which `oxc_ast_tools` defines in the deserializer
-/// (see `generators/raw_transfer.rs`).
+/// (see `generators/raw_transfer/tables.rs`).
 #[ast_meta]
 #[estree(ts_type = "string", raw_deser = "REGEXP_FLAGS[DESER[u8](POS)]", raw_deser_inline)]
 pub struct RegExpFlagsConverter<'b>(pub &'b RegExpFlags);

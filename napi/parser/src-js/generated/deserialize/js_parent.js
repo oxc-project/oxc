@@ -1,5 +1,5 @@
 // Auto-generated code, DO NOT EDIT DIRECTLY!
-// To edit this generated file you have to edit `tasks/ast_tools/src/generators/raw_transfer.rs`.
+// To edit this generated file you have to edit `tasks/ast_tools/src/generators/raw_transfer/mod.rs`.
 
 // Tables shared by all deserializers. Assigned to module-level `const`s, rather than read
 // from `tables` each time, because functions which read a module-level `const` are

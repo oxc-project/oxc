@@ -1,5 +1,5 @@
 // Auto-generated code, DO NOT EDIT DIRECTLY!
-// To edit this generated file you have to edit `tasks/ast_tools/src/generators/raw_transfer.rs`.
+// To edit this generated file you have to edit `tasks/ast_tools/src/generators/raw_transfer/mod.rs`.
 
 import { tokens, initTokens } from "../plugins/tokens.js";
 import { comments, initComments } from "../plugins/comments.js";

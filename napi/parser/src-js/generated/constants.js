@@ -1,5 +1,5 @@
 // Auto-generated code, DO NOT EDIT DIRECTLY!
-// To edit this generated file you have to edit `tasks/ast_tools/src/generators/raw_transfer.rs`.
+// To edit this generated file you have to edit `tasks/ast_tools/src/generators/raw_transfer/mod.rs`.
 
 // See `crates/oxc_allocator/src/pool/fixed_size.rs` for a diagram showing
 // how the constituent parts of the arena fit together.

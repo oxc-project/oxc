@@ -120,7 +120,7 @@ pub struct ESTreeMeta {
     /// the struct's deserializer function, so its variables must not clash with others in that
     /// function. Declare variables used only in TS AST (or only in JS AST) outside the `if (IS_TS)`
     /// blocks which use them, so the minifier can remove them.
-    /// See `generate_deserializers` in `generators/raw_transfer.rs`.
+    /// See `generate_deserializers` in `generators/raw_transfer/mod.rs`.
     pub raw_deser: Option<String>,
     /// `true` if raw deserializer can be included inline in object definition.
     pub raw_deser_inline: bool,
