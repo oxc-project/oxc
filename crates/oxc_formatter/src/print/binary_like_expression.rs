@@ -566,7 +566,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                     // a =
                     //     b || // Comment
                     //     c;
-                    let should_break = pending_line_comment(f).is_some();
+                    let should_break = pending_line_comment(f).is_some_and(|comment| {
+                        comment.span.start > binary_like_expression.left().span().start
+                    });
 
                     write!(f, [group(&operator_and_right_expression).should_expand(should_break)]);
                 } else {

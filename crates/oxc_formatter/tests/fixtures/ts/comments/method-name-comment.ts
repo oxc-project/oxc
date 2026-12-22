@@ -12,3 +12,18 @@ const { a }
   : A = b;
 const { a: c } // c
   : A = b;
+function f<T> // c
+(a) { b }
+class B { f<T> // c
+(a) {} // d
+}
+interface J { f<T> // c
+(a): void; }
+x = f<T> // c
+(a, () => { b });
+new A<T> // c
+(b); // d
+f<A, B> // c
+(a) // d
+.b();
+new A<T>;

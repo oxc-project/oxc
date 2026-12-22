@@ -50,3 +50,7 @@ function* h() {
   x = // c
   yield (a /* d */);
 }
+function f({ a } // c
+= b) {}
+for (const a of // c
+b.c) {}

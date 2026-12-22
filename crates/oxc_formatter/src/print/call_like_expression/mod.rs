@@ -14,7 +14,7 @@ use crate::{
             FormatNodeWithoutTrailingComments, format_content_without_comments_after,
         },
         member_chain::MemberChain,
-        statement_body::write_comments_before_opener,
+        statement_body::{FormatBeforeOpener, write_comments_before_opener},
         tailwindcss::tailwind_context_for_callee,
     },
     write,
@@ -55,7 +55,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CallExpression<'a>> {
                     [
                         FormatCalleeBeforeOpener(&callee, callee_opener(self)),
                         self.optional.then_some("?."),
-                        type_arguments
+                        type_arguments.as_ref().map(|node| FormatBeforeOpener(node, b'('))
                     ]
                 );
                 write!(f, arguments);
@@ -77,7 +77,13 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, NewExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, ["new", space()]);
         if let Some(type_arguments) = self.type_arguments() {
-            write!(f, [FormatCalleeBeforeOpener(&self.callee(), b'<'), type_arguments]);
+            write!(f, FormatCalleeBeforeOpener(&self.callee(), b'<'));
+            if f.comments().has_character_in_range(type_arguments.span.end, self.span.end, b'(') {
+                write!(f, FormatBeforeOpener(&type_arguments, b'('));
+            } else {
+                // `new A<T>`
+                write!(f, type_arguments);
+            }
         } else if self.arguments.is_empty()
             && !f.comments().has_character_in_range(self.callee.span().end, self.span.end, b'(')
         {

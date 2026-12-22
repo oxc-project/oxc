@@ -8,7 +8,10 @@ use crate::{
         prelude::*,
         trivia::{FormatLeadingComments, format_trailing_comments},
     },
-    utils::{call_expression::callee_opener, statement_body::write_comments_before_opener},
+    utils::{
+        call_expression::callee_opener,
+        statement_body::{FormatBeforeOpener, write_comments_before_opener},
+    },
     write,
 };
 use oxc_ast::ast::*;
@@ -112,7 +115,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ChainMember<'a, '_> {
                         f,
                         [
                             expression.optional().then_some("?."),
-                            expression.type_arguments(),
+                            expression
+                                .type_arguments()
+                                .as_ref()
+                                .map(|node| FormatBeforeOpener(node, b'(')),
                             expression.arguments()
                         ]
                     );
@@ -123,7 +129,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ChainMember<'a, '_> {
                         f,
                         [
                             expression.optional().then_some("?."),
-                            expression.type_arguments(),
+                            expression
+                                .type_arguments()
+                                .as_ref()
+                                .map(|node| FormatBeforeOpener(node, b'(')),
                             expression.arguments(),
                         ]
                     );

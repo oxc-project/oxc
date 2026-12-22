@@ -58,8 +58,9 @@ fn write_non_computed_member<'b, 'a, P: GetSpan>(
         f.elements()[start..].has_label(LabelId::of(JsLabels::MemberChain))
     };
     let property_start = property.span().start;
-    // The object printed a line comment before the `.`: what follows starts a line, as in the source
-    let has_line_comment = pending_line_comment(f).is_some();
+    // The object printed a line comment before the `.` (not one waiting from further left): what follows starts a line, as in the source
+    let has_line_comment =
+        pending_line_comment(f).is_some_and(|comment| comment.span.start > object.span().start);
     // The member expression itself
     let member = property.parent();
 

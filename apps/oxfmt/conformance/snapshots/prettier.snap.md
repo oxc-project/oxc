@@ -303,7 +303,7 @@
   - ❓unclassified
 - externals/prettier/typescript/as/export_default_as.ts (💥, 0.00%)
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
-- externals/prettier/typescript/call/callee-comments.ts (💥, 64.10%)
+- externals/prettier/typescript/call/callee-comments.ts (💥, 60.00%)
   - crates/oxc_formatter/DIVERGENCES.md#callee-arguments-gap-comment
 - externals/prettier/typescript/comments/type-literals.ts (💥, 89.66%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon

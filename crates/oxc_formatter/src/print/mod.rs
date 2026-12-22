@@ -75,7 +75,7 @@ use crate::{
     print::parameters::can_avoid_parentheses,
     utils::{
         array::write_array_node,
-        assignment_like::AssignmentLike,
+        assignment_like::{AssignmentLike, FormatLeftTarget},
         conditional::ConditionalLike,
         expression::{
             ExpressionLeftSide, expression_comments_start, left_edge_comments_start,
@@ -412,14 +412,14 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentTargetRest<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentTargetWithDefault<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write_with_default_value(&self.binding(), self.init(), f);
+        write_with_default_value(&FormatLeftTarget(&self.binding()), self.init(), f);
     }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentTargetPropertyIdentifier<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if let Some(init) = self.init() {
-            write_with_default_value(&self.binding(), init, f);
+            write_with_default_value(&FormatLeftTarget(&self.binding()), init, f);
         } else {
             write!(f, self.binding());
         }
@@ -1212,7 +1212,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameterRest<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentPattern<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write_with_default_value(&self.left(), self.right(), f);
+        write_with_default_value(&FormatLeftTarget(&self.left()), self.right(), f);
     }
 }
 
@@ -1238,7 +1238,9 @@ fn write_with_default_value<'a>(
     let limit = f.context_mut().comments_mut().limit_comments_up_to(left_end);
     write!(f, group(left));
     f.context_mut().comments_mut().restore_view_limit(limit);
-    write!(f, [space(), "="]);
+    let before_operator = f.context().comments().comments_before(left_end);
+    let same_line = before_operator.iter().take_while(|c| !c.preceded_by_newline()).count();
+    write!(f, [FormatTrailingComments::Comments(&before_operator[..same_line]), space(), "="]);
 
     // `= // c` keeps its line
     let comments = f.context().comments();

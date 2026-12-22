@@ -10,7 +10,10 @@ use crate::{
     format_args,
     formatter::prelude::*,
     print::semicolon::OptionalSemicolon,
-    utils::statement_body::{FormatBeforeOpener, write_head_body_separator},
+    utils::{
+        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+        statement_body::{FormatBeforeOpener, write_head_body_separator},
+    },
     write,
 };
 
@@ -56,7 +59,7 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
                     space(),
                     // The comments before the `<` or `(` stay there, as a call's
                     self.id().as_ref().map(|id| FormatBeforeOpener(id, opener)),
-                    group(&self.type_parameters()),
+                    group(&self.type_parameters().as_ref().map(FormatNodeWithoutTrailingComments)),
                 ]
             );
         });

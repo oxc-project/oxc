@@ -148,7 +148,7 @@ pub enum AssignmentLikeLayout {
 /// The left side without its trailing comments ([`format_left_trailing_comments`]).
 /// In a group of its own before a comment: an object pattern leaves its breaks to the group around it
 /// (`ObjectPatternLayout::Inline`), which the comment expands (`const { a } // c` + break + `= b`).
-struct FormatLeftTarget<'b, T>(&'b T);
+pub struct FormatLeftTarget<'b, T>(pub &'b T);
 
 impl<'a, T> Format<'a, JsFormatContext<'a>> for FormatLeftTarget<'_, T>
 where

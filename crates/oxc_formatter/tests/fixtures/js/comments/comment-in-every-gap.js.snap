@@ -54,6 +54,10 @@ function* h() {
   x = // c
   yield (a /* d */);
 }
+function f({ a } // c
+= b) {}
+for (const a of // c
+b.c) {}
 
 ==================== Output ====================
 ------------------
@@ -124,6 +128,11 @@ function* h() {
   x = // c
     yield a; /* d */
 }
+function f({ a } = // c
+  b) {}
+for (const a of b.c // c
+) {
+}
 
 -------------------
 { printWidth: 100 }
@@ -192,6 +201,11 @@ a()
 function* h() {
   x = // c
     yield a; /* d */
+}
+function f({ a } = // c
+  b) {}
+for (const a of b.c // c
+) {
 }
 
 ===================== End =====================

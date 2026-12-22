@@ -755,7 +755,8 @@ pub fn format_grouped_parameters_with_return_type_for_method<'a>(
     return_type: Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    write!(f, type_parameters);
+    // The comments behind them print before the `(` (`FormalParameters`)
+    write!(f, type_parameters.as_ref().map(FormatNodeWithoutTrailingComments));
 
     group(&format_with(|f| {
         let format_parameters = params.memoized();
