@@ -1,0 +1,24 @@
+---
+source: crates/oxc_isolated_declarations/tests/mod.rs
+input_file: crates/oxc_isolated_declarations/tests/fixtures/declare-in-namespace.ts
+---
+```
+==================== .D.TS ====================
+
+export declare namespace N {
+	const a: number;
+	let b: string;
+	namespace Inner {
+		const c: boolean;
+	}
+	type T = number;
+	interface I {
+		d: number;
+	}
+	function f(): void;
+}
+export declare namespace Outer.Nested {
+	var e: number;
+}
+export declare type Top = number;
+export declare interface TopInterface {}
