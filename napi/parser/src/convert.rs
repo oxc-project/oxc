@@ -10,33 +10,47 @@ use crate::types::{
 
 impl From<&ModuleRecord<'_>> for EcmaScriptModule {
     fn from(record: &ModuleRecord<'_>) -> Self {
+        // Create a `StaticImport` for each `import` statement, in source order.
+        // Their entries are added below.
         let mut static_imports = record
             .requested_modules
             .iter()
             .flat_map(|(name, requested_modules)| {
-                requested_modules.iter().filter(|m| m.is_import).map(|m| {
-                    let entries = record
-                        .import_entries
-                        .iter()
-                        .filter(|e| e.statement_span == m.statement_span)
-                        .map(StaticImportEntry::from)
-                        .collect::<Vec<_>>();
-                    {
-                        StaticImport {
-                            start: m.statement_span.start,
-                            end: m.statement_span.end,
-                            module_request: ValueSpan {
-                                value: name.to_string(),
-                                start: m.span.start,
-                                end: m.span.end,
-                            },
-                            entries,
-                        }
-                    }
+                requested_modules.iter().filter(|m| m.is_import).map(|m| StaticImport {
+                    start: m.statement_span.start,
+                    end: m.statement_span.end,
+                    module_request: ValueSpan {
+                        value: name.to_string(),
+                        start: m.span.start,
+                        end: m.span.end,
+                    },
+                    entries: vec![],
                 })
             })
             .collect::<Vec<_>>();
         static_imports.sort_unstable_by_key(|e| e.start);
+
+        // Add import entries to their `StaticImport`s.
+        //
+        // Parser records each `import` statement's entries consecutively, and records statements
+        // in source order. So each run of entries with the same `statement_span` belongs to the next
+        // `StaticImport` with that span. Statements with no specifiers (`import "mod"`) have no run.
+        //
+        // This takes linear time. Searching all entries for each statement's entries would take
+        // quadratic time.
+        let mut entry_runs =
+            record.import_entries.chunk_by(|a, b| a.statement_span == b.statement_span);
+        let mut entry_run = entry_runs.next();
+        for static_import in &mut static_imports {
+            if let Some(entries) = entry_run
+                && entries[0].statement_span.start == static_import.start
+                && entries[0].statement_span.end == static_import.end
+            {
+                static_import.entries = entries.iter().map(StaticImportEntry::from).collect();
+                entry_run = entry_runs.next();
+            }
+        }
+        debug_assert!(entry_run.is_none(), "Import entries are not in source order");
 
         let mut static_exports = record
             .local_export_entries

@@ -187,25 +187,41 @@ pub struct StaticExport<'a> {
 
 impl<'a> FromIn<'a, ModuleRecord<'a>> for EcmaScriptModule<'a> {
     fn from_in(record: ModuleRecord<'a>, allocator: &'a Allocator) -> Self {
+        // Create a `StaticImport` for each `import` statement, in source order.
+        // Their entries are added below.
         let static_imports =
             record.requested_modules.iter().flat_map(|(name, requested_modules)| {
-                requested_modules.iter().filter(|m| m.is_import).map(|m| {
-                    let entries = record
-                        .import_entries
-                        .iter()
-                        .filter(|e| e.statement_span == m.statement_span)
-                        .cloned();
-                    let entries = ArenaVec::from_iter_in(entries, &allocator);
-
-                    StaticImport {
-                        span: m.statement_span,
-                        module_request: NameSpan { name: *name, span: m.span },
-                        entries,
-                    }
+                requested_modules.iter().filter(|m| m.is_import).map(|m| StaticImport {
+                    span: m.statement_span,
+                    module_request: NameSpan { name: *name, span: m.span },
+                    entries: ArenaVec::new_in(&allocator),
                 })
             });
         let mut static_imports = ArenaVec::from_iter_in(static_imports, &allocator);
         static_imports.sort_unstable_by_key(|e| e.span.start);
+
+        // Add import entries to their `StaticImport`s.
+        //
+        // Parser records each `import` statement's entries consecutively, and records statements
+        // in source order. So each run of entries with the same `statement_span` belongs to the next
+        // `StaticImport` with that span. Statements with no specifiers (`import "mod"`) have no run.
+        //
+        // This takes linear time. Searching all entries for each statement's entries would take
+        // quadratic time. It would also use quadratic memory, because `ArenaVec::from_iter_in`
+        // reserves capacity for the upper bound of a `Filter` iterator's size hint, which is
+        // the total number of entries.
+        let mut entry_runs =
+            record.import_entries.chunk_by(|a, b| a.statement_span == b.statement_span);
+        let mut entry_run = entry_runs.next();
+        for static_import in &mut static_imports {
+            if let Some(entries) = entry_run
+                && entries[0].statement_span == static_import.span
+            {
+                static_import.entries = ArenaVec::from_iter_in(entries.iter().cloned(), &allocator);
+                entry_run = entry_runs.next();
+            }
+        }
+        debug_assert!(entry_run.is_none(), "Import entries are not in source order");
 
         let static_exports = record
             .local_export_entries
