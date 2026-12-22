@@ -109,6 +109,7 @@ See `crates/<crate_name>/examples/` for the underlying programs.
 - Use `oxc_allocator` for memory management
 - Use `oxc_diagnostics` for errors with source locations
 - Performance-critical: avoid unnecessary allocations
+- Don't add comments that restate the code or describe a test case
 
 ## Testing
 
