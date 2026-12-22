@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["apps/*", "crates/*", "napi/*", "tasks/*"]
+# NAPI creates hidden staging directories under napi/ while other packages run cargo metadata.
+members = ["apps/*", "crates/*", "napi/[!.]*", "tasks/*"]
 exclude = ["apps/shared", "tasks/lint_rules", "tasks/e2e", "tasks/pgo"]
 
 [workspace.package]
