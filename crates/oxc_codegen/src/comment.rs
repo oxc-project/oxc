@@ -276,7 +276,7 @@ impl Codegen<'_> {
             && let Some((last, rest)) = comments.split_last()
         {
             self.print_after_token(rest);
-            self.print_soft_space();
+            self.print_soft_space_after_comments();
             self.print_comment(last);
             if last.is_line() {
                 self.print_hard_newline();
@@ -504,7 +504,7 @@ impl Codegen<'_> {
     #[cold]
     pub(crate) fn print_after_token(&mut self, comments: &[Comment]) {
         for comment in comments {
-            self.print_soft_space();
+            self.print_soft_space_after_comments();
             self.print_comment(comment);
             if comment.is_line() {
                 self.print_hard_newline();
