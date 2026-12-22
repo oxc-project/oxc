@@ -1382,9 +1382,9 @@ dependencies = [
 
 [[package]]
 name = "napi-build"
-version = "2.7.0"
+version = "2.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "adb4c45ca811160461dba7eccc68b66702ddb5c9f30afb16007caac3c0eb6e2a"
+checksum = "d4a94ab2e0453ba72a1b372760a03b5d39f4b618f55b3e1be1462e9b624adba8"
 
 [[package]]
 name = "napi-derive"
