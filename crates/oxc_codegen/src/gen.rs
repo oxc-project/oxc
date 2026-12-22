@@ -3166,12 +3166,18 @@ impl Gen for JSXExpression<'_> {
         if let Self::EmptyExpression(expr) = self {
             expr.print(p, ctx);
         } else {
-            let expr = self.to_expression();
-            p.print_leading_comments_before_expression(expr);
-            expr.print_expr(p, Precedence::Comma, Context::empty());
-            p.print_jsx_comments(expr.node_id(), Slot::Trailing);
+            print_jsx_container_expression(self.to_expression(), p);
         }
     }
+}
+
+fn print_jsx_container_expression(expr: &Expression<'_>, p: &mut Codegen) {
+    if !p.comments.is_empty() && matches!(expr, Expression::SequenceExpression(_)) {
+        return p.print_parenthesized_expression(expr, Context::empty());
+    }
+    p.print_leading_comments_before_expression(expr);
+    expr.print_expr(p, Precedence::Comma, Context::empty());
+    p.print_jsx_comments(expr.node_id(), Slot::Trailing);
 }
 
 impl Gen for JSXExpressionContainer<'_> {
@@ -3221,7 +3227,8 @@ impl Gen for JSXSpreadAttribute<'_> {
         if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
             p.print_inline_comment_group(&comments);
         }
-        print_jsx_spread(&self.argument, p);
+        p.print_ellipsis();
+        print_jsx_container_expression(&self.argument, p);
         p.add_source_mapping_end(self.span);
         p.print_ascii_byte(b'}');
     }
@@ -3312,16 +3319,10 @@ impl Gen for JSXSpreadChild<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.print_ascii_byte(b'{');
         p.print_jsx_comments(self.node_id(), Slot::Dangling);
-        print_jsx_spread(&self.expression, p);
+        p.print_ellipsis();
+        print_jsx_container_expression(&self.expression, p);
         p.print_ascii_byte(b'}');
     }
-}
-
-fn print_jsx_spread(expr: &Expression<'_>, p: &mut Codegen) {
-    p.print_str("...");
-    p.print_leading_comments_before_expression(expr);
-    expr.print_expr(p, Precedence::Comma, Context::empty());
-    p.print_jsx_comments(expr.node_id(), Slot::Trailing);
 }
 
 impl Gen for JSXChild<'_> {

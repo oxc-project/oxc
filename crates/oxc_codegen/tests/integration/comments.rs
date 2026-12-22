@@ -143,6 +143,9 @@ fn test_comments_preserved_once_and_idempotent() {
         r#"declare module "m" with /* attrs */ { type: "css"; /* inside */ } /* end */;"#,
         "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
         "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
+        "<A>{(/* before */ a, b /* after */)}</A>;",
+        "<A value={(// before\na, b // after\n)} />;",
+        "<A {...(/* props */ a, b)}>{...(c, d /* children */)}</A>;",
         "<Foo // name\n id={x} /* last */ />;",
         "< /* open */ >< /* name */ Foo a /* key */= /* value */ {x /* end */} /></ /* close */ >;",
     ] {
@@ -681,6 +684,7 @@ fn operand_comments_with_stripped_parentheses() {
             "[a,(/* before */b,c/* after */),d];",
             "[\n\ta,\n\t(/* before */ b, c /* after */),\n\td\n];\n",
         ),
+        ("<A>{(/* before */a,b/* after */)}</A>;", "<A>{(/* before */ a, b /* after */)}</A>;\n"),
         ("a = (b + c /* inner */) /* outer */ * d;", "a = (b + c /* inner */) * /* outer */ d;\n"),
         (
             "const z = ((x + y /* sum */) /* inner */) * (a + b // right\n);",
