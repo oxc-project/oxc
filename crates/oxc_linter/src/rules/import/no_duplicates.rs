@@ -182,30 +182,23 @@ impl Rule for NoDuplicates {
             for (_, requested_modules) in
                 attribute_groups.into_iter().sorted_by(|(a, _), (b, _)| a.cmp(b))
             {
-                const VALUE: usize = 0;
-                const NAMED_TYPE: usize = 1;
-                const NAMESPACE: usize = 2;
-                const DEFAULT_TYPE: usize = 3;
-                const NAMESPACE_TYPE: usize = 4;
-                const GROUP_COUNT: usize = 5;
-
-                let named_type_group = if self.prefer_inline { VALUE } else { NAMED_TYPE };
-                let mut groups: [Vec<&RequestedModule>; GROUP_COUNT] = Default::default();
+                let mut groups = ImportGroups::default();
                 // Side-effect and top-level type-only imports cannot be merged directly. A runtime
                 // import with specifiers (including inline type specifiers) can absorb either.
                 let mut side_effect_imports = Vec::new();
                 let mut type_only_imports = Vec::new();
                 let mut has_runtime_specifiers = false;
                 for requested_module in requested_modules {
-                    let import_entries = module_record
+                    let mut import_entries = module_record
                         .import_entries
                         .iter()
                         .filter(|entry| entry.module_request.span == requested_module.span)
-                        .collect::<Vec<_>>();
-                    if import_entries.is_empty() {
-                        let key = if requested_module.is_type { named_type_group } else { VALUE };
-                        groups[key].push(requested_module);
-                        if key == VALUE {
+                        .peekable();
+                    if import_entries.peek().is_none() {
+                        if requested_module.is_type && !self.prefer_inline {
+                            groups.named_types.push(requested_module);
+                        } else {
+                            groups.values.push(requested_module);
                             if requested_module.is_type {
                                 type_only_imports.push(requested_module);
                             } else {
@@ -214,24 +207,26 @@ impl Rule for NoDuplicates {
                         }
                         continue;
                     }
-                    let mut seen = [false; GROUP_COUNT];
-                    for import_entry in import_entries {
-                        let key = match (&import_entry.import_name, import_entry.is_type) {
-                            (ImportImportName::NamespaceObject, true) => NAMESPACE_TYPE,
-                            (ImportImportName::NamespaceObject, false) => NAMESPACE,
-                            (ImportImportName::Name(_), true) => named_type_group,
-                            (ImportImportName::Default(_) | ImportImportName::Source(_), true) => {
-                                DEFAULT_TYPE
-                            }
-                            (_, false) => VALUE,
-                        };
 
-                        if !seen[key] {
-                            seen[key] = true;
-                            groups[key].push(requested_module);
+                    for entry in import_entries {
+                        let group = match (&entry.import_name, entry.is_type) {
+                            (ImportImportName::NamespaceObject, true) => {
+                                &mut groups.namespace_types
+                            }
+                            (ImportImportName::NamespaceObject, false) => &mut groups.namespaces,
+                            (ImportImportName::Name(_), true) if !self.prefer_inline => {
+                                &mut groups.named_types
+                            }
+                            (ImportImportName::Default(_) | ImportImportName::Source(_), true) => {
+                                &mut groups.default_types
+                            }
+                            _ => &mut groups.values,
+                        };
+                        if group.last() != Some(&requested_module) {
+                            group.push(requested_module);
                         }
                     }
-                    if seen[VALUE] {
+                    if groups.values.last() == Some(&requested_module) {
                         if requested_module.is_type {
                             type_only_imports.push(requested_module);
                         } else {
@@ -240,27 +235,31 @@ impl Rule for NoDuplicates {
                     }
                 }
 
-                for (key, group) in groups.iter().enumerate() {
-                    if key == VALUE && !has_runtime_specifiers {
-                        check_duplicates(
-                            ctx,
-                            &mut import_declarations,
-                            self.prefer_inline,
-                            &side_effect_imports,
-                        );
-                        check_duplicates(
-                            ctx,
-                            &mut import_declarations,
-                            self.prefer_inline,
-                            &type_only_imports,
-                        );
-                        continue;
-                    }
+                let mut check = |group: &[&RequestedModule]| {
                     check_duplicates(ctx, &mut import_declarations, self.prefer_inline, group);
+                };
+                if has_runtime_specifiers {
+                    check(&groups.values);
+                } else {
+                    check(&side_effect_imports);
+                    check(&type_only_imports);
                 }
+                check(&groups.named_types);
+                check(&groups.namespaces);
+                check(&groups.default_types);
+                check(&groups.namespace_types);
             }
         }
     }
+}
+
+#[derive(Default)]
+struct ImportGroups<'a> {
+    values: Vec<&'a RequestedModule>,
+    named_types: Vec<&'a RequestedModule>,
+    namespaces: Vec<&'a RequestedModule>,
+    default_types: Vec<&'a RequestedModule>,
+    namespace_types: Vec<&'a RequestedModule>,
 }
 
 fn build_import_declarations<'a>(
@@ -812,6 +811,7 @@ import { compile as compileNoMacro } from "../src/macro.ts";"#,
             r"import type * as ReactTypes from 'react'; import * as ReactRuntime from 'react'",
             Some(json!([{ "prefer-inline": true }])),
         ),
+        (r"import { a, type B, c, type D } from './foo'; import * as ns from './foo'", None),
     ];
 
     let fail = vec![
