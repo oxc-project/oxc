@@ -24,6 +24,7 @@ Rust workspace with key directories:
 - `apps/` - Application binaries (oxlint, oxfmt)
 - `napi/` - Node.js bindings
 - `npm/` - npm packages
+- [`packages/codegen/`](packages/codegen/) - JavaScript printer
 - `tasks/` - Development tools/automation
 
 Avoid editing `generated` subdirectories.
@@ -32,7 +33,7 @@ Avoid editing `generated` subdirectories.
 
 - `oxc_parser` - JS/TS parser
 - `oxc_ast` - AST definitions/utilities
-- [`oxc_semantic`](crates/oxc_semantic/AGENTS.md) - Semantic analysis/symbols/scopes
+- `oxc_semantic` - Semantic analysis/symbols/scopes
 - `oxc_linter` - Linting engine/rules
 - `oxc_formatter` - Code formatting (Prettier-like for JS)
 - `oxc_formatter_*` - Code formatting (Prettier-like for other languages)
@@ -101,8 +102,7 @@ See `crates/<crate_name>/examples/` for the underlying programs.
 
 - AST: Start with `oxc_ast`, use `oxc_ast_visit` for traversal
 - Linting rules: `crates/oxc_linter/src/rules/`
-- Parser: `crates/oxc_parser/src/lib.rs`, lexer in `src/lexer/`
-- Tests: Co-located with source, integration in `tests/`
+- The [parser](crates/oxc_parser/src/lib.rs) has an [internal lexer](crates/oxc_parser/src/lexer/). The standalone lexer lives in [`oxc_lexer`](crates/oxc_lexer/).
 
 ### Conventions
 
@@ -117,21 +117,15 @@ Use the affected crate's existing test infrastructure for regressions and new fe
 
 Oxc uses multiple testing approaches tailored to each crate:
 
-- **Unit/Integration tests**: Standard Rust tests in `tests/` directories
+- **Unit/Integration tests**: Look for unit tests alongside the source and integration tests in the crate's `tests/` directory.
 - **Conformance tests**: Check the [external suite setup](tasks/coverage/README.md#external-suites) before running unfiltered coverage. Missing suites can trigger a reset of existing checkouts.
 - **Snapshot tests**: Compare actual output with saved expectations
 
 ### Crate-Specific Testing
 
-Each crate follows distinct testing patterns:
-
 #### oxc_formatter (and other `oxc_formatter_*` language crates)
 
 - Read the target crate's `AGENTS.md`; it includes the shared formatter policy plus language-specific rules and verification commands
-
-#### oxc_react_compiler
-
-- Read `crates/oxc_react_compiler/AGENTS.md`; it also covers the React Compiler lint rules in `oxc_linter` and their Oxlint fixtures
 
 ### Snapshot Testing
 
@@ -146,17 +140,20 @@ Follow the [Insta snapshot skill](.agents/skills/insta-snapshots/SKILL.md) to re
 | Formatter             | `tests/fixtures/` in the formatter crate |
 | Minifier              | [Test suites and size checks][minifier]  |
 | Transformer           | [Fixtures and API tests][transformer]    |
-| React Compiler        | Crate `fixtures/`; see its `AGENTS.md`   |
+| React Compiler        | [Fixtures and Oxlint rules][react]       |
 | Codegen               | [Printer tests][codegen]                 |
 | Isolated Declarations | [Snapshot fixtures][declarations]        |
-| Semantic              | `tests/` directory                       |
+| Semantic              | [Fixtures and API tests][semantic]       |
 | NAPI packages         | [Node bindings](napi/AGENTS.md)          |
-| Language Server       | Inline and `/fixtures`                   |
+| Language Server       | Inline tests and [fixtures][lsp]         |
 
 [minifier]: crates/oxc_minifier/AGENTS.md
 [transformer]: crates/oxc_transformer/AGENTS.md
+[react]: crates/oxc_react_compiler/AGENTS.md
 [codegen]: crates/oxc_codegen/AGENTS.md
 [declarations]: crates/oxc_isolated_declarations/AGENTS.md
+[semantic]: crates/oxc_semantic/AGENTS.md
+[lsp]: crates/oxc_language_server/fixtures/
 
 ## Pull request guidance
 
