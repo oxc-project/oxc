@@ -89,6 +89,10 @@ bitflags! {
         /// An `async` and/or generator function.
         const AsyncOrGeneratorFunction = 1 << 18;
 
+        /// A bodyless TypeScript function signature without an explicit `declare`.
+        /// A merged symbol can carry this flag even when it has an implementation.
+        const FunctionOverloadSignature = 1 << 19;
+
         const Enum = Self::ConstEnum.bits() | Self::RegularEnum.bits();
         const Variable = Self::FunctionScopedVariable.bits() | Self::BlockScopedVariable.bits();
 

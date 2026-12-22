@@ -185,6 +185,21 @@ fn test_function_expressions() {
 }
 
 #[test]
+fn test_function_overload_signature_flags() {
+    let tester =
+        SemanticTester::ts("function f(x: string): string; function f(x: string) { return x; }");
+    let mut scoping = tester.build().into_scoping();
+    let f = scoping.get_root_binding("f".into()).unwrap();
+    let declarations = scoping.symbol_redeclarations(f);
+    assert!(declarations[0].flags.contains(SymbolFlags::FunctionOverloadSignature));
+    assert!(!declarations[1].flags.contains(SymbolFlags::FunctionOverloadSignature));
+    assert!(scoping.symbol_flags(f).contains(SymbolFlags::FunctionOverloadSignature));
+
+    scoping.delete_typescript_bindings();
+    assert_eq!(scoping.symbol_flags(f), SymbolFlags::Function);
+}
+
+#[test]
 fn test_var_simple() {
     SemanticTester::js("let x; { let y; }")
         .has_some_symbol("x")

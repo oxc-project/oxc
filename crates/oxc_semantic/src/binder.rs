@@ -174,6 +174,8 @@ impl<'a> Binder<'a> for Function<'a> {
             let mut includes = SymbolFlags::Function;
             if self.declare {
                 includes |= SymbolFlags::Ambient;
+            } else if self.body.is_none() {
+                includes |= SymbolFlags::FunctionOverloadSignature;
             }
             // A named function expression, so `check_redeclaration` can recognise its name binding
             // (e.g. `(function n(n) {})` - the parameter `n` is not a redeclaration of the name).
