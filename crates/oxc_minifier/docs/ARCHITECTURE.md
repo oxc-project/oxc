@@ -106,12 +106,15 @@ and pass completion:
   after the first pass, after a pass where it removed a function, and before the
   last pass.
 - `peephole/reuse_variables.rs` merges variables that are never needed at the
-  same time. It runs in every pass, for the functions that changed since it last
-  looked at them. It waits while the body of a function moves into its caller,
-  because the next pass can still remove some of the variables.
+  same time. It runs in every pass, for the functions with a variable that lost a
+  reference since it last looked at them. It waits while the body of a function
+  moves into its caller, because the next pass can still remove some of the
+  variables.
 
 Both walk the settled AST once to plan and once to apply the plan, and only enter
-functions that matter (`function_filter.rs`). Inlining repeats this while inlined
+functions that matter (`function_filter.rs`). `Scoping` tells which variables no
+closure captures, so reuse only looks at functions where it could merge something.
+Inlining repeats this while inlined
 functions expose more candidates. How often a binding is used comes from the usage
 table, which is always exact. `Scoping`'s reference lists still contain what the
 traversal dropped, so they are only used where additional entries are harmless.
@@ -147,7 +150,7 @@ through the `TraverseCtx` helpers, and pass completion through
    └─> Repeat until no revisit is needed or the iteration limit is reached
         ├─> Peephole traversal of the functions that could change
         ├─> Multi-use function inlining
-        ├─> Variable reuse in the functions that changed
+        ├─> Variable reuse in functions where a variable is used less
         └─> Pass completion
 4. Optional identifier/private-member mangling
    └─> Rebuild semantics for the compressed AST

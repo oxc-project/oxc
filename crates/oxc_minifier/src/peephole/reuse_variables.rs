@@ -25,7 +25,7 @@
 //! still needed. JavaScript has no `goto`, so one backward walk over each function finds the
 //! needed ("live") variables without building a control flow graph:
 //!
-//! - [`LocalVariableFinder`] finds the variables that no closure captures.
+//! - [`LocalVariables`] looks up the variables that no closure captures.
 //! - [`Liveness`] walks a function backwards and records which of them interfere.
 //! - [`VariableMerger`] rewrites the references and declarations.
 
@@ -45,7 +45,9 @@ use oxc_syntax::{
     symbol::SymbolId,
 };
 
-use crate::{CompressOptionsUnused, TraverseCtx, function_filter::FunctionFilter};
+use crate::{
+    CompressOptionsUnused, TraverseCtx, function_filter::FunctionFilter, revisit::function_around,
+};
 
 use super::{PeepholeOptimizations, inline_function::collect_nested_annex_b_functions};
 
@@ -81,20 +83,26 @@ pub fn reuse_variables<'a>(program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>)
     {
         return false;
     }
-    let functions = ctx.state.revisit.take_changed_since_reuse();
-    let mut finder = LocalVariableFinder {
-        uses: IndexVec::from_vec(vec![SymbolUse::None; ctx.scoping().symbols_len()]),
-        frames: vec![FunctionFrame { id: 0, first_variable: 0, first_binding: 0 }],
-        next_frame_id: 1,
-        variables: vec![],
-        bindings: vec![],
+    let functions =
+        ctx.state.revisit.take_changed_since_reuse(ctx.scoping.scoping(), &ctx.state.symbols);
+    let variables = LocalVariables::new(&functions, ctx);
+    if variables.functions.is_empty() {
+        return false;
+    }
+    let mut planner = MergePlanner {
+        filter: FunctionFilter::new(
+            variables.functions.iter().copied(),
+            ctx.scoping(),
+            ctx.allocator(),
+        ),
+        variables,
+        indices: IndexVec::from_vec(vec![NO_INDEX; ctx.scoping().symbols_len()]),
         buffers: LivenessBuffers::default(),
         plan: MergePlan::default(),
-        functions: FunctionFilter::new(functions, ctx.scoping(), ctx.allocator()),
         ctx,
     };
-    finder.visit_program(program);
-    let mut plan = finder.plan;
+    planner.visit_program(program);
+    let mut plan = planner.plan;
     if plan.functions.is_empty() {
         return false;
     }
@@ -125,6 +133,8 @@ pub fn reuse_variables<'a>(program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>)
     ctx.set_current_scope_id(scope_id);
     for &scope_id in &plan.functions {
         ctx.state.revisit.revisit(scope_id);
+        // An assignment to the shared variable can turn out to be unused.
+        ctx.state.revisit.mark_changed(scope_id);
     }
     true
 }
@@ -145,116 +155,102 @@ struct MergePlan {
     renamed: FxHashSet<SymbolId>,
 }
 
-/// The references to a symbol that were found so far.
-#[derive(Clone, Copy)]
-enum SymbolUse {
-    None,
-    /// `count` references are in the [`FunctionFrame`] with this ID, and none in another.
-    InFrame {
-        id: u32,
-        count: usize,
-    },
-    InSeveralFrames,
-    /// All of them are in the function being analyzed, where this is the variable's index.
-    Variable(u8),
+/// The index of a symbol that is not a variable of the function being analyzed.
+const NO_INDEX: u8 = u8::MAX;
+
+/// The variables of each function to look at that no closure captures.
+struct LocalVariables {
+    /// The functions with variables that could be merged, in order.
+    functions: Vec<ScopeId>,
+    /// Those variables, ordered by function.
+    candidates: Vec<(ScopeId, SymbolId)>,
+    /// Everything that is declared in the functions, but not in closures. Ordered by function.
+    bindings: Vec<(ScopeId, SymbolId)>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum VariableKind {
-    Parameter,
-    /// Declared directly in the function body, so it is in scope everywhere after that.
-    TopLevel,
-    Nested,
+impl LocalVariables {
+    fn new(functions: &[ScopeId], ctx: &TraverseCtx<'_>) -> Self {
+        let mut variables = Self { functions: vec![], candidates: vec![], bindings: vec![] };
+        if functions.is_empty() {
+            return variables;
+        }
+        let scoping = ctx.scoping();
+        for symbol_id in scoping.symbol_ids() {
+            let function = function_around(scoping, scoping.symbol_scope_id(symbol_id));
+            if functions.binary_search(&function).is_ok() {
+                variables.bindings.push((function, symbol_id));
+                if Self::is_candidate(symbol_id, function, ctx) {
+                    variables.candidates.push((function, symbol_id));
+                }
+            }
+        }
+        // Stable, so the symbols of a function stay in order.
+        variables.bindings.sort_by_key(|&(function, _)| function);
+        variables.candidates.sort_by_key(|&(function, _)| function);
+        for candidates in variables.candidates.chunk_by(|a, b| a.0 == b.0) {
+            let function = candidates[0].0;
+            let symbols = &ctx.state.symbols;
+            // One variable is enough if a parameter without references can take it.
+            if candidates.len() > 1
+                || symbols.usage(candidates[0].1).has_writes()
+                || Self::of_function(&variables.bindings, function)
+                    .iter()
+                    .any(|&(_, symbol_id)| symbols.usage(symbol_id).is_unused())
+            {
+                variables.functions.push(function);
+            }
+        }
+        variables
+    }
+
+    fn is_candidate(symbol_id: SymbolId, function: ScopeId, ctx: &TraverseCtx<'_>) -> bool {
+        let scoping = ctx.scoping();
+        let removed = &ctx.state.pass_changes.removed_references;
+        scoping.symbol_flags(symbol_id).is_variable()
+            && scoping.symbol_redeclarations(symbol_id).is_empty()
+            && !ctx.state.symbols.is_implicitly_observable(symbol_id)
+            // Most of these are gone, so they must not count towards `MAX_VARIABLES`.
+            && !ctx.state.symbols.usage(symbol_id).is_unused()
+            && scoping.get_resolved_reference_ids(symbol_id).iter().all(|reference_id| {
+                removed.contains(reference_id.index())
+                    || function_around(scoping, scoping.get_reference(*reference_id).scope_id())
+                        == function
+            })
+    }
+
+    fn of_function(variables: &[(ScopeId, SymbolId)], function: ScopeId) -> &[(ScopeId, SymbolId)] {
+        let start = variables.partition_point(|&(other, _)| other < function);
+        let len = variables[start..].partition_point(|&(other, _)| other == function);
+        &variables[start..start + len]
+    }
 }
 
-#[derive(Clone, Copy)]
-struct LocalVariable {
-    symbol_id: SymbolId,
-    kind: VariableKind,
-}
-
-/// A function, or a class, whose parts run at different times.
-struct FunctionFrame {
-    id: u32,
-    /// Where its variables start in [`LocalVariableFinder::variables`].
-    first_variable: usize,
-    /// Where its bindings start in [`LocalVariableFinder::bindings`].
-    first_binding: usize,
-}
-
-/// Finds the variables of each function that no closure captures, and plans merges when it leaves
-/// the function. By then it has seen all references in the function itself.
-struct LocalVariableFinder<'a, 'b> {
-    uses: IndexVec<SymbolId, SymbolUse>,
-    frames: Vec<FunctionFrame>,
-    next_frame_id: u32,
-    variables: Vec<LocalVariable>,
-    /// Everything that is declared in the functions, but not in closures.
-    bindings: Vec<SymbolId>,
+/// Plans the merges of each function.
+struct MergePlanner<'a, 'b> {
+    variables: LocalVariables,
+    filter: FunctionFilter<'a>,
+    /// For each variable of the function being analyzed, its bit in a [`VariableSet`].
+    indices: IndexVec<SymbolId, u8>,
     buffers: LivenessBuffers<'a>,
     plan: MergePlan,
-    /// The functions to look at.
-    functions: FunctionFilter<'a>,
     ctx: &'b TraverseCtx<'a>,
 }
 
-impl<'a> LocalVariableFinder<'a, '_> {
-    fn enter_frame(&mut self) {
-        self.frames.push(FunctionFrame {
-            id: self.next_frame_id,
-            first_variable: self.variables.len(),
-            first_binding: self.bindings.len(),
-        });
-        self.next_frame_id += 1;
-    }
-
-    fn leave_frame(&mut self) {
-        let frame = self.frames.pop().unwrap();
-        self.variables.truncate(frame.first_variable);
-        self.bindings.truncate(frame.first_binding);
-    }
-
-    fn visit_in_frame(
+impl<'a> MergePlanner<'a, '_> {
+    fn visit_function_with(
         &mut self,
         scope_id: ScopeId,
         params: &FormalParameters<'a>,
         body: Option<&FunctionBody<'a>>,
         visit: impl FnOnce(&mut Self),
     ) {
-        if !self.functions.contains(scope_id) {
-            return;
+        if self.filter.has_inner(scope_id) {
+            visit(self);
         }
-        self.enter_frame();
-        visit(self);
         if let Some(body) = body
-            && self.functions.includes(scope_id)
+            && self.filter.includes(scope_id)
         {
             self.plan_merges(scope_id, params, body);
-        }
-        self.leave_frame();
-    }
-
-    fn add_declaration(&mut self, declaration: &VariableDeclaration<'a>, kind: VariableKind) {
-        // `Normalize` turns `const` into `let`, unless there is an assignment, which throws.
-        if declaration.kind.is_using() || declaration.kind.is_const() {
-            return;
-        }
-        for declarator in &declaration.declarations {
-            if let BindingPattern::BindingIdentifier(id) = &declarator.id
-                // A `var` that is used before this could be used before its host is declared.
-                && matches!(self.uses[id.symbol_id()], SymbolUse::None)
-            {
-                self.variables.push(LocalVariable { symbol_id: id.symbol_id(), kind });
-            }
-        }
-    }
-
-    fn visit_list(&mut self, statements: &[Statement<'a>], kind: VariableKind) {
-        for statement in statements {
-            if let Statement::VariableDeclaration(declaration) = statement {
-                self.add_declaration(declaration, kind);
-            }
-            self.visit_statement(statement);
         }
     }
 
@@ -265,168 +261,109 @@ impl<'a> LocalVariableFinder<'a, '_> {
         body: &FunctionBody<'a>,
     ) {
         let scoping = self.ctx.scoping();
-        let symbols = &self.ctx.state.symbols;
-        let &FunctionFrame { id: frame_id, first_variable, first_binding } =
-            self.frames.last().unwrap();
+        if !params.is_simple_parameter_list()
+            || scoping.scope_flags(scope_id).contains_direct_eval()
+        {
+            return;
+        }
         // Running a block that declares one of these also assigns the variable outside.
         let annex_b_functions = if scoping.scope_flags(scope_id).is_strict_mode() {
             IdentHashSet::default()
         } else {
             collect_nested_annex_b_functions(&body.statements)
         };
-        let is_candidate = |&LocalVariable { symbol_id, kind }: &LocalVariable| {
-            let references = match self.uses[symbol_id] {
-                SymbolUse::InFrame { id, count } if id == frame_id => count,
-                SymbolUse::None if kind == VariableKind::Parameter => 0,
-                _ => return false,
-            };
-            // The others are in functions that were not entered.
-            references == symbols.usage(symbol_id).live_references()
+        let candidates = LocalVariables::of_function(&self.variables.candidates, scope_id);
+        let variables = &mut self.buffers.variables;
+        variables.clear();
+        let unused_params = params.items.iter().filter_map(|param| {
+            let symbol_id = param.pattern.get_binding_identifier()?.symbol_id();
+            let symbols = &self.ctx.state.symbols;
+            (symbols.usage(symbol_id).is_unused()
                 && !symbols.is_implicitly_observable(symbol_id)
-                && scoping.symbol_redeclarations(symbol_id).is_empty()
+                && scoping.symbol_redeclarations(symbol_id).is_empty())
+            .then_some(symbol_id)
+        });
+        for symbol_id in unused_params.chain(candidates.iter().map(|&(_, symbol_id)| symbol_id)) {
+            if variables.len() < MAX_VARIABLES
                 && !annex_b_functions.contains(scoping.symbol_name(symbol_id))
-        };
-        let mut end = first_variable;
-        for index in first_variable..self.variables.len() {
-            if is_candidate(&self.variables[index]) && end - first_variable < MAX_VARIABLES {
-                self.variables[end] = self.variables[index];
-                end += 1;
+            {
+                self.indices[symbol_id] = u8::try_from(variables.len()).unwrap_or(NO_INDEX);
+                variables.push(symbol_id);
             }
         }
-        let variables = &self.variables[first_variable..end];
-        // Parameters can't be merged with each other.
-        let has_writes = |variable: &LocalVariable| symbols.usage(variable.symbol_id).has_writes();
-        let is_declared = |variable: &LocalVariable| variable.kind != VariableKind::Parameter;
-        let can_change = variables.iter().any(has_writes)
-            || (variables.len() > 1 && variables.iter().any(is_declared));
-        if !can_change
-            || !params.is_simple_parameter_list()
-            || scoping.scope_flags(scope_id).contains_direct_eval()
-        {
-            return;
-        }
-        for (index, variable) in (0..).zip(variables) {
-            self.uses[variable.symbol_id] = SymbolUse::Variable(index);
-        }
-        let mut liveness = Liveness::new(&self.uses, variables.len(), &mut self.buffers, self.ctx);
-        let live_at_start = liveness.visit_statements(&body.statements, 0);
+
+        let mut liveness = Liveness::new(&self.indices, &mut self.buffers, self.ctx);
+        liveness.declare_parameters(params);
+        let live_at_start = liveness.visit_list(&body.statements, false, 0);
+        liveness.exclude_undeclared();
         let dead_before = self.plan.dead_assignments.len();
         for (&reference_id, &variable) in &liveness.buffers.dead_assignments {
             if liveness.excluded & bit(variable) == 0 {
                 self.plan.dead_assignments.insert(reference_id);
             }
         }
-        liveness.group(variables, live_at_start);
-        let groups = &self.buffers.groups;
-        self.plan.add_groups(
-            groups,
-            variables,
-            &self.bindings[first_binding..],
-            scope_id,
-            self.ctx,
-        );
-        if !groups.is_empty() || self.plan.dead_assignments.len() > dead_before {
+        let nested = liveness.nested;
+        liveness.group(live_at_start);
+        for &symbol_id in &self.buffers.variables {
+            self.indices[symbol_id] = NO_INDEX;
+        }
+        let bindings = LocalVariables::of_function(&self.variables.bindings, scope_id);
+        self.plan.add_groups(&self.buffers, nested, bindings, scope_id, self.ctx);
+        if !self.buffers.groups.is_empty() || self.plan.dead_assignments.len() > dead_before {
             self.plan.functions.push(scope_id);
         }
     }
 }
 
-impl<'a> VisitJs<'a> for LocalVariableFinder<'a, '_> {
-    fn visit_binding_identifier(&mut self, ident: &BindingIdentifier<'a>) {
-        self.bindings.push(ident.symbol_id());
-    }
-
+impl<'a> VisitJs<'a> for MergePlanner<'a, '_> {
     fn visit_function(&mut self, function: &Function<'a>, flags: ScopeFlags) {
-        if let Some(id) = &function.id {
-            self.visit_binding_identifier(id);
-        }
         let scope_id = function.scope_id();
-        self.visit_in_frame(scope_id, &function.params, function.body.as_deref(), |this| {
+        self.visit_function_with(scope_id, &function.params, function.body.as_deref(), |this| {
             walk_js::walk_function(this, function, flags);
         });
     }
 
     fn visit_arrow_function_expression(&mut self, arrow: &ArrowFunctionExpression<'a>) {
         let body = arrow.body.as_function_body();
-        self.visit_in_frame(arrow.scope_id(), &arrow.params, body, |this| {
+        self.visit_function_with(arrow.scope_id(), &arrow.params, body, |this| {
             walk_js::walk_arrow_function_expression(this, arrow);
         });
-    }
-
-    fn visit_class(&mut self, class: &Class<'a>) {
-        if let Some(id) = &class.id {
-            self.visit_binding_identifier(id);
-        }
-        self.enter_frame();
-        walk_js::walk_class(self, class);
-        self.leave_frame();
-    }
-
-    fn visit_formal_parameter(&mut self, param: &FormalParameter<'a>) {
-        if let BindingPattern::BindingIdentifier(id) = &param.pattern {
-            let kind = VariableKind::Parameter;
-            self.variables.push(LocalVariable { symbol_id: id.symbol_id(), kind });
-        }
-        walk_js::walk_formal_parameter(self, param);
-    }
-
-    fn visit_function_body(&mut self, body: &FunctionBody<'a>) {
-        self.visit_list(&body.statements, VariableKind::TopLevel);
-    }
-
-    fn visit_statements(&mut self, statements: &ArenaVec<'a, Statement<'a>>) {
-        self.visit_list(statements, VariableKind::Nested);
-    }
-
-    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
-        let reference = self.ctx.scoping().get_reference(ident.reference_id());
-        if let Some(symbol_id) = reference.symbol_id() {
-            let frame_id = self.frames.last().unwrap().id;
-            let symbol_use = &mut self.uses[symbol_id];
-            *symbol_use = match *symbol_use {
-                SymbolUse::None => SymbolUse::InFrame { id: frame_id, count: 1 },
-                SymbolUse::InFrame { id, count } if id == frame_id => {
-                    SymbolUse::InFrame { id, count: count + 1 }
-                }
-                _ => SymbolUse::InSeveralFrames,
-            };
-        }
     }
 }
 
 impl MergePlan {
     fn add_groups(
         &mut self,
-        groups: &[VariableSet],
-        variables: &[LocalVariable],
-        bindings: &[SymbolId],
+        buffers: &LivenessBuffers<'_>,
+        nested: VariableSet,
+        bindings: &[(ScopeId, SymbolId)],
         scope_id: ScopeId,
         ctx: &TraverseCtx<'_>,
     ) {
-        // The first variable of a group is its host.
-        let host = |group: VariableSet| variables[group.trailing_zeros() as usize];
-        for &group in groups {
-            let LocalVariable { symbol_id: host, kind } = host(group);
-            for index in indices(group) {
-                let symbol_id = variables[index].symbol_id;
-                if kind == VariableKind::Nested || symbol_id != host {
+        let LivenessBuffers { groups, variables, .. } = buffers;
+        for group in groups {
+            let host = variables[group.host];
+            for symbol_id in indices(group.members).map(|index| variables[index]) {
+                if nested & bit(group.host) != 0 || symbol_id != host {
                     self.hosts.insert(symbol_id, host);
                 }
             }
         }
         let scoping = ctx.scoping();
-        for &group in groups {
-            let LocalVariable { symbol_id: host, kind } = host(group);
+        for group in groups {
+            let host = variables[group.host];
             let name = scoping.symbol_name(host);
             // Another binding could be in the way between the host and a reference to it. If not,
             // the new name does no harm.
-            let mut is_ambiguous = bindings.iter().any(|binding| {
-                *binding != host
-                    && scoping.symbol_name(*binding) == name
-                    && !self.renamed.contains(binding)
-                    && self.hosts.get(binding).is_none_or(|host| host == binding)
+            let mut is_ambiguous = bindings.iter().any(|&(_, binding)| {
+                binding != host
+                    && scoping.symbol_name(binding) == name
+                    && !self.renamed.contains(&binding)
+                    && self.hosts.get(&binding).is_none_or(|&host| host == binding)
+                    && scoping.get_binding(scoping.symbol_scope_id(binding), name.into())
+                        == Some(binding)
             });
-            if kind == VariableKind::Nested {
+            if nested & bit(group.host) != 0 {
                 // Outside its old scope, the name could also refer to something outside the function.
                 is_ambiguous |= ctx.is_name_taken(scope_id, name.into());
                 self.declared_at_start.push((scope_id, host));
@@ -447,26 +384,43 @@ struct JumpTarget<'a> {
     live_after_continue: Option<VariableSet>,
 }
 
+/// Variables to merge with each other.
+struct VariableGroup {
+    members: VariableSet,
+    /// The first one that is declared. The others use its binding.
+    host: usize,
+}
+
 /// The collections of [`Liveness`], kept to use their memory again for the next function.
 #[derive(Default)]
 struct LivenessBuffers<'a> {
+    /// The variables of the function, by index.
+    variables: Vec<SymbolId>,
+    /// The indices of the parameters, and then of the other variables from the last declared one to
+    /// the first.
+    declared: Vec<usize>,
+    /// The variables that each variable can't share a binding with.
+    interferes: Vec<VariableSet>,
     /// The targets of assignments whose value is never read, and their variables.
     dead_assignments: FxHashMap<ReferenceId, usize>,
     /// Pairs of variables where one is assigned to the other. Merging them removes the assignment.
     copies: Vec<(usize, usize)>,
     targets: Vec<JumpTarget<'a>>,
-    /// The variables to merge with each other.
-    groups: Vec<VariableSet>,
+    groups: Vec<VariableGroup>,
 }
 
 /// Walks a function backwards. Each `visit_*` method takes the variables that are live after a node
 /// and returns those that are live before it.
 struct Liveness<'a, 'b> {
-    uses: &'b IndexVec<SymbolId, SymbolUse>,
+    indices: &'b IndexVec<SymbolId, u8>,
     ctx: &'b TraverseCtx<'a>,
     all_variables: VariableSet,
-    /// The variables that each variable can't share a binding with.
-    interferes: [VariableSet; MAX_VARIABLES],
+    params: VariableSet,
+    /// Variables declared by a statement that the walk has passed, so what follows runs before it.
+    declared: VariableSet,
+    /// Those that are not declared directly in the function body, which are not in scope everywhere
+    /// after that.
+    nested: VariableSet,
     buffers: &'b mut LivenessBuffers<'a>,
     /// Variables used by syntax that is not modelled here, and the ones that rely on starting out
     /// as `undefined`.
@@ -474,6 +428,8 @@ struct Liveness<'a, 'b> {
     /// Labels of the loop being entered.
     labels: Vec<Ident<'a>>,
     loop_depth: usize,
+    /// Whether a loop body is visited again.
+    is_repeated: bool,
     /// Live where an exception thrown by the current code goes. Any expression can throw.
     live_after_throw: VariableSet,
     live_after_return: VariableSet,
@@ -483,77 +439,124 @@ struct Liveness<'a, 'b> {
 
 impl<'a, 'b> Liveness<'a, 'b> {
     fn new(
-        uses: &'b IndexVec<SymbolId, SymbolUse>,
-        variables: usize,
+        indices: &'b IndexVec<SymbolId, u8>,
         buffers: &'b mut LivenessBuffers<'a>,
         ctx: &'b TraverseCtx<'a>,
     ) -> Self {
+        let variables = buffers.variables.len();
+        buffers.declared.clear();
+        buffers.interferes.clear();
+        buffers.interferes.resize(variables, 0);
         buffers.dead_assignments.clear();
         buffers.copies.clear();
         Self {
-            uses,
+            indices,
             ctx,
             all_variables: (0..variables).map(bit).fold(0, |a, b| a | b),
-            interferes: [0; MAX_VARIABLES],
+            params: 0,
+            declared: 0,
+            nested: 0,
             buffers,
             excluded: 0,
             labels: vec![],
             loop_depth: 0,
+            is_repeated: false,
             live_after_throw: 0,
             live_after_return: 0,
             live_after_chain: 0,
         }
     }
 
+    fn index(&self, symbol_id: SymbolId) -> Option<usize> {
+        let index = self.indices[symbol_id];
+        (index != NO_INDEX).then_some(usize::from(index))
+    }
+
+    fn declare_parameters(&mut self, params: &FormalParameters<'a>) {
+        for param in &params.items {
+            if let BindingPattern::BindingIdentifier(id) = &param.pattern
+                && let Some(index) = self.index(id.symbol_id())
+            {
+                self.params |= bit(index);
+                self.buffers.declared.push(index);
+            }
+        }
+    }
+
+    fn declare(&mut self, declaration: &VariableDeclaration<'a>, is_nested: bool) {
+        // `Normalize` turns `const` into `let`, unless there is an assignment, which throws.
+        if self.is_repeated || declaration.kind.is_using() || declaration.kind.is_const() {
+            return;
+        }
+        for declarator in declaration.declarations.iter().rev() {
+            if let BindingPattern::BindingIdentifier(id) = &declarator.id
+                && let Some(index) = self.index(id.symbol_id())
+            {
+                self.declared |= bit(index);
+                if is_nested {
+                    self.nested |= bit(index);
+                }
+                self.buffers.declared.push(index);
+            }
+        }
+    }
+
+    /// Leave variables alone that are declared by a pattern or a loop.
+    fn exclude_undeclared(&mut self) {
+        self.excluded |= self.all_variables & !(self.declared | self.params);
+    }
+
     /// Assign each variable to the first group that it doesn't interfere with. Leaves the groups that
     /// change something in the buffer.
-    fn group(mut self, variables: &[LocalVariable], live_at_start: VariableSet) {
-        let is_param = |index: usize| variables[index].kind == VariableKind::Parameter;
-        let params =
-            (0..variables.len()).filter(|&index| is_param(index)).map(bit).fold(0, |a, b| a | b);
+    fn group(mut self, live_at_start: VariableSet) {
+        let params = self.params;
         for index in indices(params) {
             // Every parameter is assigned before the body starts.
             self.assign(index, live_at_start | params, None);
         }
         self.excluded |= live_at_start & !params;
 
-        let LivenessBuffers { copies, groups, .. } = self.buffers;
+        let nested = self.nested;
+        let LivenessBuffers { copies, groups, declared, interferes, .. } = self.buffers;
         groups.clear();
-        for index in indices(self.all_variables & !self.excluded) {
-            let fits =
-                |&group: &VariableSet| group & self.interferes[index] == 0 && !is_param(index);
+        declared[params.count_ones() as usize..].reverse();
+        for &index in declared.iter().filter(|&&index| self.excluded & bit(index) == 0) {
+            // Parameters can't be merged with each other.
+            let fits = |group: &VariableGroup| {
+                group.members & interferes[index] == 0 && params & bit(index) == 0
+            };
             let copied = copies.iter().find_map(|&(a, b)| {
                 let other = match index {
                     _ if a == index => b,
                     _ if b == index => a,
                     _ => return None,
                 };
-                groups.iter().position(|group| group & bit(other) != 0 && fits(group))
+                groups.iter().position(|group| group.members & bit(other) != 0 && fits(group))
             });
             if let Some(group) = copied.or_else(|| groups.iter().position(fits)) {
-                groups[group] |= bit(index);
+                groups[group].members |= bit(index);
             } else {
-                groups.push(bit(index));
+                groups.push(VariableGroup { members: bit(index), host: index });
             }
         }
         // Another variable at the start only costs a comma, and removes the `let` in a block.
-        let is_merged = |group: VariableSet| group.count_ones() > 1;
-        let is_nested = |group: VariableSet| {
-            variables[group.trailing_zeros() as usize].kind == VariableKind::Nested
-        };
-        let declares_at_start = groups.iter().any(|&group| is_merged(group) && is_nested(group));
-        groups.retain(|&group| is_merged(group) || (declares_at_start && is_nested(group)));
+        let is_merged = |group: &VariableGroup| group.members.count_ones() > 1;
+        let is_nested = |group: &VariableGroup| nested & bit(group.host) != 0;
+        let declares_at_start = groups.iter().any(|group| is_merged(group) && is_nested(group));
+        groups.retain(|group| is_merged(group) || (declares_at_start && is_nested(group)));
     }
 
-    fn variable(&self, ident: &IdentifierReference<'a>) -> Option<usize> {
+    fn variable(&mut self, ident: &IdentifierReference<'a>) -> Option<usize> {
         let reference = self.ctx.scoping().get_reference(ident.reference_id());
-        match self.uses[reference.symbol_id()?] {
-            SymbolUse::Variable(index) => Some(usize::from(index)),
-            _ => None,
+        let index = self.index(reference.symbol_id()?)?;
+        if self.declared & bit(index) != 0 && !self.is_repeated {
+            // A `var` that is used before this could be used before its host is declared.
+            self.excluded |= bit(index);
         }
+        Some(index)
     }
 
-    fn read(&self, ident: &IdentifierReference<'a>, live: VariableSet) -> VariableSet {
+    fn read(&mut self, ident: &IdentifierReference<'a>, live: VariableSet) -> VariableSet {
         live | self.variable(ident).map_or(0, bit)
     }
 
@@ -567,21 +570,37 @@ impl<'a, 'b> Liveness<'a, 'b> {
             others &= !bit(value);
             self.buffers.copies.push((index, value));
         }
-        self.interferes[index] |= others;
+        self.buffers.interferes[index] |= others;
         for other in indices(others) {
-            self.interferes[other] |= own;
+            self.buffers.interferes[other] |= own;
         }
         live & !own | self.live_after_throw & own
     }
 
-    fn exclude_all_in(&mut self, visit: impl FnOnce(&mut MentionedVariables<'a, '_>)) {
+    fn exclude_all_in(&mut self, visit: impl FnOnce(&mut MentionedVariables<'a, '_, 'b>)) {
         let mut mentioned = MentionedVariables { liveness: self, variables: 0 };
         visit(&mut mentioned);
-        self.excluded |= mentioned.variables;
+        let variables = mentioned.variables;
+        self.excluded |= variables;
     }
 
     fn visit_statements(&mut self, statements: &[Statement<'a>], live: VariableSet) -> VariableSet {
-        statements.iter().rev().fold(live, |live, statement| self.visit_statement(statement, live))
+        self.visit_list(statements, true, live)
+    }
+
+    fn visit_list(
+        &mut self,
+        statements: &[Statement<'a>],
+        is_nested: bool,
+        live: VariableSet,
+    ) -> VariableSet {
+        statements.iter().rev().fold(live, |live, statement| {
+            let live = self.visit_statement(statement, live);
+            if let Statement::VariableDeclaration(declaration) = statement {
+                self.declare(declaration, is_nested);
+            }
+            live
+        })
     }
 
     fn visit_statement(&mut self, statement: &Statement<'a>, live: VariableSet) -> VariableSet {
@@ -592,11 +611,11 @@ impl<'a, 'b> Liveness<'a, 'b> {
             }
             Statement::BlockStatement(block) => self.visit_statements(&block.body, live),
             Statement::IfStatement(stmt) => {
-                let consequent = self.visit_statement(&stmt.consequent, live);
                 let alternate = stmt
                     .alternate
                     .as_ref()
                     .map_or(live, |alternate| self.visit_statement(alternate, live));
+                let consequent = self.visit_statement(&stmt.consequent, live);
                 self.visit_expression(&stmt.test, consequent | alternate)
             }
             Statement::ReturnStatement(stmt) => {
@@ -674,9 +693,13 @@ impl<'a, 'b> Liveness<'a, 'b> {
             }
             Statement::SwitchStatement(stmt) => self.visit_switch(stmt, live),
             Statement::TryStatement(stmt) => self.visit_try(stmt, live),
-            // The references in functions and classes belong to another frame.
+            // Parts of a class run at other times.
+            Statement::ClassDeclaration(class) => {
+                self.exclude_all_in(|visitor| visitor.visit_class(class));
+                live
+            }
+            // No closure captures the variables.
             Statement::FunctionDeclaration(_)
-            | Statement::ClassDeclaration(_)
             | Statement::EmptyStatement(_)
             | Statement::DebuggerStatement(_) => live,
             // In `with`, a name can refer to a property of the object.
@@ -697,10 +720,9 @@ impl<'a, 'b> Liveness<'a, 'b> {
                 self.exclude_all_in(|visitor| visitor.visit_binding_pattern(&declarator.id));
                 return self.visit_optional(declarator.init.as_ref(), live);
             };
-            let SymbolUse::Variable(index) = self.uses[id.symbol_id()] else {
+            let Some(index) = self.index(id.symbol_id()) else {
                 return self.visit_optional(declarator.init.as_ref(), live);
             };
-            let index = usize::from(index);
             let Some(init) = &declarator.init else {
                 if !declaration.kind.is_var() && live & bit(index) != 0 {
                     // Resets the variable to `undefined`, which a shared binding wouldn't.
@@ -746,6 +768,7 @@ impl<'a, 'b> Liveness<'a, 'b> {
             return self.all_variables;
         }
         self.loop_depth += 1;
+        let was_repeated = self.is_repeated;
         let mut head = live;
         loop {
             let next = head | visit(self, &labels, head);
@@ -753,7 +776,9 @@ impl<'a, 'b> Liveness<'a, 'b> {
                 break;
             }
             head = next;
+            self.is_repeated = true;
         }
+        self.is_repeated = was_repeated;
         self.loop_depth -= 1;
         head
     }
@@ -982,10 +1007,7 @@ impl<'a, 'b> Liveness<'a, 'b> {
                     .as_member_expression()
                     .map_or(live, |member| self.visit_member(member, live)),
             },
-            // Their references belong to another frame.
-            Expression::FunctionExpression(_)
-            | Expression::ArrowFunctionExpression(_)
-            | Expression::ClassExpression(_) => live,
+            Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_) => live,
             _ => {
                 if let Some(member) = expr.as_member_expression() {
                     return self.visit_member(member, live);
@@ -1040,12 +1062,12 @@ impl<'a, 'b> Liveness<'a, 'b> {
     }
 }
 
-struct MentionedVariables<'a, 'b> {
-    liveness: &'b Liveness<'a, 'b>,
+struct MentionedVariables<'a, 'b, 'c> {
+    liveness: &'b mut Liveness<'a, 'c>,
     variables: VariableSet,
 }
 
-impl<'a> VisitJs<'a> for MentionedVariables<'a, '_> {
+impl<'a> VisitJs<'a> for MentionedVariables<'a, '_, '_> {
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
         self.variables = self.liveness.read(ident, self.variables);
     }

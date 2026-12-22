@@ -88,13 +88,23 @@ impl<'a> Revisit<'a> {
         }
     }
 
-    fn mark_changed(&mut self, function: ScopeId) {
+    pub(crate) fn mark_changed(&mut self, function: ScopeId) {
         if function.index() < self.changed_since_reuse.capacity() {
             self.changed_since_reuse.set_bit(function.index());
         }
     }
 
-    pub(crate) fn take_changed_since_reuse(&mut self) -> Vec<ScopeId> {
+    /// The functions in which variables could be reused that couldn't before, in order.
+    pub(crate) fn take_changed_since_reuse(
+        &mut self,
+        scoping: &Scoping,
+        symbols: &SymbolState<'_>,
+    ) -> Vec<ScopeId> {
+        // A variable that lost a reference may be needed for less long, or not captured anymore.
+        for index in symbols.less_used.ones() {
+            let scope_id = scoping.symbol_scope_id(SymbolId::from_usize(index));
+            self.mark_changed(function_around(scoping, scope_id));
+        }
         let functions: Vec<_> = self
             .changed_since_reuse
             .ones()
@@ -119,11 +129,10 @@ impl<'a> Revisit<'a> {
         for index in symbols.summarized_functions.ones() {
             self.revisit_references(SymbolId::from_usize(index), scoping, |_, _| true);
         }
-        // The declaration can depend on every reference: a function with fewer calls can be inlined,
-        // and a variable that no closure captures anymore can be reused.
+        // The declaration can depend on every reference: a function with fewer calls can be inlined.
         for index in symbols.less_used.ones() {
             let scope_id = scoping.symbol_scope_id(SymbolId::from_usize(index));
-            self.revisit_function_around(scope_id, scoping);
+            self.revisit(function_around(scoping, scope_id));
         }
         for index in symbols.symbols_to_revisit.ones() {
             self.revisit_references(SymbolId::from_usize(index), scoping, |_, _| true);
@@ -181,7 +190,7 @@ impl<'a> Revisit<'a> {
 }
 
 /// The innermost function that contains `scope`, or the root.
-fn function_around(scoping: &Scoping, scope: ScopeId) -> ScopeId {
+pub fn function_around(scoping: &Scoping, scope: ScopeId) -> ScopeId {
     let mut scopes = scoping.scope_ancestors(scope);
     scopes
         .find(|&scope| scoping.scope_flags(scope).is_function())

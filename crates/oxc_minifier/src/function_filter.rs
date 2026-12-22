@@ -4,8 +4,8 @@ use oxc_syntax::scope::ScopeId;
 
 /// The functions that a walk has to enter to reach everything in a set of scopes.
 pub struct FunctionFilter<'a> {
-    /// The scopes and all of their ancestors.
-    path: BitSet<'a>,
+    /// All ancestors of the scopes.
+    outer: BitSet<'a>,
     /// Only the scopes themselves.
     scopes: BitSet<'a>,
 }
@@ -17,14 +17,14 @@ impl<'a> FunctionFilter<'a> {
         allocator: &'a Allocator,
     ) -> Self {
         let new_set = || BitSet::new_in(scoping.scopes_len(), allocator);
-        let mut filter = Self { path: new_set(), scopes: new_set() };
+        let mut filter = Self { outer: new_set(), scopes: new_set() };
         for scope_id in scopes {
             filter.scopes.set_bit(scope_id.index());
-            for ancestor in scoping.scope_ancestors(scope_id) {
-                if filter.contains(ancestor) {
+            for ancestor in scoping.scope_ancestors(scope_id).skip(1) {
+                if filter.has_inner(ancestor) {
                     break;
                 }
-                filter.path.set_bit(ancestor.index());
+                filter.outer.set_bit(ancestor.index());
             }
         }
         filter
@@ -32,7 +32,12 @@ impl<'a> FunctionFilter<'a> {
 
     /// Whether the walk has to enter this function.
     pub fn contains(&self, scope_id: ScopeId) -> bool {
-        self.path.has_bit(scope_id.index())
+        self.includes(scope_id) || self.has_inner(scope_id)
+    }
+
+    /// Whether one of the scopes is inside this function.
+    pub fn has_inner(&self, scope_id: ScopeId) -> bool {
+        self.outer.has_bit(scope_id.index())
     }
 
     /// Whether the function is one of the scopes, and not just on the way to one.

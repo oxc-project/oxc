@@ -521,7 +521,7 @@ fn unwrap_iife_with_body_locals() {
             return { start: start = read(pos), end: end = read(pos + 1), range: [start, end] };
         }
         export function run(pos) { return pos ? range(pos) : null }",
-        "export function run(pos) { var _0; return pos ? { start: _0 = read(pos), end: pos = read(pos + 1), range: [_0, pos] } : null; }",
+        "export function run(_2) { var _0; return _2 ? { start: _0 = read(_2), end: _2 = read(_2 + 1), range: [_0, _2] } : null; }",
         &options,
     );
     test(
