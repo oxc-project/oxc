@@ -554,8 +554,9 @@ impl ESTree for TSIndexSignatureParameters<'_, '_> {
     ts_type = "ParamPattern[]",
     raw_deser = "
         var params = DESER[Box<FormalParameters>](POS_OFFSET.params);
-        var thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
-        if (thisParam !== null) params.unshift(thisParam);
+        // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
+        var thisParamPtr = DESER[i32](POS_OFFSET.this_param);
+        if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr));
         params
     "
 )]
@@ -576,8 +577,9 @@ impl ESTree for TSCallSignatureDeclarationParams<'_, '_> {
     ts_type = "ParamPattern[]",
     raw_deser = "
         var params = DESER[Box<FormalParameters>](POS_OFFSET.params);
-        var thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
-        if (thisParam !== null) params.unshift(thisParam);
+        // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
+        var thisParamPtr = DESER[i32](POS_OFFSET.this_param);
+        if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr));
         params
     "
 )]
@@ -598,8 +600,9 @@ impl ESTree for TSMethodSignatureParams<'_, '_> {
     ts_type = "ParamPattern[]",
     raw_deser = "
         var params = DESER[Box<FormalParameters>](POS_OFFSET.params);
-        var thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
-        if (thisParam !== null) params.unshift(thisParam);
+        // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
+        var thisParamPtr = DESER[i32](POS_OFFSET.this_param);
+        if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr));
         params
     "
 )]

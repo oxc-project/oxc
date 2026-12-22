@@ -3984,8 +3984,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       };
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 16) | 0);
     var params = deserializeFormalParameters(int32[pos32 + 8]),
-      thisParam = deserializeOptionBoxTSThisParameter((pos + 24) | 0);
-    thisParam !== null && params.unshift(thisParam);
+      // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
+      thisParamPtr = int32[pos32 + 6];
+    thisParamPtr !== 0 && params.unshift(deserializeTSThisParameter(thisParamPtr));
     node.params = params;
     node.returnType = deserializeOptionBoxTSTypeAnnotation((pos + 40) | 0);
     return node;
@@ -4011,8 +4012,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     node.key = deserializePropertyKey((pos + 16) | 0);
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 32) | 0);
     var params = deserializeFormalParameters(int32[pos32 + 12]),
-      thisParam = deserializeOptionBoxTSThisParameter((pos + 40) | 0);
-    thisParam !== null && params.unshift(thisParam);
+      // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
+      thisParamPtr = int32[pos32 + 10];
+    thisParamPtr !== 0 && params.unshift(deserializeTSThisParameter(thisParamPtr));
     node.params = params;
     node.returnType = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
     return node;
@@ -4378,8 +4380,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       };
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 16) | 0);
     var params = deserializeFormalParameters(int32[pos32 + 8]),
-      thisParam = deserializeOptionBoxTSThisParameter((pos + 24) | 0);
-    thisParam !== null && params.unshift(thisParam);
+      // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
+      thisParamPtr = int32[pos32 + 6];
+    thisParamPtr !== 0 && params.unshift(deserializeTSThisParameter(thisParamPtr));
     node.params = params;
     node.returnType = deserializeTSTypeAnnotation(int32[pos32 + 10]);
     return node;
@@ -5273,10 +5276,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeOptionBoxTSTypeParameterDeclaration = (pos) => {
     pos = STATE.int32[pos >> 2];
     return pos === 0 ? null : deserializeTSTypeParameterDeclaration(pos);
-  },
-  deserializeOptionBoxTSThisParameter = (pos) => {
-    pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeTSThisParameter(pos);
   },
   deserializeOptionBoxFunctionBody = (pos) => {
     pos = STATE.int32[pos >> 2];

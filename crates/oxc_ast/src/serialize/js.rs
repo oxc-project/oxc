@@ -766,10 +766,11 @@ impl ESTree for TSParameterPropertyAssignmentPattern<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        var params = DESER[Box<FormalParameters>](POS_OFFSET.params), thisParam;
+        var params = DESER[Box<FormalParameters>](POS_OFFSET.params);
         if (IS_TS) {
-            thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
-            if (thisParam !== null) params.unshift(thisParam);
+            // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
+            var thisParamPtr = DESER[i32](POS_OFFSET.this_param);
+            if (thisParamPtr !== 0) params.unshift(DESER[TSThisParameter](thisParamPtr));
         }
         params
     "
