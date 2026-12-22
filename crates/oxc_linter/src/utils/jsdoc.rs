@@ -68,54 +68,43 @@ pub fn get_function_nearest_jsdoc_node<'a, 'b>(
     node: &'b AstNode<'a>,
     semantic: &'b Semantic<'a>,
 ) -> Option<&'b AstNode<'a>> {
-    let mut current_node = node;
-    let source_function_id = node.id();
-    loop {
-        if current_node.id() != source_function_id
-            && matches!(
-                current_node.kind(),
-                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
-            )
-        {
-            return None;
-        }
+    let nodes = semantic.nodes();
+    if semantic.jsdoc().get_all_by_node(nodes, node).is_some() {
+        return Some(node);
+    }
 
-        if semantic.jsdoc().get_all_by_node(semantic.nodes(), current_node).is_some() {
-            return Some(current_node);
-        }
-
-        match current_node.kind() {
-            // Do not apply object-level docs to functions nested in object literals.
-            // e.g. `const x = /** ... */ { method(arg) {} }`
-            // Do not apply the JSDoc surrounding a call to callbacks passed to it.
-            // e.g. `function outer() { inner(() => {}) }`
-            // e.g. `new Promise(() => {})`
-            // The JSDoc of an exported value documents the value, not a callback
-            // given to the call producing it.
-            // e.g. `export default defineHandler(() => {})`
-            // Do not apply an outer function's JSDoc to an inner returned function.
-            // e.g. `function outer() { return function inner() {} }`
-            AstKind::ObjectExpression(_)
-            | AstKind::Program(_)
-            | AstKind::CallExpression(_)
-            | AstKind::NewExpression(_)
-            | AstKind::ReturnStatement(_) => return None,
-            AstKind::VariableDeclaration(_)
-            | AstKind::MethodDefinition(_)
-            | AstKind::PropertyDefinition(_) => {
-                // /** This JSDoc should NOT found for `VariableDeclaration` */
-                // export const foo = () => {}
-                let parent_node = semantic.nodes().parent_node(current_node.id());
-                match parent_node.kind() {
-                    AstKind::ExportDefaultDeclaration(_) | AstKind::ExportDeclaration(_) => {
-                        return Some(parent_node);
-                    }
-                    _ => return None,
-                }
+    let mut is_direct_parent = true;
+    for parent in nodes.ancestors(node.id()) {
+        match parent.kind() {
+            AstKind::Function(_)
+            | AstKind::ArrowFunctionExpression(_)
+            | AstKind::ArrayExpression(_)
+            | AstKind::ObjectExpression(_)
+            | AstKind::TemplateLiteral(_)
+            | AstKind::JSXExpressionContainer(_) => return None,
+            AstKind::CallExpression(_) | AstKind::NewExpression(_) if is_direct_parent => {
+                return None;
             }
-            _ => current_node = semantic.nodes().parent_node(current_node.id()),
+            _ => {}
+        }
+
+        if semantic.jsdoc().get_all_by_node(nodes, parent).is_some() {
+            return Some(parent);
+        }
+
+        match parent.kind() {
+            AstKind::ParenthesizedExpression(_) => {}
+            AstKind::VariableDeclaration(_) => {
+                let export = nodes.parent_node(parent.id());
+                return matches!(export.kind(), AstKind::ExportDeclaration(_)).then_some(export);
+            }
+            AstKind::MethodDefinition(_)
+            | AstKind::PropertyDefinition(_)
+            | AstKind::ReturnStatement(_) => return None,
+            _ => is_direct_parent = false,
         }
     }
+    None
 }
 
 pub fn should_ignore_as_internal(jsdoc: &JSDoc, settings: &JSDocPluginSettings) -> bool {
