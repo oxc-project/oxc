@@ -26,12 +26,15 @@ const { ENUM_PAYLOADS, REGEXP_FLAGS, STRING_DECODE_ARRAYS } = tables,
   //
   // V8 also tracks what kind of value each property holds:
   // - Number properties only ever contain SMIs, so reading them requires no checks.
-  // - Other properties never contain SMIs, so reading them skips the SMI check
-  //   (but V8 still checks e.g. that `int32` is an `Int32Array`).
+  // - Typed array properties always contain a typed array of the same type (empty ones
+  //   from `tables` when not deserializing a file). So V8 tracks their type,
+  //   and reading them requires no checks.
+  // - String properties never contain SMIs, so reading them skips the SMI check
+  //   (but V8 still checks that they're strings).
   STATE = {
-    uint8: null,
-    int32: null,
-    float64: null,
+    uint8: tables.EMPTY_UINT8_ARRAY,
+    int32: tables.EMPTY_INT32_ARRAY,
+    float64: tables.EMPTY_FLOAT64_ARRAY,
     sourceText: null,
     sourceTextLatin: null,
     sourceStartPos: 0,
@@ -44,7 +47,10 @@ export const deserialize = (buffer, sourceText, sourceStartPos, sourceByteLen) =
     deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeRawTransferData),
   resetBuffer = () => {
     // Clear buffer and source text strings to allow them to be garbage collected
-    STATE.uint8 = STATE.int32 = STATE.float64 = STATE.sourceText = STATE.sourceTextLatin = null;
+    STATE.uint8 = tables.EMPTY_UINT8_ARRAY;
+    STATE.int32 = tables.EMPTY_INT32_ARRAY;
+    STATE.float64 = tables.EMPTY_FLOAT64_ARRAY;
+    STATE.sourceText = STATE.sourceTextLatin = null;
   };
 
 const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, deserialize) => {

@@ -135,3 +135,12 @@ export const STRING_DECODE_ARRAYS = new Array(31).fill(null);
 for (let i = 0; i <= 30; i++) {
   STRING_DECODE_ARRAYS[i] = new Array(i).fill(0);
 }
+
+// Empty typed arrays, which deserializers' `STATE` holds when not deserializing a file.
+// `STATE.uint8`, `STATE.int32` and `STATE.float64` always contain a typed array of the same
+// type, never `null`. So V8 tracks the type of those properties, and optimized code which
+// reads them doesn't need to check their type.
+const EMPTY_ARRAY_BUFFER = new ArrayBuffer(0);
+export const EMPTY_UINT8_ARRAY = new Uint8Array(EMPTY_ARRAY_BUFFER);
+export const EMPTY_INT32_ARRAY = new Int32Array(EMPTY_ARRAY_BUFFER);
+export const EMPTY_FLOAT64_ARRAY = new Float64Array(EMPTY_ARRAY_BUFFER);
