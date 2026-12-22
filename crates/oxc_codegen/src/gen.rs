@@ -13,7 +13,7 @@ use oxc_syntax::{
 
 use crate::{
     Codegen, Context, Operator, Quote,
-    binary_expr_visitor::{BinaryExpressionVisitor, Binaryish, BinaryishOperator},
+    binary_expr_visitor::{BinaryExpressionVisitor, Binaryish},
     cjs_module_lexer,
     comment::{AnnotationKind, Slot},
 };
@@ -2355,21 +2355,7 @@ impl GenExpr for UnaryExpression<'_> {
 
 impl GenExpr for BinaryExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        let v = BinaryExpressionVisitor {
-            // SAFETY:
-            // The pointer is stored on the heap and all will be consumed in the binary expression visitor.
-            e: Binaryish::Binary(unsafe {
-                std::mem::transmute::<&BinaryExpression<'_>, &BinaryExpression<'_>>(self)
-            }),
-            precedence,
-            ctx,
-            left_precedence: Precedence::Lowest,
-            operator: BinaryishOperator::Binary(self.operator),
-            wrap: false,
-            keep_left_parens: false,
-            right_precedence: Precedence::Lowest,
-        };
-        BinaryExpressionVisitor::gen_expr(v, p);
+        BinaryExpressionVisitor::gen_expr(Binaryish::Binary(self), p, precedence, ctx);
     }
 }
 
@@ -2391,21 +2377,7 @@ impl GenExpr for PrivateInExpression<'_> {
 
 impl GenExpr for LogicalExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        let v = BinaryExpressionVisitor {
-            // SAFETY:
-            // The pointer is stored on the heap and all will be consumed in the binary expression visitor.
-            e: Binaryish::Logical(unsafe {
-                std::mem::transmute::<&LogicalExpression<'_>, &LogicalExpression<'_>>(self)
-            }),
-            precedence,
-            ctx,
-            left_precedence: Precedence::Lowest,
-            operator: BinaryishOperator::Logical(self.operator),
-            wrap: false,
-            keep_left_parens: false,
-            right_precedence: Precedence::Lowest,
-        };
-        BinaryExpressionVisitor::gen_expr(v, p);
+        BinaryExpressionVisitor::gen_expr(Binaryish::Logical(self), p, precedence, ctx);
     }
 }
 
