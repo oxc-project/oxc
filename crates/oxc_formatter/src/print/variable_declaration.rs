@@ -4,9 +4,7 @@ use oxc_formatter_core::Format;
 use oxc_span::GetSpan;
 
 use crate::formatter::TopLevelSemicolons;
-use crate::print::semicolon::{
-    FormatContentWithSemicolon, right_edge_leaf_end, with_group_fit_receiver,
-};
+use crate::print::semicolon::{FormatContentWithSemicolon, right_edge_leaf_end};
 use crate::utils::assignment_like::AssignmentLike;
 use crate::{
     ast_nodes::{AstNode, AstNodes},
@@ -66,22 +64,14 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, VariableDeclaration<'a>> {
         // An own-line comment after the keyword keeps the break before it (`var` + break + `/* c */` + break + `a = 1`):
         // the declarators then start on their own line, see `comments_after_keyword`
         let own_line = after_keyword.first().is_some_and(Comment::preceded_by_newline);
-        let format_declaration = format_with(|f| {
-            write!(
-                f,
-                group(&format_args!(
-                    self.kind().as_str(),
-                    (!own_line).then_some(space()),
-                    format_declarations
-                ))
-            );
-        });
-        // A `for` head declaration has no terminator of its own
-        if semicolon {
-            with_group_fit_receiver(f, self.span().end, |f| write!(f, format_declaration));
-        } else {
-            write!(f, format_declaration);
-        }
+        write!(
+            f,
+            group(&format_args!(
+                self.kind().as_str(),
+                (!own_line).then_some(space()),
+                format_declarations
+            ))
+        );
     }
 }
 

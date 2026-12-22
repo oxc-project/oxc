@@ -23,7 +23,6 @@ use crate::{
         },
         semicolon::{
             OptionalSemicolon, right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
-            with_group_fit_receiver, write_group_fit_trailing,
         },
     },
     utils::{
@@ -668,12 +667,6 @@ impl<'a> FormatClassElementWithSemicolon<'a, '_> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        with_group_fit_receiver(f, self.element.span().end, |f| self.write_element(f));
-    }
-}
-
-impl<'a> FormatClassElementWithSemicolon<'a, '_> {
-    fn write_element(&self, f: &mut JsFormatter<'_, 'a>) {
         let element = self.element;
         let span = element.span();
         let is_property = matches!(
@@ -691,7 +684,6 @@ impl<'a> FormatClassElementWithSemicolon<'a, '_> {
         let suppressed = f.comments().is_node_suppressed(span, || self.content_end(f));
         if !suppressed && !needs_semi {
             write!(f, element);
-            write_group_fit_trailing(f, span.end);
             return;
         }
 
@@ -728,11 +720,9 @@ impl<'a> FormatClassElementWithSemicolon<'a, '_> {
             {
                 format_content_without_comments_after(element, content_end, f);
                 write!(f, ";");
-                write_group_fit_trailing(f, node_end);
                 write!(f, FormatTrailingComments::Comments(trailing_comments));
             } else {
                 write!(f, [FormatNodeWithoutTrailingComments(element), ";"]);
-                write_group_fit_trailing(f, node_end);
             }
         }
         format_trailing_comments(element.parent().span(), span, element.following_span_start())

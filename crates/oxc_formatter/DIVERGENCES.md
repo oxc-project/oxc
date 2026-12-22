@@ -469,8 +469,10 @@ x =
 - A block comment inside source parens the output keeps (`needs_parentheses`, a unary's own, a JSDoc cast) stays inside them (DIVERGENCES.md#kept-paren-comment-position);
   Prettier moves it past one `)` per pass
 - A comment inside a dropped pair joins the content's trailing run, behind the `;` right before it (a `return` argument that takes no parens of the statement's: a call, an object)
-- Parens re-printed only when the content breaks (a binary-like `return`/`throw` argument, a JSX arrow body, argument, initializer or right-hand side) are a group-fit pair:
-  the comment prints inside them when the group breaks, behind the terminator when it fits (`if_group_breaks` / `if_group_fits_on_line`, the JSX's comments handed to the terminator through `JsFormatContext::set_group_fit_trailing`)
+- Parens re-printed only when the content breaks:
+  - a binary-like `return`/`throw` argument's: the comment prints inside them when the group breaks, behind the `;` when it fits (`if_group_breaks` / `if_group_fits_on_line`)
+  - a JSX element's (an arrow body, argument, initializer or right-hand side): a same-line block comment prints behind the terminator either way,
+    where Prettier keeps it inside when they break
 - A line comment rides past a kept `)`: the outermost node ending at that run of `)` prints it, so the same group breaks on every pass
 - Parens the formatter adds (no source pair) never take a comment in (`foo(x || a && b /* c */)` -> `foo(x || (a && b) /* c */)`)
 - The walk to the content end goes down the right edge (assignment right-hand sides, arrow expression bodies, conditional alternates, binary and logical right operands),

@@ -108,7 +108,7 @@ use self::{
     program::FormatStatementsWithImports,
     semicolon::{
         FormatContentWithSemicolon, OptionalSemicolon, right_edge_leaf_end,
-        with_group_fit_receiver, write_group_fit_trailing, write_trailing_comments_inside_parens,
+        write_trailing_comments_inside_parens,
     },
     type_parameters::{FormatTSTypeParameters, FormatTSTypeParametersOptions},
 };
@@ -659,17 +659,14 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExpressionStatement<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write_leading_comments_with_asi_guard(self, false, f);
 
-        with_group_fit_receiver(f, self.span().end, |f| {
-            let expression = self.expression();
-            if f.context().top_level_semicolons() == TopLevelSemicolons::Omitted(self.span) {
-                write!(f, expression);
-                write_group_fit_trailing(f, self.span().end);
-                return;
-            }
+        let expression = self.expression();
+        if f.context().top_level_semicolons() == TopLevelSemicolons::Omitted(self.span) {
+            write!(f, expression);
+            return;
+        }
 
-            let content_end = right_edge_leaf_end(&expression, f);
-            write!(f, FormatContentWithSemicolon::new(&expression, content_end, self.span().end));
-        });
+        let content_end = right_edge_leaf_end(&expression, f);
+        write!(f, FormatContentWithSemicolon::new(&expression, content_end, self.span().end));
     }
 }
 

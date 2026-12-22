@@ -165,7 +165,10 @@ A comment leaves a source pair only because the pair is dropped (DIVERGENCES.md#
   (`block_comments_inside_source_parens`, DIVERGENCES.md#kept-paren-comment-position)
 - A comment inside a dropped pair joins the content's trailing run, behind the terminator right after it
 - A line comment rides past a kept `)` on its `line_suffix`, printed by the outermost node ending at that run of `)`
-- Parens re-printed only when the content breaks (group-fit) hold the comment when they break, and it goes behind the terminator when they fit
+- Parens re-printed only when the content breaks (group-fit):
+  - a `return` / `throw` argument's hold the comment when they break, and it goes behind the `;` when they fit (the statement prints both places)
+  - a JSX element's never hold a same-line block comment, it goes behind the terminator either way:
+    the statement printing the `;` is not the one printing the parens
 - Parens the formatter adds (no source pair) never take a comment in, except one binding to what follows it (next item)
 - The left edge: a comment in the dropped pairs there leads the outermost node starting at that edge, outside the parens added to it
   (`left_edge_comments_start`, DIVERGENCES.md#left-edge-paren-comment).
@@ -279,9 +282,6 @@ The second line of each item is the drift symptom.
   ⇄ `write_right_edge`'s fallback (a parent printing parens keeps a block comment inside, lets a line comment ride);
   a parent's own parens: `arrow_body_keeps_trailing_comment_inside_parens` ⇄ `write_trailing_comments_inside_parens`
   - a comment silently lands elsewhere
-- group-fit pairs: a statement registers as a receiver (`with_group_fit_receiver`) around its content and its terminator,
-  ⇄ calls `write_group_fit_trailing` right behind that terminator; a pair (`group_fit_comments`, JSX's `group_fit_statement_end`) hands off only to the innermost receiver
-  - a receiver not printing the handoff loses the comment when the group fits (asserted when the receiver unregisters)
 - right edge walk: `right_edge_leaf_end` (the content end above, `container_inlines`) ⇄ the printers leaving their right edge child's comments to the outermost trailing pass
   (`write_right_edge` on a conditional's alternate, a binary's right operand and an arrow's expression body)
   - a line comment in dropped parens breaks a group on the first pass only (not a fixpoint)

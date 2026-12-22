@@ -14,10 +14,7 @@ use crate::{
     },
     print::{
         import_declaration::format_source_with_clause_and_semicolon,
-        semicolon::{
-            FormatContentWithSemicolon, OptionalSemicolon, right_edge_leaf_end,
-            with_group_fit_receiver,
-        },
+        semicolon::{FormatContentWithSemicolon, OptionalSemicolon, right_edge_leaf_end},
     },
     utils::decorators_before_export_start,
     write,
@@ -130,13 +127,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExportDefaultDeclaration<'a>> {
         );
 
         if let Some(expression) = declaration.as_expression() {
-            with_group_fit_receiver(f, self.span.end, |f| {
-                let content_end = right_edge_leaf_end(&expression, f);
-                write!(
-                    f,
-                    FormatContentWithSemicolon::new(&declaration, content_end, self.span.end)
-                );
-            });
+            let content_end = right_edge_leaf_end(&expression, f);
+            write!(f, FormatContentWithSemicolon::new(&declaration, content_end, self.span.end));
         } else {
             write!(f, declaration);
         }

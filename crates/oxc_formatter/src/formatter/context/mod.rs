@@ -1,5 +1,5 @@
 use oxc_ast::Comment;
-use oxc_formatter_core::{FormatElement, GroupId, SourceText};
+use oxc_formatter_core::{FormatElement, SourceText};
 use oxc_span::{GetSpan, SourceType, Span};
 use rustc_hash::FxHashMap;
 
@@ -89,13 +89,6 @@ pub struct JsFormatContext<'ast> {
     /// keyed by the arrow's span so no other node can consume it.
     /// Set (and cleared) by `WithAssignmentLayout` around formatting the arrow, taken by the arrow's `write`.
     arrow_assignment_layout: Option<(Span, AssignmentLikeLayout)>,
-    /// One-shot handoff of the comments a group-fit pair at a statement's end prints inside itself when it breaks
-    /// (a JSX body or argument, `WrapOnBreak`), to the statement's terminator, which prints them behind the `;` when it fits.
-    /// Keyed by the statement's end so only its terminator consumes it.
-    group_fit_trailing: Option<(u32, FormatElement<'ast>, GroupId)>,
-    /// The ends of the statements printing now that take a [`Self::group_fit_trailing`] handoff behind their terminator,
-    /// innermost last (`with_group_fit_receiver`): a pair hands off only to a registered receiver, so none is left untaken.
-    group_fit_receivers: Vec<u32>,
 
     /// Tracks whether quotes are needed for properties in the current object-like node.
     ///
@@ -151,8 +144,6 @@ impl<'ast> JsFormatContext<'ast> {
             comments: Comments::new(source_text, comments),
             cached_elements: FxHashMap::default(),
             arrow_assignment_layout: None,
-            group_fit_trailing: None,
-            group_fit_receivers: Vec::new(),
             quote_needed_stack: Vec::new(),
             tailwind_context_stack: Vec::new(),
             embedding: embedding::Embedding::default(),
@@ -187,46 +178,6 @@ impl<'ast> JsFormatContext<'ast> {
     /// Caches the formatted element for the given key.
     pub(crate) fn cache_element<T: GetSpan>(&mut self, key: &T, formatted: FormatElement<'ast>) {
         self.cached_elements.insert(key.span(), formatted);
-    }
-
-    /// See the [`Self::group_fit_receivers`] field.
-    pub(crate) fn push_group_fit_receiver(&mut self, statement_end: u32) {
-        self.group_fit_receivers.push(statement_end);
-    }
-
-    /// See the [`Self::group_fit_receivers`] field.
-    pub(crate) fn pop_group_fit_receiver(&mut self) {
-        let statement_end = self.group_fit_receivers.pop();
-        debug_assert!(
-            self.group_fit_trailing.as_ref().is_none_or(|(key, ..)| Some(*key) != statement_end),
-            "a group-fit trailing run was not taken by its receiver"
-        );
-    }
-
-    /// The innermost statement printing now that takes a group-fit handoff (see [`Self::group_fit_receivers`]).
-    pub(crate) fn group_fit_receiver(&self) -> Option<u32> {
-        self.group_fit_receivers.last().copied()
-    }
-
-    /// See the [`Self::group_fit_trailing`] field.
-    pub(crate) fn set_group_fit_trailing(
-        &mut self,
-        statement_end: u32,
-        comments: FormatElement<'ast>,
-        group_id: GroupId,
-    ) {
-        debug_assert!(self.group_fit_trailing.is_none(), "a group-fit trailing run was not taken");
-        self.group_fit_trailing = Some((statement_end, comments, group_id));
-    }
-
-    /// See the [`Self::group_fit_trailing`] field.
-    pub(crate) fn take_group_fit_trailing(
-        &mut self,
-        statement_end: u32,
-    ) -> Option<(FormatElement<'ast>, GroupId)> {
-        self.group_fit_trailing
-            .take_if(|(key, ..)| *key == statement_end)
-            .map(|(_, comments, group_id)| (comments, group_id))
     }
 
     /// See the [`Self::arrow_assignment_layout`] field.

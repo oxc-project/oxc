@@ -1,9 +1,8 @@
-// A JSX arrow body keeps the walk out (`right_edge_leaf_end`); its parens are a group-fit pair
-// (DIVERGENCES.md#paren-comment-fixpoint): when multiline, the parens are re-printed and the comment stays inside them
+// A block comment in a JSX element's parens moves behind the `;`, whether they are re-printed (multiline) or dropped
+// (DIVERGENCES.md#paren-comment-fixpoint)
 multiline = (a) => (<div>
   <span>very long content here to force multiline breaking of the jsx element</span>
-</div> /* stays */);
-// ... when flat, the parens are dropped and the comment moves behind the `;`
+</div> /* behind the semicolon */);
 flat = (a) => (<div /> /* behind the semicolon */);
 function returned() {
   return (<div /> /* behind the semicolon */);
@@ -16,7 +15,11 @@ class Fields {
 for (const a = (<div /> /* trails */); ;) {}
 for (let render = () => (<X /> /* trails */); ; ) {}
 // A declarator's initializer and an assignment's right-hand side too
-const element = (<div className="aaaaaaaaaaaaaaaaaaaaaaaaa" id="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" /> /* stays */);
+const element = (<div className="aaaaaaaaaaaaaaaaaaaaaaaaa" id="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" /> /* behind the semicolon */);
 const short = (<div /> /* behind the semicolon */);
-assigned = (<div className="aaaaaaaaaaaaaaaaaaaaaaaaa" id="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" /> /* stays */);
+assigned = (<div className="aaaaaaaaaaaaaaaaaaaaaaaaa" id="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" /> /* behind the semicolon */);
 const both = (<div /> /* a */) /* b */;
+const and = a && (<div /> /* behind the semicolon */);
+// A line comment stays inside
+const line = (a) => (<div /> // stays
+);

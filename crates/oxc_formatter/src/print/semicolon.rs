@@ -2,14 +2,13 @@ use oxc_ast::ast::{
     ArrowFunctionExpression, Comment, Declaration, ExportDefaultDeclarationKind, Expression,
     Statement,
 };
-use oxc_formatter_core::{Format, GroupId};
+use oxc_formatter_core::Format;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _,
-        prelude::{format_with, if_group_breaks, if_group_fits_on_line},
         trivia::{FormatTrailingComments, format_leading_comments},
     },
     options::Semicolons,
@@ -26,7 +25,7 @@ use crate::{
 
 use super::{
     function::function_content_end, import_declaration::module_source_end,
-    jsx::element::AnyJsxTagWithChildren, write_leading_comments_with_asi_guard,
+    write_leading_comments_with_asi_guard,
 };
 
 pub struct OptionalSemicolon;
@@ -156,7 +155,7 @@ pub fn right_edge_leaf_end<'a>(
         let next = match kind {
             AstNodeKind::AssignmentExpression(assignment) => assignment.right(),
             AstNodeKind::ArrowFunctionExpression(arrow) => {
-                match arrow_right_edge_body(arrow).and_then(|_| arrow.body().as_expression()) {
+                match arrow_right_edge_body(arrow, f).and_then(|_| arrow.body().as_expression()) {
                     Some(body) => body,
                     None => break,
                 }
@@ -168,7 +167,12 @@ pub fn right_edge_leaf_end<'a>(
                 conditional.alternate()
             }
             AstNodeKind::BinaryExpression(binary) if !binary.right.is_jsx() => binary.right(),
-            AstNodeKind::LogicalExpression(logical) if !logical.right.is_jsx() => logical.right(),
+            AstNodeKind::LogicalExpression(logical)
+                if !logical.right.is_jsx()
+                    || has_same_line_block_comments_before_paren(logical.right.span().end, f) =>
+            {
+                logical.right()
+            }
             _ => break,
         };
         // Asked only of a node stepped through, the AST check above being the cheaper one
@@ -184,9 +188,7 @@ pub fn right_edge_leaf_end<'a>(
     }
 
     // Bottom-up, so each node sees the end bounded below it: the topmost kept pair wins
-    let mut end = cast_target_end(leaf.span(), f)
-        .or_else(|| jsx_group_fit_end(&leaf, f))
-        .unwrap_or(leaf.span().end);
+    let mut end = cast_target_end(leaf.span(), f).unwrap_or(leaf.span().end);
     for node in candidates.iter().rev() {
         if let Some(close_end) = kept_source_parens_end(node, end, f) {
             end = close_end;
@@ -216,25 +218,6 @@ fn kept_source_parens_end<'a>(
     is_same_line_block_run(comments.comments_in_range(inner_end, close_end)).then_some(close_end)
 }
 
-/// Past the source pair of a JSX leaf printing it as a group-fit pair (`AnyJsxTagWithChildren::group_fit_statement_end`):
-/// the element prints the comments inside and hands them to the terminator, so they stay visible to it
-/// (`const a = (<div /> /* c */);`).
-fn jsx_group_fit_end<'a>(
-    leaf: &AstNode<'_, 'a, Expression<'a>>,
-    f: &JsFormatter<'_, 'a>,
-) -> Option<u32> {
-    let has_group_fit = match leaf.as_kind() {
-        AstNodeKind::JSXElement(element) => {
-            AnyJsxTagWithChildren::Element(&element).group_fit_statement_end(f).is_some()
-        }
-        AstNodeKind::JSXFragment(fragment) => {
-            AnyJsxTagWithChildren::Fragment(&fragment).group_fit_statement_end(f).is_some()
-        }
-        _ => false,
-    };
-    has_group_fit.then(|| f.comments().position_after_character(leaf.span().end, b')'))
-}
-
 /// Whether a comment run is non-empty and holds only same-line block comments, the ones a kept pair keeps inside
 /// (a line or own-line one rides past the `)`).
 pub fn is_same_line_block_run(comments: &[Comment]) -> bool {
@@ -245,16 +228,29 @@ pub fn is_same_line_block_run(comments: &[Comment]) -> bool {
 /// An arrow's expression body the [`right_edge_leaf_end`] walk goes down to.
 pub fn arrow_right_edge_body<'b, 'a>(
     arrow: &'b ArrowFunctionExpression<'a>,
+    f: &JsFormatter<'_, 'a>,
 ) -> Option<&'b Expression<'a>> {
-    arrow.get_expression().filter(|body| !arrow_body_keeps_trailing_comment_inside_parens(body))
+    arrow.get_expression().filter(|body| {
+        !arrow_body_keeps_trailing_comment_inside_parens(body)
+            || (body.is_jsx() && has_same_line_block_comments_before_paren(body.span().end, f))
+    })
+}
+
+/// Whether only same-line block comments sit between `end` and the closing paren after it.
+pub fn has_same_line_block_comments_before_paren(end: u32, f: &JsFormatter<'_, '_>) -> bool {
+    let comments = f.comments();
+    comments.is_followed_by_closing_paren(end)
+        && is_same_line_block_run(
+            comments.comments_in_range(end, comments.position_after_character(end, b')')),
+        )
 }
 
 /// Whether an arrow expression body's printer re-adds the parentheses
 /// AND keeps a trailing comment inside them, stopping the [`right_edge_leaf_end`] walk:
 ///
 /// - sequence/assignment: [`write_trailing_comments_inside_parens`] prints the comment inside
-/// - JSX: the parens are a group-fit pair, re-added with the `)` on its own line when multiline;
-///   the element prints the comment inside them then, and hands it to the terminator when flat (`group_fit_statement_end`)
+/// - JSX: the parens are re-added when multiline; only for a line or own-line comment,
+///   a same-line block one leaves them either way ([`arrow_right_edge_body`])
 ///
 /// NOT conditional: its parens are formatter-owned (`should_add_parens`) and
 /// often absent (object leftmost, broken groups), and its `;` stays on the content's line,
@@ -336,44 +332,6 @@ pub fn write_comments_inside_source_parens<'a>(
     }
 }
 
-/// Claims a group-fit pair's `comments` once: prints them inside the pair when the group `group_id` breaks,
-/// and hands them to the terminator of the statement ending at `statement_end`, which prints them when it fits
-/// ([`write_group_fit_trailing`]).
-pub fn write_group_fit_comments<'a>(
-    f: &mut JsFormatter<'_, 'a>,
-    statement_end: u32,
-    group_id: GroupId,
-    comments: &dyn Format<'a, JsFormatContext<'a>>,
-) {
-    if let Some(element) = f.intern(comments) {
-        let inside = format_with(|f| f.write_element(element.clone()));
-        write!(f, if_group_breaks(&inside).with_group_id(Some(group_id)));
-        f.context_mut().set_group_fit_trailing(statement_end, element, group_id);
-    }
-}
-
-/// Runs `body`, the formatting of the statement ending at `statement_end` (its content end included),
-/// with the statement registered as the receiver of a group-fit handoff: it calls [`write_group_fit_trailing`] behind its terminator.
-pub fn with_group_fit_receiver<'a, R>(
-    f: &mut JsFormatter<'_, 'a>,
-    statement_end: u32,
-    body: impl FnOnce(&mut JsFormatter<'_, 'a>) -> R,
-) -> R {
-    f.context_mut().push_group_fit_receiver(statement_end);
-    let result = body(f);
-    f.context_mut().pop_group_fit_receiver();
-    result
-}
-
-/// Prints, behind a statement's terminator, the comments a group-fit pair at its end handed off
-/// (`JsFormatContext::set_group_fit_trailing`), only when that pair's group fits (it prints them inside when it breaks).
-pub fn write_group_fit_trailing(f: &mut JsFormatter<'_, '_>, statement_end: u32) {
-    if let Some((comments, group_id)) = f.context_mut().take_group_fit_trailing(statement_end) {
-        let comments = format_with(|f| f.write_element(comments.clone()));
-        write!(f, if_group_fits_on_line(&comments).with_group_id(Some(group_id)));
-    }
-}
-
 /// A statement's `;`: the separator an embedded program writes (`TopLevelSemicolons::Separated`)
 /// when the statement ends where it goes, with or without a source one; otherwise per `semi`
 struct StatementTerminator(bool);
@@ -428,7 +386,6 @@ where
         };
         let Some(trailing_comments) = trailing_comments else {
             write!(f, [self.content, semicolon]);
-            write_group_fit_trailing(f, self.node_end);
             return;
         };
 
@@ -437,7 +394,6 @@ where
         format_content_without_comments_after(self.content, self.content_end, f);
 
         write!(f, semicolon);
-        write_group_fit_trailing(f, self.node_end);
         write!(f, FormatTrailingComments::Comments(trailing_comments));
     }
 }

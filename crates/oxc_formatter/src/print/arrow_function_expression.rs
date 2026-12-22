@@ -679,7 +679,7 @@ fn write_body<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     let content = FormatContentWithCacheMode::new(body.span(), body, cache_mode);
-    if let Some(expression) = arrow_right_edge_body(arrow).and_then(|_| body.as_expression()) {
+    if let Some(expression) = arrow_right_edge_body(arrow, f).and_then(|_| body.as_expression()) {
         let parens = |f: &JsFormatter<'_, 'a>| arrow.needs_parentheses(f);
         write_right_edge(&expression, arrow.span, parens, &content, &content, f);
     } else {
