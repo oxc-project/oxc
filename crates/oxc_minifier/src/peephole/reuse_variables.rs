@@ -51,7 +51,7 @@ use crate::{
 
 use super::{PeepholeOptimizations, inline_function::collect_nested_annex_b_functions};
 
-/// A set of [`LocalVariable`]s, one bit for each index.
+/// A set of variables of a function, one bit for each index in [`LivenessBuffers::variables`].
 type VariableSet = u128;
 
 fn bit(index: usize) -> VariableSet {
