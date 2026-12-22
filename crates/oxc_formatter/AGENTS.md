@@ -112,6 +112,22 @@ so no statement rule applies to it (no `;`, no ASI guard):
 
 For now, Svelte is formatted by Prettier, but its `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`), from `apps/oxfmt`'s `src/api/text_to_doc_api.rs`.
 
+## Source line breaks
+
+The layout is decided from the AST and the comments, never from the line breaks of the source:
+the same code prints the same, whoever (or whatever) wrote it.
+
+- Reading one is safe only where the formatter never adds one itself, so it is the author's for sure:
+  a template's content, a blank line, the breaks around a comment
+- The break after the `{` of an object or a mapped type (`objectWrap: "preserve"`) and after a decorator are read for Prettier compatibility only.
+  The formatter adds these too, so a second pass cannot tell its own from the author's: no new default of this kind, only an option
+- A break read this way is printed again at the same place, and decides no other layout.
+  An object too long for its line prints the same with or without it.
+  Violated by a member chain and by a single parameter ("Known issues")
+- Between pass 1 and pass 2, a break outside this list is no reason to choose pass 1
+- A request for a more readable layout is met by a rule on the content first.
+  An option keeping the author's breaks comes after: its output depends on who wrote the code, and it adds no break to code written on one line
+
 ## Comments
 
 Comments (and parentheses) are where a local fix has side effects; keep the rules below in view.
@@ -334,6 +350,8 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   The fix is the `=` rule of `AssignmentLike` (break + indent after a line comment)
 - A line-ending pure annotation in a `return` argument's left-edge parens (`return (/* @__PURE__ */` + break + `a() || b).c;`)
   wraps the argument on the first pass only, not a fixpoint: it joins `a()`'s line inside the added parens, where `has_argument_leading_comments` no longer sees a break
+- A line comment before the `;` of a body nested in a `do` (`do if (a) b() // c` + break + `; while (d)`) breaks after the `do` on the second pass only, not a fixpoint:
+  `riding_line_comment` excludes a do-while's own body, not one nested in it
 - A line comment on the `in` / `of` line of a `for` head (`for (a in // c` + break + `(b || c).d) {}`) moves past the parens on a second pass,
   and a line-ending block comment after a `<T>` assertion joins the type: not a fixpoint
 - A comment between an import's or export's `}` and its `from` prints behind the `from` (`import { a } /* c */ from "a"` -> `import { a } from /* c */ "a"`),
@@ -349,6 +367,9 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 
 ### Layout
 
+- A preserved object break decides the layout around it, so an object that does not fit is not a fixpoint (Prettier too):
+  - in the last call of a member chain, the chain splits on the first pass and joins on the second (oxc#27185, which holds the options)
+  - in the return type of a function with one parameter, the parameters do (oxc#26240)
 - A type predicate's object type is not a fixpoint: `function f(x: unknown): x is { ... } {}` breaks the parameters on the first pass
   and rejoins them on the second (Prettier too); a plain return type (`): { ... } {}`) is stable
 - Only a member expression superclass without type arguments moves `extends` to the next line (`should_group`, prettier#18325);
