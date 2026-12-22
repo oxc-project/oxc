@@ -29,8 +29,10 @@ impl<'a> PeepholeOptimizations {
         // constants establish the falsy fact.
         let init = decl.init.as_ref();
         let init_constant = init.and_then(|e| e.evaluate_value(ctx));
-        let falsy_init = init_constant.as_ref().is_some_and(Self::is_falsy_constant);
         let parent = ctx.ancestor(1);
+        // `for (var x = 0 in y)` writes `x` on every iteration without a reference.
+        let falsy_init = !parent.is_parent_of_for_statement_left()
+            && init_constant.as_ref().is_some_and(Self::is_falsy_constant);
         // Exporting a declaration doesn't change whether it executes unconditionally.
         // A brace-less conditional, however, need not introduce its own scope.
         let is_body_statement = matches!(

@@ -1175,6 +1175,15 @@ fn fold_writeonce_falsy_var_in_boolean_context() {
     test_smallest("var h = false; h = 1; g(); if (h) a()", "var h = !1; h = 1, g(), h && a();");
     test_smallest("var h = false; h = 1; if (h) a()", "a()");
 
+    // A `for-in` head assigns its binding on every iteration (Annex B.3.5), and
+    // that write has no reference.
+    test_options_source_type(
+        "(function() { for (var k = 0 in o) if (k) a(k) })()",
+        "(function() { for (var k = 0 in o) k && a(k); })();",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+
     // Script mode: a top-level `var` is a global another script can reassign, so
     // an in-module write count of 0 doesn't prove write-once — not folded.
     test_options_source_type(
