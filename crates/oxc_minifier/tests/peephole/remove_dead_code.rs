@@ -278,7 +278,17 @@ fn test_fold_if_statement() {
         SourceType::script(),
         &default_options(),
     );
-    test("if (false) { var a; console.log(a) }", "if (0) var a");
+    // `{ var f; function f() {} }` would be a SyntaxError.
+    test_same_options_source_type(
+        "if (1) function f() {} else var f; use(f);",
+        SourceType::script(),
+        &default_options(),
+    );
+    test("if (false) { var a; console.log(a) }", "var a");
+    test("if (false) var a; else b()", "var a; b()");
+    test("if (true) b(); else var a", "var a; b()");
+    test("if (x) if (0) var a; else b(); else c()", "if (x) { var a; b() } else c()");
+    test("for (;;) if (0) var a;", "for (;;) var a;");
     test_unused("if (false) { var a; console.log(a) }", "");
 }
 

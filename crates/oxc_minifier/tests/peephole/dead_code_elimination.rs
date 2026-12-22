@@ -144,11 +144,11 @@ fn dce_if_statement() {
     );
     test(
         "if (xxx) { foo } else if (false) { var a; var b; } else if (false) { var c; var d; } f(a,b,c,d)",
-        "if (xxx) foo; else if (0) var a, b; else if (0) var c, d; f(a,b,c,d)",
+        "if (xxx) foo; else { var a, b; var c, d; } f(a,b,c,d)",
     );
     test(
         "if (xxx) foo(); else if (true) bar(); else { var a = baz(); } f(a)",
-        "if (xxx) foo(); else if (1) bar(); else var a; f(a)",
+        "if (xxx) foo(); else { var a; bar(); } f(a)",
     );
 
     test("if (!false) { foo }", "foo");
@@ -230,11 +230,8 @@ fn dce_if_statement() {
     );
     test("if (foo(), false) { var a = bar(); }", "foo();");
     test("if (foo(), false) var a = bar();", "foo();");
-    test("if (foo(), false) { var a = bar(); } use(a);", "if (foo(), false) var a; use(a);");
-    test(
-        "if (foo(), true) {} else { var a = bar(); } use(a);",
-        "if (foo(), true) {} else var a; use(a);",
-    );
+    test("if (foo(), false) { var a = bar(); } use(a);", "foo(); var a; use(a);");
+    test("if (foo(), true) {} else { var a = bar(); } use(a);", "foo(); var a; use(a);");
     test("export function f(a, b) { if (a) {} else if (b) {} }", "export function f(a, b) {}");
     test("if (a) {} else if (b()) {}", "if (a) {} else b();");
     test("export function f(a) { if (a) { if (false) foo(); } }", "export function f(a) {}");
@@ -1052,15 +1049,16 @@ fn does_not_duplicate_large_tracked_strings_when_folding_addition() {
     );
 }
 
-// Convergence regression (monitor-oxc, bluebird.js): `try_fold_if` re-extracts
-// the dead branch's `var` names via `KeepVar` on every pass and filters the
-// synthesized statement through the unused-declarator removal. Dropping `x`
-// from that TRANSIENT statement must not record a mutation — when the slot is
-// already in canonical KeepVar shape nothing in the live tree changes, and a
-// spurious mutation spins the fixed-point loop past its iteration guard.
+// Convergence regression (monitor-oxc, bluebird.js): `try_fold_if` extracts the
+// dead branch's `var` names via `KeepVar` and filters the synthesized statement
+// through the unused-declarator removal. The `if` is now replaced by the
+// filtered `var`, so the loop converges and `y` can be inlined.
 #[test]
 fn test_fold_if_keep_var_filter_converges() {
-    test_same("function f() {\n\tif (0) var x, y;\n\ty = 1;\n\treturn y;\n}\nf();");
+    test(
+        "function f() {\n\tif (0) var x, y;\n\ty = 1;\n\treturn y;\n}\nconsole.log(f());",
+        "function f() {\n\treturn 1;\n}\nconsole.log(f());",
+    );
 }
 
 // DCE mode is rolldown's per-module tree-shaking preprocess; the DEFAULT-mode
