@@ -7,12 +7,17 @@ use crate::{
 fn test_comments_preserved_once_and_idempotent() {
     use oxc_allocator::Allocator;
     use oxc_codegen::Codegen;
-    use oxc_parser::Source;
+    use oxc_parser::{ParseOptions, Source};
     use oxc_span::SourceType;
 
-    fn print_and_collect_comments(source: &str, minify: bool) -> (String, Vec<&str>) {
+    fn print_and_collect_comments(
+        source: &str,
+        minify: bool,
+        preserve_parens: bool,
+    ) -> (String, Vec<&str>) {
         let allocator = Allocator::default();
-        let ret = Source::from_str(source, SourceType::tsx(), &allocator).parse();
+        let ret = Source::from_str(source, SourceType::tsx(), &allocator)
+            .parse_with_options(ParseOptions { preserve_parens, ..ParseOptions::default() });
         assert!(ret.diagnostics.is_empty(), "Invalid source: {source}");
         let mut comments: Vec<_> =
             ret.program.comments.iter().map(|comment| comment.span.source_text(source)).collect();
@@ -121,11 +126,19 @@ fn test_comments_preserved_once_and_idempotent() {
         "<Foo // name\n id={x} /* last */ />;",
         "< /* open */ >< /* name */ Foo a /* key */= /* value */ {x /* end */} /></ /* close */ >;",
     ] {
-        for minify in [false, true] {
-            let (first, original) = print_and_collect_comments(source, minify);
-            let (second, printed) = print_and_collect_comments(&first, minify);
-            assert_eq!(printed, original, "for source: {source}\noutput: {first}");
-            assert_eq!(first, second, "for source: {source}");
+        for preserve_parens in [true, false] {
+            for minify in [false, true] {
+                let (first, original) = print_and_collect_comments(source, minify, preserve_parens);
+                let (second, printed) = print_and_collect_comments(&first, minify, preserve_parens);
+                assert_eq!(
+                    printed, original,
+                    "{source}\n{first}\nminify={minify} preserve_parens={preserve_parens}"
+                );
+                assert_eq!(
+                    first, second,
+                    "{source}\nminify={minify} preserve_parens={preserve_parens}"
+                );
+            }
         }
     }
     test("function f(){return (// c\nx);}", "function f() {\n\treturn (\n\t// c\n\tx);\n}\n");
@@ -418,6 +431,19 @@ fn restricted_operand_comments() {
     let expected = "function* f() {\n\tyield* (\n\t// before\n\tx /* inner */);\n}\n";
     test_with_parse_options("function* f(){yield* // before\n(x /* inner */);}", expected, options);
     test_with_parse_options(expected, expected, options);
+    for (source, expected) in [
+        (
+            "throw (// #__PURE__\n/* inner */ foo());",
+            "throw (\n/* inner */ // #__PURE__\nfoo());\n",
+        ),
+        (
+            "throw (// #__PURE__\n/* inner */ new Foo());",
+            "throw (\n/* inner */ // #__PURE__\nnew Foo());\n",
+        ),
+    ] {
+        test_with_parse_options(source, expected, options);
+        test_with_parse_options(expected, expected, options);
+    }
 }
 
 #[test]

@@ -353,6 +353,9 @@ impl Codegen<'_> {
             self.print_str(kind.canonical(newline_after));
             return;
         };
+        if self.restricted_start.is_some() && matches!(kind, AnnotationKind::Pure) {
+            self.print_inline_leading_comments(id);
+        }
         if self.restricted_start == Some(self.code_len())
             && comments.iter().any(|comment| comment.is_line() || comment.is_multiline_block())
         {

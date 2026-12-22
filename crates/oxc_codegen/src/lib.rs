@@ -813,10 +813,17 @@ impl<'a> Codegen<'a> {
             return;
         }
         let previous = self.restricted_start.replace(self.code_len());
-        if matches!(expr, Expression::ParenthesizedExpression(_)) {
-            self.print_inline_leading_comments(expr.node_id());
-        } else {
-            self.print_leading_comments_before_expression(expr);
+        match expr {
+            Expression::ParenthesizedExpression(_) => {
+                self.print_inline_leading_comments(expr.node_id());
+            }
+            // A multiline PURE annotation already wraps the call. Keep the leading
+            // comments inside that pair so they stay attached when reparsed.
+            Expression::CallExpression(call)
+                if call.pure && self.annotation_breaks_line(call.node_id()) => {}
+            Expression::NewExpression(new)
+                if new.pure && self.annotation_breaks_line(new.node_id()) => {}
+            _ => self.print_leading_comments_before_expression(expr),
         }
         expr.print_expr(self, precedence, ctx);
         self.print_inline_trailing_comments(expr.node_id());
