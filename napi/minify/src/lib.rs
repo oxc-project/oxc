@@ -178,7 +178,7 @@ fn minify_impl(
 
     let ret = Codegen::new()
         .with_options(codegen_options)
-        .with_scoping(scoping)
+        .with_scoping(scoping.as_ref())
         .with_private_member_mappings(class_private_mappings)
         .build(&program);
 

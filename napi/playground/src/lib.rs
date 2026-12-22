@@ -676,7 +676,7 @@ impl Oxc {
         let (scoping, class_private_mappings) =
             minifier_return.map_or_default(|m| (m.scoping, m.class_private_mappings));
         let codegen_result = Codegen::new()
-            .with_scoping(scoping)
+            .with_scoping(scoping.as_ref())
             .with_private_member_mappings(class_private_mappings)
             .with_options(options)
             .build(program);

@@ -64,8 +64,6 @@ fn bench_codegen(criterion: &mut Criterion) {
             let mut group = criterion.benchmark_group(name);
             group.bench_function(id, |b| {
                 b.iter_with_setup_wrapper(|runner| {
-                    // Codegen consumes the mangler's output, so clone it outside the timed region.
-                    let scoping = mangled.scoping.clone_in_with_semantic_ids_with_another_arena();
                     let mappings = mangled.class_private_mappings.clone();
                     runner.run(|| {
                         Codegen::new()
@@ -74,7 +72,7 @@ fn bench_codegen(criterion: &mut Criterion) {
                                     .then(|| PathBuf::from(&file.file_name)),
                                 ..CodegenOptions::default()
                             })
-                            .with_scoping(Some(scoping))
+                            .with_scoping(Some(&mangled.scoping))
                             .with_private_member_mappings(Some(mappings))
                             .build(&program)
                     });

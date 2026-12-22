@@ -104,19 +104,19 @@ fn identifiers() {
 #[test]
 fn renamed_destructuring_assignment() {
     let source = "let ñame; ({ ñame } = opts); ({ ñame = fallback } = opts);";
+    let allocator = Allocator::default();
+    let parsed = Source::from_str(source, SourceType::mjs(), &allocator).parse();
+    assert!(parsed.diagnostics.is_empty());
+    let semantic = SemanticBuilder::new().build(&parsed.program);
+    assert!(semantic.diagnostics.is_empty());
+    let mut scoping = semantic.semantic.into_scoping();
+    let symbol_id = scoping.get_binding(scoping.root_scope_id(), "ñame".into()).unwrap();
     for (name, escaped) in [("a", "a"), ("é", r"\u00E9")] {
+        scoping.set_symbol_name(symbol_id, name.into());
         for minify in [false, true] {
-            let allocator = Allocator::default();
-            let parsed = Source::from_str(source, SourceType::mjs(), &allocator).parse();
-            assert!(parsed.diagnostics.is_empty());
-            let semantic = SemanticBuilder::new().build(&parsed.program);
-            assert!(semantic.diagnostics.is_empty());
-            let mut scoping = semantic.semantic.into_scoping();
-            let symbol_id = scoping.get_binding(scoping.root_scope_id(), "ñame".into()).unwrap();
-            scoping.set_symbol_name(symbol_id, name.into());
             let code = Codegen::new()
                 .with_options(CodegenOptions { minify, ..ascii() })
-                .with_scoping(Some(scoping))
+                .with_scoping(Some(&scoping))
                 .build(&parsed.program)
                 .code;
             let expected = if minify {
@@ -395,7 +395,7 @@ mod cjs_direct_exports {
             }
             let code = Codegen::new()
                 .with_options(CodegenOptions { minify, ..ascii() })
-                .with_scoping(Some(scoping))
+                .with_scoping(Some(&scoping))
                 .build(&parsed.program)
                 .code;
             let expected = if minify {

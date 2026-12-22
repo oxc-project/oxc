@@ -446,7 +446,7 @@ fn print_with_renamed_root_binding(
     scoping.set_symbol_name(symbol_id, to.into());
     Codegen::new()
         .with_options(CodegenOptions { minify, ..CodegenOptions::default() })
-        .with_scoping(Some(scoping))
+        .with_scoping(Some(&scoping))
         .build(&parsed.program)
         .code
 }

@@ -43,7 +43,7 @@ use oxc_str::JSStr;
 use crate::{Codegen, Context, binary_expr_visitor::BinaryishOperator};
 
 /// Return `true` if `expr` prints as `exports` or `module.exports` (respecting symbol renames).
-fn is_exports_or_module_exports(p: &Codegen<'_>, expr: &Expression<'_>) -> bool {
+fn is_exports_or_module_exports(p: &Codegen<'_, '_>, expr: &Expression<'_>) -> bool {
     match expr.without_parentheses() {
         Expression::Identifier(id) => p.get_identifier_reference_name(id) == "exports",
         Expression::StaticMemberExpression(member) => {
@@ -77,7 +77,7 @@ pub fn quoted_argument(call: &CallExpression<'_>) -> Option<usize> {
 /// `ascii_only`) with a plain string literal computed key so
 /// `cjs-module-lexer` can detect the export.
 pub fn try_print_exports_assignment_target(
-    p: &mut Codegen<'_>,
+    p: &mut Codegen<'_, '_>,
     assign: &AssignmentExpression<'_>,
     ctx: Context,
 ) -> bool {

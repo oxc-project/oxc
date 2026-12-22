@@ -20,7 +20,7 @@ fn mangle_with_source_type(
     let program = ret.program;
     let mangler_return = Mangler::new().with_options(options.clone()).build(&program);
     Codegen::new()
-        .with_scoping(Some(mangler_return.scoping))
+        .with_scoping(Some(&mangler_return.scoping))
         .with_private_member_mappings(Some(mangler_return.class_private_mappings))
         .build(&program)
         .code

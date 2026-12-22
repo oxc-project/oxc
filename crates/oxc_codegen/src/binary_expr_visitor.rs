@@ -155,7 +155,12 @@ impl<'a> BinaryExpressionVisitor<'a> {
         }
     }
 
-    pub fn gen_expr(e: Binaryish<'_>, p: &mut Codegen<'a>, precedence: Precedence, ctx: Context) {
+    pub fn gen_expr(
+        e: Binaryish<'_>,
+        p: &mut Codegen<'a, '_>,
+        precedence: Precedence,
+        ctx: Context,
+    ) {
         // SAFETY: The stack is shared with nested calls. Each call drains only the entries
         // it pushed, so the extended borrow is never used after this call returns.
         let e = unsafe { std::mem::transmute::<Binaryish<'_>, Binaryish<'a>>(e) };

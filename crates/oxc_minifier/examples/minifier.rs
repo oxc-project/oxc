@@ -98,6 +98,6 @@ fn minify(
             comments: CommentOptions::disabled(),
             ..CodegenOptions::default()
         })
-        .with_scoping(ret.scoping)
+        .with_scoping(ret.scoping.as_ref())
         .build(&program)
 }

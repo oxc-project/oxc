@@ -436,7 +436,7 @@ fn get_code_with_strict(file: &Test262File, transform: bool, minify: bool, stric
 
     let mut text = Codegen::new()
         .with_options(if minify { CodegenOptions::minify() } else { CodegenOptions::default() })
-        .with_scoping(scoping)
+        .with_scoping(scoping.as_ref())
         .build(&program)
         .code;
     if is_only_strict && !strict {

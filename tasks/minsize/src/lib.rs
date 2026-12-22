@@ -138,7 +138,7 @@ fn minify(
     .minify(&allocator, &mut program);
     let code = Codegen::new()
         .with_options(CodegenOptions { minify: !options.compress_only, ..CodegenOptions::minify() })
-        .with_scoping(ret.scoping)
+        .with_scoping(ret.scoping.as_ref())
         .build(&program)
         .code;
     (code, ret.iterations)
