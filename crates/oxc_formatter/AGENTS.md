@@ -348,6 +348,7 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - A line comment before the `;` of a body nested in a `do` (`do if (a) b() // c` + break + `; while (d)`) breaks after the `do` on the second pass only, not a fixpoint:
   `riding_line_comment` excludes a do-while's own body, not one nested in it
 - A second comment behind the `;` of a do-while's body (`do b // c` + break + `; // d` + break + `while (e)`) is indented as the body on the first pass only, not a fixpoint
+- A line comment between an object pattern parameter and its `=` (`function f({ a } // c` + break + `= b) {}`) breaks the pattern on the first pass only, not a fixpoint
 - A blank line before a comment in an argument's dropped parens (`f(a, (` + blank line + `/* c */ b))`) breaks the arguments on the first pass only, not a fixpoint
 - A line comment on the `in` / `of` line of a `for` head (`for (a in // c` + break + `(b || c).d) {}`) moves past the parens on a second pass,
   and a line-ending block comment after a `<T>` assertion joins the type: not a fixpoint
@@ -363,7 +364,7 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 
 - An own-line comment beside a token inside a type or a type annotation (before a `:`, around a type's `.`, in type parameters, in a mapped type's `[K in B]`) often settles only on the second pass:
   `let a` + break + `// c` + break + `: B` -> `let a// c` + break + `: B` -> `let a: B; // c`.
-  The general rules (openers, edges) are not applied there yet
+  The general rules (openers, edges) are not applied there yet, nor between type parameters or arguments and the `(` after them (`f<T> // c` + break + `(a)`)
 
 ### Layout
 
