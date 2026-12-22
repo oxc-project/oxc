@@ -610,8 +610,10 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, Function<'_>> {
             return true;
         }
 
-        matches!(parent, AstNodes::TaggedTemplateExpression(_))
-            || self.is_call_like_callee()
+        // Only for the style there: not where they would make a cast of the function
+        // (`/** @type {T} */ function () {}()`, DIVERGENCES.md#annotated-function-callee)
+        ((matches!(parent, AstNodes::TaggedTemplateExpression(_)) || self.is_call_like_callee())
+            && !f.comments().is_right_behind_type_cast_comment(self.span.start))
             || is_first_in_statement(
                 self.span,
                 parent,

@@ -134,11 +134,9 @@ x = /** @type {A} */ (/** @type {B} */ (y)).length || z;
 function g() {
   return (
     /** @type {T} */
-    (
-      function h() {
-        return 1;
-      }
-    )(1, 2)
+    function h() {
+      return 1;
+    }(1, 2)
   );
 }
 
@@ -248,11 +246,9 @@ x = /** @type {A} */ (/** @type {B} */ (y)).length || z;
 function g() {
   return (
     /** @type {T} */
-    (
-      function h() {
-        return 1;
-      }
-    )(1, 2)
+    function h() {
+      return 1;
+    }(1, 2)
   );
 }
 

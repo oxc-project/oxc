@@ -621,8 +621,7 @@ impl<'a> Comments<'a> {
     ///   - its trailing pass only claims comments that end in the parent ([`Self::get_trailing_comments`])
     /// - nothing suppresses it ([`Self::is_span_suppressed`])
     ///   - no unprinted comment ends before it, so only the operator's mark is left of [`Self::is_suppressed`]
-    /// - if it `can_be_cast_target`, no printed type cast comment makes it one
-    ///   ([`Self::printed_type_cast_comment_before`], [`Self::is_right_behind_printed_type_cast_comment`])
+    /// - if it `can_be_cast_target`, no printed type cast comment makes it one ([`Self::printed_type_cast_comment_before`])
     ///
     /// Every comment the node's `write` prints is after these, so its trailing pass would still find none.
     /// Debug builds assert that the skipped queries agree (the type cast one in the generated `fmt`).
@@ -639,12 +638,7 @@ impl<'a> Comments<'a> {
                 && next.span.end > enclosing_span().end
                 && !self.has_trailing_suppression_comment(span.end)
         }) && self.operator_suppressed_start != Some(span.start)
-            && !(can_be_cast_target
-                && self.pending_printed_jsdoc_comment(span.start).is_some_and(|comment| {
-                    (self.source_text.next_non_whitespace_byte_is(comment.span.end, b'(')
-                        || self.is_right_before(comment, span.start))
-                        && self.is_type_cast_comment(comment)
-                }));
+            && !(can_be_cast_target && self.printed_type_cast_comment_before(span.start).is_some());
         debug_assert!(
             !quiet
                 || (self.comments_before(span.start).is_empty()
@@ -660,27 +654,21 @@ impl<'a> Comments<'a> {
     /// The last printed comment, if it is a type cast comment followed by `(` before `start`
     /// that no cast target has handled yet (see `classify_type_cast`).
     pub fn printed_type_cast_comment_before(&self, start: u32) -> Option<&'a Comment> {
-        self.pending_printed_jsdoc_comment(start)
-            .filter(|comment| self.is_type_cast_comment_followed_by_paren(comment))
-    }
-
-    /// Whether the last printed comment is a type cast one with nothing but whitespace up to `start`, not even its `(`,
-    /// so that parentheses added there would make a cast target (see `format_node_becoming_cast_target`).
-    pub fn is_right_behind_printed_type_cast_comment(&self, start: u32) -> bool {
-        self.pending_printed_jsdoc_comment(start).is_some_and(|comment| {
-            self.is_right_before(comment, start) && self.is_type_cast_comment(comment)
-        })
-    }
-
-    /// The last printed comment, if it is a JSDoc one before `start` that no cast target has handled yet.
-    #[inline]
-    fn pending_printed_jsdoc_comment(&self, start: u32) -> Option<&'a Comment> {
         if self.is_handled_type_cast_comment() {
             return None;
         }
-        self.printed_comments()
-            .last()
-            .filter(|comment| comment.span.end <= start && is_jsdoc_comment(comment))
+        self.printed_comments().last().filter(|comment| {
+            comment.span.end <= start && self.is_type_cast_comment_followed_by_paren(comment)
+        })
+    }
+
+    /// Whether a type cast comment is right before `start`, with no `(` in between:
+    /// parentheses added there would turn it from an annotation into a cast.
+    pub fn is_right_behind_type_cast_comment(&self, start: u32) -> bool {
+        self.source_text.previous_non_whitespace_byte(start) == Some(b'/')
+            && self.all_comments_before(start).last().is_some_and(|comment| {
+                self.is_right_before(comment, start) && self.is_type_cast_comment(comment)
+            })
     }
 
     /// Whether only whitespace is between `comment` and `pos`.

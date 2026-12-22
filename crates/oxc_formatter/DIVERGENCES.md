@@ -1018,6 +1018,43 @@ with Prettier's placement tsc reports the target as its uncast type again.
 Prettier's `printIgnored` prepends the guard to the ignored slice, which starts after the leading comments;
 we reuse the reprint path's split (`write_leading_comments_with_asi_guard`, called from `write_suppressed_statement`), so the guard, the cast comment, and the verbatim content print in that order.
 
+## annotated-function-callee
+
+- Why: semantics (verified with tsc: Prettier's parentheses turn the annotation into a cast, which checks less)
+- Pin: `tests/fixtures/js/typecast/annotated-function-callee.js`
+
+```js
+// input
+function build() {
+  return (/** @type {Fn} */
+    function f(x) { return x; }(1));
+}
+
+// ours
+function build() {
+  return (
+    /** @type {Fn} */
+    function f(x) {
+      return x;
+    }(1)
+  );
+}
+
+// prettier
+function build() {
+  return (
+    /** @type {Fn} */
+    (function f(x) {
+      return x;
+    })(1)
+  );
+}
+```
+
+A function called in place takes parentheses for the style only, except at the start of a statement.
+Right behind a `/** @type */` with no paren they would make it a cast of the function, so none are added.
+Prettier's second pass then breaks the new cast's parentheses: not a fixpoint.
+
 ## cast-comment-inside-added-parens
 
 - Why: semantics (Prettier's placement rebinds the cast to the added parens; verified with tsc; prettier/prettier#19645, prettier/prettier#19652)

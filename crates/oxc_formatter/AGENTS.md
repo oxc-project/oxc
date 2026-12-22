@@ -310,7 +310,7 @@ The second line of each item is the drift symptom.
 - `alias_union_hugs` and `alias_union_breaks_after_operator` asked by `AssignmentLike::layout` ⇄ asked again by `TSUnionType::write`:
   the layout returns `BreakAfterOperator` before asking when it prints the operator's line run, the only comments it prints in between
   - the `=` is laid out for one answer and the union prints the other (hug or expand, who indents)
-- `Comments::is_quiet` (the generated `fmt` fast path) ⇄ the bound of `get_trailing_comments` (the parent's end), `is_span_suppressed`, `classify_type_cast`, `format_node_becoming_cast_target`
+- `Comments::is_quiet` (the generated `fmt` fast path) ⇄ the bound of `get_trailing_comments` (the parent's end), `is_span_suppressed`, `classify_type_cast`
   - a comment near no other one is dropped or misplaced
 
 ## Known issues

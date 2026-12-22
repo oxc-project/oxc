@@ -209,7 +209,7 @@ where
     let TypeCast::Target { pending: type_cast_comments, cast_comment } =
         classify_type_cast(node.span(), f)
     else {
-        return format_node_becoming_cast_target(node, f);
+        return false;
     };
 
     // Print the type cast comments if any
@@ -243,54 +243,13 @@ where
     let hugs = is_object_or_array_expression
         && !f.comments().has_comment_before(span.start)
         && f.source_text().next_non_whitespace_byte_is(span.end, b')');
-    write_cast_parens(node, &format_node, hugs, f);
-
-    true
-}
-
-/// The parentheses of a cast target around its `content`, and the comments after them.
-fn write_cast_parens<'a, 'b, T: GetSpan>(
-    node: &AstNode<'b, 'a, T>,
-    content: &impl Format<'a, JsFormatContext<'a>>,
-    hugs: bool,
-    f: &mut JsFormatter<'_, 'a>,
-) {
     if hugs {
-        write!(f, group(&format_args!("(", content, ")")));
+        write!(f, group(&format_args!("(", &format_node, ")")));
     } else {
-        write!(f, group(&format_args!("(", soft_block_indent(content), ")")));
+        write!(f, group(&format_args!("(", soft_block_indent(&format_node), ")")));
     }
-    format_trailing_comments(node.parent().span(), node.span(), node.following_span_start()).fmt(f);
-}
+    format_trailing_comments(node.parent().span(), span, node.following_span_start()).fmt(f);
 
-/// Formats a node right behind a cast comment an ancestor printed, whose added parentheses make it a cast target:
-/// printed as one from the first pass on, since the next pass reads it so.
-/// ```js
-/// return (/** @type {T} */ function f() {}());
-/// // ->
-/// return (
-///   /** @type {T} */ (
-///     function f() {}
-///   )()
-/// );
-/// ```
-fn format_node_becoming_cast_target<'a, 'b, T: GetSpan>(
-    node: &AstNode<'b, 'a, T>,
-    f: &mut JsFormatter<'_, 'a>,
-) -> bool
-where
-    AstNode<'b, 'a, T>: Format<'a, JsFormatContext<'a>> + NeedsParentheses<'a>,
-{
-    let span = node.span();
-    if !f.comments().is_right_behind_printed_type_cast_comment(span.start)
-        || f.source_text().bytes_range(span.start, span.end).starts_with(b"(")
-        || !node.needs_parentheses(f)
-    {
-        return false;
-    }
-    f.context_mut().comments_mut().mark_as_type_cast_node(node);
-    let content = format_with(|f| format_content_without_comments_after(node, span.end, f));
-    write_cast_parens(node, &content, false, f);
     true
 }
 
