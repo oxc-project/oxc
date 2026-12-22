@@ -75,6 +75,12 @@ impl<'a> Revisit<'a> {
         self.mark_changed(function);
     }
 
+    /// The function got the variables of another one.
+    pub(crate) fn receive_body(&mut self, function: ScopeId) {
+        self.postpone_reuse(function);
+        self.mark_changed(function);
+    }
+
     /// Wait for the next pass before reusing the variables of the function.
     pub(crate) fn postpone_reuse(&mut self, function: ScopeId) {
         if function.index() < self.moving.capacity() {
@@ -82,7 +88,7 @@ impl<'a> Revisit<'a> {
         }
     }
 
-    pub(crate) fn mark_changed(&mut self, function: ScopeId) {
+    fn mark_changed(&mut self, function: ScopeId) {
         if function.index() < self.changed_since_reuse.capacity() {
             self.changed_since_reuse.set_bit(function.index());
         }

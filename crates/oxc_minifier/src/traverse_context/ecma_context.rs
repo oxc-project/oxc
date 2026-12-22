@@ -405,7 +405,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     }
 
     pub(crate) fn dissolve_iife_scope(&mut self, scope_id: ScopeId) {
-        self.state.revisit.postpone_reuse(self.state.body_frames.last().scope_id);
+        self.state.revisit.receive_body(self.state.body_frames.last().scope_id);
         self.scoping
             .scoping_mut()
             .scope_flags_mut(scope_id)

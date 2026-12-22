@@ -300,7 +300,6 @@ impl<'a> MinifierState<'a> {
     /// leaves a node. [`SymbolState`] tracks symbols that are used less, so that doesn't matter here.
     pub(crate) fn record_settled_ast_change(&mut self) {
         self.pass_changes.ast_changed = true;
-        self.revisit.mark_changed(self.body_frames.last().scope_id);
     }
 
     /// Whether every per-pass change has been consumed.
