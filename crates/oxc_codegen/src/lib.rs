@@ -819,11 +819,11 @@ impl<'a> Codegen<'a> {
             self.print_leading_comments_before_expression(expr);
         }
         expr.print_expr(self, precedence, ctx);
+        self.print_inline_trailing_comments(expr.node_id());
         if self.restricted_start.is_none() {
             self.print_ascii_byte(b')');
         }
         self.restricted_start = previous;
-        self.print_inline_trailing_comments(expr.node_id());
     }
 
     fn wrap_restricted_argument(&mut self) {
