@@ -90,3 +90,8 @@ function h() {
   throw (/* @__PURE__ */
   (a() || b)).c;
 }
+// A pure annotation is for the call, not for the function in parens of its own
+new (/* @__PURE__ */ function () { a }())();
+new (/* @__PURE__ */ class { }.b())();
+new (/* @__PURE__ */ a())();
+(/* @__PURE__ */ function () { a }() || b).c;

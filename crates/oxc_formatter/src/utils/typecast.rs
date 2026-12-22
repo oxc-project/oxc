@@ -34,7 +34,7 @@ use crate::{
     format_args,
     formatter::{
         JsFormatter,
-        comments::gap_segments,
+        comments::{Comments, gap_segments},
         prelude::*,
         trivia::{FormatLeadingComments, format_leading_comments, format_trailing_comments},
     },
@@ -325,6 +325,9 @@ pub enum BindingComment {
     Outside,
     /// Right after the `(`.
     Inside,
+    /// As [`Self::Inside`], but before the `(` for a pure annotation: it is for the call around a function
+    /// (`(/* @__PURE__ */ function () {}()).a` -> `/* @__PURE__ */ (function () {})().a`).
+    InsideUnlessPure,
     /// By the child expression the node starts with (see `LeftSide`), in the block the node may indent.
     LeftToChild,
 }
@@ -378,9 +381,11 @@ pub fn format_leading_comments_and_open_paren(
         } else if binding_comment != BindingComment::Outside
             && let Some((rest, comment)) =
                 f.context().comments().split_binding_comment_before(span.start)
+            && !(binding_comment == BindingComment::InsideUnlessPure
+                && comment.iter().any(Comments::is_pure_comment))
         {
             write!(f, [FormatLeadingComments::Comments(rest), "("]);
-            if binding_comment == BindingComment::Inside {
+            if binding_comment != BindingComment::LeftToChild {
                 write!(f, FormatLeadingComments::Comments(comment));
             }
         } else {

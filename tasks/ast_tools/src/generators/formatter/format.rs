@@ -156,13 +156,22 @@ fn generate_struct_implementation(
             (quote! { self.span().start }, outside.clone(), outside)
         } else {
             let node_ident = struct_def.ident();
+            // No call starts inside their own parens
+            let inside = if matches!(
+                struct_name,
+                "Function" | "Class" | "ArrowFunctionExpression" | "ObjectExpression"
+            ) {
+                quote! { BindingComment::InsideUnlessPure }
+            } else {
+                quote! { BindingComment::Inside }
+            };
             (
                 quote! { left_edge_comments_start(&AstNodes::#node_ident(self), f) },
                 quote! {
                     if needs_parentheses && LeftSide::of(&AstNodes::#node_ident(self), false).is_some() {
                         BindingComment::LeftToChild
                     } else {
-                        BindingComment::Inside
+                        #inside
                     }
                 },
                 quote! { BindingComment::Inside },

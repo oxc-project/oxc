@@ -54,3 +54,5 @@ function f({ a } // c
 = b) {}
 for (const a of // c
 b.c) {}
+x = { [a /* c */] /* d */ () {}, [a // c
+] () {} };

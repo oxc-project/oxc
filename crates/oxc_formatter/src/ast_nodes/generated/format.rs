@@ -983,7 +983,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectExpression<'a
             {
                 BindingComment::LeftToChild
             } else {
-                BindingComment::Inside
+                BindingComment::InsideUnlessPure
             },
             f,
         );
@@ -3864,7 +3864,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Function<'a>> {
             if needs_parentheses && LeftSide::of(&AstNodes::Function(self), false).is_some() {
                 BindingComment::LeftToChild
             } else {
-                BindingComment::Inside
+                BindingComment::InsideUnlessPure
             },
             f,
         );
@@ -4019,7 +4019,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrowFunctionExpres
             {
                 BindingComment::LeftToChild
             } else {
-                BindingComment::Inside
+                BindingComment::InsideUnlessPure
             },
             f,
         );
@@ -4134,7 +4134,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Class<'a>> {
             if needs_parentheses && LeftSide::of(&AstNodes::Class(self), false).is_some() {
                 BindingComment::LeftToChild
             } else {
-                BindingComment::Inside
+                BindingComment::InsideUnlessPure
             },
             f,
         );

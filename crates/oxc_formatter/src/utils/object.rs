@@ -10,7 +10,7 @@ use crate::{
     formatter::{JsFormatContext, JsFormatter, JsFormatterExt as _, TailwindContextEntry},
     utils::{
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
-        statement_body::write_comments_before_opener,
+        statement_body::{FormatBeforeOpener, write_comments_before_opener},
         string::{FormatLiteralStringToken, StringLiteralParentKind},
         tailwindcss::{
             tailwind_context_for_class_list, tailwind_single_class_key,
@@ -30,7 +30,11 @@ pub fn format_property_key<'a>(
         AstNodes::TSMethodSignature(method) => &method.type_parameters,
         _ => return write_property_key(key, key, f),
     };
-    write_property_key(key, &FormatNodeWithoutTrailingComments(key), f);
+    if key.is_computed() {
+        write!(f, ["[", FormatBeforeOpener(key, b']'), "]"]);
+    } else {
+        write_property_key(key, &FormatNodeWithoutTrailingComments(key), f);
+    }
     // A method's comments before the `<` or `(` stay there, as a call's
     let opener = if type_parameters.is_some() { b'<' } else { b'(' };
     write_comments_before_opener(key.span().end, opener, f);
