@@ -50,7 +50,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (60/77)
+# babel-plugin-transform-typescript (62/79)
 * computed-constant-value/input.ts
 x Output mismatch
 

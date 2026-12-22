@@ -1,5 +1,6 @@
 use oxc_allocator::{ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_semantic::{Reference, SymbolFlags};
 use oxc_span::{GetSpan, SPAN, Span};
@@ -10,13 +11,16 @@ use oxc_syntax::{
     scope::{ScopeFlags, ScopeId},
     symbol::SymbolId,
 };
-use oxc_traverse::Traverse;
+use oxc_traverse::{BoundIdentifier, Traverse, TraverseScoping};
 
 use crate::{TypeScriptOptions, context::TraverseCtx, state::TransformState};
 
 pub struct TypeScriptAnnotations<'a> {
     // Options
     only_remove_type_imports: bool,
+
+    /// Embedded enums with references that might survive inlining.
+    erased_enums: Vec<BoundIdentifier<'a>>,
 
     /// Assignments to be added to the constructor body
     assignments: Vec<Assignment<'a>>,
@@ -46,6 +50,7 @@ impl TypeScriptAnnotations<'_> {
             only_remove_type_imports: options.only_remove_type_imports,
             has_super_call: false,
             assignments: vec![],
+            erased_enums: vec![],
             has_jsx_element: false,
             has_jsx_fragment: false,
             jsx_element_import_name,
@@ -56,6 +61,10 @@ impl TypeScriptAnnotations<'_> {
 
 impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
     fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
+        for binding in &self.erased_enums {
+            Self::rebind_enum_references(binding, ctx);
+        }
+
         let mut no_modules_remaining = true;
         let mut some_modules_deleted = false;
 
@@ -453,30 +462,32 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
             }
         }
 
-        Self::replace_with_empty_block_if_ts(&mut stmt.consequent, ctx.current_scope_id(), ctx);
+        self.replace_with_empty_block_if_ts(&mut stmt.consequent, ctx.current_scope_id(), ctx);
 
-        if stmt.alternate.as_ref().is_some_and(Statement::is_typescript_syntax) {
+        if let Some(alternate) = &stmt.alternate
+            && self.erase_embedded_statement(alternate, ctx)
+        {
             stmt.alternate = None;
         }
     }
 
     fn enter_for_statement(&mut self, stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
         let scope_id = stmt.scope_id();
-        Self::replace_for_statement_body_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
+        self.replace_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
     }
 
     fn enter_for_in_statement(&mut self, stmt: &mut ForInStatement<'a>, ctx: &mut TraverseCtx<'a>) {
         let scope_id = stmt.scope_id();
-        Self::replace_for_statement_body_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
+        self.replace_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
     }
 
     fn enter_for_of_statement(&mut self, stmt: &mut ForOfStatement<'a>, ctx: &mut TraverseCtx<'a>) {
         let scope_id = stmt.scope_id();
-        Self::replace_for_statement_body_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
+        self.replace_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
     }
 
     fn enter_while_statement(&mut self, stmt: &mut WhileStatement<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::replace_with_empty_block_if_ts(&mut stmt.body, ctx.current_scope_id(), ctx);
+        self.replace_with_empty_block_if_ts(&mut stmt.body, ctx.current_scope_id(), ctx);
     }
 
     fn enter_do_while_statement(
@@ -484,7 +495,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
         stmt: &mut DoWhileStatement<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::replace_with_empty_block_if_ts(&mut stmt.body, ctx.current_scope_id(), ctx);
+        self.replace_with_empty_block_if_ts(&mut stmt.body, ctx.current_scope_id(), ctx);
     }
 
     fn enter_tagged_template_expression(
@@ -602,20 +613,83 @@ impl<'a> TypeScriptAnnotations<'a> {
         Statement::new_block_statement_with_scope_id(span, [stmt], scope_id, ctx)
     }
 
-    fn replace_for_statement_body_with_empty_block_if_ts(
-        body: &mut Statement<'a>,
-        parent_scope_id: ScopeId,
+    fn erase_embedded_statement(
+        &mut self,
+        stmt: &Statement<'a>,
         ctx: &mut TraverseCtx<'a>,
-    ) {
-        Self::replace_with_empty_block_if_ts(body, parent_scope_id, ctx);
+    ) -> bool {
+        if !stmt.is_typescript_syntax() {
+            return false;
+        }
+        if let Statement::TSEnumDeclaration(decl) = stmt {
+            self.erase_embedded_enum(decl, ctx);
+        }
+        true
+    }
+
+    #[cold]
+    fn erase_embedded_enum(&mut self, decl: &TSEnumDeclaration<'a>, ctx: &mut TraverseCtx<'a>) {
+        // Embedded declarations disappear before traversal reaches their initializers.
+        struct RemoveReferences<'s, 'a>(&'s mut TraverseScoping<'a>);
+
+        impl<'a> VisitJs<'a> for RemoveReferences<'_, 'a> {
+            fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+                self.0.delete_reference_for_identifier(ident);
+            }
+        }
+
+        RemoveReferences(&mut ctx.scoping).visit_ts_enum_body(&decl.body);
+
+        let symbol_id = decl.id.symbol_id();
+        let scoping = ctx.scoping_mut();
+        if scoping.symbol_redeclarations(symbol_id).is_empty() {
+            let scope_id = scoping.symbol_scope_id(symbol_id);
+            scoping.remove_binding(scope_id, decl.id.name);
+            if !scoping.symbol_is_unused(symbol_id) {
+                self.erased_enums.push(BoundIdentifier::from_binding_ident(&decl.id));
+            }
+        } else {
+            let flags = scoping.symbol_flags(symbol_id);
+            scoping.remove_symbol_declaration(symbol_id, decl.id.span);
+            // An earlier enum may already have been lowered to a JS variable.
+            // Its redeclaration record still carries the original TypeScript flags.
+            if !flags.is_enum() {
+                *scoping.symbol_flags_mut(symbol_id) = flags;
+            }
+        }
+    }
+
+    // Wait until enum member inlining is done, but before unused imports are removed.
+    #[cold]
+    fn rebind_enum_references(binding: &BoundIdentifier<'a>, ctx: &mut TraverseCtx<'a>) {
+        let scoping = ctx.scoping();
+        let scope_id = scoping.symbol_scope_id(binding.symbol_id);
+        let outer = scoping.scope_ancestors(scope_id).skip(1).find_map(|scope_id| {
+            scoping
+                .get_binding(scope_id, binding.name)
+                .filter(|&id| scoping.symbol_flags(id).is_value())
+        });
+        while let Some(&id) = ctx.scoping().get_resolved_reference_ids(binding.symbol_id).first() {
+            if let Some(symbol_id) = outer {
+                ctx.rebind_reference(id, binding.name, symbol_id);
+            } else {
+                let scoping = ctx.scoping_mut();
+                scoping.delete_resolved_reference(binding.symbol_id, id);
+                let reference = scoping.get_reference_mut(id);
+                *reference =
+                    Reference::new(reference.node_id(), reference.scope_id(), reference.flags());
+                scoping.add_root_unresolved_reference(binding.name, id);
+            }
+        }
     }
 
     fn replace_with_empty_block_if_ts(
+        &mut self,
         stmt: &mut Statement<'a>,
         parent_scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if stmt.is_typescript_syntax() {
+        if self.erase_embedded_statement(stmt, ctx) {
             let scope_id = ctx.create_child_scope(parent_scope_id, ScopeFlags::empty());
             *stmt = Statement::new_block_statement_with_scope_id(stmt.span(), [], scope_id, ctx);
         }
