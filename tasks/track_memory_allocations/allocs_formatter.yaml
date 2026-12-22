@@ -7,7 +7,7 @@ checker.ts:
   sys peak growth: 2965554 # 2.97 MB
   arena allocs: 16335
   arena reallocs: 867
-  arena size: 36740568 # 36.74 MB
+  arena size: 36746840 # 36.75 MB
 
 App.tsx:
   file size: 415342 # 415.34 kB
@@ -73,4 +73,4 @@ kitchen-sink.tsx:
   sys peak growth: 1487500 # 1.49 MB
   arena allocs: 25103
   arena reallocs: 839
-  arena size: 23864208 # 23.86 MB
+  arena size: 23868464 # 23.87 MB
