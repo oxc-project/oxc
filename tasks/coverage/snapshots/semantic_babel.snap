@@ -2,7 +2,7 @@ commit: 3b0ad9e9
 
 semantic_babel Summary:
 AST Parsed     : 2386/2386 (100.00%)
-Positive Passed: 2347/2386 (98.37%)
+Positive Passed: 2352/2386 (98.58%)
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 Cannot use export statement outside a module
 
@@ -54,11 +54,6 @@ Multiple constructor implementations are not allowed.
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/declare/input.ts
 Identifier `x` has already been declared
 
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/declare-readonly-field-initializer/input.ts
-Unresolved references mismatch:
-after transform: ["a"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/escaped-in-after-initializer/input.ts
 Identifier `\u{69}n` has already been declared
 Identifier `\u{69}n` has already been declared
@@ -70,11 +65,6 @@ Function implementation is missing or not immediately following the declaration.
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/members-with-reserved-names/input.ts
 Function implementation is missing or not immediately following the declaration.
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/method-computed/input.ts
-Unresolved references mismatch:
-after transform: ["Symbol"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/method-no-body/input.ts
 Function implementation is missing or not immediately following the declaration.
@@ -121,11 +111,6 @@ semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescr
 Cannot assign to 'eval' in strict mode
 Cannot assign to 'arguments' in strict mode
 
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/body-declare-export-named/input.ts
-Symbol reference IDs mismatch for "x":
-after transform: SymbolId(0): [ReferenceId(0)]
-rebuilt        : SymbolId(0): []
-
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/body-export-named-declaration/input.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
@@ -134,11 +119,6 @@ Only ambient modules can use quoted names.
 Only ambient modules can use quoted names.
 Ambient modules cannot be nested in other modules or namespaces.
 Ambient modules cannot be nested in other modules or namespaces.
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-import-aliases/input.ts
-Unresolved references mismatch:
-after transform: ["PublicFoo", "Types"]
-rebuilt        : ["PublicFoo"]
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/namespace-declaration-var-2/input.js
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -156,11 +136,6 @@ rebuilt        : SymbolId(0): Span { start: 34, end: 35 }
 Symbol redeclarations mismatch for "a":
 after transform: SymbolId(1): [Span { start: 23, end: 24 }, Span { start: 34, end: 35 }]
 rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-in-different-module-and-top-level/input.ts
-Symbol reference IDs mismatch for "fooBar":
-after transform: SymbolId(1): [ReferenceId(1), ReferenceId(4)]
-rebuilt        : SymbolId(0): [ReferenceId(0)]
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-in-nested-module/input.ts
 Ambient modules cannot be nested in other modules or namespaces.

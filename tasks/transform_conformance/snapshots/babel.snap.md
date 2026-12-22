@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 792/1282
+Passed: 794/1282
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -1409,7 +1409,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (137/180)
+# babel-plugin-transform-typescript (139/180)
 * class/accessor-abstract-after-accessor-wrong-order/input.ts
 x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
 If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
@@ -1597,9 +1597,6 @@ Please consider using `export default <value>;`, or add @babel/plugin-transform-
 * exports/interface/input.ts
 x Output mismatch
 
-* imports/elide-ambient-declarations/input.ts
-x Output mismatch
-
 * imports/elide-import-equals-require-declare-class/input.ts
 x Output mismatch
 
@@ -1657,9 +1654,6 @@ x Output mismatch
 x Output mismatch
 
 * optimize-const-enums/declare/input.ts
-x Output mismatch
-
-* optimize-const-enums/declare-imported-reference/input.ts
 x Output mismatch
 
 * optimize-const-enums/declare-member-access/input.ts

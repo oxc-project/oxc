@@ -11,8 +11,9 @@ use oxc_syntax::{
     scope::{ScopeFlags, ScopeId},
     symbol::SymbolId,
 };
-use oxc_traverse::{BoundIdentifier, Traverse, TraverseScoping};
+use oxc_traverse::{BoundIdentifier, Traverse};
 
+use super::EraseReferences;
 use crate::{TypeScriptOptions, context::TraverseCtx, state::TransformState};
 
 pub struct TypeScriptAnnotations<'a> {
@@ -25,6 +26,7 @@ pub struct TypeScriptAnnotations<'a> {
     /// Assignments to be added to the constructor body
     assignments: Vec<Assignment<'a>>,
     has_super_call: bool,
+    removed_ambient_export: bool,
 
     has_jsx_element: bool,
     has_jsx_fragment: bool,
@@ -49,6 +51,7 @@ impl TypeScriptAnnotations<'_> {
         Self {
             only_remove_type_imports: options.only_remove_type_imports,
             has_super_call: false,
+            removed_ambient_export: false,
             assignments: vec![],
             erased_enums: vec![],
             has_jsx_element: false,
@@ -67,7 +70,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
         }
 
         let mut no_modules_remaining = true;
-        let mut some_modules_deleted = false;
+        let mut some_modules_deleted = self.removed_ambient_export;
 
         program.body.retain_mut(|stmt| {
             let need_retain = match stmt {
@@ -230,7 +233,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
         func.this_param = None;
     }
 
-    fn enter_class(&mut self, class: &mut Class<'a>, _ctx: &mut TraverseCtx<'a>) {
+    fn enter_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
         // Remove TypeScript annotations from class declarations
         // Note: declare flag is preserved for exit_statements to handle declaration removal
         class.type_parameters = None;
@@ -241,30 +244,41 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
         class.r#abstract = false;
 
         // Remove type only members
-        class.body.body.retain(|elem| match elem {
-            ClassElement::MethodDefinition(method) => {
-                matches!(method.r#type, MethodDefinitionType::MethodDefinition)
-                    && !method.value.is_typescript_syntax()
+        class.body.body.retain(|elem| {
+            let keep = match elem {
+                ClassElement::MethodDefinition(method) => {
+                    matches!(method.r#type, MethodDefinitionType::MethodDefinition)
+                        && !method.value.is_typescript_syntax()
+                }
+                ClassElement::PropertyDefinition(prop) => {
+                    matches!(prop.r#type, PropertyDefinitionType::PropertyDefinition)
+                }
+                ClassElement::AccessorProperty(prop) => {
+                    matches!(prop.r#type, AccessorPropertyType::AccessorProperty)
+                }
+                ClassElement::TSIndexSignature(_) => false,
+                ClassElement::StaticBlock(_) => true,
+            };
+            if !keep {
+                EraseReferences(ctx.scoping_mut()).visit_class_element(elem);
             }
-            ClassElement::PropertyDefinition(prop) => {
-                matches!(prop.r#type, PropertyDefinitionType::PropertyDefinition)
-            }
-            ClassElement::AccessorProperty(prop) => {
-                matches!(prop.r#type, AccessorPropertyType::AccessorProperty)
-            }
-            ClassElement::TSIndexSignature(_) => false,
-            ClassElement::StaticBlock(_) => true,
+            keep
         });
     }
 
-    fn exit_class(&mut self, class: &mut Class<'a>, _: &mut TraverseCtx<'a>) {
+    fn exit_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
         // Remove `declare` properties from the class body, other ts-only properties have been removed in `enter_class`.
         // The reason that removing `declare` properties here because the legacy-decorator plugin needs to transform
         // `declare` field in the `exit_class` phase, so we have to ensure this step is run after the legacy-decorator plugin.
-        class
-            .body
-            .body
-            .retain(|elem| !matches!(elem, ClassElement::PropertyDefinition(prop) if prop.declare));
+        class.body.body.retain(|elem| {
+            if let ClassElement::PropertyDefinition(prop) = elem
+                && prop.declare
+            {
+                EraseReferences(ctx.scoping_mut()).visit_property_definition(prop);
+                return false;
+            }
+            true
+        });
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -399,8 +413,19 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
     ) {
         // Remove TS-only statements early to avoid traversing their children
         stmts.retain(|stmt| match stmt {
+            // Imports may precede this export, so discard its reads before pruning imports.
+            Statement::ExportDeclaration(export) if export.declaration.declare() => {
+                EraseReferences(ctx.scoping_mut()).visit_declaration(&export.declaration);
+                self.removed_ambient_export = true;
+                false
+            }
             match_declaration!(Statement) => {
-                self.should_keep_declaration(stmt.to_declaration(), ctx)
+                let decl = stmt.to_declaration();
+                let keep = self.should_keep_declaration(decl, ctx);
+                if !keep {
+                    EraseReferences(ctx.scoping_mut()).visit_declaration(decl);
+                }
+                keep
             }
             _ => true,
         });
@@ -637,7 +662,7 @@ impl<'a> TypeScriptAnnotations<'a> {
     #[cold]
     fn remove_embedded_enum(&mut self, stmt: &Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::TSEnumDeclaration(decl) = stmt else { return };
-        RemoveReferences(&mut ctx.scoping).visit_ts_enum_body(&decl.body);
+        EraseReferences(ctx.scoping_mut()).visit_ts_enum_body(&decl.body);
 
         let id = &decl.id;
         let symbol_id = id.symbol_id();
@@ -725,14 +750,6 @@ impl<'a> TypeScriptAnnotations<'a> {
             return true;
         }
         false
-    }
-}
-
-struct RemoveReferences<'s, 'a>(&'s mut TraverseScoping<'a>);
-
-impl<'a> VisitJs<'a> for RemoveReferences<'_, 'a> {
-    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
-        self.0.delete_reference_for_identifier(ident);
     }
 }
 
