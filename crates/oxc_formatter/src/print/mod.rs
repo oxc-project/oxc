@@ -1973,7 +1973,7 @@ impl<'a> Format<'a, JsFormatContext<'a>>
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSInterfaceHeritage<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, [self.type_name(), self.type_arguments()]);
+        class::write_heritage(&self.type_name(), self.type_arguments(), f);
     }
 }
 

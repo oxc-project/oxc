@@ -1394,7 +1394,7 @@ Its function declarations keep the same-line block comment outside (`function fo
 A function's own-line comment before its `(` stays there too (`function foo` + break + `// c` + break + `(a) {}`); Prettier moves it into the parameters.
 Before `<`, Prettier glues an own-line comment back onto the callee's line (`foo// c` + `<T>(a)`); we keep it own-line.
 Before an optional call's `?.`, Prettier moves an own-line comment into the arguments as well; we keep it own-line.
-A superclass's type arguments follow the same rule (`class A extends B /* c */<C> {}`); Prettier moves a line-ending comment there behind them (`B<C> /* c */`).
+The type arguments of a superclass, an `implements` class and an `extends` interface follow the same rule (`class A extends B /* c */<C> {}`); Prettier moves a line-ending comment there behind them (`B<C> /* c */`).
 
 ## instantiation-expression-parens
 

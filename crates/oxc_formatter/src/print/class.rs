@@ -34,7 +34,7 @@ use crate::{
         },
         is_keyword_property_key,
         object::{format_property_key, should_preserve_quote},
-        statement_body::write_head_body_separator,
+        statement_body::{FormatBeforeOpener, write_head_body_separator},
         suppressed::write_suppressed_content,
     },
     write,
@@ -235,9 +235,23 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, TSClas
     }
 }
 
+/// An `implements` class or an `extends` interface: the comments before its `<` stay there, as a call's
+/// (DIVERGENCES.md#callee-arguments-gap-comment).
+pub fn write_heritage<'a>(
+    name: &(impl Format<'a, JsFormatContext<'a>> + GetSpan),
+    type_arguments: Option<AstNode<'_, 'a, TSTypeParameterInstantiation<'a>>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    if let Some(type_arguments) = type_arguments {
+        write!(f, [FormatBeforeOpener(name, b'<'), type_arguments]);
+    } else {
+        write!(f, name);
+    }
+}
+
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSClassImplements<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, [self.expression(), self.type_arguments()]);
+        write_heritage(&self.expression(), self.type_arguments(), f);
     }
 }
 
