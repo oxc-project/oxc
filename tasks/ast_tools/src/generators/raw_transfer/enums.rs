@@ -5,8 +5,7 @@
 
 use std::cmp::max;
 
-use cow_utils::CowUtils;
-use lazy_regex::{Lazy, Regex, lazy_regex, regex::Replacer};
+use lazy_regex::{Lazy, Regex, lazy_regex};
 use rustc_hash::FxHashMap;
 
 use crate::{
@@ -20,10 +19,7 @@ use super::{
     deser_expr::{boxed_inner_type, generate_deser_expr},
     deser_name::DeserializeFunctionName,
     pos::PosExpr,
-    raw_deser::{
-        DESER_REGEX, DISCRIMINANT_REGEX, DeserReplacer, DiscriminantReplacer, POS_OFFSET_REGEX,
-        POS_REGEX, PosOffsetReplacer, PosReplacer,
-    },
+    raw_deser::replace_placeholders,
 };
 
 /// Matches JS expressions which are constant primitive values:
@@ -151,8 +147,8 @@ pub(super) fn generate_enum(
     ");
 }
 
-/// Get `raw_deser` for converter, and replace `DISCRIMINANT`, `POS`, `POS_OFFSET`, `DESER`
-/// and `SOURCE_TEXT` within it.
+/// Get `raw_deser` for converter, and replace placeholders within it
+/// (see [`replace_placeholders`]).
 ///
 /// Returns `None` if converter is not annotated `#[estree(raw_deser = "...")]`.
 fn apply_converter_for_enum(
@@ -164,20 +160,9 @@ fn apply_converter_for_enum(
     let converter = schema.meta_by_name(converter_name);
     let raw_deser = converter.estree.raw_deser.as_deref()?;
 
-    let value = DISCRIMINANT_REGEX.replace_all(raw_deser, DiscriminantReplacer::new(schema));
-    // Resolve `POS_OFFSET` / `POS` before `DESER` so `DESER_REGEX` sees normalized position args
-    let value = POS_OFFSET_REGEX.replace_all(&value, PosOffsetReplacer::new(schema, None, offset));
-    let value = POS_REGEX.replace_all(&value, PosReplacer::new(offset));
-    let mut deser_replacer = DeserReplacer::new(enum_payloads, schema);
-    let value = DESER_REGEX.replace_all(&value, deser_replacer.by_ref());
-    let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
-
-    let value = value.trim();
-    let (value, preamble) = match value.rsplit_once('\n') {
-        Some((preamble, value)) => (value, Some(preamble.to_string())),
-        None => (value, None),
-    };
-    let value = if let Some(preamble) = deser_replacer.prepend_preamble(preamble) {
+    let (value, preamble) =
+        replace_placeholders(raw_deser, None, offset, None, enum_payloads, schema);
+    let value = if let Some(preamble) = preamble {
         format!("{preamble} return {value};")
     } else {
         format!("return {value};")

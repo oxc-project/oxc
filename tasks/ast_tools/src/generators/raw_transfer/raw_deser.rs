@@ -1,8 +1,12 @@
 //! Placeholders in custom deserializers (`#[estree(raw_deser = "...")]`), and the replacers
 //! which substitute code for them.
 //!
-//! In the order they're applied: `DISCRIMINANT`, `THIS`, `POS_OFFSET` / `OFFSET`, `POS`, `DESER`.
+//! [`replace_placeholders`] replaces them all. In the order they're replaced:
+//! `DISCRIMINANT`, `THIS`, `POS_OFFSET` / `OFFSET`, `POS`, `DESER`, `SOURCE_TEXT`.
 
+use std::borrow::Cow;
+
+use cow_utils::CowUtils;
 use lazy_regex::{Captures, Lazy, Regex, lazy_regex, regex::Replacer};
 use rustc_hash::FxHashSet;
 
@@ -16,9 +20,55 @@ use super::{
     deser_name::DeserializeFunctionName,
     enums::FieldlessEnums,
     pos::{PosExpr, pos_offset},
-    structs::StructDeserializerGenerator,
     vecs::VEC_LEN_FIELD_OFFSET,
 };
+
+/// Replace placeholders in a converter's `raw_deser` code.
+///
+/// - `struct_def`: Struct which the converter is for. `None` if converter is for an enum.
+/// - `offset`: Offset of `POS` from `pos`.
+/// - `dependent_field_names`: Set which names of fields referenced with `THIS.field` are added to.
+///   If `None`, `THIS` is not replaced.
+///
+/// `SOURCE_TEXT` has no replacer. It's replaced with `STATE.sourceText`.
+///
+/// Returns value (the last line of the code), and preamble (all lines before it, which must run
+/// before calculating value). Preamble is `None` if code is only 1 line, and no `DESER`
+/// expression requires a preamble.
+pub(super) fn replace_placeholders(
+    raw_deser: &str,
+    struct_def: Option<&StructDef>,
+    offset: u32,
+    dependent_field_names: Option<&mut FxHashSet<String>>,
+    enum_payloads: &FieldlessEnums,
+    schema: &Schema,
+) -> (String, Option<String>) {
+    let value = DISCRIMINANT_REGEX.replace_all(raw_deser, DiscriminantReplacer::new(schema));
+
+    let value = match dependent_field_names {
+        Some(dependent_field_names) => {
+            THIS_REGEX.replace_all(&value, ThisReplacer::new(dependent_field_names))
+        }
+        None => Cow::Borrowed(value.as_ref()),
+    };
+
+    // Resolve `POS_OFFSET` / `POS` before `DESER`, so `DESER_REGEX` sees normalized position args
+    let value =
+        POS_OFFSET_REGEX.replace_all(&value, PosOffsetReplacer::new(schema, struct_def, offset));
+    let value = POS_REGEX.replace_all(&value, PosReplacer::new(offset));
+    let mut deser_replacer = DeserReplacer::new(enum_payloads, schema);
+    let value = DESER_REGEX.replace_all(&value, deser_replacer.by_ref());
+    let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
+
+    let value = value.trim();
+    let (value, preamble) = match value.rsplit_once('\n') {
+        Some((preamble, value)) => (value, Some(preamble.to_string())),
+        None => (value, None),
+    };
+    let preamble = deser_replacer.prepend_preamble(preamble);
+
+    (value.trim().to_string(), preamble)
+}
 
 /// Matches `DISCRIMINANT<Enum>(Variant)`, the discriminant of `Enum::Variant`.
 pub static DISCRIMINANT_REGEX: Lazy<Regex> =
@@ -66,15 +116,16 @@ impl Replacer for DiscriminantReplacer<'_> {
 
 /// Matches `THIS.field`, the value of another field of the object being deserialized.
 /// `field` is the field's name in the ESTree AST (e.g. `THIS.start`).
-pub(super) static THIS_REGEX: Lazy<Regex> = lazy_regex!(r"THIS\.([a-zA-Z_]+)");
+static THIS_REGEX: Lazy<Regex> = lazy_regex!(r"THIS\.([a-zA-Z_]+)");
 
-pub(super) struct ThisReplacer<'d> {
+struct ThisReplacer<'d> {
     dependent_field_names: &'d mut FxHashSet<String>,
 }
 
 impl<'d> ThisReplacer<'d> {
-    pub fn new(generator: &'d mut StructDeserializerGenerator<'_>) -> Self {
-        Self { dependent_field_names: &mut generator.dependent_field_names }
+    /// Create [`ThisReplacer`].
+    fn new(dependent_field_names: &'d mut FxHashSet<String>) -> Self {
+        Self { dependent_field_names }
     }
 }
 
@@ -96,10 +147,10 @@ impl Replacer for ThisReplacer<'_> {
 /// * `OFFSET<Type>.field` is the offset of the field within `Type`.
 ///
 /// In converters for structs, `<Type>` can be omitted, and defaults to that struct.
-pub(super) static POS_OFFSET_REGEX: Lazy<Regex> =
+static POS_OFFSET_REGEX: Lazy<Regex> =
     lazy_regex!(r"\b(POS_)?OFFSET(?:<([A-Za-z]+)>)?\.([a-zA-Z_]+(?:\.[a-zA-Z_]+)*)");
 
-pub(super) struct PosOffsetReplacer<'s, 'd> {
+struct PosOffsetReplacer<'s, 'd> {
     schema: &'s Schema,
     /// Struct which converter is for. `None` if converter is for an enum.
     struct_def: Option<&'d StructDef>,
@@ -109,7 +160,7 @@ pub(super) struct PosOffsetReplacer<'s, 'd> {
 
 impl<'s, 'd> PosOffsetReplacer<'s, 'd> {
     /// Create [`PosOffsetReplacer`].
-    pub fn new(schema: &'s Schema, struct_def: Option<&'d StructDef>, offset: u32) -> Self {
+    fn new(schema: &'s Schema, struct_def: Option<&'d StructDef>, offset: u32) -> Self {
         Self { schema, struct_def, offset }
     }
 }
@@ -161,14 +212,14 @@ impl Replacer for PosOffsetReplacer<'_, '_> {
 ///
 /// Also matches `POS` within a longer name, so `POS_OFFSET` must be replaced before `POS`.
 #[expect(clippy::trivial_regex)]
-pub(super) static POS_REGEX: Lazy<Regex> = lazy_regex!("POS");
+static POS_REGEX: Lazy<Regex> = lazy_regex!("POS");
 
-pub(super) struct PosReplacer {
+struct PosReplacer {
     offset: u32,
 }
 
 impl PosReplacer {
-    pub fn new(offset: u32) -> Self {
+    fn new(offset: u32) -> Self {
         Self { offset }
     }
 }
@@ -181,11 +232,11 @@ impl Replacer for PosReplacer {
 
 /// Matches `DESER[Type]`, optionally followed by a position argument: `(pos)`, `(pos + N)`,
 /// or `(((pos + N) | 0))` (as generated by [`pos_offset`]).
-pub(super) static DESER_REGEX: Lazy<Regex> = lazy_regex!(
+static DESER_REGEX: Lazy<Regex> = lazy_regex!(
     r"DESER\[([A-Za-z0-9<>_]+)\](?:\(\s*(pos(?:\s*\+\s*(\d+))?|\(\(pos\s*\+\s*(\d+)\)\s*\|\s*0\))\s*\))?"
 );
 
-pub(super) struct DeserReplacer<'s> {
+struct DeserReplacer<'s> {
     enum_payloads: &'s FieldlessEnums,
     schema: &'s Schema,
     /// Preamble required by `DESER` expressions (strings require one).
@@ -194,12 +245,12 @@ pub(super) struct DeserReplacer<'s> {
 }
 
 impl<'s> DeserReplacer<'s> {
-    pub fn new(enum_payloads: &'s FieldlessEnums, schema: &'s Schema) -> Self {
+    fn new(enum_payloads: &'s FieldlessEnums, schema: &'s Schema) -> Self {
         Self { enum_payloads, schema, preamble: None }
     }
 
     /// Add preamble required by `DESER` expressions to start of a converter's `preamble`.
-    pub fn prepend_preamble(self, preamble: Option<String>) -> Option<String> {
+    fn prepend_preamble(self, preamble: Option<String>) -> Option<String> {
         match (self.preamble, preamble) {
             (Some(deser_preamble), Some(preamble)) => Some(format!("{deser_preamble}\n{preamble}")),
             (deser_preamble, preamble) => deser_preamble.or(preamble),

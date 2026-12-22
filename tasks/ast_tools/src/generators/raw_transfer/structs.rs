@@ -2,8 +2,6 @@
 
 use std::borrow::Cow;
 
-use cow_utils::CowUtils;
-use lazy_regex::regex::Replacer;
 use rustc_hash::FxHashSet;
 
 use crate::{
@@ -24,10 +22,7 @@ use super::{
     options::get_option_none_condition_and_offset,
     pos::{PosExpr, pos_offset},
     post_process::INLINING_BARRIER,
-    raw_deser::{
-        DESER_REGEX, DISCRIMINANT_REGEX, DeserReplacer, DiscriminantReplacer, POS_OFFSET_REGEX,
-        POS_REGEX, PosOffsetReplacer, PosReplacer, THIS_REGEX, ThisReplacer,
-    },
+    raw_deser::replace_placeholders,
     vecs::VEC_LEN_FIELD_OFFSET,
 };
 
@@ -304,9 +299,9 @@ pub(super) fn generate_struct(
     ");
 }
 
-pub(super) struct StructDeserializerGenerator<'s> {
+struct StructDeserializerGenerator<'s> {
     /// Dependencies - fields that must be computed before they're used
-    pub dependent_field_names: FxHashSet<String>,
+    dependent_field_names: FxHashSet<String>,
     /// Fields that should use inline assignment pattern: `var x; return { x: x = value };`
     /// This allows minifiers to eliminate unused variables when RANGE is false.
     inline_assignment_field_names: FxHashSet<String>,
@@ -584,8 +579,8 @@ impl<'s> StructDeserializerGenerator<'s> {
         );
     }
 
-    /// Get `raw_deser` for converter and replace `THIS`, `POS`, `POS_OFFSET`, `DESER` and
-    /// `SOURCE_TEXT` within it.
+    /// Get `raw_deser` for converter, and replace placeholders within it
+    /// (see [`replace_placeholders`]).
     ///
     /// Returns value, preamble (code which must run before calculating value),
     /// and position of value.
@@ -605,26 +600,14 @@ impl<'s> StructDeserializerGenerator<'s> {
             StructFieldPosition::AfterAsParent
         };
 
-        let value =
-            DISCRIMINANT_REGEX.replace_all(raw_deser, DiscriminantReplacer::new(self.schema));
-        let value = THIS_REGEX.replace_all(&value, ThisReplacer::new(self));
-        // Resolve `POS_OFFSET` / `POS` before `DESER`,
-        // so `DESER_REGEX` sees normalized position args
-        let value = POS_OFFSET_REGEX.replace_all(
-            &value,
-            PosOffsetReplacer::new(self.schema, Some(struct_def), struct_offset),
+        let (value, preamble) = replace_placeholders(
+            raw_deser,
+            Some(struct_def),
+            struct_offset,
+            Some(&mut self.dependent_field_names),
+            self.enum_payloads,
+            self.schema,
         );
-        let value = POS_REGEX.replace_all(&value, PosReplacer::new(struct_offset));
-        let mut deser_replacer = DeserReplacer::new(self.enum_payloads, self.schema);
-        let value = DESER_REGEX.replace_all(&value, deser_replacer.by_ref());
-        let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
-
-        let value = value.trim();
-        let (value, preamble) = match value.rsplit_once('\n') {
-            Some((preamble, value)) => (value, Some(preamble.to_string())),
-            None => (value, None),
-        };
-        let preamble = deser_replacer.prepend_preamble(preamble);
-        Some((value.trim().to_string(), preamble, position))
+        Some((value, preamble, position))
     }
 }
