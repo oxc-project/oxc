@@ -955,6 +955,7 @@ fn optional_catch_binding() {
     );
 
     test_target_same("try { foo } catch(e) {}", "chrome65");
+    test_target_same("try { foo } catch(e) {}", "ie11");
 }
 
 /// Once a `var` redeclaring a catch parameter is removed, the catch parameter can

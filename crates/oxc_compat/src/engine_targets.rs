@@ -90,7 +90,11 @@ impl EngineTargets {
     ///
     /// Returns `true` if the feature is NOT supported (needs transformation),
     /// `false` if the feature IS supported (can be used natively).
-    /// Use [`Self::supports_es_feature`] for a strict positive capability query.
+    /// An engine missing from the feature's row in the compatibility table does not support it,
+    /// as in Babel. IE, for example, has no entry for most features.
+    ///
+    /// An empty target and `esnext` assume every feature is supported, including proposals.
+    /// Use [`Self::supports_es_feature`] when that assumption is not wanted.
     #[inline]
     pub fn has_feature(&self, feature: ESFeature) -> bool {
         (self.has_feature_mask & feature.bit()) != 0
@@ -98,8 +102,8 @@ impl EngineTargets {
 
     /// Check whether every target engine is known to support the given ES feature.
     ///
-    /// Unlike [`Self::has_feature`], this is a strict capability query: an empty target or an
-    /// engine missing from the compatibility table is treated as unsupported.
+    /// Unlike [`Self::has_feature`], this makes no assumption about an empty target, and does not
+    /// assume that `esnext` supports proposals.
     #[inline]
     pub fn supports_es_feature(&self, feature: ESFeature) -> bool {
         (self.supports_es_feature_mask & feature.bit()) != 0
@@ -114,44 +118,14 @@ impl EngineTargets {
 
         for &(feature, feature_targets) in &FEATURE_TARGETS {
             let bit = feature.bit();
-            let supports = Self::supports_feature_targets(map, feature_targets, has_other_engine);
-            if supports {
+            if Self::supports_feature_targets(map, feature_targets, has_other_engine) {
                 supports_es_feature_mask |= bit;
-            }
-            if Self::needs_transform(map, feature_targets, assumes_latest_edition, supports) {
+            } else if !assumes_latest_edition {
                 has_feature_mask |= bit;
             }
         }
 
         (has_feature_mask, supports_es_feature_mask)
-    }
-
-    fn needs_transform(
-        map: &FxHashMap<Engine, Version>,
-        feature_targets: &[(Engine, Version)],
-        assumes_latest_edition: bool,
-        supports: bool,
-    ) -> bool {
-        let has_es_entry = feature_targets.iter().any(|(engine, _)| *engine == Engine::Es);
-        // Proposals have no ES edition of their own. An unspecified target and `esnext` assume
-        // the runtime will support them; concrete targets lower them until the table records
-        // support.
-        if !has_es_entry {
-            return !assumes_latest_edition && !supports;
-        }
-        for &(engine, feature_version) in feature_targets {
-            if let Some(target_version) = map.get(&engine) {
-                let unsupported = if engine == Engine::Es {
-                    target_version.0 < feature_version.0
-                } else {
-                    *target_version < feature_version
-                };
-                if unsupported {
-                    return true;
-                }
-            }
-        }
-        false
     }
 
     /// Whether every configured target is an ES edition at least as new as `esnext`.
@@ -183,15 +157,26 @@ impl EngineTargets {
             {
                 return true;
             }
-            feature_targets.iter().find(|(feature_engine, _)| feature_engine == engine).is_some_and(
-                |(_, feature_version)| {
-                    if *engine == Engine::Es {
-                        target_version.0 >= feature_version.0
-                    } else {
-                        target_version >= feature_version
-                    }
-                },
-            )
+            Self::first_supported_version(feature_targets, *engine).is_some_and(|feature_version| {
+                if *engine == Engine::Es {
+                    target_version.0 >= feature_version.0
+                } else {
+                    *target_version >= feature_version
+                }
+            })
+        })
+    }
+
+    fn first_supported_version(
+        feature_targets: &[(Engine, Version)],
+        engine: Engine,
+    ) -> Option<Version> {
+        let version_of = |engine| {
+            feature_targets.iter().find(|(e, _)| *e == engine).map(|&(_, version)| version)
+        };
+        version_of(engine).or_else(|| {
+            // The table only lists the old Android browser. Later versions are Chrome's.
+            if engine == Engine::Android { version_of(Engine::Chrome) } else { None }
         })
     }
 
@@ -429,6 +414,32 @@ fn test_has_feature_checks_all_configured_engines() {
 }
 
 #[test]
+fn test_engine_without_an_entry_does_not_support_the_feature() {
+    use crate::ESFeature::{
+        ES2015BlockScopedFunctions, ES2015ShorthandProperties, ES2020OptionalChaining,
+        ES2026ExplicitResourceManagement,
+    };
+
+    for (target, feature, needs_transform) in [
+        ("ie11", ES2020OptionalChaining, true),
+        ("ie11", ES2015ShorthandProperties, true),
+        ("ie11", ES2015BlockScopedFunctions, false),
+        ("chrome100,ie11", ES2020OptionalChaining, true),
+        ("esnext,ie11", ES2020OptionalChaining, true),
+        ("hermes0.12", ES2020OptionalChaining, true),
+        ("safari27.2", ES2026ExplicitResourceManagement, true),
+        ("safari27.3", ES2026ExplicitResourceManagement, false),
+        // Android follows Chrome.
+        ("android4.4", ES2020OptionalChaining, true),
+        ("android90", ES2020OptionalChaining, true),
+        ("android91", ES2020OptionalChaining, false),
+    ] {
+        let targets = EngineTargets::from_target(target).unwrap();
+        assert_eq!(targets.has_feature(feature), needs_transform, "{target} {feature:?}");
+    }
+}
+
+#[test]
 fn test_bitmask_matches_direct_computation() {
     assert_eq!(FEATURE_TARGETS.len(), ESFeature::COUNT);
     assert_eq!(
@@ -472,13 +483,8 @@ fn test_bitmask_matches_direct_computation() {
                 "{targets} {feature:?}"
             );
 
-            let expected_has_feature = !targets.is_any_target()
-                && EngineTargets::needs_transform(
-                    &targets.map,
-                    feature_targets,
-                    assumes_latest_edition,
-                    expected_supports,
-                );
+            let expected_has_feature =
+                !targets.is_any_target() && !assumes_latest_edition && !expected_supports;
             assert_eq!(targets.has_feature(feature), expected_has_feature, "{targets} {feature:?}");
         }
     }

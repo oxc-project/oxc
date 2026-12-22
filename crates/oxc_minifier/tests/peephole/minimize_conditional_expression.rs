@@ -105,6 +105,11 @@ fn minimize_conditional_exprs() {
         "v = function(a) { return a == null ? void 0 : a.b.c[d](e) }",
         "chrome79",
     );
+    test_target(
+        "v = function(a) { return a != null ? a.b.c[d](e) : undefined }",
+        "v = function(a) { return a == null ? void 0 : a.b.c[d](e) }",
+        "ie11",
+    );
     test("v = cmp !== 0 ? cmp : (bar, cmp);", "v = (cmp === 0 && bar, cmp);");
     test("v = cmp === 0 ? cmp : (bar, cmp);", "v = (cmp === 0 || bar, cmp);");
     test("v = cmp !== 0 ? (bar, cmp) : cmp;", "v = (cmp === 0 || bar, cmp);");

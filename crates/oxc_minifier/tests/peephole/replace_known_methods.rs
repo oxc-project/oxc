@@ -918,6 +918,7 @@ fn test_fold_math_functions_pow() {
     test_same_value("Math.pow(1, ...a)");
     test_same_value("Math.pow(1, 2, 3)");
     test_target("v = Math.pow(2, 3)", "v = Math.pow(2, 3)", "chrome51");
+    test_target("v = Math.pow(2, 3)", "v = Math.pow(2, 3)", "ie11");
     test_same_value(" Unknown.pow(1, 2)");
 }
 

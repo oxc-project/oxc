@@ -7,7 +7,7 @@ use crate::{codegen, test};
 fn baseline_targets() {
     // Use fixed dates and years for feature boundaries that change over time.
     for (query, target, source_text) in [
-        ("baseline newly available", ESTarget::ES2026, "using x = acquire();"),
+        ("baseline 2025", ESTarget::ES2025, "using x = acquire();"),
         ("baseline widely available on 2026-08-15", ESTarget::ES2025, "using x = acquire();"),
         ("baseline 2020", ESTarget::ES2021, "class C { static { foo(); } }"),
         ("baseline widely available on 2022-07-01", ESTarget::ES2020, "a ||= b;"),
@@ -68,5 +68,17 @@ fn targets() {
     };
     for case in cases {
         assert_eq!(test(case, &options), test(case, &options_node));
+    }
+}
+
+#[test]
+fn engines_without_compatibility_data_need_transforms() {
+    for (target, source_text, expected) in [
+        ("ie11", "() => {}", "(function() {});\n"),
+        ("ie11", "a ** b", "Math.pow(a, b);\n"),
+        ("chrome100,ie11", "a ||= b", "a || (a = b);\n"),
+    ] {
+        let options = TransformOptions::from_target(target).unwrap();
+        assert_eq!(test(source_text, &options), Ok(expected.to_string()), "{target}");
     }
 }
