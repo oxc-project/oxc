@@ -19,7 +19,7 @@ use oxc_syntax::{
     identifier::is_identifier_part_ascii,
     node::NodeId,
     operator::{BinaryOperator, UnaryOperator, UpdateOperator},
-    precedence::Precedence,
+    precedence::{GetPrecedence, Precedence},
 };
 use rustc_hash::FxHashMap;
 
@@ -1188,6 +1188,9 @@ impl<'a> Codegen<'a> {
         ctx: Context,
     ) {
         let needs_parens = match expr {
+            Expression::SequenceExpression(_) | Expression::ConditionalExpression(_) => {
+                precedence >= expr.precedence()
+            }
             Expression::ChainExpression(_) => precedence >= Precedence::Postfix,
             Expression::CallExpression(_) => precedence == Precedence::New,
             Expression::ParenthesizedExpression(paren) => matches!(
