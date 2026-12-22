@@ -1,17 +1,17 @@
 //! End-to-end integration tests: oxc parse + semantic -> compile -> codegen.
 
 use cow_utils::CowUtils;
+
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{ModuleExportName, Program, Statement};
 use oxc_codegen::Codegen;
 use oxc_diagnostics::{Diagnostics, Severity};
 use oxc_parser::Source;
-use oxc_semantic::SemanticBuilder;
-use oxc_span::SourceType;
-
 use oxc_react_compiler::{
     CompilationMode, CompileResult, ErrorCategory, PanicThreshold, PluginOptions, compile,
 };
+use oxc_semantic::SemanticBuilder;
+use oxc_span::SourceType;
 
 fn options() -> PluginOptions {
     PluginOptions::default()

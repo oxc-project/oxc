@@ -1,8 +1,8 @@
-commit: 017fbdf9
+commit: 3b0ad9e9
 
 semantic_babel Summary:
-AST Parsed     : 2384/2384 (100.00%)
-Positive Passed: 2284/2384 (95.81%)
+AST Parsed     : 2386/2386 (100.00%)
+Positive Passed: 2284/2386 (95.73%)
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 Cannot use export statement outside a module
 
@@ -291,6 +291,10 @@ semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescr
 Bindings mismatch:
 after transform: ScopeId(0): ["B", "b"]
 rebuilt        : ScopeId(0): []
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/interface/eval-arguments/input.ts
+Cannot assign to 'eval' in strict mode
+Cannot assign to 'arguments' in strict mode
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/body-declare/input.ts
 Bindings mismatch:
@@ -637,6 +641,10 @@ rebuilt        : SymbolId(0): SymbolFlags(FunctionScopedVariable)
 Symbol redeclarations mismatch for "X":
 after transform: SymbolId(0): [Span { start: 4, end: 5 }, Span { start: 17, end: 18 }]
 rebuilt        : SymbolId(0): []
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/type-alias/eval-arguments/input.ts
+Cannot assign to 'eval' in strict mode
+Cannot assign to 'arguments' in strict mode
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/types/const-type-parameters/input.ts
 'const' modifier can only appear on a type parameter of a function, method or class

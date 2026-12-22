@@ -9,25 +9,25 @@
 //! accurately preserved, and that no originally memoized values became
 //! unmemoized in the output.
 
-use oxc_allocator::{ArenaVec, CloneIn};
-use oxc_diagnostics::OxcDiagnostic;
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    ArrayPatternElement, Effect, ObjectPropertyOrSpread, Pattern, PropertyLiteral,
-    PrunedReactiveScopeBlock, ReactiveScopeDependency, ReactiveTerminalStatement,
-};
-use crate::react_compiler_hir::{
-    DeclarationId, DependencyPathEntry, Identifier, IdentifierId, IdentifierName, InstructionKind,
-    InstructionValue, ManualMemoDependency, ManualMemoDependencyRoot, Place, ReactiveBlock,
-    ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock, ReactiveStatement, ReactiveTerminal,
-    ReactiveValue, ScopeId,
-};
+use oxc_allocator::{ArenaVec, CloneIn};
+use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        ArrayPatternElement, DeclarationId, DependencyPathEntry, Effect, Identifier, IdentifierId,
+        IdentifierName, InstructionKind, InstructionValue, ManualMemoDependency,
+        ManualMemoDependencyRoot, ObjectPropertyOrSpread, Pattern, Place, PropertyLiteral,
+        PrunedReactiveScopeBlock, ReactiveBlock, ReactiveFunction, ReactiveInstruction,
+        ReactiveScopeBlock, ReactiveScopeDependency, ReactiveStatement, ReactiveTerminal,
+        ReactiveTerminalStatement, ReactiveValue, ScopeId, environment::Environment,
+    },
+};
 
 /// State tracked during manual memo validation within a StartMemoize..FinishMemoize range.
 struct ManualMemoBlockState<'h> {

@@ -10,24 +10,23 @@
 //!
 //! Analogous to TS `Optimization/PruneMaybeThrows.ts`.
 
+use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexVec;
 
-use oxc_diagnostics::OxcDiagnostic;
-
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    ArrayElement, BlockId, HirFunction, InstructionValue, ObjectPropertyKey,
-    ObjectPropertyOrSpread, Terminal,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        ArrayElement, BlockId, HirFunction, InstructionValue, ObjectPropertyKey,
+        ObjectPropertyOrSpread, Terminal, assert_consistent_identifiers,
+        assert_terminal_successors_exist, environment::Environment,
+    },
+    react_compiler_lowering::{
+        cleanup_unreachable_terminals, mark_instruction_ids, mark_predecessors,
+        reverse_postorder_blocks_in_place,
+    },
+    react_compiler_optimization::merge_consecutive_blocks::merge_consecutive_blocks,
+    react_compiler_ssa::eliminate_redundant_phi,
 };
-use crate::react_compiler_hir::{assert_consistent_identifiers, assert_terminal_successors_exist};
-use crate::react_compiler_lowering::{
-    cleanup_unreachable_terminals, mark_instruction_ids, mark_predecessors,
-    reverse_postorder_blocks_in_place,
-};
-
-use crate::react_compiler_optimization::merge_consecutive_blocks::merge_consecutive_blocks;
-use crate::react_compiler_ssa::eliminate_redundant_phi;
 
 /// Prune `MaybeThrow` terminals for blocks that cannot throw, then clean up the CFG.
 pub fn prune_maybe_throws<'a>(

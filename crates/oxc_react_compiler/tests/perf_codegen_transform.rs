@@ -6,11 +6,15 @@
 //! `Allocator::used_bytes()` without polluting system heap allocation counts.
 //! Zero wall-clock timers are used anywhere in this file.
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
-use std::fmt::Write as _;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, Once, PoisonError};
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    cell::Cell,
+    fmt::Write as _,
+    sync::{
+        Mutex, Once, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{ClassElement, Declaration, Expression, Statement};

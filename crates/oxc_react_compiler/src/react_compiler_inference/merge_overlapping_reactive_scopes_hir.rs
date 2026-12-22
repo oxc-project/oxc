@@ -15,17 +15,18 @@
 //!
 //! Ported from TypeScript `src/HIR/MergeOverlappingReactiveScopesHIR.ts`.
 
-use rustc_hash::FxHashMap;
-use smallvec::SmallVec;
 use std::cmp;
 
-use crate::react_compiler_hir::MutableRangeId;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::{
-    EvaluationOrder, HirFunction, IdentifierId, InstructionValue, ScopeId, Type,
+use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
+
+use crate::{
+    react_compiler_hir::{
+        EvaluationOrder, HirFunction, IdentifierId, InstructionValue, MutableRangeId, ScopeId,
+        Type, environment::Environment, visitors,
+    },
+    react_compiler_utils::DisjointSet,
 };
-use crate::react_compiler_utils::DisjointSet;
 
 // =============================================================================
 // ScopeInfo

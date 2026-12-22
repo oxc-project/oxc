@@ -4,8 +4,7 @@
 use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
-    DispatchRequest, DispatchResponse, EmbeddedIr, FormatElement, InputKind, Preformatted,
-    SourceRun,
+    FormatElement, Preformatted, SourceRun,
     builders::{
         empty_line, group, hard_line_break, host_frame, host_part, indent, line_suffix_boundary,
         soft_block_indent, soft_line_break, space, text,
@@ -21,8 +20,10 @@ use oxc_htmlish_parser::{Span, js};
 pub(super) mod jsx;
 
 use super::{
-    HtmlishFormatter, attribute::write_tailwind_classes, children::write_children, format_ir,
-    format_with, write_child,
+    HtmlishFormatter,
+    children::write_children,
+    embed::{dispatch_js, source_run},
+    format_ir, format_with, write_child,
 };
 use crate::tree::Tree;
 
@@ -34,11 +35,9 @@ use crate::tree::Tree;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct JsInAstroExpression {
     pub position: AstroExpressionPosition,
-    /// Its markup prints as HTML, not as JSX (`DialectRules::expression_markup_as_html`).
-    pub markup_as_html: bool,
     /// Its strings are Tailwind classes (`class={…}`, `class:list={…}`; `TailwindAttributes::binds`).
     pub tailwind_classes: bool,
-    /// A child its element hugs (`<b>{a}</b>`; `Tree::hugged_child`): its code laid out by this host, which breaks it at its braces first, as Vue's `{{ }}` there.
+    /// A child its element hugs (`<b>{a}</b>`; `Tree::hugged_child`): its code laid out by this host, which breaks it at its braces first, as every dialect's hug does.
     pub hugs_tags: bool,
 }
 
@@ -85,8 +84,7 @@ impl JsInAstroExpression {
     pub const TAILWIND_BOUND_ATTRIBUTE: &'static str = crate::tree::ASTRO_CLASS_LIST;
 }
 
-/// Writes an Astro attribute: an expression's (`a={b}`, `{a}`, `{...a}`, `` a=`b` ``), or a component's prop
-/// where `DialectRules::component_props_as_written`; `false` for another, which prints as HTML's.
+/// Writes an Astro attribute: an expression's (`a={b}`, `{a}`, `{...a}`, `` a=`b` ``); `false` for another, which prints as HTML's.
 pub fn write_attribute<'a>(
     t: &'a Tree<'a>,
     element: NodeId,
@@ -129,32 +127,7 @@ pub fn write_attribute<'a>(
         }
         return true;
     }
-    // A string its compiler reads as JS's, its escapes but no character reference: the value as written, in the quote HTML's rule picks
-    if t.rules().component_props_as_written && t.element_kind(element).renders_component() {
-        let name = attribute.name.slice(source);
-        let Some((value, double)) = attribute
-            .value
-            .map(|value| value.span.slice(source))
-            .map(|value| (value, value.contains('"')))
-            .filter(|&(value, double)| !(double && value.contains('\'')))
-        else {
-            write!(f, text(attribute.span().slice(source)));
-            return true;
-        };
-        let quote = if double { "'" } else { "\"" };
-        write!(f, [text(name), "="]);
-        if !(prop_sorts_classes(t, name, value) && write_tailwind_classes(value, quote, f)) {
-            write!(f, [text(quote), text(value), text(quote)]);
-        }
-        return true;
-    }
     false
-}
-
-/// Component prop `name`'s value sorts its Tailwind classes: not one holding a `\\`, an escape the sort could move
-/// (as JS does for the props it prints in `jsx`, `JsxMarkup::js_string_attributes`).
-fn prop_sorts_classes(t: &Tree<'_>, name: &str, value: &str) -> bool {
-    t.tailwind().is_some_and(|tailwind| tailwind.holds(name)) && !value.contains('\\')
 }
 
 /// Writes Astro's frontmatter where it starts the document, and the blank line after it where markup follows;
@@ -196,21 +169,19 @@ pub fn write_frontmatter<'a>(
             return;
         }
         // As written where JS cannot parse it: its fences bound it
-        if let Ok(Some(ir)) = dispatch_js(code, None, None, &[source_run(0, frontmatter.code)], f) {
+        if let Ok(Some(ir)) = dispatch_js(
+            t.code_language(),
+            code,
+            Some(&super::JsAsModule),
+            None,
+            &[source_run(0, frontmatter.code)],
+            f,
+        ) {
             write!(f, ["---", hard_line_break(), format_ir(ir), hard_line_break(), "---"]);
             return;
         }
     }
     write!(f, text(t[id].span.slice(t.source())));
-}
-
-/// `span` of the source at `at` in a text dispatched to JS: a run copied from it, or a point where a node starts or ends in both (empty).
-fn source_run(at: usize, span: Span) -> SourceRun {
-    SourceRun {
-        at: u32::try_from(at).unwrap_or(u32::MAX),
-        src: span.start,
-        len: span.end - span.start,
-    }
 }
 
 /// A text dispatched to JS, built: its code, where it is in the source (`Preformatted::runs`), the texts it masks (`Preformatted::masked`),
@@ -250,6 +221,23 @@ impl<'a> JsText<'a> {
     pub fn copy(&mut self, span: Span) {
         self.runs.push(source_run(self.code.len(), span));
         self.push(span.slice(self.source));
+    }
+
+    /// Writes the code `code` of Astro expression `id` but its markup chunks, which `chunk` writes in their places.
+    pub fn copy_code(
+        &mut self,
+        t: &Tree<'a>,
+        id: NodeId,
+        code: Span,
+        mut chunk: impl FnMut(&mut Self, NodeId),
+    ) {
+        let mut at = code.start;
+        for id in t.chunks(id) {
+            self.copy(Span::new(at, t[id].span.start));
+            chunk(self, id);
+            at = t[id].span.end;
+        }
+        self.copy(Span::new(at, code.end));
     }
 
     /// Marks where source offset `at` is in the code: a node this writes otherwise starts or ends there.
@@ -324,37 +312,8 @@ impl<'a> JsText<'a> {
             masked: masked.into_arena_slice(),
             parts: parts.into_arena_slice(),
         };
-        dispatch_js(code.into_str(), Some(&part), Some(preformatted), runs, f)
-    }
-}
-
-/// Dispatches `text`, Astro's JS (the host's own language: formatted under `embeddedLanguageFormatting: off` too),
-/// its markup in `preformatted` ([`JsText`]); `Ok(None)` with no dispatcher.
-/// `Err` where JS cannot parse it, its labels mapped to the file through `runs` (htmlish's AGENTS.md "Embedded languages", rule 2).
-pub fn dispatch_js<'a>(
-    text: &'a str,
-    part: Option<&JsInAstroExpression>,
-    preformatted: Option<Preformatted<'a>>,
-    runs: &[SourceRun],
-    f: &HtmlishFormatter<'_, 'a>,
-) -> Result<Option<ArenaVec<'a, FormatElement<'a>>>, OxcDiagnostic> {
-    let request = DispatchRequest {
-        language: "tsx",
-        text,
-        input_kind: InputKind::Fragment,
-        parent_context: part.map(|part| part as &dyn std::any::Any),
-        preformatted,
-        host_language: true,
-    };
-    match f.session().dispatch(request) {
-        Ok(DispatchResponse::Formatted(EmbeddedIr { ir })) => Ok(Some(ir)),
-        Ok(DispatchResponse::SyntaxError(mut err)) => {
-            for label in &mut err.labels {
-                label.set_span_offset(SourceRun::nearest_source(runs, label.offset()));
-            }
-            Err(err)
-        }
-        Ok(DispatchResponse::PreserveOriginal) | Err(_) => Ok(None),
+        let language = f.context().tree().code_language();
+        dispatch_js(language, code.into_str(), Some(&part), Some(preformatted), runs, f)
     }
 }
 
@@ -373,7 +332,7 @@ pub fn write_expression<'a>(
     let hugs_tags = position == AstroExpressionPosition::Child
         && !expression.spread
         && expression.kind != AstroExpressionKind::Empty
-        && t.hugged_child(t.parent(id)) == Some(id);
+        && t.is_hugged(id);
     // Markup up to the `}` (`{<a/> && b}`), which Astro reads as children, its chunk's;
     // after a comment, laid out by JS as a container's, the chunk a hole (`format_expression`), as a line comment needs its line
     if expression.kind == AstroExpressionKind::Markup
@@ -414,12 +373,7 @@ pub fn write_expression<'a>(
         position
     };
     let code = expression.code;
-    let part = JsInAstroExpression {
-        position,
-        markup_as_html: t.rules().expression_markup_as_html,
-        tailwind_classes,
-        hugs_tags,
-    };
+    let part = JsInAstroExpression { position, tailwind_classes, hugs_tags };
     match format_expression(t, id, code, part, f) {
         // The JS holds this host's markup at its holes (`host_part`);
         // a line comment it defers to the end of its line ends before the `}`, as in a JSX container
@@ -471,20 +425,22 @@ fn format_expression<'a>(
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> Result<Option<ArenaVec<'a, FormatElement<'a>>>, OxcDiagnostic> {
     let source = t.source();
-    let mut chunks = t.chunks(id).peekable();
     // No markup: the code as written, no copy
-    if chunks.peek().is_none() {
-        return dispatch_js(code.slice(source), Some(&part), None, &[source_run(0, code)], f);
+    if t.chunks(id).next().is_none() {
+        return dispatch_js(
+            t.code_language(),
+            code.slice(source),
+            Some(&part),
+            None,
+            &[source_run(0, code)],
+            f,
+        );
     }
     let mut js = JsText::new(source, f.allocator());
-    let mut at = code.start;
-    for chunk in chunks {
-        js.copy(Span::new(at, t[chunk].span.start));
+    js.copy_code(t, id, code, |js, chunk| {
         let ir = markup_ir(f, |f| write_chunk(t, chunk, f));
         js.hole(ir, t[chunk].span, false);
-        at = t[chunk].span.end;
-    }
-    js.copy(Span::new(at, code.end));
+    });
     js.dispatch(part, f)
 }
 

@@ -12,30 +12,7 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -2,16 +2,14 @@
- import MobileTableOfContents from 'virtual:starlight/components/MobileTableOfContents'
- import TableOfContents from 'virtual:starlight/components/TableOfContents'
- ---
- 
--{Astro.locals.starlightRoute.toc && (
--  <>
--    <div class="lg:sl-hidden"><MobileTableOfContents /></div>
--    <div class="right-sidebar-panel sl-hidden lg:sl-block">
--      <div class="sl-container"><TableOfContents /></div>
--    </div>
--  </>
--)}
-+{Astro.locals.starlightRoute.toc && <>
-+  <div class="lg:sl-hidden"><MobileTableOfContents /></div>
-+  <div class="right-sidebar-panel sl-hidden lg:sl-block">
-+    <div class="sl-container"><TableOfContents /></div>
-+  </div>
-+</>}
- 
- <style>
-   @layer starlight.core {
-     .right-sidebar-panel {
-@@ -40,10 +38,9 @@
+@@ -40,10 +40,9 @@
      @media (min-width: 72rem) {
        .sl-container {
          max-width: calc(
@@ -58,12 +35,14 @@ import MobileTableOfContents from 'virtual:starlight/components/MobileTableOfCon
 import TableOfContents from 'virtual:starlight/components/TableOfContents'
 ---
 
-{Astro.locals.starlightRoute.toc && <>
-  <div class="lg:sl-hidden"><MobileTableOfContents /></div>
-  <div class="right-sidebar-panel sl-hidden lg:sl-block">
-    <div class="sl-container"><TableOfContents /></div>
-  </div>
-</>}
+{Astro.locals.starlightRoute.toc && (
+  <>
+    <div class="lg:sl-hidden"><MobileTableOfContents /></div>
+    <div class="right-sidebar-panel sl-hidden lg:sl-block">
+      <div class="sl-container"><TableOfContents /></div>
+    </div>
+  </>
+)}
 
 <style>
   @layer starlight.core {

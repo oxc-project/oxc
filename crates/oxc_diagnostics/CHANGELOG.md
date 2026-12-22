@@ -4,6 +4,14 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### ⚡ Performance
+
+- 3e62f71 linter,diagnostics: Find report positions in one pass per file (#31691) (Sebastian)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
 ## [0.163.0] - 2026-12-14
 
 No significant changes.

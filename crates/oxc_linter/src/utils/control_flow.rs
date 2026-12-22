@@ -91,34 +91,36 @@ pub fn effective_unreachable_blocks(ctx: &LintContext<'_>) -> Vec<bool> {
     let nodes = ctx.nodes();
     let cfg = ctx.cfg();
     let graph = cfg.graph();
-    let mut unreachable = vec![true; cfg.basic_blocks.len()];
-    let mut infinite_loops = Vec::new();
+    let mut unreachable: Vec<_> =
+        graph.node_weights().map(|&id| cfg.basic_blocks[id].is_unreachable()).collect();
 
-    for node in graph.node_indices() {
-        let is_unreachable = cfg.basic_block(node).is_unreachable();
-        unreachable[node.index()] = is_unreachable;
+    // Only backedge targets can start infinite loops. Scan contiguous edges once
+    // instead of walking the incoming edge list of every reachable block.
+    let mut headers: Vec<_> = graph
+        .edge_references()
+        .filter(|edge| matches!(edge.weight(), EdgeType::Backedge))
+        .map(|edge| edge.target())
+        .filter(|node| !unreachable[node.index()])
+        .collect();
+    // Propagation reads flags set by earlier loops, so retain block order.
+    headers.sort_unstable();
 
-        if !is_unreachable
-            && let Some(loop_) = cfg.is_infinite_loop_start(node, |instruction| match instruction {
-                Instruction { kind: InstructionKind::Condition, node_id: Some(id) } => {
-                    match nodes.kind(*id) {
-                        AstKind::BooleanLiteral(lit) => EvalConstConditionResult::Eval(lit.value),
-                        _ => EvalConstConditionResult::Fail,
-                    }
+    for node in headers {
+        let Some(loop_) = cfg.is_infinite_loop_start(node, |instruction| match instruction {
+            Instruction { kind: InstructionKind::Condition, node_id: Some(id) } => {
+                match nodes.kind(*id) {
+                    AstKind::BooleanLiteral(lit) => EvalConstConditionResult::Eval(lit.value),
+                    _ => EvalConstConditionResult::Fail,
                 }
-                _ => EvalConstConditionResult::NotFound,
-            })
-        {
-            infinite_loops.push(loop_);
-        }
-    }
-
-    for loop_ in infinite_loops {
-        let starts: Vec<_> = graph
+            }
+            _ => EvalConstConditionResult::NotFound,
+        }) else {
+            continue;
+        };
+        let starts = graph
             .edges_directed(loop_.1, Direction::Outgoing)
             .filter(|edge| matches!(edge.weight(), EdgeType::Normal))
-            .map(|edge| edge.target())
-            .collect();
+            .map(|edge| edge.target());
 
         let _: Control<()> = set_depth_first_search(graph, starts, |event| match event {
             DfsEvent::Discover(node, _) => {

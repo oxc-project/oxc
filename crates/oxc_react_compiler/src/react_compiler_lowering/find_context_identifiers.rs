@@ -12,17 +12,21 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
-use oxc_ast::ast::{AssignmentTargetMaybeDefault, *};
-use oxc_ast::match_assignment_target;
+use oxc_ast::{
+    ast::{AssignmentTargetMaybeDefault, *},
+    match_assignment_target,
+};
 use oxc_ast_visit::Visit;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_syntax::scope::ScopeFlags;
 
-use crate::react_compiler_lowering::FunctionNode;
-use crate::react_compiler_lowering::identifier_loc_index::{
-    IdentifierLocEntry, IdentifierLocIndex,
+use crate::{
+    react_compiler_lowering::{
+        FunctionNode,
+        identifier_loc_index::{IdentifierLocEntry, IdentifierLocIndex},
+    },
+    scope::{BindingKind, DeclKind, ScopeId, ScopeResolver, SymbolId},
 };
-use crate::scope::{BindingKind, DeclKind, ScopeId, ScopeResolver, SymbolId};
 
 /// Combined output of the single-pass lowering pre-index.
 pub struct LoweringIndices {

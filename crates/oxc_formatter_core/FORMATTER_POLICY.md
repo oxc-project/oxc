@@ -64,6 +64,9 @@ Every reason is OUR decision factor; Prettier's mechanism (comment attachment, `
     - A rule with no other application is not uniform; it needs a second application first
   - A named rule holds in every crate it applies to (grep the `DIVERGENCES.md` files for its name);
     a sibling is measured per language, so its entry never transfers to another crate
+  - Where one crate formats several dialects, each with its own compiler (`oxc_formatter_htmlish`), a sibling in another dialect is one
+    only where both compilers read the construct alike (the same parts render, the same whitespace counts);
+    where they read it otherwise, the dialect's own reading decides its shape, and no sibling does
   - When both a named rule and a sibling apply, the `Why` names the rule: it holds regardless of what Prettier prints for the sibling
 - (4) `cost`: The impact does not justify the matching cost
   - Admissible only when the difference is layout-only and rarely triggered; the entry states what matching would require

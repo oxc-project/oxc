@@ -8,19 +8,18 @@
 //! Defines the shape registry used by Environment to resolve property types
 //! and function call signatures for built-in objects, hooks, and user-defined types.
 
-use std::borrow::Cow;
-use std::fmt::Display;
-use std::fmt::Formatter;
-use std::fmt::Result as FmtResult;
-use std::sync::Arc;
+use std::{
+    borrow::Cow,
+    fmt::{Display, Formatter, Result as FmtResult},
+    sync::Arc,
+};
 
 use oxc_allocator::Allocator;
 use oxc_str::{Ident, IdentHashMap, format_ident, static_ident};
 
-use crate::react_compiler_hir::Effect;
-use crate::react_compiler_hir::Type;
-use crate::react_compiler_hir::type_config::{
-    AliasingEffectConfig, AliasingSignatureConfig, ValueKind, ValueReason,
+use crate::react_compiler_hir::{
+    Effect, Type,
+    type_config::{AliasingEffectConfig, AliasingSignatureConfig, ValueKind, ValueReason},
 };
 
 // =============================================================================

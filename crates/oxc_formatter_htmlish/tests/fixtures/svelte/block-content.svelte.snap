@@ -1,0 +1,33 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+{#if bla}<p>loooooooooooooooooooooooooooooong</p>{:else if blubb}<p>loooooooooooooooooooooooooooooong</p>{/if}
+{#if a}<p><b>x</b></p>{/if}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+{#if bla}
+  <p>loooooooooooooooooooooooooooooong</p>
+{:else if blubb}
+  <p>loooooooooooooooooooooooooooooong</p>
+{/if}
+{#if a}
+  <p><b>x</b></p>
+{/if}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+{#if bla}
+  <p>loooooooooooooooooooooooooooooong</p>
+{:else if blubb}
+  <p>loooooooooooooooooooooooooooooong</p>
+{/if}
+{#if a}
+  <p><b>x</b></p>
+{/if}
+
+===================== End =====================

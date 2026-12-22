@@ -1,1 +1,1 @@
-[{ "printWidth": 80, "jsxSingleQuote": true, "astro": { "compressHTML": "html" } }]
+[{ "printWidth": 80, "jsxSingleQuote": true, "astro": { "compressHTML": "html" } }, { "printWidth": 80, "jsxSingleQuote": true, "astro": { "compressHTML": "none" } }]

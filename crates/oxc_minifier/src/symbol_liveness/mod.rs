@@ -124,6 +124,9 @@ pub struct SymbolLiveness<'a> {
     /// module exports, Script roots, mapped arguments, Annex B aliases, and
     /// `using` disposal.
     implicitly_observable: BitSet<'a>,
+    /// Bindings declared by an export declaration (`export const x`), whose
+    /// names the mangler keeps. Allocated at the first such declaration.
+    exported_declarations: Option<BitSet<'a>>,
     recursive_functions: Option<FunctionGraph<'a>>,
 }
 
@@ -157,12 +160,17 @@ impl<'a> SymbolLiveness<'a> {
                 implicitly_observable.set_bit(symbol_id.index());
             }
         }
-        Self { implicitly_observable, recursive_functions: None }
+        Self { implicitly_observable, exported_declarations: None, recursive_functions: None }
     }
 
     #[inline]
     pub fn is_implicitly_observable(&self, symbol_id: SymbolId) -> bool {
         self.implicitly_observable.contains(symbol_id.index())
+    }
+
+    #[inline]
+    pub fn is_exported_declaration(&self, symbol_id: SymbolId) -> bool {
+        self.exported_declarations.as_ref().is_some_and(|set| set.contains(symbol_id.index()))
     }
 
     #[inline]
@@ -621,10 +629,18 @@ pub fn register_using_declaration(
 
 /// Normalize hook: record runtime bindings exposed by an exported declaration.
 pub fn register_export_declaration(declaration: &ExportDeclaration<'_>, ctx: &mut TraverseCtx<'_>) {
+    let symbols_len = ctx.scoping().symbols_len();
+    let allocator = ctx.allocator();
     let TraverseCtx { state, .. } = ctx;
     let Some(liveness) = state.symbols.liveness_mut() else { return };
     if !declaration.export_kind().is_type() {
         liveness.mark_bound_names(&declaration.declaration);
+        let exported = liveness
+            .exported_declarations
+            .get_or_insert_with(|| BitSet::new_in(symbols_len, allocator));
+        declaration.declaration.bound_names(&mut |ident| {
+            exported.set_bit(ident.symbol_id().index());
+        });
     }
 }
 

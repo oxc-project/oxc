@@ -1,9 +1,9 @@
-commit: e4a5a93b
+commit: 3bdf15a6
 
 parser_test262 Summary:
-AST Parsed     : 47709/47709 (100.00%)
-Positive Passed: 47709/47709 (100.00%)
-Negative Passed: 4797/4797 (100.00%)
+AST Parsed     : 47816/47816 (100.00%)
+Positive Passed: 47816/47816 (100.00%)
+Negative Passed: 4802/4802 (100.00%)
 
   × '0'-prefixed octal literals and octal escape sequences are deprecated
     ╭─[test262/test/annexB/language/expressions/template-literal/legacy-octal-escape-sequence-strict.js:19:4]
@@ -28773,6 +28773,22 @@ Negative Passed: 4797/4797 (100.00%)
     ╰────
   help: Add an initializer (e.g. ` = undefined`) here
 
+  × Keywords cannot contain escape characters
+    ╭─[test262/test/language/statements/await-using/syntax/escaped-await.js:33:3]
+ 32 │ async function f() {
+ 33 │   \u0061wait using x = null;
+    ·   ──────────
+ 34 │ }
+    ╰────
+
+  × Keywords cannot contain escape characters
+    ╭─[test262/test/language/statements/await-using/syntax/escaped-using.js:35:9]
+ 34 │ async function f() {
+ 35 │   await \u0075sing x = null;
+    ·         ──────────
+ 36 │ }
+    ╰────
+
   × 'await using' declaration cannot appear in the bare case statement.
     ╭─[test262/test/language/statements/await-using/syntax/with-initializer-case-expression-statement-list.js:24:32]
  23 │ async function f() {
@@ -37152,6 +37168,13 @@ Negative Passed: 4797/4797 (100.00%)
  23 │ }
     ╰────
 
+  × Keywords cannot contain escape characters
+    ╭─[test262/test/language/statements/for/head-using-escaped.js:34:6]
+ 33 │ 
+ 34 │ for (\u0075sing x = null; ; ) break;
+    ·      ──────────
+    ╰────
+
   × Invalid function declaration
     ╭─[test262/test/language/statements/for/labelled-fn-stmt-const.js:19:44]
  18 │ 
@@ -39198,6 +39221,13 @@ Negative Passed: 4797/4797 (100.00%)
  16 │ 
  17 │ for (using let of []) {}
     ·            ───
+    ╰────
+
+  × Keywords cannot contain escape characters
+    ╭─[test262/test/language/statements/for-of/head-using-escaped.js:34:6]
+ 33 │ 
+ 34 │ for (\u0075sing x of []) ;
+    ·      ──────────
     ╰────
 
   × for-of loop variable declaration may not have an initializer
@@ -42035,6 +42065,14 @@ Negative Passed: 4797/4797 (100.00%)
  31 │ }
     ╰────
   help: Add an initializer (e.g. ` = undefined`) here
+
+  × Keywords cannot contain escape characters
+    ╭─[test262/test/language/statements/using/syntax/escaped-using.js:30:3]
+ 29 │ {
+ 30 │   \u0075sing x = null;
+    ·   ──────────
+ 31 │ }
+    ╰────
 
   × Using declarations may not have binding patterns.
     ╭─[test262/test/language/statements/using/syntax/using-invalid-arraybindingpattern-after-bindingidentifier.js:18:19]

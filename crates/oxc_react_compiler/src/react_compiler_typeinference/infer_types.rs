@@ -8,9 +8,7 @@
 //! Generates type equations from the HIR, unifies them, and applies the
 //! resolved types back to identifiers. Analogous to TS `InferTypes.ts`.
 
-use std::cell::RefCell;
-use std::mem::replace;
-use std::sync::Arc;
+use std::{cell::RefCell, mem::replace, sync::Arc};
 
 use rustc_hash::FxHashMap;
 
@@ -18,25 +16,27 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::BinaryOperator;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::{IndexSlice, IndexVec};
+use oxc_span::Span;
 use oxc_str::{Ident, format_ident};
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::{Environment, is_hook_name};
-use crate::react_compiler_hir::object_shape::{
-    BUILT_IN_ARRAY_ID, BUILT_IN_FUNCTION_ID, BUILT_IN_JSX_ID, BUILT_IN_MIXED_READONLY_ID,
-    BUILT_IN_OBJECT_ID, BUILT_IN_PROPS_ID, BUILT_IN_REF_VALUE_ID, BUILT_IN_SET_STATE_ID,
-    BUILT_IN_USE_REF_ID, ShapeRegistry,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        ArrayElement, ArrayPatternElement, FunctionId, HirFunction, Identifier, IdentifierId,
+        IdentifierName, Instruction, InstructionId, InstructionKind, InstructionValue,
+        JsxAttribute, JsxTag, LoweredFunction, ManualMemoDependencyRoot, NonLocalBinding,
+        ObjectPropertyKey, ObjectPropertyOrSpread, ParamPattern, Pattern, PlaceOrSpread,
+        PropertyLiteral, PropertyNameKind, ReactFunctionType, Terminal, Type, TypeId,
+        environment::{Environment, is_hook_name},
+        object_shape::{
+            BUILT_IN_ARRAY_ID, BUILT_IN_FUNCTION_ID, BUILT_IN_JSX_ID, BUILT_IN_MIXED_READONLY_ID,
+            BUILT_IN_OBJECT_ID, BUILT_IN_PROPS_ID, BUILT_IN_REF_VALUE_ID, BUILT_IN_SET_STATE_ID,
+            BUILT_IN_USE_REF_ID, ShapeRegistry,
+        },
+    },
+    react_compiler_ssa::enter_ssa::placeholder_function,
+    react_compiler_utils::DenseBitSet,
 };
-use crate::react_compiler_hir::{
-    ArrayElement, ArrayPatternElement, FunctionId, HirFunction, Identifier, IdentifierId,
-    IdentifierName, Instruction, InstructionId, InstructionKind, InstructionValue, JsxAttribute,
-    JsxTag, LoweredFunction, ManualMemoDependencyRoot, NonLocalBinding, ObjectPropertyKey,
-    ObjectPropertyOrSpread, ParamPattern, Pattern, PlaceOrSpread, PropertyLiteral,
-    PropertyNameKind, ReactFunctionType, Terminal, Type, TypeId,
-};
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
-use crate::react_compiler_utils::DenseBitSet;
-use oxc_span::Span;
 
 // =============================================================================
 // Public API

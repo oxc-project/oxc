@@ -1,5 +1,5 @@
 use crate::TraverseCtx;
-use oxc_allocator::TakeIn;
+use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
@@ -9,7 +9,7 @@ use oxc_ecmascript::{
 use oxc_span::{ContentEq, GetSpan};
 use oxc_syntax::precedence::Precedence;
 
-use super::PeepholeOptimizations;
+use super::{FindVarOrTaggedTemplate, PeepholeOptimizations};
 
 impl<'a> PeepholeOptimizations {
     pub fn minimize_conditional(
@@ -134,38 +134,7 @@ impl<'a> PeepholeOptimizations {
             return Self::minimize_conditional_expression(expr, ctx);
         }
 
-        let mut fold_sequence = |branch: &mut Expression<'a>, other: &Expression<'a>, operator| {
-            let Expression::SequenceExpression(sequence) = branch else { return None };
-            if sequence.expressions.len() < 2
-                || !ctx.expr_eq(Self::last_expression_in_sequence(sequence)?, other)
-            {
-                return None;
-            }
-            let last = Self::pop_expression_from_sequence(sequence)?;
-            let prefix = if sequence.expressions.len() == 1 {
-                sequence.expressions.pop()?
-            } else {
-                branch.take_in(ctx)
-            };
-            let test = expr.test.take_in(ctx);
-            let left =
-                Self::join_with_left_associative_op(test.span(), operator, test, prefix, ctx);
-            Some(Self::join_sequence(expr.span, left, last, ctx))
-        };
-
-        // `a ? c : (b, c)` => `(a || b), c`
-        // `a ? d : (b, c, d)` => `(a || (b, c)), d`
-        if let Some(folded) =
-            fold_sequence(&mut expr.alternate, &expr.consequent, LogicalOperator::Or)
-        {
-            return Some(folded);
-        }
-
-        // `a ? (b, c) : c` => `(a && b), c`
-        // `a ? (b, c, d) : d` => `(a && (b, c)), d`
-        if let Some(folded) =
-            fold_sequence(&mut expr.consequent, &expr.alternate, LogicalOperator::And)
-        {
+        if let Some(folded) = Self::fold_sequence_branches(expr, ctx) {
             return Some(folded);
         }
 
@@ -195,58 +164,45 @@ impl<'a> PeepholeOptimizations {
         }
 
         // `a ? b(c, d) : b(e, d)` -> `b(a ? c : e, d)`
-        if let (Expression::CallExpression(consequent), Expression::CallExpression(alternate)) =
-            (&mut expr.consequent, &mut expr.alternate)
-        {
-            let no_inline = ctx.state.is_no_inline(consequent.span);
-            if no_inline != ctx.state.is_no_inline(alternate.span) {
-                return None;
-            }
-            // `a ? b() : b()` is handled later
-            if !consequent.arguments.is_empty()
-                && consequent.arguments.len() == alternate.arguments.len()
-                && !expr.test.may_have_side_effects(ctx)
-                && !consequent.callee.may_have_side_effects(ctx)
-                && ctx.expr_eq(&consequent.callee, &alternate.callee)
-                && let [first, rest @ ..] = consequent.arguments.as_mut_slice()
-                && let [other, tail @ ..] = alternate.arguments.as_mut_slice()
-                && first.is_spread() == other.is_spread()
-                && rest.iter().zip(tail).all(|(left, right)| left.content_eq(right))
-            {
-                let test = expr.test.take_in(ctx);
-                let replacement = match (first, other) {
-                    // `a ? b(...c) : b(...e)` -> `b(...a ? c : e)`
-                    (Argument::SpreadElement(left), Argument::SpreadElement(right)) => {
-                        let conditional = Expression::new_conditional_expression(
-                            test.span(),
-                            test,
-                            left.argument.take_in(ctx),
-                            right.argument.take_in(ctx),
-                            ctx,
-                        );
-                        Argument::new_spread_element(expr.span, conditional, ctx)
-                    }
-                    (left, right) => Self::minimize_conditional(
-                        test.span(),
-                        test,
-                        left.to_expression_mut().take_in(ctx),
-                        right.to_expression_mut().take_in(ctx),
-                        ctx,
-                    )
-                    .into(),
-                };
-                let call_span = if no_inline { consequent.span } else { expr.span };
-                let mut args = consequent.arguments.take_in(ctx);
-                args[0] = replacement;
-                return Some(Expression::new_call_expression(
-                    call_span,
-                    consequent.callee.take_in(ctx),
-                    None,
-                    args,
-                    false,
+        // `a ? new b(c, d) : new b(e, d)` -> `new b(a ? c : e, d)`
+        match (&mut expr.consequent, &mut expr.alternate) {
+            (Expression::CallExpression(a), Expression::CallExpression(b)) => {
+                let no_inline = ctx.state.is_no_inline(a.span);
+                if no_inline != ctx.state.is_no_inline(b.span) {
+                    return None;
+                }
+                let (a, b) = (a.as_mut(), b.as_mut());
+                if Self::merge_conditional_arguments(
+                    &mut expr.test,
+                    &a.callee,
+                    &b.callee,
+                    &mut a.arguments,
+                    &mut b.arguments,
                     ctx,
-                ));
+                ) {
+                    if !no_inline {
+                        a.span = expr.span;
+                    }
+                    a.pure &= b.pure;
+                    return Some(expr.consequent.take_in(ctx));
+                }
             }
+            (Expression::NewExpression(a), Expression::NewExpression(b)) => {
+                let (a, b) = (a.as_mut(), b.as_mut());
+                if Self::merge_conditional_arguments(
+                    &mut expr.test,
+                    &a.callee,
+                    &b.callee,
+                    &mut a.arguments,
+                    &mut b.arguments,
+                    ctx,
+                ) {
+                    a.span = expr.span;
+                    a.pure &= b.pure;
+                    return Some(expr.consequent.take_in(ctx));
+                }
+            }
+            _ => {}
         }
 
         // Not part of esbuild
@@ -313,6 +269,125 @@ impl<'a> PeepholeOptimizations {
         }
 
         None
+    }
+
+    fn merge_conditional_arguments(
+        test: &mut Expression<'a>,
+        callee: &Expression<'a>,
+        other_callee: &Expression<'a>,
+        args: &mut [Argument<'a>],
+        other_args: &mut [Argument<'a>],
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        let ([first, rest @ ..], [other, tail @ ..]) = (args, other_args) else {
+            return false;
+        };
+        // Moving the test into the first argument evaluates the callee before the test.
+        if rest.len() != tail.len()
+            || first.is_spread() != other.is_spread()
+            || test.may_have_side_effects(ctx)
+            || callee.may_have_side_effects(ctx)
+            || !ctx.expr_eq(callee, other_callee)
+            || !rest.iter().zip(tail).all(|(left, right)| left.content_eq(right))
+        {
+            return false;
+        }
+
+        let (left, right) = match (first, other) {
+            // `a ? b(...c) : b(...e)` -> `b(...a ? c : e)`
+            (Argument::SpreadElement(left), Argument::SpreadElement(right)) => {
+                (&mut left.argument, &mut right.argument)
+            }
+            (left, right) => (left.to_expression_mut(), right.to_expression_mut()),
+        };
+        ctx.replace_expression_with(left, |left, ctx| {
+            Self::minimize_conditional(
+                test.span(),
+                test.take_in(ctx),
+                left,
+                right.take_in(ctx),
+                ctx,
+            )
+        });
+        true
+    }
+
+    fn fold_sequence_branches(
+        expr: &mut ConditionalExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let can_share = |a: &Expression<'a>, b: &Expression<'a>, ctx: &TraverseCtx<'a>| {
+            ctx.expr_eq(a, b)
+                && ctx.state.is_no_inline(a.span()) == ctx.state.is_no_inline(b.span())
+                && !FindVarOrTaggedTemplate::in_expression(a)
+        };
+        let take_prefix = |branch: &mut Expression<'a>, ctx: &TraverseCtx<'a>| {
+            if let Expression::SequenceExpression(seq) = branch
+                && seq.expressions.len() == 1
+            {
+                return seq.expressions.pop().unwrap();
+            }
+            branch.take_in(ctx)
+        };
+
+        // `x ? (a(), finish(), y) : (b(), finish(), y)` => `x ? a() : b(), finish(), y`
+        if let (Expression::SequenceExpression(left), Expression::SequenceExpression(right)) =
+            (&mut expr.consequent, &mut expr.alternate)
+        {
+            let mut suffix = ArenaVec::new_in(ctx);
+            // Leave a prefix on each side. The one-sided folds below handle the
+            // remaining match when one branch is a suffix of the other.
+            while left.expressions.len() > 1
+                && right.expressions.len() > 1
+                && let Some(a) = Self::last_expression_in_sequence(left)
+                && let Some(b) = Self::last_expression_in_sequence(right)
+                && can_share(a, b, ctx)
+                && let Some(last) = Self::pop_expression_from_sequence(left)
+            {
+                suffix.push(last);
+                ctx.drop_expression(&Self::pop_expression_from_sequence(right).unwrap());
+            }
+            if !suffix.is_empty() {
+                let consequent = take_prefix(&mut expr.consequent, ctx);
+                let alternate = take_prefix(&mut expr.alternate, ctx);
+                suffix.push(Self::minimize_conditional(
+                    expr.span,
+                    expr.test.take_in(ctx),
+                    consequent,
+                    alternate,
+                    ctx,
+                ));
+                suffix.reverse();
+                return Some(Expression::new_sequence_expression(expr.span, suffix, ctx));
+            }
+        }
+
+        let mut fold_sequence = |branch: &mut Expression<'a>, other: &Expression<'a>, operator| {
+            let Expression::SequenceExpression(sequence) = branch else { return None };
+            if sequence.expressions.len() < 2
+                || !can_share(Self::last_expression_in_sequence(sequence)?, other, ctx)
+            {
+                return None;
+            }
+            let last = Self::pop_expression_from_sequence(sequence)?;
+            let prefix = take_prefix(branch, ctx);
+            let test = expr.test.take_in(ctx);
+            let left =
+                Self::join_with_left_associative_op(test.span(), operator, test, prefix, ctx);
+            Some(Self::join_sequence(expr.span, left, last, ctx))
+        };
+
+        // `a ? c : (b, c)` => `(a || b), c`
+        // `a ? d : (b, c, d)` => `(a || (b, c)), d`
+        if let Some(folded) =
+            fold_sequence(&mut expr.alternate, &expr.consequent, LogicalOperator::Or)
+        {
+            return Some(folded);
+        }
+
+        // `a ? (b, c) : c` => `(a && b), c`
+        // `a ? (b, c, d) : d` => `(a && (b, c)), d`
+        fold_sequence(&mut expr.consequent, &expr.alternate, LogicalOperator::And)
     }
 
     fn fold_constant_branches(

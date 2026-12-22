@@ -1,0 +1,33 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p>some long text here<script></script>{@html x}more text that is long enough to break</p>
+<p>some long text here<style></style>{@html x}more text that is long enough to break</p>
+{#if true}<script></script>{@html `<script>a()</script>`}{/if}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<p>
+  some long text here<script
+  ></script>{@html x}more text that is long enough to break
+</p>
+<p>
+  some long text here<style></style>{@html x}more text that is long enough to
+  break
+</p>
+{#if true}<script></script>{@html `<script>a()</script>`}{/if}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<p>
+  some long text here<script
+  ></script>{@html x}more text that is long enough to break
+</p>
+<p>some long text here<style></style>{@html x}more text that is long enough to break</p>
+{#if true}<script></script>{@html `<script>a()</script>`}{/if}
+
+===================== End =====================

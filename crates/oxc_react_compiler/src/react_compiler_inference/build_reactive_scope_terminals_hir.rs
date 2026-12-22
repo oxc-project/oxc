@@ -11,26 +11,21 @@
 //!
 //! Ported from TypeScript `src/HIR/BuildReactiveScopeTerminalsHIR.ts`.
 
+use rustc_hash::FxHashMap;
+
 use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::react_compiler_utils::ordered_map::ArenaOrderedSet;
-use rustc_hash::FxHashMap;
-
-use crate::react_compiler_hir::BasicBlock;
-use crate::react_compiler_hir::BlockId;
-use crate::react_compiler_hir::EvaluationOrder;
-use crate::react_compiler_hir::GotoVariant;
-use crate::react_compiler_hir::HirFunction;
-use crate::react_compiler_hir::MutableRange;
-use crate::react_compiler_hir::ScopeId;
-use crate::react_compiler_hir::Terminal;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{get_scopes, recursively_traverse_items};
-use crate::react_compiler_lowering::mark_instruction_ids;
-use crate::react_compiler_lowering::mark_predecessors;
-use crate::react_compiler_lowering::reverse_postorder_blocks_in_place;
-use crate::react_compiler_utils::OrderedMap;
+use crate::{
+    react_compiler_hir::{
+        BasicBlock, BlockId, EvaluationOrder, GotoVariant, HirFunction, MutableRange, ScopeId,
+        Terminal, environment::Environment, get_scopes, recursively_traverse_items,
+    },
+    react_compiler_lowering::{
+        mark_instruction_ids, mark_predecessors, reverse_postorder_blocks_in_place,
+    },
+    react_compiler_utils::{OrderedMap, ordered_map::ArenaOrderedSet},
+};
 
 // =============================================================================
 // TerminalRewriteInfo

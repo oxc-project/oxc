@@ -4,6 +4,30 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 🚀 Features
+
+- ca17b68 minifier: Drop unused wrappers and collections with safe arguments (#31767) (Cameron)
+- 27616f3 minifier: Fold constant `String.prototype.endsWith` calls (#31612) (Cameron)
+- 5f38bcd minifier: Fold constant `String.prototype.includes` calls (#31555) (Cameron)
+- 8d69390 minifier: Fold `includes` on constant arrays (#31553) (Cameron)
+- 72e8f84 minifier: Fold `indexOf` and `lastIndexOf` on constant arrays (#31529) (Cameron)
+- a4ffb1a minifier: Fold constant `String.prototype.at` calls (#31528) (Cameron)
+- a40b88b minifier: Fold constant `String.prototype.codePointAt` calls (#31527) (Cameron)
+- 62e4da2 minifier: Fold constant `String.fromCodePoint` calls (#31476) (Cameron)
+- cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 3f081c9 ecmascript: Preserve throwing coercions and `Error` cause getters (#31766) (Cameron)
+- 247327b minifier: Check the outer constructor in nested `new` expressions (#31765) (Cameron)
+- d43963c ecmascript: Preserve throws for invalid typed array lengths (#31764) (Cameron)
+- f51c715 ecmascript: Preserve throws for invalid `WeakMap` and `WeakSet` keys (#31757) (Cameron)
+- abd7ae6 minifier: Preserve potentially nonterminating loops when inlining IIFEs (#31248) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
 ## [0.163.0] - 2026-12-14
 
 ### 🚀 Features

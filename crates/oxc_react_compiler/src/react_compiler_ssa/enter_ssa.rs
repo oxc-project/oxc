@@ -6,13 +6,15 @@ use smallvec::SmallVec;
 use oxc_allocator::{Allocator, ArenaVec};
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::dominator::{self, DominatorEulerEntry, ForwardDominatorScratch};
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::*;
-use crate::react_compiler_utils::OrderedMap;
-use crate::react_compiler_utils::ordered_map::ArenaOrderedMap;
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        dominator::{self, DominatorEulerEntry, ForwardDominatorScratch},
+        environment::Environment,
+        visitors, *,
+    },
+    react_compiler_utils::{OrderedMap, ordered_map::ArenaOrderedMap},
+};
 
 // =============================================================================
 // Definition pre-pass (identifies single-definition variables for O(1) SSA)
@@ -567,37 +569,20 @@ fn apply_pending_phis<'a>(
     if builder.pending_phis.is_empty() {
         return;
     }
-    let mut added_outer_phi = false;
     for (block_id, block) in func.body.blocks.iter_mut() {
-        if let Some(phis) = builder.pending_phis.remove(block_id)
-            && !phis.is_empty()
-        {
+        if let Some(phis) = builder.pending_phis.remove(block_id) {
             block.phis.extend(phis);
-            added_outer_phi = true;
         }
-    }
-    if added_outer_phi {
-        func.features.insert(crate::react_compiler_hir::HirFeatures::HAS_PHIS);
-        env.all_fn_features.insert(crate::react_compiler_hir::HirFeatures::HAS_PHIS);
     }
     if builder.pending_phis.is_empty() {
         return;
     }
     for &fid in &builder.processed_functions {
         let inner_func = &mut env.functions[fid];
-        let mut added_inner_phi = false;
         for (block_id, block) in inner_func.body.blocks.iter_mut() {
-            if let Some(phis) = builder.pending_phis.remove(block_id)
-                && !phis.is_empty()
-            {
+            if let Some(phis) = builder.pending_phis.remove(block_id) {
                 block.phis.extend(phis);
-                added_inner_phi = true;
             }
-        }
-        if added_inner_phi {
-            inner_func.features.insert(crate::react_compiler_hir::HirFeatures::HAS_PHIS);
-            env.nested_fn_features.insert(crate::react_compiler_hir::HirFeatures::HAS_PHIS);
-            env.all_fn_features.insert(crate::react_compiler_hir::HirFeatures::HAS_PHIS);
         }
     }
 }
@@ -798,6 +783,5 @@ pub fn placeholder_function<'a>(alloc: &'a Allocator) -> HirFunction<'a> {
         preserve_memo_callback_scope: false,
         directives: ArenaVec::new_in(&alloc),
         aliasing_effects: None,
-        features: crate::react_compiler_hir::HirFeatures::empty(),
     }
 }
