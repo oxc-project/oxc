@@ -298,7 +298,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
         if p.has_any_comments_in_slot(Slot::Leading) {
             p.print_leading_comments_before_expression(right);
         }
-        let wrap_right = p.has_comment_in_slot(right.node_id(), Slot::Trailing);
+        let wrap_right = p.has_trailing_comments(right.node_id());
         if wrap_right {
             p.print_ascii_byte(b'(');
         }
@@ -371,7 +371,7 @@ fn prepare_parenthesized_operand<'a>(
     }
     while let Expression::ParenthesizedExpression(paren) = expr {
         expr = &paren.expression;
-        if keep_all || p.has_comment_in_slot(expr.node_id(), Slot::Trailing) {
+        if keep_all || p.has_trailing_comments(expr.node_id()) {
             p.print_ascii_byte(b'(');
             *precedence = Precedence::Lowest;
             if keep_all {
