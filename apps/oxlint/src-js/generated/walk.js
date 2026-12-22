@@ -1266,20 +1266,20 @@ function walkNode(node, visitors) {
             enter !== null && enter(node);
           }
           ancestors.unshift(node);
-          len = DEBUG ? ancestors.length : 0;
+          let ancestorsLen = DEBUG ? ancestors.length : 0;
           walkNode(node.argument, visitors);
-          debugCheckAncestorsOnExit(len, node);
+          debugCheckAncestorsOnExit(ancestorsLen, node);
           ancestors.shift();
           exit !== null && exit(node);
         }
         break;
       case "V8IntrinsicExpression":
         {
-          len = visitors[90];
-          let exit = null,
+          let enterExit = visitors[90],
+            exit = null,
             enter;
-          if (len !== null) {
-            ({ enter, exit } = len);
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
             enter !== null && enter(node);
           }
           ancestors.unshift(node);

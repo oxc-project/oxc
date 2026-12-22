@@ -1013,11 +1013,11 @@ function walkNode(node, visitors) {
         break;
       case "V8IntrinsicExpression":
         {
-          len = visitors[90];
-          let exit = null,
+          let enterExit = visitors[90],
+            exit = null,
             enter;
-          if (len !== null) {
-            ({ enter, exit } = len);
+          if (enterExit !== null) {
+            ({ enter, exit } = enterExit);
             enter !== null && enter(node);
           }
           walkNode(node.name, visitors);
