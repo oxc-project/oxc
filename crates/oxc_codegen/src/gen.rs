@@ -1948,49 +1948,22 @@ impl Gen for ArrayExpression<'_> {
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'[');
 
-        if let Some((first, others)) = self.elements.split_first() {
-            let mut item = first;
-            if self.elements.len() > 2 {
-                // 3 or more elements, each on its own line
+        if let Some(last) = self.elements.last() {
+            let multiline = self.elements.len() > 2 && !p.options.minify;
+            if multiline {
                 p.indent();
-                p.print_soft_newline();
-                p.print_indent();
-                item.print(p, ctx);
-
-                for item_ref in others {
-                    item = item_ref;
-
-                    p.print_comma();
-                    p.print_soft_newline();
-                    p.print_indent();
-
-                    item.print(p, ctx);
-                }
-
-                if matches!(item, ArrayExpressionElement::Elision(_)) {
-                    p.print_comma();
-                }
-
-                p.print_inline_dangling_comments(self.node_id());
+                p.print_multiline_list(&self.elements, ctx);
+            } else {
+                p.print_list(&self.elements, ctx);
+            }
+            if matches!(last, ArrayExpressionElement::Elision(_)) {
+                p.print_comma();
+            }
+            p.print_inline_dangling_comments(self.node_id());
+            if multiline {
                 p.print_soft_newline();
                 p.dedent();
                 p.print_indent();
-            } else {
-                // 1 or 2 elements, on one line
-                item.print(p, ctx);
-
-                if let Some(item_ref) = others.first() {
-                    item = item_ref;
-
-                    p.print_comma_and_soft_space();
-
-                    item.print(p, ctx);
-                }
-
-                if matches!(item, ArrayExpressionElement::Elision(_)) {
-                    p.print_comma();
-                }
-                p.print_inline_dangling_comments(self.node_id());
             }
         }
 
@@ -3781,50 +3754,35 @@ impl Gen for TSTypeParameterDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_comments_before_punctuation(self.node_id());
         let dangling = p.take_comments(self.node_id(), Slot::Dangling);
-        let keep_comma = !p.options.minify && dangling.is_some();
-        let is_multi_line = self.params.len() >= 2 || keep_comma;
-        // A line comment after the comma can be attached to the last parameter.
-        let trailing = if keep_comma {
-            self.params.last().and_then(|last| p.take_comments(last.node_id(), Slot::Trailing))
-        } else {
-            None
-        };
         p.print_ascii_byte(b'<');
-        if is_multi_line {
-            p.indent();
-        }
-        for (index, item) in self.params.iter().enumerate() {
-            if index != 0 {
+        if p.options.minify || (self.params.len() < 2 && dangling.is_none()) {
+            p.print_list(&self.params, ctx);
+            if let Some(comments) = dangling {
+                p.print_after_token(&comments);
+            }
+            // A single type parameter needs a comma to disambiguate it from a JSX element.
+            if p.is_jsx && self.params.len() < 2 {
                 p.print_comma();
             }
-            if is_multi_line {
-                p.print_soft_newline();
-                p.print_indent();
-            } else if index != 0 {
-                p.print_soft_space();
-            }
-            item.print(p, ctx);
-        }
-        if let Some(comments) = dangling {
-            if p.options.minify {
-                p.print_after_token(&comments);
-            } else {
+        } else {
+            // A line comment after the comma can be attached to the last parameter.
+            let trailing = dangling
+                .as_ref()
+                .and(self.params.last())
+                .and_then(|last| p.take_comments(last.node_id(), Slot::Trailing));
+            p.indent();
+            p.print_multiline_list(&self.params, ctx);
+            if let Some(comments) = dangling {
                 p.print_comma();
                 if let Some(trailing) = trailing {
                     p.print_standalone_comments(&trailing);
                 }
                 p.print_standalone_comments(&comments);
+            } else {
+                p.print_soft_newline();
             }
-        } else if is_multi_line {
-            p.print_soft_newline();
-        }
-        if is_multi_line {
             p.dedent();
             p.print_indent();
-        } else if p.is_jsx {
-            // `<T,>() => {}`
-            //    ^ We need a comma here, otherwise it will be regarded as a JSX element.
-            p.print_ascii_byte(b',');
         }
         p.print_ascii_byte(b'>');
         p.print_inline_trailing_comments(self.node_id());
