@@ -8,6 +8,7 @@ use oxc_ast::{
     ast::{BindingIdentifier, IdentifierReference, Program},
 };
 use oxc_ast_visit::{Visit, walk::walk_program};
+use oxc_codegen::Codegen;
 use oxc_minifier::{CompressOptions, Compressor};
 use oxc_parser::Source;
 use oxc_semantic::{NodeId, ReferenceId, ScopeId, Scoping, SemanticBuilder, SymbolId};
@@ -152,6 +153,46 @@ pub fn assert_matches_new_scoping(program: &Program<'_>, scoping: &Scoping) {
     assert_eq!(unresolved(scoping), unresolved(&new_scoping), "unresolved references");
 }
 
+/// Assert that a second run gives the same result with the returned `Scoping` as with a new one.
+#[track_caller]
+pub fn assert_second_run_matches(
+    source_text: &str,
+    source_type: SourceType,
+    options: &CompressOptions,
+) {
+    let run_twice = |rebuild: bool, compress: bool| {
+        let allocator = Allocator::default();
+        let mut program = Source::from_str(source_text, source_type, &allocator).parse().program;
+        let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+        let mut scoping = Compressor::new(&allocator).dead_code_elimination_returning_scoping(
+            &mut program,
+            scoping,
+            options.clone(),
+        );
+        if rebuild {
+            scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+        }
+        if compress {
+            Compressor::new(&allocator).build_with_scoping(
+                &mut program,
+                scoping,
+                CompressOptions::smallest(),
+            );
+            return Codegen::new().build(&program).code;
+        }
+        let scoping = Compressor::new(&allocator).dead_code_elimination_returning_scoping(
+            &mut program,
+            scoping,
+            options.clone(),
+        );
+        let code = Codegen::new().build(&program).code;
+        assert_matches_new_scoping(&program, &scoping);
+        code
+    };
+    assert_eq!(run_twice(false, false), run_twice(true, false), "second dead-code elimination");
+    assert_eq!(run_twice(false, true), run_twice(true, true), "compression of the result");
+}
+
 #[track_caller]
 fn dce(source_text: &str) {
     dce_source_type(source_text, SourceType::mjs());
@@ -170,6 +211,7 @@ fn dce_source_type(source_text: &str, source_type: SourceType) {
         CompressOptions::dce(),
     );
     assert_matches_new_scoping(&program, &scoping);
+    assert_second_run_matches(source_text, source_type, &CompressOptions::dce());
 }
 
 #[test]

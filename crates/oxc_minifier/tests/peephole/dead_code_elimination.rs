@@ -9,7 +9,7 @@ use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 
-use crate::returned_scoping::assert_matches_new_scoping;
+use crate::returned_scoping::{assert_matches_new_scoping, assert_second_run_matches};
 
 #[track_caller]
 fn run(source_text: &str, source_type: SourceType, options: Option<CompressOptions>) -> String {
@@ -47,10 +47,14 @@ fn assert_returned_scoping(
     let allocator = Allocator::default();
     let program = &mut Source::from_str(source_text, source_type, &allocator).parse().program;
     let scoping = SemanticBuilder::new().build(program).semantic.into_scoping();
-    let scoping = Compressor::new(&allocator)
-        .dead_code_elimination_returning_scoping(program, scoping, options);
+    let scoping = Compressor::new(&allocator).dead_code_elimination_returning_scoping(
+        program,
+        scoping,
+        options.clone(),
+    );
     assert_eq!(Codegen::new().build(program).code, expected);
     assert_matches_new_scoping(program, &scoping);
+    assert_second_run_matches(source_text, source_type, &options);
 }
 
 #[track_caller]
