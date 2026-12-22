@@ -16,6 +16,7 @@
 //! - `post_process.rs`: Visitor which post-processes deserializer code after minification.
 //! - `constants.rs`: Constants describing layout of the raw transfer buffer.
 //! - `context.rs`: Data which all the code that generates deserializers shares.
+//! - `parent.rs`: Which types' deserializers need the parent of the value they deserialize.
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::Program;
@@ -37,6 +38,7 @@ mod deser_name;
 mod enums;
 mod loc_field_adder;
 mod options;
+mod parent;
 mod pos;
 mod post_process;
 mod primitives;

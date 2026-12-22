@@ -6,7 +6,6 @@
 
 use crate::{
     codegen::DeriveId,
-    derives::estree::{get_struct_field_name, should_skip_field},
     schema::{Def, Schema, TypeDef},
 };
 
@@ -99,7 +98,7 @@ pub(super) fn generate_deser_expr(
                 TypeDef::Primitive(primitive_def) if is_string_type(primitive_def) => {
                     StructFieldPosition::After
                 }
-                _ if is_parent_free(type_def, ctx.schema) => StructFieldPosition::Before,
+                _ if !ctx.parent_types[type_def.id()] => StructFieldPosition::Before,
                 _ => StructFieldPosition::AfterAsParent,
             };
             (expr, None, position)
@@ -131,45 +130,6 @@ pub(super) fn is_inlined_type(type_def: &TypeDef, ctx: &Context) -> bool {
         }
         TypeDef::Box(_) | TypeDef::Pointer(_) => true,
         TypeDef::Cell(cell_def) => is_inlined_type(cell_def.inner_type(ctx.schema), ctx),
-        _ => false,
-    }
-}
-
-/// Returns `true` if a value of type `type_def` can never contain a node.
-///
-/// Such a value has no `parent` field to set, so it can be deserialized before the node which
-/// contains it is created, and inlined into that node's object literal.
-///
-/// Primitives, fieldless enums, and structs which have no `type` field and contain only such values,
-/// or are serialized by converters which are marked `raw_deser_inline`.
-pub(super) fn is_parent_free(type_def: &TypeDef, schema: &Schema) -> bool {
-    let is_inline_converter =
-        |converter_name: &str| schema.meta_by_name(converter_name).estree.raw_deser_inline;
-
-    match type_def.innermost_type(schema) {
-        TypeDef::Primitive(_) => true,
-        TypeDef::Enum(enum_def) => enum_def.is_fieldless(),
-        TypeDef::Struct(struct_def) => {
-            if !struct_def.estree.no_type {
-                return false;
-            }
-            if let Some(converter_name) = &struct_def.estree.via {
-                return is_inline_converter(converter_name);
-            }
-            struct_def.fields.iter().filter(|field| !should_skip_field(field, schema)).all(
-                |field| {
-                    if get_struct_field_name(field) == "type" {
-                        false
-                    } else if let Some(converter_name) = &field.estree.via {
-                        is_inline_converter(converter_name)
-                    } else {
-                        field.estree.from_span || is_parent_free(field.type_def(schema), schema)
-                    }
-                },
-            ) && struct_def.estree.add_fields.iter().all(|(field_name, converter_name)| {
-                field_name != "type" && is_inline_converter(converter_name)
-            })
-        }
         _ => false,
     }
 }

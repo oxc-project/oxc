@@ -17,6 +17,7 @@ use super::{
     deser_expr::generate_deser_expr,
     deser_name::DeserializeFunctionName,
     options::get_option_none_condition_and_offset,
+    parent::is_node_struct,
     pos::{PosExpr, pos_offset},
     post_process::INLINING_BARRIER,
     raw_deser::replace_placeholders,
@@ -145,6 +146,11 @@ impl<'s> StructDeserializerGenerator<'s> {
         self.generate_struct_fields(struct_def, 0, DeserializerType::Both);
 
         let needs_parent_field = self.fields.contains_key("type") && !struct_def.estree.no_parent;
+        assert!(
+            needs_parent_field == is_node_struct(struct_def),
+            "`is_node_struct` is incorrect for `{}`",
+            struct_def.name()
+        );
 
         let mut body = StructBody::default();
 

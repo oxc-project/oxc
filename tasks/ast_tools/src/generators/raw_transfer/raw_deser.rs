@@ -17,7 +17,7 @@ use crate::{
 
 use super::{
     context::Context,
-    deser_expr::{generate_deser_expr, is_inlined_type, is_parent_free},
+    deser_expr::{generate_deser_expr, is_inlined_type},
     deser_name::DeserializeFunctionName,
     pos::{PosExpr, pos_offset},
     vecs::VEC_LEN_FIELD_OFFSET,
@@ -244,8 +244,9 @@ static DESER_POS_ARG_REGEX: Lazy<Regex> =
 /// Arguments are:
 ///
 /// 1. Position of the `Type`.
-/// 2. Parent of nodes which the `Type` contains. Required if a `Type` can contain a node
-///    (see [`is_parent_free`]), and not allowed otherwise. It's not used yet, and is discarded.
+/// 2. Parent of nodes which the `Type` contains. Required if `Type`'s deserializer needs
+///    the parent (see `get_parent_types`), and not allowed otherwise.
+///    It's not used yet, and is discarded.
 /// 3. Array to push elements onto. Optional, and only allowed if `Type` is a `Vec` which is
 ///    a concat target.
 ///
@@ -331,7 +332,7 @@ impl<'s> DeserReplacer<'s> {
         let type_def = self.ctx.schema.type_by_name(type_name);
 
         // Check the call has the right number of arguments
-        let takes_parent = !is_parent_free(type_def, self.ctx.schema);
+        let takes_parent = self.ctx.parent_types[type_def.id()];
         let takes_arr = matches!(
             type_def,
             TypeDef::Vec(vec_def) if self.ctx.concat_target_vec_ids.contains(&vec_def.id)
