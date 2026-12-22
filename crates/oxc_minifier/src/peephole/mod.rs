@@ -24,6 +24,8 @@ mod remove_unused_private_members;
 mod replace_known_methods;
 mod substitute_alternate_syntax;
 
+use std::marker::PhantomData;
+
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
 use oxc_allocator::{ArenaVec, TakeIn};
@@ -33,7 +35,10 @@ use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
 use oxc_ecmascript::side_effects::MayHaveSideEffectsContext;
 use oxc_span::GetSpan;
 
-use crate::{Traverse, TraverseCtx, state::BodyFrame};
+use crate::{
+    Traverse, TraverseCtx,
+    state::{BodyFrame, FullMode, MinifierState, Mode},
+};
 
 pub use self::inline_function::PlacementBindings;
 pub use self::inline_object::ObjectReads;
@@ -42,16 +47,22 @@ pub use self::normalize::{Normalize, NormalizeOptions};
 
 /// Stateless peephole optimizer. Configuration and the per-pass
 /// `PassChanges` accumulator live on `MinifierState`.
-pub struct PeepholeOptimizations;
+pub struct PeepholeOptimizations<M = FullMode>(PhantomData<M>);
 
-impl<'a> PeepholeOptimizations {
-    pub fn commutative_pair<'x, A, F, G, RetF: 'x, RetG: 'x>(
+impl<M> Default for PeepholeOptimizations<M> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<'a, M: Mode> PeepholeOptimizations<M> {
+    pub fn commutative_pair<'x, A, CheckF, G, RetF: 'x, RetG: 'x>(
         pair: (&'x A, &'x A),
-        check_a: F,
+        check_a: CheckF,
         check_b: G,
     ) -> Option<(RetF, RetG)>
     where
-        F: Fn(&'x A) -> Option<RetF>,
+        CheckF: Fn(&'x A) -> Option<RetF>,
         G: Fn(&'x A) -> Option<RetG>,
     {
         match check_a(pair.0) {
@@ -91,7 +102,10 @@ impl<'a> PeepholeOptimizations {
     /// cycle — handled at program scope by starting the root prelude unsafe when
     /// the module has loaders (see `enter_program`).
     /// Type-only declarations (`type`, `interface`) are erased and never run.
-    fn is_declarative_body_statement(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn is_declarative_body_statement(
+        stmt: &Statement<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         match stmt {
             Statement::EmptyStatement(_)
             | Statement::ImportDeclaration(_)
@@ -134,7 +148,10 @@ impl<'a> PeepholeOptimizations {
     /// declarations are inert, and a `var`/`let`/`const` is declarative only when
     /// every declarator is a simple binding with an inert initializer.
     /// Classes, enums, and TS modules run user code, so they are not declarative.
-    fn is_declarative_declaration(decl: &Declaration<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn is_declarative_declaration(
+        decl: &Declaration<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         match decl {
             Declaration::FunctionDeclaration(_)
             | Declaration::TSTypeAliasDeclaration(_)
@@ -152,7 +169,7 @@ impl<'a> PeepholeOptimizations {
 
     fn is_declarative_variable_declarator(
         decl: &VariableDeclarator<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         if !matches!(decl.id, BindingPattern::BindingIdentifier(_)) {
             return false;
@@ -162,7 +179,7 @@ impl<'a> PeepholeOptimizations {
         })
     }
 
-    fn in_declarative_prelude(ctx: &TraverseCtx<'a>) -> bool {
+    fn in_declarative_prelude(ctx: &TraverseCtx<'a, MinifierState<'a, M>>) -> bool {
         let frame = ctx.state.body_frames.last();
         !frame.hoisted_var_inlining_unsafe && frame.scope_id == ctx.current_scope_id()
     }
@@ -192,7 +209,7 @@ impl<'a> PeepholeOptimizations {
     /// which would change the semantics.
     pub fn member_object_may_be_mutated(
         assignment_target: &AssignmentTarget<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let object = match assignment_target {
             AssignmentTarget::ComputedMemberExpression(member_expr) => &member_expr.object,
@@ -211,7 +228,7 @@ impl<'a> PeepholeOptimizations {
     /// simple identifier/this reference.
     pub fn is_expression_that_reference_may_change(
         expr: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         match expr {
             Expression::Identifier(id) => {
@@ -233,7 +250,10 @@ impl<'a> PeepholeOptimizations {
     /// Only variable declarators have cached values (populated during
     /// `exit_variable_declarator` → `init_symbol_value`); function declarations
     /// and other binding kinds still take the fallback path.
-    fn symbol_value_may_change(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    fn symbol_value_may_change(
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let scoping = ctx.scoping();
         if scoping.symbol_flags(symbol_id).is_import()
             || (ctx.source_type().is_script()
@@ -257,7 +277,10 @@ impl<'a> PeepholeOptimizations {
     /// binding cannot be initialized mid-suspension, so it stays inlinable.
     ///
     /// <https://github.com/rolldown/rolldown/issues/9959>
-    fn is_closed_over_block_scoped_read(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    fn is_closed_over_block_scoped_read(
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let scoping = ctx.scoping();
         if !scoping.symbol_flags(symbol_id).is_block_scoped() {
             return false;
@@ -269,7 +292,10 @@ impl<'a> PeepholeOptimizations {
 
     /// Whether moving this identifier read earlier could observe a different
     /// value or enter a closed-over lexical's TDZ.
-    fn identifier_read_blocks_reorder(id: &IdentifierReference<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn identifier_read_blocks_reorder(
+        id: &IdentifierReference<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let symbol_id = ctx.scoping().get_reference(id.reference_id()).symbol_id();
         symbol_id.is_none_or(|symbol_id| {
             Self::symbol_value_may_change(symbol_id, ctx)
@@ -281,7 +307,10 @@ impl<'a> PeepholeOptimizations {
     /// a different binding value. This includes ordinary mutation and closed-over
     /// lexicals that could still be in their TDZ (e.g. `v.x = await f()` or
     /// `obj[v] = await f()`).
-    fn member_part_blocks_reorder(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn member_part_blocks_reorder(
+        expr: &Expression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         match expr {
             Expression::Identifier(id) => Self::identifier_read_blocks_reorder(id, ctx),
             Expression::ThisExpression(this_expr) => {
@@ -317,7 +346,10 @@ impl<'a> PeepholeOptimizations {
     /// `ToPropertyKey` still happens afterward. A scope-independent literal or
     /// a stable simple reference is therefore safe regardless of its value type.
     /// <https://tc39.es/ecma262/#sec-evaluate-property-access-with-expression-key>
-    fn computed_key_blocks_reorder(key: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn computed_key_blocks_reorder(
+        key: &Expression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         !key.is_literal_value(false, ctx) && Self::member_part_blocks_reorder(key, ctx)
     }
 
@@ -327,7 +359,7 @@ impl<'a> PeepholeOptimizations {
     fn read_crosses_function_boundary(
         read_scope: ScopeId,
         stop_scope: ScopeId,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let scoping = ctx.scoping();
         scoping
@@ -337,8 +369,12 @@ impl<'a> PeepholeOptimizations {
     }
 }
 
-impl<'a> Traverse<'a> for PeepholeOptimizations {
-    fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
+impl<'a, M: Mode> Traverse<'a, MinifierState<'a, M>> for PeepholeOptimizations<M> {
+    fn enter_program(
+        &mut self,
+        program: &mut Program<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         // Any module loader (`import`, `export * from`, `export … from`) can, on a
         // cycle, evaluate a foreign module that observes a not-yet-assigned binding
         // our exports close over. So the program root starts its prelude "unsafe"
@@ -360,7 +396,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // traversal.
     }
 
-    fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn enter_function_body(
+        &mut self,
+        body: &mut FunctionBody<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let mut frame = BodyFrame::new(ctx.current_scope_id());
         if !ctx.current_scope_flags().is_strict_mode() {
             frame.annex_b_functions =
@@ -377,22 +417,34 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         ctx.state.body_frames.push(frame);
     }
 
-    fn exit_function_body(&mut self, _body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_function_body(
+        &mut self,
+        _body: &mut FunctionBody<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         ctx.state.body_frames.pop();
     }
 
-    fn enter_static_block(&mut self, block: &mut StaticBlock<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn enter_static_block(
+        &mut self,
+        block: &mut StaticBlock<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         ctx.state.body_frames.push(BodyFrame::new(block.scope_id()));
     }
 
-    fn exit_static_block(&mut self, _block: &mut StaticBlock<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_static_block(
+        &mut self,
+        _block: &mut StaticBlock<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         ctx.state.body_frames.pop();
     }
 
     fn enter_arrow_function_body(
         &mut self,
         body: &mut ArrowFunctionBody<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let Some(expr) = body.as_expression() else { return };
         let mut frame = BodyFrame::new(ctx.current_scope_id());
@@ -405,7 +457,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_arrow_function_body(
         &mut self,
         body: &mut ArrowFunctionBody<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let Some(expr) = body.as_expression_mut() else { return };
         if let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take() {
@@ -420,7 +472,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         ctx.state.body_frames.pop();
     }
 
-    fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_program(
+        &mut self,
+        program: &mut Program<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         ObjectReads::finish_pass(ctx);
         // skip merging import / export for cjs and scripts as they can't contain import stmt
         if !ctx.source_type().is_script() && !ctx.source_type().is_commonjs() {
@@ -434,7 +490,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_statements(
         &mut self,
         stmts: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.parent().is_function_body()
             && let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take()
@@ -450,11 +506,19 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         ctx.state.reprocessing_statements = was_reprocessing;
     }
 
-    fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn enter_statement(
+        &mut self,
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         Self::keep_track_of_pure_functions(stmt, ctx);
     }
 
-    fn exit_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_statement(
+        &mut self,
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.is_tree_shake_only() {
             match stmt {
                 Statement::BlockStatement(_) => Self::try_optimize_block(stmt, ctx),
@@ -557,7 +621,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         }
     }
 
-    fn exit_for_statement(&mut self, stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_for_statement(
+        &mut self,
+        stmt: &mut ForStatement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.is_tree_shake_only() {
             return;
         }
@@ -565,7 +633,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         Self::minimize_for_statement(stmt, ctx);
     }
 
-    fn exit_return_statement(&mut self, stmt: &mut ReturnStatement<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_return_statement(
+        &mut self,
+        stmt: &mut ReturnStatement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.is_tree_shake_only() {
             return;
         }
@@ -575,7 +647,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_variable_declaration(
         &mut self,
         decl: &mut VariableDeclaration<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.is_tree_shake_only() {
             return;
@@ -595,7 +667,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_variable_declarator(
         &mut self,
         decl: &mut VariableDeclarator<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::init_symbol_value(decl, ctx);
         // Per-declarator update of the body-unsafe flag. Catches multi-declarator
@@ -612,18 +684,26 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn enter_identifier_reference(
         &mut self,
         ident: &mut IdentifierReference<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
             ctx.state.symbols.seen_references.set_bit(symbol_id.index());
         }
     }
 
-    fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn enter_expression(
+        &mut self,
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         Self::unwrap_iife_with_local(expr, ctx);
     }
 
-    fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_expression(
+        &mut self,
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         // Tree-shaking mode: fewer passes than full minify below. Only the ones
         // that remove code, plus the constant folds those removals need. The
         // folds stay on because the removal passes don't evaluate compound
@@ -773,13 +853,21 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         }
     }
 
-    fn enter_call_expression(&mut self, e: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn enter_call_expression(
+        &mut self,
+        e: &mut CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if !ctx.is_tree_shake_only() {
             Self::init_iife_parameter_values(e, ctx);
         }
     }
 
-    fn exit_call_expression(&mut self, e: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_call_expression(
+        &mut self,
+        e: &mut CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if !ctx.is_tree_shake_only() {
             Self::substitute_call_expression(e, ctx);
         }
@@ -788,14 +876,22 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         Normalize::set_no_side_effects_to_call_expr(e, ctx);
     }
 
-    fn exit_new_expression(&mut self, e: &mut NewExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_new_expression(
+        &mut self,
+        e: &mut NewExpression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if !ctx.is_tree_shake_only() {
             Self::substitute_new_expression(e, ctx);
         }
         Normalize::set_pure_or_no_side_effects_to_new_expr(e, ctx);
     }
 
-    fn exit_object_property(&mut self, prop: &mut ObjectProperty<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_object_property(
+        &mut self,
+        prop: &mut ObjectProperty<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.is_tree_shake_only() {
             return;
         }
@@ -805,7 +901,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_object_method_property(
         &mut self,
         prop: &mut ObjectMethodProperty<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.is_tree_shake_only() {
             return;
@@ -816,7 +912,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_assignment_target_property(
         &mut self,
         node: &mut AssignmentTargetProperty<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.is_tree_shake_only() {
             return;
@@ -827,7 +923,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_assignment_target_property_property(
         &mut self,
         prop: &mut AssignmentTargetPropertyProperty<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.is_tree_shake_only() {
             return;
@@ -835,7 +931,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         Self::substitute_assignment_target_property_property(prop, ctx);
     }
 
-    fn exit_binding_property(&mut self, prop: &mut BindingProperty<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_binding_property(
+        &mut self,
+        prop: &mut BindingProperty<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.is_tree_shake_only() {
             return;
         }
@@ -845,7 +945,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_method_definition(
         &mut self,
         prop: &mut MethodDefinition<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.is_tree_shake_only() {
             return;
@@ -856,7 +956,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_property_definition(
         &mut self,
         prop: &mut PropertyDefinition<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.is_tree_shake_only() {
             return;
@@ -867,7 +967,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_accessor_property(
         &mut self,
         prop: &mut AccessorProperty<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.is_tree_shake_only() {
             return;
@@ -878,7 +978,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_member_expression(
         &mut self,
         expr: &mut MemberExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.is_tree_shake_only() {
             return;
@@ -886,14 +986,22 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         Self::convert_to_dotted_properties(expr, ctx);
     }
 
-    fn enter_class_body(&mut self, _body: &mut ClassBody<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn enter_class_body(
+        &mut self,
+        _body: &mut ClassBody<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.is_tree_shake_only() {
             return;
         }
         ctx.state.private_member_usage.enter_class();
     }
 
-    fn exit_class_body(&mut self, body: &mut ClassBody<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_class_body(
+        &mut self,
+        body: &mut ClassBody<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.is_tree_shake_only() {
             return;
         }
@@ -902,7 +1010,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         ctx.state.private_member_usage.exit_class(Self::declared_private_member_names(body));
     }
 
-    fn exit_catch_clause(&mut self, catch: &mut CatchClause<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_catch_clause(
+        &mut self,
+        catch: &mut CatchClause<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.is_tree_shake_only() {
             return;
         }
@@ -912,7 +1024,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_private_field_expression(
         &mut self,
         node: &mut PrivateFieldExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.is_tree_shake_only() {
             return;
@@ -923,7 +1035,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_private_in_expression(
         &mut self,
         node: &mut PrivateInExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.is_tree_shake_only() {
             return;

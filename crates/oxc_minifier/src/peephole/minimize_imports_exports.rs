@@ -11,10 +11,11 @@ use oxc_str::JSStr;
 use oxc_syntax::symbol::SymbolId;
 
 use crate::TraverseCtx;
+use crate::state::{MinifierState, Mode};
 
 use crate::peephole::PeepholeOptimizations;
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// Check whether two import declarations can be merged.
     fn can_merge_imports(first: &ImportDeclaration<'a>, second: &ImportDeclaration<'a>) -> bool {
         if first.phase != second.phase
@@ -62,7 +63,7 @@ impl<'a> PeepholeOptimizations {
     /// export. This allows multiple default bindings in one import clause.
     fn default_to_named_import(
         default_specifier: ImportDeclarationSpecifier<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> ImportDeclarationSpecifier<'a> {
         let ImportDefaultSpecifier(default_specifier) = default_specifier else {
             unreachable!();
@@ -80,7 +81,7 @@ impl<'a> PeepholeOptimizations {
     fn merge_specifiers(
         target: &mut ImportDeclaration<'a>,
         source: &mut ImportDeclaration<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let Some(mut specifiers) = source.specifiers.take() else { return };
         let Some(existing) = &mut target.specifiers else {
@@ -108,7 +109,10 @@ impl<'a> PeepholeOptimizations {
     /// import { foo, baz } from "module";
     /// import { bar } from "other";
     /// ```
-    pub fn merge_imports(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+    pub fn merge_imports(
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let mut import_cache: ArenaHashMap<'a, JSStr<'a>, ArenaVec<'a, usize>> =
             ArenaHashMap::new_in(ctx.allocator());
         Self::merge_statements(stmts, |before, stmt| {
@@ -134,7 +138,7 @@ impl<'a> PeepholeOptimizations {
     fn can_reexport(
         specifiers: &[ImportDeclarationSpecifier<'a>],
         export_count: usize,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         // Every local export must refer to one of the imported bindings, and
         // every imported binding must be used exactly by this export.
@@ -179,7 +183,10 @@ impl<'a> PeepholeOptimizations {
     /// The import declaration can only be removed when all of its bindings are
     /// represented by the export and have no other references. This also keeps
     /// direct `eval` from observing a binding that is removed here.
-    pub fn merge_import_export(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+    pub fn merge_import_export(
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if ctx.scoping().root_scope_flags().contains_direct_eval()
             || !stmts.iter().any(|stmt| matches!(stmt, Statement::ExportNamedDeclaration(_)))
         {
@@ -207,7 +214,8 @@ impl<'a> PeepholeOptimizations {
             if export.export_kind.is_type() {
                 return false;
             }
-            let binding = |specifier: &ExportSpecifier<'a>, ctx: &TraverseCtx<'a>| {
+            let binding = |specifier: &ExportSpecifier<'a>,
+                           ctx: &TraverseCtx<'a, MinifierState<'a, M>>| {
                 let ModuleExportName::IdentifierReference(id) = &specifier.local else {
                     return None;
                 };

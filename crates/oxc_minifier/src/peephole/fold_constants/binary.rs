@@ -15,15 +15,19 @@ use oxc_syntax::{
 };
 
 use super::super::PeepholeOptimizations;
-use crate::{TraverseCtx, generated::ancestor::Ancestor};
+use crate::{
+    TraverseCtx,
+    generated::ancestor::Ancestor,
+    state::{MinifierState, Mode},
+};
 
 /// `Number.MAX_SAFE_INTEGER`
 pub(super) const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     fn extract_numeric_values(
         e: &BinaryExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<(f64, f64)> {
         if let (Expression::NumericLiteral(left), Expression::NumericLiteral(right)) =
             (&e.left, &e.right)
@@ -61,7 +65,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     #[expect(clippy::float_cmp)]
-    pub fn fold_binary_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn fold_binary_expr(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::BinaryExpression(e) = expr else { return };
         // Do not fold `1/0` and `-1/0`: codegen prints the non-finite numbers
         // in exactly this form, so like `!0` and `void 0` above, folding them
@@ -193,7 +200,7 @@ impl<'a> PeepholeOptimizations {
 
     fn try_fold_shorter_numeric_expression(
         e: &BinaryExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let original_len = Self::binary_numeric_expression_size_lower_bound(e)?;
         let result = e.evaluate_value(ctx)?.into_number()?;
@@ -203,7 +210,7 @@ impl<'a> PeepholeOptimizations {
 
     fn try_fold_arithmetic(
         e: &BinaryExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         // The size check also handles nested expressions that extract_numeric_values skips.
         if matches!(e.operator, BinaryOperator::Multiplication | BinaryOperator::Division)
@@ -234,7 +241,7 @@ impl<'a> PeepholeOptimizations {
 
     fn try_fold_safe_integer_numeric_expression(
         e: &BinaryExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let result = e.evaluate_value(ctx)?.into_number()?;
         let is_safe_integer = result.fract() == 0.0 && result.abs() <= MAX_SAFE_INTEGER;
@@ -263,7 +270,7 @@ impl<'a> PeepholeOptimizations {
     /// * `(A ± c1) ± c2` -> `A ± c`, or `A` when the offsets cancel out
     pub(super) fn try_fold_int32_add_sub(
         e: &mut BinaryExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         // `A` is within `[-2^31, 2^32 - 1]`, so `A + k` for an integer `k` up to this bound is an
         // integer within `[-MAX_SAFE_INTEGER, MAX_SAFE_INTEGER]`, which IEEE-754 computes exactly.
@@ -329,7 +336,7 @@ impl<'a> PeepholeOptimizations {
     /// converted with the shorter unary `+` instead.
     fn try_fold_numeric_identity(
         e: &mut BinaryExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         // This only shrinks code, so it is left out of tree-shake-only mode.
         if ctx.is_tree_shake_only() {
@@ -399,7 +406,10 @@ impl<'a> PeepholeOptimizations {
     /// How an expression with `precedence` would be printed in place of the current node:
     /// `Some(true)` right after a `+` character, so that a leading `+` needs a space,
     /// `Some(false)` after anything else, and `None` wrapped in parentheses.
-    fn printed_after_plus(ctx: &TraverseCtx<'a>, mut precedence: Precedence) -> Option<bool> {
+    fn printed_after_plus(
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+        mut precedence: Precedence,
+    ) -> Option<bool> {
         for ancestor in ctx.ancestors() {
             match ancestor {
                 // Printed first in `A op B`, so whatever precedes `A op B` precedes it.
@@ -440,7 +450,7 @@ impl<'a> PeepholeOptimizations {
 
     fn try_fold_left_child_op(
         e: &mut BinaryExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let op = e.operator;
         debug_assert!(matches!(
@@ -487,7 +497,10 @@ impl<'a> PeepholeOptimizations {
         ))
     }
 
-    pub fn fold_binary_typeof_comparison(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn fold_binary_typeof_comparison(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::BinaryExpression(e) = expr else { return };
         // `typeof a == typeof a` -> `true`, `typeof a != typeof a` -> `false`
         if e.operator.is_equality()

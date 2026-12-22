@@ -3,12 +3,16 @@ use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
 use crate::TraverseCtx;
+use crate::state::{MinifierState, Mode};
 
 use super::PeepholeOptimizations;
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// `mangleFor`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_parser.go#L9801>
-    pub fn minimize_for_statement(for_stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn minimize_for_statement(
+        for_stmt: &mut ForStatement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let mut first = &for_stmt.body;
         if let Statement::BlockStatement(block_stmt) = first {
             if let Some(b) = block_stmt.body.first() {
@@ -116,7 +120,7 @@ impl<'a> PeepholeOptimizations {
         span: Span,
         body: Option<Statement<'a>>,
         replace: Option<Statement<'a>>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Statement<'a> {
         match body {
             Some(Statement::BlockStatement(mut block_stmt)) if !block_stmt.body.is_empty() => {

@@ -1,3 +1,5 @@
+use std::marker::PhantomData;
+
 use rustc_hash::FxHashSet;
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, BitSet};
@@ -25,11 +27,31 @@ pub enum CompressionMode {
     TreeShakeOnly,
 }
 
+/// Compile-time counterpart of [`CompressionMode`]. Each pipeline gets its own
+/// copy of the traversal, so a mode check is a constant and the code that a
+/// pipeline cannot reach is dropped.
+pub trait Mode {
+    const TREE_SHAKE_ONLY: bool;
+}
+
+/// See [`CompressionMode::Full`].
+pub struct FullMode;
+
+impl Mode for FullMode {
+    const TREE_SHAKE_ONLY: bool = false;
+}
+
+/// See [`CompressionMode::TreeShakeOnly`].
+pub struct TreeShakeOnlyMode;
+
+impl Mode for TreeShakeOnlyMode {
+    const TREE_SHAKE_ONLY: bool = true;
+}
+
 /// Immutable configuration shared by all compression passes in one run.
 struct CompressionConfig {
     source_type: SourceType,
     options: CompressOptions,
-    mode: CompressionMode,
     /// Start offsets of calls marked `@__NOINLINE__`, shared across passes.
     no_inline: FxHashSet<u32>,
 }
@@ -128,9 +150,11 @@ impl BodyFrame<'_> {
     }
 }
 
-pub struct MinifierState<'a> {
-    /// Source semantics, compression options, and pipeline selection fixed for
-    /// the lifetime of this run.
+pub struct MinifierState<'a, M: Mode = FullMode> {
+    mode: PhantomData<M>,
+
+    /// Source semantics and compression options fixed for the lifetime of this
+    /// run.
     config: CompressionConfig,
 
     comment_moves: Option<Vec<(NodeId, NodeId)>>,
@@ -173,11 +197,13 @@ pub struct MinifierState<'a> {
     pub(crate) oracle_journal: crate::oracle_journal::OracleJournal,
 }
 
-impl<'a> MinifierState<'a> {
+pub type FullState<'a> = MinifierState<'a, FullMode>;
+pub type DceState<'a> = MinifierState<'a, TreeShakeOnlyMode>;
+
+impl<'a, M: Mode> MinifierState<'a, M> {
     pub(crate) fn new(
         program: &Program<'a>,
         options: CompressOptions,
-        mode: CompressionMode,
         scoping: &Scoping,
         allocator: &'a Allocator,
     ) -> Self {
@@ -190,7 +216,8 @@ impl<'a> MinifierState<'a> {
             .collect();
         let symbols = SymbolState::new(source_type, &options, scoping, allocator);
         Self {
-            config: CompressionConfig { source_type, options, mode, no_inline },
+            mode: PhantomData,
+            config: CompressionConfig { source_type, options, no_inline },
             comment_moves: (!program.comments.is_empty()).then(Vec::new),
             preserved_comments: PreservedComments::new(&program.comments),
             symbols,
@@ -217,7 +244,7 @@ impl<'a> MinifierState<'a> {
     /// prototype state, so with the knob left on nothing reads the effects and
     /// seeding is skipped.
     pub(crate) fn should_track_member_write_effects(&self) -> bool {
-        !self.is_tree_shake_only() || !self.options().treeshake.property_write_side_effects
+        !Self::is_tree_shake_only() || !self.options().treeshake.property_write_side_effects
     }
 
     pub(crate) fn is_no_inline(&self, span: Span) -> bool {
@@ -267,8 +294,8 @@ impl<'a> MinifierState<'a> {
         self.config.source_type
     }
 
-    pub(crate) fn is_tree_shake_only(&self) -> bool {
-        matches!(self.config.mode, CompressionMode::TreeShakeOnly)
+    pub(crate) fn is_tree_shake_only() -> bool {
+        M::TREE_SHAKE_ONLY
     }
 
     /// Request another peephole traversal after the current pass completes.

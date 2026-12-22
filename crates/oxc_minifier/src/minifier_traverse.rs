@@ -7,10 +7,10 @@ use crate::{
     generated::{ancestor::Ancestor, walk::walk_ast},
 };
 
-pub fn traverse_mut_with_ctx<'a, Tr: Traverse<'a>>(
+pub fn traverse_mut_with_ctx<'a, State, Tr: Traverse<'a, State>>(
     traverser: &mut Tr,
     program: &mut Program<'a>,
-    ctx: &mut ReusableTraverseCtx<'a>,
+    ctx: &mut ReusableTraverseCtx<'a, State>,
 ) {
     let next_node_id = program.next_node_id;
     let program = ptr::from_mut(program);

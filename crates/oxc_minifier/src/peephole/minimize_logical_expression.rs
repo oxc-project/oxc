@@ -4,11 +4,15 @@ use oxc_compat::ESFeature;
 use oxc_span::{ContentEq, GetSpan, SPAN};
 
 use crate::TraverseCtx;
+use crate::state::{MinifierState, Mode};
 
 use super::PeepholeOptimizations;
 
-impl<'a> PeepholeOptimizations {
-    pub fn minimize_logical_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
+    pub fn minimize_logical_expression(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::LogicalExpression(e) = expr else { return };
         // `x && x`, `x || x` and `x ?? x` all return the first value when
         // reading the binding again cannot run user code.
@@ -41,7 +45,7 @@ impl<'a> PeepholeOptimizations {
     /// - `document.all == null` is `true`
     fn try_compress_is_null_or_undefined(
         expr: &mut LogicalExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let op = expr.operator;
         let target_ops = match op {
@@ -88,7 +92,7 @@ impl<'a> PeepholeOptimizations {
         right: &mut Expression<'a>,
         span: Span,
         (find_op, replace_op): (BinaryOperator, BinaryOperator),
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         enum Nullish {
             Null(Span),
@@ -149,7 +153,7 @@ impl<'a> PeepholeOptimizations {
     pub fn has_no_side_effect_for_evaluation_same_target(
         assignment_target: &AssignmentTarget<'a>,
         expr: &Expression,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         if let (
             AssignmentTarget::AssignmentTargetIdentifier(write_id_ref),
@@ -202,7 +206,7 @@ impl<'a> PeepholeOptimizations {
     pub fn can_compress_to_logical_assignment(
         assignment_target: &AssignmentTarget<'a>,
         read_expr: &Expression,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         Self::has_no_side_effect_for_evaluation_same_target(assignment_target, read_expr, ctx)
             && !Self::member_object_may_be_mutated(assignment_target, ctx)
@@ -213,7 +217,7 @@ impl<'a> PeepholeOptimizations {
     /// Also `a || (foo, bar, a = b)` to `a ||= (foo, bar, b)`
     fn try_compress_logical_expression_to_assignment_expression(
         expr: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if !ctx.supports_feature(ESFeature::ES2021LogicalAssignmentOperators) {
             return;

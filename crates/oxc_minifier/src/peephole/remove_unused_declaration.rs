@@ -1,5 +1,9 @@
 use super::{PeepholeOptimizations, remove_unused_expression::ClassRemovability};
-use crate::{CompressOptionsUnused, TraverseCtx, traverse_context::redeclared_symbols};
+use crate::{
+    CompressOptionsUnused, TraverseCtx,
+    state::{MinifierState, Mode},
+    traverse_context::redeclared_symbols,
+};
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
     BoundNames,
@@ -7,8 +11,10 @@ use oxc_ecmascript::{
 };
 use oxc_syntax::symbol::SymbolId;
 
-impl<'a> PeepholeOptimizations {
-    pub(super) fn can_remove_unused_declarators(ctx: &TraverseCtx<'a>) -> bool {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
+    pub(super) fn can_remove_unused_declarators(
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         ctx.options().unused != CompressOptionsUnused::Keep
             && !Self::is_script_root_scope(ctx)
             && !ctx.scoping().root_scope_flags().contains_direct_eval()
@@ -19,14 +25,20 @@ impl<'a> PeepholeOptimizations {
     /// pair `is_implicitly_observable` with their own count thresholds,
     /// because some runtime semantics can observe a binding independently of
     /// resolved references.
-    pub(super) fn symbol_is_unused_by_count(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn symbol_is_unused_by_count(
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         !ctx.state.symbols.is_implicitly_observable(symbol_id)
             && ctx.symbol_has_no_live_references(symbol_id)
     }
 
     /// Function declarations additionally consume graph deadness, allowing
     /// self- and mutually-recursive cycles to be removed.
-    fn function_has_no_live_references(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    fn function_has_no_live_references(
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         Self::symbol_is_unused_by_count(symbol_id, ctx)
             || ctx.state.symbols.function_is_dead(symbol_id)
     }
@@ -45,7 +57,7 @@ impl<'a> PeepholeOptimizations {
     fn self_recursive_function_declarator_is_unused(
         decl: &VariableDeclarator<'a>,
         symbol_id: SymbolId,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let Some(function_scope_id) = decl.init.as_ref().and_then(|init| match init {
             Expression::FunctionExpression(function) => function.scope_id.get(),
@@ -75,7 +87,7 @@ impl<'a> PeepholeOptimizations {
     /// the declarator has been reduced to a bare class expression.
     fn class_initializer_name_needs_to_be_kept(
         decl: &VariableDeclarator<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let Some(init) = &decl.init else { return false };
         if !ctx.is_expression_whose_name_needs_to_be_kept(init) {
@@ -87,7 +99,10 @@ impl<'a> PeepholeOptimizations {
         matches!(Self::classify_class_removability(class, ctx), ClassRemovability::Keep)
     }
 
-    fn is_sync_iterator_expr(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn is_sync_iterator_expr(
+        expr: &Expression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         match expr {
             Expression::ArrayExpression(_)
             | Expression::StringLiteral(_)
@@ -110,7 +125,7 @@ impl<'a> PeepholeOptimizations {
     pub fn should_remove_unused_declarator(
         decl: &VariableDeclarator<'a>,
         kind: VariableDeclarationKind,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         if !Self::can_remove_unused_declarators(ctx) {
             return false;
@@ -167,7 +182,7 @@ impl<'a> PeepholeOptimizations {
     /// identity drops may have skipped the original subtree's drop walk.
     pub fn remove_unused_variable_declaration(
         mut stmt: Statement<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Statement<'a>> {
         let Statement::VariableDeclaration(var_decl) = &mut stmt else { return Some(stmt) };
         if !Self::can_remove_unused_declarators(ctx) {
@@ -198,7 +213,10 @@ impl<'a> PeepholeOptimizations {
         Some(stmt)
     }
 
-    pub fn remove_unused_function_declaration(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn remove_unused_function_declaration(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::FunctionDeclaration(f) = stmt else { return };
         if ctx.options().unused == CompressOptionsUnused::Keep {
             return;
@@ -221,7 +239,10 @@ impl<'a> PeepholeOptimizations {
         ctx.replace_statement(stmt, new_stmt);
     }
 
-    pub fn remove_unused_class_declaration(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn remove_unused_class_declaration(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::ClassDeclaration(c) = stmt else { return };
         if ctx.options().unused == CompressOptionsUnused::Keep {
             return;
@@ -247,7 +268,7 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Whether bindings in the current scope are visible to later scripts.
-    pub fn is_script_root_scope(ctx: &TraverseCtx<'a>) -> bool {
+    pub fn is_script_root_scope(ctx: &TraverseCtx<'a, MinifierState<'a, M>>) -> bool {
         ctx.scoping.current_scope_id() == ctx.scoping().root_scope_id()
             && ctx.source_type().is_script()
     }
@@ -275,7 +296,10 @@ impl<'a> PeepholeOptimizations {
     /// import 'a'
     /// import 'b'
     /// ```
-    pub fn remove_unused_import_specifiers(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn remove_unused_import_specifiers(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::ImportDeclaration(import_decl) = stmt else { return };
 
         // `import {} from 'x'` -> `import 'x'`

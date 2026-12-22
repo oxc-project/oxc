@@ -7,7 +7,11 @@ use oxc_span::Span;
 use oxc_str::{JSStr, Str};
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
 
-use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
+use crate::{
+    CompressOptionsUnused, TraverseCtx,
+    generated::ancestor::Ancestor,
+    state::{MinifierState, Mode},
+};
 
 use super::PeepholeOptimizations;
 
@@ -25,7 +29,10 @@ enum AssignmentValue<'a> {
 }
 
 impl<'a> AssignmentValue<'a> {
-    fn from_expression(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> Option<Self> {
+    fn from_expression<M: Mode>(
+        expr: &Expression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> Option<Self> {
         Some(match expr {
             Expression::Identifier(read) => {
                 let id = PeepholeOptimizations::collapsible_local(read, ctx)?;
@@ -62,13 +69,13 @@ impl<'a> AssignmentValue<'a> {
     }
 }
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// Joins two expressions into a sequence, preserving evaluation order.
     pub fn join_sequence(
         span: Span,
         a: Expression<'a>,
         b: Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         if let Expression::SequenceExpression(mut sequence_expr) = a {
             // `(a, b); c`
@@ -134,7 +141,7 @@ impl<'a> PeepholeOptimizations {
         )
     }
 
-    fn can_merge_into_declaration(ctx: &TraverseCtx<'a>) -> bool {
+    fn can_merge_into_declaration(ctx: &TraverseCtx<'a, MinifierState<'a, M>>) -> bool {
         let parent = match ctx.parent() {
             Ancestor::ArrowFunctionExpressionBody(_) => {
                 return ctx.state.body_frames.last().iife_vars.is_some();
@@ -160,7 +167,10 @@ impl<'a> PeepholeOptimizations {
         Self::is_statement_body(parent)
     }
 
-    pub fn minimize_sequence_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn minimize_sequence_expression(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if !Self::starts_with_plain_assignment(expr) || !Self::can_merge_into_declaration(ctx) {
             Self::compact_sequence(expr, ctx);
         }
@@ -170,7 +180,10 @@ impl<'a> PeepholeOptimizations {
     /// or update into the first-evaluated read (excluding `delete`):
     /// - `U--, U === 0` -> `--U === 0`
     /// - `a = f(), !a` -> `!(a = f())`
-    pub(super) fn compact_sequence(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn compact_sequence(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::SequenceExpression(seq) = expr else { return };
         if seq.expressions.len() < 2 {
             return;
@@ -210,7 +223,7 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn collapse_trailing_assignment(
         prev: &mut Expression<'a>,
         next: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let Expression::SequenceExpression(seq) = prev else {
             return prev.is_assignment() && Self::collapse_adjacent_expressions(prev, next, ctx);
@@ -239,7 +252,7 @@ impl<'a> PeepholeOptimizations {
     fn collapse_adjacent_expressions(
         prev: &mut Expression<'a>,
         mut next: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let target = match prev {
             Expression::SequenceExpression(_) => {
@@ -291,7 +304,7 @@ impl<'a> PeepholeOptimizations {
     fn can_elide_local_read(
         assign: &AssignmentExpression<'a>,
         symbol_id: SymbolId,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         if ctx.options().unused != CompressOptionsUnused::Remove || !assign.operator.is_assign() {
             return true;
@@ -306,7 +319,7 @@ impl<'a> PeepholeOptimizations {
         mut assign: &AssignmentExpression<'a>,
         source: SymbolId,
         copy: &AssignmentExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let value = match &copy.right {
             Expression::Identifier(read)
@@ -370,7 +383,7 @@ impl<'a> PeepholeOptimizations {
 
     fn collapsible_local_target(
         target: &SimpleAssignmentTarget<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<SymbolId> {
         let SimpleAssignmentTarget::AssignmentTargetIdentifier(target) = target else {
             return None;
@@ -380,7 +393,7 @@ impl<'a> PeepholeOptimizations {
 
     pub(super) fn collapsible_local(
         ident: &IdentifierReference<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<SymbolId> {
         let scoping = ctx.scoping();
         let reference = scoping.get_reference(ident.reference_id());
@@ -403,7 +416,7 @@ impl<'a> PeepholeOptimizations {
         mut expr: &'e mut Expression<'a>,
         symbol_id: SymbolId,
         allow_member: bool,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<&'e mut Expression<'a>> {
         loop {
             expr = match expr {
@@ -428,7 +441,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn can_reorder_write_object(object: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn can_reorder_write_object(
+        object: &Expression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::Identifier(ident) = object else { return false };
         let Some(id) = Self::collapsible_local(ident, ctx) else { return false };
         !ctx.state.symbols.references(id).has_writes()
@@ -443,7 +459,7 @@ impl<'a> PeepholeOptimizations {
 
     fn member_read_mut<'e>(
         expr: &'e mut Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<&'e mut Expression<'a>> {
         let call = match expr {
             Expression::AssignmentExpression(assign) => {

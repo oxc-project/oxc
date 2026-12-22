@@ -8,9 +8,13 @@ use oxc_syntax::operator::LogicalOperator;
 
 use super::super::PeepholeOptimizations;
 use crate::TraverseCtx;
+use crate::state::{MinifierState, Mode};
 
-impl<'a> PeepholeOptimizations {
-    pub fn fold_logical_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
+    pub fn fold_logical_expr(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::LogicalExpression(e) = expr else { return };
         match e.operator {
             LogicalOperator::And | LogicalOperator::Or => Self::try_fold_and_or(expr, ctx),
@@ -21,7 +25,10 @@ impl<'a> PeepholeOptimizations {
     /// Try to fold a AND / OR node.
     ///
     /// port from [closure-compiler](https://github.com/google/closure-compiler/blob/09094b551915a6487a980a783831cba58b5739d1/src/com/google/javascript/jscomp/PeepholeFoldConstants.java#L587)
-    pub fn try_fold_and_or(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_fold_and_or(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::LogicalExpression(logical_expr) = expr else {
             return;
         };
@@ -80,7 +87,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Try to fold a nullish coalesce `foo ?? bar`.
-    pub fn try_fold_coalesce(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_fold_coalesce(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::LogicalExpression(logical_expr) = expr else {
             return;
         };
@@ -114,7 +124,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn take_logical_left(e: Expression<'a>, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+    fn take_logical_left(
+        e: Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> Expression<'a> {
         let Expression::LogicalExpression(e) = e else { unreachable!() };
         ctx.drop_expression(&e.right);
         e.unbox().left
@@ -124,7 +137,7 @@ impl<'a> PeepholeOptimizations {
     /// `X && true`, `X || false`, `5 ?? **`
     fn unfold_left_from_logical_expression(
         e: Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         let Expression::LogicalExpression(e) = e else {
             unreachable!();
@@ -139,7 +152,7 @@ impl<'a> PeepholeOptimizations {
     /// `true && X`, `false || X`, `null ?? X`, `undefined ?? X`
     fn unfold_right_from_logical_expression(
         e: Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         let Expression::LogicalExpression(e) = e else {
             unreachable!();

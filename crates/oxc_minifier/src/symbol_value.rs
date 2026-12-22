@@ -3,6 +3,7 @@ use oxc_str::Ident;
 use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
 
 use crate::peephole::PeepholeOptimizations;
+use crate::state::FullMode;
 
 /// The kind of fresh value a binding was initialized with, or `None` when the
 /// value may alias another binding (or is untracked).
@@ -285,7 +286,7 @@ impl<'a> SymbolValue<'a> {
             ConstantValue::Number(value) if value.is_nan() => Some(3),
             ConstantValue::Number(value) if value.is_infinite() => Some(6),
             ConstantValue::Number(value) => {
-                PeepholeOptimizations::number_literal_source_len(*value)
+                PeepholeOptimizations::<FullMode>::number_literal_source_len(*value)
             }
             ConstantValue::String(s) => {
                 let chars = s.as_str()?.chars().map(|c| match c {
@@ -317,6 +318,7 @@ impl<'a> SymbolValue<'a> {
             3 => 5,
             _ => 3,
         };
-        PeepholeOptimizations::number_literal_source_len(value).is_some_and(|len| len <= max_len)
+        PeepholeOptimizations::<FullMode>::number_literal_source_len(value)
+            .is_some_and(|len| len <= max_len)
     }
 }

@@ -5,41 +5,51 @@ use oxc_semantic::ScopeFlags;
 use oxc_span::GetSpan;
 
 use crate::TraverseCtx;
+use crate::state::{MinifierState, Mode};
 
 use super::PeepholeOptimizations;
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// `MangleIf`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_parser/js_parser.go#L9860>
-    pub fn try_minimize_if(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn try_minimize_if(
+        stmt: &mut Statement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Statement::IfStatement(_) = stmt else { return };
         if Self::try_fold_conditional_var_declaration(stmt, ctx) {
             return;
         }
         let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
         let id = if_stmt.node_id();
-        let expression_statement = |span, expr, ctx: &TraverseCtx<'a>| {
+        let expression_statement = |span, expr, ctx: &TraverseCtx<'a, MinifierState<'a, M>>| {
             let replacement = Statement::new_expression_statement(span, expr, ctx);
             replacement.set_node_id(id);
             replacement
         };
 
-        let fold_to_logical = |stmt: Statement<'a>, ctx: &mut TraverseCtx<'a>| {
-            let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
-            let IfStatement { test, consequent, alternate, span, .. } = if_stmt.unbox();
-            let negated = Self::has_negated_result(&test);
-            let (branch, use_and) = if let Some(alternate) = alternate {
-                ctx.drop_statement(&consequent);
-                (alternate, negated)
-            } else {
-                (consequent, !negated)
+        let fold_to_logical =
+            |stmt: Statement<'a>, ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>| {
+                let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
+                let IfStatement { test, consequent, alternate, span, .. } = if_stmt.unbox();
+                let negated = Self::has_negated_result(&test);
+                let (branch, use_and) = if let Some(alternate) = alternate {
+                    ctx.drop_statement(&consequent);
+                    (alternate, negated)
+                } else {
+                    (consequent, !negated)
+                };
+                let Statement::ExpressionStatement(body) = branch else { unreachable!() };
+                let op = if use_and { LogicalOperator::And } else { LogicalOperator::Or };
+                let test = if negated { Self::minimize_not(span, test, ctx, true) } else { test };
+                let expr = Self::join_with_left_associative_op(
+                    span,
+                    op,
+                    test,
+                    body.unbox().expression,
+                    ctx,
+                );
+                expression_statement(span, expr, ctx)
             };
-            let Statement::ExpressionStatement(body) = branch else { unreachable!() };
-            let op = if use_and { LogicalOperator::And } else { LogicalOperator::Or };
-            let test = if negated { Self::minimize_not(span, test, ctx, true) } else { test };
-            let expr =
-                Self::join_with_left_associative_op(span, op, test, body.unbox().expression, ctx);
-            expression_statement(span, expr, ctx)
-        };
 
         // Flip empty consequent so the rest of the function can assume consequent is non-empty.
         if Self::is_statement_empty(&if_stmt.consequent) {
@@ -113,7 +123,7 @@ impl<'a> PeepholeOptimizations {
 
     fn try_fold_conditional_var_declaration(
         stmt: &mut Statement<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let Statement::IfStatement(if_stmt) = stmt else { return false };
         let Some(alternate) = &if_stmt.alternate else { return false };
@@ -213,7 +223,10 @@ impl<'a> PeepholeOptimizations {
 
     /// Wrap to avoid ambiguous else.
     /// `if (foo) if (bar) baz else quaz` ->  `if (foo) { if (bar) baz else quaz }`
-    fn wrap_to_avoid_ambiguous_else(if_stmt: &mut IfStatement<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn wrap_to_avoid_ambiguous_else(
+        if_stmt: &mut IfStatement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if let Statement::IfStatement(if2) = &if_stmt.consequent
             && if2.alternate.is_some()
         {

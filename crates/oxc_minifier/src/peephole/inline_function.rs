@@ -8,7 +8,11 @@ use oxc_str::{ArenaIdentHashSet, Ident, IdentHashSet};
 use oxc_syntax::{operator::UnaryOperator, scope::ScopeId, symbol::SymbolId};
 
 use super::PeepholeOptimizations;
-use crate::{TraverseCtx, symbol_value::SymbolValue};
+use crate::{
+    TraverseCtx,
+    state::{FullMode, MinifierState, Mode},
+    symbol_value::SymbolValue,
+};
 
 const MAX_FUNCTION_DEPTH: usize = 4;
 
@@ -32,11 +36,11 @@ struct PlacementScopes<'a> {
     functions: ArenaVec<'a, ScopeId>,
 }
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// Inline single-use functions and stable primitive initializers at their sole read.
     pub(super) fn inline_single_use_declarations(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if stmts.len() < 2
             || ctx.is_tree_shake_only()
@@ -109,10 +113,10 @@ impl<'a> PeepholeOptimizations {
 }
 
 impl Candidate {
-    fn collect<'a>(
+    fn collect<'a, M: Mode>(
         stmts: &[Statement<'a>],
         functions: ArenaVec<'a, ScopeId>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> (ArenaVec<'a, Self>, PlacementScopes<'a>) {
         let decl_scope_id = ctx.current_scope_id();
         let mut candidates = ArenaVec::new_in(ctx);
@@ -519,22 +523,24 @@ impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
     }
 }
 
-struct RecreatePrimitiveReads<'a, 's>(&'s mut TraverseCtx<'a>);
+struct RecreatePrimitiveReads<'a, 's, M: Mode = FullMode>(
+    &'s mut TraverseCtx<'a, MinifierState<'a, M>>,
+);
 
-impl<'a> VisitJsMut<'a> for RecreatePrimitiveReads<'a, '_> {
+impl<'a, M: Mode> VisitJsMut<'a> for RecreatePrimitiveReads<'a, '_, M> {
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
         let symbol_id = self.0.scoping().get_reference(ident.reference_id()).symbol_id().unwrap();
         self.0.replace_identifier_read(ident, ident.name, symbol_id);
     }
 }
 
-struct DeclarationInliner<'a, 's> {
+struct DeclarationInliner<'a, 's, M: Mode = FullMode> {
     scopes: &'s PlacementScopes<'a>,
     function_depth: usize,
     can_place_initializer: bool,
     destination: ScopeId,
     bindings: &'s mut PlacementBindings<'a>,
-    ctx: &'s mut TraverseCtx<'a>,
+    ctx: &'s mut TraverseCtx<'a, MinifierState<'a, M>>,
     candidates: &'s mut [Candidate],
     remaining: usize,
     /// Index of the statement being walked.
@@ -551,12 +557,12 @@ struct CallResultBinding<'a, 's> {
 }
 
 impl<'a> CallResultBinding<'a, '_> {
-    fn resolve_conflict(
+    fn resolve_conflict<M: Mode>(
         self,
         name: Ident<'a>,
         destination: ScopeId,
         bindings: &mut PlacementBindings<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<()> {
         let symbol_id = self.id.symbol_id();
         let scoping = ctx.scoping();
@@ -580,7 +586,7 @@ impl<'a> CallResultBinding<'a, '_> {
     }
 }
 
-impl<'a> DeclarationInliner<'a, '_> {
+impl<'a, M: Mode> DeclarationInliner<'a, '_, M> {
     /// Take a `var` initializer or replace a function declaration with an `EmptyStatement`.
     fn try_take_function(
         &mut self,
@@ -789,7 +795,7 @@ impl<'a> DeclarationInliner<'a, '_> {
     }
 }
 
-impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
+impl<'a, M: Mode> VisitJsMut<'a> for DeclarationInliner<'a, '_, M> {
     fn visit_statement(&mut self, it: &mut Statement<'a>) {
         if self.remaining == 0 {
             return;
@@ -973,7 +979,9 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
             || !self.scopes.blocks
             || !self.ctx.current_scope_flags().is_strict_mode()
             || (!self.ctx.state.private_member_usage.is_at_root()
-                && PeepholeOptimizations::declared_private_member_names(&it.body).next().is_some())
+                && PeepholeOptimizations::<FullMode>::declared_private_member_names(&it.body)
+                    .next()
+                    .is_some())
         {
             return;
         }

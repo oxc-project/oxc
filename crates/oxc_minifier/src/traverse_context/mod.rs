@@ -26,8 +26,9 @@ pub use dropped_subtree_collector::{RedeclaredBindings, as_direct_eval_call, red
 pub use reusable::ReusableTraverseCtx;
 pub use scoping::TraverseScoping;
 
-pub type MinifierTraverseCtx<'a> = TraverseCtx<'a, MinifierState<'a>>;
-pub type ReusableMinifierTraverseCtx<'a> = ReusableTraverseCtx<'a, MinifierState<'a>>;
+pub type MinifierTraverseCtx<'a, State = MinifierState<'a>> = TraverseCtx<'a, State>;
+pub type ReusableMinifierTraverseCtx<'a, State = MinifierState<'a>> =
+    ReusableTraverseCtx<'a, State>;
 
 /// Traverse context.
 ///

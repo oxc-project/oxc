@@ -3,14 +3,15 @@ use oxc_ecmascript::constant_evaluation::DetermineValueType;
 use oxc_span::GetSpan;
 
 use crate::TraverseCtx;
+use crate::state::{MinifierState, Mode};
 
 use super::PeepholeOptimizations;
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     pub fn minimize_not(
         span: Span,
         mut expr: Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
         boolean_context: bool,
     ) -> Expression<'a> {
         if Self::try_negate_expression(&mut expr, ctx, boolean_context) {
@@ -25,7 +26,7 @@ impl<'a> PeepholeOptimizations {
 
     pub fn try_negate_expression(
         expr: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
         boolean_context: bool,
     ) -> bool {
         match expr {
@@ -100,7 +101,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// `MaybeSimplifyNot`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L73>
-    pub fn minimize_unary(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn minimize_unary(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::UnaryExpression(e) = expr else { return };
         if e.operator.is_not() && Self::try_negate_expression(&mut e.argument, ctx, false) {
             ctx.replace_expression_with(expr, Self::unwrap_unary);
@@ -109,7 +113,10 @@ impl<'a> PeepholeOptimizations {
 
     /// Attempts to unwrap a `UnaryExpression` from an `Expression` enum variant, returning its argument.
     /// E.g. `!x` into `x`. The discarded `!` wrapper contains no references.
-    pub fn unwrap_unary(old: Expression<'a>, _ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+    pub fn unwrap_unary(
+        old: Expression<'a>,
+        _ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> Expression<'a> {
         let Expression::UnaryExpression(e) = old else { unreachable!() };
         e.unbox().argument
     }
@@ -190,7 +197,7 @@ impl<'a> PeepholeOptimizations {
     /// [`Self::de_morgan_paren_delta`].
     fn de_morgan_invert_logical(
         e: &mut LogicalExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
         boolean_context: bool,
     ) {
         e.operator = if e.operator.is_and() { LogicalOperator::Or } else { LogicalOperator::And };
@@ -200,7 +207,7 @@ impl<'a> PeepholeOptimizations {
 
     fn de_morgan_invert(
         expr: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
         boolean_context: bool,
     ) {
         if let Expression::LogicalExpression(e) = expr
@@ -217,7 +224,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub fn de_morgan_for_void_expr(expr: &mut LogicalExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn de_morgan_for_void_expr(
+        expr: &mut LogicalExpression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if expr.operator.is_coalesce() {
             return;
         }
