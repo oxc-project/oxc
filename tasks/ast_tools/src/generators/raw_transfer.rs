@@ -76,6 +76,10 @@ const _: () = assert!(BLOCK_SIZE.is_multiple_of(ALLOCATOR_CHUNK_END_ALIGN));
 /// Alignment of block of memory used for raw transfer.
 const BLOCK_ALIGN: u64 = 1 << 32; // 4 GiB
 
+/// Strings of up to this many bytes are decoded with `fromCharCode`, and longer strings
+/// with `utf8Slice`. See `STR_SLOW_DESERIALIZER_BODY` for how this value was chosen.
+const STRING_DECODE_CROSSOVER: u32 = 30;
+
 // Offsets of `Vec`'s fields.
 // `Vec` is `#[repr(transparent)]` and `RawVec` is `#[repr(C)]`, so these offsets are fixed.
 pub(super) const VEC_PTR_FIELD_OFFSET: u32 = 0;
@@ -174,6 +178,13 @@ fn generate_deserializers(
         import {{ computeLoc }} from '../plugins/location.js';
         /* END_IF */
 
+        // Tables shared by all deserializers. Assigned to module-level `const`s, rather than read
+        // from `tables` each time, because functions which read a module-level `const` are
+        // optimized as if its value is a constant. That may not be the case for imports,
+        // as an import can be read before it's initialized.
+        import * as tables from './tables.js';
+        const {{ ENUM_PAYLOADS, REGEXP_FLAGS, STRING_DECODE_ARRAYS }} = tables;
+
         // State for the file being deserialized.
         //
         // These values are properties of a `const` object, not top-level `var`s or `let`s,
@@ -211,14 +222,7 @@ fn generate_deserializers(
 
         // Strings of up to this many bytes are decoded with `fromCharCode`, and longer strings
         // with `utf8Slice`. See `deserializeStrSlow` for how this value was chosen.
-        const STRING_DECODE_CROSSOVER = 30;
-
-        // Arrays used by `deserializeStrSlow` for passing to `String.fromCharCode`.
-        // These arrays are reused over and over, avoiding allocating a new temporary array for each string.
-        const stringDecodeArrays = new Array(STRING_DECODE_CROSSOVER + 1).fill(null);
-        for (let i = 0; i <= STRING_DECODE_CROSSOVER; i++) {{
-            stringDecodeArrays[i] = new Array(i).fill(0);
-        }}
+        const STRING_DECODE_CROSSOVER = {STRING_DECODE_CROSSOVER};
 
         /* IF LINTER */
         const AstNode = class {{
@@ -372,18 +376,30 @@ fn generate_deserializers(
     let enum_payloads = FieldlessEnums::new(estree_derive_id, schema);
     let enum_payloads_values = enum_payloads.values.join(", ");
     let regexp_flags = regexp_flags_string();
+    let string_decode_arrays_len = STRING_DECODE_CROSSOVER + 1;
 
+    // Tables which all deserializers share
     #[rustfmt::skip]
-    write_it!(code, "
+    let tables_code = format!("
+        // Tables shared by all raw transfer deserializers.
+
         // Values of fieldless enums' variants. Each enum has a contiguous range in the array,
         // indexed by discriminant. Lookups in the array are inlined at call sites.
-        const ENUM_PAYLOADS = [{enum_payloads_values}];
+        export const ENUM_PAYLOADS = [{enum_payloads_values}];
 
         // `RegExp` flags string for each possible value of `RegExpFlags`, indexed by its bits.
         // Deserializer for `RegExpFlags` gets the string from this table, rather than building it.
         // Created with `split`, as V8 internalizes strings of 1 or 2 characters which `split`
         // creates. That covers the flags of almost all `RegExp`s. The rest are sequential strings.
-        const REGEXP_FLAGS = {regexp_flags}.split('.');
+        export const REGEXP_FLAGS = {regexp_flags}.split('.');
+
+        // Arrays used by `deserializeStrSlow` for passing to `String.fromCharCode`,
+        // indexed by length. These arrays are reused over and over, avoiding allocating
+        // a new temporary array for each string.
+        export const STRING_DECODE_ARRAYS = new Array({string_decode_arrays_len}).fill(null);
+        for (let i = 0; i <= {STRING_DECODE_CROSSOVER}; i++) {{
+            STRING_DECODE_ARRAYS[i] = new Array(i).fill(0);
+        }}
     ");
 
     for type_def in &schema.types {
@@ -517,6 +533,13 @@ fn generate_deserializers(
         format!("{OXLINT_APP_PATH}/src-js/generated/deserialize.d.ts"),
         code_type_definition_linter,
     ));
+
+    // Add files containing tables which deserializers share
+    outputs.push((
+        format!("{NAPI_PARSER_PACKAGE_PATH}/src-js/generated/deserialize/tables.js"),
+        tables_code.clone(),
+    ));
+    outputs.push((format!("{OXLINT_APP_PATH}/src-js/generated/tables.js"), tables_code));
 
     outputs
 }
@@ -1609,10 +1632,10 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
         // and `fromCharCode.apply` is called with an empty array, which returns an empty string.
         // So this can't read bytes outside of the committed region of the buffer.
         //
-        // `len = arr.length` is a no-op - always `stringDecodeArrays[len].length === len`.
+        // `len = arr.length` is a no-op - always `STRING_DECODE_ARRAYS[len].length === len`.
         // But bounding the loop with `arr.length` gives that to V8 as a static fact,
         // and allows it to remove the bounds checks on assignments to `arr[i]` in the loop.
-        var arr = stringDecodeArrays[len],
+        var arr = STRING_DECODE_ARRAYS[len],
             bits = 0,
             i = 0;
         len = arr.length;

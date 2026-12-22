@@ -1,43 +1,46 @@
 // Auto-generated code, DO NOT EDIT DIRECTLY!
 // To edit this generated file you have to edit `tasks/ast_tools/src/generators/raw_transfer.rs`.
 
-// State for the file being deserialized.
-//
-// These values are properties of a `const` object, not top-level `var`s or `let`s,
-// because that's faster.
-//
-// The values change for each file, so top-level variables holding them would be reassigned.
-// V8 knows nothing about the value of a top-level `var` or `let` which is reassigned,
-// so even in optimized code, a function which reads it has to load it and check its type.
-// Reading or writing a top-level `let` from within a function also requires a check that
-// it's initialized (TDZ check), which TurboFan-optimized code keeps if the `let`
-// is reassigned.
-//
-// `STATE` is `const`, so Maglev and TurboFan embed it in optimized code as a constant,
-// and know its shape. Reading a top-level `const` from within a function requires
-// a TDZ check in bytecode, but Maglev and TurboFan remove it.
-//
-// V8 also tracks what kind of value each property holds:
-// - Number properties only ever contain SMIs, so reading them requires no checks.
-// - Other properties never contain SMIs, so reading them skips the SMI check
-//   (but V8 still checks e.g. that `int32` is an `Int32Array`).
-const STATE = {
-  uint8: null,
-  int32: null,
-  float64: null,
-  sourceText: null,
-  sourceTextLatin: null,
-  sourceStartPos: 0,
-  nonAsciiStrsEndPos: 0,
-};
+// Tables shared by all deserializers. Assigned to module-level `const`s, rather than read
+// from `tables` each time, because functions which read a module-level `const` are
+// optimized as if its value is a constant. That may not be the case for imports,
+// as an import can be read before it's initialized.
+import * as tables from "./tables.js";
+
+const { ENUM_PAYLOADS, REGEXP_FLAGS, STRING_DECODE_ARRAYS } = tables,
+  // State for the file being deserialized.
+  //
+  // These values are properties of a `const` object, not top-level `var`s or `let`s,
+  // because that's faster.
+  //
+  // The values change for each file, so top-level variables holding them would be reassigned.
+  // V8 knows nothing about the value of a top-level `var` or `let` which is reassigned,
+  // so even in optimized code, a function which reads it has to load it and check its type.
+  // Reading or writing a top-level `let` from within a function also requires a check that
+  // it's initialized (TDZ check), which TurboFan-optimized code keeps if the `let`
+  // is reassigned.
+  //
+  // `STATE` is `const`, so Maglev and TurboFan embed it in optimized code as a constant,
+  // and know its shape. Reading a top-level `const` from within a function requires
+  // a TDZ check in bytecode, but Maglev and TurboFan remove it.
+  //
+  // V8 also tracks what kind of value each property holds:
+  // - Number properties only ever contain SMIs, so reading them requires no checks.
+  // - Other properties never contain SMIs, so reading them skips the SMI check
+  //   (but V8 still checks e.g. that `int32` is an `Int32Array`).
+  STATE = {
+    uint8: null,
+    int32: null,
+    float64: null,
+    sourceText: null,
+    sourceTextLatin: null,
+    sourceStartPos: 0,
+    nonAsciiStrsEndPos: 0,
+  };
 var parent = null;
 
 const { fromCharCode } = String,
-  { utf8Slice, latin1Slice } = Buffer.prototype,
-  // Arrays used by `deserializeStrSlow` for passing to `String.fromCharCode`.
-  // These arrays are reused over and over, avoiding allocating a new temporary array for each string.
-  stringDecodeArrays = Array(31).fill(null);
-for (let i = 0; i <= 30; i++) stringDecodeArrays[i] = Array(i).fill(0);
+  { utf8Slice, latin1Slice } = Buffer.prototype;
 
 export const deserialize = (buffer, sourceText, sourceStartPos, sourceByteLen) =>
     deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeRawTransferData),
@@ -66,129 +69,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     resetBuffer();
     return data;
   },
-  // Values of fieldless enums' variants. Each enum has a contiguous range in the array,
-  // indexed by discriminant. Lookups in the array are inlined at call sites.
-  ENUM_PAYLOADS = [
-    "init",
-    "get",
-    "set",
-    "var",
-    "let",
-    "const",
-    "using",
-    "await using",
-    "FunctionDeclaration",
-    "FunctionExpression",
-    "TSDeclareFunction",
-    "TSEmptyBodyFunctionExpression",
-    "FormalParameter",
-    "UniqueFormalParameters",
-    "ArrowFormalParameters",
-    "Signature",
-    "ClassDeclaration",
-    "ClassExpression",
-    "MethodDefinition",
-    "TSAbstractMethodDefinition",
-    "PropertyDefinition",
-    "TSAbstractPropertyDefinition",
-    "constructor",
-    "method",
-    "get",
-    "set",
-    "AccessorProperty",
-    "TSAbstractAccessorProperty",
-    "source",
-    "defer",
-    null,
-    "keyof",
-    "unique",
-    "readonly",
-    "private",
-    "protected",
-    "public",
-    null,
-    "method",
-    "get",
-    "set",
-    "module",
-    "namespace",
-    true,
-    "+",
-    "-",
-    null,
-    "value",
-    "type",
-    "Line",
-    "Block",
-    "Block",
-    "Line",
-    "Line",
-    "script",
-    "module",
-    null,
-    "commonjs",
-    "=",
-    "+=",
-    "-=",
-    "*=",
-    "/=",
-    "%=",
-    "**=",
-    "<<=",
-    ">>=",
-    ">>>=",
-    "|=",
-    "^=",
-    "&=",
-    "||=",
-    "&&=",
-    "??=",
-    "==",
-    "!=",
-    "===",
-    "!==",
-    "<",
-    "<=",
-    ">",
-    ">=",
-    "+",
-    "-",
-    "*",
-    "/",
-    "%",
-    "**",
-    "<<",
-    ">>",
-    ">>>",
-    "|",
-    "^",
-    "&",
-    "in",
-    "instanceof",
-    "||",
-    "&&",
-    "??",
-    "+",
-    "-",
-    "!",
-    "~",
-    "typeof",
-    "void",
-    "delete",
-    "++",
-    "--",
-    "Error",
-    "Warning",
-    "Advice",
-  ],
-  // `RegExp` flags string for each possible value of `RegExpFlags`, indexed by its bits.
-  // Deserializer for `RegExpFlags` gets the string from this table, rather than building it.
-  // Created with `split`, as V8 internalizes strings of 1 or 2 characters which `split`
-  // creates. That covers the flags of almost all `RegExp`s. The rest are sequential strings.
-  REGEXP_FLAGS =
-    ".g.i.gi.m.gm.im.gim.s.gs.is.gis.ms.gms.ims.gims.u.gu.iu.giu.mu.gmu.imu.gimu.su.gsu.isu.gisu.msu.gmsu.imsu.gimsu.y.gy.iy.giy.my.gmy.imy.gimy.sy.gsy.isy.gisy.msy.gmsy.imsy.gimsy.uy.guy.iuy.giuy.muy.gmuy.imuy.gimuy.suy.gsuy.isuy.gisuy.msuy.gmsuy.imsuy.gimsuy.d.dg.di.dgi.dm.dgm.dim.dgim.ds.dgs.dis.dgis.dms.dgms.dims.dgims.du.dgu.diu.dgiu.dmu.dgmu.dimu.dgimu.dsu.dgsu.disu.dgisu.dmsu.dgmsu.dimsu.dgimsu.dy.dgy.diy.dgiy.dmy.dgmy.dimy.dgimy.dsy.dgsy.disy.dgisy.dmsy.dgmsy.dimsy.dgimsy.duy.dguy.diuy.dgiuy.dmuy.dgmuy.dimuy.dgimuy.dsuy.dgsuy.disuy.dgisuy.dmsuy.dgmsuy.dimsuy.dgimsuy.v.gv.iv.giv.mv.gmv.imv.gimv.sv.gsv.isv.gisv.msv.gmsv.imsv.gimsv.uv.guv.iuv.giuv.muv.gmuv.imuv.gimuv.suv.gsuv.isuv.gisuv.msuv.gmsuv.imsuv.gimsuv.vy.gvy.ivy.givy.mvy.gmvy.imvy.gimvy.svy.gsvy.isvy.gisvy.msvy.gmsvy.imsvy.gimsvy.uvy.guvy.iuvy.giuvy.muvy.gmuvy.imuvy.gimuvy.suvy.gsuvy.isuvy.gisuvy.msuvy.gmsuvy.imsuvy.gimsuvy.dv.dgv.div.dgiv.dmv.dgmv.dimv.dgimv.dsv.dgsv.disv.dgisv.dmsv.dgmsv.dimsv.dgimsv.duv.dguv.diuv.dgiuv.dmuv.dgmuv.dimuv.dgimuv.dsuv.dgsuv.disuv.dgisuv.dmsuv.dgmsuv.dimsuv.dgimsuv.dvy.dgvy.divy.dgivy.dmvy.dgmvy.dimvy.dgimvy.dsvy.dgsvy.disvy.dgisvy.dmsvy.dgmsvy.dimsvy.dgimsvy.duvy.dguvy.diuvy.dgiuvy.dmuvy.dgmuvy.dimuvy.dgimuvy.dsuvy.dgsuvy.disuvy.dgisuvy.dmsuvy.dgmsuvy.dimsuvy.dgimsuvy".split(
-      ".",
-    ),
   deserializeProgram = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
@@ -5850,10 +5730,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       // and `fromCharCode.apply` is called with an empty array, which returns an empty string.
       // So this can't read bytes outside of the committed region of the buffer.
       //
-      // `len = arr.length` is a no-op - always `stringDecodeArrays[len].length === len`.
+      // `len = arr.length` is a no-op - always `STRING_DECODE_ARRAYS[len].length === len`.
       // But bounding the loop with `arr.length` gives that to V8 as a static fact,
       // and allows it to remove the bounds checks on assignments to `arr[i]` in the loop.
-      var arr = stringDecodeArrays[len],
+      var arr = STRING_DECODE_ARRAYS[len],
         bits = 0,
         i = 0;
       len = arr.length;
