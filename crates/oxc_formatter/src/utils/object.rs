@@ -69,6 +69,7 @@ fn write_property_key<'a>(
             StringLiteralParentKind::Member
         };
 
+        string.format_leading_comments(f);
         FormatLiteralStringToken::new(text, /* jsx */ false, kind).fmt(f);
     } else {
         write!(f, name);

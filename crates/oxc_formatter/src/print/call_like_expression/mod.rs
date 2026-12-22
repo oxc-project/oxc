@@ -6,6 +6,7 @@ use oxc_span::GetSpan;
 use crate::{
     ast_nodes::AstNode,
     formatter::prelude::*,
+    parentheses::NeedsParentheses,
     print::semicolon::kept_parens_content_end,
     utils::{
         call_expression::{callee_opener, is_test_call_expression},
@@ -77,8 +78,10 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, NewExpression<'a>> {
         write!(f, ["new", space()]);
         if let Some(type_arguments) = self.type_arguments() {
             write!(f, [FormatCalleeBeforeOpener(&self.callee(), b'<'), type_arguments]);
-        } else if self.arguments.is_empty() {
-            // Maybe without a `(`
+        } else if self.arguments.is_empty()
+            && !f.comments().has_character_in_range(self.callee.span().end, self.span.end, b'(')
+        {
+            // `new A` or `new (A)`
             write!(f, [self.callee()]);
         } else {
             write!(f, [FormatCalleeBeforeOpener(&self.callee(), b'(')]);
@@ -107,7 +110,10 @@ pub struct FormatCalleeBeforeOpener<'a, 'b>(pub &'b AstNode<'b, 'a, Expression<'
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatCalleeBeforeOpener<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         let end = kept_parens_content_end(self.0, f);
-        if end == self.0.span().end {
+        if f.comments().has_trailing_suppression_comment(end) && self.0.needs_parentheses(f) {
+            // The node prints it inside the parens it needs
+            write!(f, self.0);
+        } else if end == self.0.span().end {
             // No kept pair to print comments in: as everywhere else (a cast target, a suppression comment)
             write!(f, FormatNodeWithoutTrailingComments(self.0));
         } else {

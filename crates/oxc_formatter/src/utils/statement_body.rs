@@ -119,9 +119,8 @@ pub fn write_comments_before_opener(start: u32, opener: u8, f: &mut JsFormatter<
     let comments = f.context().comments().comments_before_character(start, opener);
     write_comments_between_blocks(comments, f);
 
-    // `f /* prettier-ignore */ <A,B>()` targets the type arguments
-    if opener == b'<'
-        && comments.iter().any(|comment| f.context().comments().is_suppression_comment(comment))
+    // It targets the list behind the opener (`f /* prettier-ignore */ <A,B>()`, `function f /* prettier-ignore */ ( a ) {}`)
+    if comments.iter().any(|comment| f.context().comments().is_suppression_comment(comment))
         && let Some(last) = comments.last()
     {
         let start = f.context().comments().position_after_character(last.span.end, opener) - 1;

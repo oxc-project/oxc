@@ -66,8 +66,8 @@ use crate::{
         separated::FormatSeparatedIter,
         token::number::{format_number_token, format_trimmed_number, is_simple_number},
         trivia::{
-            FormatCommentBeforeContent, FormatLeadingComments, FormatTrailingComments,
-            format_leading_comments, format_trailing_comments,
+            FormatLeadingComments, FormatTrailingComments, format_leading_comments,
+            format_trailing_comments, pending_line_comment,
         },
     },
     options::{FormatTrailingCommas, Semicolons, TrailingSeparator},
@@ -1217,6 +1217,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AssignmentPattern<'a>> {
 }
 
 /// A pattern or a parameter with its default value, an enum member with its initializer: `left = right`.
+/// The comments around the `=` follow the rules of `AssignmentLike`: they keep their side and their line
+/// (DIVERGENCES.md#default-value-comment).
 fn write_with_default_value<'a>(
     left: &impl Format<'a, JsFormatContext<'a>>,
     right: AstNode<'_, 'a, Expression<'a>>,
@@ -1225,31 +1227,38 @@ fn write_with_default_value<'a>(
     // Including the ones in the dropped parens of the value (`a = (// c` + break + `b, c).d`)
     let right_start = expression_comments_start(right.inner(), f);
     let comments = f.context().comments();
-    // From the first one binding to the value on, they stay before it
-    let (_, after_operator) = comments.split_at_token_before(right_start);
-    let binding = after_operator.iter().position(|comment| comments.is_binding_comment(comment));
-    let binding = binding.map_or(&[][..], |index| &after_operator[index..]);
-    let movable_end = binding.first().map_or(right_start, |comment| comment.span.start);
-
-    let left = left.memoized();
-    // Format `left` early before writing leading comments, so that comments
-    // inside `left` are not treated as leading comments of `= right`
-    // (a raw hide, as in `AssignmentLike`: the binding one may be a suppression)
-    let limit = f.context_mut().comments_mut().limit_comments_up_to(movable_end);
-    left.inspect(f);
-    f.context_mut().comments_mut().restore_view_limit(limit);
-
-    let own_line = f.context().comments().own_line_comments_before(movable_end);
-    write!(f, [FormatLeadingComments::Comments(own_line), group(&left)]);
-
-    // The end-of-line ones trail `left`, which takes them itself when they are not in parens
-    let rest = f.context().comments().comments_before(movable_end);
-    if rest.last().is_some_and(Comment::followed_by_newline) {
-        write!(f, FormatTrailingComments::Comments(rest));
+    if !comments.has_comment_before(right_start) {
+        return write!(f, [group(left), space(), "=", space(), right]);
     }
 
+    // The left side does not see the ones behind the `=`
+    // (a raw hide, as in `AssignmentLike`: one may be a suppression)
+    let (_, after_operator) = comments.split_at_token_before(right_start);
+    let left_end = after_operator.first().map_or(right_start, |comment| comment.span.start);
+    let limit = f.context_mut().comments_mut().limit_comments_up_to(left_end);
+    write!(f, group(left));
+    f.context_mut().comments_mut().restore_view_limit(limit);
     write!(f, [space(), "="]);
-    if binding.iter().any(|comment| comment.is_line() || comment.preceded_by_newline()) {
+
+    // `= // c` keeps its line
+    let comments = f.context().comments();
+    let pending = comments.comments_before(right_start);
+    let line_run = pending.iter().position(Comment::is_line).map_or(0, |index| index + 1);
+    let (line_run, rest) = pending.split_at(line_run);
+    let (line_run, rest) = if line_run.iter().any(Comment::preceded_by_newline) {
+        (&[][..], pending)
+    } else {
+        (line_run, rest)
+    };
+    if !line_run.is_empty() {
+        let is_suppressed = line_run.iter().any(|c| comments.is_suppression_comment(c));
+        // Indented as the value: one behind a line comment of the left side starts a line
+        write!(f, indent(&FormatTrailingComments::Comments(line_run)));
+        if is_suppressed {
+            f.context_mut().comments_mut().mark_suppressed_after_operator(right.span().start);
+        }
+    }
+    if rest.iter().any(Comment::preceded_by_newline) || pending_line_comment(f).is_some() {
         write!(f, indent(&format_args!(hard_line_break(), right)));
     } else {
         write!(f, [space(), right]);

@@ -332,9 +332,11 @@ fn compute_remaining_groups<'a, 'b>(
         let span = member.span();
         let has_trailing_comment =
             f.comments().comments_after(span.end).first().is_some_and(|comment| {
-                // An own-line one behind the next `.` too: it prints before that `.`
+                // One behind the next `.` too, unless something follows it on its line: it prints before that `.`
                 let gap = f.source_text().bytes_range(span.end, comment.span.start).trim_ascii();
-                gap.is_empty() || (matches!(gap, b"." | b"?.") && comment.preceded_by_newline())
+                gap.is_empty()
+                    || (matches!(gap, b"." | b"?.")
+                        && (comment.is_line() || comment.preceded_by_newline()))
             });
 
         match member {

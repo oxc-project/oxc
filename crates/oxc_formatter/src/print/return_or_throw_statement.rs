@@ -45,7 +45,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, YieldExpression<'a>> {
             let parens = argument_parens(argument, f);
             let content = FormatAdjacentArgument { argument, parens };
             write!(f, space());
-            if yield_right_edge_argument(self, f).is_some() {
+            if parens.leaves_comments_behind() {
                 let parens = |f: &JsFormatter<'_, 'a>| self.needs_parentheses(f);
                 write_right_edge(argument, self.span, parens, &content, &content, f);
             } else {
@@ -60,9 +60,14 @@ pub fn yield_right_edge_argument<'b, 'a>(
     node: &'b AstNode<'b, 'a, YieldExpression<'a>>,
     f: &JsFormatter<'_, 'a>,
 ) -> Option<AstNode<'b, 'a, Expression<'a>>> {
-    node.argument().filter(|argument| {
-        matches!(argument_parens(argument, f), ArgumentParens::None | ArgumentParens::GroupFit)
-    })
+    node.argument().filter(|argument| argument_parens(argument, f).leaves_comments_behind())
+}
+
+impl ArgumentParens {
+    /// Whether a `yield`'s comments at the argument's right edge print outside the parens
+    fn leaves_comments_behind(self) -> bool {
+        matches!(self, Self::None | Self::GroupFit)
+    }
 }
 
 /// Unified enum for statements that have an optional argument (return/throw)
@@ -295,8 +300,10 @@ fn joins_added_parens<'a>(
         && !comment.is_multiline_block()
         && !comment.preceded_by_newline()
         && comment.span.start >= argument.span().start
-        // It, or one before it
-        && f.comments().is_preceded_by_binding_comment(comment.span.end)
+        // It, or one after it. Not in front of another `(` (`(/** @type {T} */` + break + `(a || b)).c`): printed outside then
+        && f.comments().split_binding_comment_before(start).is_some_and(|(_, bound)| {
+            bound.first().is_some_and(|first| first.span.start <= comment.span.start)
+        })
         // Gets lines of its own in the parens (`write_suppressed_expression`)
         && !f.comments().is_suppressed(start)
         && ExpressionLeftSide::from(*argument).iter(f.allocator()).any(|side| {
@@ -325,7 +332,11 @@ fn has_argument_leading_comments<'a>(
 
     for left_side in LeftSide::Expression(argument.inner()).iter() {
         let start = left_side.span().start;
+        // Behind the keyword: a `yield` is asked before its own leading comments print
         let leading_comments = comments.comments_before(start);
+        let keyword_start = argument.parent().span().start;
+        let leading_comments = &leading_comments
+            [leading_comments.partition_point(|comment| comment.span.start < keyword_start)..];
 
         if leading_comments.iter().any(|comment| {
             (comment.is_multiline_block() || comment.followed_by_newline())

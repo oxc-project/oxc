@@ -2,7 +2,7 @@
 source: crates/oxc_formatter/tests/fixtures/mod.rs
 ---
 ==================== Input ====================
-// DIVERGENCES.md#default-value-binding-comment
+// DIVERGENCES.md#default-value-comment
 function f(a = (
   /** @type {T} */
   (g())), b = (
@@ -18,7 +18,7 @@ function f(a = (
 [a = (
   // prettier-ignore
   b   +c)] = x;
-// Any other one leads or trails the whole
+// Any other comment too
 function f(a = (
   // c
   b), d = // e
@@ -26,12 +26,23 @@ function f(a = (
 [a = (
   // c
   b)] = x;
+[a /* c */ =
+// d
+b] = x;
+[a = // c
+f(x) // d
+] = x;
+[a = // c
+foo // d
+.bar()] = x;
+(a = // c
+() => { b }) => {};
 
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
 ------------------
-// DIVERGENCES.md#default-value-binding-comment
+// DIVERGENCES.md#default-value-comment
 function f(
   a =
     /** @type {T} */
@@ -42,8 +53,7 @@ function f(
   c =
     // prettier-ignore
     d   +e,
-  h =
-    // prettier-ignore
+  h = // prettier-ignore
     i   +j,
   k = /** @type {T} */ (l),
 ) {}
@@ -57,21 +67,44 @@ function f(
     // prettier-ignore
     b   +c,
 ] = x;
-// Any other one leads or trails the whole
+// Any other comment too
 function f(
-  // c
-  a = b,
-  d = g, // e
+  a =
+    // c
+    b,
+  d = // e
+    g,
 ) {}
 [
-  // c
-  a = b,
+  a =
+    // c
+    b,
 ] = x;
+[
+  a /* c */ =
+    // d
+    b,
+] = x;
+[
+  a = // c
+    f(x), // d
+] = x;
+[
+  a = // c
+    foo // d
+      .bar(),
+] = x;
+(
+  a = // c
+    () => {
+      b;
+    },
+) => {};
 
 -------------------
 { printWidth: 100 }
 -------------------
-// DIVERGENCES.md#default-value-binding-comment
+// DIVERGENCES.md#default-value-comment
 function f(
   a =
     /** @type {T} */
@@ -82,8 +115,7 @@ function f(
   c =
     // prettier-ignore
     d   +e,
-  h =
-    // prettier-ignore
+  h = // prettier-ignore
     i   +j,
   k = /** @type {T} */ (l),
 ) {}
@@ -97,15 +129,38 @@ function f(
     // prettier-ignore
     b   +c,
 ] = x;
-// Any other one leads or trails the whole
+// Any other comment too
 function f(
-  // c
-  a = b,
-  d = g, // e
+  a =
+    // c
+    b,
+  d = // e
+    g,
 ) {}
 [
-  // c
-  a = b,
+  a =
+    // c
+    b,
 ] = x;
+[
+  a /* c */ =
+    // d
+    b,
+] = x;
+[
+  a = // c
+    f(x), // d
+] = x;
+[
+  a = // c
+    foo // d
+      .bar(),
+] = x;
+(
+  a = // c
+    () => {
+      b;
+    },
+) => {};
 
 ===================== End =====================

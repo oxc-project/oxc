@@ -345,9 +345,6 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   The hug decision follows that placement (`first_member_comment`), so a fix changes both
 - A suppression line comment binding to the left operand only, inside parens we add (`((` + break + `// prettier-ignore` + break + `a) && b) || c`), is not a fixpoint:
   it prints right after the `(`, where a second pass suppresses the whole of the parens and indents it (`write_suppressed_expression`)
-- A line comment between a default value's `=` and a function or a call taking one (`(a = // c` + break + `() => { ... })`) trails the pattern,
-  so it rides into the body's `{` line and goes own-line there on a second pass: not a fixpoint.
-  The fix is the `=` rule of `AssignmentLike` (break + indent after a line comment)
 - A line comment before the `;` of a body nested in a `do` (`do if (a) b() // c` + break + `; while (d)`) breaks after the `do` on the second pass only, not a fixpoint:
   `riding_line_comment` excludes a do-while's own body, not one nested in it
 - A second comment behind the `;` of a do-while's body (`do b // c` + break + `; // d` + break + `while (e)`) is indented as the body on the first pass only, not a fixpoint

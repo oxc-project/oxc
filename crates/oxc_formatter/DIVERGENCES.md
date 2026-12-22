@@ -328,39 +328,41 @@ and as the value's leading comment for object properties and type aliases (own-l
 A type annotation before the operator (`let d: Foo = // prettier-ignore`) is not the target either way;
 Prettier keeps it verbatim too (its trailing attachment), we format it.
 
-## default-value-binding-comment
+## default-value-comment
 
-- Why: invariant
-- Pin: `tests/fixtures/js/comments/default-value-binding-comment.js`, `tests/fixtures/ts/comments/enum-initializer-binding-comment.ts`
+- Why: uniform-rule (the `=` of an assignment)
+- Pin: `tests/fixtures/js/comments/default-value-comment.js`, `tests/fixtures/ts/comments/enum-initializer-comment.ts`
+- Conformance:
+  - `externals/prettier/js/assignment-expression/comments/function.js`
+  - `externals/prettier/js/comments/assignment-pattern.js`
 
 ```js
 // input
 function f(a = (
   /* @__PURE__ */
-  g()), b = // prettier-ignore
-  c   +d) {}
+  g()), b = // c
+  d) {}
 
 // ours
 function f(
   a =
     /* @__PURE__ */
     g(),
-  b =
-    // prettier-ignore
-    c   +d,
+  b = // c
+    d,
 ) {}
 
 // prettier
 function f(
   /* @__PURE__ */
   a = g(),
-  b = c + d, // prettier-ignore
+  b = d, // c
 ) {}
 ```
 
-A comment binding to a default value or an enum member's initializer (a pure annotation, a JSDoc cast, a suppression) stays before it.
-Prettier moves it to the left side, where it applies to nothing.
-Any other comment there leads or trails the whole, as in Prettier.
+A comment behind the `=` of a default value or an enum member stays there, laid out as behind an assignment's `=`.
+Prettier moves it to the left side: a pure annotation, a JSDoc cast or a suppression loses its target,
+and a comment behind the name (`a /* c */ =`) changes places with it.
 
 ## jsx-spread-suppression
 

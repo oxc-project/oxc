@@ -1,4 +1,4 @@
-// DIVERGENCES.md#default-value-binding-comment
+// DIVERGENCES.md#default-value-comment
 function f(a = (
   /** @type {T} */
   (g())), b = (
@@ -14,7 +14,7 @@ function f(a = (
 [a = (
   // prettier-ignore
   b   +c)] = x;
-// Any other one leads or trails the whole
+// Any other comment too
 function f(a = (
   // c
   b), d = // e
@@ -22,3 +22,14 @@ function f(a = (
 [a = (
   // c
   b)] = x;
+[a /* c */ =
+// d
+b] = x;
+[a = // c
+f(x) // d
+] = x;
+[a = // c
+foo // d
+.bar()] = x;
+(a = // c
+() => { b }) => {};

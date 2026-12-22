@@ -766,6 +766,12 @@ impl<'a> Comments<'a> {
         self.comment_run_before_closing_paren(self.all_comments_after(pos), pos).is_some()
     }
 
+    /// Whether `character` is in the range, outside its comments (a lexical byte scan, see the module doc).
+    pub(crate) fn has_character_in_range(&self, start: u32, end: u32, character: u8) -> bool {
+        gap_segments(self.all_comments_in_range(start, end), start, end)
+            .any(|(from, to)| self.source_text.bytes_contain(from, to, character))
+    }
+
     /// Position just past the first instance of `character` at or after `start`
     /// (a lexical byte scan, see the module doc);
     /// `character` must occur in the scanned range (guaranteed by grammar at the call sites).

@@ -87,6 +87,13 @@ function g() {
   return (/* @__PURE__ */
     a()).c;
 }
+// Not one in front of another `(`: a break right behind the keyword would end the statement
+function h() {
+  return (/** @type {T} */
+  (a || b)).c;
+  throw (/* @__PURE__ */
+  (a() || b)).c;
+}
 
 ==================== Output ====================
 ------------------
@@ -153,10 +160,12 @@ function g() {
 function i(
   a = /* c */ (b || c).d,
   {
-    e = (b || c).d, // c
+    e = // c
+      (b || c).d,
   } = {},
-  // c
-  g = (b || c).d,
+  g =
+    // c
+    (b || c).d,
 ) {}
 class A extends /* c */ (a || b).c {}
 class B
@@ -207,6 +216,17 @@ function g() {
   return (
     /* @__PURE__ */
     a().c
+  );
+}
+// Not one in front of another `(`: a break right behind the keyword would end the statement
+function h() {
+  return (
+    /** @type {T} */
+    (a || b).c
+  );
+  throw (
+    /* @__PURE__ */
+    (a() || b).c
   );
 }
 
@@ -274,10 +294,12 @@ function g() {
 function i(
   a = /* c */ (b || c).d,
   {
-    e = (b || c).d, // c
+    e = // c
+      (b || c).d,
   } = {},
-  // c
-  g = (b || c).d,
+  g =
+    // c
+    (b || c).d,
 ) {}
 class A extends /* c */ (a || b).c {}
 class B
@@ -328,6 +350,17 @@ function g() {
   return (
     /* @__PURE__ */
     a().c
+  );
+}
+// Not one in front of another `(`: a break right behind the keyword would end the statement
+function h() {
+  return (
+    /** @type {T} */
+    (a || b).c
+  );
+  throw (
+    /* @__PURE__ */
+    (a() || b).c
   );
 }
 

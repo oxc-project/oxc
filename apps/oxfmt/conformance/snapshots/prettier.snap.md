@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 906/999 | 90.69% | 1 | 12 | 17 | 1 |  | 62 |
+| javascript | 904/999 | 90.49% | 1 | 12 | 19 | 1 |  | 62 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 554/608 | 91.12% |  | 4 | 9 |  | 1 | 40 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -149,10 +149,14 @@
   - crates/oxc_formatter/DIVERGENCES.md#array-hole-comments
 - externals/prettier/js/array-exprssion/preserve_empty_lines.js (💥, 98.65%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
+- externals/prettier/js/assignment-expression/comments/function.js (💥, 85.96%)
+  - crates/oxc_formatter/DIVERGENCES.md#default-value-comment
 - externals/prettier/js/class/assignment.js (💥, 76.47%)
   - crates/oxc_formatter/DIVERGENCES.md#assignment-class-heritage
 - externals/prettier/js/comments/array-and-object.js (💥💥, 62.50%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
+- externals/prettier/js/comments/assignment-pattern.js (💥💥, 80.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#default-value-comment
 - externals/prettier/js/comments/assignment/variable-declarator.js (💥, 84.00%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/js/comments/variable-declarator.js (💥💥, 82.35%)

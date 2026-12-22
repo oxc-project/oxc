@@ -83,3 +83,10 @@ function g() {
   return (/* @__PURE__ */
     a()).c;
 }
+// Not one in front of another `(`: a break right behind the keyword would end the statement
+function h() {
+  return (/** @type {T} */
+  (a || b)).c;
+  throw (/* @__PURE__ */
+  (a() || b)).c;
+}

@@ -44,3 +44,9 @@ function* g() {
     // c
     a /* d */);
 }
+a().b.// c
+x();
+function* h() {
+  x = // c
+  yield (a /* d */);
+}
