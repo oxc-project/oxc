@@ -115,8 +115,7 @@ pub fn write_call_tail<'a>(
     );
 }
 
-/// A callee, then the comments before its `opener` (as `FormatBeforeOpener` does),
-/// bounded past a source pair the callee re-prints with block comments inside, which it prints there ([`kept_parens_content_end`]).
+/// A callee ([`FormatExpressionWithoutTrailingComments`]), then the comments before its `opener` (as `FormatBeforeOpener` does).
 pub struct FormatCalleeBeforeOpener<'a, 'b>(pub &'b AstNode<'b, 'a, Expression<'a>>, pub u8);
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatCalleeBeforeOpener<'a, '_> {
