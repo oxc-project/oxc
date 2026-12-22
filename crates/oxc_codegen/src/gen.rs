@@ -2388,10 +2388,10 @@ impl GenExpr for ConditionalExpression<'_> {
 impl GenExpr for AssignmentExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         let n = p.code_len();
-        // Destructuring assignments must be parenthesized
-        let wrap = (p.start_of_stmt == n || p.start_of_arrow_expr == n)
+        let wrap_destructuring = (p.start_of_stmt == n || p.start_of_arrow_expr == n)
             && matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_));
-        p.wrap(wrap || precedence >= self.precedence(), |p| {
+        let wrap = wrap_destructuring || precedence >= self.precedence();
+        p.wrap(wrap, |p| {
             p.add_source_mapping(self.span);
             let left_id = self.left.node_id();
             let target =
@@ -2421,6 +2421,9 @@ impl GenExpr for AssignmentExpression<'_> {
             if !p.try_print_parenthesized_value(self.node_id(), &self.right, ctx) {
                 p.print_leading_comments_before_expression(&self.right);
                 self.right.print_expr(p, Precedence::Comma, ctx);
+            }
+            if wrap {
+                p.print_inline_trailing_comments(self.node_id());
             }
         });
     }
