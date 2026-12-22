@@ -799,9 +799,8 @@ impl ESTree for FunctionParams<'_, '_> {
 #[estree(
     ts_type = "Array<ImportDeclarationSpecifier>",
     raw_deser = "
-        var specifiers = DESER[Option<Vec<ImportDeclarationSpecifier>>](POS_OFFSET.specifiers);
-        if (specifiers === null) specifiers = [];
-        specifiers
+        // This is an `Option<Vec<ImportDeclarationSpecifier>>`. 0 means `None`.
+        DESER[i32](POS_OFFSET.specifiers) === 0 ? [] : DESER[Vec<ImportDeclarationSpecifier>](POS_OFFSET.specifiers)
     "
 )]
 pub struct ImportDeclarationSpecifiers<'a, 'b>(pub &'b ImportDeclaration<'a>);

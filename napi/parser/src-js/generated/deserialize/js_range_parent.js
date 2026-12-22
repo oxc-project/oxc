@@ -2860,10 +2860,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
-      }),
-      specifiers = deserializeOptionVecImportDeclarationSpecifier((pos + 16) | 0);
-    specifiers === null && (specifiers = []);
-    node.specifiers = specifiers;
+      });
+    // This is an `Option<Vec<ImportDeclarationSpecifier>>`. 0 means `None`.
+    node.specifiers =
+      int32[pos32 + 4] === 0 ? [] : deserializeVecImportDeclarationSpecifier((pos + 16) | 0);
     node.source = deserializeStringLiteral((pos + 40) | 0);
     var withClausePos = int32[pos32 + 22];
     node.attributes =
@@ -6488,8 +6488,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     }
     return arr;
   },
-  deserializeOptionVecImportDeclarationSpecifier = (pos) =>
-    STATE.int32[pos >> 2] === 0 ? null : deserializeVecImportDeclarationSpecifier(pos),
   deserializeVecImportAttribute = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
