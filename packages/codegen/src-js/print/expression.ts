@@ -879,12 +879,101 @@ function printSequenceExpression(
   const innerCtx = wrap ? ctx & ~(CTX_FORBID_CALL | CTX_FORBID_IN) : ctx & ~CTX_FORBID_CALL;
   const { expressions } = node;
   const { length } = expressions;
+
+  // Index of the last item holding a `>` which TypeScript could pair with an earlier item's `<`
+  let lastClosingAngle = 0;
+  if (TS) {
+    lastClosingAngle = length - 1;
+    while (lastClosingAngle > 0 && !hasClosingAngle(expressions[lastClosingAngle])) {
+      lastClosingAngle--;
+    }
+  }
+
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);
-    printExpression(expressions[i], state, PREC_LOWEST, innerCtx);
+    const expression = expressions[i];
+    if (TS && i < lastClosingAngle && endsWithLessThan(expression)) {
+      write(state, "(", CAT_OTHER);
+      printExpression(expression, state, PREC_LOWEST, innerCtx);
+      write(state, ")", CAT_CLOSE_BRACKET);
+    } else {
+      printExpression(expression, state, PREC_LOWEST, innerCtx);
+    }
   }
 
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
+}
+
+/**
+ * Whether printing `expression` unparenthesized can leave a `<` open, which TypeScript might pair
+ * with a `>` later in the same sequence as type arguments.
+ * Port of `expr_ends_with_less_than` in `gen.rs`.
+ *
+ * @param expression - Item of a sequence expression
+ */
+function endsWithLessThan(expression: ESTree.Expression): boolean {
+  for (;;) {
+    switch (expression.type) {
+      case "ParenthesizedExpression":
+        expression = expression.expression;
+        break;
+      case "BinaryExpression":
+        if (expression.operator === "<") return true;
+        // Private-in is a separate node type in Rust, which the Rust walk stops at
+        if (expression.left.type === "PrivateIdentifier") return false;
+        expression = expression.right as ESTree.Expression;
+        break;
+      case "LogicalExpression":
+      case "AssignmentExpression":
+        expression = expression.right;
+        break;
+      case "ConditionalExpression":
+        expression = expression.alternate;
+        break;
+      case "UnaryExpression":
+      case "AwaitExpression":
+        expression = expression.argument;
+        break;
+      case "YieldExpression":
+        if (expression.argument == null) return false;
+        expression = expression.argument;
+        break;
+      default:
+        return false;
+    }
+  }
+}
+
+/**
+ * Whether `expression` has an unparenthesized `>`, `>>` or `>>>` on its left spine, which TypeScript
+ * could read as closing a type argument list opened earlier in the same sequence.
+ * Port of `expr_has_closing_angle` in `gen.rs`.
+ *
+ * @param expression - Item of a sequence expression
+ */
+function hasClosingAngle(expression: ESTree.Expression): boolean {
+  // Loops to keep long operator chains off the call stack
+  for (;;) {
+    switch (expression.type) {
+      case "ParenthesizedExpression":
+        expression = expression.expression;
+        break;
+      case "BinaryExpression": {
+        const { operator } = expression;
+        if (operator === ">" || operator === ">>" || operator === ">>>") return true;
+        expression = expression.left as ESTree.Expression;
+        break;
+      }
+      case "LogicalExpression":
+        expression = expression.left;
+        break;
+      case "ConditionalExpression":
+        expression = expression.test;
+        break;
+      default:
+        return false;
+    }
+  }
 }
 
 /**

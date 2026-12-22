@@ -1,0 +1,29 @@
+(null < 356) > /a/;
+(a < b) > `x`;
+((a < b) < c) > /a/;
+("hello" < false), null > /a/;
+(a < b), c, d > /e/;
+(x = a < b), c > /d/;
+(a && b < c), d >> e;
+(a ? b : c < d), e >>> f;
+!(a < b), (c > d) && e;
+(a < b), c > d || e, f > g ? h : i;
+(a < b), c < d;
+
+for ((a < b), (c in d) > e; ; ) {}
+
+async function f() {
+  (await a < b), c > /d/;
+}
+
+function* g() {
+  (yield a < b), c > /d/;
+}
+
+class C {
+  #p;
+  m(a) {
+    ((#p in a) < b), c > /d/;
+    (a && #p in a), c > /d/;
+  }
+}

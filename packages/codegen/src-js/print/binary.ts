@@ -221,6 +221,15 @@ function binCheckAndPrepare(
     && (leftType === "TSAsExpression" || leftType === "TSSatisfiesExpression")
   ) {
     v.leftPrecedence = PREC_COMPARE;
+  } else if (
+    TS
+    && eOperator === ">"
+    && leftType === "BinaryExpression"
+    && (left as BinaryExpression).operator === "<"
+  ) {
+    // Without parentheses TypeScript can reparse `(a < b) > c` as a generic call,
+    // tagged template or instantiation expression
+    v.leftPrecedence = PREC_COMPARE;
   }
 }
 
