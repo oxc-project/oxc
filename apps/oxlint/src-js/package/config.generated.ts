@@ -1057,6 +1057,7 @@ export interface DummyRuleMap {
   "jsdoc/require-returns"?: RuleNoConfig | [AllowWarnDeny, RequireReturnsConfig];
   "jsdoc/require-returns-description"?: RuleNoConfig;
   "jsdoc/require-returns-type"?: RuleNoConfig;
+  "jsdoc/require-template"?: RuleNoConfig | [AllowWarnDeny, RequireTemplateConfig];
   "jsdoc/require-template-description"?: RuleNoConfig;
   "jsdoc/require-throws-description"?: RuleNoConfig;
   "jsdoc/require-throws-type"?: RuleNoConfig;
@@ -1907,6 +1908,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireParamDescriptionConfig]
     | [AllowWarnDeny, RequireParamTypeConfig]
     | [AllowWarnDeny, RequireReturnsConfig]
+    | [AllowWarnDeny, RequireTemplateConfig]
     | [AllowWarnDeny, RequireYieldsConfig]
     | [AllowWarnDeny, AltTextConfigSchema]
     | [AllowWarnDeny, AnchorAmbiguousTextConfig]
@@ -3111,6 +3113,18 @@ export interface RequireReturnsConfig {
    * Whether to require a `@returns` tag for async functions.
    */
   forceReturnsWithAsync?: boolean;
+}
+export interface RequireTemplateConfig {
+  /**
+   * JSDoc tags (e.g. `["type"]`) whose presence on the block exempts it
+   * from requiring a `@template` tag. Setting it replaces the default.
+   */
+  exemptedBy?: string[];
+  /**
+   * Require each `@template` tag to declare a single name,
+   * e.g. preventing `@template T, U, V`.
+   */
+  requireSeparateTemplates?: boolean;
 }
 export interface RequireYieldsConfig {
   /**

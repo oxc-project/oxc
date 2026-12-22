@@ -1,0 +1,354 @@
+---
+source: crates/oxc_linter/src/tester.rs
+assertion_line: 527
+---
+
+  ⚠ jsdoc(require-template): Missing @template D
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template D` tag.
+
+  ⚠ jsdoc(require-template): Missing @template V
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template V` tag.
+
+  ⚠ jsdoc(require-template): Missing @template D
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template D` tag.
+
+  ⚠ jsdoc(require-template): Missing @template V
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template V` tag.
+
+  ⚠ jsdoc(require-template): Missing @template D
+   ╭─[require_template.tsx:3:24]
+ 2 │                     /**
+ 3 │                      * @typedef {[D, V | undefined]} Pairs
+   ·                        ────────
+ 4 │                      */
+   ╰────
+  help: Add a `@template D` tag.
+
+  ⚠ jsdoc(require-template): Missing @template V
+   ╭─[require_template.tsx:3:24]
+ 2 │                     /**
+ 3 │                      * @typedef {[D, V | undefined]} Pairs
+   ·                        ────────
+ 4 │                      */
+   ╰────
+  help: Add a `@template V` tag.
+
+  ⚠ jsdoc(require-template): Missing @template D
+   ╭─[require_template.tsx:3:24]
+ 2 │                     /**
+ 3 │                      * @typedef {[D, V | undefined]} Pairs
+   ·                        ────────
+ 4 │                      */
+   ╰────
+  help: Add a `@template D` tag.
+
+  ⚠ jsdoc(require-template): Missing @template V
+   ╭─[require_template.tsx:3:24]
+ 2 │                     /**
+ 3 │                      * @typedef {[D, V | undefined]} Pairs
+   ·                        ────────
+ 4 │                      */
+   ╰────
+  help: Add a `@template V` tag.
+
+  ⚠ jsdoc(require-template): Missing @template V
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      * @template D, U
+   ╰────
+  help: Add a `@template V` tag.
+
+  ⚠ jsdoc(require-template): Missing @template V
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @template D, U
+ 4 │                      * @typedef {[D, U, V | undefined]} Extras
+   ·                        ────────
+ 5 │                      */
+   ╰────
+  help: Add a `@template V` tag.
+
+  ⚠ jsdoc(require-template): Missing separate @template for V
+   ╭─[require_template.tsx:3:24]
+ 2 │                     /**
+ 3 │                      * @template D, V
+   ·                        ─────────
+ 4 │                      */
+   ╰────
+  help: Declare `@template V` on a tag of its own.
+
+  ⚠ jsdoc(require-template): Missing separate @template for V
+   ╭─[require_template.tsx:3:24]
+ 2 │                     /**
+ 3 │                      * @template D, V
+   ·                        ─────────
+ 4 │                      * @typedef {[D, V | undefined]} Pairs
+   ╰────
+  help: Declare `@template V` on a tag of its own.
+
+  ⚠ jsdoc(require-template): Missing separate @template for B
+   ╭─[require_template.tsx:3:24]
+ 2 │                     /**
+ 3 │                      * @template A, B, C
+   ·                        ─────────
+ 4 │                      */
+   ╰────
+  help: Declare `@template B` on a tag of its own.
+
+  ⚠ jsdoc(require-template): Missing @template D
+   ╭─[require_template.tsx:5:24]
+ 4 │                      * @typedef {object} Pairs
+ 5 │                      * @property {D} foo
+   ·                        ─────────
+ 6 │                      * @property {X} bar
+   ╰────
+  help: Add a `@template D` tag.
+
+  ⚠ jsdoc(require-template): Missing @template Type
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template Type` tag.
+
+  ⚠ jsdoc(require-template): Missing @template Type
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template Type` tag.
+
+  ⚠ jsdoc(require-template): Missing @template Type
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template Type` tag.
+
+  ⚠ jsdoc(require-template): Missing @template Type
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template Type` tag.
+
+  ⚠ jsdoc(require-template): Missing @template Type
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template Type` tag.
+
+  ⚠ jsdoc(require-template): Missing @template Type
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template Type` tag.
+
+  ⚠ jsdoc(require-template): Missing @template NumType
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template NumType` tag.
+
+  ⚠ jsdoc(require-template): Missing @template NumType
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template NumType` tag.
+
+  ⚠ jsdoc(require-template): Missing @template NumType
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template NumType` tag.
+
+  ⚠ jsdoc(require-template): Missing @template NumType
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      *
+   ╰────
+  help: Add a `@template NumType` tag.
+
+  ⚠ jsdoc(require-template): Missing @template D
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @callback
+ 4 │                      * @param {[D, V | undefined]} someParam
+   ·                        ──────
+ 5 │                      */
+   ╰────
+  help: Add a `@template D` tag.
+
+  ⚠ jsdoc(require-template): Missing @template V
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @callback
+ 4 │                      * @param {[D, V | undefined]} someParam
+   ·                        ──────
+ 5 │                      */
+   ╰────
+  help: Add a `@template V` tag.
+
+  ⚠ jsdoc(require-template): Missing @template D
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @callback
+ 4 │                      * @returns {[D, V | undefined]}
+   ·                        ────────
+ 5 │                      */
+   ╰────
+  help: Add a `@template D` tag.
+
+  ⚠ jsdoc(require-template): Missing @template V
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @callback
+ 4 │                      * @returns {[D, V | undefined]}
+   ·                        ────────
+ 5 │                      */
+   ╰────
+  help: Add a `@template V` tag.
+
+  ⚠ jsdoc(require-template): Missing @template T
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      * @param bar
+   ╰────
+  help: Add a `@template T` tag.
+
+  ⚠ jsdoc(require-template): Unexpected tag `@template`
+   ╭─[require_template.tsx:3:24]
+ 2 │                     /**
+ 3 │                      * @template
+   ·                        ─────────
+ 4 │                      */
+   ╰────
+
+  ⚠ jsdoc(require-template): Missing @template T
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @callback
+ 4 │                      * @param {Array<T>} a
+   ·                        ──────
+ 5 │                      */
+   ╰────
+  help: Add a `@template T` tag.
+
+  ⚠ jsdoc(require-template): Missing @template T
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @callback
+ 4 │                      * @param {{a: [T, U]}} a
+   ·                        ──────
+ 5 │                      */
+   ╰────
+  help: Add a `@template T` tag.
+
+  ⚠ jsdoc(require-template): Missing @template U
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @callback
+ 4 │                      * @param {{a: [T, U]}} a
+   ·                        ──────
+ 5 │                      */
+   ╰────
+  help: Add a `@template U` tag.
+
+  ⚠ jsdoc(require-template): Missing @template T
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @callback
+ 4 │                      * @param {function(T): U} a
+   ·                        ──────
+ 5 │                      */
+   ╰────
+  help: Add a `@template T` tag.
+
+  ⚠ jsdoc(require-template): Missing @template U
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @callback
+ 4 │                      * @param {function(T): U} a
+   ·                        ──────
+ 5 │                      */
+   ╰────
+  help: Add a `@template U` tag.
+
+  ⚠ jsdoc(require-template): Missing @template T
+   ╭─[require_template.tsx:3:24]
+ 2 │                     /**
+ 3 │                      * @typedef {{[K in keyof T]: Array<K>}} Mapped
+   ·                        ────────
+ 4 │                      */
+   ╰────
+  help: Add a `@template T` tag.
+
+  ⚠ jsdoc(require-template): Missing @template T
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @callback
+ 4 │                      * @param {{[K in T]: V}} a
+   ·                        ──────
+ 5 │                      */
+   ╰────
+  help: Add a `@template T` tag.
+
+  ⚠ jsdoc(require-template): Missing @template V
+   ╭─[require_template.tsx:4:24]
+ 3 │                      * @callback
+ 4 │                      * @param {{[K in T]: V}} a
+   ·                        ──────
+ 5 │                      */
+   ╰────
+  help: Add a `@template V` tag.
+
+  ⚠ jsdoc(require-template): Missing @template T
+   ╭─[require_template.tsx:2:21]
+ 1 │ 
+ 2 │                     /**
+   ·                     ───
+ 3 │                      * @inheritdoc
+   ╰────
+  help: Add a `@template T` tag.

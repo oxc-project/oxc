@@ -109,6 +109,21 @@ impl JSDocPluginSettings {
         }
     }
 
+    /// Return the message reported when `tag_name` is blocked by
+    /// `settings.jsdoc.tagNamePreference`, if it is blocked.
+    ///
+    /// Unlike [`Self::check_blocked_tag_name`], the message has no trailing
+    /// period, as `eslint-plugin-jsdoc` reports it outside `check-tag-names`.
+    pub fn blocked_tag_message(&self, tag_name: &str) -> Option<Cow<'_, str>> {
+        match self.tag_name_preference.get(tag_name) {
+            Some(TagNamePreference::FalseOnly(_)) => {
+                Some(Cow::Owned(format!("Unexpected tag `@{tag_name}`")))
+            }
+            Some(TagNamePreference::ObjectWithMessage { message }) => Some(Cow::Borrowed(message)),
+            _ => None,
+        }
+    }
+
     /// Only for `check-tag-names` rule
     /// Return `Some(reason)` if replacement found or default aliased
     pub fn check_preferred_tag_name(&self, original_name: &str) -> Option<Cow<'_, str>> {

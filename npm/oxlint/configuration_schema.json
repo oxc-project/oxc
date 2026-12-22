@@ -3925,6 +3925,26 @@
         "jsdoc/require-returns-type": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "jsdoc/require-template": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/RequireTemplateConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "jsdoc/require-template-description": {
           "$ref": "#/definitions/RuleNoConfig"
         },
@@ -19051,6 +19071,30 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Whether to require a `@returns` tag for async functions."
+        }
+      },
+      "additionalProperties": false
+    },
+    "RequireTemplateConfig": {
+      "type": "object",
+      "properties": {
+        "exemptedBy": {
+          "description": "JSDoc tags (e.g. `[\"type\"]`) whose presence on the block exempts it\nfrom requiring a `@template` tag. Setting it replaces the default.",
+          "default": [
+            "inheritDoc",
+            "inheritdoc"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "JSDoc tags (e.g. `[\"type\"]`) whose presence on the block exempts it\nfrom requiring a `@template` tag. Setting it replaces the default."
+        },
+        "requireSeparateTemplates": {
+          "description": "Require each `@template` tag to declare a single name,\ne.g. preventing `@template T, U, V`.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Require each `@template` tag to declare a single name,\ne.g. preventing `@template T, U, V`."
         }
       },
       "additionalProperties": false
