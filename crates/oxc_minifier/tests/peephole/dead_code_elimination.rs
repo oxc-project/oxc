@@ -173,7 +173,11 @@ fn dce_if_statement() {
     // <https://github.com/rollup/rollup/blob/master/test/function/samples/allow-undefined-as-parameter/main.js>
     test_same("function foo(undefined) { if (!undefined) throw Error('') } foo()");
 
-    test("function foo() { if (undefined) { bar } } foo()", "");
+    // The body is empty only after `if (undefined)` folds, so `foo`'s summary
+    // is classified again when its declaration exits and the call goes in the
+    // same pass. Pass two removes `foo`, which lost its read after the
+    // declaration was checked.
+    test_with_iterations("function foo() { if (undefined) { bar } } foo()", "", 1);
     test("function foo() { { bar } } foo()", "function foo() { bar } foo()");
 
     test("if (true) { foo; } if (true) { foo; }", "foo; foo;");
@@ -450,9 +454,20 @@ fn keep_regexp_with_invalid_flags_for_modern_target() {
 
 #[test]
 fn pure_comment_re_evaluated_after_variable_inline() {
-    test(
+    // Inlining `ab` into the already-exited `new DataView(...)` checks its
+    // purity on the spot and leaves the statement list settled.
+    test_with_iterations(
         "export function f() { var ab = new ArrayBuffer(1); var dv = new DataView(ab); foo(dv); }",
         "export function f() {\n\tvar dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1));\n\tfoo(dv);\n}",
+        0,
+    );
+    test(
+        "export function f() { var a = 1; throw new Error(a); }",
+        "export function f() { throw new Error(1); }",
+    );
+    test(
+        "export function f() { var a = 1; throw new Error(new ArrayBuffer(a)); }",
+        "export function f() { throw new Error(/* @__PURE__ */ new ArrayBuffer(1)); }",
     );
 }
 
@@ -519,6 +534,24 @@ fn dce_from_terser() {
         console.log(foo, bar, Baz);
         ",
         "console.log(foo, bar, Baz);",
+    );
+}
+
+#[test]
+fn dce_revisits_after_switch_case_removal() {
+    test_source_type(
+        r"function bar(a) {
+    switch (a) {
+        case 2:
+            break;
+        case 1:
+            break;
+        //no default
+    }
+}
+",
+        "function bar(a) {}",
+        SourceType::unambiguous(),
     );
 }
 
@@ -599,7 +632,130 @@ console.log([
 
 #[test]
 fn dropped_direct_eval_converges_after_liveness_refresh() {
-    test_with_iterations("if (false) eval('x'); function f() { f() }", "", 2);
+    // Pass one drops `eval`, so liveness proves `f` dead and pass two removes
+    // it. Removing a dead function changes no fact another pass reads.
+    test_with_iterations("if (false) eval('x'); function f() { f() }", "", 1);
+}
+
+#[test]
+fn settled_statement_list_rewrites_need_no_extra_pass() {
+    test_with_iterations(
+        "export function f() { var x = 1; return x; }",
+        "export function f() { return 1; }",
+        0,
+    );
+}
+
+#[test]
+fn fact_dependent_statement_rewrite_keeps_follow_up_pass() {
+    test_with_iterations(
+        "export function f() { let x; x = 1; return x; }",
+        "export function f() { return 1; }",
+        1,
+    );
+}
+
+#[test]
+fn dropped_direct_eval_keeps_follow_up_pass() {
+    test_with_iterations("if (false) eval('x');", "", 1);
+    test_with_iterations(
+        "export function f() { if (false) eval('x'); var x = 1; return 2; }",
+        "export function f() { return 2; }",
+        1,
+    );
+}
+
+/// Each rewrite here leaves something to simplify in a node that already
+/// exited. It has to settle in place or ask for another pass.
+#[test]
+fn rewrites_after_exit_settle() {
+    // Decisions that read the direct-`eval` scope flag.
+    test("import { a } from 'x'; if (false) eval('1');", "import 'x';");
+    // Unused expressions.
+    test("export function f(b) { return void b.p; }", "export function f(b) { b.p; }");
+    test(
+        "export function f(n, g) { !(n === 1) ? g() : void 0; }",
+        "export function f(n, g) { n !== 1 && g(); }",
+    );
+    test(
+        "export function f(b, d) { (b ? true : 1n) && (d - b); }",
+        "export function f(b, d) { d - b; }",
+    );
+    test(
+        "export function f(b, g, h) { (b ? undefined : void 0) ? g() && h.p : h; }",
+        "export function f(b, g, h) {}",
+    );
+    test(
+        "export function f(o) { let t; (t = o.p) != null ? t : o.p = []; }",
+        "export function f(o) { o.p ??= []; }",
+    );
+    test(
+        "export function f(g) { let u = [undefined, ''] + (g() + 's'); }",
+        "export function f(g) { g() + ''; }",
+    );
+    test("export function f(a) { class C { [a.p]() {} } }", "export function f(a) { a.p; }");
+    // Values inlined into a parent or a condition.
+    test(
+        "export function f() { const a = 12; return `${a}px`; }",
+        "export function f() { return `12px`; }",
+    );
+    test("export function f(g) { const a = {}; if (a) g(); }", "export function f(g) { g(); }");
+    test(
+        "export function f(b, c) { const v = `x${b()}y${c}`; [`x${v}y${c}`]; }",
+        "export function f(b, c) { `${b()}${c}`, `${c}`; }",
+    );
+    // A value that leaves nothing to fold needs no extra pass.
+    test_with_iterations(
+        "export function f(g) { const v = { a: g }; return g(v); }",
+        "export function f(g) { return g({ a: g }); }",
+        0,
+    );
+    // Statements that move into another list.
+    test(
+        "export function f(b) { var a; const u = (a = b()); return [a, a]; }",
+        "export function f(b) { var a = b(); return [a, a]; }",
+    );
+    test(
+        "export function f(d, g) { if (true) { { return; var d; } if (d) { g(); } } }",
+        "export function f(d, g) {}",
+    );
+    test("for (const x = 0; false; ) ;", "");
+    // Declarators that become adjacent once the one between them is gone.
+    test(
+        "export function f(g, x, y) { const a = x; const b = y, c = g({ a, b }); return [c, c]; }",
+        "export function f(g, x, y) { const c = g({ a: x, b: y }); return [c, c]; }",
+    );
+    test(
+        "export function f(g, x, y) { var a = x; for (var b = y, c = g({ a, b }); c(); c()); }",
+        "export function f(g, x, y) { for (var c = g({ a: x, b: y }); c(); c()); }",
+    );
+    test(
+        "export function f(g, x) { const a = x; const u = 0, c = g(a); return [c, c]; }",
+        "export function f(g, x) { const c = g(x); return [c, c]; }",
+    );
+    test(
+        "export function f() { function h() {} const a = new Map(), b = []; var c = 1, d = b; return [a, c, h]; }",
+        "export function f() { function h() {} return [/* @__PURE__ */ new Map(), 1, h]; }",
+    );
+    // A value that became constant after it was read, and one that is unwrapped elsewhere.
+    test(
+        "export function f(g) { function w() {} const a = 's', b = a; var c = b; return () => [c ?? g, w]; }",
+        "export function f(g) { function w() {} var c = 's'; return () => [c, w]; }",
+    );
+    test(
+        "export function f(o) { const a = true; const b = (a, () => o); o.p = b; }",
+        "export function f(o) { o.p = () => o; }",
+    );
+    // Folds that replace a node with another kind.
+    test(
+        "export function f(g) { while (g()) try {} finally { const v = 1; } }",
+        "export function f(g) { while (g()); }",
+    );
+    test("export const a = 'abc'?.length;", "export const a = 3;");
+    test(
+        "export const f = (g) => { const v = (g(), null)?.p; return [v, v]; };",
+        "export const f = (g) => { const v = (g(), void 0); return [v, v]; };",
+    );
 }
 
 #[test]
@@ -611,12 +767,13 @@ fn block_unwrap_needs_no_extra_pass() {
         "export function f() { if (a) return b; }",
         0,
     );
-    // A direct body-list item keeps the conservative revisit: `var` symbol
-    // values depend on that position.
+    // Unwrapping moves the `var` into the body list, which full mode revisits
+    // because `var` symbol values depend on that position. Tree-shake-only
+    // mode does not inline them, so no fact read this pass changes.
     test_with_iterations(
         "export function f() { { var x = 0; } return [x, x]; }",
         "export function f() { var x = 0; return [x, x]; }",
-        1,
+        0,
     );
 }
 
@@ -778,6 +935,8 @@ fn preserve_legal_comment_when_dce_removes_anchor() {
         "function f() {\n\t//! body\n\treturn 1;\n}\nconsole.log(f());",
         CompressOptions::dce(),
     );
+    // No surviving sibling → DCE inlines empty `f()` to `void 0`; orphan
+    // re-anchors at the next surviving top-level stmt.
     test_with_options(
         "function f() {\n  //! body\n  const innerUnused = 'x';\n}\nconsole.log(f());",
         "console.log(void 0);\n//! body",
@@ -862,7 +1021,7 @@ fn remove_pure_function_calls() {
     test_same("function foo() { bar() } foo()");
 
     // `(0, fn)` keeps `fn` unnamed, but a call still runs `fn`.
-    test("var foo = true ? () => {} : 0; foo('a'), foo('b')", "");
+    test_with_iterations("var foo = true ? () => {} : 0; foo('a'), foo('b')", "", 0);
     test("var foo = (0, function() {}); foo('a'), foo('b')", "");
     test("var foo = (0, (x) => x); foo('a'), foo('b')", "");
     test_same("var foo = (0, () => bar()); foo('a'), foo('b')");
@@ -1363,12 +1522,11 @@ fn dce_keeps_redundant_trailing_return() {
 }
 
 #[test]
-fn regexp_marked_pure_requests_another_pass() {
-    // Pass one inlines `f`, pass two marks `new RegExp('x')` pure, and pass
-    // three finds nothing.
+fn regexp_marked_pure_in_inlining_pass() {
+    // Pass one inlines `f` and marks `new RegExp('x')` pure at once.
     test_with_iterations(
         "export function create() { var f = 'x'; var r = new RegExp(f); function run(node) { if (r.test(node)) y(); } return run; }",
         "export function create() { var r = /* @__PURE__ */ new RegExp('x'); function run(node) { if (r.test(node)) y(); } return run; }",
-        2,
+        0,
     );
 }

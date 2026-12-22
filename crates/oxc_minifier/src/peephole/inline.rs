@@ -192,7 +192,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             return None;
         }
         let alias_scope = ctx.current_scope_id();
-        if scoping.get_resolved_references(alias).any(|read| {
+        if ctx.scoping_references(alias).any(|read| {
             let scope = read.scope_id();
             scope != alias_scope
                 && (Self::read_crosses_function_boundary(scope, alias_scope, ctx)
@@ -315,8 +315,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         if allow_local && Self::is_stable_primitive(init, ctx) {
             return Some(InitializedValue::StablePrimitive(init.value_type(ctx)));
         }
-        ctx.scoping()
-            .get_resolved_references(symbol_id)
+        ctx.scoping_references(symbol_id)
             .filter(|read| read.is_read())
             .all(|read| Self::read_crosses_function_boundary(read.scope_id(), frame.scope_id, ctx))
             .then_some(InitializedValue::Constant(constant))
@@ -339,7 +338,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         while index < len {
             let target = pending[index];
             index += 1;
-            for read in scoping.get_resolved_references(target).filter(|read| read.is_read()) {
+            for read in ctx.scoping_references(target).filter(|read| read.is_read()) {
                 let Some(scope) = scoping
                     .scope_ancestors(read.scope_id())
                     .take_while(|&scope| scope != body)
@@ -356,7 +355,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
                 if pending[..len].contains(&owner) {
                     continue;
                 }
-                caller_references += scoping.get_resolved_reference_ids(owner).len();
+                caller_references += ctx.scoping_reference_ids(owner).len();
                 if caller_references > MAX_CALLER_REFERENCES
                     || len == pending.len()
                     || symbols.seen_references.has_bit(owner.index())

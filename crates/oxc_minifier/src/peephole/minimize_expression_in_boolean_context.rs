@@ -3,7 +3,7 @@ use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsInt32OrUint32};
 use oxc_span::GetSpan;
 
 use crate::TraverseCtx;
-use crate::state::{MinifierState, Mode};
+use crate::state::{DcePassChangesLike, MinifierState, Mode};
 
 use super::PeepholeOptimizations;
 
@@ -46,6 +46,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             Expression::LogicalExpression(e)
                 if matches!(e.operator, LogicalOperator::And | LogicalOperator::Or) =>
             {
+                let ast_changes = ctx.state.pass_changes.dce.ast_changes();
                 Self::minimize_expression_in_boolean_context(&mut e.left, ctx);
                 Self::minimize_expression_in_boolean_context(&mut e.right, ctx);
                 // "if (anything && truthyNoSideEffects)" => "if (anything)"
@@ -56,6 +57,12 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
                         let Expression::LogicalExpression(e) = e else { unreachable!() };
                         e.unbox().left
                     });
+                } else if ctx.is_tree_shake_only()
+                    && ctx.state.pass_changes.dce.ast_changes() != ast_changes
+                {
+                    // An operand can now be constant, and this expression has
+                    // already been visited: `(a ? void 0 : void 0) && b()`.
+                    Self::fold_logical_expr(expr, ctx);
                 }
             }
             Expression::ConditionalExpression(e) => {

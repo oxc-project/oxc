@@ -3,7 +3,7 @@ use std::{iter, mem};
 use crate::{
     CompressOptionsUnused, TraverseCtx,
     generated::ancestor::Ancestor,
-    state::{FullMode, MinifierState, Mode},
+    state::{DcePassChangesLike, FullMode, MinifierState, Mode},
     symbol_value::{FreshValueKind, ValueOrigin},
 };
 use oxc_allocator::{ArenaVec, TakeIn};
@@ -22,7 +22,40 @@ use super::fold_constants::is_cjs_module_exports_hint;
 
 impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// `SimplifyUnusedExpr`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L534>
+    ///
+    /// The expression and its children have already exited, so in
+    /// tree-shake-only mode this repeats until nothing changes: a rewrite can
+    /// produce a shape that simplifies further (`a ? b() : 0` → `a && b()`),
+    /// and no fact read would ask for the pass that finishes it.
     pub fn remove_unused_expression(
+        e: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
+        loop {
+            let ast_changes = ctx.state.pass_changes.dce.ast_changes();
+            let was_conditional = matches!(e, Expression::ConditionalExpression(_));
+            if Self::remove_unused_expression_once(e, ctx) {
+                return true;
+            }
+            if !ctx.is_tree_shake_only() || ctx.state.pass_changes.dce.ast_changes() == ast_changes
+            {
+                return false;
+            }
+            // `(t = o.p) != null ? t : o.p = v` → `(t = o.p) != null || (o.p = v)`.
+            // Wait for the next pass: `t` may be unused by then, and only
+            // `o.p != null || (o.p = v)` becomes `o.p ??= v`.
+            if was_conditional
+                && let Expression::LogicalExpression(logical_expr) = &*e
+                && let Expression::BinaryExpression(test) = &logical_expr.left
+                && (test.left.is_assignment() || test.right.is_assignment())
+            {
+                ctx.state.request_late_rewrite();
+                return false;
+            }
+        }
+    }
+
+    fn remove_unused_expression_once(
         e: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
@@ -120,6 +153,13 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
                 true
             }
         });
+        // The sequence has already exited, so `remove_sequence_expression`
+        // would unwrap a single item only in the next pass.
+        if sequence_expr.expressions.len() == 1 && ctx.is_tree_shake_only() {
+            let item = sequence_expr.expressions.pop().unwrap();
+            ctx.replace_expression(e, item);
+            return false;
+        }
         sequence_expr.expressions.is_empty()
     }
 
@@ -145,8 +185,14 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         }
         let Expression::LogicalExpression(logical_expr) = e else { return false };
         if !logical_expr.operator.is_coalesce() {
+            let ast_changes = ctx.state.pass_changes.dce.ast_changes();
             Self::minimize_expression_in_boolean_context(&mut logical_expr.left, ctx);
+            // The left side can now be constant: `(a ? true : 1n) && b` → `b`.
+            if ctx.is_tree_shake_only() && ctx.state.pass_changes.dce.ast_changes() != ast_changes {
+                Self::fold_logical_expr(e, ctx);
+            }
         }
+        let Expression::LogicalExpression(logical_expr) = e else { return false };
         if Self::remove_unused_expression(&mut logical_expr.right, ctx) {
             Self::remove_unused_expression(&mut logical_expr.left, ctx);
             let new_expr = logical_expr.left.take_in(ctx);
@@ -414,7 +460,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         // however, calls its *current* [[Prototype]]. Require its only reference to be this
         // heritage read, so the constructor cannot escape and have its parent changed.
         if derived
-            && (scoping.get_resolved_reference_ids(symbol_id) != [reference_id]
+            && (ctx.scoping_reference_ids_for_count(symbol_id) != [reference_id]
                 || ctx.state.symbols.is_implicitly_observable(symbol_id))
         {
             return false;
@@ -663,7 +709,12 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
                 if !e.may_have_side_effects(ctx) {
                     return true;
                 }
+                let ast_changes = ctx.state.pass_changes.dce.ast_changes();
                 Self::fold_string_addition_chain(e, ctx);
+                if ctx.state.pass_changes.dce.ast_changes() != ast_changes {
+                    // The emptied operands can fold: `"" + (a() + "")` → `a() + ""`.
+                    ctx.state.request_late_rewrite();
+                }
                 matches!(e, Expression::StringLiteral(_))
             }
             _ => !e.may_have_side_effects(ctx),
@@ -1045,7 +1096,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         // remaining reference, it either is the proto write itself or the proto
         // write is already gone, so no setter can ever fire.
         if ctx.state.symbols.member_write_effect(symbol_id).may_mutate_prototype()
-            && ctx.scoping().get_resolved_reference_ids(symbol_id).len() > 1
+            && ctx.scoping_reference_ids_for_count(symbol_id).len() > 1
         {
             return false;
         }

@@ -220,6 +220,81 @@ Two failure modes follow:
 - **A missed change signal** ends the loop before the fixed point. The output is
   correct but not fully minified, and a second run (`--twice`) changes it.
 
+### Demand-driven passes
+
+In full mode, any recorded AST change asks for another pass. Tree-shake-only
+mode (`CompressOptions::dce()`) asks for one only when that pass could decide
+something differently (`run_peephole_pass` in `src/compression_pass.rs`):
+
+```text
+needs_another_pass = newly_dead || (revisit_requested && revisit_is_demanded)
+```
+
+`revisit_is_demanded` (`src/state.rs`) holds when the flush prunes a
+declaration or recomputes `DirectEval`, when a rewrite asked for a pass
+explicitly, or when a symbol fact that some decision read during the pass
+changed after the read. Reads of the `DirectEval` flag are not recorded, so any
+dropped direct `eval` call counts. `FactReads` in
+`src/symbol_state.rs` records the reads in per-symbol `Cell` bits:
+
+- `SymbolState::value`, `usage` and `function_summary` mark the symbol as
+  queried. If a dropped reference later moves the symbol's
+  `ReferenceCounts::bucket` (unused, reads and writes capped at two, only
+  member-write-target reads), the read is stale. If the function summary gets
+  stronger after it was read, the read is stale as well.
+- Reads of counts that still include this pass's drops (`SymbolState::references`
+  and `Scoping`'s reference lists, which the flush prunes) are compared with
+  the state after the flush. A count-only read (`ctx.scoping_symbol_is_unused`,
+  `scoping_symbol_is_mutated`, `scoping_reference_ids_for_count`,
+  `scoping_references_for_writes`) is stale if the bucket at the end of the
+  pass differs from the one at its start. A read that inspects individual
+  references (`ctx.scoping_reference_ids`, `scoping_references`: their scopes,
+  flags or exact number) is stale if any of them was dropped.
+- A newly minted reference never makes a read stale, because seeing fewer
+  references than there are never enables an optimization. A re-flag can enable
+  one (only member-write-target reads left), so it counts as a drop.
+- Facts about a binding that left the AST with a dropped subtree no longer
+  drive a decision, unless `KeepVar` declares the binding again.
+
+A rewrite that only becomes possible after an ancestor or sibling already
+exited is a decision with no fact read. In tree-shake-only mode it must either
+be applied in place or explicitly demand another pass:
+
+- function and variable declaration statements recompute their function
+  summaries on exit when their subtree changed;
+- an argument inlined into an already exited `new` expression rechecks whether
+  the expression is pure;
+- `remove_unused_expression` repeats until the expression stops changing;
+- a statement spliced from a block into its parent list, or created by the list
+  rewrite, is minimized again as part of that list;
+- a fold that produces a block or a sequence applies that node's own exit fold;
+- a declaration retries single-use inlining when its first declarator was
+  inlined or removed, because the preceding statement is now adjacent. A
+  declarator removed after inlining ran asks for a pass if the one before it is
+  read once;
+- a single-use value inlined into an initializer that becomes constant marks the
+  binding's value as changed;
+- anything else that leaves an exited node foldable calls
+  `MinifierState::request_late_rewrite`, which runs one ordinary follow-up pass
+  with the normal ancestor stack. Examples are a constant inlined into an
+  exited operator or condition, a removed switch case and a dropped `?.`.
+  Ordinary statement-list cleanup does not request a pass by itself.
+
+One case is not covered: a `var` whose constant is withheld because side effects
+precede it. If the pass removes those side effects, the next pass could use the
+constant, but nothing asks for it. The missed fold is safe, and debug builds
+report it.
+
+Full mode keeps the broad rule. Its size rewrites fold parents with already
+exited children (`a++, a === 6` → `++a === 6`, string concatenation,
+`==` → `===`), and no fact read records those.
+
+Any new cross-pass fact that a peephole decision reads needs the same
+treatment: record the read and the change that makes it stale, or invalidate
+it explicitly. Peephole code must query `Scoping` references through the
+`ctx.scoping_*` helpers in `src/traverse_context/ecma_context.rs`, never through
+`ctx.scoping()` directly.
+
 ### Debug checks
 
 Debug builds run a semantic oracle (`src/semantic_oracle.rs`) after every pass
@@ -240,8 +315,14 @@ when a peephole function wraps a helper, the message points at the line inside
 the wrapper.
 
 Function liveness also asserts that no dead function becomes reachable and that
-no direct `eval` appears after deadness is published. Nothing checks a missed
-change signal yet, so cover that with tests and `--twice`.
+no direct `eval` appears after deadness is published.
+
+In tree-shake-only mode, when the demand-driven rule ends the loop after a pass
+that changed the AST, debug builds run one more pass and assert that it changes
+nothing and finds no newly dead function
+(`debug_assert_skipped_pass_is_idle`). A failure lists the call sites that
+recorded both passes' changes. Full mode has no such check for a missed change
+signal, so cover that with tests and `--twice`.
 
 ## Known Limitations
 

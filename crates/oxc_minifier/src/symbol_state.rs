@@ -1,5 +1,7 @@
 //! Minifier-owned symbol data, grouped by storage lifetime and density.
 
+use std::cell::Cell;
+
 use rustc_hash::FxHashMap;
 
 use oxc_allocator::{Allocator, ArenaVec, BitSet};
@@ -16,6 +18,57 @@ use crate::{
     symbol_value::{ReferenceCounts, SymbolValue},
 };
 
+/// Fact tracking that a [`Mode`](crate::state::Mode) selects.
+pub trait FactReadsLike<'a> {
+    fn new(symbols_len: usize, allocator: &'a Allocator) -> Self;
+    fn reset(&mut self);
+    fn is_enabled(&self) -> bool;
+    fn query(&self, symbol_id: SymbolId, bits: u8);
+    fn queried(&self, symbol_id: SymbolId, bits: u8) -> bool;
+    fn mark(&mut self, symbol_id: SymbolId, counts: ReferenceCounts, bits: u8);
+    fn counts_changed(
+        &mut self,
+        symbol_id: SymbolId,
+        before: ReferenceCounts,
+        after: ReferenceCounts,
+        kind: u8,
+    );
+    fn any_read_changed(&self, usage: &[ReferenceCounts]) -> bool;
+    fn mark_function_classified(&mut self, symbol_id: SymbolId, ast_changes: u32) -> bool;
+}
+
+/// Full mode asks for another pass after any AST change, so it tracks nothing.
+pub struct NoFactReads;
+
+impl<'a> FactReadsLike<'a> for NoFactReads {
+    fn new(_symbols_len: usize, _allocator: &'a Allocator) -> Self {
+        Self
+    }
+    fn reset(&mut self) {}
+    fn is_enabled(&self) -> bool {
+        false
+    }
+    fn query(&self, _symbol_id: SymbolId, _bits: u8) {}
+    fn queried(&self, _symbol_id: SymbolId, _bits: u8) -> bool {
+        false
+    }
+    fn mark(&mut self, _symbol_id: SymbolId, _counts: ReferenceCounts, _bits: u8) {}
+    fn counts_changed(
+        &mut self,
+        _symbol_id: SymbolId,
+        _before: ReferenceCounts,
+        _after: ReferenceCounts,
+        _kind: u8,
+    ) {
+    }
+    fn any_read_changed(&self, _usage: &[ReferenceCounts]) -> bool {
+        false
+    }
+    fn mark_function_classified(&mut self, _symbol_id: SymbolId, _ast_changes: u32) -> bool {
+        true
+    }
+}
+
 /// Symbol-indexed data owned by the minifier.
 ///
 /// The fields stay separate because they have different storage and reset
@@ -25,7 +78,7 @@ use crate::{
 /// - `values` and `seen_references` are dense scratch rebuilt for each peephole pass;
 /// - `persistent` is dense metadata retained across passes;
 /// - `liveness` is stable observability metadata plus optional graph results.
-pub struct SymbolState<'a> {
+pub struct SymbolState<'a, F = NoFactReads> {
     /// Read/write counts of each symbol's references that are still in the AST.
     ///
     /// Built once from `Scoping`, then kept current by the helpers that
@@ -44,9 +97,193 @@ pub struct SymbolState<'a> {
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
     persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
+    /// Which symbol facts this pass read, and which of them changed afterwards.
+    fact_reads: F,
 }
 
-impl<'a> SymbolState<'a> {
+fn filled<T: Clone>(len: usize, value: T, allocator: &Allocator) -> ArenaVec<'_, T> {
+    let mut vec = ArenaVec::with_capacity_in(len, &allocator);
+    vec.resize(len, value);
+    vec
+}
+
+/// Per-pass record of the symbol facts that decisions read and the changes
+/// that may make those reads stale, so the fixed-point loop can tell whether
+/// another pass can decide anything differently. See
+/// [Demand-driven passes](../docs/CORRECTNESS.md#demand-driven-passes).
+///
+/// The query bits are `Cell`s because the queries take `&self`. Each query
+/// costs one byte update; everything else runs only when a count changes.
+/// Full mode uses [`NoFactReads`] and does not instantiate this tracker.
+pub struct FactReads<'a> {
+    /// Queries of and changes to each symbol this pass.
+    facts: ArenaVec<'a, SymbolFacts>,
+    changed: ArenaVec<'a, SymbolId>,
+    classified_at: ArenaVec<'a, u32>,
+}
+
+#[derive(Clone, Default)]
+struct SymbolFacts {
+    /// [`query`] bits.
+    queries: Cell<u8>,
+    /// [`change`] bits.
+    bits: u8,
+    /// The symbol's [`ReferenceCounts::bucket`] before its first change.
+    pass_start_bucket: u8,
+}
+
+mod query {
+    /// A decision read the symbol's counts, value or function summary.
+    pub const ANY: u8 = 1 << 0;
+    /// A decision read the symbol's function summary.
+    pub const SUMMARY: u8 = 1 << 1;
+    /// A decision read counts that include references dropped this pass:
+    /// `Scoping` keeps them until the flush, and a value's writes stay
+    /// counted until the next pass (see `SymbolValue::written`). Only the
+    /// count's `ReferenceCounts::bucket` matters to these queries.
+    pub const PASS_START_COUNTS: u8 = 1 << 2;
+    /// A decision inspected `Scoping`'s individual references (their scopes,
+    /// flags or exact number), so dropping any of them may change the answer.
+    pub const PASS_START_REFERENCES: u8 = 1 << 3;
+}
+
+mod change {
+    pub const FORGOT: u8 = 1 << 0;
+    pub const MINTED: u8 = 1 << 1;
+    /// A count crossed a bucket boundary, or the function summary got
+    /// stronger, after a decision read it.
+    pub const STALE: u8 = 1 << 2;
+    pub const BINDING_DROPPED: u8 = 1 << 3;
+    pub const BINDING_REEMITTED: u8 = 1 << 4;
+}
+
+impl<'a> FactReads<'a> {
+    fn new(symbols_len: usize, allocator: &'a Allocator) -> Self {
+        Self {
+            facts: filled(symbols_len, SymbolFacts::default(), allocator),
+            changed: ArenaVec::new_in(&allocator),
+            classified_at: filled(symbols_len, 0, allocator),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.facts.fill(SymbolFacts::default());
+        self.changed.clear();
+    }
+
+    #[inline]
+    fn query(&self, symbol_id: SymbolId, bits: u8) {
+        let queries = &self.facts[symbol_id.index()].queries;
+        queries.set(queries.get() | bits);
+    }
+
+    #[inline]
+    fn queried(&self, symbol_id: SymbolId, bits: u8) -> bool {
+        self.facts[symbol_id.index()].queries.get() & bits != 0
+    }
+
+    /// Set `bits` for `symbol_id`. `counts` must be the symbol's counts before
+    /// whatever change `bits` describes.
+    #[inline]
+    fn mark(&mut self, symbol_id: SymbolId, counts: ReferenceCounts, bits: u8) {
+        let changes = &mut self.facts[symbol_id.index()];
+        if changes.bits == 0 {
+            changes.pass_start_bucket = counts.bucket();
+            self.changed.push(symbol_id);
+        }
+        changes.bits |= bits;
+    }
+
+    /// Record that `symbol_id`'s counts changed from `before` to `after`.
+    ///
+    /// Only a lost reference can make an earlier read stale: a decision that
+    /// saw fewer references than the symbol ends the pass with is still valid,
+    /// because a reference never enables an optimization.
+    #[inline]
+    fn counts_changed(
+        &mut self,
+        symbol_id: SymbolId,
+        before: ReferenceCounts,
+        after: ReferenceCounts,
+        kind: u8,
+    ) {
+        let mut bits = kind;
+        if kind & change::FORGOT != 0
+            && self.queried(symbol_id, query::ANY)
+            && before.bucket() != after.bucket()
+        {
+            bits |= change::STALE;
+        }
+        self.mark(symbol_id, before, bits);
+    }
+
+    fn any_read_changed(&self, usage: &[ReferenceCounts]) -> bool {
+        self.changed.iter().any(|&symbol_id| {
+            let index = symbol_id.index();
+            let SymbolFacts { bits, pass_start_bucket, .. } = self.facts[index];
+            if bits & (change::BINDING_DROPPED | change::BINDING_REEMITTED)
+                == change::BINDING_DROPPED
+            {
+                return false;
+            }
+            bits & change::STALE != 0
+                || (bits & change::FORGOT != 0
+                    && self.queried(symbol_id, query::PASS_START_REFERENCES))
+                || (self.queried(symbol_id, query::PASS_START_COUNTS)
+                    && (usage[index].bucket() != pass_start_bucket
+                        || bits & (change::FORGOT | change::MINTED)
+                            == change::FORGOT | change::MINTED))
+        })
+    }
+}
+
+impl<'a> FactReadsLike<'a> for FactReads<'a> {
+    #[inline]
+    fn new(symbols_len: usize, allocator: &'a Allocator) -> Self {
+        Self::new(symbols_len, allocator)
+    }
+    #[inline]
+    fn reset(&mut self) {
+        Self::reset(self);
+    }
+    #[inline]
+    fn is_enabled(&self) -> bool {
+        true
+    }
+    #[inline]
+    fn query(&self, symbol_id: SymbolId, bits: u8) {
+        Self::query(self, symbol_id, bits);
+    }
+    #[inline]
+    fn queried(&self, symbol_id: SymbolId, bits: u8) -> bool {
+        Self::queried(self, symbol_id, bits)
+    }
+    #[inline]
+    fn mark(&mut self, symbol_id: SymbolId, counts: ReferenceCounts, bits: u8) {
+        Self::mark(self, symbol_id, counts, bits);
+    }
+    #[inline]
+    fn counts_changed(
+        &mut self,
+        symbol_id: SymbolId,
+        before: ReferenceCounts,
+        after: ReferenceCounts,
+        kind: u8,
+    ) {
+        Self::counts_changed(self, symbol_id, before, after, kind);
+    }
+    #[inline]
+    fn any_read_changed(&self, usage: &[ReferenceCounts]) -> bool {
+        Self::any_read_changed(self, usage)
+    }
+    #[inline]
+    fn mark_function_classified(&mut self, symbol_id: SymbolId, ast_changes: u32) -> bool {
+        std::mem::replace(&mut self.classified_at[symbol_id.index()], ast_changes) != ast_changes
+    }
+}
+
+impl<'a, F: FactReadsLike<'a>> SymbolState<'a, F> {
+    /// The fact-tracking implementation is selected statically by `F`.
     pub fn new(
         source_type: SourceType,
         options: &CompressOptions,
@@ -76,6 +313,7 @@ impl<'a> SymbolState<'a> {
                 &allocator,
             ),
             liveness: SymbolLiveness::new_if_enabled(source_type, options, scoping, allocator),
+            fact_reads: F::new(scoping.symbols_len(), allocator),
         }
     }
 
@@ -86,6 +324,7 @@ impl<'a> SymbolState<'a> {
         for value in &mut self.values {
             *value = None;
         }
+        self.fact_reads.reset();
     }
 
     #[inline]
@@ -95,7 +334,32 @@ impl<'a> SymbolState<'a> {
 
     #[inline]
     pub fn value(&self, symbol_id: SymbolId) -> Option<&SymbolValue<'a>> {
+        self.fact_reads.query(symbol_id, query::ANY);
         self.values.get(symbol_id)?.as_ref()
+    }
+
+    /// [`Self::value`] for a caller that already read [`Self::references`].
+    #[inline]
+    pub(crate) fn value_after_references(&self, symbol_id: SymbolId) -> Option<&SymbolValue<'a>> {
+        self.values.get(symbol_id)?.as_ref()
+    }
+
+    /// Whether this pass knows a constant value for `symbol_id`. Makes no
+    /// optimization decision, so it records no read.
+    pub(crate) fn has_initialized_constant(&self, symbol_id: SymbolId) -> bool {
+        self.values
+            .get(symbol_id)
+            .and_then(Option::as_ref)
+            .is_some_and(|value| value.initialized_constant().is_some())
+    }
+
+    /// Record that the next pass will know more about `symbol_id`'s value than
+    /// the decisions that read it this pass.
+    pub(crate) fn mark_value_improved(&mut self, symbol_id: SymbolId) {
+        if self.fact_reads.queried(symbol_id, query::ANY) {
+            let counts = self.usage[symbol_id.index()];
+            self.fact_reads.mark(symbol_id, counts, change::STALE);
+        }
     }
 
     /// Counts of `symbol_id`'s references that are still in the AST.
@@ -104,8 +368,9 @@ impl<'a> SymbolState<'a> {
     /// see [`SymbolValue::written`].
     #[inline]
     pub fn references(&self, symbol_id: SymbolId) -> ReferenceCounts {
+        self.fact_reads.query(symbol_id, query::ANY | query::PASS_START_COUNTS);
         let counts = self.usage[symbol_id.index()];
-        match self.value(symbol_id) {
+        match self.values[symbol_id].as_ref() {
             Some(value) => counts.with_written(value.written),
             None => counts,
         }
@@ -115,14 +380,78 @@ impl<'a> SymbolState<'a> {
     /// the per-pass write rule of [`Self::references`].
     #[inline]
     pub fn usage(&self, symbol_id: SymbolId) -> ReferenceCounts {
+        self.fact_reads.query(symbol_id, query::ANY);
         self.usage[symbol_id.index()]
+    }
+
+    /// [`Self::usage`] for checks that make no optimization decision.
+    #[cfg(debug_assertions)]
+    #[inline]
+    pub(crate) fn usage_untracked(&self, symbol_id: SymbolId) -> ReferenceCounts {
+        self.usage[symbol_id.index()]
+    }
+
+    /// Record that a decision read `Scoping`'s view of `symbol_id`'s
+    /// references, which still includes those dropped this pass, and only
+    /// compared their number with zero, one or two.
+    #[inline]
+    pub(crate) fn mark_pass_start_counts_queried(&self, symbol_id: SymbolId) {
+        self.fact_reads.query(symbol_id, query::ANY | query::PASS_START_COUNTS);
+    }
+
+    /// Record that a decision inspected `Scoping`'s individual references to
+    /// `symbol_id`, which still include those dropped this pass.
+    #[inline]
+    pub(crate) fn mark_pass_start_references_queried(&self, symbol_id: SymbolId) {
+        self.fact_reads.query(symbol_id, query::ANY | query::PASS_START_REFERENCES);
+    }
+
+    /// Record that the binding of `symbol_id` left the AST with a dropped
+    /// subtree. Facts about a removed binding can no longer drive a decision.
+    #[inline]
+    pub(crate) fn mark_binding_dropped(&mut self, symbol_id: SymbolId) {
+        let counts = self.usage[symbol_id.index()];
+        self.fact_reads.mark(symbol_id, counts, change::BINDING_DROPPED);
+    }
+
+    /// Record that `KeepVar` declared `symbol_id` again after dropping it.
+    #[inline]
+    pub(crate) fn mark_binding_reemitted(&mut self, symbol_id: SymbolId) {
+        let counts = self.usage[symbol_id.index()];
+        self.fact_reads.mark(symbol_id, counts, change::BINDING_REEMITTED);
+    }
+
+    /// Record that `symbol_id`'s function summary is being classified now,
+    /// after `ast_changes` AST changes. Returns whether its declaration may
+    /// have changed since the previous classification. Tree-shake-only mode
+    /// only.
+    #[inline]
+    pub(crate) fn mark_function_classified(
+        &mut self,
+        symbol_id: SymbolId,
+        ast_changes: u32,
+    ) -> bool {
+        self.fact_reads.mark_function_classified(symbol_id, ast_changes)
+    }
+
+    /// Whether a fact some decision read this pass has changed since, so the
+    /// next pass may decide differently.
+    pub(crate) fn read_fact_changed(&self) -> bool {
+        self.fact_reads.any_read_changed(&self.usage)
     }
 
     /// Count a reference to `symbol_id` that entered the AST. Only the
     /// `TraverseCtx` helpers that mint or re-flag references call this.
     #[inline]
     pub(crate) fn record_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) {
-        self.usage[symbol_id.index()].record(flags);
+        if self.fact_reads.is_enabled() {
+            let before = self.usage[symbol_id.index()];
+            self.usage[symbol_id.index()].record(flags);
+            let after = self.usage[symbol_id.index()];
+            self.fact_reads.counts_changed(symbol_id, before, after, change::MINTED);
+        } else {
+            self.usage[symbol_id.index()].record(flags);
+        }
         if flags.is_write()
             && let Some(value) = self.values.get_mut(symbol_id).and_then(Option::as_mut)
         {
@@ -134,18 +463,68 @@ impl<'a> SymbolState<'a> {
     /// counted.
     #[inline]
     pub(crate) fn record_read(&mut self, symbol_id: SymbolId) {
-        self.usage[symbol_id.index()].add_read();
+        if self.fact_reads.is_enabled() {
+            let before = self.usage[symbol_id.index()];
+            self.usage[symbol_id.index()].add_read();
+            let after = self.usage[symbol_id.index()];
+            self.fact_reads.counts_changed(symbol_id, before, after, change::MINTED);
+        } else {
+            self.usage[symbol_id.index()].add_read();
+        }
     }
 
     /// Stop counting a reference to `symbol_id` that left the AST. Returns
     /// whether that was the binding's last counted live reference.
     #[inline]
     pub(crate) fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) -> bool {
-        self.usage[symbol_id.index()].forget(flags)
+        if self.fact_reads.is_enabled() {
+            let before = self.usage[symbol_id.index()];
+            let became_unused = self.usage[symbol_id.index()].forget(flags);
+            let after = self.usage[symbol_id.index()];
+            self.fact_reads.counts_changed(symbol_id, before, after, change::FORGOT);
+            became_unused
+        } else {
+            self.usage[symbol_id.index()].forget(flags)
+        }
+    }
+
+    /// Recount a live reference to `symbol_id` whose flags changed from
+    /// `old_flags` to `new_flags`.
+    pub(crate) fn reflag_reference(
+        &mut self,
+        symbol_id: SymbolId,
+        old_flags: ReferenceFlags,
+        new_flags: ReferenceFlags,
+    ) {
+        if self.fact_reads.is_enabled() {
+            let before = self.usage[symbol_id.index()];
+            let counts = &mut self.usage[symbol_id.index()];
+            counts.forget(old_flags);
+            counts.record(new_flags);
+            let after = *counts;
+            // A new flag can enable a decision (only member-write-target reads
+            // left), so treat the change like a lost reference.
+            self.fact_reads.counts_changed(
+                symbol_id,
+                before,
+                after,
+                change::FORGOT | change::MINTED,
+            );
+        } else {
+            let counts = &mut self.usage[symbol_id.index()];
+            counts.forget(old_flags);
+            counts.record(new_flags);
+        }
     }
 
     pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {
-        self.persistent[symbol_id.index()].set_function_summary(summary);
+        let metadata = &mut self.persistent[symbol_id.index()];
+        let strengthened = summary > metadata.function_summary();
+        metadata.set_function_summary(summary);
+        if strengthened && self.fact_reads.queried(symbol_id, query::SUMMARY) {
+            let counts = self.usage[symbol_id.index()];
+            self.fact_reads.mark(symbol_id, counts, change::STALE);
+        }
     }
 
     pub fn clear_function_summary(&mut self, symbol_id: SymbolId) {
@@ -153,6 +532,7 @@ impl<'a> SymbolState<'a> {
     }
 
     pub fn function_summary(&self, symbol_id: SymbolId) -> FunctionSummary {
+        self.fact_reads.query(symbol_id, query::SUMMARY);
         self.persistent[symbol_id.index()].function_summary()
     }
 

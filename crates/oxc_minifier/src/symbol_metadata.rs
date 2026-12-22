@@ -1,5 +1,7 @@
 /// What the minifier has proved about calls to a locally declared function.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+///
+/// Ordered from weakest to strongest proof.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FunctionSummary {
     /// No reusable call-site proof is available. For summary consumers, this
     /// is equivalent to having no persistent metadata entry for the symbol.

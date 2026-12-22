@@ -25,6 +25,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// pair `is_implicitly_observable` with their own count thresholds,
     /// because some runtime semantics can observe a binding independently of
     /// resolved references.
+    #[inline]
     pub(super) fn symbol_is_unused_by_count(
         symbol_id: SymbolId,
         ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
@@ -73,7 +74,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
             return false;
         }
 
-        ctx.scoping().get_resolved_references(symbol_id).all(|reference| {
+        ctx.scoping_references(symbol_id).all(|reference| {
             ctx.scoping()
                 .scope_ancestors(reference.scope_id())
                 .any(|scope_id| scope_id == function_scope_id)
@@ -255,15 +256,22 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
         if !Self::symbol_is_unused_by_count(symbol_id, ctx) {
             return;
         }
-        if let Some(changed) = Self::remove_unused_class(c, ctx).map(|exprs| {
+        if let Some(changed) = Self::remove_unused_class(c, ctx).map(|mut exprs| {
             if exprs.is_empty() {
                 Statement::new_empty_statement(c.span, ctx)
             } else {
-                let expr = Expression::new_sequence_expression(c.span, exprs, ctx);
+                let expr = if exprs.len() == 1 && ctx.is_tree_shake_only() {
+                    exprs.pop().unwrap()
+                } else {
+                    Expression::new_sequence_expression(c.span, exprs, ctx)
+                };
                 Statement::new_expression_statement(c.span, expr, ctx)
             }
         }) {
             ctx.replace_statement(stmt, changed);
+            if ctx.is_tree_shake_only() {
+                Self::try_fold_expression_stmt(stmt, ctx);
+            }
         }
     }
 
@@ -326,7 +334,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
 
         if let Some(phase) = import_decl.phase {
             let (ImportPhase::Defer | ImportPhase::Source) = phase;
-            if ctx.scoping().symbol_is_unused(
+            if ctx.scoping_symbol_is_unused(
                 import_decl.specifiers.as_ref().unwrap().first().unwrap().symbol_id(),
             ) {
                 let new_stmt = Statement::new_empty_statement(import_decl.span, ctx);
@@ -342,7 +350,7 @@ impl<'a, M: Mode> PeepholeOptimizations<M> {
 
         let original_len = specifiers.len();
 
-        specifiers.retain(|specifier| !ctx.scoping().symbol_is_unused(specifier.symbol_id()));
+        specifiers.retain(|specifier| !ctx.scoping_symbol_is_unused(specifier.symbol_id()));
 
         if specifiers.len() != original_len {
             ctx.notice_change();
