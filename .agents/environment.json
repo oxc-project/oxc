@@ -3,11 +3,7 @@
   "env": {
     "INSTA_REQUIRE_FULL_MATCH": "1"
   },
-  "cache_key_files": [
-    "rust-toolchain.toml",
-    "Cargo.toml",
-    "package.json"
-  ],
+  "cache_key_files": ["rust-toolchain.toml", "Cargo.toml", "package.json"],
   "instance": "standard-4",
   "build_timeout_ms": 1200000,
   "labels": {
