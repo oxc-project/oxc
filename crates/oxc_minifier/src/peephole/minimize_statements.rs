@@ -1738,12 +1738,16 @@ impl<'a> PeepholeOptimizations {
                 ctx,
                 non_scoped_literal_only,
             );
-            // The inlined declarators' inits were already taken out by the
-            // substitution, but the discarded declarators themselves still
-            // need a drop walk — their TS type annotations can hold resolved
-            // references (computed keys in a type literal).
+            // Even when the whole statement disappears, drop each declarator
+            // to release its binding and any references in its type annotation.
+            if new_len == old_len {
+                break;
+            }
+            inlined = true;
+            for decl in prev_var_decl.declarations.drain(new_len..) {
+                ctx.drop_variable_declarator(&decl);
+            }
             if new_len == 0 {
-                inlined = true;
                 if read == write {
                     write = next;
                 } else {
@@ -1752,14 +1756,7 @@ impl<'a> PeepholeOptimizations {
                         stmts.swap(index, write);
                     }
                 }
-                ctx.drop_statement(&stmts[next - 1]);
                 read = next - 1;
-            } else if old_len != new_len {
-                inlined = true;
-                for decl in prev_var_decl.declarations.drain(new_len..) {
-                    ctx.drop_variable_declarator(&decl);
-                }
-                break;
             } else {
                 break;
             }

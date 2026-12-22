@@ -9,6 +9,11 @@ use crate::{
 
 #[test]
 fn flatten_lexical_blocks() {
+    test_smallest(
+        "export function compare(x, y) { var a = x[0], b = y[0]; return same(a, b) }
+         function same(a, b) { return a === b || a.id === b.id }",
+        "export function compare(x, y) { let a = x[0], b = y[0]; return a === b || a.id === b.id }",
+    );
     test(
         "function f() { let a = get(); { const {b, c: [d]} = read(); use(a, b, d) } done() }",
         "function f() { let a = get(), {b, c: [d]} = read(); use(a, b, d), done() }",
