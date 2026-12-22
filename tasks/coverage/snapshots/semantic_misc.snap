@@ -1,11 +1,6 @@
 semantic_misc Summary:
 AST Parsed     : 218/218 (100.00%)
-Positive Passed: 215/218 (98.62%)
-semantic Error: tasks/coverage/misc/pass/import-equals-modifiers.ts
-Symbol reference IDs mismatch for "A":
-after transform: SymbolId(0): [ReferenceId(1), ReferenceId(2), ReferenceId(3), ReferenceId(6), ReferenceId(7)]
-rebuilt        : SymbolId(0): [ReferenceId(2), ReferenceId(3), ReferenceId(4)]
-
+Positive Passed: 216/218 (99.08%)
 semantic Error: tasks/coverage/misc/pass/oxc-11593.ts
 Unresolved reference IDs mismatch for "String":
 after transform: [ReferenceId(11), ReferenceId(12)]

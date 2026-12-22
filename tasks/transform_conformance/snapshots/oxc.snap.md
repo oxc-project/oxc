@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 456/518
+Passed: 461/520
 
 # All Passed:
 * babel-plugin-transform-class-static-block
@@ -50,7 +50,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (66/79)
+# babel-plugin-transform-typescript (71/81)
 * computed-constant-value/input.ts
 x Output mismatch
 
@@ -123,25 +123,10 @@ Symbol reference IDs mismatch for "NumberEnum":
 after transform: SymbolId(0): [ReferenceId(0), ReferenceId(1), ReferenceId(2), ReferenceId(8)]
 rebuilt        : SymbolId(0): [ReferenceId(5)]
 
-* namespace/import-=/input.ts
-Symbol reference IDs mismatch for "A":
-after transform: SymbolId(0): [ReferenceId(0), ReferenceId(1)]
-rebuilt        : SymbolId(0): [ReferenceId(2)]
-
 * optimize-enums/merged-enum/input.ts
 Unresolved references mismatch:
 after transform: ["A"]
 rebuilt        : []
-
-* oxc/decorated-declare-field-erased/input.ts
-Unresolved references mismatch:
-after transform: ["a", "dec", "g"]
-rebuilt        : ["a", "g"]
-
-* remove-unused-import-equals/input.ts
-Unresolved reference IDs mismatch for "foo":
-after transform: [ReferenceId(0), ReferenceId(6)]
-rebuilt        : [ReferenceId(0)]
 
 * ts-declaration-empty-output/input.d.ts
 x Output mismatch
