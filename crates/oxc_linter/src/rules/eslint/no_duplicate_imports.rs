@@ -1,17 +1,16 @@
-use std::mem;
-
 use rustc_hash::FxHashMap;
 use schemars::JsonSchema;
 use serde::Deserialize;
+use smallvec::SmallVec;
 
+use oxc_ast::ast::{ImportDeclarationSpecifier, ImportPhase, Statement};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use oxc_str::CompactStr;
+use oxc_syntax::{identifier::is_white_space, line_terminator::is_line_terminator};
 
 use crate::{
     context::LintContext,
-    module_record::{ExportImportName, ImportImportName},
     rule::{DefaultRuleConfig, Rule},
 };
 
@@ -41,13 +40,43 @@ fn no_duplicate_exports_diagnostic(
         ])
 }
 
+fn duplicate_import_export_diagnostic(
+    module_name: &str,
+    current: &Declaration,
+    previous: &Declaration,
+    is_export: bool,
+) -> OxcDiagnostic {
+    let (message, label, previous_label) = if is_export {
+        (
+            "export is duplicated as import",
+            "This export is duplicated",
+            "Previous import from this module",
+        )
+    } else {
+        (
+            "import is duplicated as export",
+            "This import is duplicated",
+            "Previous export from this module",
+        )
+    };
+    let help = if current.kind == SpecifierKind::SideEffect
+        || previous.kind == SpecifierKind::SideEffect
+    {
+        "Remove the redundant declaration if the other statement already loads this module."
+    } else {
+        "Import the bindings together and re-export them locally."
+    };
+    OxcDiagnostic::warn(format!("'{module_name}' {message}"))
+        .with_help(help)
+        .with_labels([current.span.label(label), previous.span.label(previous_label)])
+}
+
 #[derive(Debug, Default, Clone, JsonSchema, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct NoDuplicateImports {
-    /// When `true` this rule will also look at exports to see if there is both a re-export of a
-    /// module as in `export ... from 'module'` and also a standard import statement for the same
-    /// module. This would count as a rule violation because there are in a sense two statements
-    /// importing from the same module.
+    /// When `true`, check re-exports such as `export { foo } from "module"` against
+    /// earlier imports and re-exports from the same module. Also check imports
+    /// against earlier re-exports.
     ///
     /// Examples of **incorrect** code when `includeExports` is set to `true`:
     /// ```js
@@ -75,9 +104,9 @@ pub struct NoDuplicateImports {
     /// export * from 'module';
     /// ```
     include_exports: bool,
-    /// When `true`, imports with only type specifiers (inline types or type imports) are
-    /// considered separate from imports with value specifiers, so they can be imported from the
-    /// same module on separate import statements.
+    /// When `true`, check `import type` and `export type` declarations separately from
+    /// value declarations. Inline type specifiers such as `import { type Foo }` belong
+    /// to the value declaration group.
     ///
     /// Examples of **correct** code when `allowSeparateTypeImports` is set to `true`:
     /// ```js
@@ -128,299 +157,121 @@ declare_oxc_lint!(
     short_description = "Disallow duplicate module imports.",
 );
 
-#[derive(Debug, Clone, PartialEq)]
-enum ImportType {
-    Named,
-    Default,
-    Namespace,
-    SideEffect,
-    AllButDefault,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-enum ModuleType {
-    Import,
-    Export,
-}
-
-type SourceAndIsTypeOnly<'a> = (&'a CompactStr, bool);
-
 impl Rule for NoDuplicateImports {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
         DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run_once(&self, ctx: &LintContext) {
-        let module_record = ctx.module_record();
-        let mut import_map: FxHashMap<
-            SourceAndIsTypeOnly<'_>,
-            Vec<(ImportType, Span, ModuleType, bool)>,
-        > = FxHashMap::default();
-        let mut import_requests: Vec<_> = module_record
-            .requested_modules
-            .iter()
-            .flat_map(|(source, requests)| {
-                requests
-                    .iter()
-                    .filter(|request| request.is_import)
-                    .map(move |request| (source, request))
-            })
-            .collect();
-        import_requests.sort_unstable_by_key(|(_, request)| request.span.start);
-        let mut import_entries = module_record.import_entries.iter().peekable();
-
-        for (source, request) in import_requests {
-            let key = (source, self.allow_separate_type_imports && request.is_type);
-            let mut is_side_effect_import = true;
-
-            while let Some(entry) =
-                import_entries.next_if(|entry| entry.module_request.span == request.span)
-            {
-                let is_first_statement_entry = mem::replace(&mut is_side_effect_import, false);
-                let import_type = match &entry.import_name {
-                    ImportImportName::Name(_) => ImportType::Named,
-                    ImportImportName::NamespaceObject => ImportType::Namespace,
-                    ImportImportName::Default(_) => ImportType::Default,
-                    ImportImportName::Source(_) => continue,
-                };
-
-                if is_first_statement_entry
-                    && let Some(existing) = import_map.get(&key)
-                    && can_merge_imports(
-                        &entry.import_name,
-                        existing,
-                        request.is_type,
-                        entry.is_type,
-                    )
-                {
-                    ctx.diagnostic(no_duplicate_imports_diagnostic(
-                        source,
-                        request.span,
-                        existing.first().unwrap().1,
-                    ));
-                    continue;
-                }
-
-                import_map.entry(key).or_default().push((
-                    import_type,
-                    request.span,
-                    ModuleType::Import,
-                    request.is_type,
-                ));
-            }
-
-            if !is_side_effect_import {
-                continue;
-            }
-            if let Some(existing) = import_map.get(&key) {
-                ctx.diagnostic(no_duplicate_imports_diagnostic(
-                    source,
-                    request.span,
-                    existing.first().unwrap().1,
-                ));
-                continue;
-            }
-            import_map.entry(key).or_default().push((
-                ImportType::SideEffect,
-                request.span,
-                ModuleType::Import,
-                request.is_type,
-            ));
+        if ctx.module_record().requested_modules.is_empty() {
+            return;
         }
 
-        if self.include_exports {
-            for entry in &module_record.star_export_entries {
-                let Some(module_request) = &entry.module_request else {
-                    continue;
-                };
-                let source = &module_request.name;
-                let span = entry.span;
-                let key = (source, self.allow_separate_type_imports && entry.is_type);
-
-                if let Some(existing) = import_map.get(&key)
-                    && existing.iter().any(|(t, _, _, _)| {
-                        matches!(t, ImportType::AllButDefault | ImportType::SideEffect)
-                    })
+        let mut modules: FxHashMap<(&str, bool), ModuleDeclarations> = FxHashMap::default();
+        for statement in &ctx.nodes().program().body {
+            let (source, kind, is_type, is_export) = match statement {
+                Statement::ImportDeclaration(import)
+                    if import.phase != Some(ImportPhase::Source) =>
                 {
-                    ctx.diagnostic(no_duplicate_exports_diagnostic(
-                        source,
-                        span,
-                        existing.first().unwrap().1,
-                    ));
-                    continue;
+                    let kind =
+                        match import.specifiers.as_ref().and_then(|specifiers| specifiers.last()) {
+                            Some(ImportDeclarationSpecifier::ImportSpecifier(_)) => {
+                                SpecifierKind::Named
+                            }
+                            Some(ImportDeclarationSpecifier::ImportNamespaceSpecifier(_)) => {
+                                SpecifierKind::Namespace
+                            }
+                            Some(ImportDeclarationSpecifier::ImportDefaultSpecifier(_)) => {
+                                SpecifierKind::Default
+                            }
+                            None => SpecifierKind::SideEffect,
+                        };
+                    (&import.source, kind, import.import_kind.is_type(), false)
                 }
-                import_map.entry(key).or_default().push((
-                    ImportType::AllButDefault,
-                    span,
-                    ModuleType::Export,
-                    false,
-                ));
+                Statement::ExportFromDeclaration(export) if self.include_exports => {
+                    let kind = if export.specifiers.is_empty() {
+                        SpecifierKind::SideEffect
+                    } else {
+                        SpecifierKind::Named
+                    };
+                    (&export.source, kind, export.export_kind.is_type(), true)
+                }
+                Statement::ExportAllDeclaration(export) if self.include_exports => {
+                    let kind = if export.exported.is_some() {
+                        SpecifierKind::Namespace
+                    } else {
+                        SpecifierKind::ExportAll
+                    };
+                    (&export.source, kind, export.export_kind.is_type(), true)
+                }
+                _ => continue,
+            };
+
+            let Some(module) = source.value.as_str() else { continue };
+            let module = module.trim_matches(|c| is_white_space(c) || is_line_terminator(c));
+            if module.is_empty() {
+                continue;
             }
 
-            for entry in &module_record.indirect_export_entries {
-                // Skip checking `export { ... };` without `from` clause, matching ESLint behavior.
-                //
-                // In an export list, `entry.statement_span` points to the **import** statement,
-                //  while `entry.span` points to the exported item, so they won't overlap.
-                // This is unlike in aggregated export (`export { ... } from '...'`) in which
-                //  `entry.statement_span` points to the **export** statement.
-                if !entry.statement_span.contains_inclusive(entry.span) {
-                    continue;
-                }
+            let current = Declaration { kind, is_type, span: source.span };
+            let declarations =
+                modules.entry((module, self.allow_separate_type_imports && is_type)).or_default();
+            let (same, other) = if is_export {
+                (&mut declarations.exports, &declarations.imports)
+            } else {
+                (&mut declarations.imports, &declarations.exports)
+            };
 
-                let Some(module_request) = &entry.module_request else {
-                    continue;
-                };
-                let source = &module_request.name;
-                let span = entry.span;
-
-                // Check if this export is from a statement-level type export (export type)
-                let requested_module = module_record.requested_modules[source]
-                    .iter()
-                    .find(|rm| rm.span == module_request.span)
-                    .unwrap();
-                let is_statement_type_export = requested_module.is_type;
-                let key = (source, self.allow_separate_type_imports && is_statement_type_export);
-
-                if let Some(existing) = import_map.get(&key) {
-                    if existing.iter().any(|(t, _, _, _)| matches!(t, ImportType::SideEffect)) {
-                        ctx.diagnostic(no_duplicate_exports_diagnostic(
-                            source,
-                            span,
-                            existing.first().unwrap().1,
-                        ));
-                        continue;
-                    }
-
-                    if entry.import_name == ExportImportName::All {
-                        if existing.iter().any(|(t, _, _, _)| {
-                            matches!(t, ImportType::Default | ImportType::Namespace)
-                        }) {
-                            ctx.diagnostic(no_duplicate_exports_diagnostic(
-                                source,
-                                span,
-                                existing.first().unwrap().1,
-                            ));
-                        }
-
-                        continue;
-                    }
-
-                    // Special case: type export with type imports (default + named)
-                    // This applies regardless of allowSeparateTypeImports
-                    if entry.is_type {
-                        let all_existing_are_type =
-                            existing.iter().all(|(_, _, _, is_stmt_type)| *is_stmt_type);
-                        if all_existing_are_type {
-                            let has_default = existing
-                                .iter()
-                                .any(|(t, _, _, _)| matches!(t, ImportType::Default));
-                            // Export is named, cannot merge with default type import
-                            if has_default {
-                                import_map.entry(key).or_default().push((
-                                    ImportType::Named,
-                                    span,
-                                    ModuleType::Export,
-                                    entry.is_type,
-                                ));
-                                continue;
-                            }
-                        }
-                    }
-
-                    if existing.iter().any(|(t, import_span, module_type, _)| {
-                        // import { a } from 'foo'; export { a as t };
-                        if matches!(t, ImportType::Named) && module_request.span != *import_span {
-                            // Multiple named specifiers in one `export { a, b } from 'mod'` share
-                            // a module request but have distinct specifier spans. That is one
-                            // statement, not a duplicate export (oxc-project/oxc#26857).
-                            if *module_type == ModuleType::Export
-                                && entry.statement_span.contains_inclusive(*import_span)
-                            {
-                                return false;
-                            }
-                            return true;
-                        }
-                        (matches!(t, ImportType::Named | ImportType::Default)
-                            && *module_type == ModuleType::Export)
-                            || (matches!(t, ImportType::Default)
-                                && *module_type == ModuleType::Import)
-                    }) {
-                        ctx.diagnostic(no_duplicate_exports_diagnostic(
-                            source,
-                            span,
-                            existing.first().unwrap().1,
-                        ));
-                        continue;
-                    }
-                }
-
-                import_map.entry(key).or_default().push((
-                    ImportType::Named,
-                    span,
-                    ModuleType::Export,
-                    is_statement_type_export,
+            if let Some(previous) = same.iter().find(|previous| current.can_merge(previous)) {
+                ctx.diagnostic(if is_export {
+                    no_duplicate_exports_diagnostic(module, current.span, previous.span)
+                } else {
+                    no_duplicate_imports_diagnostic(module, current.span, previous.span)
+                });
+            }
+            if let Some(previous) = other.iter().find(|previous| current.can_merge(previous)) {
+                ctx.diagnostic(duplicate_import_export_diagnostic(
+                    module, &current, previous, is_export,
                 ));
+            }
+            if !same.iter().any(|seen| seen.kind == kind && seen.is_type == is_type) {
+                same.push(current);
             }
         }
     }
 }
 
-fn can_merge_imports(
-    current_type: &ImportImportName,
-    existing: &[(ImportType, Span, ModuleType, bool)],
-    is_current_statement_type_import: bool,
-    is_current_specifier_type: bool,
-) -> bool {
-    if existing.iter().any(|(t, _, _, _)| matches!(t, ImportType::SideEffect)) {
-        return true;
-    }
+#[derive(Default)]
+struct ModuleDeclarations {
+    imports: SmallVec<[Declaration; 1]>,
+    exports: SmallVec<[Declaration; 1]>,
+}
 
-    // Special case: both are type imports (statement-level)
-    // Check if one is default and one is named (cannot be merged per ESLint)
-    let all_existing_are_type = existing.iter().all(|(_, _, _, is_stmt_type)| *is_stmt_type);
-    if is_current_statement_type_import && is_current_specifier_type && all_existing_are_type {
-        let current_is_default = matches!(current_type, ImportImportName::Default(_));
-        let current_is_named = matches!(current_type, ImportImportName::Name(_));
-        let has_default = existing.iter().any(|(t, _, _, _)| matches!(t, ImportType::Default));
-        let has_named = existing.iter().any(|(t, _, _, _)| matches!(t, ImportType::Named));
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SpecifierKind {
+    Named,
+    Default,
+    Namespace,
+    SideEffect,
+    ExportAll,
+}
 
-        // Cannot merge if one is default and the other is named
-        if (current_is_default && has_named) || (current_is_named && has_default) {
-            return false;
+struct Declaration {
+    kind: SpecifierKind,
+    is_type: bool,
+    span: Span,
+}
+
+impl Declaration {
+    fn can_merge(&self, other: &Self) -> bool {
+        use SpecifierKind::{Default, ExportAll, Named, Namespace, SideEffect};
+
+        match (self.kind, other.kind) {
+            (SideEffect, _) | (_, SideEffect) | (ExportAll, ExportAll) => true,
+            (ExportAll, _) | (_, ExportAll) | (Named, Namespace) | (Namespace, Named) => false,
+            (Default, Named) | (Named, Default) => !(self.is_type && other.is_type),
+            _ => true,
         }
-    }
-
-    let namespace = existing.iter().find(|(t, _, _, _)| matches!(t, ImportType::Namespace));
-    let named = existing.iter().find(|(t, _, _, _)| matches!(t, ImportType::Named));
-    let default = existing.iter().find(|(t, _, _, _)| matches!(t, ImportType::Default));
-
-    let has_namespace = namespace.is_some();
-    let has_named = named.is_some();
-    let has_default = default.is_some();
-
-    match current_type {
-        ImportImportName::Name(_) => {
-            has_named
-                || (has_default
-                    && !namespace.is_some_and(|(_, namespace_span, _, _)| {
-                        default.unwrap().1 == *namespace_span
-                    }))
-        }
-        ImportImportName::NamespaceObject => {
-            if has_named
-                && has_default
-                && let Some((_, named_span, _, _)) = named
-                && let Some((_, default_span, _, _)) = default
-                && named_span == default_span
-            {
-                return false;
-            }
-
-            has_namespace || has_default
-        }
-        ImportImportName::Default(_) => has_default || has_namespace || has_named,
-        ImportImportName::Source(_) => false,
     }
 }
 
@@ -695,6 +546,21 @@ fn test() {
             export type * from "os";"#,
             Some(serde_json::json!([{ "allowSeparateTypeImports": true, "includeExports": true }])),
         ),
+        (
+            r#"import { a } from "m";
+            import b, * as ns from "m";"#,
+            None,
+        ),
+        (
+            r#"import * as ns from "m";
+            import b, { a } from "m";"#,
+            None,
+        ),
+        (
+            r#"import "";
+            import "";"#,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -951,6 +817,48 @@ fn test() {
             import "os";
             export { bar } from "os";"#,
             Some(serde_json::json!([{ "includeExports": true }])),
+        ),
+        (
+            r#"import type A from "m";
+            import type { B } from "m";
+            import type { C } from "m";"#,
+            Some(serde_json::json!([{ "allowSeparateTypeImports": true }])),
+        ),
+        (
+            r#"import { a } from "m";
+            import "m";
+            import * as ns from "m";"#,
+            None,
+        ),
+        (
+            r#"export * from "m";
+            import "m";"#,
+            Some(serde_json::json!([{ "includeExports": true }])),
+        ),
+        (
+            r#"import "m";
+            export { a, b } from "m";"#,
+            Some(serde_json::json!([{ "includeExports": true }])),
+        ),
+        (
+            r#"export * as a from "m";
+            export * as b from "m";"#,
+            Some(serde_json::json!([{ "includeExports": true }])),
+        ),
+        (
+            r#"import type Foo from "m";
+            export { type Bar } from "m";"#,
+            Some(serde_json::json!([{ "includeExports": true }])),
+        ),
+        (
+            r#"import {} from "m";
+            export {} from "m";"#,
+            Some(serde_json::json!([{ "includeExports": true }])),
+        ),
+        (
+            r#"import " m ";
+            import "m";"#,
+            None,
         ),
     ];
 
