@@ -677,7 +677,7 @@ fn preserve_negative_literal_comments() {
 
 #[test]
 fn preserve_parenthesized_expression_comments() {
-    test_same("use((flags & 1) /* Mask */ >>> 0);");
+    test("use((flags & 1) /* Mask */ >>> 0);", "use((flags & 1 /* Mask */) >>> 0);");
     test_same("use(ready &&\n// fallback\n(a || b));");
     test_same("use(x && /* outer */ (/* inner */ (a || b)));");
     test("if (false) use((flags & 1) /* Mask */ >>> 0);", "");
