@@ -934,20 +934,6 @@ impl<'a> Codegen<'a> {
         });
     }
 
-    fn print_block_start(&mut self, span: Span) {
-        self.add_source_mapping(span);
-        self.print_ascii_byte(b'{');
-        self.print_soft_newline();
-        self.indent();
-    }
-
-    fn print_block_end(&mut self, span: Span) {
-        self.dedent();
-        self.print_indent();
-        self.add_source_mapping_block_end(span);
-        self.print_ascii_byte(b'}');
-    }
-
     fn print_empty_body(&mut self, empty: &EmptyStatement, map_semicolon: bool) {
         if self.has_leading_comments(empty.node_id()) {
             self.print_soft_space_before_comments(empty.node_id());
