@@ -1406,12 +1406,13 @@ mod test {
             fix_suggestions,
         );
 
-        // Directive spans are stale once other fixes rewrite the file, so the directive is
-        // only removed by the next run.
+        // Directive spans are remapped when other fixes rewrite the file, so the
+        // unused directive is removed in the same run.
+        // See https://github.com/oxc-project/oxc/issues/31962
         tester.test_fix_with_args(
             "unused_disable_directives_with_fix.js",
             "// oxlint-disable-next-line no-debugger\nvar x = new String('Hello world');\n",
-            "// oxlint-disable-next-line no-debugger\nvar x = 'Hello world';\n",
+            "var x = 'Hello world';\n",
             fix_suggestions,
         );
     }
@@ -2596,6 +2597,49 @@ const redundant = str;
 export { redundant };
 ",
             &["--type-aware", "-D", "no-unnecessary-type-assertion"],
+        );
+    }
+
+    #[test]
+    #[cfg(all(not(target_os = "windows"), not(target_endian = "big")))]
+    fn test_tsgolint_fix_disable_directive_survives_fixes() {
+        // Disable directives must keep suppressing type-aware diagnostics when other
+        // fixes shift the source within the same run.
+        // See https://github.com/oxc-project/oxc/issues/31962
+        let before = "export function pick(a: string | null, b: string): string[] {
+  let x = 'x';
+  let y = 'y';
+  let z = 'z';
+  // oxlint-disable-next-line typescript/prefer-nullish-coalescing
+  return [x, y, z, a || b];
+}
+";
+        // `prefer-const` adds six bytes above the directive; the suppressed
+        // `a || b` must not be rewritten to `a ?? b`.
+        let after = "export function pick(a: string | null, b: string): string[] {
+  const x = 'x';
+  const y = 'y';
+  const z = 'z';
+  // oxlint-disable-next-line typescript/prefer-nullish-coalescing
+  return [x, y, z, a || b];
+}
+";
+        let tester = Tester::new();
+        let args =
+            &["--type-aware", "-D", "prefer-const", "-D", "typescript/prefer-nullish-coalescing"];
+        tester.test_fix_with_args(
+            "fixtures/cli/tsgolint_fix/disable_directive.ts",
+            before,
+            after,
+            args,
+        );
+        let mut args_with_suggestions = vec!["--fix-suggestions"];
+        args_with_suggestions.extend_from_slice(args);
+        tester.test_fix_with_args(
+            "fixtures/cli/tsgolint_fix/disable_directive.ts",
+            before,
+            after,
+            &args_with_suggestions,
         );
     }
 

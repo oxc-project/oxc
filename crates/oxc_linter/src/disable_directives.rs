@@ -10,7 +10,7 @@ use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use crate::{
     FixKind,
-    fixer::{Fix, Message, PossibleFixes},
+    fixer::{AppliedFix, Fix, Message, PossibleFixes},
 };
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
@@ -190,6 +190,21 @@ impl DisabledRule {
             | DisabledRule::Single { directive_prefix, .. } => *directive_prefix,
         }
     }
+
+    /// Translate all spans of this directive from pre-fix to post-fix coordinates.
+    fn remap_after_fixes(&mut self, fixes: &[AppliedFix]) {
+        let (comment_span, fix_span, name_span) = match self {
+            DisabledRule::All { comment_span, fix_span, .. } => (comment_span, fix_span, None),
+            DisabledRule::Single { name_span, comment_span, fix_span, .. } => {
+                (comment_span, fix_span, Some(name_span))
+            }
+        };
+        *comment_span = remap_span_after_fixes(*comment_span, fixes);
+        *fix_span = remap_span_after_fixes(*fix_span, fixes);
+        if let Some(name_span) = name_span {
+            *name_span = remap_span_after_fixes(*name_span, fixes);
+        }
+    }
 }
 
 /// Represents a single rule within a disable/enable comment directive.
@@ -361,6 +376,35 @@ impl DisableDirectives {
         self.source_hash == Some(FxBuildHasher.hash_one(source_text))
     }
 
+    /// Translate every recorded span from pre-fix to post-fix source coordinates.
+    ///
+    /// When `--fix` rewrites a file, spans recorded against the pre-fix source no
+    /// longer line up with the text on disk, which later passes lint. Call this
+    /// with the fixes [`crate::fixer::Fixer`] applied so that disable directives
+    /// keep suppressing the diagnostics they cover. Follow it up with
+    /// [`Self::record_source`] on the fixed source text.
+    pub fn remap_after_fixes(&mut self, fixes: &[AppliedFix]) {
+        if fixes.is_empty() {
+            return;
+        }
+        remap_spans_after_fixes(&mut self.intervals, fixes);
+        for comment in &mut self.disable_rule_comments {
+            comment.span = remap_span_after_fixes(comment.span, fixes);
+            comment.fix_span = remap_span_after_fixes(comment.fix_span, fixes);
+            if let RuleCommentType::Single(rules) = &mut comment.r#type {
+                for rule in rules {
+                    rule.name_span = remap_span_after_fixes(rule.name_span, fixes);
+                }
+            }
+        }
+        for (_, _, span) in &mut self.unused_enable_comments {
+            *span = remap_span_after_fixes(*span, fixes);
+        }
+        for rule in &mut *self.used_disable_comments.borrow_mut() {
+            rule.remap_after_fixes(fixes);
+        }
+    }
+
     fn mark_disable_directive_used(&self, disable_directive: DisabledRule) {
         self.used_disable_comments.borrow_mut().push(disable_directive);
     }
@@ -500,6 +544,54 @@ impl DisableDirectives {
             })
             .collect()
     }
+}
+
+/// Translate all spans of the interval collection from pre-fix to post-fix
+/// source coordinates. See [`DisableDirectives::remap_after_fixes`].
+fn remap_spans_after_fixes(intervals: &mut Lapper<u32, DisabledRule>, fixes: &[AppliedFix]) {
+    let remapped = intervals
+        .intervals
+        .drain(..)
+        .map(|mut interval| {
+            interval.val.remap_after_fixes(fixes);
+            interval.start = remap_offset_after_fixes(interval.start, fixes);
+            interval.stop = remap_offset_after_fixes(interval.stop, fixes);
+            interval
+        })
+        .collect();
+    // Rebuild instead of mutating in place: `Lapper` keeps a private query
+    // index over the interval coordinates.
+    *intervals = Lapper::new(remapped);
+}
+
+/// Translate a pre-fix span to post-fix source coordinates.
+fn remap_span_after_fixes(span: Span, fixes: &[AppliedFix]) -> Span {
+    let start = remap_offset_after_fixes(span.start, fixes);
+    // Spans grow and shrink with the fixes they contain, but never invert.
+    let end = remap_offset_after_fixes(span.end, fixes).max(start);
+    Span::new(start, end)
+}
+
+/// Translate a pre-fix byte offset to its post-fix position.
+///
+/// `fixes` must be the applied fixes in ascending, non-overlapping source order,
+/// as returned by [`crate::fixer::Fixer::fix`]. Offsets inside a replaced region
+/// map to the start of that region's replacement.
+fn remap_offset_after_fixes(offset: u32, fixes: &[AppliedFix]) -> u32 {
+    let mut delta: i64 = 0;
+    for fix in fixes {
+        if fix.span.end <= offset {
+            delta += i64::from(fix.replacement_len) - i64::from(fix.span.end - fix.span.start);
+        } else if fix.span.start < offset {
+            // The offset falls inside a region that was replaced; map it to the
+            // start of the replacement.
+            return u32::try_from(i64::from(fix.span.start) + delta).unwrap_or(offset);
+        } else {
+            // Fixes are sorted, so no later fix can affect this offset.
+            break;
+        }
+    }
+    u32::try_from(i64::from(offset) + delta).unwrap_or(offset)
 }
 
 pub struct DisableDirectivesBuilder {
@@ -1501,7 +1593,7 @@ mod tests {
     use crate::disable_directives::{
         DirectivePrefix, DisabledRule, RuleCommentRule, RuleCommentType,
     };
-    use crate::fixer::{Fixer, Message, PossibleFixes};
+    use crate::fixer::{AppliedFix, Fixer, Message, PossibleFixes};
 
     use super::{DisableDirectives, DisableDirectivesBuilder};
 
@@ -2232,5 +2324,53 @@ function test() {
             directives.contains("export", export_span),
             "`import/export` directive must suppress the `export` rule"
         );
+    }
+
+    #[test]
+    fn test_remap_after_fixes() {
+        let source_text = "let x = 1;\n// oxlint-disable-next-line no-debugger\ndebugger;\n";
+        let allocator = Allocator::default();
+        let semantic = process_source(&allocator, source_text);
+        let mut directives =
+            DisableDirectivesBuilder::new().build(source_text, semantic.comments());
+
+        #[expect(clippy::cast_possible_truncation)] // for `as u32`
+        let span_of = |text: &str, needle: &str| {
+            let start = text.rfind(needle).unwrap_or_else(|| panic!("`{needle}` not found"));
+            Span::new(start as u32, (start + needle.len()) as u32)
+        };
+
+        let debugger_span = span_of(source_text, "debugger");
+        assert!(directives.contains("no-debugger", debugger_span));
+        // The lint run against the pre-fix source marked the directive used.
+        assert_eq!(directives.collect_unused_disable_comments(), Vec::new());
+
+        // Fix above the directive: `let` (3 bytes) becomes `const` (5 bytes).
+        // Plus an insertion at the end of the file, below the directive.
+        let fixes = vec![
+            AppliedFix { span: span_of(source_text, "let"), replacement_len: 5 },
+            AppliedFix {
+                #[expect(clippy::cast_possible_truncation)] // for `as u32`
+                span: Span::new(source_text.len() as u32, source_text.len() as u32),
+                replacement_len: 10,
+            },
+        ];
+        directives.remap_after_fixes(&fixes);
+
+        // The directive now covers `debugger` shifted two bytes down.
+        let fixed_text = "const x = 1;\n// oxlint-disable-next-line no-debugger\ndebugger;\n";
+        let debugger_span_fixed = span_of(fixed_text, "debugger");
+        assert!(directives.contains("no-debugger", debugger_span_fixed));
+
+        // It still does not cover anything after its line.
+        assert!(!directives.contains("no-debugger", span_of(fixed_text, "const x")));
+
+        // The used marking survived the remap, so the directive stays used.
+        assert_eq!(directives.collect_unused_disable_comments(), Vec::new());
+
+        // The recorded source is now the fixed text.
+        directives.record_source(fixed_text);
+        assert!(directives.matches_source(fixed_text));
+        assert!(!directives.matches_source(source_text));
     }
 }
