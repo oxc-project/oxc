@@ -76,7 +76,7 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
             start,
             end,
             ...(RANGE && { range: [start, end] }),
-            ...(PARENT && { parent }),
+            ...(PARENT && { parent: PARENT_NODE }),
         }
         : body !== null
             ? {
@@ -89,7 +89,7 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
                 start,
                 end,
                 ...(RANGE && { range: [start, end] }),
-                ...(PARENT && { parent }),
+                ...(PARENT && { parent: PARENT_NODE }),
             }
             : {
                 type: 'TSModuleDeclaration',
@@ -100,7 +100,7 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
                 start,
                 end,
                 ...(RANGE && { range: [start, end] }),
-                ...(PARENT && { parent }),
+                ...(PARENT && { parent: PARENT_NODE }),
             };
 
     if (PARENT) {
@@ -167,7 +167,7 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
             start,
             end,
             ...(RANGE && { range: [start, end] }),
-            ...(PARENT && { parent }),
+            ...(PARENT && { parent: PARENT_NODE }),
         };
         if (PARENT) id.parent = body.parent = node;
     } else {
@@ -182,7 +182,7 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
             start,
             end,
             ...(RANGE && { range: [start, end] }),
-            ...(PARENT && { parent }),
+            ...(PARENT && { parent: PARENT_NODE }),
         };
 
         var innerId = body.id;
@@ -330,7 +330,7 @@ impl ESTree for TSModuleDeclarationIdParts<'_, '_> {
             start: keywordStart = DESER[i32](POS_OFFSET.global_span.start),
             end: keywordEnd = DESER[i32](POS_OFFSET.global_span.end),
             ...(RANGE && { range: [keywordStart, keywordEnd] }),
-            ...(PARENT && { parent }),
+            ...(PARENT && { parent: PARENT_NODE }),
         };
         ident
     "
@@ -399,7 +399,7 @@ impl ESTree for TSMappedTypeOptional<'_, '_> {
                 start: memberStart = expression.start,
                 end: memberEnd = expression.end,
                 ...(RANGE && { range: [memberStart, memberEnd] }),
-                ...(PARENT && { parent }),
+                ...(PARENT && { parent: PARENT_NODE }),
             };
 
             var left;
@@ -469,7 +469,7 @@ impl ESTree for TSClassImplementsExpression<'_, '_> {
                 start: memberStart = expression.start,
                 end: memberEnd = expression.end,
                 ...(RANGE && { range: [memberStart, memberEnd] }),
-                ...(PARENT && { parent }),
+                ...(PARENT && { parent: PARENT_NODE }),
             };
 
             var left;
@@ -641,17 +641,17 @@ impl ESTree for TSFunctionTypeParams<'_, '_> {
 #[estree(raw_deser = "
     var start, end, previousParent, node;
     if (PRESERVE_PARENS) {
-        previousParent = parent;
-        node = parent = {
+        previousParent = PARENT_NODE;
+        node = PARENT_NODE = {
             type: 'TSParenthesizedType',
             typeAnnotation: null,
             start: start = DESER[i32]( POS_OFFSET.span.start ),
             end: end = DESER[i32]( POS_OFFSET.span.end ),
             ...(RANGE && { range: [start, end] }),
-            ...(PARENT && { parent }),
+            ...(PARENT && { parent: PARENT_NODE }),
         };
         node.typeAnnotation = DESER[TSType](POS_OFFSET.type_annotation);
-        if (PARENT) parent = previousParent;
+        if (PARENT) PARENT_NODE = previousParent;
     } else {
         node = DESER[TSType](POS_OFFSET.type_annotation);
     }

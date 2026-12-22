@@ -2,7 +2,7 @@
 //! which substitute code for them.
 //!
 //! [`replace_placeholders`] replaces them all. In the order they're replaced:
-//! `DISCRIMINANT`, `THIS`, `POS_OFFSET` / `OFFSET`, `POS`, `DESER`, `SOURCE_TEXT`.
+//! `DISCRIMINANT`, `THIS`, `POS_OFFSET` / `OFFSET`, `POS`, `DESER`, `SOURCE_TEXT`, `PARENT_NODE`.
 
 use std::borrow::Cow;
 
@@ -30,7 +30,11 @@ use super::{
 /// - `dependent_field_names`: Set which names of fields referenced with `THIS.field` are added to.
 ///   If `None`, `THIS` is not replaced.
 ///
-/// `SOURCE_TEXT` has no replacer. It's replaced with `STATE.sourceText`.
+/// `SOURCE_TEXT` and `PARENT_NODE` have no replacers:
+///
+/// - `SOURCE_TEXT` is replaced with `STATE.sourceText`.
+/// - `PARENT_NODE` is replaced with `parent`, the variable which holds the parent of the node
+///   being deserialized. Custom deserializers must not refer to `parent` directly.
 ///
 /// Returns value (the last line of the code), and preamble (all lines before it, which must run
 /// before calculating value). Preamble is `None` if code is only 1 line, and no `DESER`
@@ -58,6 +62,7 @@ pub(super) fn replace_placeholders(
     let mut deser_replacer = DeserReplacer::new(ctx);
     let value = DESER_REGEX.replace_all(&value, deser_replacer.by_ref());
     let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
+    let value = value.cow_replace("PARENT_NODE", "parent");
 
     let value = value.trim();
     let (value, preamble) = match value.rsplit_once('\n') {

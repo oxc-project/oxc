@@ -66,7 +66,7 @@ impl ESTree for JSXOpeningElementSelfClosing<'_, '_> {
             start: start = DESER[i32](POS_OFFSET<IdentifierReference>.span.start),
             end: end = DESER[i32](POS_OFFSET<IdentifierReference>.span.end),
             ...(RANGE && { range: [start, end] }),
-            ...(PARENT && { parent }),
+            ...(PARENT && { parent: PARENT_NODE }),
         };
         ident.name = DESER[Ident](POS_OFFSET<IdentifierReference>.name);
         ident
@@ -95,7 +95,7 @@ impl ESTree for JSXElementIdentifierReference<'_, '_> {
     ts_type = "JSXIdentifier",
     raw_deser = "
         var start, end;
-        { type: 'JSXIdentifier', name: 'this', start: start = DESER[i32](POS_OFFSET<ThisExpression>.span.start), end: end = DESER[i32](POS_OFFSET<ThisExpression>.span.end), ...(RANGE && { range: [start, end] }), ...(PARENT && { parent }) }
+        { type: 'JSXIdentifier', name: 'this', start: start = DESER[i32](POS_OFFSET<ThisExpression>.span.start), end: end = DESER[i32](POS_OFFSET<ThisExpression>.span.end), ...(RANGE && { range: [start, end] }), ...(PARENT && { parent: PARENT_NODE }) }
     "
 )]
 pub struct JSXElementThisExpression<'b>(pub &'b ThisExpression);
