@@ -65,6 +65,7 @@ use serde::Deserialize;
 
 use oxc_allocator::{ArenaVec, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::Visit;
 use oxc_data_structures::{inline_string::InlineString, slice_iter::SliceIter};
 use oxc_semantic::SymbolId;
 use oxc_span::SPAN;
@@ -360,7 +361,7 @@ impl<'a> StyledComponents<'a> {
     fn transform_tagged_template_expression(
         &mut self,
         expr: &mut Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) {
         let Expression::TaggedTemplateExpression(tagged) = expr else {
             unreachable!();
@@ -379,7 +380,13 @@ impl<'a> StyledComponents<'a> {
         }
 
         if self.options.minify {
-            minify_template_literal(&mut tagged.quasi, &ctx.ast);
+            let allocator = ctx.allocator();
+            let mut deleter = ReferenceDeleter { ctx };
+            minify_template_literal(
+                &mut tagged.quasi,
+                |expr| deleter.visit_expression(expr),
+                &allocator,
+            );
         }
 
         if self.options.transpile_template_literals {
@@ -867,7 +874,13 @@ fn is_valid_styled_component_source(source: &str) -> bool {
 /// quasis = ["width:", "px;color:red;height:100px;"]
 /// expressions = [width]
 /// ```
-fn minify_template_literal<'a>(lit: &mut TemplateLiteral<'a>, ast: &impl GetAllocator<'a>) {
+///
+/// `on_remove_expression` is called with each expression that's removed.
+fn minify_template_literal<'a>(
+    lit: &mut TemplateLiteral<'a>,
+    mut on_remove_expression: impl FnMut(&Expression<'a>),
+    ast: &impl GetAllocator<'a>,
+) {
     const NOT_IN_STRING: u8 = 0;
     /// `Span` used as a sentinel indicating quasi should be removed.
     /// Source text is limited to `MAX_LEN` (defined in `oxc_parser`), which is less than `u32::MAX`,
@@ -1099,7 +1112,6 @@ fn minify_template_literal<'a>(lit: &mut TemplateLiteral<'a>, ast: &impl GetAllo
     quasis.last_mut().unwrap().value.raw = Str::from_str_in(output_str, ast);
 
     // Remove quasis that are marked for removal, and the expressions following them.
-    // TODO: Remove scopes, symbols, and references for removed `Expression`s.
     if delete_some {
         // We assert the lengths of `quasis` and `expressions` here so that we can safely
         // use `next_unchecked` to skip bounds checks in the `retain` loop.
@@ -1109,14 +1121,29 @@ fn minify_template_literal<'a>(lit: &mut TemplateLiteral<'a>, ast: &impl GetAllo
         assert!(quasis.len() >= lit.expressions.len());
 
         let mut quasis_iter = quasis.iter();
-        lit.expressions.retain(|_| {
+        lit.expressions.retain(|expr| {
             // SAFETY: We asserted above that there are at least as many quasis as expressions,
             // so `quasis_iter` cannot be exhausted in this loop
             let quasi = unsafe { quasis_iter.next_unchecked() };
-            quasi.span != REMOVE_SENTINEL
+            let keep = quasi.span != REMOVE_SENTINEL;
+            if !keep {
+                on_remove_expression(expr);
+            }
+            keep
         });
 
         lit.quasis.retain(|quasi| quasi.span != REMOVE_SENTINEL);
+    }
+}
+
+/// Visitor which deletes all references in an expression that's removed from the AST.
+struct ReferenceDeleter<'a, 'ctx> {
+    ctx: &'ctx mut TraverseCtx<'a>,
+}
+
+impl<'a> Visit<'a> for ReferenceDeleter<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        self.ctx.delete_reference_for_identifier(ident);
     }
 }
 
@@ -1166,7 +1193,7 @@ mod tests {
             &ast,
         );
 
-        minify_template_literal(&mut lit, &ast);
+        minify_template_literal(&mut lit, |_| {}, &ast);
 
         assert_eq!(lit.quasis.len(), 1);
 

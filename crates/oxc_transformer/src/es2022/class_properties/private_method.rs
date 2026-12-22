@@ -62,6 +62,7 @@ impl<'a> ClassProperties<'a> {
         let temp_binding = resolved_private_prop.unwrap().prop_binding;
 
         function.span = *span;
+        let symbol_id = temp_binding.symbol_id;
         function.id = Some(temp_binding.create_binding_identifier(ctx));
         function.r#type = FunctionType::FunctionDeclaration;
         let helper_in_class_sequence =
@@ -75,16 +76,31 @@ impl<'a> ClassProperties<'a> {
         //
         // Class expressions in concise arrows emit the helper as a function-expression assignment
         // at the class expression's lexical location. Other classes emit a function declaration
-        // after the containing statement. A static property initializer is moved into the hoist
-        // scope later.
+        // after the containing statement.
         let scope_id = function.scope_id();
-        let new_parent_id =
-            if !helper_in_class_sequence && Self::is_inside_static_property_initializer(ctx) {
-                ctx.current_hoist_scope_id()
-            } else {
-                ctx.current_scope_id()
-            };
-        ctx.scoping_mut().change_scope_parent_id(scope_id, Some(new_parent_id));
+        let new_parent_id = if helper_in_class_sequence {
+            ctx.current_scope_id()
+        } else {
+            let block_scope_id = ctx.current_block_scope_id();
+            // In a sloppy mode block, a plain function declaration is hoisted to the enclosing
+            // function or top level (Annex B), so that's where semantic binds it.
+            // Any `async` method which is being lowered is already a plain function at this point.
+            let block_flags = ctx.scoping().scope_flags(block_scope_id);
+            if !function.r#async
+                && !function.generator
+                && !block_flags.is_var()
+                && !block_flags.is_strict_mode()
+            {
+                let hoist_scope_id = ctx.current_hoist_scope_id();
+                ctx.scoping_mut().move_binding_by_symbol_id(
+                    block_scope_id,
+                    hoist_scope_id,
+                    symbol_id,
+                );
+            }
+            block_scope_id
+        };
+        ctx.scoping.move_scope(scope_id, new_parent_id);
         let make_sloppy_mode = !ctx.scoping().scope_flags(new_parent_id).is_strict_mode();
         let flags = ctx.scoping_mut().scope_flags_mut(scope_id);
         *flags -= ScopeFlags::GetAccessor | ScopeFlags::SetAccessor;
@@ -106,12 +122,6 @@ impl<'a> ClassProperties<'a> {
         ctx.ancestors()
             .take_while(|ancestor| !ancestor.is_parent_of_statement())
             .any(|ancestor| matches!(ancestor, Ancestor::ArrowFunctionExpressionBody(_)))
-    }
-
-    fn is_inside_static_property_initializer(ctx: &TraverseCtx<'a>) -> bool {
-        ctx.ancestors().any(|ancestor| {
-            matches!(ancestor, Ancestor::PropertyDefinitionValue(property) if *property.r#static())
-        })
     }
 
     // `_classPrivateMethodInitSpec(this, brand)`

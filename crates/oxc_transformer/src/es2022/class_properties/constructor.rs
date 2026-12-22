@@ -225,6 +225,9 @@ impl<'a> ClassProperties<'a> {
             ctx,
         );
 
+        // Initializers may contain a direct `eval()`
+        ctx.scoping.propagate_direct_eval_of_expressions(&instance_inits, instance_inits_scope_id);
+
         // Insert instance initializers into constructor.
         // Create a constructor if there isn't one.
         match instance_inits_insert_location {
@@ -484,8 +487,7 @@ impl<'a> ClassProperties<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         // Add `"use strict"` directive if outer scope is not strict mode
-        // TODO: This should be parent scope if insert `_super` function as expression before class expression.
-        let outer_scope_id = ctx.current_block_scope_id();
+        let outer_scope_id = ctx.scoping().scope_parent_id(super_func_scope_id).unwrap();
         let directives = if ctx.scoping().scope_flags(outer_scope_id).is_strict_mode() {
             ArenaVec::new_in(ctx)
         } else {
@@ -613,8 +615,10 @@ impl<'a, 'ctx> ConstructorParamsSuperReplacer<'a, 'ctx> {
         let super_binding = self.super_binding.unwrap();
         let insert_location = InstanceInitsInsertLocation::SuperFnOutsideClass(super_binding);
 
-        // Create scope for `_super` function
-        let outer_scope_id = self.ctx.current_block_scope_id();
+        // Create scope for `_super` function.
+        // The function is inserted beside the class, so its parent is the scope containing the class.
+        let class_scope_id = self.ctx.current_scope_id();
+        let outer_scope_id = self.ctx.scoping().scope_parent_id(class_scope_id).unwrap();
         let super_func_scope_id = self.ctx.scoping_mut().add_scope(
             Some(outer_scope_id),
             NodeId::DUMMY,

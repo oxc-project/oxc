@@ -1,8 +1,9 @@
 commit: 3b0ad9e9
 
-Passed: 390/510
+Passed: 393/510
 
 # All Passed:
+* babel-plugin-transform-explicit-resource-management
 * babel-plugin-transform-class-static-block
 * babel-plugin-transform-private-methods
 * babel-plugin-transform-private-property-in-object
@@ -21,19 +22,6 @@ Passed: 390/510
 * babel-plugin-proposal-decorators
 * regexp
 * plugin-tagged-template-transform
-
-
-# babel-plugin-transform-explicit-resource-management (5/6)
-* export-class-name/input.js
-Symbol reference IDs mismatch for "C":
-after transform: SymbolId(1): [ReferenceId(1), ReferenceId(2), ReferenceId(3), ReferenceId(7)]
-rebuilt        : SymbolId(2): [ReferenceId(0), ReferenceId(5), ReferenceId(6)]
-Symbol reference IDs mismatch for "C":
-after transform: SymbolId(3): []
-rebuilt        : SymbolId(3): [ReferenceId(4)]
-Reference symbol mismatch for "C":
-after transform: SymbolId(1) "C"
-rebuilt        : SymbolId(3) "C"
 
 
 # babel-plugin-transform-class-properties (40/44)
@@ -197,14 +185,7 @@ rebuilt        : [ReferenceId(0)]
 x Output mismatch
 
 
-# babel-plugin-transform-react-jsx (56/59)
-* refresh/import-after-component/input.js
-Missing ScopeId
-Missing ReferenceId: "useFoo"
-Symbol reference IDs mismatch for "useFoo":
-after transform: SymbolId(1): [ReferenceId(1), ReferenceId(7)]
-rebuilt        : SymbolId(1): [ReferenceId(6), ReferenceId(11), ReferenceId(12)]
-
+# babel-plugin-transform-react-jsx (57/59)
 * refresh/react-refresh/includes-custom-hooks-into-the-signatures-when-commonjs-target-is-used/input.jsx
 x Output mismatch
 
@@ -1118,12 +1099,7 @@ after transform: ["babelHelpers"]
 rebuilt        : ["babelHelpers", "dec"]
 
 
-# plugin-styled-components (25/40)
-* minify-comments/input.js
-Unresolved references mismatch:
-after transform: ["x", "y", "z"]
-rebuilt        : ["x", "z"]
-
+# plugin-styled-components (26/40)
 * styled-components/add-identifier-with-top-level-import-paths/input.js
 x Output mismatch
 

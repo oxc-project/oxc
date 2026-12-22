@@ -25,6 +25,13 @@ pub(super) struct WalkConfig {
     pub trait_bound: TokenStream,
     pub ctx_ty: TokenStream,
     pub has_state: bool,
+    /// `true` if current hoist and block scopes must be the scopes which a `var` / `let` added to
+    /// the enclosing statement list is bound in. Transforms use them for declarations they create.
+    ///
+    /// * A function's parameters have no statement list, so while visiting them, these are the scopes
+    ///   containing the function. The function's own scope takes over when visiting its body.
+    /// * The statements in a `switch` statement's cases have the scope of the `switch`.
+    pub track_statement_list_scopes: bool,
 }
 
 impl WalkConfig {
@@ -34,6 +41,7 @@ impl WalkConfig {
             trait_bound: quote! { Tr: Traverse<'a, State> },
             ctx_ty: quote! { TraverseCtx<'a, State> },
             has_state: true,
+            track_statement_list_scopes: true,
         }
     }
 
@@ -49,6 +57,7 @@ impl WalkConfig {
             trait_bound: quote! { Tr: Traverse<'a> },
             ctx_ty: quote! { TraverseCtx<'a> },
             has_state: false,
+            track_statement_list_scopes: false,
         }
     }
 }
@@ -156,8 +165,12 @@ fn generate_walk_for_struct(
     let visited_fields = get_visited_fields(struct_def, schema);
 
     // Scope handling
-    let (enter_scope_code, exit_scope_code, scope_id_field_exists) =
-        generate_scope_code(struct_def);
+    let ScopeCode {
+        enter: enter_scope_code,
+        enter_body: enter_body_code,
+        exit: exit_scope_code,
+        exists: scope_id_field_exists,
+    } = generate_scope_code(struct_def, config);
 
     // Determine which field to enter/exit scope before
     let scope = struct_def.visit.scope.as_ref();
@@ -187,6 +200,22 @@ fn generate_walk_for_struct(
         {
             fields_code.extend(exit_scope_code.clone());
             scope_exited = true;
+        }
+
+        if field.name() == "body" {
+            fields_code.extend(enter_body_code.clone());
+        }
+
+        // `SwitchCase` has no scope of its own. Current scope is the scope of the `switch`.
+        // A case's `test` is not in the statement list, so only set block scope for `consequent`.
+        let is_switch_consequent = config.track_statement_list_scopes
+            && struct_def.name() == "SwitchCase"
+            && field.name() == "consequent";
+        if is_switch_consequent {
+            fields_code.extend(quote! {
+                let previous_block_scope_id = ctx.current_block_scope_id();
+                ctx.set_current_block_scope_id(ctx.current_scope_id());
+            });
         }
 
         let field_camel_name = upper_case_first(&field.camel_name()).into_owned();
@@ -223,6 +252,12 @@ fn generate_walk_for_struct(
             let field_walk_code = generate_field_walk(struct_def, field, schema);
             fields_code.extend(field_walk_code);
         }
+
+        if is_switch_consequent {
+            fields_code.extend(quote! {
+                ctx.set_current_block_scope_id(previous_block_scope_id);
+            });
+        }
     }
 
     // Pop stack after all fields
@@ -258,16 +293,30 @@ fn generate_walk_for_struct(
     }
 }
 
+/// Code to enter and exit the scope of a struct.
+#[derive(Default)]
+struct ScopeCode {
+    /// Code to enter scope.
+    enter: TokenStream,
+    /// Code to run before the `body` field.
+    /// Empty unless hoist and block scopes are only entered for the body.
+    enter_body: TokenStream,
+    /// Code to exit scope.
+    exit: TokenStream,
+    /// `true` if the struct has a scope.
+    exists: bool,
+}
+
 /// Generate scope enter/exit code for a struct.
-fn generate_scope_code(struct_def: &StructDef) -> (TokenStream, TokenStream, bool) {
+fn generate_scope_code(struct_def: &StructDef, config: &WalkConfig) -> ScopeCode {
     let Some(scope) = &struct_def.visit.scope else {
-        return (quote!(), quote!(), false);
+        return ScopeCode::default();
     };
 
     // Check that the struct has a scope_id field
     let has_scope_id = struct_def.fields.iter().any(|f| f.name() == "scope_id");
     if !has_scope_id {
-        return (quote!(), quote!(), false);
+        return ScopeCode::default();
     }
 
     let type_snake_name = struct_def.snake_name();
@@ -291,8 +340,9 @@ fn generate_scope_code(struct_def: &StructDef) -> (TokenStream, TokenStream, boo
         || scope.flags.contains("Function")
         || scope.flags.contains("ClassStaticBlock")
         || scope.flags.contains("TsModuleBlock");
+    let mut enter_hoist_and_block_code = quote!();
     if is_var_hoisting_scope {
-        enter_code.extend(quote! {
+        enter_hoist_and_block_code.extend(quote! {
             let previous_hoist_scope_id = ctx.current_hoist_scope_id();
             ctx.set_current_hoist_scope_id(current_scope_id);
         });
@@ -314,7 +364,7 @@ fn generate_scope_code(struct_def: &StructDef) -> (TokenStream, TokenStream, boo
             | "TSGlobalDeclaration"
     );
     if is_block_scope {
-        enter_code.extend(quote! {
+        enter_hoist_and_block_code.extend(quote! {
             let previous_block_scope_id = ctx.current_block_scope_id();
             ctx.set_current_block_scope_id(current_scope_id);
         });
@@ -323,7 +373,15 @@ fn generate_scope_code(struct_def: &StructDef) -> (TokenStream, TokenStream, boo
         });
     }
 
-    (enter_code, exit_code, true)
+    let is_function = matches!(struct_def.name(), "Function" | "ArrowFunctionExpression");
+    let enter_body = if is_function && config.track_statement_list_scopes {
+        enter_hoist_and_block_code
+    } else {
+        enter_code.extend(enter_hoist_and_block_code);
+        quote!()
+    };
+
+    ScopeCode { enter: enter_code, enter_body, exit: exit_code, exists: true }
 }
 
 /// Generate the walk code for a single struct field.

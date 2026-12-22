@@ -2036,12 +2036,15 @@ unsafe fn walk_switch_case<'a, State, Tr: Traverse<'a, State>>(
     {
         walk_expression(traverser, field as *mut _, ctx);
     }
+    let previous_block_scope_id = ctx.current_block_scope_id();
+    ctx.set_current_block_scope_id(ctx.current_scope_id());
     ctx.retag_stack(AncestorType::SwitchCaseConsequent);
     walk_statements(
         traverser,
         (node as *mut u8).add(ancestor::OFFSET_SWITCH_CASE_CONSEQUENT) as *mut ArenaVec<Statement>,
         ctx,
     );
+    ctx.set_current_block_scope_id(previous_block_scope_id);
     ctx.pop_stack(pop_token);
     traverser.exit_switch_case(&mut *node, ctx);
 }
@@ -2354,10 +2357,6 @@ unsafe fn walk_function<'a, State, Tr: Traverse<'a, State>>(
         .get()
         .unwrap();
     ctx.set_current_scope_id(current_scope_id);
-    let previous_hoist_scope_id = ctx.current_hoist_scope_id();
-    ctx.set_current_hoist_scope_id(current_scope_id);
-    let previous_block_scope_id = ctx.current_block_scope_id();
-    ctx.set_current_block_scope_id(current_scope_id);
     let pop_token =
         ctx.push_stack(Ancestor::FunctionId(ancestor::FunctionWithoutId(node, PhantomData)));
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FUNCTION_ID)
@@ -2390,6 +2389,10 @@ unsafe fn walk_function<'a, State, Tr: Traverse<'a, State>>(
         ctx.retag_stack(AncestorType::FunctionReturnType);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
     }
+    let previous_hoist_scope_id = ctx.current_hoist_scope_id();
+    ctx.set_current_hoist_scope_id(current_scope_id);
+    let previous_block_scope_id = ctx.current_block_scope_id();
+    ctx.set_current_block_scope_id(current_scope_id);
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FUNCTION_BODY)
         as *mut Option<ArenaBox<FunctionBody>>)
     {
@@ -2594,10 +2597,6 @@ unsafe fn walk_arrow_function_expression<'a, State, Tr: Traverse<'a, State>>(
         .get()
         .unwrap();
     ctx.set_current_scope_id(current_scope_id);
-    let previous_hoist_scope_id = ctx.current_hoist_scope_id();
-    ctx.set_current_hoist_scope_id(current_scope_id);
-    let previous_block_scope_id = ctx.current_block_scope_id();
-    ctx.set_current_block_scope_id(current_scope_id);
     let pop_token = ctx.push_stack(Ancestor::ArrowFunctionExpressionTypeParameters(
         ancestor::ArrowFunctionExpressionWithoutTypeParameters(node, PhantomData),
     ));
@@ -2621,6 +2620,10 @@ unsafe fn walk_arrow_function_expression<'a, State, Tr: Traverse<'a, State>>(
         ctx.retag_stack(AncestorType::ArrowFunctionExpressionReturnType);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
     }
+    let previous_hoist_scope_id = ctx.current_hoist_scope_id();
+    ctx.set_current_hoist_scope_id(current_scope_id);
+    let previous_block_scope_id = ctx.current_block_scope_id();
+    ctx.set_current_block_scope_id(current_scope_id);
     ctx.retag_stack(AncestorType::ArrowFunctionExpressionBody);
     walk_arrow_function_body(
         traverser,

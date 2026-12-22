@@ -183,6 +183,9 @@ impl<'a, State> TraverseCtx<'a, State> {
 
     /// Get current var hoisting scope ID.
     ///
+    /// This is the scope a `var` added to the enclosing statement list is bound in.
+    /// In a function's parameters, it's the hoisting scope containing the function.
+    ///
     /// Shortcut for `ctx.scoping.current_hoist_scope_id`.
     #[inline]
     pub fn current_hoist_scope_id(&self) -> ScopeId {
@@ -190,6 +193,9 @@ impl<'a, State> TraverseCtx<'a, State> {
     }
 
     /// Get current block scope ID.
+    ///
+    /// This is the scope a `let` added to the enclosing statement list is bound in.
+    /// In a function's parameters, it's the block scope containing the function.
     ///
     /// Shortcut for `ctx.scoping.current_block_scope_id`.
     #[inline]
