@@ -1911,11 +1911,8 @@ impl Gen for Argument<'_> {
 impl Gen for ArrayExpressionElement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         if matches!(self, Self::Elision(_)) {
-            if !p.comments.is_empty() {
-                p.print_inline_leading_comments(self.node_id());
-                if let Some(comments) = p.take_comments(self.node_id(), Slot::Trailing) {
-                    p.print_inline_comment_group(&comments);
-                }
+            if !p.comments.is_empty() && p.has_leading_or_trailing_comments(self.node_id()) {
+                p.print_inline_leading_comments_with(self.node_id(), Slot::Trailing);
             }
             return;
         }
@@ -4414,7 +4411,7 @@ impl Gen for TSLiteral<'_> {
 impl Gen for TSTypeParameter<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         if p.has_dangling_comments(self.node_id()) {
-            p.print_inline_leading_and_dangling_comments(self.node_id());
+            p.print_inline_leading_comments_with(self.node_id(), Slot::Dangling);
         } else {
             p.print_inline_leading_comments(self.node_id());
         }

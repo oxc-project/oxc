@@ -420,7 +420,7 @@ impl Codegen<'_> {
         let leading = if prints_dangling {
             self.take_comments(id, Slot::Leading)
         } else {
-            self.take_leading_and_dangling_comments(id)
+            self.take_leading_comments_with(id, Slot::Dangling)
         };
         if let Some(comments) = leading {
             self.print_comments(&comments);
@@ -428,19 +428,19 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    fn take_leading_and_dangling_comments(&mut self, id: NodeId) -> Option<CommentList> {
+    fn take_leading_comments_with(&mut self, id: NodeId, slot: Slot) -> Option<CommentList> {
         let Some(mut leading) = self.take_comments(id, Slot::Leading) else {
-            return self.take_comments(id, Slot::Dangling);
+            return self.take_comments(id, slot);
         };
-        if let Some(dangling) = self.take_comments(id, Slot::Dangling) {
-            leading.extend(dangling);
+        if let Some(comments) = self.take_comments(id, slot) {
+            leading.extend(comments);
         }
         Some(leading)
     }
 
     #[cold]
-    pub(crate) fn print_inline_leading_and_dangling_comments(&mut self, id: NodeId) {
-        if let Some(comments) = self.take_leading_and_dangling_comments(id) {
+    pub(crate) fn print_inline_leading_comments_with(&mut self, id: NodeId, slot: Slot) {
+        if let Some(comments) = self.take_leading_comments_with(id, slot) {
             self.print_inline_comment_group(&comments);
         }
     }
