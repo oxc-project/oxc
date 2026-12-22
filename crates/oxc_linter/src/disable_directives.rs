@@ -330,16 +330,9 @@ fn delete_comment_fix(
         .next()
         .is_some_and(|text| !text.trim().is_empty());
     let replacement = if has_code_before || has_code_after {
-        let line_terminators: String = span
-            .source_text(source_text)
-            .chars()
-            .filter(|&ch| is_line_terminator(ch))
-            .collect();
-        if line_terminators.is_empty() {
-            Cow::Borrowed(" ")
-        } else {
-            Cow::Owned(line_terminators)
-        }
+        let line_terminators: String =
+            span.source_text(source_text).chars().filter(|&ch| is_line_terminator(ch)).collect();
+        if line_terminators.is_empty() { Cow::Borrowed(" ") } else { Cow::Owned(line_terminators) }
     } else {
         Cow::Borrowed("")
     };
@@ -1484,7 +1477,8 @@ pub fn create_unused_directives_messages(
                 for rule in rules {
                     let fixes = if let Some(source_text) = fix_source_text {
                         PossibleFixes::Single(
-                            rule.create_fix_with_span(source_text, span, unused_comment.fix_span).with_message(fix_message),
+                            rule.create_fix_with_span(source_text, span, unused_comment.fix_span)
+                                .with_message(fix_message),
                         )
                     } else {
                         PossibleFixes::None
