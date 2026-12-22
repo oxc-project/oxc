@@ -935,8 +935,7 @@ impl Codegen<'_> {
         if let Some(this_param) = this_param {
             this_param.print(self, ctx);
             if !params.is_empty() || params.rest.is_some() {
-                self.print_comma();
-                self.print_soft_space();
+                self.print_comma_and_soft_space();
             }
         }
         params.print(self, ctx);
@@ -950,8 +949,7 @@ impl Gen for FormalParameters<'_> {
         p.print_list(&self.items, ctx);
         if let Some(rest) = &self.rest {
             if !self.items.is_empty() {
-                p.print_comma();
-                p.print_soft_space();
+                p.print_comma_and_soft_space();
             }
             rest.print(p, ctx);
         }
@@ -1041,8 +1039,7 @@ impl Gen for ImportDeclaration<'_> {
                         } else if index == 0 {
                             p.print_hard_space();
                         } else {
-                            p.print_comma();
-                            p.print_soft_space();
+                            p.print_comma_and_soft_space();
                         }
                         p.print_inline_leading_comments(spec.node_id());
                         spec.local.print(p, ctx);
@@ -1059,8 +1056,7 @@ impl Gen for ImportDeclaration<'_> {
                         } else if index == 0 {
                             p.print_soft_space();
                         } else {
-                            p.print_comma();
-                            p.print_soft_space();
+                            p.print_comma_and_soft_space();
                         }
                         p.print_inline_leading_comments(spec.node_id());
                         p.print_ascii_byte(b'*');
@@ -1074,8 +1070,7 @@ impl Gen for ImportDeclaration<'_> {
                     }
                     ImportDeclarationSpecifier::ImportSpecifier(spec) => {
                         if in_block {
-                            p.print_comma();
-                            p.print_soft_space();
+                            p.print_comma_and_soft_space();
                         } else {
                             if index != 0 {
                                 p.print_comma();
@@ -1990,8 +1985,7 @@ impl Gen for ArrayExpression<'_> {
                 if let Some(item_ref) = others.first() {
                     item = item_ref;
 
-                    p.print_comma();
-                    p.print_soft_space();
+                    p.print_comma_and_soft_space();
 
                     item.print(p, ctx);
                 }
@@ -2537,8 +2531,7 @@ impl Gen for ObjectAssignmentTarget<'_> {
         p.print_list(&self.properties, ctx);
         if let Some(target) = &self.rest {
             if !self.properties.is_empty() {
-                p.print_comma();
-                p.print_soft_space();
+                p.print_comma_and_soft_space();
             }
             target.print(p, ctx);
         }
@@ -3666,8 +3659,7 @@ impl Gen for ObjectPattern<'_> {
         p.print_list(&self.properties, ctx);
         if let Some(rest) = &self.rest {
             if !self.properties.is_empty() {
-                p.print_comma();
-                p.print_soft_space();
+                p.print_comma_and_soft_space();
             }
             rest.print(p, ctx);
         }
