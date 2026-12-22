@@ -121,6 +121,12 @@ fn test_comments_preserved_once_and_idempotent() {
         r#"Object.defineProperty(/* obj */ exports, /* key */ "x", {});"#,
         r#"exports /* lhs */ [/* key */ "x" /* end */] = 1;"#,
         "type T = Box</* arg */ A | /* union */ B /* end */>;",
+        "function f<const /* keep */ T>() {}",
+        "class C<const /* a */ in /* b */ out /** c */ T> {}",
+        "interface I<out /* keep */ T> {}",
+        "type T<// a\nin /*! b */ out /* c */ U> = { x: U };",
+        "type T</* a */ in /*! b */ out U> = {};",
+        "type T<U,\n// keep\nin /* a */ out V> = {};",
         "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
         "const n /* count */: number /* units */ = 1;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
@@ -349,6 +355,10 @@ fn destructuring_comments() {
 
 #[test]
 fn parameter_list_comments() {
+    test_ts(
+        "interface I<in /* a */ out /* b */ T> {}",
+        "interface I</* a */ in out /* b */ T> {}\n",
+    );
     test_same("const f = async /* keep */ function() {};\n");
     test_same("const f = async function // keep\n* g() {};\n");
     test_same("type F = <T,> /* open */(x: T) /* close */ => T;\n");

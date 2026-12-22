@@ -417,12 +417,31 @@ impl Codegen<'_> {
 
     #[cold]
     fn print_statement_comment_groups(&mut self, id: NodeId, prints_dangling: bool) {
-        let mut leading = self.take_comments(id, Slot::Leading);
-        if !prints_dangling && let Some(dangling) = self.take_comments(id, Slot::Dangling) {
-            leading.get_or_insert_default().extend(dangling);
-        }
+        let leading = if prints_dangling {
+            self.take_comments(id, Slot::Leading)
+        } else {
+            self.take_leading_and_dangling_comments(id)
+        };
         if let Some(comments) = leading {
             self.print_comments(&comments);
+        }
+    }
+
+    #[inline]
+    fn take_leading_and_dangling_comments(&mut self, id: NodeId) -> Option<CommentList> {
+        let Some(mut leading) = self.take_comments(id, Slot::Leading) else {
+            return self.take_comments(id, Slot::Dangling);
+        };
+        if let Some(dangling) = self.take_comments(id, Slot::Dangling) {
+            leading.extend(dangling);
+        }
+        Some(leading)
+    }
+
+    #[cold]
+    pub(crate) fn print_inline_leading_and_dangling_comments(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_leading_and_dangling_comments(id) {
+            self.print_inline_comment_group(&comments);
         }
     }
 

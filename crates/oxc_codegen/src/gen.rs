@@ -4396,7 +4396,11 @@ impl Gen for TSLiteral<'_> {
 
 impl Gen for TSTypeParameter<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_inline_leading_comments(self.node_id());
+        if p.has_dangling_comments(self.node_id()) {
+            p.print_inline_leading_and_dangling_comments(self.node_id());
+        } else {
+            p.print_inline_leading_comments(self.node_id());
+        }
         if self.r#const {
             p.print_str("const ");
         }
@@ -4406,6 +4410,7 @@ impl Gen for TSTypeParameter<'_> {
         if self.out {
             p.print_str("out ");
         }
+        p.print_leading_comments_before_token(self.name.node_id());
         self.name.print(p, ctx);
         p.print_inline_trailing_comments(self.name.node_id());
         if let Some(constraint) = &self.constraint {
