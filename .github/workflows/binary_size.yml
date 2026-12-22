@@ -1,0 +1,70 @@
+# Release binary sizes, tracked by Seabed (https://github.com/oxc-project/seabed) next to the instruction counts in
+# `benchmark.yml`. Pushes to main are the baselines, and Seabed compares each PR with its base on main in a
+# "File size" column of its PR comment.
+#
+# Sizes come from the release profile itself (fat LTO, 1 codegen unit). Faster profiles don't track it. Built at two
+# commits 40 apart, oxlint grew by 33,088 bytes in release, but by 231,936 with 16 codegen units, 68,912 with thin LTO
+# and 50,816 without LTO; oxfmt grew by 16 bytes in release and by about 17,000 with thin or no LTO.
+# To keep that build from holding anything up, it runs in its own workflow, which no required check or other report
+# waits for, builds both binaries in one `cargo build` so their LTO runs in parallel, and only runs for Rust changes.
+
+name: Binary Size
+
+permissions: {}
+
+on:
+  workflow_dispatch:
+  # Unlike `ci.yml` and `benchmark.yml`, this workflow runs on PRs in the middle of a native GitHub stack too, so
+  # filtering `pull_request` by the PR's own diff is right: that diff is what its merge commit adds to the PR below.
+  pull_request:
+    types: [opened, synchronize]
+    paths: &paths
+      - "crates/**"
+      - "apps/**/*.rs"
+      - "apps/**/Cargo.toml"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+      - ".github/workflows/binary_size.yml"
+  push:
+    branches:
+      - main
+    paths: *paths
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  size:
+    name: Binary Size
+    if: >
+      github.repository == 'oxc-project/oxc' &&
+      (
+        github.event_name != 'pull_request' ||
+        !contains(github.event.pull_request.labels.*.name, '0-merge')
+      )
+    # Fat LTO is mostly single-threaded, so a faster runner shortens it more than more cores do.
+    runs-on: namespace-profile-linux-x64-default
+    permissions:
+      contents: read
+      id-token: write # Authenticates the Seabed upload. Fork PRs upload an artifact instead.
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+
+      - uses: oxc-project/setup-rust@3d6fb132fbe7cdcb66bf8ec193911c2945369d12 # v1.0.17
+        with:
+          cache-key: binary-size
+          save-cache: ${{ github.ref_name == 'main' }}
+
+      # The standalone binaries from `release_apps.yml`. One invocation, so cargo runs both LTO links at once.
+      - name: Build release binaries
+        run: cargo build --release -p oxlint -p oxfmt --bin oxlint --bin oxfmt --no-default-features --features oxlint/allocator,oxfmt/allocator
+
+      - name: Upload sizes to Seabed
+        uses: oxc-project/seabed/actions/size@a0fa2da698b13dd29eb2f9743c8e90e76acbe815
+        with:
+          files: |
+            oxlint=target/release/oxlint
+            oxfmt=target/release/oxfmt
