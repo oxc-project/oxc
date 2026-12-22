@@ -3,15 +3,14 @@
 use rustc_hash::FxHashSet;
 
 use crate::{
-    codegen::DeriveId,
     schema::{Schema, TypeDef, TypeId, VecDef, extensions::layout::GetLayout},
     utils::write_it,
 };
 
 use super::{
+    context::Context,
     deser_expr::{generate_deser_expr, should_skip_innermost_type},
     deser_name::DeserializeFunctionName,
-    enums::FieldlessEnums,
     pos::{PosExpr, pos32_offset},
 };
 
@@ -48,28 +47,20 @@ pub(super) fn get_concat_target_vec_ids(schema: &Schema) -> FxHashSet<TypeId> {
 ///
 /// If the `Vec` is a concat target (see [`get_concat_target_vec_ids`]), elements are pushed
 /// onto `arr` if it is provided, or onto a new array otherwise.
-pub(super) fn generate_vec(
-    vec_def: &VecDef,
-    code: &mut String,
-    concat_target_vec_ids: &FxHashSet<TypeId>,
-    enum_payloads: &FieldlessEnums,
-    estree_derive_id: DeriveId,
-    schema: &Schema,
-) {
-    let inner_type = vec_def.inner_type(schema);
-    if should_skip_innermost_type(inner_type, estree_derive_id, schema) {
+pub(super) fn generate_vec(vec_def: &VecDef, code: &mut String, ctx: &Context) {
+    let inner_type = vec_def.inner_type(ctx.schema);
+    if should_skip_innermost_type(inner_type, ctx.estree_derive_id, ctx.schema) {
         return;
     }
 
-    let fn_name = vec_def.deser_name(schema);
-    let (inner_deser, _, _) =
-        generate_deser_expr(inner_type, PosExpr::Offset(0), false, enum_payloads, schema);
+    let fn_name = vec_def.deser_name(ctx.schema);
+    let (inner_deser, _, _) = generate_deser_expr(inner_type, PosExpr::Offset(0), false, ctx);
     let inner_type_size = inner_type.layout_64().size;
 
     let ptr_pos32 = pos32_offset(VEC_PTR_FIELD_OFFSET);
     let len_pos32 = pos32_offset(VEC_LEN_FIELD_OFFSET);
 
-    let is_concat_target = concat_target_vec_ids.contains(&vec_def.id);
+    let is_concat_target = ctx.concat_target_vec_ids.contains(&vec_def.id);
 
     // `| 0` on calculations involving `i` removes TurboFan's overflow checks on them
     // (see `pos_offset`). TurboFan can't always prove that incrementing `i` can't overflow.

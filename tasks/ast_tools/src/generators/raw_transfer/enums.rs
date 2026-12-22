@@ -16,6 +16,7 @@ use crate::{
 };
 
 use super::{
+    context::Context,
     deser_expr::{boxed_inner_type, generate_deser_expr},
     deser_name::DeserializeFunctionName,
     pos::PosExpr,
@@ -39,34 +40,28 @@ static PRIMITIVE_LITERAL_REGEX: Lazy<Regex> = lazy_regex!(
 );
 
 /// Generate deserialize function for an enum.
-pub(super) fn generate_enum(
-    enum_def: &EnumDef,
-    code: &mut String,
-    enum_payloads: &FieldlessEnums,
-    estree_derive_id: DeriveId,
-    schema: &Schema,
-) {
-    if !enum_def.generates_derive(estree_derive_id) || enum_def.estree.skip {
+pub(super) fn generate_enum(enum_def: &EnumDef, code: &mut String, ctx: &Context) {
+    if !enum_def.generates_derive(ctx.estree_derive_id) || enum_def.estree.skip {
         return;
     }
 
     // Inlined at call sites as a lookup in `ENUM_PAYLOADS`
-    if enum_payloads.get(enum_def).is_some() {
+    if ctx.enum_payloads.get(enum_def).is_some() {
         return;
     }
 
-    let fn_name = enum_def.deser_name(schema);
+    let fn_name = enum_def.deser_name(ctx.schema);
     let payload_offset = enum_def.layout_64().align;
 
     let body = if let Some(converter_name) = &enum_def.estree.via {
-        apply_converter_for_enum(converter_name, 0, enum_payloads, schema).map(|body| ("pos", body))
+        apply_converter_for_enum(converter_name, 0, ctx).map(|body| ("pos", body))
     } else {
         None
     };
 
     let (param, body) = body.unwrap_or_else(|| {
         let mut variants = enum_def
-            .all_variants(schema)
+            .all_variants(ctx.schema)
             .filter(|variant| !should_skip_enum_variant(variant))
             .collect::<Vec<_>>();
         variants.sort_by_key(|variant| variant.discriminant);
@@ -78,7 +73,9 @@ pub(super) fn generate_enum(
         // the boxed value.
         let all_boxed = variants.len() >= 2
             && variants.iter().all(|variant| {
-                variant.field_type(schema).is_some_and(|ty| boxed_inner_type(ty, schema).is_some())
+                variant
+                    .field_type(ctx.schema)
+                    .is_some_and(|ty| boxed_inner_type(ty, ctx.schema).is_some())
             });
 
         let mut switch_cases = String::new();
@@ -87,27 +84,14 @@ pub(super) fn generate_enum(
 
             if let Some(converter_name) = &variant.estree.via {
                 let offset = if all_boxed { 0 } else { payload_offset };
-                let ret = apply_converter_for_enum(converter_name, offset, enum_payloads, schema)
-                    .unwrap();
+                let ret = apply_converter_for_enum(converter_name, offset, ctx).unwrap();
                 switch_cases.push_str(&ret);
-            } else if let Some(variant_type) = variant.field_type(schema) {
+            } else if let Some(variant_type) = variant.field_type(ctx.schema) {
                 let (deser, _, _) = if all_boxed {
-                    let inner_type = boxed_inner_type(variant_type, schema).unwrap();
-                    generate_deser_expr(
-                        inner_type,
-                        PosExpr::Offset(0),
-                        false,
-                        enum_payloads,
-                        schema,
-                    )
+                    let inner_type = boxed_inner_type(variant_type, ctx.schema).unwrap();
+                    generate_deser_expr(inner_type, PosExpr::Offset(0), false, ctx)
                 } else {
-                    generate_deser_expr(
-                        variant_type,
-                        PosExpr::Offset(payload_offset),
-                        false,
-                        enum_payloads,
-                        schema,
-                    )
+                    generate_deser_expr(variant_type, PosExpr::Offset(payload_offset), false, ctx)
                 };
                 write_it!(switch_cases, "return {deser};");
             } else {
@@ -151,17 +135,11 @@ pub(super) fn generate_enum(
 /// (see [`replace_placeholders`]).
 ///
 /// Returns `None` if converter is not annotated `#[estree(raw_deser = "...")]`.
-fn apply_converter_for_enum(
-    converter_name: &str,
-    offset: u32,
-    enum_payloads: &FieldlessEnums,
-    schema: &Schema,
-) -> Option<String> {
-    let converter = schema.meta_by_name(converter_name);
+fn apply_converter_for_enum(converter_name: &str, offset: u32, ctx: &Context) -> Option<String> {
+    let converter = ctx.schema.meta_by_name(converter_name);
     let raw_deser = converter.estree.raw_deser.as_deref()?;
 
-    let (value, preamble) =
-        replace_placeholders(raw_deser, None, offset, None, enum_payloads, schema);
+    let (value, preamble) = replace_placeholders(raw_deser, None, offset, None, ctx);
     let value = if let Some(preamble) = preamble {
         format!("{preamble} return {value};")
     } else {

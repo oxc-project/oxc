@@ -5,20 +5,17 @@ use std::borrow::Cow;
 use rustc_hash::FxHashSet;
 
 use crate::{
-    codegen::DeriveId,
     derives::estree::{
         get_struct_field_name, is_ts_field, should_flatten_field, should_skip_field,
     },
-    schema::{
-        Def, FieldDef, MetaType, Schema, StructDef, TypeDef, TypeId, extensions::layout::GetOffset,
-    },
+    schema::{Def, FieldDef, MetaType, StructDef, TypeDef, extensions::layout::GetOffset},
     utils::{FxIndexMap, write_it},
 };
 
 use super::{
+    context::Context,
     deser_expr::generate_deser_expr,
     deser_name::DeserializeFunctionName,
-    enums::FieldlessEnums,
     options::get_option_none_condition_and_offset,
     pos::{PosExpr, pos_offset},
     post_process::INLINING_BARRIER,
@@ -78,20 +75,13 @@ pub(super) enum StructFieldPosition {
 }
 
 /// Generate deserialize function for a struct.
-pub(super) fn generate_struct(
-    struct_def: &StructDef,
-    code: &mut String,
-    enum_payloads: &FieldlessEnums,
-    span_type_id: TypeId,
-    estree_derive_id: DeriveId,
-    schema: &Schema,
-) {
-    if !struct_def.generates_derive(estree_derive_id) || struct_def.estree.skip {
+pub(super) fn generate_struct(struct_def: &StructDef, code: &mut String, ctx: &Context) {
+    if !struct_def.generates_derive(ctx.estree_derive_id) || struct_def.estree.skip {
         return;
     }
 
-    let fn_name = struct_def.deser_name(schema);
-    let mut generator = StructDeserializerGenerator::new(enum_payloads, span_type_id, schema);
+    let fn_name = struct_def.deser_name(ctx.schema);
+    let mut generator = StructDeserializerGenerator::new(ctx);
 
     let body = generator
         .generate_body_from_converter(struct_def)
@@ -113,23 +103,17 @@ struct StructDeserializerGenerator<'s> {
     inline_assignment_field_names: FxHashSet<String>,
     /// Fields, keyed by fields name (field name in ESTree AST)
     fields: FxIndexMap<String, StructFieldValue>,
-    /// Values of fieldless enums
-    enum_payloads: &'s FieldlessEnums,
-    /// `TypeId` for `Span`
-    span_type_id: TypeId,
-    /// Schema
-    schema: &'s Schema,
+    /// Context
+    ctx: &'s Context<'s>,
 }
 
 impl<'s> StructDeserializerGenerator<'s> {
-    fn new(enum_payloads: &'s FieldlessEnums, span_type_id: TypeId, schema: &'s Schema) -> Self {
+    fn new(ctx: &'s Context<'s>) -> Self {
         Self {
             dependent_field_names: FxHashSet::default(),
             inline_assignment_field_names: FxHashSet::default(),
             fields: FxIndexMap::default(),
-            enum_payloads,
-            span_type_id,
-            schema,
+            ctx,
         }
     }
 
@@ -140,7 +124,7 @@ impl<'s> StructDeserializerGenerator<'s> {
     /// `#[estree(raw_deser = "...")]`.
     fn generate_body_from_converter(&mut self, struct_def: &StructDef) -> Option<String> {
         let converter_name = struct_def.estree.via.as_deref()?;
-        let converter = self.schema.meta_by_name(converter_name);
+        let converter = self.ctx.schema.meta_by_name(converter_name);
         let (value, preamble, _) = self.apply_converter(converter, struct_def, 0)?;
 
         let body = if let Some(preamble) = preamble {
@@ -250,22 +234,22 @@ impl<'s> StructDeserializerGenerator<'s> {
         struct_offset: u32,
         mut deser_type: DeserializerType,
     ) {
-        if should_skip_field(field, self.schema) {
+        if should_skip_field(field, self.ctx.schema) {
             return;
         }
 
         if field.estree.is_js {
             deser_type = DeserializerType::JsOnly;
-        } else if is_ts_field(field, struct_def, self.schema) {
+        } else if is_ts_field(field, struct_def, self.ctx.schema) {
             deser_type = DeserializerType::TsOnly;
         }
 
         let field_name = get_struct_field_name(field).to_string();
         let field_type_id = field.type_id;
-        let field_type = &self.schema.types[field_type_id];
+        let field_type = &self.ctx.schema.types[field_type_id];
         let field_offset = struct_offset + field.offset_64();
 
-        if should_flatten_field(field, self.schema) {
+        if should_flatten_field(field, self.ctx.schema) {
             self.generate_flattened_field(field, field_type, struct_def, field_offset, deser_type);
             return;
         }
@@ -296,16 +280,10 @@ impl<'s> StructDeserializerGenerator<'s> {
             // String, so assign after creating object (see `StructFieldPosition::After`)
             (value, None, StructFieldPosition::After)
         } else if let Some(converter_name) = &field.estree.via {
-            let converter = self.schema.meta_by_name(converter_name);
+            let converter = self.ctx.schema.meta_by_name(converter_name);
             self.apply_converter(converter, struct_def, struct_offset).unwrap()
         } else {
-            generate_deser_expr(
-                field_type,
-                PosExpr::Offset(field_offset),
-                false,
-                self.enum_payloads,
-                self.schema,
-            )
+            generate_deser_expr(field_type, PosExpr::Offset(field_offset), false, self.ctx)
         };
 
         self.fields.insert(field_name, StructFieldValue { value, preamble, deser_type, position });
@@ -333,7 +311,7 @@ impl<'s> StructDeserializerGenerator<'s> {
 
         self.generate_struct_fields(field_struct_def, field_offset, deser_type);
 
-        if field.type_id == self.span_type_id {
+        if field.type_id == self.ctx.span_type_id {
             self.fields.insert(
                 "range".to_string(),
                 StructFieldValue {
@@ -369,17 +347,19 @@ impl<'s> StructDeserializerGenerator<'s> {
     ) -> String {
         let mut preamble = String::new();
         if concat_fields.len() == 2
-            && let (TypeDef::Vec(first_vec), TypeDef::Vec(second_vec)) =
-                (concat_fields[0].type_def(self.schema), concat_fields[1].type_def(self.schema))
+            && let (TypeDef::Vec(first_vec), TypeDef::Vec(second_vec)) = (
+                concat_fields[0].type_def(self.ctx.schema),
+                concat_fields[1].type_def(self.ctx.schema),
+            )
         {
             let first_offset = struct_offset + concat_fields[0].offset_64();
             let first_pos = pos_offset(first_offset);
             let first_len_offset = first_offset + VEC_LEN_FIELD_OFFSET;
             debug_assert!(first_len_offset.is_multiple_of(4));
             let first_len_pos32 = format!("(pos >> 2) + {}", first_len_offset >> 2);
-            let first_fn = first_vec.deser_name(self.schema);
+            let first_fn = first_vec.deser_name(self.ctx.schema);
             let second_pos = pos_offset(struct_offset + concat_fields[1].offset_64());
-            let second_fn = second_vec.deser_name(self.schema);
+            let second_fn = second_vec.deser_name(self.ctx.schema);
             write_it!(
                 preamble,
                 "var {field_name} = STATE.int32[{first_len_pos32}] === 0 ? {second_fn}({second_pos}) : {second_fn}({second_pos}, {first_fn}({first_pos}));\n"
@@ -387,9 +367,9 @@ impl<'s> StructDeserializerGenerator<'s> {
         } else {
             for (index, &field) in concat_fields.iter().enumerate() {
                 let field_pos = pos_offset(struct_offset + field.offset_64());
-                match field.type_def(self.schema) {
+                match field.type_def(self.ctx.schema) {
                     TypeDef::Vec(vec_def) => {
-                        let field_fn = vec_def.deser_name(self.schema);
+                        let field_fn = vec_def.deser_name(self.ctx.schema);
                         if index == 0 {
                             write_it!(preamble, "var {field_name} = {field_fn}({field_pos});\n");
                         } else {
@@ -401,7 +381,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                     }
                     TypeDef::Option(option_def) => {
                         let option_field_name = get_struct_field_name(field).to_string();
-                        let field_fn = option_def.deser_name(self.schema);
+                        let field_fn = option_def.deser_name(self.ctx.schema);
                         write_it!(preamble, "var {option_field_name} = {field_fn}({field_pos});\n");
                         if index == 0 {
                             write_it!(
@@ -434,7 +414,7 @@ impl<'s> StructDeserializerGenerator<'s> {
         struct_def: &StructDef,
     ) -> String {
         let (inner_type, prefix) = if let TypeDef::Option(option_def) = field_type {
-            let inner_type = option_def.inner_type(self.schema);
+            let inner_type = option_def.inner_type(self.ctx.schema);
             let (none_condition, _) =
                 get_option_none_condition_and_offset(option_def, inner_type, field_offset);
             (inner_type, format!("({none_condition}) ? null : "))
@@ -456,9 +436,9 @@ impl<'s> StructDeserializerGenerator<'s> {
         // Check that struct has a `span: Span` field, and that it is flattened, so `start` and `end` are available
         assert!(
             struct_def.fields.iter().any(|field| {
-                field.type_id == self.span_type_id
+                field.type_id == self.ctx.span_type_id
                     && field.name() == "span"
-                    && should_flatten_field(field, self.schema)
+                    && should_flatten_field(field, self.ctx.schema)
             }),
             "`#[estree(from_span)]` can only be used on a field of a struct with a flattened `span: Span` field: `{}::{}`",
             struct_def.name(),
@@ -479,7 +459,7 @@ impl<'s> StructDeserializerGenerator<'s> {
         struct_offset: u32,
         mut deser_type: DeserializerType,
     ) {
-        let converter = self.schema.meta_by_name(converter_name);
+        let converter = self.ctx.schema.meta_by_name(converter_name);
 
         if converter.estree.is_js {
             deser_type = DeserializerType::JsOnly;
@@ -521,8 +501,7 @@ impl<'s> StructDeserializerGenerator<'s> {
             Some(struct_def),
             struct_offset,
             Some(&mut self.dependent_field_names),
-            self.enum_payloads,
-            self.schema,
+            self.ctx,
         );
         Some((value, preamble, position))
     }

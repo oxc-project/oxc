@@ -15,6 +15,7 @@
 //!   for deserializers which have a `loc` field on AST nodes.
 //! - `post_process.rs`: Visitor which post-processes deserializer code after minification.
 //! - `constants.rs`: Constants describing layout of the raw transfer buffer.
+//! - `context.rs`: Data which all the code that generates deserializers shares.
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::Program;
@@ -30,6 +31,7 @@ use crate::{
 use super::define_generator;
 
 mod constants;
+mod context;
 mod deser_expr;
 mod deser_name;
 mod enums;
@@ -51,14 +53,15 @@ pub(super) use strings::WTF8_DESERIALIZER_BODY;
 pub(super) use vecs::{VEC_LEN_FIELD_OFFSET, VEC_PTR_FIELD_OFFSET};
 
 use constants::{Constants, generate_constants, get_constants};
-use enums::{FieldlessEnums, generate_enum};
+use context::Context;
+use enums::generate_enum;
 use loc_field_adder::LocFieldAdder;
 use options::generate_option;
 use post_process::PostProcess;
 use primitives::generate_primitive;
 use structs::generate_struct;
 use tables::generate_tables;
-use vecs::{generate_vec, get_concat_target_vec_ids};
+use vecs::generate_vec;
 
 /// Generator for raw transfer deserializer.
 pub struct RawTransferGenerator;
@@ -136,9 +139,6 @@ fn generate_deserializers(
     schema: &Schema,
     codegen: &Codegen,
 ) -> Vec<(/* path */ String, /* code */ String)> {
-    let estree_derive_id = codegen.get_derive_id_by_name("ESTree");
-    let span_type_id = schema.type_names["Span"];
-
     // Prelude to generated deserializer.
     // Defines the main `deserialize` function.
     let data_pointer_pos_32 = consts.data_pointer_pos / 4;
@@ -332,45 +332,28 @@ fn generate_deserializers(
         export declare function resetBuffer(): void;
     ".to_string();
 
-    let concat_target_vec_ids = get_concat_target_vec_ids(schema);
-
-    // Collect values of fieldless enums before generating any deserializers,
-    // as deserializers which contain those enums need their offsets in `ENUM_PAYLOADS`
-    let enum_payloads = FieldlessEnums::new(estree_derive_id, schema);
+    // Calculate data which the code that generates deserializers shares
+    let ctx = Context::new(schema, codegen);
 
     // Tables which all deserializers share
-    let tables_code = generate_tables(&enum_payloads);
+    let tables_code = generate_tables(&ctx.enum_payloads);
 
     for type_def in &schema.types {
         match type_def {
             TypeDef::Struct(struct_def) => {
-                generate_struct(
-                    struct_def,
-                    &mut code,
-                    &enum_payloads,
-                    span_type_id,
-                    estree_derive_id,
-                    schema,
-                );
+                generate_struct(struct_def, &mut code, &ctx);
             }
             TypeDef::Enum(enum_def) => {
-                generate_enum(enum_def, &mut code, &enum_payloads, estree_derive_id, schema);
+                generate_enum(enum_def, &mut code, &ctx);
             }
             TypeDef::Primitive(primitive_def) => {
-                generate_primitive(primitive_def, &mut code, schema);
+                generate_primitive(primitive_def, &mut code, &ctx);
             }
             TypeDef::Option(option_def) => {
-                generate_option(option_def, &mut code, &enum_payloads, estree_derive_id, schema);
+                generate_option(option_def, &mut code, &ctx);
             }
             TypeDef::Vec(vec_def) => {
-                generate_vec(
-                    vec_def,
-                    &mut code,
-                    &concat_target_vec_ids,
-                    &enum_payloads,
-                    estree_derive_id,
-                    schema,
-                );
+                generate_vec(vec_def, &mut code, &ctx);
             }
             TypeDef::Box(_) | TypeDef::Pointer(_) | TypeDef::Cell(_) => {
                 // No standalone deserializers: `Box` and `Pointer` are inlined at call sites,

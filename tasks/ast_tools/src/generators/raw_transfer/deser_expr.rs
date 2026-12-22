@@ -11,8 +11,8 @@ use crate::{
 };
 
 use super::{
+    context::Context,
     deser_name::DeserializeFunctionName,
-    enums::FieldlessEnums,
     pos::PosExpr,
     primitives::InlinedPrimitive,
     strings::{generate_string_deser_expr, is_string_type},
@@ -50,23 +50,16 @@ pub(super) fn generate_deser_expr(
     type_def: &TypeDef,
     pos: PosExpr<'_>,
     minimal_preamble: bool,
-    enum_payloads: &FieldlessEnums,
-    schema: &Schema,
+    ctx: &Context,
 ) -> (String, Option<String>, StructFieldPosition) {
-    if let Some(inner_type) = boxed_inner_type(type_def, schema) {
+    if let Some(inner_type) = boxed_inner_type(type_def, ctx.schema) {
         let ptr = format!("STATE.int32[{}]", pos.pos_shifted(2));
-        return generate_deser_expr(
-            inner_type,
-            PosExpr::Expr(&ptr),
-            minimal_preamble,
-            enum_payloads,
-            schema,
-        );
+        return generate_deser_expr(inner_type, PosExpr::Expr(&ptr), minimal_preamble, ctx);
     }
 
     match type_def {
         TypeDef::Primitive(primitive_def)
-            if let Some(kind) = InlinedPrimitive::from_def(primitive_def, schema) =>
+            if let Some(kind) = InlinedPrimitive::from_def(primitive_def, ctx.schema) =>
         {
             let expr = match kind {
                 InlinedPrimitive::Bool => format!("(STATE.uint8[{}] !== 0)", pos.pos()),
@@ -87,31 +80,26 @@ pub(super) fn generate_deser_expr(
             // String, so assign after creating object (see `StructFieldPosition::After`)
             (expr, Some(preamble), StructFieldPosition::After)
         }
-        TypeDef::Enum(enum_def) if let Some(fieldless_enum) = enum_payloads.get(enum_def) => {
+        TypeDef::Enum(enum_def) if let Some(fieldless_enum) = ctx.enum_payloads.get(enum_def) => {
             (fieldless_enum.lookup_expr(pos, None), None, StructFieldPosition::Inline)
         }
         TypeDef::Option(option_def)
-            if let Some(fieldless_enum) = enum_payloads.get_option_inner(option_def, schema) =>
+            if let Some(fieldless_enum) =
+                ctx.enum_payloads.get_option_inner(option_def, ctx.schema) =>
         {
             let expr = fieldless_enum.lookup_expr(pos, fieldless_enum.option_mask);
             (expr, None, StructFieldPosition::Inline)
         }
-        TypeDef::Cell(cell_def) if is_inlined_type(type_def, enum_payloads, schema) => {
-            generate_deser_expr(
-                cell_def.inner_type(schema),
-                pos,
-                minimal_preamble,
-                enum_payloads,
-                schema,
-            )
+        TypeDef::Cell(cell_def) if is_inlined_type(type_def, ctx) => {
+            generate_deser_expr(cell_def.inner_type(ctx.schema), pos, minimal_preamble, ctx)
         }
         _ => {
-            let expr = format!("{}({})", type_def.deser_name(schema), pos.pos());
-            let position = match type_def.innermost_type(schema) {
+            let expr = format!("{}({})", type_def.deser_name(ctx.schema), pos.pos());
+            let position = match type_def.innermost_type(ctx.schema) {
                 TypeDef::Primitive(primitive_def) if is_string_type(primitive_def) => {
                     StructFieldPosition::After
                 }
-                _ if is_parent_free(type_def, schema) => StructFieldPosition::Before,
+                _ if is_parent_free(type_def, ctx.schema) => StructFieldPosition::Before,
                 _ => StructFieldPosition::AfterAsParent,
             };
             (expr, None, position)
@@ -132,21 +120,17 @@ pub(super) fn boxed_inner_type<'s>(
 }
 
 /// Check whether `type_def` is inlined directly at call sites rather than emitting a helper function.
-pub(super) fn is_inlined_type(
-    type_def: &TypeDef,
-    enum_payloads: &FieldlessEnums,
-    schema: &Schema,
-) -> bool {
+pub(super) fn is_inlined_type(type_def: &TypeDef, ctx: &Context) -> bool {
     match type_def {
         TypeDef::Primitive(primitive_def) => {
-            InlinedPrimitive::from_def(primitive_def, schema).is_some()
+            InlinedPrimitive::from_def(primitive_def, ctx.schema).is_some()
         }
-        TypeDef::Enum(enum_def) => enum_payloads.get(enum_def).is_some(),
-        TypeDef::Option(option_def) => enum_payloads.get_option_inner(option_def, schema).is_some(),
+        TypeDef::Enum(enum_def) => ctx.enum_payloads.get(enum_def).is_some(),
+        TypeDef::Option(option_def) => {
+            ctx.enum_payloads.get_option_inner(option_def, ctx.schema).is_some()
+        }
         TypeDef::Box(_) | TypeDef::Pointer(_) => true,
-        TypeDef::Cell(cell_def) => {
-            is_inlined_type(cell_def.inner_type(schema), enum_payloads, schema)
-        }
+        TypeDef::Cell(cell_def) => is_inlined_type(cell_def.inner_type(ctx.schema), ctx),
         _ => false,
     }
 }

@@ -1,38 +1,31 @@
 //! Deserializers for `Option`s.
 
 use crate::{
-    codegen::DeriveId,
-    schema::{OptionDef, Schema, TypeDef, extensions::layout::GetLayout},
+    schema::{OptionDef, TypeDef, extensions::layout::GetLayout},
     utils::write_it,
 };
 
 use super::{
+    context::Context,
     deser_expr::{boxed_inner_type, generate_deser_expr, should_skip_innermost_type},
     deser_name::DeserializeFunctionName,
-    enums::FieldlessEnums,
     pos::{PosExpr, pos_offset, pos_offset_shift},
     strings::{generate_option_string, is_string_type},
 };
 
 /// Generate deserialize function for an `Option`.
-pub(super) fn generate_option(
-    option_def: &OptionDef,
-    code: &mut String,
-    enum_payloads: &FieldlessEnums,
-    estree_derive_id: DeriveId,
-    schema: &Schema,
-) {
-    let inner_type = option_def.inner_type(schema);
-    if should_skip_innermost_type(inner_type, estree_derive_id, schema) {
+pub(super) fn generate_option(option_def: &OptionDef, code: &mut String, ctx: &Context) {
+    let inner_type = option_def.inner_type(ctx.schema);
+    if should_skip_innermost_type(inner_type, ctx.estree_derive_id, ctx.schema) {
         return;
     }
 
     // Inlined at call sites as a lookup in `ENUM_PAYLOADS`
-    if enum_payloads.get_option_inner(option_def, schema).is_some() {
+    if ctx.enum_payloads.get_option_inner(option_def, ctx.schema).is_some() {
         return;
     }
 
-    let fn_name = option_def.deser_name(schema);
+    let fn_name = option_def.deser_name(ctx.schema);
 
     // `Option`s of strings have a hand-written deserializer. `None` is a null pointer.
     if let TypeDef::Primitive(primitive_def) = inner_type
@@ -45,11 +38,11 @@ pub(super) fn generate_option(
 
     // `Option`s of `Box`es and `Pointer`s. `None` is a null pointer.
     // Read the pointer only once, and deserialize the boxed value from it.
-    if let Some(boxed_type) = boxed_inner_type(inner_type, schema) {
+    if let Some(boxed_type) = boxed_inner_type(inner_type, ctx.schema) {
         assert_option_none_is_null_pointer(option_def, inner_type, &fn_name);
 
         let (inner_deser, preamble, _) =
-            generate_deser_expr(boxed_type, PosExpr::Offset(0), false, enum_payloads, schema);
+            generate_deser_expr(boxed_type, PosExpr::Offset(0), false, ctx);
         assert!(preamble.is_none(), "`{fn_name}` cannot have a preamble");
 
         #[rustfmt::skip]
@@ -65,13 +58,8 @@ pub(super) fn generate_option(
 
     let (none_condition, payload_offset) =
         get_option_none_condition_and_offset(option_def, inner_type, 0);
-    let (inner_deser, _, _) = generate_deser_expr(
-        inner_type,
-        PosExpr::Offset(payload_offset),
-        false,
-        enum_payloads,
-        schema,
-    );
+    let (inner_deser, _, _) =
+        generate_deser_expr(inner_type, PosExpr::Offset(payload_offset), false, ctx);
 
     #[rustfmt::skip]
     write_it!(code, "

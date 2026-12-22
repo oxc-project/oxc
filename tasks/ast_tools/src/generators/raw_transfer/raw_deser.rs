@@ -16,9 +16,9 @@ use crate::{
 };
 
 use super::{
+    context::Context,
     deser_expr::{generate_deser_expr, is_inlined_type},
     deser_name::DeserializeFunctionName,
-    enums::FieldlessEnums,
     pos::{PosExpr, pos_offset},
     vecs::VEC_LEN_FIELD_OFFSET,
 };
@@ -40,10 +40,9 @@ pub(super) fn replace_placeholders(
     struct_def: Option<&StructDef>,
     offset: u32,
     dependent_field_names: Option<&mut FxHashSet<String>>,
-    enum_payloads: &FieldlessEnums,
-    schema: &Schema,
+    ctx: &Context,
 ) -> (String, Option<String>) {
-    let value = DISCRIMINANT_REGEX.replace_all(raw_deser, DiscriminantReplacer::new(schema));
+    let value = DISCRIMINANT_REGEX.replace_all(raw_deser, DiscriminantReplacer::new(ctx.schema));
 
     let value = match dependent_field_names {
         Some(dependent_field_names) => {
@@ -53,10 +52,10 @@ pub(super) fn replace_placeholders(
     };
 
     // Resolve `POS_OFFSET` / `POS` before `DESER`, so `DESER_REGEX` sees normalized position args
-    let value =
-        POS_OFFSET_REGEX.replace_all(&value, PosOffsetReplacer::new(schema, struct_def, offset));
+    let value = POS_OFFSET_REGEX
+        .replace_all(&value, PosOffsetReplacer::new(ctx.schema, struct_def, offset));
     let value = POS_REGEX.replace_all(&value, PosReplacer::new(offset));
-    let mut deser_replacer = DeserReplacer::new(enum_payloads, schema);
+    let mut deser_replacer = DeserReplacer::new(ctx);
     let value = DESER_REGEX.replace_all(&value, deser_replacer.by_ref());
     let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
 
@@ -237,16 +236,15 @@ static DESER_REGEX: Lazy<Regex> = lazy_regex!(
 );
 
 struct DeserReplacer<'s> {
-    enum_payloads: &'s FieldlessEnums,
-    schema: &'s Schema,
+    ctx: &'s Context<'s>,
     /// Preamble required by `DESER` expressions (strings require one).
     /// Only declarations, so it can go at start of the converter's code.
     preamble: Option<String>,
 }
 
 impl<'s> DeserReplacer<'s> {
-    fn new(enum_payloads: &'s FieldlessEnums, schema: &'s Schema) -> Self {
-        Self { enum_payloads, schema, preamble: None }
+    fn new(ctx: &'s Context<'s>) -> Self {
+        Self { ctx, preamble: None }
     }
 
     /// Add preamble required by `DESER` expressions to start of a converter's `preamble`.
@@ -262,7 +260,7 @@ impl Replacer for DeserReplacer<'_> {
     fn replace_append(&mut self, caps: &Captures, dst: &mut String) {
         assert_eq!(caps.len(), 5);
         let type_name = caps.get(1).unwrap().as_str();
-        let type_def = self.schema.type_by_name(type_name);
+        let type_def = self.ctx.schema.type_by_name(type_name);
         if caps.get(2).is_some() {
             // Offset is in capture 3 for `pos + N`, or capture 4 for `((pos + N) | 0)`
             let offset = caps
@@ -271,13 +269,8 @@ impl Replacer for DeserReplacer<'_> {
                 .map_or(0, |m| m.as_str().parse::<u32>().unwrap());
             // `DESER` expression may be anywhere in converter's code, and its preamble goes at
             // start of converter's code, so preamble must be only declarations
-            let (deser, preamble, _) = generate_deser_expr(
-                type_def,
-                PosExpr::Offset(offset),
-                true,
-                self.enum_payloads,
-                self.schema,
-            );
+            let (deser, preamble, _) =
+                generate_deser_expr(type_def, PosExpr::Offset(offset), true, self.ctx);
             if let Some(preamble) = preamble {
                 // Preambles are only declarations, so repeating a declaration is harmless
                 self.preamble = Some(match self.preamble.take() {
@@ -288,10 +281,10 @@ impl Replacer for DeserReplacer<'_> {
             dst.push_str(&deser);
         } else {
             assert!(
-                !is_inlined_type(type_def, self.enum_payloads, self.schema),
+                !is_inlined_type(type_def, self.ctx),
                 "Inlined deserializer `DESER[{type_name}]` must be called with a single `POS` or `POS_OFFSET` argument",
             );
-            dst.push_str(&type_def.deser_name(self.schema));
+            dst.push_str(&type_def.deser_name(self.ctx.schema));
         }
     }
 }

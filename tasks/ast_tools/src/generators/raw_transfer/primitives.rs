@@ -8,19 +8,20 @@ use crate::{
 };
 
 use super::{
+    context::Context,
     deser_name::DeserializeFunctionName,
     strings::{generate_string_primitive, is_string_type},
 };
 
 /// Generate deserialize function for a primitive.
-pub(super) fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &Schema) {
+pub(super) fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, ctx: &Context) {
     // Inlined directly at call sites
-    if InlinedPrimitive::from_def(primitive_def, schema).is_some() {
+    if InlinedPrimitive::from_def(primitive_def, ctx.schema).is_some() {
         return;
     }
 
     if is_string_type(primitive_def) {
-        generate_string_primitive(primitive_def, code, schema);
+        generate_string_primitive(primitive_def, code, ctx.schema);
         return;
     }
 
@@ -51,7 +52,7 @@ pub(super) fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String
         type_name => panic!("Cannot generate deserializer for primitive `{type_name}`"),
     };
 
-    let fn_name = primitive_def.deser_name(schema);
+    let fn_name = primitive_def.deser_name(ctx.schema);
 
     #[rustfmt::skip]
     write_it!(code, "
