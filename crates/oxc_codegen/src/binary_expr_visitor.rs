@@ -180,6 +180,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
                 prepare_operand(p, left, &mut v.left_precedence)
             };
             v.keep_left_parens = keep_left_parens;
+            let left_ctx = v.operand_context(v.left_precedence);
             let left_binary = match left {
                 Expression::BinaryExpression(e) => Some(Binaryish::Binary(e)),
                 Expression::LogicalExpression(e) => Some(Binaryish::Logical(e)),
@@ -188,14 +189,14 @@ impl<'a> BinaryExpressionVisitor<'a> {
 
             let Some(left_binary) = left_binary else {
                 if !cjs_module_lexer::try_print_equality_string(p, v.operator, left) {
-                    left.gen_expr(p, v.left_precedence, v.ctx);
+                    left.gen_expr(p, v.left_precedence, left_ctx);
                 }
                 v.visit_right_and_finish(p);
                 break;
             };
 
             p.binary_expr_stack.push(v);
-            v = Self::new(left_binary, v.left_precedence, v.ctx, v.operator);
+            v = Self::new(left_binary, v.left_precedence, left_ctx, v.operator);
         }
 
         loop {
@@ -282,6 +283,12 @@ impl<'a> BinaryExpressionVisitor<'a> {
         }
     }
 
+    fn operand_context(&self, precedence: Precedence) -> Context {
+        // Only operands already wrapped for comments use Lowest. The existing parentheses
+        // also protect an `in` expression in a `for` initializer.
+        if precedence == Precedence::Lowest { self.ctx - Context::FORBID_IN } else { self.ctx }
+    }
+
     fn visit_right_and_finish(&self, p: &mut Codegen) {
         if self.keep_left_parens || p.has_any_comments_in_slot(Slot::Trailing) {
             let left = self.e.left_operand();
@@ -315,7 +322,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
         let mut precedence = if wrap_right { Precedence::Lowest } else { self.right_precedence };
         let (operand, keep_right_parens) = prepare_operand(p, right, &mut precedence);
         if !cjs_module_lexer::try_print_equality_string(p, self.operator, operand) {
-            operand.gen_expr(p, precedence, self.ctx);
+            operand.gen_expr(p, precedence, self.operand_context(precedence));
         }
         if let Expression::ParenthesizedExpression(paren) = right
             && (keep_right_parens || p.has_any_comments_in_slot(Slot::Trailing))
@@ -327,6 +334,8 @@ impl<'a> BinaryExpressionVisitor<'a> {
             p.print_ascii_byte(b')');
         }
         if self.wrap {
+            // After `)` the comment would attach to the outer operator on reparse.
+            p.print_inline_trailing_comments(self.e.node_id());
             p.print_ascii_byte(b')');
         }
     }

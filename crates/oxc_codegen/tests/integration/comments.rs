@@ -611,6 +611,21 @@ fn assignment_and_expression_comments() {
 #[test]
 fn operand_comments_with_stripped_parentheses() {
     let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
+    for (source, expected) in [
+        ("a = (b + c /* inner */) /* outer */ * d;", "a = (b + c /* inner */) * /* outer */ d;\n"),
+        (
+            "const z = ((x + y /* sum */) /* inner */) * (a + b // right\n);",
+            "const z = (x + y /* sum */) * /* inner */ (a + b // right\n);\n",
+        ),
+    ] {
+        test_with_parse_options(source, expected, options);
+        test_with_parse_options(expected, expected, options);
+    }
+    for source in ["for ((a in b /* left */) + c;;) {}\n", "for (a && (b in c /* right */);;) {}\n"]
+    {
+        test_same(source);
+        test_with_parse_options(source, source, options);
+    }
     for source in [
         "const x = (/* keep */ a + b) * c;\n",
         "const x = (/* keep */ a && b) ?? c;\n",
