@@ -1248,19 +1248,17 @@ const deserializeWith = (
     }
   },
   deserializeParenthesizedExpression = (pos) => {
-    let node;
-    {
-      let previousParent = parent;
-      node = parent = {
-        type: "ParenthesizedExpression",
-        expression: null,
-        start: int32[pos >> 2],
-        end: int32[(pos >> 2) + 1],
-        parent,
-      };
-      node.expression = deserializeExpression(pos + 16);
-      parent = previousParent;
-    }
+    let node,
+      previousParent = parent;
+    node = parent = {
+      type: "ParenthesizedExpression",
+      expression: null,
+      start: int32[pos >> 2],
+      end: int32[(pos >> 2) + 1],
+      parent,
+    };
+    node.expression = deserializeExpression(pos + 16);
+    parent = previousParent;
     return node;
   },
   deserializeStatement = (pos) => {
@@ -3502,19 +3500,17 @@ const deserializeWith = (
     return node;
   },
   deserializeTSParenthesizedType = (pos) => {
-    let node;
-    {
-      let previousParent = parent;
-      node = parent = {
-        type: "TSParenthesizedType",
-        typeAnnotation: null,
-        start: int32[pos >> 2],
-        end: int32[(pos >> 2) + 1],
-        parent,
-      };
-      node.typeAnnotation = deserializeTSType(pos + 16);
-      parent = previousParent;
-    }
+    let node,
+      previousParent = parent;
+    node = parent = {
+      type: "TSParenthesizedType",
+      typeAnnotation: null,
+      start: int32[pos >> 2],
+      end: int32[(pos >> 2) + 1],
+      parent,
+    };
+    node.typeAnnotation = deserializeTSType(pos + 16);
+    parent = previousParent;
     return node;
   },
   deserializeTSTypeOperator = (pos) => {

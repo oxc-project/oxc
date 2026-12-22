@@ -40,26 +40,12 @@ const AstNode = class {
     });
   }
 };
-// V8 initially gives `AstNode` objects space for 10 properties in-object (including `#loc`).
-// When the 7th `AstNode` is created, V8 shrinks that to the most properties any `AstNode`
-// has had so far, for all `AstNode`s created afterwards (V8's in-object slack tracking).
-//
-// If the first nodes deserialized on a thread were all small, all nodes for the rest of
-// the thread's life would get less in-object space, and larger nodes would need an extra
-// allocation for the properties which don't fit. In unlikely event that GC had freed
-// all the earlier nodes by then, V8 would shrink `AstNode`s to no in-object space at all.
-//
-// Prevent this by creating 7 nodes with 10 properties here, so V8 fixes the size at 10
-// before any real nodes are created. Property names don't matter, only the count.
-// Keep the nodes alive in an array until all 7 are created, so GC can't free them
-// before V8 fixes the size.
-{
-  let nodes = [];
-  for (let i = 0; i < 7; i++) {
-    let node = new AstNode("Dummy");
-    node.a = node.b = node.c = node.d = node.e = node.f = node.g = node.h = null;
-    nodes.push(node);
-  }
+
+let nodes = [];
+for (let i = 0; i < 7; i++) {
+  let node = new AstNode("Dummy");
+  node.a = node.b = node.c = node.d = node.e = node.f = node.g = node.h = null;
+  nodes.push(node);
 }
 
 export const deserializeProgramOnly = (buffer, sourceText, sourceStartPos, sourceByteLen) =>
@@ -2209,16 +2195,14 @@ const deserializeWith = (
   deserializeCatchParameter = (pos) => {
     let previousParent = parent,
       pattern = deserializeBindingPattern(pos + 16);
-    {
-      parent = pattern;
-      let typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32);
-      pattern.typeAnnotation = typeAnnotation;
-      if (typeAnnotation !== null) {
-        pattern.end = typeAnnotation.end;
-        pattern.range[1] = typeAnnotation.end;
-      }
-      parent = previousParent;
+    parent = pattern;
+    let typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32);
+    pattern.typeAnnotation = typeAnnotation;
+    if (typeAnnotation !== null) {
+      pattern.end = typeAnnotation.end;
+      pattern.range[1] = typeAnnotation.end;
     }
+    parent = previousParent;
     return pattern;
   },
   deserializeDebuggerStatement = (pos) => {
@@ -2398,11 +2382,9 @@ const deserializeWith = (
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0)),
-      params = deserializeFormalParameters(int32[(pos >> 2) + 16]);
-    {
-      let thisParam = deserializeOptionBoxTSThisParameter(pos + 56);
-      thisParam !== null && params.unshift(thisParam);
-    }
+      params = deserializeFormalParameters(int32[(pos >> 2) + 16]),
+      thisParam = deserializeOptionBoxTSThisParameter(pos + 56);
+    thisParam !== null && params.unshift(thisParam);
     node.id = deserializeOptionBindingIdentifier(pos + 16);
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
     node.params = params;
@@ -2462,123 +2444,121 @@ const deserializeWith = (
     let node$0,
       param,
       previousParent = parent,
-      hasInitializer = int32[(pos >> 2) + 16] !== 0;
-    {
-      let accessibility = deserializeOptionTSAccessibility(pos + 13),
-        readonly = uint8[pos + 14] === 1,
-        override = uint8[pos + 15] === 1;
-      if (accessibility === null && !readonly && !override) {
-        let optional = uint8[pos + 12] === 1;
-        if (hasInitializer) {
-          let start, end;
-          param = parent =
-            ((node$0 = new AstNode("AssignmentPattern")),
-            (node$0.decorators = null),
-            (node$0.left = null),
-            (node$0.right = null),
-            (node$0.optional = optional),
-            (node$0.typeAnnotation = null),
-            (node$0.start = start = int32[pos >> 2]),
-            (node$0.end = end = int32[(pos >> 2) + 1]),
-            (node$0.range = [start, end]),
-            (node$0.parent = previousParent),
-            node$0);
-          param.decorators = deserializeVecDecorator(pos + 16);
-          param.left = deserializeBindingPattern(pos + 40);
-          param.left.decorators = [];
-          param.left.optional = false;
-          parent = param.left;
-          let leftTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
-          param.left.typeAnnotation = leftTypeAnnotation;
-          if (leftTypeAnnotation !== null) {
-            param.left.end = leftTypeAnnotation.end;
-            param.left.range[1] = leftTypeAnnotation.end;
-          }
-          parent = param;
-          param.right = deserializeOptionBoxExpression(pos + 64);
-        } else {
-          param = deserializeBindingPattern(pos + 40);
-          param.parent = previousParent;
-          parent = param;
-          param.decorators = deserializeVecDecorator(pos + 16);
-          param.optional = optional;
-          let typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
-          param.typeAnnotation = typeAnnotation;
-          if (typeAnnotation !== null) {
-            param.end = typeAnnotation.end;
-            param.range[1] = typeAnnotation.end;
-          } else if (optional) {
-            param.end = int32[(pos >> 2) + 1];
-            param.range[1] = int32[(pos >> 2) + 1];
-          }
-          parent = previousParent;
-        }
-      } else {
+      hasInitializer = int32[(pos >> 2) + 16] !== 0,
+      accessibility = deserializeOptionTSAccessibility(pos + 13),
+      readonly = uint8[pos + 14] === 1,
+      override = uint8[pos + 15] === 1;
+    if (accessibility === null && !readonly && !override) {
+      let optional = uint8[pos + 12] === 1;
+      if (hasInitializer) {
         let start, end;
         param = parent =
-          ((node$0 = new AstNode("TSParameterProperty")),
-          (node$0.accessibility = accessibility),
+          ((node$0 = new AstNode("AssignmentPattern")),
           (node$0.decorators = null),
-          (node$0.override = override),
-          (node$0.parameter = null),
-          (node$0.readonly = readonly),
-          (node$0.static = false),
+          (node$0.left = null),
+          (node$0.right = null),
+          (node$0.optional = optional),
+          (node$0.typeAnnotation = null),
           (node$0.start = start = int32[pos >> 2]),
           (node$0.end = end = int32[(pos >> 2) + 1]),
           (node$0.range = [start, end]),
           (node$0.parent = previousParent),
           node$0);
         param.decorators = deserializeVecDecorator(pos + 16);
-        if (hasInitializer) {
-          let pattern = deserializeBindingPattern(pos + 40),
-            initializer = deserializeOptionBoxExpression(pos + 64),
-            assignStart,
-            assignEnd,
-            assignParam = (parent =
-              ((node$0 = new AstNode("AssignmentPattern")),
-              (node$0.decorators = []),
-              (node$0.left = null),
-              (node$0.right = null),
-              (node$0.optional = false),
-              (node$0.typeAnnotation = null),
-              (node$0.start = assignStart = pattern.start),
-              (node$0.end = assignEnd = initializer.end),
-              (node$0.range = [assignStart, assignEnd]),
-              (node$0.parent = param),
-              node$0));
-          assignParam.left = pattern;
-          pattern.parent = assignParam;
-          pattern.decorators = [];
-          pattern.optional = false;
-          parent = pattern;
-          let patternTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
-          pattern.typeAnnotation = patternTypeAnnotation;
-          if (patternTypeAnnotation !== null) {
-            pattern.end = patternTypeAnnotation.end;
-            pattern.range[1] = patternTypeAnnotation.end;
-          }
-          parent = assignParam;
-          assignParam.right = initializer;
-          initializer !== null && (initializer.parent = assignParam);
-          param.parameter = assignParam;
-        } else {
-          param.parameter = deserializeBindingPattern(pos + 40);
-          param.parameter.decorators = [];
-          let paramOptional = uint8[pos + 12] === 1;
-          param.parameter.optional = paramOptional;
-          parent = param.parameter;
-          let paramTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
-          param.parameter.typeAnnotation = paramTypeAnnotation;
-          if (paramTypeAnnotation !== null) {
-            param.parameter.end = paramTypeAnnotation.end;
-            param.parameter.range[1] = paramTypeAnnotation.end;
-          } else if (paramOptional) {
-            let paramEnd = int32[(pos >> 2) + 1];
-            param.parameter.end = paramEnd;
-            param.parameter.range[1] = paramEnd;
-          }
-          parent = param;
+        param.left = deserializeBindingPattern(pos + 40);
+        param.left.decorators = [];
+        param.left.optional = false;
+        parent = param.left;
+        let leftTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+        param.left.typeAnnotation = leftTypeAnnotation;
+        if (leftTypeAnnotation !== null) {
+          param.left.end = leftTypeAnnotation.end;
+          param.left.range[1] = leftTypeAnnotation.end;
         }
+        parent = param;
+        param.right = deserializeOptionBoxExpression(pos + 64);
+      } else {
+        param = deserializeBindingPattern(pos + 40);
+        param.parent = previousParent;
+        parent = param;
+        param.decorators = deserializeVecDecorator(pos + 16);
+        param.optional = optional;
+        let typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+        param.typeAnnotation = typeAnnotation;
+        if (typeAnnotation !== null) {
+          param.end = typeAnnotation.end;
+          param.range[1] = typeAnnotation.end;
+        } else if (optional) {
+          param.end = int32[(pos >> 2) + 1];
+          param.range[1] = int32[(pos >> 2) + 1];
+        }
+        parent = previousParent;
+      }
+    } else {
+      let start, end;
+      param = parent =
+        ((node$0 = new AstNode("TSParameterProperty")),
+        (node$0.accessibility = accessibility),
+        (node$0.decorators = null),
+        (node$0.override = override),
+        (node$0.parameter = null),
+        (node$0.readonly = readonly),
+        (node$0.static = false),
+        (node$0.start = start = int32[pos >> 2]),
+        (node$0.end = end = int32[(pos >> 2) + 1]),
+        (node$0.range = [start, end]),
+        (node$0.parent = previousParent),
+        node$0);
+      param.decorators = deserializeVecDecorator(pos + 16);
+      if (hasInitializer) {
+        let pattern = deserializeBindingPattern(pos + 40),
+          initializer = deserializeOptionBoxExpression(pos + 64),
+          assignStart,
+          assignEnd,
+          assignParam = (parent =
+            ((node$0 = new AstNode("AssignmentPattern")),
+            (node$0.decorators = []),
+            (node$0.left = null),
+            (node$0.right = null),
+            (node$0.optional = false),
+            (node$0.typeAnnotation = null),
+            (node$0.start = assignStart = pattern.start),
+            (node$0.end = assignEnd = initializer.end),
+            (node$0.range = [assignStart, assignEnd]),
+            (node$0.parent = param),
+            node$0));
+        assignParam.left = pattern;
+        pattern.parent = assignParam;
+        pattern.decorators = [];
+        pattern.optional = false;
+        parent = pattern;
+        let patternTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+        pattern.typeAnnotation = patternTypeAnnotation;
+        if (patternTypeAnnotation !== null) {
+          pattern.end = patternTypeAnnotation.end;
+          pattern.range[1] = patternTypeAnnotation.end;
+        }
+        parent = assignParam;
+        assignParam.right = initializer;
+        initializer !== null && (initializer.parent = assignParam);
+        param.parameter = assignParam;
+      } else {
+        param.parameter = deserializeBindingPattern(pos + 40);
+        param.parameter.decorators = [];
+        let paramOptional = uint8[pos + 12] === 1;
+        param.parameter.optional = paramOptional;
+        parent = param.parameter;
+        let paramTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+        param.parameter.typeAnnotation = paramTypeAnnotation;
+        if (paramTypeAnnotation !== null) {
+          param.parameter.end = paramTypeAnnotation.end;
+          param.parameter.range[1] = paramTypeAnnotation.end;
+        } else if (paramOptional) {
+          let paramEnd = int32[(pos >> 2) + 1];
+          param.parameter.end = paramEnd;
+          param.parameter.range[1] = paramEnd;
+        }
+        parent = param;
       }
     }
     parent = previousParent;
