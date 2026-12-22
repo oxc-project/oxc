@@ -8,7 +8,8 @@ use crate::{
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _,
         prelude::{
-            empty_line, format_once, hard_line_break, line_suffix, soft_line_indent_or_space, space,
+            empty_line, format_once, hard_line_break, line_suffix, line_suffix_boundary,
+            soft_line_indent_or_space, space,
         },
         trivia::{
             FormatCommentBeforeContent, FormatLeadingComments, FormatTrailingComments,
@@ -313,7 +314,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatStatementBody<'a, '_> {
             format_content_without_comments_after(&content, content_end, f);
             write!(f, FormatTrailingComments::Comments(comments));
             f.context_mut().comments_mut().increment_printed_count(line_comment);
-            write!(f, line_suffix(&format_args!(space(), format_comment_text(line_comment))));
+            write!(
+                f,
+                line_suffix(&format_args!(
+                    line_suffix_boundary(),
+                    space(),
+                    format_comment_text(line_comment)
+                ))
+            );
         } else {
             write!(
                 f,

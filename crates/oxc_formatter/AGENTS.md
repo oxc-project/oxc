@@ -351,6 +351,9 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - A line comment before the `;` of a body nested in a `do` (`do if (a) b() // c` + break + `; while (d)`) breaks after the `do` on the second pass only, not a fixpoint:
   `riding_line_comment` excludes a do-while's own body, not one nested in it
 - A second comment behind the `;` of a do-while's body (`do b // c` + break + `; // d` + break + `while (e)`) is indented as the body on the first pass only, not a fixpoint
+- A second comment behind a member's line comment in a call chain's tail (`a().b // c` + break + `.c // d` + break + `.d().e()`) is indented deeper on the first pass only, not a fixpoint
+- A line comment before the `.` of a member that is no call (`x = a // c` + break + `.b;`, an `if` body too) breaks before `a` on the first pass only, not a fixpoint:
+  it rides past `.b`, expanding the group it was in. Prettier breaks before the `.`
 - A blank line before a comment in an argument's dropped parens (`f(a, (` + blank line + `/* c */ b))`) breaks the arguments on the first pass only, not a fixpoint
 - A line comment on the `in` / `of` line of a `for` head (`for (a in // c` + break + `(b || c).d) {}`) moves past the parens on a second pass,
   and a line-ending block comment after a `<T>` assertion joins the type: not a fixpoint

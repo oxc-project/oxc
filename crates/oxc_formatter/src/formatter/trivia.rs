@@ -232,18 +232,22 @@ fn content_before(elements: &[FormatElement<'_>]) -> Option<ContentBefore> {
 }
 
 /// Whether a line comment waits for the end of the line `elements` end on, or was just written there.
-/// `false` behind a soft line, only the printer knows if it breaks.
-fn ends_with_line_comment(elements: &[FormatElement<'_>]) -> bool {
+/// `false` behind a soft line too, only the printer knows if it breaks. `None` with nothing to tell.
+fn ends_with_line_comment(elements: &[FormatElement<'_>]) -> Option<bool> {
     for element in elements.iter().rev() {
         match element {
-            FormatElement::Tag(Tag::EndLineSuffix) => return true,
-            FormatElement::Text { text, .. } if text.starts_with("//") => return true,
-            FormatElement::Line(_) | FormatElement::LineSuffixBoundary => return false,
-            FormatElement::Interned(interned) => return ends_with_line_comment(interned),
+            FormatElement::Tag(Tag::EndLineSuffix) => return Some(true),
+            FormatElement::Text { text, .. } if text.starts_with("//") => return Some(true),
+            FormatElement::Line(_) | FormatElement::LineSuffixBoundary => return Some(false),
+            FormatElement::Interned(interned) => {
+                if let Some(ends) = ends_with_line_comment(interned) {
+                    return Some(ends);
+                }
+            }
             _ => {}
         }
     }
-    false
+    None
 }
 
 /// Leading comments of the node at `span`, hoisted above a leading operator
@@ -310,13 +314,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
         ) {
             let mut total_lines_before = 0;
             // Another pass may have left a line comment at the end of this line, nothing joins or passes it:
-            // `x = (b // c` + break + `); // d` -> `x = b; // c` + break + `// d`
-            let mut previous_comment: Option<&Comment> = f
-                .context()
-                .comments()
-                .printed_comments()
-                .last()
-                .filter(|comment| comment.is_line() && ends_with_line_comment(f.elements()));
+            // `x = (b // c` + break + `); // d` -> `x = b; // c` + break + `// d`.
+            // Where only the printer knows, the boundary below keeps a line comment apart, a block one may pass
+            let mut previous_comment: Option<&Comment> =
+                f.context().comments().printed_comments().last().filter(|comment| {
+                    comment.is_line() && ends_with_line_comment(f.elements()) == Some(true)
+                });
+            // Once one is deferred, so are the ones after it
+            let deferred = previous_comment.is_some();
 
             for comment in comments {
                 f.context_mut().comments_mut().increment_printed_count(comment);
@@ -337,7 +342,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
                 // has no next sibling inside the block to defer to,
                 // so the last node's trailing pass RENDERS it (own-line style, detected by its lines-before)
                 // instead of letting it escape the block.
-                if total_lines_before > 0 || previous_comment.is_some_and(Comment::is_line) {
+                if deferred
+                    || total_lines_before > 0
+                    || previous_comment.is_some_and(Comment::is_line)
+                {
                     write!(
                         f,
                         [line_suffix(&format_with(|f| {

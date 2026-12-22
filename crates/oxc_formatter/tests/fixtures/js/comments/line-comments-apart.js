@@ -27,3 +27,12 @@ import a from "a" // one
 ; // two
 for (x of /* a */ // b
 y); // c
+x = (b // inner
+); /* outer */ /* more */
+function g() {
+  return (b // a
+  ); /* b */ /* c */
+}
+a // one
+.b // two
+.c();

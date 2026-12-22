@@ -31,6 +31,15 @@ import a from "a" // one
 ; // two
 for (x of /* a */ // b
 y); // c
+x = (b // inner
+); /* outer */ /* more */
+function g() {
+  return (b // a
+  ); /* b */ /* c */
+}
+a // one
+.b // two
+.c();
 
 ==================== Output ====================
 ------------------
@@ -68,6 +77,15 @@ import a from "a"; // one
 // two
 for (x /* a */ of y // b
 ); // c
+x = b; // inner
+/* outer */ /* more */
+function g() {
+  return b; // a
+  /* b */ /* c */
+}
+a.b // one
+  // two
+  .c();
 
 -------------------
 { printWidth: 100 }
@@ -104,5 +122,14 @@ import a from "a"; // one
 // two
 for (x /* a */ of y // b
 ); // c
+x = b; // inner
+/* outer */ /* more */
+function g() {
+  return b; // a
+  /* b */ /* c */
+}
+a.b // one
+  // two
+  .c();
 
 ===================== End =====================
