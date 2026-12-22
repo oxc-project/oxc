@@ -1943,10 +1943,9 @@ mod tests {
         builders::{
             align, block_indent, dedent, dedent_to_root, embedded_root, empty_line,
             exact_line_breaks, group, hard_line_break, host_frame, host_part, if_group_breaks,
-            if_group_fits_on_line, indent, indent_if_group_breaks, line_suffix,
-            line_suffix_boundary, literal_line_break, mark_as_root, prefix_align,
-            soft_block_indent, soft_line_break, soft_line_break_or_space, space, space_align, text,
-            token,
+            if_group_fits_on_line, indent, indent_if_group_breaks, line_suffix, literal_line_break,
+            mark_as_root, prefix_align, soft_block_indent, soft_line_break,
+            soft_line_break_or_space, space, space_align, text, token,
         },
         format_args,
         format_element::{
@@ -3291,28 +3290,6 @@ two lines`,
         );
 
         assert_eq!(printed.as_code(), "[1, 2, 3]; // trailing");
-    }
-
-    #[test]
-    fn boundary_inside_line_suffix_keeps_suffixes_apart() {
-        let allocator = Allocator::default();
-        let comment = test_format_with(|f| {
-            write!(f, [line_suffix_boundary(), space(), token("// c")]);
-        });
-        let printed = format_simple(
-            &allocator,
-            &format_args!(
-                token("a"),
-                line_suffix(&comment),
-                token(";"),
-                line_suffix(&comment),
-                hard_line_break(),
-                token("b"),
-                line_suffix(&comment),
-            ),
-        );
-
-        assert_eq!(printed.as_code(), "a; // c\n// c\nb // c");
     }
 
     #[test]

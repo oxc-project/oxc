@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 905/999 | 90.59% | 1 | 12 | 17 | 1 |  | 63 |
+| javascript | 906/999 | 90.69% | 1 | 12 | 17 | 1 |  | 62 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 554/608 | 91.12% |  | 4 | 9 |  | 1 | 40 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -50,8 +50,6 @@
 - externals/prettier/js/comments/between-head-and-body/empty-statement.js (💥, 86.05%)
   - ❓unclassified
 - externals/prettier/js/comments/empty-statements.js (💥💥, 90.91%)
-  - ❓unclassified
-- externals/prettier/js/comments/first-argument/first-argument.js (💥, 92.98%)
   - ❓unclassified
 - externals/prettier/js/comments/function-declaration.js (💥💥, 92.80%)
   - ❓unclassified
@@ -139,7 +137,7 @@
   - ❓unclassified
 - externals/prettier/js/switch/comments.js (💥, 94.74%)
   - ❓unclassified
-- externals/prettier/js/template-literals/expressions.js (💥, 97.64%)
+- externals/prettier/js/template-literals/expressions.js (💥, 98.44%)
   - ❓unclassified
 - externals/prettier/js/test-declarations/jest-each.js (💥💥, 95.71%)
   - ❓unclassified
@@ -212,7 +210,6 @@
 
 ### Not idempotent
 
-- externals/prettier/js/comments/first-argument/first-argument.js
 - externals/prettier/js/for-of-statement/comments-before-keyword.js
 - externals/prettier/js/for-statement/continue-and-break-comment-without-blocks.js
 - externals/prettier/js/ignore/semi/head-ignored.js
@@ -234,7 +231,7 @@
   - ❓unclassified
 - externals/prettier/typescript/as/break-after-keyword/18148.ts (💥, 93.33%)
   - ❓unclassified
-- externals/prettier/typescript/as/comments/17407.ts (💥, 44.44%)
+- externals/prettier/typescript/as/comments/17407.ts (💥, 70.00%)
   - ❓unclassified
 - externals/prettier/typescript/as/comments/18160.ts (💥, 73.24%)
   - ❓unclassified
@@ -284,7 +281,7 @@
   - ❓unclassified
 - externals/prettier/typescript/property-signature/consistent-with-flow/union.ts (💥, 80.00%)
   - ❓unclassified
-- externals/prettier/typescript/template-literals/member-expression.ts (💥, 65.12%)
+- externals/prettier/typescript/template-literals/member-expression.ts (💥, 79.17%)
   - ❓unclassified
 - externals/prettier/typescript/type-parameters-arguments/18041.ts (💥, 91.43%)
   - ❓unclassified
@@ -332,7 +329,6 @@
 
 ### Not idempotent
 
-- externals/prettier/typescript/as/comments/17407.ts
 - externals/prettier/typescript/method-chain/object/issue-17239.ts
 - externals/prettier/typescript/prettier-ignore/mapped-types.ts
 - externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts

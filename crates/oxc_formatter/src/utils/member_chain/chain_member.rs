@@ -6,7 +6,7 @@ use crate::{
     formatter::{
         JsFormatter,
         prelude::*,
-        trivia::{FormatLeadingComments, FormatTrailingComments},
+        trivia::{FormatLeadingComments, format_trailing_comments},
     },
     utils::{call_expression::callee_opener, statement_body::write_comments_before_opener},
     write,
@@ -163,15 +163,12 @@ fn write_member_lookup<'b, 'a, P: GetSpan>(
     {
         write_comments_before_opener(member.span().end, callee_opener(call), f);
     } else {
-        let comments = f.context().comments().get_trailing_comments(
+        format_trailing_comments(
             member.parent().span(),
             member.span(),
             property.following_span_start(),
-        );
-        if !comments.is_empty() {
-            // Indented as the calls of the chain: one behind another member's line comment starts a line
-            write!(f, indent(&FormatTrailingComments::Comments(comments)));
-        }
+        )
+        .fmt(f);
     }
 }
 

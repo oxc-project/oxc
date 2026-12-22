@@ -83,7 +83,7 @@ use oxc_formatter_core::{SourceText, normalize_newlines_in};
 use oxc_span::Span;
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
 
-use crate::{JsLabels, format_args, write};
+use crate::{JsLabels, write};
 
 use super::prelude::*;
 
@@ -231,6 +231,12 @@ fn content_before(elements: &[FormatElement<'_>]) -> Option<ContentBefore> {
     })
 }
 
+/// The last printed comment, if it is a line comment at the end of the current line: written there, or waiting for the line's end.
+pub fn pending_line_comment<'a>(f: &JsFormatter<'_, 'a>) -> Option<&'a Comment> {
+    let comment = f.context().comments().printed_comments().last()?;
+    (comment.is_line() && ends_with_line_comment(f.elements()) == Some(true)).then_some(comment)
+}
+
 /// Whether a line comment waits for the end of the line `elements` end on, or was just written there.
 /// `false` behind a soft line too, only the printer knows if it breaks. `None` with nothing to tell.
 fn ends_with_line_comment(elements: &[FormatElement<'_>]) -> Option<bool> {
@@ -314,12 +320,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
         ) {
             let mut total_lines_before = 0;
             // Another pass may have left a line comment at the end of this line, nothing joins or passes it:
-            // `x = (b // c` + break + `); // d` -> `x = b; // c` + break + `// d`.
-            // Where only the printer knows, the boundary below keeps a line comment apart, a block one may pass
-            let mut previous_comment: Option<&Comment> =
-                f.context().comments().printed_comments().last().filter(|comment| {
-                    comment.is_line() && ends_with_line_comment(f.elements()) == Some(true)
-                });
+            // `x = (b // c` + break + `); // d` -> `x = b; // c` + break + `// d`
+            let mut previous_comment: Option<&Comment> = pending_line_comment(f);
             // Once one is deferred, so are the ones after it
             let deferred = previous_comment.is_some();
 
@@ -379,13 +381,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
                     });
 
                     if comment.is_line() {
-                        write!(
-                            f,
-                            [
-                                line_suffix(&format_args!(line_suffix_boundary(), content)),
-                                expand_parent()
-                            ]
-                        );
+                        write!(f, [line_suffix(&content), expand_parent()]);
                     } else {
                         write!(f, [content]);
                     }

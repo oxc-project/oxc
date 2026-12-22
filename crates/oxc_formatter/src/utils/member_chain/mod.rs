@@ -302,7 +302,7 @@ fn get_split_index_of_head_and_tail_groups(
                 // `index - 1` is the last member of the group
                 index - 1
             });
-        // A member with an own-line comment before its `.` starts the tail, so it keeps its own line
+        // A member with an own-line or a line comment before its `.` starts the tail, so it keeps its own line
         // like outside a chain (DIVERGENCES.md#member-property-own-line-comment):
         // the head prints on one line, which would glue the comment to the object (`a/* c */` + break + `.b`)
         let member_end = rest[..member_end]
@@ -311,7 +311,7 @@ fn get_split_index_of_head_and_tail_groups(
                 member.as_non_computed_member().is_some_and(|(object, property_span, _)| {
                     f.comments()
                         .all_comments_in_range(object.span().end, property_span.start)
-                        .any(Comment::preceded_by_newline)
+                        .any(|comment| comment.is_line() || comment.preceded_by_newline())
                 })
             })
             .unwrap_or(member_end);

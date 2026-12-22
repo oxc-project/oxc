@@ -423,9 +423,6 @@ impl<C> std::fmt::Debug for LineSuffix<'_, '_, C> {
 /// the printer flushes them here, inserting a hard line break if needed.
 /// In the fits measurement, reaching a boundary while a suffix is pending counts
 /// as "does not fit" (the flush would break the line).
-///
-/// At the start of a [`line_suffix`], it breaks the line between that suffix and one already pending,
-/// so that a line comment does not join another one. The enclosing fits measurement does not see it.
 pub const fn line_suffix_boundary() -> LineSuffixBoundary {
     LineSuffixBoundary
 }

@@ -6,7 +6,11 @@ use crate::{
     JsLabels,
     ast_nodes::{AstNode, AstNodes},
     format_args,
-    formatter::{JsFormatter, prelude::*, trivia::FormatLeadingComments},
+    formatter::{
+        JsFormatter,
+        prelude::*,
+        trivia::{FormatLeadingComments, pending_line_comment},
+    },
     utils::{
         expression::as_call_expression_without_chain_wrappers,
         member_chain::chain_member::FormatComputedMemberExpressionWithoutObject,
@@ -15,11 +19,12 @@ use crate::{
     write,
 };
 
-use super::FormatWrite;
+use super::{FormatWrite, call_like_expression::FormatCalleeBeforeOpener};
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ComputedMemberExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, self.object());
+        let opener = if self.optional() { b'?' } else { b'[' };
+        write!(f, FormatCalleeBeforeOpener(&self.object(), opener));
         FormatComputedMemberExpressionWithoutObject(self).fmt(f);
     }
 }
@@ -54,10 +59,17 @@ fn write_non_computed_member<'b, 'a, P: GetSpan>(
         f.elements()[start..].has_label(LabelId::of(JsLabels::MemberChain))
     };
     let property_start = property.span().start;
+    // The object printed a line comment before the `.`: what follows starts a line, as in the source
+    let has_line_comment = pending_line_comment(f).is_some();
     // The member expression itself
     let member = property.parent();
 
-    match layout(&object, property_start, member, is_member_chain, object_is_cast_target, f) {
+    let layout = if has_line_comment {
+        StaticMemberLayout::BreakAfterObject
+    } else {
+        layout(&object, property_start, member, is_member_chain, object_is_cast_target, f)
+    };
+    match layout {
         StaticMemberLayout::NoBreak => {
             let format_no_break = format_with(|f| write!(f, [operator_token(optional), property]));
 
@@ -71,7 +83,8 @@ fn write_non_computed_member<'b, 'a, P: GetSpan>(
             write!(
                 f,
                 [group(&indent(&format_args!(
-                    soft_line_break(),
+                    has_line_comment.then_some(hard_line_break()),
+                    (!has_line_comment).then_some(soft_line_break()),
                     &format_with(|f| {
                         if f.comments().has_leading_own_line_comment(property_start) {
                             let comments = f.context().comments().comments_before(property_start);

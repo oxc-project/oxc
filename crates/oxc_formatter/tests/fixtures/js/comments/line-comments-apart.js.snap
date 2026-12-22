@@ -67,9 +67,9 @@ o = {
   // outer
   c,
 };
-a.b.c; // one
-// two
-// three
+a // one
+  .b // two
+  .c; // three
 x = // one
   // two
   b;
@@ -83,8 +83,8 @@ function g() {
   return b; // a
   /* b */ /* c */
 }
-a.b // one
-  // two
+a // one
+  .b // two
   .c();
 
 -------------------
@@ -112,9 +112,9 @@ o = {
   // outer
   c,
 };
-a.b.c; // one
-// two
-// three
+a // one
+  .b // two
+  .c; // three
 x = // one
   // two
   b;
@@ -128,8 +128,8 @@ function g() {
   return b; // a
   /* b */ /* c */
 }
-a.b // one
-  // two
+a // one
+  .b // two
   .c();
 
 ===================== End =====================
