@@ -3,13 +3,20 @@ use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_semantic::{ScopeId, Scoping};
 use oxc_span::GetSpan;
 
-use crate::{TraverseCtx, traverse_context::as_direct_eval_call};
+use crate::{
+    TraverseCtx,
+    state::{MinifierState, Mode},
+    traverse_context::as_direct_eval_call,
+};
 
 use super::PeepholeOptimizations;
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// `mangleFor`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_parser.go#L9801>
-    pub fn minimize_for_statement(for_stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn minimize_for_statement(
+        for_stmt: &mut ForStatement<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let mut first = &for_stmt.body;
         if let Statement::BlockStatement(block_stmt) = first {
             if let Some(b) = block_stmt.body.first() {
@@ -71,7 +78,7 @@ impl<'a> PeepholeOptimizations {
         }
 
         let keep_branch = kept_branch.is_some();
-        let mut fold = |first: Statement<'a>, ctx: &mut TraverseCtx<'a>| {
+        let mut fold = |first: Statement<'a>, ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>| {
             let Statement::IfStatement(if_stmt) = first else { unreachable!() };
             let IfStatement { test, consequent, alternate, .. } = if_stmt.unbox();
             let (expr, replacement) = if negate {

@@ -6,6 +6,7 @@ use oxc_span::{SPAN, Span};
 use oxc_str::Ident;
 use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
 
+use crate::state::{MinifierState, Mode};
 use crate::traverse_context::redeclared_symbols;
 
 pub struct KeepVar<'a> {
@@ -52,19 +53,19 @@ impl<'a> KeepVar<'a> {
     }
 
     /// Declare the collected `var`s in the current scope.
-    pub fn get_variable_declaration(
+    pub fn get_variable_declaration<M: Mode>(
         self,
-        ctx: &mut crate::TraverseCtx<'a>,
+        ctx: &mut crate::TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<ArenaBox<'a, VariableDeclaration<'a>>> {
         let scope_id = ctx.current_scope_id();
         self.get_variable_declaration_in(scope_id, ctx)
     }
 
     /// Declare the collected `var`s in `scope_id`, where the declaration will be placed.
-    fn get_variable_declaration_in(
+    fn get_variable_declaration_in<M: Mode>(
         mut self,
         scope_id: ScopeId,
-        ctx: &mut crate::TraverseCtx<'a>,
+        ctx: &mut crate::TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<ArenaBox<'a, VariableDeclaration<'a>>> {
         if self.vars.is_empty() {
             return None;
@@ -111,12 +112,12 @@ impl<'a> KeepVar<'a> {
     /// redeclared a catch parameter now redeclares whichever catch parameter it resolves to,
     /// or else only declares the enclosing var binding. An unreferenced catch parameter can
     /// be removed later, so it is not linked.
-    fn declared_symbol(
+    fn declared_symbol<M: Mode>(
         name: Ident<'a>,
         span: Span,
         symbol_id: SymbolId,
         scope_id: ScopeId,
-        ctx: &mut crate::TraverseCtx<'a>,
+        ctx: &mut crate::TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> SymbolId {
         let scoping = ctx.scoping();
         let Some(var_binding) = scoping.catch_var_binding(symbol_id) else { return symbol_id };
@@ -137,19 +138,19 @@ impl<'a> KeepVar<'a> {
         }
     }
 
-    pub fn get_variable_declaration_statement(
+    pub fn get_variable_declaration_statement<M: Mode>(
         self,
-        ctx: &mut crate::TraverseCtx<'a>,
+        ctx: &mut crate::TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Statement<'a>> {
         self.get_variable_declaration(ctx).map(Statement::VariableDeclaration)
     }
 
     /// Like [`Self::get_variable_declaration_statement`], for a declaration placed in
     /// `scope_id` instead of the current scope (e.g. inside a catch body).
-    pub fn get_variable_declaration_statement_in(
+    pub fn get_variable_declaration_statement_in<M: Mode>(
         self,
         scope_id: ScopeId,
-        ctx: &mut crate::TraverseCtx<'a>,
+        ctx: &mut crate::TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Statement<'a>> {
         self.get_variable_declaration_in(scope_id, ctx).map(Statement::VariableDeclaration)
     }

@@ -14,7 +14,12 @@ use oxc_span::{GetSpan, SPAN};
 use oxc_str::{JSChar, JSStr, JSStrBuilder};
 use rustc_hash::FxHashSet;
 
-use crate::{TraverseCtx, generated::ancestor::Ancestor, literal_size};
+use crate::{
+    TraverseCtx,
+    generated::ancestor::Ancestor,
+    literal_size,
+    state::{MinifierState, Mode},
+};
 
 use super::PeepholeOptimizations;
 
@@ -29,8 +34,11 @@ enum ConcatAction<'a> {
 
 /// Minimize With Known Methods
 /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/PeepholeReplaceKnownMethods.java>
-impl<'a> PeepholeOptimizations {
-    pub fn replace_known_global_methods(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
+    pub fn replace_known_global_methods(
+        node: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::CallExpression(ce) = node else { return };
 
         // Use constant evaluation for known method calls
@@ -107,7 +115,7 @@ impl<'a> PeepholeOptimizations {
         span: Span,
         arguments: &mut Arguments<'a>,
         object: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         if !ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) {
             return None;
@@ -141,7 +149,7 @@ impl<'a> PeepholeOptimizations {
         span: Span,
         arguments: &mut Arguments<'a>,
         object: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         if !ctx.is_global_expr("Array", object) {
             return None;
@@ -157,7 +165,7 @@ impl<'a> PeepholeOptimizations {
     fn try_fold_object_keys(
         span: Span,
         arguments: &Arguments<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let [arg] = arguments.as_slice() else { return None };
         let arg = arg.as_expression()?;
@@ -195,7 +203,7 @@ impl<'a> PeepholeOptimizations {
 
     fn object_literal_keys(
         object: &ObjectExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<ArenaVec<'a, ArrayExpressionElement<'a>>> {
         let mut seen = FxHashSet::default();
         let mut keys = Vec::new();
@@ -238,7 +246,10 @@ impl<'a> PeepholeOptimizations {
 
     /// `[].concat(a).concat(b)` -> `[].concat(a, b)`
     /// `"".concat(a).concat(b)` -> `"".concat(a, b)`
-    pub fn replace_concat_chain(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn replace_concat_chain(
+        node: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         if matches!(ctx.parent(), Ancestor::StaticMemberExpressionObject(member) if member.property().name == "concat")
         {
             return;
@@ -314,7 +325,7 @@ impl<'a> PeepholeOptimizations {
         span: Span,
         args: &mut Arguments<'a>,
         callee: &mut Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         // let concat chaining reduction handle it first
         if let Ancestor::StaticMemberExpressionObject(parent_member) = ctx.parent()
@@ -392,7 +403,7 @@ impl<'a> PeepholeOptimizations {
         base: JSStr<'a>,
         arguments: impl Iterator<Item = Argument<'a>>,
         expression_count: usize,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         let ast = &ctx.ast;
         let mut expressions = ArenaVec::with_capacity_in(expression_count, ast);
@@ -422,7 +433,7 @@ impl<'a> PeepholeOptimizations {
     fn string_concat_action<'b>(
         base: JSStr<'a>,
         calls: impl Iterator<Item = &'b Arguments<'a>>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> ConcatAction<'a>
     where
         'a: 'b,
@@ -474,7 +485,7 @@ impl<'a> PeepholeOptimizations {
     /// even when that read has no side effects.
     fn array_concat_calls_can_merge<'b>(
         calls: impl Iterator<Item = &'b Arguments<'a>>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool
     where
         'a: 'b,
@@ -510,7 +521,7 @@ impl<'a> PeepholeOptimizations {
 
     fn try_fold_array_reverse(
         object: &mut Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let Expression::ArrayExpression(array) = object else { return None };
         for element in &array.elements {
@@ -525,7 +536,7 @@ impl<'a> PeepholeOptimizations {
     fn try_fold_array_slice(
         arguments: &Arguments<'a>,
         object: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let Expression::ArrayExpression(array) = object else { return None };
         let len = array.elements.len();
@@ -571,7 +582,7 @@ impl<'a> PeepholeOptimizations {
         span: Span,
         arguments: &Arguments<'a>,
         object: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let Expression::ArrayExpression(array) = object else { return None };
         if array.may_have_side_effects(ctx) || arguments.len() > 1 {
@@ -760,7 +771,10 @@ impl<'a> PeepholeOptimizations {
         escape.map_or_else(|| c.to_char().map_or(6, char::len_utf8), str::len)
     }
 
-    pub fn replace_known_property_access(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn replace_known_property_access(
+        node: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         // property access should be kept to keep `this` value
         if matches!(
             ctx.parent(),
@@ -777,7 +791,7 @@ impl<'a> PeepholeOptimizations {
 
     fn try_fold_property_access(
         node: &mut Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let span = node.span();
         let member = node.as_member_expression_mut()?;
@@ -835,7 +849,7 @@ impl<'a> PeepholeOptimizations {
     fn try_fold_number_constants(
         name: &str,
         span: Span,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let num = |span, value| Expression::new_numeric_literal(span, value, None, ctx);
         let power_of_two = |span, exponent| {
@@ -882,7 +896,7 @@ impl<'a> PeepholeOptimizations {
         object: &mut Expression<'a>,
         property: u32,
         span: Span,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         let index = property as usize;
         match object {
@@ -917,7 +931,7 @@ impl<'a> PeepholeOptimizations {
     fn try_fold_string_split_index(
         call: &CallExpression<'a>,
         property: u32,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<JSStr<'a>> {
         let member = call.callee.as_member_expression()?;
         if call.optional || member.optional() || member.static_property_name()? != "split" {
@@ -944,7 +958,7 @@ impl<'a> PeepholeOptimizations {
     fn string_code_unit_at(
         value: JSStr<'a>,
         index: usize,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<JSStr<'a>> {
         // std's UTF-8 decoder is faster for ordinary strings.
         let unit = match value.as_str() {

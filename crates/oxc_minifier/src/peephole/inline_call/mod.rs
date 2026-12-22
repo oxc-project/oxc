@@ -24,11 +24,19 @@ use self::{
     cost::{Adjacent, CallSites, call_syntax, declaration_cost},
 };
 use super::PeepholeOptimizations;
-use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
+use crate::{
+    CompressOptionsUnused, TraverseCtx,
+    generated::ancestor::Ancestor,
+    state::{MinifierState, Mode},
+};
 
 // NOINLINE protects the call itself. Replacing a PURE call can lose the
 // annotation before dead-code elimination gets a chance to use it.
-fn preserve_annotated_call(span: Span, pure: bool, ctx: &TraverseCtx<'_>) -> bool {
+fn preserve_annotated_call<M: Mode>(
+    span: Span,
+    pure: bool,
+    ctx: &TraverseCtx<'_, MinifierState<'_, M>>,
+) -> bool {
     ctx.state.is_no_inline(span) || (pure && ctx.annotations())
 }
 
@@ -100,13 +108,12 @@ fn returned<'b, 'a>(body: &'b FunctionBody<'a>) -> Option<&'b Expression<'a>> {
 type Callers<'a> = ArenaHashMap<'a, SymbolId, ArenaVec<'a, (SymbolId, usize)>>;
 
 impl<'a> InlineFunction<'a> {
-    pub(super) fn collect(
+    pub(super) fn collect<M: Mode>(
         stmts: &[Statement<'a>],
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> statements::StatementHelpers<'a> {
         let mut helpers = statements::StatementHelpers::new_in(ctx.allocator());
         if stmts.is_empty()
-            || ctx.is_tree_shake_only()
             || !(ctx.parent().is_function_body() || ctx.parent().is_program())
             || PeepholeOptimizations::is_script_root_scope(ctx)
             || ctx.current_scope_flags().contains_direct_eval()
@@ -157,10 +164,10 @@ impl<'a> InlineFunction<'a> {
         helpers
     }
 
-    fn eligible_binding(
+    fn eligible_binding<M: Mode>(
         symbol: SymbolId,
         params: &FormalParameters<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         !ctx.state.symbols.usage(symbol).has_writes()
             && !ctx.state.symbols.is_implicitly_observable(symbol)
@@ -170,13 +177,13 @@ impl<'a> InlineFunction<'a> {
             && params.items.len() <= MAX_NODES
     }
 
-    fn register(
+    fn register<M: Mode>(
         id: &BindingIdentifier<'a>,
         params: &FormalParameters<'a>,
         value: &Expression<'a>,
         initializer: bool,
         callers: &mut Callers<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let symbol = id.symbol_id();
         let usage = ctx.state.symbols.usage(symbol);
@@ -252,7 +259,10 @@ impl<'a> InlineFunction<'a> {
 
     // A direct body initializer dominates later reads in this activation.
     // Nested functions may be invoked earlier through hoisted declarations.
-    pub(super) fn initialize(id: &BindingIdentifier<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn initialize<M: Mode>(
+        id: &BindingIdentifier<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let symbol = id.symbol_id();
         let symbols = &ctx.state.symbols;
         let Some(plan) = symbols.inline_functions.get(&symbol) else { return };
@@ -269,7 +279,10 @@ impl<'a> InlineFunction<'a> {
 
     // Resolve unchanged argument forwarding in one pass. Consuming each
     // caller list once also stops cycles without revisiting any edges.
-    fn resolve_forwarders(callers: &mut Callers<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn resolve_forwarders<M: Mode>(
+        callers: &mut Callers<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let allocator = ctx.allocator();
         let plans = &mut ctx.state.symbols.inline_functions;
         let roots = ArenaVec::from_iter_in(
@@ -324,7 +337,7 @@ impl<'a> InlineFunction<'a> {
         }
     }
 
-    pub(super) fn finish_pass(ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn finish_pass<M: Mode>(ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>) {
         let scoping = ctx.scoping.scoping();
         let mut revisit = false;
         for (&symbol, plan) in &mut ctx.state.symbols.inline_functions {
@@ -345,7 +358,7 @@ impl<'a> InlineFunction<'a> {
         }
     }
 
-    fn captures_resolve(&self, ctx: &TraverseCtx<'a>) -> bool {
+    fn captures_resolve<M: Mode>(&self, ctx: &TraverseCtx<'a, MinifierState<'a, M>>) -> bool {
         let scoping = ctx.scoping();
         let scope = ctx.current_scope_id();
         self.operands.iter().all(|op| match op.source {
@@ -366,7 +379,10 @@ impl<'a> InlineFunction<'a> {
         })
     }
 
-    fn plan_call(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) -> Option<CallPlan<'a>> {
+    fn plan_call<M: Mode>(
+        call: &CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> Option<CallPlan<'a>> {
         if ctx.state.symbols.inline_functions.is_empty() {
             return None;
         }
@@ -431,7 +447,10 @@ impl<'a> InlineFunction<'a> {
         Some(result)
     }
 
-    pub(super) fn inline(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn inline<M: Mode>(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::CallExpression(call) = expr else { return };
         let Some(plan) = Self::plan_call(call, ctx) else { return };
         let span = call.span;
@@ -441,10 +460,10 @@ impl<'a> InlineFunction<'a> {
     }
 }
 
-fn forwards_arguments(
+fn forwards_arguments<M: Mode>(
     call: &CallExpression<'_>,
     params: &FormalParameters<'_>,
-    ctx: &TraverseCtx<'_>,
+    ctx: &TraverseCtx<'_, MinifierState<'_, M>>,
 ) -> bool {
     if call.arguments.len() != params.items.len() {
         return false;

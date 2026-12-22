@@ -10,7 +10,10 @@ use oxc_syntax::{scope::ScopeFlags, symbol::SymbolId};
 use super::{
     ArgumentPlan, Availability, CallPlan, Identity, InlineFunction, preserve_annotated_call,
 };
-use crate::TraverseCtx;
+use crate::{
+    TraverseCtx,
+    state::{MinifierState, Mode},
+};
 
 struct Candidate<'a> {
     plan: CallPlan<'a>,
@@ -19,9 +22,9 @@ struct Candidate<'a> {
 }
 
 impl<'a> InlineFunction<'a> {
-    pub(in crate::peephole) fn inline_with_temporaries(
+    pub(in crate::peephole) fn inline_with_temporaries<M: Mode>(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if !ctx.current_scope_flags().is_strict_mode()
             || ctx.current_scope_flags().contains_direct_eval()
@@ -112,15 +115,15 @@ impl<'a> InlineFunction<'a> {
     }
 }
 
-struct Sites<'b, 'a> {
+struct Sites<'b, 'a, M: Mode> {
     candidates: ArenaHashMap<'a, SymbolId, Candidate<'a>>,
-    ctx: &'b mut TraverseCtx<'a>,
+    ctx: &'b mut TraverseCtx<'a, MinifierState<'a, M>>,
     locals: ArenaVec<'a, (Ident<'a>, SymbolId)>,
     live: usize,
     peak: usize,
 }
 
-impl<'a> VisitJsMut<'a> for Sites<'_, 'a> {
+impl<'a, M: Mode> VisitJsMut<'a> for Sites<'_, 'a, M> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         if let Expression::CallExpression(call) = expr
             && let Expression::Identifier(id) = &call.callee

@@ -13,7 +13,10 @@ use super::{
     cost::{Adjacent, binary_operands, literal_cost, logical_left, parens, precedence},
     preserve_annotated_call,
 };
-use crate::TraverseCtx;
+use crate::{
+    TraverseCtx,
+    state::{MinifierState, Mode},
+};
 
 pub(super) struct Analysis<'b, 'a> {
     pub(super) operands: [Operand<'a>; MAX_NODES],
@@ -70,10 +73,10 @@ impl<'b, 'a> Analysis<'b, 'a> {
         ArgumentOrder::Check { used, eager: u8::try_from(self.eager).unwrap() }
     }
 
-    fn identifier(
+    fn identifier<M: Mode>(
         &mut self,
         id: &IdentifierReference<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Source<'a>> {
         let scoping = ctx.scoping();
         let reference = scoping.get_reference(id.reference_id());
@@ -116,10 +119,10 @@ impl<'b, 'a> Analysis<'b, 'a> {
         })
     }
 
-    fn write_target(
+    fn write_target<M: Mode>(
         &mut self,
         target: &SimpleAssignmentTarget<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<()> {
         let (id, nodes) = match target {
             SimpleAssignmentTarget::AssignmentTargetIdentifier(id) => (&**id, 1),
@@ -150,21 +153,21 @@ impl<'b, 'a> Analysis<'b, 'a> {
         Some(())
     }
 
-    pub(super) fn record(
+    pub(super) fn record<M: Mode>(
         &mut self,
         expr: &Expression<'a>,
         parent: Precedence,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<()> {
         self.record_operand(expr, parent, Adjacent::None, ctx)
     }
 
-    fn record_operand(
+    fn record_operand<M: Mode>(
         &mut self,
         expr: &Expression<'a>,
         parent: Precedence,
         adjacent: Adjacent,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<()> {
         if self.nodes == MAX_NODES {
             return None;

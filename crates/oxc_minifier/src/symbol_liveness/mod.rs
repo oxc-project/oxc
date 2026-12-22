@@ -109,6 +109,7 @@ use oxc_span::SourceType;
 use oxc_syntax::{reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
 
 use crate::{CompressOptions, CompressOptionsUnused, TraverseCtx};
+use crate::{state::MinifierState, state::Mode};
 
 /// Stable program-wide symbol facts plus the optional recursive-function graph.
 ///
@@ -581,7 +582,10 @@ impl<'a> GraphScratch<'a> {
 
 /// Normalize hook: record parameters exposed through mapped arguments and
 /// register function declarations as potential graph candidates.
-pub fn register_function(function: &Function<'_>, ctx: &mut TraverseCtx<'_>) {
+pub fn register_function<'a, M: Mode>(
+    function: &Function<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+) {
     let recursive_functions_enabled = ctx.options().unused != CompressOptionsUnused::Keep;
     let source_type = ctx.source_type();
     let allocator = ctx.allocator();
@@ -610,9 +614,9 @@ pub fn register_function(function: &Function<'_>, ctx: &mut TraverseCtx<'_>) {
 /// Normalize hook: record resource bindings observed later by explicit
 /// resource management. Disposal reads the bound value through runtime state,
 /// not through a resolved identifier reference in the AST.
-pub fn register_using_declaration(
+pub fn register_using_declaration<'a, M: Mode>(
     declaration: &VariableDeclaration<'_>,
-    ctx: &mut TraverseCtx<'_>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
 ) {
     if !declaration.kind.is_using() {
         return;
@@ -628,7 +632,10 @@ pub fn register_using_declaration(
 }
 
 /// Normalize hook: record runtime bindings exposed by an exported declaration.
-pub fn register_export_declaration(declaration: &ExportDeclaration<'_>, ctx: &mut TraverseCtx<'_>) {
+pub fn register_export_declaration<'a, M: Mode>(
+    declaration: &ExportDeclaration<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+) {
     let symbols_len = ctx.scoping().symbols_len();
     let allocator = ctx.allocator();
     let TraverseCtx { state, .. } = ctx;
@@ -645,7 +652,10 @@ pub fn register_export_declaration(declaration: &ExportDeclaration<'_>, ctx: &mu
 }
 
 /// Normalize hook: record runtime bindings exposed by a local named export.
-pub fn register_named_export(declaration: &ExportNamedDeclaration<'_>, ctx: &mut TraverseCtx<'_>) {
+pub fn register_named_export<'a, M: Mode>(
+    declaration: &ExportNamedDeclaration<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+) {
     if declaration.export_kind.is_type() {
         return;
     }
@@ -671,9 +681,9 @@ pub fn register_named_export(declaration: &ExportNamedDeclaration<'_>, ctx: &mut
 /// Normalize hook: record the local binding of a named default function or
 /// class declaration. `export default identifier` is intentionally excluded:
 /// it exports the evaluated value, not subsequent writes to that local binding.
-pub fn register_default_export(
+pub fn register_default_export<'a, M: Mode>(
     declaration: &ExportDefaultDeclaration<'_>,
-    ctx: &mut TraverseCtx<'_>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
 ) {
     let id = match &declaration.declaration {
         ExportDefaultDeclarationKind::FunctionDeclaration(function) => function.id.as_ref(),
@@ -698,7 +708,9 @@ pub fn register_default_export(
 /// candidate-target references and triggers recomputation. Fresh references
 /// cannot resurrect a published dead function, so additions alone need no
 /// recompute.
-pub fn dead_references_affect_analysis(ctx: &TraverseCtx<'_>) -> bool {
+pub fn dead_references_affect_analysis<'a, M: Mode>(
+    ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+) -> bool {
     let Some(liveness) = ctx.state.symbols.liveness() else { return false };
     let Some(graph) = &liveness.recursive_functions else { return false };
     ctx.state.pass_changes.removed_references.ones().any(|bit| {
@@ -713,7 +725,11 @@ pub fn dead_references_affect_analysis(ctx: &TraverseCtx<'_>) -> bool {
 /// declaration, then optionally analyze settled semantic references and
 /// publish newly dead functions. Called only by pass completion after
 /// scoping has been flushed.
-pub fn analyze<'a>(program: &Program<'a>, ctx: &mut TraverseCtx<'a>, recompute: bool) -> bool {
+pub fn analyze<'a, M: Mode>(
+    program: &Program<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    recompute: bool,
+) -> bool {
     #[cfg(debug_assertions)]
     if let Some(dead) = ctx.state.symbols.liveness().and_then(SymbolLiveness::dead_functions) {
         debug_assert_dead_function_declarations_removed(program, ctx.scoping(), dead);

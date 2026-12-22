@@ -8,7 +8,12 @@ use oxc_syntax::{
 };
 
 use super::{ArgumentOrder, ArgumentPlan, InlineFunction, Operand, PeepholeOptimizations, Source};
-use crate::{TraverseCtx, generated::ancestor::Ancestor, literal_size};
+use crate::{
+    TraverseCtx,
+    generated::ancestor::Ancestor,
+    literal_size,
+    state::{MinifierState, Mode},
+};
 
 /// A shrinking site can disappear before the next pass. Only charge growth
 /// against the shared saving from removing the declaration.
@@ -161,12 +166,12 @@ impl<'a> InlineFunction<'a> {
         site.shrinks_group(calls, self.declaration_cost, "var ".len() + 2 * slots)
     }
 
-    pub(super) fn site_cost(
+    pub(super) fn site_cost<M: Mode>(
         &self,
         call: &CallExpression<'a>,
         arguments: ArgumentPlan,
         copies: usize,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> InlineCost {
         let mut removed = call_syntax(call.arguments.len());
         if let ArgumentOrder::Check { used, .. } = self.order {
@@ -188,11 +193,11 @@ impl<'a> InlineFunction<'a> {
         InlineCost { removed, added: self.replacement_cost(call, arguments, ctx) + copies }
     }
 
-    fn replacement_cost(
+    fn replacement_cost<M: Mode>(
         &self,
         call: &CallExpression<'a>,
         arguments: ArgumentPlan,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> usize {
         let mut cost = self.syntax;
         for &Operand { source, parent, adjacent, .. } in self.operands {
@@ -279,7 +284,10 @@ pub(super) fn logical_left(op: LogicalOperator) -> Precedence {
     if op == LogicalOperator::Coalesce { op.precedence() } else { op.lower_precedence() }
 }
 
-fn argument_precedence(expr: &Expression<'_>, ctx: &TraverseCtx<'_>) -> Precedence {
+fn argument_precedence<M: Mode>(
+    expr: &Expression<'_>,
+    ctx: &TraverseCtx<'_, MinifierState<'_, M>>,
+) -> Precedence {
     // Normalize prices the outer call before a nested helper has been replaced.
     // Use its projected result without walking the nested call tree.
     if let Expression::CallExpression(call) = expr

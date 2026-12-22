@@ -9,13 +9,19 @@ use oxc_syntax::{
     symbol::{SymbolFlags, SymbolId},
 };
 
-use crate::TraverseCtx;
 use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOrigin};
+use crate::{
+    TraverseCtx,
+    state::{MinifierState, Mode},
+};
 
 use super::{InlineFunction, PeepholeOptimizations};
 
-impl<'a> PeepholeOptimizations {
-    pub fn init_symbol_value(decl: &mut VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
+    pub fn init_symbol_value(
+        decl: &mut VariableDeclarator<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Ancestor::VariableDeclarationDeclarations(declaration) = ctx.parent() else {
             unreachable!();
         };
@@ -78,7 +84,8 @@ impl<'a> PeepholeOptimizations {
             init.is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
         let origin =
             Self::declarator_origin(decl, declaration_kind, is_straight_line, symbol_id, ctx);
-        if is_body_statement
+        if !M::TREE_SHAKE_ONLY
+            && is_body_statement
             && matches!(
                 init,
                 Some(Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_))
@@ -94,7 +101,7 @@ impl<'a> PeepholeOptimizations {
         declaration_kind: VariableDeclarationKind,
         is_straight_line: bool,
         symbol_id: SymbolId,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> ValueOrigin {
         // Save this before later references are visited. By the time we join
         // declarations the whole statement list has already been traversed.
@@ -123,7 +130,10 @@ impl<'a> PeepholeOptimizations {
         ValueOrigin::InitializedLocal
     }
 
-    pub(super) fn is_stable_primitive(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn is_stable_primitive(
+        expr: &Expression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         match expr {
             Expression::NumericLiteral(_)
             | Expression::BooleanLiteral(_)
@@ -170,7 +180,7 @@ impl<'a> PeepholeOptimizations {
     fn local_alias(
         ident: &IdentifierReference<'a>,
         alias: SymbolId,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<InitializedValue<'a>> {
         let symbols = &ctx.state.symbols;
         let references = symbols.usage(alias);
@@ -213,7 +223,10 @@ impl<'a> PeepholeOptimizations {
         Some(InitializedValue::LocalAlias(ident.name, source))
     }
 
-    pub(super) fn has_sloppy_alias_hazard(symbol: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn has_sloppy_alias_hazard(
+        symbol: SymbolId,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let scoping = ctx.scoping();
         let name = scoping.symbol_ident(symbol);
         ctx.state.body_frames.last().annex_b_functions.contains(&name)
@@ -227,7 +240,10 @@ impl<'a> PeepholeOptimizations {
             }
     }
 
-    pub(super) fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn is_initialized_local(
+        source: SymbolId,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let scoping = ctx.scoping();
         let body = ctx.current_hoist_scope_id();
         let flags = scoping.scope_flags(body);
@@ -266,7 +282,10 @@ impl<'a> PeepholeOptimizations {
     /// Preserve the provenance of an implicit `undefined` through direct
     /// aliases. Materializing the value as `void 0` can be larger than keeping
     /// the alias and can preempt statement-level single-use substitution.
-    fn is_direct_implicit_undefined_alias(init: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn is_direct_implicit_undefined_alias(
+        init: &Expression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         init.get_identifier_reference()
             .and_then(|ident| ctx.scoping().get_reference(ident.reference_id()).symbol_id())
             .and_then(|symbol_id| ctx.state.symbols.value(symbol_id))
@@ -294,7 +313,7 @@ impl<'a> PeepholeOptimizations {
         name: Ident<'a>,
         init: &Expression<'a>,
         constant: Option<ConstantValue<'a>>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<InitializedValue<'a>> {
         let frame = ctx.state.body_frames.last();
         if constant.is_none()
@@ -338,7 +357,10 @@ impl<'a> PeepholeOptimizations {
             .then_some(InitializedValue::Constant(constant))
     }
 
-    pub(super) fn only_reachable_after_init(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn only_reachable_after_init(
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         const MAX_SYMBOLS: usize = 32;
         const MAX_CALLER_REFERENCES: usize = 128;
 
@@ -388,7 +410,10 @@ impl<'a> PeepholeOptimizations {
         true
     }
 
-    fn bare_var_is_undefined(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    fn bare_var_is_undefined(
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let scoping = ctx.scoping();
         let scope = scoping.symbol_scope_id(symbol_id);
         if scope == scoping.root_scope_id() {
@@ -472,7 +497,7 @@ impl<'a> PeepholeOptimizations {
     /// Function declarations always create fresh values (cannot alias another binding).
     pub fn init_function_declaration_symbol_value(
         id: Option<&BindingIdentifier<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let Some(id) = id else { return };
         ctx.init_value(
@@ -488,7 +513,10 @@ impl<'a> PeepholeOptimizations {
     /// Initialize symbol value for class declarations.
     /// Class declarations create fresh values, but classes with static setters
     /// are not considered fresh because property writes trigger setter side effects.
-    pub fn init_class_declaration_symbol_value(class: &Class<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn init_class_declaration_symbol_value(
+        class: &Class<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Some(id) = &class.id else { return };
         let kind =
             if Self::class_is_fresh(class) { FreshValueKind::Class } else { FreshValueKind::None };
@@ -501,7 +529,10 @@ impl<'a> PeepholeOptimizations {
         ctx.init_value(id.symbol_id(), None, kind, false, false, origin);
     }
 
-    pub fn inline_identifier_reference(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn inline_identifier_reference(
+        expr: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::Identifier(ident) = expr else { return };
         let reference_id = ident.reference_id();
         let Some(symbol_id) = ctx.scoping().get_reference(reference_id).symbol_id() else { return };
@@ -553,7 +584,7 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn retained_name_len(
         symbol_id: SymbolId,
         name: Ident<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<usize> {
         let symbols = &ctx.state.symbols;
         if !symbols.is_implicitly_observable(symbol_id) {

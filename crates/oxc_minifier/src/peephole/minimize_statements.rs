@@ -12,7 +12,11 @@ use oxc_semantic::{ScopeFlags, SymbolId};
 use oxc_span::{ContentEq, GetSpan, GetSpanMut, SPAN};
 
 use crate::{
-    TraverseCtx, generated::ancestor::Ancestor, is_terminated::IsTerminated, keep_var::KeepVar,
+    TraverseCtx,
+    generated::ancestor::Ancestor,
+    is_terminated::IsTerminated,
+    keep_var::KeepVar,
+    state::{FullMode, MinifierState, Mode},
     symbol_value::ValueOrigin,
 };
 
@@ -62,7 +66,7 @@ fn dead_drop_mutates_ast(stmt: &Statement<'_>) -> bool {
             && decl.declarations.iter().all(|d| d.init.is_none() && d.type_annotation.is_none()))
 }
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     /// `mangleStmts`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_parser.go#L8788>
     ///
     /// See also
@@ -80,7 +84,10 @@ impl<'a> PeepholeOptimizations {
     ///
     /// ## MinimizeExitPoints:
     /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/MinimizeExitPoints.java>
-    pub fn minimize_statements(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+    pub fn minimize_statements(
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         match stmts.as_slice() {
             [] => return,
             [stmt] => {
@@ -134,7 +141,7 @@ impl<'a> PeepholeOptimizations {
 
     fn minimize_statement_list(
         mut stmts: ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> ArenaVec<'a, Statement<'a>> {
         // With no following statements to consume, reuse the input buffer for the result.
         if stmts.len() == 1 {
@@ -206,7 +213,10 @@ impl<'a> PeepholeOptimizations {
     /// React Compiler emits `let a; if (...) ...; let b; if (...) ...` (#31309).
     /// Give assignment folding and single-use inlining first chance at each
     /// declaration before joining the remaining slots.
-    fn join_bare_lets(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+    fn join_bare_lets(
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let mut target: Option<(usize, &mut VariableDeclaration<'a>)> = None;
         let mut retry_from = None;
         let mut iter = stmts.iter_mut().enumerate().peekable();
@@ -259,7 +269,7 @@ impl<'a> PeepholeOptimizations {
     fn may_initialize_let(
         id: &BindingIdentifier<'a>,
         stmt: &Statement<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let expr = match stmt {
             Statement::ExpressionStatement(s) => &s.expression,
@@ -289,7 +299,10 @@ impl<'a> PeepholeOptimizations {
             && assign.right.evaluate_value(ctx).is_some()
     }
 
-    fn can_move_bare_let(decl: &VariableDeclarator<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn can_move_bare_let(
+        decl: &VariableDeclarator<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let BindingPattern::BindingIdentifier(id) = &decl.id else { return false };
         let symbol_id = id.symbol_id();
         if decl.init.is_some()
@@ -325,7 +338,7 @@ impl<'a> PeepholeOptimizations {
     fn drain_dirty_declarators(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         dirty_since: usize,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if !Self::can_remove_unused_declarators(ctx) {
             return;
@@ -449,7 +462,7 @@ impl<'a> PeepholeOptimizations {
         mut stmt: Statement<'a>,
         stmts: &mut StatementIter<'a>,
         result: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if !ctx.is_tree_shake_only()
             && let Some(decl) = Self::previous_variable_declaration(result)
@@ -520,7 +533,7 @@ impl<'a> PeepholeOptimizations {
     fn handle_export_declaration(
         mut export: ArenaBox<'a, ExportDeclaration<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let export_id = export.node_id();
         if ctx.options().join_vars
@@ -546,7 +559,7 @@ impl<'a> PeepholeOptimizations {
     fn push_new_expression_stmt_to_result(
         expr: Expression<'a>,
         result: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if ctx.options().sequences
             && let Some(Statement::ExpressionStatement(prev_expr_stmt)) = result.last_mut()
@@ -561,7 +574,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn skip_hoisted_functions(stmts: &[Statement<'a>], ctx: &TraverseCtx<'a>) -> usize {
+    fn skip_hoisted_functions(
+        stmts: &[Statement<'a>],
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> usize {
         // Sloppy-mode block/switch function declarations assign to an outer `var` binding at
         // their syntactic position (Annex B.3.2), so only skip them in hoisted/strict scopes.
         let flags = ctx.current_scope_flags();
@@ -580,7 +596,7 @@ impl<'a> PeepholeOptimizations {
     fn merge_last_expression_into_sequence(
         target: &mut Expression<'a>,
         result: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if !ctx.options().sequences
             || !matches!(result.last(), Some(Statement::ExpressionStatement(_)))
@@ -604,7 +620,7 @@ impl<'a> PeepholeOptimizations {
     fn handle_variable_declaration(
         mut var_decl: ArenaBox<'a, VariableDeclaration<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if let Some(first_decl) = var_decl.declarations.first_mut()
             && let Some(first_decl_init) = first_decl.init.as_mut()
@@ -697,7 +713,7 @@ impl<'a> PeepholeOptimizations {
         mut expr_stmt: ArenaBox<'a, ExpressionStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::substitute_single_use_symbol_in_statement(
             &mut expr_stmt.expression,
@@ -753,7 +769,10 @@ impl<'a> PeepholeOptimizations {
         result.push(Statement::ExpressionStatement(expr_stmt));
     }
 
-    fn is_single_use_function_call(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn is_single_use_function_call(
+        expr: &Expression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         let Expression::CallExpression(call) = expr else { return false };
         let Expression::Identifier(callee) = &call.callee else { return false };
         let scoping = ctx.scoping();
@@ -769,7 +788,7 @@ impl<'a> PeepholeOptimizations {
     fn merge_assignment_to_declaration(
         assign_expr: &mut AssignmentExpression<'a>,
         var_decl: &mut VariableDeclaration<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         if assign_expr.operator != AssignmentOperator::Assign {
             return false;
@@ -819,7 +838,7 @@ impl<'a> PeepholeOptimizations {
     fn can_merge_let_initializer(
         rhs: &Expression<'a>,
         target: SymbolId,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         if rhs.is_literal_value(true, ctx) {
             return true;
@@ -849,7 +868,7 @@ impl<'a> PeepholeOptimizations {
         stmt: &mut Statement<'a>,
         binding: &BindingIdentifier<'a>,
         init: &mut Option<Expression<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let stmt = match stmt {
             Statement::BlockStatement(block) => {
@@ -931,7 +950,7 @@ impl<'a> PeepholeOptimizations {
         expr: &mut Expression<'a>,
         value_is_discarded: bool,
         result: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let deferred_sequence =
             !ctx.is_tree_shake_only() && Self::starts_with_plain_assignment(expr);
@@ -950,7 +969,7 @@ impl<'a> PeepholeOptimizations {
     fn merge_statement_head_expression(
         expr: &mut Expression<'a>,
         result: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::substitute_single_use_symbol_in_statement(expr, result, ctx, false);
         Self::merge_leading_assignments_to_declaration(expr, false, result, ctx);
@@ -961,7 +980,7 @@ impl<'a> PeepholeOptimizations {
         expr: &mut Expression<'a>,
         value_is_discarded: bool,
         decl: &mut VariableDeclaration<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         match expr {
             // "var a; a = b();" => "var a = b();"
@@ -1025,7 +1044,7 @@ impl<'a> PeepholeOptimizations {
         mut switch_stmt: ArenaBox<'a, SwitchStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::merge_statement_head_expression(&mut switch_stmt.discriminant, result, ctx);
 
@@ -1084,7 +1103,7 @@ impl<'a> PeepholeOptimizations {
         mut if_stmt: ArenaBox<'a, IfStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::merge_statement_head_expression(&mut if_stmt.test, result, ctx);
 
@@ -1212,7 +1231,7 @@ impl<'a> PeepholeOptimizations {
         mut ret_stmt: ArenaBox<'a, ReturnStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if let Some(ret_argument_expr) = &mut ret_stmt.argument {
             Self::substitute_single_use_symbol_in_statement(ret_argument_expr, result, ctx, false);
@@ -1360,7 +1379,7 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn drop_trailing_jump_in_switch(
         switch: &mut SwitchStatement<'a>,
         target: Jump<'_, 'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         for case in switch.cases.iter_mut().rev() {
             Self::drop_trailing_jump_in_statements(&mut case.consequent, target, ctx);
@@ -1373,7 +1392,7 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn drop_trailing_jump_in_body(
         stmt: &mut Statement<'a>,
         target: Jump<'_, 'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if Self::drop_trailing_jump(stmt, target, ctx) {
             ctx.replace_statement(stmt, Statement::new_empty_statement(stmt.span(), ctx));
@@ -1383,7 +1402,7 @@ impl<'a> PeepholeOptimizations {
     fn drop_trailing_jump_in_statements(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         target: Jump<'_, 'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let Some(idx) = Self::last_runtime_statement_index(stmts) else { return };
         if Self::drop_trailing_jump(&mut stmts[idx], target, ctx) {
@@ -1395,7 +1414,7 @@ impl<'a> PeepholeOptimizations {
     fn drop_trailing_jump(
         stmt: &mut Statement<'a>,
         target: Jump<'_, 'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         match stmt {
             Statement::BlockStatement(block) => {
@@ -1434,7 +1453,7 @@ impl<'a> PeepholeOptimizations {
         mut throw_stmt: ArenaBox<'a, ThrowStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         Self::merge_statement_head_expression(&mut throw_stmt.argument, result, ctx);
 
@@ -1476,7 +1495,7 @@ impl<'a> PeepholeOptimizations {
         mut for_stmt: ArenaBox<'a, ForStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if let Some(init) = &mut for_stmt.init {
             match init {
@@ -1586,7 +1605,7 @@ impl<'a> PeepholeOptimizations {
         mut for_in_stmt: ArenaBox<'a, ForInStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         // Annex B.3.5 allows initializers in non-strict mode
         // <https://tc39.es/ecma262/multipage/additional-ecmascript-features-for-web-browsers.html#sec-initializers-in-forin-statement-heads>
@@ -1661,7 +1680,7 @@ impl<'a> PeepholeOptimizations {
     fn handle_for_of_statement(
         mut for_of_stmt: ArenaBox<'a, ForOfStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let is_block_scoped_decl = matches!(&for_of_stmt.left, ForStatementLeft::VariableDeclaration(var_decl) if !var_decl.kind.is_var());
         Self::substitute_single_use_symbol_in_statement(
@@ -1691,7 +1710,7 @@ impl<'a> PeepholeOptimizations {
     fn merge_prev_var_decl_into_for_left(
         left: &mut ForStatementLeft<'a>,
         result: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if let ForStatementLeft::AssignmentTargetIdentifier(id) = left
             && let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last()
@@ -1713,7 +1732,7 @@ impl<'a> PeepholeOptimizations {
     fn handle_block(
         result: &mut ArenaVec<'a, Statement<'a>>,
         block_stmt: ArenaBox<'a, BlockStatement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         let keep_block = block_stmt.body.iter().any(Self::statement_cares_about_scope);
         if keep_block {
@@ -1726,7 +1745,10 @@ impl<'a> PeepholeOptimizations {
 
     /// Whether a separate `export { a }` names something that this statement declares. Such a name
     /// must be declared even if the module never gets there. `var`s are kept by [`KeepVar`].
-    fn declares_lexical_export(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn declares_lexical_export(
+        stmt: &Statement<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         if !ctx.source_type().is_module() {
             return false;
         }
@@ -1779,7 +1801,7 @@ impl<'a> PeepholeOptimizations {
 
     pub(super) fn expand_object_shorthand(
         prop: &mut ObjectProperty<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         if prop.shorthand && prop.key.is_specific_id("__proto__") {
             let key = PropertyKey::new_string_literal(prop.key.span(), "__proto__", None, ctx);
@@ -1803,7 +1825,7 @@ impl<'a> PeepholeOptimizations {
     fn substitute_single_use_symbol_in_statement(
         expr_in_stmt: &mut Expression<'a>,
         stmts: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
         non_scoped_literal_only: bool,
     ) -> bool {
         if Self::is_script_root_scope(ctx)
@@ -1869,7 +1891,7 @@ impl<'a> PeepholeOptimizations {
     fn substitute_single_use_symbol_within_declaration(
         kind: VariableDeclarationKind,
         declarations: &mut ArenaVec<'a, VariableDeclarator<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         if Self::is_script_root_scope(ctx)
             || ctx.current_scope_flags().contains_direct_eval()
@@ -1916,7 +1938,7 @@ impl<'a> PeepholeOptimizations {
     fn substitute_single_use_symbol_in_expression_from_declarators(
         target_expr: &mut Expression<'a>,
         declarators: &mut [VariableDeclarator<'a>],
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
         non_scoped_literal_only: bool,
     ) -> usize {
         let last_non_inlined_index = declarators.iter_mut().rposition(|prev_decl| {
@@ -1973,7 +1995,10 @@ impl<'a> PeepholeOptimizations {
     /// safely removed:
     /// - Unlabeled `continue` statements that terminate a loop body
     /// - Bare `return` statements that terminate a function body
-    fn can_remove_termination_statement(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn can_remove_termination_statement(
+        stmt: &Statement<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         match stmt {
             // unlabeled `continue;` that terminates a `for`, `for...in`, `for...of`, `while`, `do...while` body.
             Statement::ContinueStatement(stmt) if stmt.label.is_none() => {
@@ -2003,19 +2028,19 @@ impl<'a> PeepholeOptimizations {
 }
 
 /// `substituteSingleUseSymbolInExpr`: <https://github.com/evanw/esbuild/blob/v0.25.9/internal/js_parser/js_parser.go#L9642>
-struct SingleUseSubstituter<'a, 'b> {
+struct SingleUseSubstituter<'a, 'b, M: Mode = FullMode> {
     search_for: Ident<'a>,
     replacement: &'b mut Expression<'a>,
     replacement_has_side_effect: bool,
-    ctx: &'b mut TraverseCtx<'a>,
+    ctx: &'b mut TraverseCtx<'a, MinifierState<'a, M>>,
 }
 
-impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
+impl<'a, 'b, M: Mode> SingleUseSubstituter<'a, 'b, M> {
     fn substitute(
         target_expr: &mut Expression<'a>,
         search_for: Ident<'a>,
         replacement: &'b mut Expression<'a>,
-        ctx: &'b mut TraverseCtx<'a>,
+        ctx: &'b mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let replacement_has_side_effect = replacement.may_have_side_effects(ctx);
         let mut substituter = Self { search_for, replacement, replacement_has_side_effect, ctx };

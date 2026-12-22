@@ -1,4 +1,8 @@
-use crate::{TraverseCtx, traverse_context::as_direct_eval_call};
+use crate::{
+    TraverseCtx,
+    state::{MinifierState, Mode},
+    traverse_context::as_direct_eval_call,
+};
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
@@ -11,13 +15,13 @@ use oxc_syntax::{precedence::Precedence, symbol::SymbolFlags};
 
 use super::{FindVarOrTaggedTemplate, PeepholeOptimizations};
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     pub fn minimize_conditional(
         span: Span,
         test: Expression<'a>,
         consequent: Expression<'a>,
         alternate: Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         // "(a, b) ? c : d" => "a, b ? c : d"
         if let Expression::SequenceExpression(mut sequence_expr) = test {
@@ -36,7 +40,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// `MangleIfExpr`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L2745>
-    pub fn minimize_conditional_expression(slot: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn minimize_conditional_expression(
+        slot: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+    ) {
         let Expression::ConditionalExpression(expr) = slot else { unreachable!() };
         let expr = expr.as_mut();
         match &mut expr.test {
@@ -320,7 +327,7 @@ impl<'a> PeepholeOptimizations {
         other_callee: &Expression<'a>,
         args: &[Argument<'a>],
         other_args: &[Argument<'a>],
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let ([first, rest @ ..], [other, tail @ ..]) = (args, other_args) else {
             return false;
@@ -340,7 +347,7 @@ impl<'a> PeepholeOptimizations {
 
     fn merge_conditional_arguments(
         mut cond: ConditionalExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         let (args, other_args) = match (&mut cond.consequent, &mut cond.alternate) {
             (Expression::CallExpression(a), Expression::CallExpression(b)) => {
@@ -374,14 +381,17 @@ impl<'a> PeepholeOptimizations {
 
     fn fold_sequence_branches(
         expr: &mut ConditionalExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
-        let can_share = |a: &Expression<'a>, b: &Expression<'a>, ctx: &TraverseCtx<'a>| {
+        let can_share = |a: &Expression<'a>,
+                         b: &Expression<'a>,
+                         ctx: &TraverseCtx<'a, MinifierState<'a, M>>| {
             ctx.expr_eq(a, b)
                 && ctx.state.is_no_inline(a.span()) == ctx.state.is_no_inline(b.span())
                 && !FindVarOrTaggedTemplate::in_expression(a)
         };
-        let take_prefix = |branch: &mut Expression<'a>, ctx: &TraverseCtx<'a>| {
+        let take_prefix = |branch: &mut Expression<'a>,
+                           ctx: &TraverseCtx<'a, MinifierState<'a, M>>| {
             if let Expression::SequenceExpression(seq) = branch
                 && seq.expressions.len() == 1
             {
@@ -452,7 +462,7 @@ impl<'a> PeepholeOptimizations {
 
     fn fold_constant_branches(
         expr: &mut ConditionalExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Expression<'a>> {
         use ConstantValue::{Boolean, Number};
 
@@ -553,7 +563,7 @@ impl<'a> PeepholeOptimizations {
     /// - `x ? a += 0 : a += 1` -> `a += x ? 0 : 1`
     fn can_merge_conditional_assignment(
         expr: &ConditionalExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let (
             Expression::AssignmentExpression(consequent),
@@ -627,7 +637,7 @@ impl<'a> PeepholeOptimizations {
         target_id_name: Ident<'a>,
         expr_to_inject: &mut Expression<'a>,
         expr: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         if Self::inject_optional_chaining_if_matched_inner(
             target_id_name,
@@ -651,7 +661,7 @@ impl<'a> PeepholeOptimizations {
         target_id_name: Ident<'a>,
         expr_to_inject: &mut Expression<'a>,
         expr: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         let (optional, base) = match expr {
             Expression::StaticMemberExpression(e) => {
