@@ -87,7 +87,14 @@ impl<'a> MayHaveSideEffectsContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
     }
 }
 
-impl<'a> ConstantEvaluationCtx<'a> for TraverseCtx<'a, MinifierState<'a>> {}
+impl<'a> ConstantEvaluationCtx<'a> for TraverseCtx<'a, MinifierState<'a>> {
+    fn is_falsy_reference(&self, reference_id: ReferenceId) -> bool {
+        self.state.symbols.has_boolean_falsy
+            && self
+                .tracked_value_for_reference_id(reference_id)
+                .is_some_and(|value| value.boolean_falsy)
+    }
+}
 
 impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     pub fn options(&self) -> &CompressOptions {

@@ -1372,3 +1372,35 @@ fn regexp_marked_pure_requests_another_pass() {
         2,
     );
 }
+
+#[test]
+fn dce_falsy_var_past_side_effects() {
+    // `f` may run before the initializer, but `undefined` is falsy as well.
+    test(
+        "g(); var DEV = false; export function f(x) { if (DEV) warn(x); return x; }",
+        "g(); export function f(x) { return x; }",
+    );
+    test(
+        "import { warn } from './warn'; g(); var DEV = false; export function f(x) { DEV && warn(x); x && DEV && warn(x); return DEV ? warn(x) : x; }",
+        "import './warn'; g(); export function f(x) { return x; }",
+    );
+    test(
+        "g(); var DEV = ''; export function f(x) { if (!DEV) return x; warn(x); }",
+        "g(); export function f(x) { return x; }",
+    );
+    // The two values differ outside of a condition.
+    test_same("g(); var DEV = false; export function f() { return [DEV, DEV == null, DEV ?? 1]; }");
+    // A truthy initializer proves nothing about an early call.
+    test_same("g(); var DEV = true; export function f() { if (DEV) warn(); }");
+    test_same(
+        "g(); var DEV = false; export function f() { if (DEV) warn(); } export function on() { DEV = true; }",
+    );
+    test_same_source_type(
+        "(function() { for (var k = 0 in o) if (k) a(k); })();",
+        SourceType::cjs(),
+    );
+    test_same_source_type(
+        "g(); var DEV = false; function f() { if (DEV) warn(); } f();",
+        SourceType::script(),
+    );
+}

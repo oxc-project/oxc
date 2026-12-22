@@ -13,6 +13,7 @@ use num_traits::{ToPrimitive, Zero};
 use oxc_allocator::GetAllocator;
 use oxc_ast::{ast::*, builder::GetAstBuilder};
 use oxc_str::{JSStr, JSStrBuilder};
+use oxc_syntax::reference::ReferenceId;
 use smallvec::SmallVec;
 
 use equality_comparison::{abstract_equality_comparison, strict_equality_comparison};
@@ -27,6 +28,10 @@ use crate::{
 pub trait ConstantEvaluationCtx<'a>:
     MayHaveSideEffectsContext<'a> + GetAstBuilder<'a> + GetAllocator<'a>
 {
+    /// Whether a reference with no known constant always reads a falsy value.
+    fn is_falsy_reference(&self, _reference_id: ReferenceId) -> bool {
+        false
+    }
 }
 
 pub trait ConstantEvaluation<'a>: MayHaveSideEffects<'a> {
@@ -144,7 +149,7 @@ impl<'a> ConstantEvaluation<'a> for IdentifierReference<'a> {
     fn evaluate_value_to(
         &self,
         ctx: &impl ConstantEvaluationCtx<'a>,
-        _target_ty: Option<ValueType>,
+        target_ty: Option<ValueType>,
     ) -> Option<ConstantValue<'a>> {
         match self.name.as_str() {
             "undefined" if ctx.is_global_reference(self) => Some(ConstantValue::Undefined),
@@ -152,10 +157,13 @@ impl<'a> ConstantEvaluation<'a> for IdentifierReference<'a> {
             "Infinity" if ctx.is_global_reference(self) => {
                 Some(ConstantValue::Number(f64::INFINITY))
             }
-            _ => self
-                .reference_id
-                .get()
-                .and_then(|reference_id| ctx.get_constant_value_for_reference_id(reference_id)),
+            _ => {
+                let reference_id = self.reference_id.get()?;
+                ctx.get_constant_value_for_reference_id(reference_id).or_else(|| {
+                    (target_ty == Some(ValueType::Boolean) && ctx.is_falsy_reference(reference_id))
+                        .then_some(ConstantValue::Boolean(false))
+                })
+            }
         }
     }
 }

@@ -41,6 +41,9 @@ pub struct SymbolState<'a> {
     /// symbols, so indexed writes intentionally panic if that contract changes.
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
+    /// Whether any value recorded this pass is [`SymbolValue::boolean_falsy`].
+    /// Rare, so conditions check this before they look up their symbol.
+    pub(crate) has_boolean_falsy: bool,
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
     persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
@@ -70,6 +73,7 @@ impl<'a> SymbolState<'a> {
             usage,
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
+            has_boolean_falsy: false,
             object_reads: FxHashMap::default(),
             persistent: ArenaVec::from_iter_in(
                 scoping.symbol_ids().map(|_| PersistentSymbolMetadata::default()),
@@ -83,6 +87,7 @@ impl<'a> SymbolState<'a> {
     /// the indexed-write fast path.
     pub fn reset_values(&mut self) {
         self.seen_references.clear();
+        self.has_boolean_falsy = false;
         for value in &mut self.values {
             *value = None;
         }
@@ -90,6 +95,7 @@ impl<'a> SymbolState<'a> {
 
     #[inline]
     pub fn init_value(&mut self, symbol_id: SymbolId, value: SymbolValue<'a>) {
+        self.has_boolean_falsy |= value.boolean_falsy;
         self.values[symbol_id] = Some(value);
     }
 
