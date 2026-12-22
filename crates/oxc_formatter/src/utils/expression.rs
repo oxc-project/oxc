@@ -260,7 +260,7 @@ pub fn is_member_expression_without_chain_wrappers(expression: &Expression<'_>) 
 /// // ->
 /// /* c */ ((a ? b : c) && d) || e;
 /// ```
-/// Stops before a comment that binds to what follows it ([`Comments::is_binding_comment`]).
+/// Stops before a comment that binds to what follows it (`Comments::is_binding_comment`).
 /// The span's start when there is no such comment.
 pub fn left_edge_comments_start(node: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> u32 {
     let start = node.span().start;
