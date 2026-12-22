@@ -190,7 +190,7 @@ impl<'a> Revisit<'a> {
 }
 
 /// The innermost function that contains `scope`, or the root.
-pub fn function_around(scoping: &Scoping, scope: ScopeId) -> ScopeId {
+fn function_around(scoping: &Scoping, scope: ScopeId) -> ScopeId {
     let mut scopes = scoping.scope_ancestors(scope);
     scopes
         .find(|&scope| scoping.scope_flags(scope).is_function())

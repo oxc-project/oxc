@@ -45,9 +45,7 @@ use oxc_syntax::{
     symbol::SymbolId,
 };
 
-use crate::{
-    CompressOptionsUnused, TraverseCtx, function_filter::FunctionFilter, revisit::function_around,
-};
+use crate::{CompressOptionsUnused, TraverseCtx, function_filter::FunctionFilter};
 
 use super::{PeepholeOptimizations, inline_function::collect_nested_annex_b_functions};
 
@@ -175,11 +173,30 @@ impl LocalVariables {
             return variables;
         }
         let scoping = ctx.scoping();
+        // Look each scope up once instead of for every variable and reference.
+        let mut function_of_scope = IndexVec::from_vec(vec![None; scoping.scopes_len()]);
+        for &function in functions {
+            function_of_scope[function] = Some(function);
+        }
+        for scope_id in scoping.scope_descendants_from_root() {
+            if !scoping.scope_flags(scope_id).is_function()
+                && let Some(parent_id) = scoping.scope_parent_id(scope_id)
+            {
+                function_of_scope[scope_id] = if parent_id < scope_id {
+                    function_of_scope[parent_id]
+                } else {
+                    // The scope moved to one that was created after it.
+                    scoping
+                        .scope_ancestors(parent_id)
+                        .find(|&scope_id| scoping.scope_flags(scope_id).is_function())
+                        .and_then(|function| function_of_scope[function])
+                };
+            }
+        }
         for symbol_id in scoping.symbol_ids() {
-            let function = function_around(scoping, scoping.symbol_scope_id(symbol_id));
-            if functions.binary_search(&function).is_ok() {
+            if let Some(function) = function_of_scope[scoping.symbol_scope_id(symbol_id)] {
                 variables.bindings.push((function, symbol_id));
-                if Self::is_candidate(symbol_id, function, ctx) {
+                if Self::is_candidate(symbol_id, function, &function_of_scope, ctx) {
                     variables.candidates.push((function, symbol_id));
                 }
             }
@@ -203,7 +220,12 @@ impl LocalVariables {
         variables
     }
 
-    fn is_candidate(symbol_id: SymbolId, function: ScopeId, ctx: &TraverseCtx<'_>) -> bool {
+    fn is_candidate(
+        symbol_id: SymbolId,
+        function: ScopeId,
+        function_of_scope: &IndexVec<ScopeId, Option<ScopeId>>,
+        ctx: &TraverseCtx<'_>,
+    ) -> bool {
         let scoping = ctx.scoping();
         let removed = &ctx.state.pass_changes.removed_references;
         scoping.symbol_flags(symbol_id).is_variable()
@@ -213,8 +235,8 @@ impl LocalVariables {
             && !ctx.state.symbols.usage(symbol_id).is_unused()
             && scoping.get_resolved_reference_ids(symbol_id).iter().all(|reference_id| {
                 removed.contains(reference_id.index())
-                    || function_around(scoping, scoping.get_reference(*reference_id).scope_id())
-                        == function
+                    || function_of_scope[scoping.get_reference(*reference_id).scope_id()]
+                        == Some(function)
             })
     }
 
