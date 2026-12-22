@@ -30,42 +30,53 @@
 
 use oxc_allocator::{ArenaBox, ReplaceWith};
 use oxc_ast::ast::*;
-use oxc_semantic::{ScopeFlags, SymbolFlags};
+use oxc_semantic::{ScopeFlags, ScopeId, SymbolFlags};
 use oxc_span::SPAN;
 use oxc_syntax::operator::{AssignmentOperator, BinaryOperator, LogicalOperator};
 use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
 
 use crate::{context::TraverseCtx, state::TransformState};
 
-pub struct NullishCoalescingOperator;
+pub struct NullishCoalescingOperator {
+    parameter_depth: u32,
+}
 
 impl NullishCoalescingOperator {
     pub fn new() -> Self {
-        Self
+        Self { parameter_depth: 0 }
     }
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for NullishCoalescingOperator {
+    fn enter_formal_parameters(&mut self, _: &mut FormalParameters<'a>, _: &mut TraverseCtx<'a>) {
+        self.parameter_depth += 1;
+    }
+
+    fn exit_formal_parameters(&mut self, _: &mut FormalParameters<'a>, _: &mut TraverseCtx<'a>) {
+        self.parameter_depth -= 1;
+    }
+
     #[inline]
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         // left ?? right
         if matches!(expr, Expression::LogicalExpression(logical_expr) if logical_expr.operator == LogicalOperator::Coalesce)
         {
-            Self::transform_logical_expression(expr, ctx);
+            self.transform_logical_expression(expr, ctx);
         }
     }
 }
 
 impl<'a> NullishCoalescingOperator {
     #[cold] // Most `Expression`s are not `??` `LogicalExpression`s
-    fn transform_logical_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn transform_logical_expression(&self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         expr.replace_with(|expr| {
             let Expression::LogicalExpression(logical_expr) = expr else { unreachable!() };
-            Self::transform_logical_expression_impl(logical_expr, ctx)
+            self.transform_logical_expression_impl(logical_expr, ctx)
         });
     }
 
     fn transform_logical_expression_impl(
+        &self,
         logical_expr: ArenaBox<'a, LogicalExpression<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
@@ -115,7 +126,7 @@ impl<'a> NullishCoalescingOperator {
         let current_scope_id = if is_parent_formal_parameter {
             ctx.create_child_scope_of_current(ScopeFlags::Arrow | ScopeFlags::Function)
         } else {
-            ctx.current_hoist_scope_id()
+            self.var_scope_id(ctx)
         };
 
         // Add `var _name` to scope
@@ -173,6 +184,23 @@ impl<'a> NullishCoalescingOperator {
         }
 
         new_expr
+    }
+
+    fn var_scope_id(&self, ctx: &TraverseCtx<'a>) -> ScopeId {
+        if self.parameter_depth == 0 {
+            return ctx.current_hoist_scope_id();
+        }
+
+        // Parameters enter the function scope before its body can receive declarations.
+        // Find the nearest enclosing body, skipping any nested parameter lists.
+        ctx.ancestors()
+            .find_map(|ancestor| match ancestor {
+                Ancestor::FunctionBody(function) => function.scope_id().get(),
+                Ancestor::ArrowFunctionExpressionBody(arrow) => arrow.scope_id().get(),
+                Ancestor::StaticBlockBody(block) => block.scope_id().get(),
+                _ => None,
+            })
+            .unwrap_or_else(|| ctx.scoping().root_scope_id())
     }
 
     /// Create a conditional expression.

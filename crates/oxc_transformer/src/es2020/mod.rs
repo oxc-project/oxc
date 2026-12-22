@@ -55,8 +55,8 @@ impl<'a> Traverse<'a, TransformState<'a>> for ES2020<'a> {
         node: &mut FormalParameters<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if self.options.optional_chaining {
-            self.optional_chaining.enter_formal_parameters(node, ctx);
+        if self.options.nullish_coalescing_operator {
+            self.nullish_coalescing_operator.enter_formal_parameters(node, ctx);
         }
     }
 
@@ -65,8 +65,8 @@ impl<'a> Traverse<'a, TransformState<'a>> for ES2020<'a> {
         node: &mut FormalParameters<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if self.options.optional_chaining {
-            self.optional_chaining.exit_formal_parameters(node, ctx);
+        if self.options.nullish_coalescing_operator {
+            self.nullish_coalescing_operator.exit_formal_parameters(node, ctx);
         }
     }
 

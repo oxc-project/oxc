@@ -2,7 +2,7 @@ commit: fa381208
 
 semantic_typescript Summary:
 AST Parsed     : 5891/5891 (100.00%)
-Positive Passed: 4245/5891 (72.06%)
+Positive Passed: 4246/5891 (72.08%)
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/acceptableAlias1.ts
 Bindings mismatch:
 after transform: ScopeId(1): ["N", "X", "_M"]
@@ -30148,17 +30148,6 @@ rebuilt        : <None>
 Unresolved references mismatch:
 after transform: []
 rebuilt        : ["f"]
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/expressions/nullishCoalescingOperator/nullishCoalescingOperatorInParameterBindingPattern.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["a"]
-rebuilt        : ScopeId(0): ["_a", "a"]
-Bindings mismatch:
-after transform: ScopeId(2): ["_a", "c"]
-rebuilt        : ScopeId(2): ["c"]
-Symbol scope ID mismatch for "_a":
-after transform: SymbolId(2): ScopeId(2)
-rebuilt        : SymbolId(0): ScopeId(0)
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/expressions/nullishCoalescingOperator/nullishCoalescingOperator_es2020.ts
 Bindings mismatch:
