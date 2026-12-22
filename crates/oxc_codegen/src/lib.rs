@@ -747,6 +747,15 @@ impl<'a> Codegen<'a> {
     }
 
     #[inline]
+    fn print_comma_and_soft_space(&mut self) {
+        if self.options.minify {
+            self.print_comma();
+        } else {
+            self.print_str(", ");
+        }
+    }
+
+    #[inline]
     fn print_space_before_identifier(&mut self) {
         let Some(byte) = self.last_byte() else { return };
 
@@ -1084,8 +1093,7 @@ impl<'a> Codegen<'a> {
         };
         first.print(self, ctx);
         for item in rest {
-            self.print_comma();
-            self.print_soft_space();
+            self.print_comma_and_soft_space();
             item.print(self, ctx);
         }
     }
@@ -1186,8 +1194,7 @@ impl<'a> Codegen<'a> {
             // those inside yield) have their own printing or precedence rules.
             for (index, argument) in arguments.iter().enumerate() {
                 if index != 0 {
-                    self.print_comma();
-                    self.print_soft_space();
+                    self.print_comma_and_soft_space();
                 }
                 match argument {
                     // An opening parenthesis or comma already separates the name.

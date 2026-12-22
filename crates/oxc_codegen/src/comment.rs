@@ -261,8 +261,7 @@ impl Codegen<'_> {
                 && last.is_line()
             {
                 self.print_after_token(rest);
-                self.print_comma();
-                self.print_soft_space();
+                self.print_comma_and_soft_space();
                 self.print_comment(last);
                 self.print_hard_newline();
                 return;
