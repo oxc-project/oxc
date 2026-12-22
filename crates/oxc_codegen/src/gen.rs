@@ -4663,9 +4663,7 @@ impl Gen for TSTypeQueryExprName<'_> {
 impl Gen for TSImportType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_str("import(");
-        p.print_inline_leading_comments(self.source.node_id());
-        p.print_string_literal(&self.source, false);
-        p.print_inline_trailing_comments(self.source.node_id());
+        p.print_module_string(&self.source);
         if let Some(options) = &self.options {
             p.print_str(", ");
             p.print_inline_leading_comments(options.node_id());
@@ -4781,9 +4779,7 @@ impl Gen for TSExternalModuleDeclaration<'_> {
         }
         p.print_str("module");
         p.print_space_before_identifier();
-        p.print_inline_leading_comments(self.id.node_id());
-        p.print_string_literal(&self.id, false);
-        p.print_inline_trailing_comments(self.id.node_id());
+        p.print_module_string(&self.id);
 
         if let Some(attributes) = &self.attributes {
             p.print_soft_space_after_comments();
@@ -5101,9 +5097,7 @@ impl Gen for TSModuleReference<'_> {
                 p.print_str("require");
                 p.print_dangling_comments_after_token(self.node_id());
                 p.print_ascii_byte(b'(');
-                p.print_inline_leading_comments(decl.expression.node_id());
-                p.print_string_literal(&decl.expression, false);
-                p.print_inline_trailing_comments(decl.expression.node_id());
+                p.print_module_string(&decl.expression);
                 p.print_ascii_byte(b')');
             }
             Self::IdentifierReference(ident) => ident.print(p, ctx),
