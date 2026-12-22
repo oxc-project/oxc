@@ -128,8 +128,8 @@ pub enum FormatLeadingComments<'a> {
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         // NOTE: drops the break before an own-line comment, which FORMATTER_POLICY's line-break rule keeps (a low-priority bug, as Prettier):
-        // the line break BEFORE the first comment is never reproduced,
-        // so an own-line comment claimed mid-line inlines onto that line
+        // the line break BEFORE the first comment is not reproduced for a line comment,
+        // so an own-line one claimed mid-line inlines onto that line
         // ```js
         // const
         //   // c
@@ -154,7 +154,17 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
             while let Some(comment) = leading_comments_iter.next() {
                 f.context_mut().comments_mut().increment_printed_count(comment);
                 let is_block = comment.is_block();
-                let is_behind_operator = is_block && is_behind_content(f.elements());
+                // A block comment on a line of its own, claimed behind content
+                let behind =
+                    if is_block && comment.preceded_by_newline() && comment.followed_by_newline() {
+                        content_before(f.elements())
+                    } else {
+                        None
+                    };
+                // stays on its line behind an operator (DIVERGENCES.md#operator-own-line-comment)
+                if behind == Some(ContentBefore::Other) {
+                    write!(f, hard_line_break());
+                }
                 write!(f, format_comment_text(comment));
 
                 let lines_after = f
@@ -174,9 +184,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
                         write!(f, [maybe_space(!should_nestle)]);
                     }
                     1 if is_block => {
-                        // Printed behind an operator (`: /* c */`), an own-line comment loses the break before it,
-                        // so the one after it is decided as for a comment ending its line, which it is on the next pass
-                        if f.lines_before(comment.span) == 0 || is_behind_operator {
+                        // and joins an opener, so the next pass reads it as a comment ending the opener's line
+                        if f.lines_before(comment.span) == 0
+                            || behind == Some(ContentBefore::Opener)
+                        {
                             write!(f, [soft_line_break_or_space()]);
                         } else {
                             write!(f, [hard_line_break()]);
@@ -202,18 +213,31 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
     }
 }
 
-/// Whether something was written on the line (an operator, a `...`), rather than a line break.
-fn is_behind_content(elements: &[FormatElement<'_>]) -> bool {
-    elements
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ContentBefore {
+    /// An opening delimiter, a JSX attribute's `=` or the `semi: false` guard's `;`:
+    /// what follows is glued to it, with no place for a line of its own
+    Opener,
+    /// An operator, a keyword, a `...`
+    Other,
+}
+
+/// What is written last on the current line, `None` at its start.
+fn content_before(elements: &[FormatElement<'_>]) -> Option<ContentBefore> {
+    let last = elements
         .iter()
         .rev()
-        .find(|element| !matches!(element, FormatElement::Tag(_) | FormatElement::ExpandParent))
-        .is_some_and(|element| {
-            matches!(
-                element,
-                FormatElement::Space | FormatElement::Token { .. } | FormatElement::Text { .. }
-            )
-        })
+        .find(|element| !matches!(element, FormatElement::Tag(_) | FormatElement::ExpandParent))?;
+    let text = match last {
+        FormatElement::Space => return Some(ContentBefore::Other),
+        FormatElement::Token { text } | FormatElement::Text { text, .. } => text.as_str(),
+        _ => return None,
+    };
+    Some(if text.ends_with(['(', '[', '<', '{', '=', ';']) {
+        ContentBefore::Opener
+    } else {
+        ContentBefore::Other
+    })
 }
 
 /// Leading comments of the node at `span`, hoisted above a leading operator

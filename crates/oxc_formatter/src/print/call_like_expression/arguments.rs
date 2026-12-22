@@ -26,7 +26,7 @@ use crate::{
         function::FormatFunction,
         parameters::has_only_simple_parameters,
     },
-    source_text::line_breaks,
+    source_text::{SourceTextExt, line_breaks},
     utils::{
         call_expression::is_test_call_expression,
         expression::{as_call_expression_without_chain_wrappers, expression_comments_start},
@@ -120,29 +120,23 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
             );
         }
 
-        // Check if there's an empty line (2+ newlines) between any consecutive arguments.
-        // This is used to preserve intentional blank lines in the original source.
-        let has_empty_line = arguments.windows(2).any(|window| {
-            let (cur_arg, next_arg) = (&window[0], &window[1]);
-
-            // Check if there are at least two line breaks between arguments
-            let has_empty_line_before = |end| {
-                line_breaks(f.source_text().slice_range(cur_arg.span().end, end)).nth(1).is_some()
-            };
-            let next_start = next_arg.span().start;
-            has_empty_line_before(next_start) && {
-                // Not the ones after its own dropped paren (`a, /** @type {T} */ (` + break + `b)`)
-                let gap_start = f
-                    .comments()
-                    .all_comments_in_range(cur_arg.span().end, next_start)
-                    .last()
-                    .map_or(cur_arg.span().end, |comment| comment.span.end);
-                !f.source_text().bytes_contain(gap_start, next_start, b'(')
-                    || has_empty_line_before(f.comments().position_after_character(gap_start, b'('))
-            }
+        // Preserve the blank lines between arguments, only the ones printed again:
+        // a line break in dropped parens is gone on the next pass (`a, /** @type {T} */ (` + break + `b)`).
+        // An own-line comment between them needs the expanded layout too.
+        let needs_expanded_layout = arguments.windows(2).any(|window| {
+            let (start, next) = (window[0].span().end, window[1].span());
+            let source = f.source_text();
+            line_breaks(source.slice_range(start, next.start)).nth(1).is_some()
+                && (source.get_lines_before(next, None) > 1
+                    || has_blank_line_before_comma(start, next.start, f)
+                    || f.comments().all_comments_in_range(start, next.start).any(|comment| {
+                        comment.preceded_by_newline()
+                            && (comment.followed_by_newline()
+                                || source.get_lines_before(comment.span, None) > 1)
+                    }))
         });
 
-        if has_empty_line
+        if needs_expanded_layout
             || (!matches!(self.grand_parent(), AstNodes::Decorator(_))
                 && is_function_composition_args(self))
         {
@@ -285,6 +279,15 @@ fn format_all_elements_broken_out<'a>(
     );
 }
 
+/// A blank line before the `,` prints after it, unless a comment comes first there:
+/// it would part a `-next-line` one from its target.
+fn has_blank_line_before_comma(end: u32, next_start: u32, f: &JsFormatter<'_, '_>) -> bool {
+    let source = f.source_text();
+    source.next_non_whitespace_byte_is(end, b',')
+        && source.lines_after(end) > 1
+        && !f.comments().has_any_comment_in_range(end, next_start)
+}
+
 fn format_all_args_broken_out<'a>(
     node: &AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>>,
     expand: bool,
@@ -298,9 +301,16 @@ fn format_all_args_broken_out<'a>(
             soft_block_indent(&format_with(move |f| {
                 for (index, argument) in node.iter().enumerate() {
                     if index > 0 {
-                        match f.lines_before(argument.span()) {
-                            0 | 1 => write!(f, [soft_line_break_or_space()]),
-                            _ => write!(f, [empty_line()]),
+                        if f.lines_before(argument.span()) > 1
+                            || has_blank_line_before_comma(
+                                node[index - 1].span().end,
+                                argument.span().start,
+                                f,
+                            )
+                        {
+                            write!(f, [empty_line()]);
+                        } else {
+                            write!(f, [soft_line_break_or_space()]);
                         }
                     }
 

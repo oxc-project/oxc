@@ -584,6 +584,8 @@ The cast still binds to `(d)` in both outputs.
 - Why: invariant
 - Pin: `tests/fixtures/js/comments/left-edge-paren-comment.js`, `tests/fixtures/js/semicolons/left-edge-paren-comment-asi-guard.js`
 - Conformance:
+  - `externals/prettier/js/ignore/issue-11077.js`
+  - `externals/prettier/js/ignore/issue-14404.js`
   - `externals/prettier/typescript/prettier-ignore/issue-14238.ts`
 
 ```js
@@ -619,26 +621,35 @@ outside, it applies to the whole of them (`a()` is no longer pure, the suppressi
 ## operator-own-line-comment
 
 - Why: invariant
-- Pin: `tests/fixtures/js/comments/operator-own-line-comment.js`
+- Pin: `tests/fixtures/js/comments/operator-own-line-comment.js`, `tests/fixtures/ts/conditional-type/branch-comments.ts`
+- Conformance:
+  - `externals/prettier/js/conditional-expression/comments.js`
+  - `externals/prettier/typescript/conditional-types/comments.ts`
+  - `externals/prettier/typescript/union/consistent-with-flow/18647.ts`
 
 ```js
 // input
-x = capture ? 1
-/* c */
-: 0;
+x = ok ? 1 :
+/* eslint-disable-next-line no-undef */
+missing;
 
 // ours
-x = capture ? 1 : /* c */ 0;
-
-// prettier (first pass; its second pass produces ours)
-x = capture
+x = ok
   ? 1
-  : /* c */
-    0;
+  :
+    /* eslint-disable-next-line no-undef */
+    missing;
+
+// prettier (first pass, then its second pass)
+x = ok
+  ? 1
+  : /* eslint-disable-next-line no-undef */
+    missing;
+x = ok ? 1 : /* eslint-disable-next-line no-undef */ missing;
 ```
 
-An own-line block comment printed behind an operator (or a `...`) is no longer on its own line,
-so keeping the break after it is not a fixpoint: it stays only when the content breaks anyway.
+A block comment alone on its line keeps both breaks behind an operator (or a `...`) too, not right after an opening delimiter.
+Prettier moves it to the operator's line, then its second pass joins the next line to it: not a fixpoint, and a `-next-line` target is lost.
 
 ## own-line-comment-before-parameters
 

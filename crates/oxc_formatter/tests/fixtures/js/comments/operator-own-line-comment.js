@@ -1,6 +1,5 @@
 // DIVERGENCES.md#operator-own-line-comment
-// An own-line block comment printed behind an operator has lost the break before it,
-// so the one after it stays only when the content breaks
+// A block comment alone on its line keeps both breaks behind an operator
 x = capture ? 1
 /* c */
 : 0;
@@ -17,3 +16,6 @@ x = capture ? 1
 const { if: ifValue, then: thenValue, else: elseValue } =
 /* c */
 schema;
+x = ok ? 1 :
+/* eslint-disable-next-line no-undef */
+missing;
