@@ -2,8 +2,9 @@ name: Factory relay
 
 # Forwards issue and pull request events to the factory's `POST /webhook`, signed with the
 # webhook secret the way a GitHub App delivery is. This is oxc's copy of oxc-factory's
-# `.github/workflows/relay.yml`, cut down to the agents oxc turns on in `.agents/environment.json`
-# (triage, plan, build and review, with review limited to the factory's own pull requests):
+# `.github/workflows/relay.yml`, cut down to the agents oxc uses (triage, plan, build and review,
+# with review limited to the factory's own pull requests). During the shadow week
+# `.agents/environment.json` turns all but triage off, and the factory ignores the others' events:
 # `plan: run`, `plan: approved`, `plan: stop` and `implement: run` added to an issue, a tick in a
 # plan's status comment, a quote-reply of a plan's question or task, a writer's `/plan` comment, a
 # build branch's pull request closing and a merged pull request's closing go to the plan agent,
