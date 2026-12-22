@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 907/999 | 90.79% | 1 | 10 | 17 | 1 |  | 63 |
+| javascript | 906/999 | 90.69% | 1 | 11 | 17 | 1 |  | 63 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 552/608 | 90.79% |  | 4 | 9 |  | 1 | 42 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -165,8 +165,10 @@
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/comments/while-like/with.js (💥, 98.00%)
   - crates/oxc_formatter/DIVERGENCES.md#with-object-binary-indent
-- externals/prettier/js/conditional-expression/comments.js (💥, 98.78%)
-  - crates/oxc_formatter/DIVERGENCES.md#operator-own-line-comment
+- externals/prettier/js/conditional-expression/comments.js (💥, 97.14%)
+  - crates/oxc_formatter/DIVERGENCES.md#conditional-operator-own-line-comment
+- externals/prettier/js/conditional-expression/postfix-ternary-regressions.js (💥, 96.13%)
+  - crates/oxc_formatter/DIVERGENCES.md#conditional-operator-own-line-comment
 - externals/prettier/js/embeded/indention/19518.js (💥, 92.31%)
   - apps/oxfmt/DIVERGENCES.md#pre-like-template-expression
 - externals/prettier/js/export-default/class_instance.js (💥, 0.00%)
@@ -309,8 +311,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#callee-arguments-gap-comment
 - externals/prettier/typescript/comments/type-literals.ts (💥, 89.66%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
-- externals/prettier/typescript/conditional-types/comments.ts (💥, 97.37%)
-  - crates/oxc_formatter/DIVERGENCES.md#operator-own-line-comment
+- externals/prettier/typescript/conditional-types/comments.ts (💥, 81.42%)
+  - crates/oxc_formatter/DIVERGENCES.md#conditional-operator-own-line-comment
 - externals/prettier/typescript/export-default/function_as.ts (💥, 0.00%)
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
 - externals/prettier/typescript/instantiation-expression/export-default-class.ts (💥, 0.00%)
@@ -323,8 +325,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
 - externals/prettier/typescript/union/comments/18379.ts (💥, 92.31%)
   - crates/oxc_formatter/DIVERGENCES.md#union-suppression-whole
-- externals/prettier/typescript/union/consistent-with-flow/18647.ts (💥, 78.05%)
-  - crates/oxc_formatter/DIVERGENCES.md#operator-own-line-comment
+- externals/prettier/typescript/union/consistent-with-flow/18647.ts (💥, 36.84%)
+  - crates/oxc_formatter/DIVERGENCES.md#conditional-operator-own-line-comment
 - externals/prettier/typescript/union/consistent-with-flow/81-characters.ts (💥, 53.85%)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - externals/prettier/typescript/union/consistent-with-flow/prettier-ignore.ts (💥, 88.00%)

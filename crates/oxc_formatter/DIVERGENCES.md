@@ -616,37 +616,68 @@ a second pass finds it there, as the source paren it was in is gone.
 One that binds to what follows it (a pure annotation, a type cast, a suppression) stays inside the added parens:
 outside, it applies to the whole of them (`a()` is no longer pure, the suppression is lost on the next pass).
 
-## operator-own-line-comment
+## conditional-operator-own-line-comment
 
 - Why: invariant
-- Pin: `tests/fixtures/js/comments/operator-own-line-comment.js`, `tests/fixtures/ts/conditional-type/branch-comments.ts`
+- Pin: `tests/fixtures/js/conditional/operator-own-line-comment.js`, `tests/fixtures/ts/conditional-type/branch-comments.ts`
 - Conformance:
   - `externals/prettier/js/conditional-expression/comments.js`
+  - `externals/prettier/js/conditional-expression/postfix-ternary-regressions.js`
   - `externals/prettier/typescript/conditional-types/comments.ts`
   - `externals/prettier/typescript/union/consistent-with-flow/18647.ts`
 
 ```js
 // input
-x = ok ? 1 :
-/* eslint-disable-next-line no-undef */
-missing;
+x = a
+  ? b
+  /* c */
+  : d;
 
 // ours
-x = ok
-  ? 1
-  :
-    /* eslint-disable-next-line no-undef */
-    missing;
+x = a
+  ? b
+  /* c */
+  : d;
 
 // prettier (first pass, then its second pass)
-x = ok
-  ? 1
-  : /* eslint-disable-next-line no-undef */
-    missing;
-x = ok ? 1 : /* eslint-disable-next-line no-undef */ missing;
+x = a
+  ? b
+  : /* c */
+    d;
+x = a ? b : /* c */ d;
 ```
 
-A block comment alone on its line keeps both breaks behind an operator (or a `...`) too, not right after an opening delimiter.
+A comment alone on its line before a conditional's `?` or `:` stays there, on its source side.
+Prettier moves it behind the operator, then its second pass joins the branch to a block one: not a fixpoint, and a `-next-line` target is lost.
+A line comment there takes the same place (`uniform-rule (comment position kept)`), and a suppression comment still targets the branch.
+
+## operator-own-line-comment
+
+- Why: invariant
+- Pin: `tests/fixtures/js/comments/operator-own-line-comment.js`
+
+```js
+// input
+x = [...
+/* c */
+a];
+
+// ours
+x = [
+  ...
+  /* c */
+  a,
+];
+
+// prettier (first pass, then its second pass)
+x = [
+  .../* c */
+  a,
+];
+x = [.../* c */ a];
+```
+
+A block comment alone on its line behind an operator or a keyword (`...`, a type annotation's `:`, a conditional's `:`) keeps both breaks, not right after an opening delimiter.
 Prettier moves it to the operator's line, then its second pass joins the next line to it: not a fixpoint, and a `-next-line` target is lost.
 
 ## own-line-comment-before-parameters

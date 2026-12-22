@@ -406,7 +406,15 @@ impl<'a> FormatConditionalLike<'a, '_> {
 
     /// Formats the consequent and alternate with proper formatting
     fn format_consequent_and_alternate<'f>(&self, f: &mut JsFormatter<'f, 'a>) {
-        write!(f, [soft_line_break_or_space(), "?", space()]);
+        let (consequent_start, alternate_start) = match self.conditional {
+            ConditionalLike::ConditionalExpression(conditional) => {
+                (conditional.consequent.span().start, conditional.alternate.span().start)
+            }
+            ConditionalLike::TSConditionalType(conditional) => {
+                (conditional.true_type.span().start, conditional.false_type.span().start)
+            }
+        };
+        write_operator("?", consequent_start, f);
 
         let format_consequent = format_with(|f| {
             let format_consequent_with_trailing_comments = format_with(|f| {
@@ -497,9 +505,37 @@ impl<'a> FormatConditionalLike<'a, '_> {
 
         write!(
             f,
-            [format_consequent, soft_line_break_or_space(), ":", space(), format_alternative]
+            [
+                format_consequent,
+                format_with(|f| write_operator(":", alternate_start, f)),
+                format_alternative
+            ]
         );
     }
+}
+
+/// Writes the `?` or `:` before the branch starting at `branch_start`, on its own line when the conditional breaks,
+/// with the comments alone on their lines before it in the source, which stay on that side:
+/// ```js
+/// a
+///   ? b
+///   // why c
+///   : c;
+/// ```
+/// A suppression comment among them still targets the branch.
+fn write_operator(operator: &'static str, branch_start: u32, f: &mut JsFormatter<'_, '_>) {
+    write!(f, soft_line_break_or_space());
+    let comments = f.context().comments();
+    let (before_operator, _) = comments.split_at_token_before(branch_start);
+    if before_operator.first().is_some_and(Comment::preceded_by_newline)
+        && before_operator.last().is_some_and(Comment::followed_by_newline)
+    {
+        if before_operator.iter().any(|comment| comments.is_suppression_comment(comment)) {
+            f.context_mut().comments_mut().mark_suppressed_after_operator(branch_start);
+        }
+        write!(f, FormatLeadingComments::Comments(before_operator));
+    }
+    write!(f, [token(operator), space()]);
 }
 
 impl<'a> Format<'a, JsFormatContext<'a>> for ConditionalLike<'a, '_> {
