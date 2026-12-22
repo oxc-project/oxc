@@ -2294,15 +2294,15 @@ fn test_remove_dead_expr_other() {
     test("if (1) { let a = 1} else a()", "{ let a = 1;}");
     test("if (0) a(); else { let a = 1}", "{ let a = 1;}");
     test("if (1) a(); else { let a = 1}", "a();");
-    test("if (1) a(); else { var a = b }", "if (1) a(); else var a;");
-    test("if (1) a(); else { var [a] = b }", "if (1) a(); else var a;");
-    test("if (1) a(); else { var {x: a} = b }", "if (1) a(); else var a;");
+    test("if (1) a(); else { var a = b }", "var a; a();");
+    test("if (1) a(); else { var [a] = b }", "var a; a();");
+    test("if (1) a(); else { var {x: a} = b }", "var a; a();");
     test("if (1) a(); else { var [] = b }", "a();");
     test("if (1) a(); else { var {} = b }", "a();");
     // test("if (1) a(); else { function a() {} }", "if (1) a(); else var a;");
-    test("if (1) a(); else { for(;;){var a} }", "if (1) a(); else var a;");
-    test("if (1) { a(); b() } else { var a; var b; }", "if (1) a(), b(); else var a, b;");
-    test("if (1) a(); else { switch (1) { case 1: case 2: var a } }", "if (1) a(); else var a;");
+    test("if (1) a(); else { for(;;){var a} }", "var a; a();");
+    test("if (1) { a(); b() } else { var a; var b; }", "var a, b; a(), b();");
+    test("if (1) a(); else { switch (1) { case 1: case 2: var a } }", "var a; a();");
     // test("import 'x' assert {'type': 'json'}", "import 'x' assert { type: 'json' };");
     test("import 'x' assert {'ty pe': 'json'}", "import 'x' assert { 'ty pe': 'json' };");
     test(

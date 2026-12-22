@@ -360,7 +360,7 @@ fn test_handle_switch_statement() {
         "foo();",
     );
     test("let x = 1; switch ('x') { case 'x': let x = 2; break;}", "let x = 1; { let x = 2; }");
-    test("switch (1) { case 2: var x=0;}", "if (0) var x;");
+    test("switch (1) { case 2: var x=0;}", "var x;");
     test(
         "switch (b) { case 2: switch (a) { case 2: a();break;case 3: foo();break;}}",
         "if (b === 2) switch (a) { case 2: a();break;case 3: foo();}",
