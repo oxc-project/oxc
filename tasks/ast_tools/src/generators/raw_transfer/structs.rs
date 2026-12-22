@@ -82,7 +82,7 @@ pub(super) fn generate_struct(struct_def: &StructDef, code: &mut String, ctx: &C
     }
 
     let fn_name = struct_def.deser_name(ctx.schema);
-    let mut generator = StructDeserializerGenerator::new(ctx);
+    let mut generator = StructDeserializerGenerator::new(struct_def, ctx);
 
     let body = generator
         .generate_body_from_converter(struct_def)
@@ -97,6 +97,8 @@ pub(super) fn generate_struct(struct_def: &StructDef, code: &mut String, ctx: &C
 }
 
 struct StructDeserializerGenerator<'s> {
+    /// `true` if struct is an AST node, which has a `parent` field (see [`is_node_struct`])
+    is_node: bool,
     /// Dependencies - fields that must be computed before they're used
     dependent_field_names: FxHashSet<String>,
     /// Fields that should use inline assignment pattern: `var x; return { x: x = value };`
@@ -109,8 +111,9 @@ struct StructDeserializerGenerator<'s> {
 }
 
 impl<'s> StructDeserializerGenerator<'s> {
-    fn new(ctx: &'s Context<'s>) -> Self {
+    fn new(struct_def: &StructDef, ctx: &'s Context<'s>) -> Self {
         Self {
+            is_node: is_node_struct(struct_def),
             dependent_field_names: FxHashSet::default(),
             inline_assignment_field_names: FxHashSet::default(),
             fields: FxIndexMap::default(),
@@ -145,10 +148,11 @@ impl<'s> StructDeserializerGenerator<'s> {
     fn generate_body(mut self, struct_def: &StructDef) -> String {
         self.generate_struct_fields(struct_def, 0, DeserializerType::Both);
 
-        let needs_parent_field = self.fields.contains_key("type") && !struct_def.estree.no_parent;
+        // `is_node_struct` relies on a struct which is marked `#[estree(no_type)]` not having
+        // a `type` field
         assert!(
-            needs_parent_field == is_node_struct(struct_def),
-            "`is_node_struct` is incorrect for `{}`",
+            !(struct_def.estree.no_type && self.fields.contains_key("type")),
+            "`{}` is marked `#[estree(no_type)]`, but has a `type` field",
             struct_def.name()
         );
 
@@ -165,7 +169,7 @@ impl<'s> StructDeserializerGenerator<'s> {
 
             // If node has no `parent` field, values containing nodes don't need to wait for
             // the node to be created. They contain function calls, so calculate them before.
-            if field.position == StructFieldPosition::AfterAsParent && !needs_parent_field {
+            if field.position == StructFieldPosition::AfterAsParent && !self.is_node {
                 field.position = StructFieldPosition::Before;
             }
 
@@ -190,7 +194,7 @@ impl<'s> StructDeserializerGenerator<'s> {
             }
         }
 
-        body.finish(needs_parent_field)
+        body.finish(self.is_node)
     }
 
     fn generate_struct_fields(
@@ -666,14 +670,14 @@ impl StructBody {
 
     /// Combine the parts into the body of the deserializer function.
     ///
-    /// `needs_parent_field` is `true` if the object has a `parent` field.
-    fn finish(mut self, needs_parent_field: bool) -> String {
+    /// `is_node` is `true` if the struct is an AST node, which has a `parent` field.
+    fn finish(mut self, is_node: bool) -> String {
         for part in self.late_inline_preamble {
             self.inline_preamble_str.push_str(part.trim());
         }
 
         let mut parent_assignment_str = "";
-        if needs_parent_field {
+        if is_node {
             self.fields_str.push_str("...(PARENT && { parent }),\n");
 
             if self.sets_parent {

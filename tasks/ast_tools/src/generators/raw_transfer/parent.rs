@@ -276,10 +276,14 @@ fn raw_deser_uses_parent(code: &str) -> bool {
     code.contains("PARENT_NODE")
 }
 
-/// Get whether a struct is an AST node, which has a `parent` field.
+/// Get whether a struct is an AST node, which has `type` and `parent` fields.
 ///
-/// Must match `needs_parent_field` in `StructDeserializerGenerator::generate_body`,
-/// which asserts that it does.
+/// Only applies to structs which are deserialized from their fields. For a struct which has
+/// a custom deserializer (`#[estree(via = ...)]`), the custom deserializer creates the object.
+///
+/// A struct has a `type` field unless it's marked `#[estree(no_type)]`.
+/// `StructDeserializerGenerator::generate_body` asserts that a struct which is marked
+/// `#[estree(no_type)]` doesn't have one.
 pub(super) fn is_node_struct(struct_def: &StructDef) -> bool {
     !struct_def.estree.no_type && !struct_def.estree.no_parent
 }
