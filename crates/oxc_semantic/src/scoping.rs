@@ -2,6 +2,7 @@ use std::{collections::hash_map::Entry, fmt, mem};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use self_cell::self_cell;
+use smallvec::SmallVec;
 
 use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn, hash_map::EntryRef};
 use oxc_ast_macros::ast;
@@ -1271,7 +1272,7 @@ impl Scoping {
 
         let references = &self.references;
 
-        self.cell.with_dependent_mut(|_allocator, cell| {
+        let erased = self.cell.with_dependent_mut(|_allocator, cell| {
             for reference_ids in &mut cell.resolved_references {
                 reference_ids
                     .retain(|reference_id| !is_typescript_reference(&references[*reference_id]));
@@ -1283,19 +1284,88 @@ impl Scoping {
                 !reference_ids.is_empty()
             });
 
-            for bindings in &mut cell.bindings {
-                bindings.retain(|_name, symbol_id| {
-                    let flags = self.symbol_table.symbol_flags_mut(*symbol_id);
-                    if flags.contains(SymbolFlags::FunctionOverloadSignature) {
-                        flags.remove(SymbolFlags::FunctionOverloadSignature);
+            // The merged flags cannot tell us which declarations survive. Only visit
+            // the sparse redeclaration table, keeping ordinary JS redeclarations intact.
+            cell.symbol_redeclarations.retain(|&id, declarations| {
+                let mut removed = SymbolFlags::None;
+                let mut kept = SymbolFlags::None;
+                declarations.retain(|decl| {
+                    // Subsequent enum and namespace declarations lower to assignments.
+                    if decl.flags.is_runtime_declaration()
+                        && (kept.is_empty()
+                            || !decl.flags.intersects(SymbolFlags::Enum | SymbolFlags::ValueModule))
+                    {
+                        kept |= decl.flags;
+                        true
+                    } else {
+                        removed |= decl.flags;
+                        false
                     }
-                    !flags.intersects(
-                        SymbolFlags::TypeAlias
-                            | SymbolFlags::Interface
-                            | SymbolFlags::TypeParameter
-                            | SymbolFlags::EnumMember,
-                    )
                 });
+                if !removed.is_empty()
+                    && let Some(first) = declarations.first()
+                {
+                    *self.symbol_table.symbol_spans_mut(id) = first.span;
+                    *self.symbol_table.symbol_declarations_mut(id) = first.declaration;
+                    // Preserve changes made by lowering, e.g. enum to var, async to plain function.
+                    *self.symbol_table.symbol_flags_mut(id) -= removed - kept;
+                }
+                declarations.len() > 1
+            });
+
+            let mut erased = SmallVec::<[SymbolId; 4]>::new();
+            for bindings in &mut cell.bindings {
+                bindings.retain(|_name, &mut id| {
+                    let flags = *self.symbol_table.symbol_flags(id);
+                    if flags.is_runtime_declaration() {
+                        return true;
+                    }
+                    // Ambient declarations can shadow runtime values. Reads of other
+                    // erased bindings, such as enum members, disappear during lowering.
+                    let ids = &mut cell.resolved_references[id.index()];
+                    if !ids.is_empty() && flags.is_ambient() {
+                        erased.push(id);
+                    } else {
+                        ids.clear();
+                    }
+                    false
+                });
+            }
+            erased
+        });
+        for id in erased {
+            self.rebind_erased_symbol(id);
+        }
+    }
+
+    /// Runtime uses of an erased declaration such as `declare const x` now
+    /// refer to an outer binding or a global. All erased bindings must be gone
+    /// before looking up the name.
+    fn rebind_erased_symbol(&mut self, id: SymbolId) {
+        let outer = self
+            .scope_parent_id(self.symbol_scope_id(id))
+            .and_then(|parent| self.find_binding(parent, self.symbol_ident(id)));
+        self.cell.with_dependent_mut(|allocator, cell| {
+            let mut ids = mem::replace(
+                &mut cell.resolved_references[id.index()],
+                ArenaVec::new_in(&allocator),
+            );
+            if let Some(outer) = outer {
+                for &reference_id in &ids {
+                    self.references[reference_id].set_symbol_id(outer);
+                }
+                cell.resolved_references[outer.index()].append(&mut ids);
+            } else {
+                for &reference_id in &ids {
+                    self.references[reference_id].clear_symbol_id();
+                }
+                let name = cell.symbol_names[id.index()];
+                match cell.root_unresolved_references.entry_ref(&&name) {
+                    EntryRef::Occupied(entry) => entry.into_mut().append(&mut ids),
+                    EntryRef::Vacant(entry) => {
+                        entry.insert_with_key(name, ids);
+                    }
+                }
             }
         });
     }

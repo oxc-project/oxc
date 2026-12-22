@@ -224,6 +224,65 @@ fn test_runtime_declarations_of_merged_symbols() {
 }
 
 #[test]
+fn test_delete_typescript_bindings_preserves_runtime_declarations() {
+    let tester = SemanticTester::ts(
+        "interface C {} class C {} interface C {}
+         type item = C; var item: item; var item = new C();
+         declare interface key {} const key = item;",
+    );
+    let mut scoping = tester.build().into_scoping();
+    let class = scoping.get_root_binding("C".into()).unwrap();
+    let class_span = scoping.symbol_redeclarations(class)[1].span;
+    let class_node = scoping.symbol_redeclarations(class)[1].declaration;
+    let item = scoping.get_root_binding("item".into()).unwrap();
+    let key = scoping.get_root_binding("key".into()).unwrap();
+
+    scoping.delete_typescript_bindings();
+
+    assert_eq!(scoping.get_root_binding("C".into()), Some(class));
+    assert_eq!(scoping.symbol_flags(class), SymbolFlags::Class);
+    assert_eq!(scoping.symbol_span(class), class_span);
+    assert_eq!(scoping.symbol_declaration(class), class_node);
+    assert!(scoping.symbol_redeclarations(class).is_empty());
+    assert_eq!(scoping.get_resolved_reference_ids(class).len(), 1);
+    assert_eq!(scoping.symbol_redeclarations(item).len(), 2);
+    assert_eq!(scoping.symbol_flags(item), SymbolFlags::FunctionScopedVariable);
+    assert_eq!(scoping.get_root_binding("key".into()), Some(key));
+    assert!(scoping.symbol_flags(key).is_const_variable());
+    assert!(!scoping.symbol_flags(key).is_ambient());
+}
+
+#[test]
+fn test_delete_typescript_bindings_rebinds_ambient_references() {
+    let tester = SemanticTester::ts(
+        "const x = 1;
+         declare const global: number;
+         type T = typeof global;
+         namespace N {
+             declare const x: number;
+             export const y = x + global;
+         }",
+    );
+    let mut scoping = tester.build().into_scoping();
+    let x = scoping.get_root_binding("x".into()).unwrap();
+    let global = scoping.get_root_binding("global".into()).unwrap();
+    let inner = scoping.symbol_ids().find(|&id| id != x && scoping.symbol_name(id) == "x").unwrap();
+    let read = scoping.get_resolved_reference_ids(inner)[0];
+
+    scoping.delete_typescript_bindings();
+
+    assert!(!scoping.scope_has_binding(scoping.symbol_scope_id(inner), "x".into()));
+    assert!(scoping.symbol_is_unused(inner));
+    assert_eq!(scoping.get_resolved_reference_ids(x), &[read]);
+    assert_eq!(scoping.get_reference(read).symbol_id(), Some(x));
+    assert!(scoping.get_root_binding("global".into()).is_none());
+    assert!(scoping.symbol_is_unused(global));
+    let globals = scoping.root_unresolved_references().get("global").unwrap();
+    assert_eq!(globals.len(), 1);
+    assert_eq!(scoping.get_reference(globals[0]).symbol_id(), None);
+}
+
+#[test]
 fn test_var_simple() {
     SemanticTester::js("let x; { let y; }")
         .has_some_symbol("x")

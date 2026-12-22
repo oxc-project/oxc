@@ -2,7 +2,7 @@ commit: 3b0ad9e9
 
 semantic_babel Summary:
 AST Parsed     : 2386/2386 (100.00%)
-Positive Passed: 2286/2386 (95.81%)
+Positive Passed: 2347/2386 (98.37%)
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 Cannot use export statement outside a module
 
@@ -48,31 +48,6 @@ semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/class-private-property/typescript/input.js
 'declare' modifier cannot be used with a private identifier.
 
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/typescript/loc-index-property/input.js
-Bindings mismatch:
-after transform: ScopeId(0): ["AssertsFoo", "Foo", "_defineProperty"]
-rebuilt        : ScopeId(0): ["AssertsFoo", "_defineProperty"]
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/assert-predicate/asserts-as-identifier/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["assertIsString"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/assert-predicate/asserts-var/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["assertIsString"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/assert-predicate/declare-asserts-var-with-predicate/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["assertIsString"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/abstract/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["C1", "C2", "C3", "C4", "C5"]
-rebuilt        : ScopeId(0): ["C1", "C3", "C4", "C5"]
-
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/constructor-with-modifier-names/input.ts
 Multiple constructor implementations are not allowed.
 
@@ -87,11 +62,6 @@ rebuilt        : []
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/escaped-in-after-initializer/input.ts
 Identifier `\u{69}n` has already been declared
 Identifier `\u{69}n` has already been declared
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/get-generic/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["C"]
-rebuilt        : ScopeId(0): []
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/members-with-modifier-names/input.ts
 Function implementation is missing or not immediately following the declaration.
@@ -134,96 +104,6 @@ Identifier `x` has already been declared
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/static/input.ts
 Function implementation is missing or not immediately following the declaration.
 
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/issue-18264/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["_asyncToGenerator", "c", "f", "v"]
-rebuilt        : ScopeId(0): ["_asyncToGenerator", "v"]
-Reference symbol mismatch for "c":
-after transform: SymbolId(0) "c"
-rebuilt        : <None>
-Reference symbol mismatch for "f":
-after transform: SymbolId(1) "f"
-rebuilt        : <None>
-Reference symbol mismatch for "c":
-after transform: SymbolId(0) "c"
-rebuilt        : <None>
-Reference symbol mismatch for "f":
-after transform: SymbolId(1) "f"
-rebuilt        : <None>
-Unresolved references mismatch:
-after transform: ["arguments", "undefined", "y"]
-rebuilt        : ["arguments", "c", "f", "undefined", "y"]
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/const/initializer-ambient-context/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["N"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/declare/const/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["x", "y"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/declare/destructure/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["x", "y"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/declare/eval/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["arguments", "eval"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/declare/function-rest-trailing-comma/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["foo"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/declare/let/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["x"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/declare/valid-namespace-var/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["valid_namespace_var"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/declare/var/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["x"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/enum/const-escaped-enum/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["enuma", "enumb"]
-rebuilt        : ScopeId(0): ["enuma"]
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/enum/declare/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["E"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/enum/declare-const/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["E"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/enum/declare-new-line/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["E"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/enum/export-declare-const/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["E"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/export/declare/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["C", "N", "_bar", "bar", "f", "foo", "x"]
-rebuilt        : ScopeId(0): []
-
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/export/equals/input.ts
 Reference flags mismatch for "f":
 after transform: ReferenceId(0): ReferenceFlags(Read | Type)
@@ -234,231 +114,38 @@ Reference flags mismatch for "f":
 after transform: ReferenceId(0): ReferenceFlags(Read | Type)
 rebuilt        : ReferenceId(1): ReferenceFlags(Read)
 
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/export/export-type-declaration/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["a", "b"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/export/export-value-declaration/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["C", "D", "E", "a", "b"]
-rebuilt        : ScopeId(0): ["C", "D", "a", "b"]
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/function/declare/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["f"]
-rebuilt        : ScopeId(0): []
-
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/function/declare-pattern-parameters/input.ts
 A required parameter cannot follow an optional parameter.
-Bindings mismatch:
-after transform: ScopeId(0): ["f"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/function/overloads/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["f"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/import/export-import-type-require/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["a"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/import/type-asi/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["B", "b"]
-rebuilt        : ScopeId(0): []
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/interface/eval-arguments/input.ts
 Cannot assign to 'eval' in strict mode
 Cannot assign to 'arguments' in strict mode
 
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/body-declare/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["N"]
-rebuilt        : ScopeId(0): []
-
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/body-declare-export-named/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["N", "x"]
-rebuilt        : ScopeId(0): ["x"]
 Symbol reference IDs mismatch for "x":
 after transform: SymbolId(0): [ReferenceId(0)]
 rebuilt        : SymbolId(0): []
 
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/body-declare-export-named-declaration/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["N"]
-rebuilt        : ScopeId(0): []
-
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/body-export-named-declaration/input.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/body-import-equals-internal/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["N"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/body-nested/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["A"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/body-nested-declare/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["A"]
-rebuilt        : ScopeId(0): []
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/head/input.ts
 Only ambient modules can use quoted names.
 Only ambient modules can use quoted names.
 Ambient modules cannot be nested in other modules or namespaces.
 Ambient modules cannot be nested in other modules or namespaces.
-Bindings mismatch:
-after transform: ScopeId(0): ["M", "N"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/head-declare/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["N"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/head-export/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["X"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/namespace-as-or-satisfies-brackets/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["as", "satisfies"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/callable-class/input.ts
-Symbol flags mismatch for "C":
-after transform: SymbolId(0): SymbolFlags(Class | Function | Ambient)
-rebuilt        : SymbolId(0): SymbolFlags(Function)
-Symbol span mismatch for "C":
-after transform: SymbolId(0): Span { start: 14, end: 15 }
-rebuilt        : SymbolId(0): Span { start: 29, end: 30 }
-Symbol redeclarations mismatch for "C":
-after transform: SymbolId(0): [Span { start: 14, end: 15 }, Span { start: 29, end: 30 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/callable-class-ambient/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["C"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/export-declare-function-after/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["foo"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/export-declare-function-before/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["foo"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/export-namespace/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["N"]
-rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/function-type-before-declaration/input.ts
-Symbol span mismatch for "f":
-after transform: SymbolId(0): Span { start: 9, end: 10 }
-rebuilt        : SymbolId(0): Span { start: 29, end: 30 }
-Symbol redeclarations mismatch for "f":
-after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 29, end: 30 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/function-type-before-declaration-optional-pattern/input.ts
-Symbol span mismatch for "f":
-after transform: SymbolId(0): Span { start: 9, end: 10 }
-rebuilt        : SymbolId(0): Span { start: 32, end: 33 }
-Symbol redeclarations mismatch for "f":
-after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 32, end: 33 }]
-rebuilt        : SymbolId(0): []
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-import-aliases/input.ts
 Unresolved references mismatch:
 after transform: ["PublicFoo", "Types"]
 rebuilt        : ["PublicFoo"]
 
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/namespace-declaration-var/input.js
-Bindings mismatch:
-after transform: ScopeId(0): ["foo"]
-rebuilt        : ScopeId(0): []
-
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/namespace-declaration-var-2/input.js
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-Bindings mismatch:
-after transform: ScopeId(0): ["bar", "foo"]
-rebuilt        : ScopeId(0): ["bar"]
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-class-interface/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(Class | Interface)
-rebuilt        : SymbolId(0): SymbolFlags(Class)
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 6, end: 7 }, Span { start: 21, end: 22 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-const-type/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["X"]
-Symbol flags mismatch for "X":
-after transform: SymbolId(0): SymbolFlags(BlockScopedVariable | ConstVariable | TypeAlias)
-rebuilt        : SymbolId(0): SymbolFlags(BlockScopedVariable | ConstVariable)
-Symbol redeclarations mismatch for "X":
-after transform: SymbolId(0): [Span { start: 6, end: 7 }, Span { start: 19, end: 20 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-constenum-constenum/input.ts
-Symbol redeclarations mismatch for "Foo":
-after transform: SymbolId(0): [Span { start: 11, end: 14 }, Span { start: 29, end: 32 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-enum-enum/input.ts
-Symbol redeclarations mismatch for "Foo":
-after transform: SymbolId(0): [Span { start: 5, end: 8 }, Span { start: 17, end: 20 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-function-interface/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(Function | Interface)
-rebuilt        : SymbolId(0): SymbolFlags(Function)
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 26, end: 27 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-function-type/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(Function | TypeAlias)
-rebuilt        : SymbolId(0): SymbolFlags(Function)
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 21, end: 22 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-import-ambient-class/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["Something"]
-rebuilt        : ScopeId(0): []
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-import-equals-var/input.ts
 Bindings mismatch:
-after transform: ScopeId(0): ["M"]
+after transform: ScopeId(0): []
 rebuilt        : ScopeId(0): ["a"]
 Symbol flags mismatch for "a":
 after transform: SymbolId(1): SymbolFlags(FunctionScopedVariable | Import)
@@ -477,148 +164,6 @@ rebuilt        : SymbolId(0): [ReferenceId(0)]
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-in-nested-module/input.ts
 Ambient modules cannot be nested in other modules or namespaces.
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-interface-class/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(Class | Interface)
-rebuilt        : SymbolId(0): SymbolFlags(Class)
-Symbol span mismatch for "A":
-after transform: SymbolId(0): Span { start: 10, end: 11 }
-rebuilt        : SymbolId(0): Span { start: 21, end: 22 }
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 10, end: 11 }, Span { start: 21, end: 22 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-interface-function/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(Function | Interface)
-rebuilt        : SymbolId(0): SymbolFlags(Function)
-Symbol span mismatch for "A":
-after transform: SymbolId(0): Span { start: 10, end: 11 }
-rebuilt        : SymbolId(0): Span { start: 24, end: 25 }
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 10, end: 11 }, Span { start: 24, end: 25 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-interface-let/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(BlockScopedVariable | Interface)
-rebuilt        : SymbolId(0): SymbolFlags(BlockScopedVariable)
-Symbol span mismatch for "A":
-after transform: SymbolId(0): Span { start: 10, end: 11 }
-rebuilt        : SymbolId(0): Span { start: 19, end: 20 }
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 10, end: 11 }, Span { start: 19, end: 20 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-interface-var/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(FunctionScopedVariable | Interface)
-rebuilt        : SymbolId(0): SymbolFlags(FunctionScopedVariable)
-Symbol span mismatch for "A":
-after transform: SymbolId(0): Span { start: 10, end: 11 }
-rebuilt        : SymbolId(0): Span { start: 19, end: 20 }
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 10, end: 11 }, Span { start: 19, end: 20 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-let-interface/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(BlockScopedVariable | Interface)
-rebuilt        : SymbolId(0): SymbolFlags(BlockScopedVariable)
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 4, end: 5 }, Span { start: 17, end: 18 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-let-type/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["X"]
-Symbol flags mismatch for "X":
-after transform: SymbolId(0): SymbolFlags(BlockScopedVariable | TypeAlias)
-rebuilt        : SymbolId(0): SymbolFlags(BlockScopedVariable)
-Symbol redeclarations mismatch for "X":
-after transform: SymbolId(0): [Span { start: 4, end: 5 }, Span { start: 17, end: 18 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-type-function/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(Function | TypeAlias)
-rebuilt        : SymbolId(0): SymbolFlags(Function)
-Symbol span mismatch for "A":
-after transform: SymbolId(0): Span { start: 5, end: 6 }
-rebuilt        : SymbolId(0): Span { start: 26, end: 27 }
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 5, end: 6 }, Span { start: 26, end: 27 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-type-let/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(BlockScopedVariable | TypeAlias)
-rebuilt        : SymbolId(0): SymbolFlags(BlockScopedVariable)
-Symbol span mismatch for "A":
-after transform: SymbolId(0): Span { start: 5, end: 6 }
-rebuilt        : SymbolId(0): Span { start: 21, end: 22 }
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 5, end: 6 }, Span { start: 21, end: 22 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-type-var/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(FunctionScopedVariable | TypeAlias)
-rebuilt        : SymbolId(0): SymbolFlags(FunctionScopedVariable)
-Symbol span mismatch for "A":
-after transform: SymbolId(0): Span { start: 5, end: 6 }
-rebuilt        : SymbolId(0): Span { start: 21, end: 22 }
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 5, end: 6 }, Span { start: 21, end: 22 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-var-interface/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["A"]
-Symbol flags mismatch for "A":
-after transform: SymbolId(0): SymbolFlags(FunctionScopedVariable | Interface)
-rebuilt        : SymbolId(0): SymbolFlags(FunctionScopedVariable)
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 4, end: 5 }, Span { start: 17, end: 18 }]
-rebuilt        : SymbolId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-var-type/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["X"]
-Symbol flags mismatch for "X":
-after transform: SymbolId(0): SymbolFlags(FunctionScopedVariable | TypeAlias)
-rebuilt        : SymbolId(0): SymbolFlags(FunctionScopedVariable)
-Symbol redeclarations mismatch for "X":
-after transform: SymbolId(0): [Span { start: 4, end: 5 }, Span { start: 17, end: 18 }]
-rebuilt        : SymbolId(0): []
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/type-alias/eval-arguments/input.ts
 Cannot assign to 'eval' in strict mode
