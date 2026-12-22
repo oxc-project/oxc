@@ -247,6 +247,55 @@ fn inline_local_alias() {
 }
 
 #[test]
+fn inline_commonjs_and_sloppy_function_aliases() {
+    let options = CompressOptions::smallest();
+    test_options_source_type(
+        "function q() {}
+        const x = q, y = q;
+        exports.z = k;
+        exports.x = x;
+        exports.y = y;",
+        "function q() {}
+        exports.z = k, exports.x = q, exports.y = q;",
+        SourceType::cjs(),
+        &options,
+    );
+    test_options_source_type(
+        "'use strict'; const m = r, p = m; h(m, p); function r() {}",
+        "'use strict'; h(r, r); function r() {}",
+        SourceType::cjs(),
+        &options,
+    );
+    test_options_source_type(
+        "function w() { var a = g(), b = a; if (t) { j(b); } return [a, s(), b]; }",
+        "function w() { var a = g(); return t && j(a), [a, s(), a]; }",
+        SourceType::script(),
+        &options,
+    );
+}
+
+#[test]
+fn preserve_unstable_aliases() {
+    let options = CompressOptions::smallest();
+    for source in [
+        "const copy = globalValue; use(copy, run(), copy);",
+        "var value = read(), copy = value; use(value, value++, copy);",
+        "var value = read(), copy = value; use(value, copy++, copy);",
+        "var value = read(), copy = value; if (ok) { function value() {} } use(value, copy, copy);",
+        "function fn() {} var copy = fn; if (ok) { function copy() {} } use(fn, copy, copy);",
+        "var eval = read(), indirect = eval; use(eval, indirect('x'), indirect);",
+        "var exports = read(), copy = exports; use(exports, arguments[0] = 1, copy);",
+    ] {
+        test_same_options_source_type(source, SourceType::cjs(), &options);
+    }
+    test_same_options_source_type(
+        "function fn() {} const copy = fn; use(fn, copy, copy);",
+        SourceType::script(),
+        &options,
+    );
+}
+
+#[test]
 fn inline_inherits_aliases() {
     test_smallest(
         "function _inherits(subClass, superClass) {
