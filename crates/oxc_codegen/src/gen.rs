@@ -3780,7 +3780,15 @@ impl Gen for TSClassImplements<'_> {
 impl Gen for TSTypeParameterDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_comments_before_punctuation(self.node_id());
-        let is_multi_line = self.params.len() >= 2;
+        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
+        let keep_comma = !p.options.minify && dangling.is_some();
+        let is_multi_line = self.params.len() >= 2 || keep_comma;
+        // A line comment after the comma can be attached to the last parameter.
+        let trailing = if keep_comma {
+            self.params.last().and_then(|last| p.take_comments(last.node_id(), Slot::Trailing))
+        } else {
+            None
+        };
         p.print_ascii_byte(b'<');
         if is_multi_line {
             p.indent();
@@ -3797,8 +3805,20 @@ impl Gen for TSTypeParameterDeclaration<'_> {
             }
             item.print(p, ctx);
         }
-        if is_multi_line {
+        if let Some(comments) = dangling {
+            if p.options.minify {
+                p.print_after_token(&comments);
+            } else {
+                p.print_comma();
+                if let Some(trailing) = trailing {
+                    p.print_standalone_comments(&trailing);
+                }
+                p.print_standalone_comments(&comments);
+            }
+        } else if is_multi_line {
             p.print_soft_newline();
+        }
+        if is_multi_line {
             p.dedent();
             p.print_indent();
         } else if p.is_jsx {

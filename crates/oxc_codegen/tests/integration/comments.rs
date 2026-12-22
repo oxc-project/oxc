@@ -130,6 +130,10 @@ fn test_comments_preserved_once_and_idempotent() {
         "type T<// a\nin /*! b */ out /* c */ U> = { x: U };",
         "type T</* a */ in /*! b */ out U> = {};",
         "type T<U,\n// keep\nin /* a */ out V> = {};",
+        "type T<A, B,\n// keep\n> = B;",
+        "type T<A,\n/* keep */\n> = A;",
+        "function f<T, // first\n/* second */>() {}",
+        "const f = <T,\n// keep\n>(x: T) => <A />;",
         "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
         "const n /* count */: number /* units */ = 1;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
@@ -361,6 +365,11 @@ fn parameter_list_comments() {
     test_ts(
         "interface I<in /* a */ out /* b */ T> {}",
         "interface I</* a */ in out /* b */ T> {}\n",
+    );
+    test_ts("type T<A,\n// keep\n> = A;", "type T<\n\tA,\n\t// keep\n> = A;\n");
+    test(
+        "function f<T, // first\n/* second */>() {}",
+        "function f<\n\tT,\n\t// first\n\t/* second */\n>() {}\n",
     );
     test_same("const f = async /* keep */ function() {};\n");
     test_same("const f = async function // keep\n* g() {};\n");
