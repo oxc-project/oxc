@@ -248,6 +248,8 @@ A suppression comment protects content; the token classes above still apply to w
 
 - Target: a trailing suppression comment counts like a leading one for every node (`is_span_suppressed` in the generated `fmt`), and the outermost node ending there claims it.
   The one exception to FORMATTER_POLICY's leading-only target, kept because Prettier honors it in JS/TS
+  - Not a function's parameters or return type: behind them it is for what follows, the return type or the body.
+    Any one between a head and its body targets the body (`write_head_body_separator`)
 - Placement and target are separate questions: a suppression line comment ending the `=` line (or a property's `:` line) keeps its line (printed right after the operator) and targets the right-hand side
 - Statements, directives and class members: content verbatim, terminator per `semi` (`write_suppressed_statement`, `FormatClassElementWithSemicolon`, the directive list's fmt);
   a node without a terminator of its own prints its whole span.
@@ -364,8 +366,10 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   and a line-ending block comment after a `<T>` assertion joins the type: not a fixpoint
 - A comment between an import's or export's `}` and its `from` prints behind the `from` (`import { a } /* c */ from "a"` -> `import { a } from /* c */ "a"`),
   neither its source side nor Prettier's place (`{ a /* c */ }`)
-- A line comment waiting for the end of its line is passed by a block comment printed inline after it, so the two change order:
-  `import a // c` + break + `from /* d */ "b"` -> `import a from /* d */ "b"; // c`
+- A line comment right behind the `(` of a cast (`/** @type {T} */ (// c` + break + `a.b)()`) drops the cast's parens at some places
+  (a callee or a member chain's head, a logical's right operand, an arrow's body), and one before that `(` everywhere: the cast is lost
+- A suppression comment ending the line of a JSX chain's `:` (`a ? <b /> : // prettier-ignore` + break + `<d   />`) targets the consequent
+- A suppression line comment does not reach the right side of a `for` head (`for (a of // prettier-ignore` + break + `b(1,2)) {}`)
 - A line comment in an arrow's assignment body parens (`x = () => (a = b // c` + break + `);`) prints outside the kept parens and breaks after `=>` on the first pass only, not a fixpoint (Prettier is stable there):
   the right edge walk stops at that body (`arrow_body_keeps_trailing_comment_inside_parens`), which holds for block comments only
 - The right edge walk (`right_edge_leaf_end`) does not go into a TS `as` / `satisfies` type,

@@ -11,7 +11,9 @@ use crate::{
     formatter::prelude::*,
     print::semicolon::OptionalSemicolon,
     utils::{
-        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+        format_node_without_trailing_comments::{
+            FormatNodeWithoutTrailingComments, format_content_hiding_comments_after,
+        },
         statement_body::{FormatBeforeOpener, write_head_body_separator},
         typecast::BindingComment,
     },
@@ -88,7 +90,9 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
                 let content = format_with(move |f| {
                     let needs_space =
                         f.context().comments().has_comment_before(return_type.span.start);
-                    write!(f, [maybe_space(needs_space), return_type]);
+                    write!(f, maybe_space(needs_space));
+                    // The ones behind it are for the body
+                    format_content_hiding_comments_after(&return_type, return_type.span.end, f);
                 });
                 FormatContentWithCacheMode::new(return_type.span, content, self.cache_mode)
             })

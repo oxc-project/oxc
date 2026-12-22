@@ -227,7 +227,14 @@ fn generate_struct_implementation(
                 | "ExportDeclaration"
                 | "ExportDefaultDeclaration"
         ))
-        .then(|| quote! { let is_suppressed = f.comments().is_span_suppressed(self.span()); });
+        .then(|| {
+            // A comment behind the parameters' `)` is for the return type or the body
+            if struct_name == "FormalParameters" {
+                quote! { let is_suppressed = f.comments().is_suppressed(self.span().start); }
+            } else {
+                quote! { let is_suppressed = f.comments().is_span_suppressed(self.span()); }
+            }
+        });
 
         // Expression-shaped nodes (formatter parens + own comment printing) hand the whole suppressed sequence to one owner,
         // so the cast-target decision is made once while every comment is still unprinted (see `write_suppressed_expression`).

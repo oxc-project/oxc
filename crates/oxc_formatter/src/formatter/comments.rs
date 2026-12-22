@@ -489,7 +489,7 @@ impl<'a> Comments<'a> {
         }
 
         let mut comment_index = 0;
-        let mut type_cast_comment = None;
+        let mut binding_comment: Option<&Comment> = None;
         // The following node starts at or after the enclosing end (spans are half-open),
         // so every comment inside the enclosing node is trailing.
         let following_is_outside = following_span_start >= enclosing_span.end;
@@ -504,11 +504,11 @@ impl<'a> Comments<'a> {
 
             if following_is_outside {
                 // Inside the enclosing node by the check above, so continue checking the next comment.
-            } else if self.is_type_cast_comment(comment) {
+            } else if self.is_bound_to_following(comment, following_span_start) {
                 // `A || /* @type {Number} */ (B)`:
                 //      ^^^^^^^^^^^^^^^^^^^^^^^^
-                // Type cast comments should always be treated as leading comment to the following node
-                type_cast_comment = Some(comment);
+                // Type cast comments and pure annotations should always be treated as leading comment to the following node
+                binding_comment = Some(comment);
                 break;
             } else if comment.preceded_by_newline() {
                 // Own-line comments should be treated as leading comments to the following node
@@ -522,7 +522,7 @@ impl<'a> Comments<'a> {
         }
 
         // Find the first comment (from the end) that has non-whitespace/non-paren content after it
-        let mut gap_end = type_cast_comment.map_or(following_span_start, |c| c.span.start);
+        let mut gap_end = binding_comment.map_or(following_span_start, |c| c.span.start);
 
         for (idx, comment) in comments[..comment_index].iter().enumerate().rev() {
             if source_text.all_bytes_match(comment.span.end, gap_end, |b| {
@@ -622,13 +622,14 @@ impl<'a> Comments<'a> {
     /// - printed right after the operator for placement (it keeps its line)
     /// - and still targets the right-hand side
     ///
-    /// So does one printed before any other token (an opener, a conditional's `?`, a JSX spread's `...`).
-    /// Whoever prints `printed` before the token marks the node at `start` behind it,
+    /// So does one printed before any other token (an opener, a conditional's `?`, a JSX spread's `...`)
+    /// or a body, and the one behind an `if` block, printed after it.
+    /// Whoever prints `comments` in the place of the node marks the node at `start` behind it,
     /// and the node's own `fmt` then takes the suppressed path.
     /// The mark is never cleared: no ancestor shares the node's start (it follows the token),
     /// its descendants are not visited after the verbatim print, and a re-format of the same node must answer the same.
-    pub fn carry_suppression(&mut self, printed: &[Comment], start: u32) {
-        if printed.iter().any(|comment| self.is_suppression_comment(comment)) {
+    pub fn carry_suppression(&mut self, comments: &[Comment], start: u32) {
+        if comments.iter().any(|comment| self.is_suppression_comment(comment)) {
             self.operator_suppressed_start = Some(start);
         }
     }
@@ -728,7 +729,9 @@ impl<'a> Comments<'a> {
         content_end: impl FnOnce() -> Option<u32>,
     ) -> bool {
         // The common case, every statement pays this check
-        if self.unprinted_comments().is_empty() {
+        if self.unprinted_comments().is_empty()
+            && self.operator_suppressed_start != Some(span.start)
+        {
             return false;
         }
         if self.is_span_suppressed(span) {
@@ -903,6 +906,19 @@ impl<'a> Comments<'a> {
     /// (what follows it may become a call's callee once its parens move).
     pub fn is_pure_comment(comment: &Comment) -> bool {
         matches!(comment.content, CommentContent::Pure | CommentContent::PureNotApplied)
+    }
+
+    /// Whether `comment` always leads the node starting at `start`, even when it ends the line of the node before:
+    /// a type cast, and a pure annotation with only `(`s and comments in between.
+    /// Not a suppression, which targets the node it trails too.
+    pub fn is_bound_to_following(&self, comment: &Comment, start: u32) -> bool {
+        if !Self::is_pure_comment(comment) {
+            return self.is_type_cast_comment(comment);
+        }
+        let end = comment.span.end;
+        gap_segments(self.all_comments_in_range(end, start), end, start).all(|(from, to)| {
+            self.source_text.all_bytes_match(from, to, |b| b.is_ascii_whitespace() || b == b'(')
+        })
     }
 
     /// Whether a comment before `pos` binds to what follows it there.

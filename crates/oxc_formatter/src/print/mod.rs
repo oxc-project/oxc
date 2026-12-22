@@ -84,7 +84,7 @@ use crate::{
         },
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
-            format_content_without_comments_after,
+            format_content_hiding_comments_after,
         },
         is_keyword_property_key,
         object::{
@@ -1107,19 +1107,25 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, IfStatement<'a>> {
         let consequent = self.consequent();
         let alternate = self.alternate();
 
+        let consequent_end = consequent.span().end;
+        let is_block = matches!(consequent.as_ref(), Statement::BlockStatement(_));
+        let is_suppressed =
+            alternate.is_some() && f.comments().has_trailing_suppression_comment(consequent_end);
+
         let format_consequent = format_with(|f| {
             let body = FormatStatementBody::new(&consequent);
             // The consequent's trailing pass would claim a comment past the `else` keyword;
             // leave everything after it for the split below.
-            // A trailing suppression comment must stay visible to the consequent's own gate
-            // (`write_suppressed_statement`).
-            if alternate.is_some()
-                && !f.comments().has_trailing_suppression_comment(consequent.span().end)
-            {
-                format_content_without_comments_after(&body, consequent.span().end, f);
-            } else {
-                body.fmt(f);
+            // A trailing suppression comment is handed to a block, and must stay visible to
+            // the gate of any other consequent (`write_suppressed_statement`).
+            if alternate.is_none() || (is_suppressed && !is_block) {
+                return body.fmt(f);
             }
+            if is_suppressed {
+                let comments = f.context().comments().end_of_line_comments_after(consequent_end);
+                f.context_mut().comments_mut().carry_suppression(comments, consequent.span().start);
+            }
+            format_content_hiding_comments_after(&body, consequent_end, f);
         });
         write!(
             f,
@@ -1138,10 +1144,10 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, IfStatement<'a>> {
         );
         if let Some(alternate) = alternate {
             // Lexical scan for the keyword's first byte: the gap holds only trivia and `else`.
-            let comments =
-                f.context().comments().comments_before_character(consequent.span().end, b'e');
+            let comments = f.context().comments().comments_before_character(consequent_end, b'e');
             if write_comments_between_blocks(comments, f) {
-                if matches!(consequent.as_ref(), Statement::BlockStatement(_)) {
+                // A block's suppression comment ends its line
+                if is_block && !is_suppressed {
                     write!(f, space());
                 } else {
                     write!(f, hard_line_break());
@@ -1276,19 +1282,21 @@ fn write_with_default_value<'a>(
     }
 
     // The left side does not see the ones behind the `=`
-    // (a raw hide, as in `AssignmentLike`: one may be a suppression)
     let (_, after_operator) = comments.split_at_token_before(right_start);
     let left_end = after_operator.first().map_or(right_start, |comment| comment.span.start);
-    let limit = f.context_mut().comments_mut().limit_comments_up_to(left_end);
-    write!(f, group(left));
-    f.context_mut().comments_mut().restore_view_limit(limit);
+    format_content_hiding_comments_after(&group(left), left_end, f);
     let before_operator = f.context().comments().comments_before(left_end);
     let same_line = before_operator.iter().take_while(|c| !c.preceded_by_newline()).count();
     write!(f, [FormatTrailingComments::Comments(&before_operator[..same_line]), space(), "="]);
 
     // `= // c` keeps its line
     let comments = f.context().comments();
-    let pending = comments.comments_before(right_start);
+    // The ones behind a cast comment are inside the cast's parens
+    let pending = comments
+        .comments_before(right_start)
+        .split_inclusive(|comment| comments.is_type_cast_comment_followed_by_paren(comment))
+        .next()
+        .unwrap_or_default();
     let line_run = pending
         .iter()
         .position(Comment::is_line)
@@ -1462,17 +1470,19 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumDeclaration<'a>> {
         let body = self.body();
         write!(f, ["enum", space(), FormatNodeWithoutTrailingComments(&self.id())]);
         write_head_body_separator(body.span().start, f);
-        write!(f, ["{", body, "}"]);
+        write!(f, body);
     }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumBody<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
+        write!(f, "{");
         if self.members().is_empty() {
             write!(f, format_dangling_comments(self.span()).with_soft_block_indent());
         } else {
             write!(f, block_indent(&self.members()));
         }
+        write!(f, "}");
     }
 }
 
@@ -1892,8 +1902,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSInterfaceDeclaration<'a>> {
             }
 
             write_head_body_separator(body.span().start, f);
-            // Leading comments are printed by the separator above
-            body.write(f);
+            write!(f, body);
         });
 
         write!(f, group(&content));

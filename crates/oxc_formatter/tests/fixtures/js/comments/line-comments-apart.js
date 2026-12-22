@@ -36,3 +36,13 @@ function g() {
 a // one
 .b // two
 .c();
+import a // one
+from // two
+"b";
+import * as a // one
+from /* two */ "b";
+for (a // one
+of // two
+b);
+for (a // one
+in /* two */ b);

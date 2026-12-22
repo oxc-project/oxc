@@ -17,7 +17,7 @@ use crate::{
         expression::left_edge_comments_start,
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
-            write_right_edge,
+            format_content_hiding_comments_after, write_right_edge,
         },
     },
     write,
@@ -167,13 +167,23 @@ fn format_trailing_comments<'a>(
             {
                 return &comments[..index];
             }
-            // If this comment is a line comment or an end of line comment, so we stop here and return the comments with this comment
-            else if comment.is_line() || comment.followed_by_newline() {
-                return &comments[..=index];
-            }
-            // Store the index of the comment before the operator, if no line comment or no new line is found, then return all comments before operator
-            else if source_text.bytes_contain(start, comment.span.start, operator) {
+            // Store the index of the first comment behind the operator:
+            // if no line comment or no new line is found, then return all comments before operator
+            if index_before_operator.is_none()
+                && source_text.bytes_contain(start, comment.span.start, operator)
+            {
                 index_before_operator = Some(index);
+            }
+            // One binding to the branch behind the operator stays right before it:
+            // `a ? /** @type {T} */` + break + `(b) : c`
+            if let Some(index) = index_before_operator
+                && f.comments().is_binding_comment(comment)
+            {
+                return &comments[..index];
+            }
+            // If this comment is a line comment or an end of line comment, so we stop here and return the comments with this comment
+            if comment.is_line() || comment.followed_by_newline() {
+                return &comments[..=index];
             }
 
             // Update the start position for the next iteration
@@ -407,32 +417,37 @@ impl<'a> FormatConditionalLike<'a, '_> {
 
     /// Formats the consequent and alternate with proper formatting
     fn format_consequent_and_alternate<'f>(&self, f: &mut JsFormatter<'f, 'a>) {
-        let (consequent_start, alternate_start) = match self.conditional {
+        let (consequent, alternate) = match self.conditional {
             ConditionalLike::ConditionalExpression(conditional) => {
-                (conditional.consequent.span().start, conditional.alternate.span().start)
+                (conditional.consequent.span(), conditional.alternate.span())
             }
             ConditionalLike::TSConditionalType(conditional) => {
-                (conditional.true_type.span().start, conditional.false_type.span().start)
+                (conditional.true_type.span(), conditional.false_type.span())
             }
         };
-        write_operator("?", consequent_start, f);
+        write_operator("?", consequent.start, f);
 
         let format_consequent = format_with(|f| {
             let format_consequent_with_trailing_comments = format_with(|f| {
-                let (start, end) = match self.conditional {
+                // One behind the `:` is for the alternate
+                let end = if f.comments().has_comment_in_range(consequent.end, alternate.start) {
+                    f.comments().position_after_character(consequent.end, b':')
+                } else {
+                    alternate.start
+                };
+                let content = format_with(|f| match self.conditional {
                     ConditionalLike::ConditionalExpression(conditional) => {
                         write!(
                             f,
                             FormatExpressionWithoutTrailingComments(&conditional.consequent())
                         );
-                        (conditional.consequent.span().end, conditional.alternate.span().start)
                     }
                     ConditionalLike::TSConditionalType(conditional) => {
                         write!(f, FormatNodeWithoutTrailingComments(&conditional.true_type()));
-                        (conditional.true_type.span().end, conditional.false_type.span().start)
                     }
-                };
-                format_trailing_comments(start, end, b':', f);
+                });
+                format_content_hiding_comments_after(&content, end, f);
+                format_trailing_comments(consequent.end, alternate.start, b':', f);
             });
 
             let format_consequent_with_proper_indentation = format_with(|f| {
@@ -511,7 +526,7 @@ impl<'a> FormatConditionalLike<'a, '_> {
             f,
             [
                 format_consequent,
-                format_with(|f| write_operator(":", alternate_start, f)),
+                format_with(|f| write_operator(":", alternate.start, f)),
                 format_alternative
             ]
         );
