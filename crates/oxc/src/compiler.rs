@@ -364,7 +364,7 @@ pub trait CompilerInterface {
             mangler_return.map_or_default(|m| (Some(m.scoping), Some(m.class_private_mappings)));
         Codegen::new()
             .with_options(options)
-            .with_scoping(scoping)
+            .with_scoping(scoping.as_ref())
             .with_private_member_mappings(class_private_mappings)
             .build(program)
     }

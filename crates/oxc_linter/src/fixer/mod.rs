@@ -198,7 +198,7 @@ impl<'c, 'a: 'c> RuleFixer<'c, 'a> {
     }
 
     #[must_use]
-    pub fn codegen(self) -> Codegen<'a> {
+    pub fn codegen(self) -> Codegen<'a, 'a> {
         Codegen::new()
             .with_source_text(self.source_text())
             .with_source_type(*self.ctx.source_type())

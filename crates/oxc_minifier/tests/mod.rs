@@ -237,7 +237,7 @@ fn minified_template_dollar_escapes() {
             .minify(&allocator, &mut program);
         Codegen::new()
             .with_options(CodegenOptions::minify())
-            .with_scoping(ret.scoping)
+            .with_scoping(ret.scoping.as_ref())
             .build(&program)
             .code
     }

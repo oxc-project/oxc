@@ -75,7 +75,7 @@ fn mangler(source: Source<'_>, options: MangleOptions) -> String {
     assert!(ret.diagnostics.is_empty());
     let mangler_return = Mangler::new().with_options(options).build(&ret.program);
     Codegen::new()
-        .with_scoping(Some(mangler_return.scoping))
+        .with_scoping(Some(&mangler_return.scoping))
         .with_private_member_mappings(Some(mangler_return.class_private_mappings))
         .build(&ret.program)
         .code

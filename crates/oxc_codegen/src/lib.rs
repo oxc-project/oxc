@@ -118,13 +118,13 @@ pub struct CodegenReturn<'a> {
 /// let js = Codegen::new().build(&parsed.program);
 /// assert_eq!(js.code, "const a = 1 + 2;\n");
 /// ```
-pub struct Codegen<'a> {
+pub struct Codegen<'a, 's> {
     pub(crate) options: CodegenOptions,
 
     /// Original source code of the AST
     source_text: Option<&'a str>,
 
-    scoping: Option<Scoping>,
+    scoping: Option<&'s Scoping>,
 
     /// Private member name mappings for mangling
     private_member_mappings: Option<IndexVec<ClassId, FxHashMap<String, CompactStr>>>,
@@ -216,26 +216,26 @@ pub(crate) enum NonAsciiEscape {
     Directive,
 }
 
-impl Default for Codegen<'_> {
+impl Default for Codegen<'_, '_> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<'a> From<Codegen<'a>> for String {
-    fn from(val: Codegen<'a>) -> Self {
+impl From<Codegen<'_, '_>> for String {
+    fn from(val: Codegen<'_, '_>) -> Self {
         val.into_source_text()
     }
 }
 
-impl<'a> From<Codegen<'a>> for Cow<'a, str> {
-    fn from(val: Codegen<'a>) -> Self {
+impl<'a> From<Codegen<'a, '_>> for Cow<'a, str> {
+    fn from(val: Codegen<'a, '_>) -> Self {
         Cow::Owned(val.into_source_text())
     }
 }
 
 // Public APIs
-impl<'a> Codegen<'a> {
+impl<'a, 's> Codegen<'a, 's> {
     /// Create a new code generator.
     ///
     /// This is equivalent to [`Codegen::default`].
@@ -303,7 +303,7 @@ impl<'a> Codegen<'a> {
     /// The symbol, reference, and label IDs in the AST must come from the semantic analysis that
     /// built `scoping`.
     #[must_use]
-    pub fn with_scoping(mut self, scoping: Option<Scoping>) -> Self {
+    pub fn with_scoping(mut self, scoping: Option<&'s Scoping>) -> Self {
         self.scoping = scoping;
         self
     }
@@ -725,7 +725,7 @@ impl<'a> Codegen<'a> {
 }
 
 // Private APIs
-impl<'a> Codegen<'a> {
+impl<'s> Codegen<'_, 's> {
     #[inline]
     fn code(&self) -> &CodeBuffer {
         &self.code
@@ -1347,37 +1347,32 @@ impl<'a> Codegen<'a> {
     }
 
     #[inline]
-    fn get_identifier_reference_name(&self, reference: &IdentifierReference<'a>) -> &'a str {
-        if let Some(scoping) = &self.scoping
+    fn get_identifier_reference_name(&self, reference: &IdentifierReference<'s>) -> &'s str {
+        if let Some(scoping) = self.scoping
             && let Some(reference_id) = reference.reference_id.get()
             && let Some(name) = scoping.get_reference_name(reference_id)
         {
-            // SAFETY: Hack the lifetime to be part of the allocator.
-            return unsafe { std::mem::transmute_copy(&name) };
+            return name;
         }
         reference.name.as_str()
     }
 
     #[inline]
-    fn get_binding_identifier_name(&self, ident: &BindingIdentifier<'a>) -> &'a str {
-        if let Some(scoping) = &self.scoping
+    fn get_binding_identifier_name(&self, ident: &BindingIdentifier<'s>) -> &'s str {
+        if let Some(scoping) = self.scoping
             && let Some(symbol_id) = ident.symbol_id.get()
         {
-            let name = scoping.symbol_name(symbol_id);
-            // SAFETY: Hack the lifetime to be part of the allocator.
-            return unsafe { std::mem::transmute_copy(&name) };
+            return scoping.symbol_name(symbol_id);
         }
         ident.name.as_str()
     }
 
     #[inline]
-    fn get_label_name(&self, label: &LabelIdentifier<'a>) -> &'a str {
-        if let Some(scoping) = &self.scoping
+    fn get_label_name(&self, label: &LabelIdentifier<'s>) -> &'s str {
+        if let Some(scoping) = self.scoping
             && let Some(label_id) = label.label_id.get()
         {
-            let name = scoping.label_name(label_id);
-            // SAFETY: Hack the lifetime to be part of the allocator.
-            return unsafe { std::mem::transmute_copy(&name) };
+            return scoping.label_name(label_id);
         }
         label.name.as_str()
     }

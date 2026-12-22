@@ -45,7 +45,7 @@ pub trait GenExpr: GetSpan {
     }
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     fn print_with_inline_comments(&mut self, node: &(impl Gen + GetNodeId), ctx: Context) {
         let id = node.node_id();
         self.print_inline_leading_comments(id);
@@ -237,7 +237,7 @@ impl Gen for IfStatement<'_> {
     }
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     fn print_control_flow_expression(&mut self, expr: &Expression<'_>, precedence: Precedence) {
         self.print_leading_comments_before_expression(expr);
         expr.print_expr(self, precedence, Context::empty());
@@ -916,7 +916,7 @@ impl Gen for FormalParameterRest<'_> {
     }
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     fn print_function_signature_and_body(&mut self, func: &Function<'_>, ctx: Context) {
         if let Some(type_parameters) = &func.type_parameters {
             type_parameters.print(self, ctx);
@@ -968,7 +968,7 @@ impl Gen for FormalParameters<'_> {
     }
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     pub(super) fn print_module_string(&mut self, string: &StringLiteral<'_>) {
         self.print_inline_leading_comments(string.node_id());
         self.print_string_literal(string, false);
@@ -1315,7 +1315,7 @@ impl Gen for TSNamespaceExportDeclaration<'_> {
 /// Compares as a [`JSStr`], so a string name never needs conversion to UTF-8.
 fn get_module_export_name<'a>(
     module_export_name: &ModuleExportName<'a>,
-    p: &Codegen<'a>,
+    p: &Codegen<'_, 'a>,
 ) -> JSStr<'a> {
     match module_export_name {
         ModuleExportName::IdentifierName(ident) => JSStr::from(ident.name),
@@ -1534,7 +1534,7 @@ impl GenExpr for ParenthesizedExpression<'_> {
     }
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     fn print_parenthesized_expression(&mut self, expr: &Expression<'_>, ctx: Context) {
         if crate::comment::is_pife_function(expr) {
             expr.print_expr(self, Precedence::Lowest, ctx);
@@ -1776,7 +1776,7 @@ impl GenExpr for ComputedMemberExpression<'_> {
     }
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     #[inline]
     fn print_member_dot(&mut self, id: NodeId, optional: bool, property: NodeId) {
         self.print_dangling_comments_after_token(id);
@@ -2866,7 +2866,7 @@ fn print_postfix_operand(
     });
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     fn print_as_or_satisfies(
         &mut self,
         id: NodeId,
@@ -3500,7 +3500,7 @@ impl Gen for PrivateIdentifier<'_> {
     }
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     fn print_class_member_comments(&mut self, item: &ClassElement<'_>) {
         let id = item.node_id();
         if self.has_dangling_comments(id)
@@ -3712,7 +3712,7 @@ impl Gen for BindingRestElement<'_> {
     }
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     fn print_binding_rest_element(
         &mut self,
         rest: &BindingRestElement<'_>,
@@ -3823,7 +3823,7 @@ impl Gen for TSTypeParameterDeclaration<'_> {
     }
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     fn print_type_annotation(&mut self, annotation: &TSTypeAnnotation<'_>, ctx: Context) {
         self.print_comments_before_punctuation(annotation.node_id());
         self.print_colon();
@@ -3969,7 +3969,7 @@ fn parenthesize_check_type_of_postfix_type(ty: &TSType<'_>) -> bool {
     )
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     fn print_union_or_intersection(
         &mut self,
         id: NodeId,

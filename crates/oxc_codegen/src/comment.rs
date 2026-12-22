@@ -83,7 +83,7 @@ impl AnnotationKind {
     }
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     pub(crate) fn build_comments(&mut self, program: &Program<'_>) {
         let comments = &program.comments;
         if comments.is_empty() || self.options.comments == CommentOptions::disabled() {

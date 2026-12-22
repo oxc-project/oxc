@@ -21,13 +21,13 @@ pub enum Quote {
 
 impl Quote {
     #[inline]
-    pub fn print(self, codegen: &mut Codegen<'_>) {
+    pub fn print(self, codegen: &mut Codegen<'_, '_>) {
         // SAFETY: All variants of `Quote` are ASCII bytes
         unsafe { codegen.code.print_byte_unchecked(self as u8) };
     }
 }
 
-impl Codegen<'_> {
+impl Codegen<'_, '_> {
     /// Print a [`StringLiteral`].
     pub(crate) fn print_string_literal(&mut self, s: &StringLiteral<'_>, allow_backtick: bool) {
         self.print_property_key_annotation(s.node_id());

@@ -401,7 +401,7 @@ fn rewrite_happens_before_compression_erases_quotes() {
         compress: Some(CompressOptions::default()),
     })
     .minify(&allocator, &mut program);
-    let actual = Codegen::new().with_scoping(result.scoping).build(&program).code;
+    let actual = Codegen::new().with_scoping(result.scoping.as_ref()).build(&program).code;
     assert!(actual.contains("globalThis.e"), "{actual}");
     assert!(actual.contains("globalThis._foo"), "{actual}");
 }
@@ -422,7 +422,7 @@ fn property_identifier_and_compression_pipeline_runs_together() {
         compress: Some(CompressOptions::default()),
     })
     .minify(&allocator, &mut program);
-    let actual = Codegen::new().with_scoping(result.scoping).build(&program).code;
+    let actual = Codegen::new().with_scoping(result.scoping.as_ref()).build(&program).code;
     assert!(!actual.contains("_field"), "{actual}");
     assert!(!actual.contains("_local"), "{actual}");
     assert!(actual.matches(".e").count() >= 2, "{actual}");
@@ -444,7 +444,7 @@ fn compression_does_not_revisit_folded_computed_keys() {
         compress: Some(CompressOptions::default()),
     })
     .minify(&allocator, &mut program);
-    let actual = Codegen::new().with_scoping(result.scoping).build(&program).code;
+    let actual = Codegen::new().with_scoping(result.scoping.as_ref()).build(&program).code;
     assert_eq!(actual, codegen("export const o = { foo_: 1 }, v = o.e;", SourceType::mjs()));
 }
 
@@ -464,7 +464,7 @@ fn automatic_names_avoid_keys_materialized_by_compression() {
         compress: Some(CompressOptions::default()),
     })
     .minify(&allocator, &mut program);
-    let actual = Codegen::new().with_scoping(result.scoping).build(&program).code;
+    let actual = Codegen::new().with_scoping(result.scoping.as_ref()).build(&program).code;
     assert_eq!(
         actual,
         codegen("export function f(obj) { return obj.e + obj.t + obj.t; }", SourceType::mjs())

@@ -753,7 +753,7 @@ fn codegen_mangled(code: &str) -> (String, String, Vec<String>) {
             source_map_path: Some(PathBuf::from("input.js")),
             ..Default::default()
         })
-        .with_scoping(Some(mangler.scoping))
+        .with_scoping(Some(&mangler.scoping))
         .with_private_member_mappings(Some(mangler.class_private_mappings))
         .build(&program);
     let map = ret.map.unwrap();
@@ -822,8 +822,9 @@ fn renamed_label_records_original_name() {
 
     let ret = Codegen::new()
         .with_options(CodegenOptions { minify: true, ..default_options() })
-        .with_scoping(Some(scoping))
+        .with_scoping(Some(&scoping))
         .build(&program);
+    drop(scoping);
     assert_eq!(ret.code, "e:{break e}");
     let map = ret.map.expect("sourcemap should be generated");
     let names = map
