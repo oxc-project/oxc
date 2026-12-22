@@ -323,6 +323,10 @@ fn keep_module_syntax() {
         "throw foo; const a = b(), c = d(); class A {} var e = f(); export { c, e };",
         "throw foo; const c = d(); export { c, e }; var e;",
     );
+    // A `using` that no export names is still dead.
+    test("throw foo; using a = b(); export {};", "throw foo; export {};");
+    test_same("throw foo; using a = b(); export { a };");
+    test_same("throw foo; await using a = b(); export { a };");
 }
 
 #[test]
