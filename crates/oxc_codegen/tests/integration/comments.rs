@@ -109,6 +109,8 @@ fn test_comments_preserved_once_and_idempotent() {
         "function f(){return (// #__KEY__\n\"x\");}",
         "function* f(){yield (// line\nx); throw (// #__PURE__\n/* inner */ foo());}",
         "a = (b + c /* inner */) /* outer */ * d;",
+        "(x = y /* keep */) + z;",
+        "(x += y // keep\n) * z;",
         "const x = (/* inner */ a /* left */ + // right\nb) /* outer */;",
         "x // left\n= /* rhs */ (y /* inner */) // end\n;",
         "(/* before */ {x} = obj) /* after */;",
@@ -695,6 +697,8 @@ fn operand_comments_with_stripped_parentheses() {
         ("(a?b:c/* callee */)();", "(a ? b : c /* callee */)();\n"),
         ("f(a?b:c/* first */,d);", "f(\n\ta ? b : c /* first */,\n\td\n);\n"),
         ("a = (b + c /* inner */) /* outer */ * d;", "a = (b + c /* inner */) * /* outer */ d;\n"),
+        ("(x=y/* inner */)/* outer */+z;", "(x = y /* inner */) + /* outer */ z;\n"),
+        ("({x}=y/* inner */)/* outer */;", "({x} = y /* inner */) /* outer */;\n"),
         (
             "const z = ((x + y /* sum */) /* inner */) * (a + b // right\n);",
             "const z = (x + y /* sum */) * /* inner */ (a + b // right\n);\n",
