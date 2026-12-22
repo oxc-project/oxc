@@ -1,8 +1,10 @@
 use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
+use oxc_ast_visit::{VisitJs, walk_js};
+use oxc_semantic::{ScopeId, Scoping};
 use oxc_span::GetSpan;
 
-use crate::TraverseCtx;
+use crate::{TraverseCtx, traverse_context::as_direct_eval_call};
 
 use super::PeepholeOptimizations;
 
@@ -21,22 +23,6 @@ impl<'a> PeepholeOptimizations {
         let Statement::IfStatement(if_stmt) = first else {
             return;
         };
-
-        // Moving the condition into the `for` test changes its scope from the
-        // loop body's block scope to the surrounding scope. Block function
-        // declarations are initialized on entry, so the condition can observe
-        // them before their declaration statement. Other lexical declarations
-        // only differ through TDZ behavior, which the minifier intentionally
-        // ignores.
-        let body_has_function_declaration = match &for_stmt.body {
-            Statement::BlockStatement(block_stmt) => {
-                block_stmt.body.iter().skip(1).any(Self::statement_has_function_declaration)
-            }
-            _ => false,
-        };
-        if body_has_function_declaration {
-            return;
-        }
 
         // "for (;;) if (x) break;" => "for (; !x;) ;"
         // "for (; a;) if (x) break;" => "for (; a && !x;) ;"
@@ -61,6 +47,22 @@ impl<'a> PeepholeOptimizations {
         } else {
             return;
         };
+
+        // In `if (save(() => x)) break; let x = i`, the closure can read `x` after
+        // initialization. Moving the condition to the header loses that binding.
+        if let Statement::BlockStatement(block) = &for_stmt.body
+            && !ctx.scoping().get_bindings(block.scope_id()).is_empty()
+        {
+            let mut finder = FindBodyBinding {
+                scoping: ctx.scoping(),
+                scope_id: block.scope_id(),
+                found: false,
+            };
+            finder.visit_expression(&if_stmt.test);
+            if finder.found {
+                return;
+            }
+        }
 
         // Annex B gives a direct function declaration in an `if` branch an implicit scope.
         if !ctx.current_scope_flags().is_strict_mode()
@@ -132,6 +134,30 @@ impl<'a> PeepholeOptimizations {
                 Statement::BlockStatement(block_stmt)
             }
             _ => replace.unwrap_or_else(|| Statement::new_empty_statement(span, ctx)),
+        }
+    }
+}
+
+struct FindBodyBinding<'s> {
+    scoping: &'s Scoping,
+    scope_id: ScopeId,
+    found: bool,
+}
+
+impl<'a> VisitJs<'a> for FindBodyBinding<'_> {
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if as_direct_eval_call(call).is_some() {
+            self.found = true;
+        } else if !self.found {
+            walk_js::walk_call_expression(self, call);
+        }
+    }
+
+    fn visit_identifier_reference(&mut self, id: &IdentifierReference<'a>) {
+        if !self.found
+            && let Some(symbol_id) = self.scoping.get_reference(id.reference_id()).symbol_id()
+        {
+            self.found = self.scoping.symbol_scope_id(symbol_id) == self.scope_id;
         }
     }
 }
