@@ -680,6 +680,24 @@ x = [.../* c */ a];
 A block comment alone on its line behind an operator or a keyword (`...`, a type annotation's `:`, a conditional's `:`) keeps both breaks.
 Prettier moves it to the operator's line, then its second pass joins the next line to it: not a fixpoint, and a `-next-line` target is lost.
 
+## export-namespace-comment
+
+- Why: uniform-rule (same construct, same output: `import /* c */ * as a`)
+- Pin: `tests/fixtures/js/comments/export-all-as.js`
+
+```ts
+// input
+export /* c */ * as a from "a";
+
+// ours
+export /* c */ * as a from "a";
+
+// prettier
+export * as /* c */ a from "a";
+```
+
+Prettier moves the comment past the `*` in a `.ts` file only: it keeps it in a `.js` one, and for an import in both.
+
 ## statement-body-comment-before-semicolon
 
 - Why: invariant

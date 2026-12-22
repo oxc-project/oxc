@@ -335,6 +335,8 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   wraps the argument on the first pass only, not a fixpoint: it joins `a()`'s line inside the added parens, where `has_argument_leading_comments` no longer sees a break
 - A line comment on the `in` / `of` line of a `for` head (`for (a in // c` + break + `(b || c).d) {}`) moves past the parens on a second pass,
   and a line-ending block comment after a `<T>` assertion joins the type: not a fixpoint
+- A comment between an import's or export's `}` and its `from` prints behind the `from` (`import { a } /* c */ from "a"` -> `import { a } from /* c */ "a"`),
+  neither its source side nor Prettier's place (`{ a /* c */ }`)
 - A line comment moved behind the `;` from dropped parens joins a line comment already there, merging two comments into one (Prettier too):
   `x = (b // inner` + break + `); // outer` -> `x = b; // inner // outer`, a `return` argument too.
   The fix keeps a break between them (the moved one, or the one already there, goes own-line)
