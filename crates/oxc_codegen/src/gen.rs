@@ -45,6 +45,15 @@ pub trait GenExpr: GetSpan {
     }
 }
 
+impl Codegen<'_> {
+    fn print_with_inline_comments(&mut self, node: &(impl Gen + GetNodeId), ctx: Context) {
+        let id = node.node_id();
+        self.print_inline_leading_comments(id);
+        node.print(self, ctx);
+        self.print_inline_trailing_comments(id);
+    }
+}
+
 impl Gen for Program<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.is_jsx = self.source_type.is_jsx();
@@ -821,9 +830,7 @@ impl Gen for Function<'_> {
             }
             if let Some(id) = &self.id {
                 p.print_space_before_identifier();
-                p.print_inline_leading_comments(id.node_id());
-                id.print(p, ctx);
-                p.print_inline_trailing_comments(id.node_id());
+                p.print_with_inline_comments(id, ctx);
             }
             p.print_function_signature_and_body(self, ctx);
             if self.body.is_none() {
@@ -1298,9 +1305,7 @@ impl Gen for TSNamespaceExportDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_str("export as namespace ");
-        p.print_inline_leading_comments(self.id.node_id());
-        self.id.print(p, ctx);
-        p.print_inline_trailing_comments(self.id.node_id());
+        p.print_with_inline_comments(&self.id, ctx);
         p.print_semicolon_after_statement();
     }
 }
@@ -1370,9 +1375,7 @@ impl Gen for ExportAllDeclaration<'_> {
             p.print_soft_space_after_comments();
             p.print_str("as");
             p.print_soft_space();
-            p.print_inline_leading_comments(exported.node_id());
-            exported.print(p, ctx);
-            p.print_inline_trailing_comments(exported.node_id());
+            p.print_with_inline_comments(exported, ctx);
             p.print_hard_space();
         } else {
             p.print_soft_space();
@@ -2621,9 +2624,7 @@ impl Gen for AssignmentTargetRest<'_> {
         p.print_inline_leading_comments(self.node_id());
         p.add_source_mapping(self.span);
         p.print_ellipsis();
-        p.print_inline_leading_comments(self.target.node_id());
-        self.target.print(p, ctx);
-        p.print_inline_trailing_comments(self.target.node_id());
+        p.print_with_inline_comments(&self.target, ctx);
         p.print_inline_trailing_comments(self.node_id());
     }
 }
@@ -4198,9 +4199,7 @@ impl Gen for TSMappedType<'_> {
         p.print_after_token(before_key);
         p.print_soft_space_after_comments();
         p.print_ascii_byte(b'[');
-        p.print_inline_leading_comments(self.key.node_id());
-        self.key.print(p, ctx);
-        p.print_inline_trailing_comments(self.key.node_id());
+        p.print_with_inline_comments(&self.key, ctx);
         p.print_str(" in ");
         p.wrap(self.name_type.is_some() && ends_with_asserts_reference(&self.constraint), |p| {
             self.constraint.print(p, ctx);
@@ -4244,9 +4243,7 @@ impl Gen for TSQualifiedName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.left.print(p, ctx);
         p.print_ascii_byte(b'.');
-        p.print_inline_leading_comments(self.right.node_id());
-        self.right.print(p, ctx);
-        p.print_inline_trailing_comments(self.right.node_id());
+        p.print_with_inline_comments(&self.right, ctx);
     }
 }
 
@@ -4557,11 +4554,7 @@ impl Gen for TSTypeQueryExprName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         match self {
             match_ts_type_name!(Self) => self.to_ts_type_name().print(p, ctx),
-            Self::TSImportType(decl) => {
-                p.print_inline_leading_comments(decl.node_id());
-                decl.print(p, ctx);
-                p.print_inline_trailing_comments(decl.node_id());
-            }
+            Self::TSImportType(decl) => p.print_with_inline_comments(decl.as_ref(), ctx),
         }
     }
 }
@@ -4745,9 +4738,7 @@ impl Gen for TSNamespaceDeclaration<'_> {
         }
         p.print_str(self.kind.as_str());
         p.print_space_before_identifier();
-        p.print_inline_leading_comments(self.id.node_id());
-        self.id.print(p, ctx);
-        p.print_inline_trailing_comments(self.id.node_id());
+        p.print_with_inline_comments(&self.id, ctx);
 
         let mut body = &self.body;
         loop {
@@ -4836,9 +4827,7 @@ impl Gen for TSTypeAliasDeclaration<'_> {
         }
         p.print_str("type");
         p.print_space_before_identifier();
-        p.print_inline_leading_comments(self.id.node_id());
-        self.id.print(p, ctx);
-        p.print_inline_trailing_comments(self.id.node_id());
+        p.print_with_inline_comments(&self.id, ctx);
         if let Some(type_parameters) = &self.type_parameters {
             type_parameters.print(p, ctx);
         }
@@ -4862,9 +4851,7 @@ impl Gen for TSInterfaceDeclaration<'_> {
         }
         p.print_str("interface");
         p.print_hard_space();
-        p.print_inline_leading_comments(self.id.node_id());
-        self.id.print(p, ctx);
-        p.print_inline_trailing_comments(self.id.node_id());
+        p.print_with_inline_comments(&self.id, ctx);
         if let Some(type_parameters) = &self.type_parameters {
             type_parameters.print(p, ctx);
         }
@@ -4901,9 +4888,7 @@ impl Gen for TSEnumDeclaration<'_> {
             p.print_str("const ");
         }
         p.print_str("enum ");
-        p.print_inline_leading_comments(self.id.node_id());
-        self.id.print(p, ctx);
-        p.print_inline_trailing_comments(self.id.node_id());
+        p.print_with_inline_comments(&self.id, ctx);
         p.print_soft_space_after_comments();
         self.body.print(p, ctx);
     }
@@ -4985,9 +4970,7 @@ impl Gen for TSImportEqualsDeclaration<'_> {
         if self.import_kind.is_type() {
             p.print_str("type ");
         }
-        p.print_inline_leading_comments(self.id.node_id());
-        self.id.print(p, ctx);
-        p.print_inline_trailing_comments(self.id.node_id());
+        p.print_with_inline_comments(&self.id, ctx);
         p.print_soft_space_after_comments();
         p.print_ascii_byte(b'=');
         p.print_soft_space();
