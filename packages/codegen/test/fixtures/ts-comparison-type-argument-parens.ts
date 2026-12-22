@@ -4,13 +4,11 @@
 ("hello" < false), null > /a/;
 (a < b), c, d > /e/;
 (x = a < b), c > /d/;
-(a && b < c), d >> e;
-(a ? b : c < d), e >>> f;
-!(a < b), (c > d) && e;
-(a < b), c > d || e, f > g ? h : i;
+(a && b < c), d >> /e/;
+(a ? b : c < d), e >>> /f/;
+!(a < b), (c > /d/) && e;
+(a < b), c > d || e, f > (g) ? h : i;
 (a < b), c < d;
-
-for ((a < b), (c in d) > e; ; ) {}
 
 async function f() {
   (await a < b), c > /d/;
@@ -25,6 +23,7 @@ class C {
   m(a) {
     ((#p in a) < b), c > /d/;
     (a && #p in a), c > /d/;
+    (#p in (a < b)), c > /d/;
   }
 }
 
@@ -32,29 +31,64 @@ class C {
 (a < b), x => c > /d/;
 (x => a < b), c > /d/;
 (y = x => z => a < b), c > /d/;
-for (y = x => (a < b), c > /d/; ; ) {}
 
 (a < b), c | d > /e/;
 (a < b), c & d > /e/;
 (a < b | c), d > /e/;
 (a < b & c), d > /e/;
 (a < b) | c > d;
-(x | a < b) | y | (c > d);
-(a < b) & (c >> d);
-(a < b) < (c >> d);
+(a < b) | c > /d/;
+(a < b) | c | d | e > /f/;
+x | (a < b) | c > /d/;
+x | (y & (a < b)) | c > /d/;
+(a < b) & c & d & (e > /f/);
+(x | a < b) | y | (c > /d/);
+(x as T) | (a < b) | c > /d/;
+(x as T) & (a < b) & (c > /d/);
+x = a < b | c > d | e > f | g > h | i > j;
+
+(a < b) & (c >> /d/);
+(a < b) < (c >> /d/);
+(a < b) < ((c >> /d/) << e);
+(a < b), c < (d >> /e/);
+(a < b), c < ((d >> /e/) << f);
+(a < b) > (c || d);
+(a < b) > as;
+(a < b) > c;
+(a < b), c > (-d).e;
+(a < b), c > (!d)();
+(a < b), c > (d + e) * f;
+(a < b), c > (d + e).f;
+(a < b), c > d.e + f;
+(a < b), c > "d";
+(a < b), c > true;
+(a < b), c > new D();
+(a < b), c > [d];
+(a < b), c > d!;
+
 (a as T) < b;
 (a satisfies T) << b;
+x as any < y;
+x as X<Y> < y;
+x as T[] < y;
+
 f((a < b), c > /d/);
 new F((a < b), c > (d || e));
 f(x, (a < b), ...y, c > /d/);
+f(...(a < b), c > /d/);
+f((a < b), ...(c > /d/));
+f(([a] = x < y), c > /d/);
 [(a < b), c > /d/];
+[...(a < b), c > /d/];
 [(a < b), c, d > /e/];
 [x, (a < b), , c > /d/];
+import((a < b), c > /d/);
 !(a < b), c > d;
 ((a < b), c), d > /e/;
 (a < b), (c, d > /e/);
-(a < b), c < (d >> /e/);
-x as any < y;
-x as X<Y> < y;
 d, b > (c < a), e >> /f/;
 ((a < b) < c), (d >> `t`) << e;
+((a < b) < c) > [d], e > /f/;
+
+for ((a < b), (c in d) > /e/; ; ) {}
+for (y = x => (a < b), c > /d/; ; ) {}

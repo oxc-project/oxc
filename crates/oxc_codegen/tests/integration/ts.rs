@@ -886,129 +886,96 @@ fn ts_comparison_parens_long_sequences() {
     let plain = format!("a{}, 0;\n", " + a".repeat(10_000));
     test_ts(&plain, &plain);
 
-    let ambiguous = format!("(a < b), c > d{};\n", " && f()".repeat(10_000));
+    let ambiguous = format!("(a < b), c > /d/{};\n", " && f()".repeat(10_000));
     test_ts(&ambiguous, &ambiguous);
+
+    let union = format!("(a < b){};\n", " | c > /d/".repeat(10_000));
+    test_ts(&union, &union);
 }
 
 #[test]
 fn ts_comparison_parens() {
-    // Nested `<` inside `>` in TypeScript (#25116)
-    test_ts("(null < 356) > /a/;", "(null < 356) > /a/;\n");
-    test_idempotency("(null < 356) > /a/;");
-    test_ts("(a < b) > `x`;", "(a < b) > `x`;\n");
-    test_idempotency("(a < b) > `x`;");
-    test_ts("((a < b) < c) > /a/;", "(a < b < c) > /a/;\n");
-    test_idempotency("((a < b) < c) > /a/;");
-    test_options_with_source_type(
-        "(null < 356) > /a/;",
-        "(null<356)>/a/;",
-        SourceType::ts(),
-        CodegenOptions::minify(),
-    );
-
-    // Comparison in a TypeScript sequence expression before a later `>` (#25120)
-    test_ts("(\"hello\" < false), null > /a/;", "(\"hello\" < false), null > /a/;\n");
-    test_idempotency("(\"hello\" < false), null > /a/;");
-    test_ts("(a < b), c, d > /e/;", "(a < b), c, d > /e/;\n");
-    test_idempotency("(a < b), c, d > /e/;");
-    test_ts("(x = a < b), c > /d/;", "(x = a < b), c > /d/;\n");
-    test_idempotency("(x = a < b), c > /d/;");
-    test_options_with_source_type(
-        "(\"hello\" < false), null > /a/;",
-        "(`hello`<false),null>/a/;",
-        SourceType::ts(),
-        CodegenOptions::minify(),
-    );
-
-    // An arrow's expression body is part of the sequence item, on either side of the pair
-    test_ts("(y = x => a < b), c > /d/;", "(y = (x) => a < b), c > /d/;\n");
-    test_idempotency("(y = x => a < b), c > /d/;");
-    test_ts("(a < b), x => c > /d/;", "(a < b), (x) => c > /d/;\n");
-    test_idempotency("(a < b), x => c > /d/;");
-    // Parentheses already printed around an arrow close its body
-    test_ts("(x => a < b), c > /d/;", "((x) => a < b), c > /d/;\n");
-    test_ts("for (y = x => (a < b), c > /d/;;) {}", "for (y = ((x) => a < b), c > /d/;;) {}\n");
-    test_idempotency("for (y = x => (a < b), c > /d/;;) {}");
-
-    // `|` and `&` join types, so either angle can be on either side of them
     for code in [
+        "(null < 356) > /a/;",
+        "(a < b) > `x`;",
+        "(a < b) > (c || d);",
+        "(a < b) > as;",
+        "(\"hello\" < false), null > /a/;",
+        "(a < b), c, d > /e/;",
+        "(x = a < b), c > /d/;",
+        "(y = (x) => a < b), c > /d/;",
+        "(a < b), (x) => c > /d/;",
+        "((x) => a < b), c > /d/;",
+        "for ((y = (x) => a < b), c > /d/;;) {}",
         "(a < b), c | d > /e/;",
         "(a < b), c & d > /e/;",
         "(a < b | c), d > /e/;",
-        "(a < b & c), d > /e/;",
-    ] {
-        test_ts(code, &format!("{code}\n"));
-        test_idempotency(code);
-    }
-    test_ts("(a < b) | c > d;", "(a < b) | c > d;\n");
-    test_idempotency("(a < b) | c > d;");
-    test_ts("(a < b) & (c >> /d/);", "(a < b) & c >> /d/;\n");
-    test_idempotency("(a < b) & (c >> /d/);");
-    test_ts("(a < b) < (c >> /d/);", "(a < b) < c >> /d/;\n");
-    test_idempotency("(a < b) < (c >> /d/);");
-
-    // No parentheses where the type cannot take type arguments, or the `<` is already inside some
-    for code in ["x as any < y;\n", "x as X<Y> < y;\n", "d, b > (c < a), e >> /f/;\n"] {
-        test_ts(code, code);
-    }
-
-    // A `>>` stays bare as the left operand of another shift
-    test_ts("((a < b) < c), (d >> `t`) << e;", "(a < b < c), d >> `t` << e;\n");
-    test_idempotency("((a < b) < c), (d >> `t`) << e;");
-
-    // `>>` closes two lists, so it counts even as the right operand of `<`
-    test_ts("(a < b), c < (d >> /e/);", "(a < b), c < d >> /e/;\n");
-    test_idempotency("(a < b), c < (d >> /e/);");
-
-    // `as` and `satisfies` end in a type, which a following `<` would extend
-    for code in ["(a as T) < b;", "(a satisfies T) << b;"] {
-        test_ts(code, &format!("{code}\n"));
-        test_idempotency(code);
-    }
-
-    // Arguments and array elements form the same kind of list as a sequence
-    for code in [
+        "(a < b) | c > /d/;",
+        "(a < b) | c | d | e > /f/;",
+        "x | (a < b) | c > /d/;",
+        "(a < b) & c & d & e > /f/;",
+        "(x as T) | (a < b) | c > /d/;",
+        "x = a < b | c > d | e > f | g > h | i > j;",
+        "(a < b) < c >> /d/;",
+        "(a < b) < c >> /d/ << e;",
+        "(a < b), c < d >> /e/;",
+        "(a < b), c < d >> /e/ << f;",
+        "(a < b), c > (-d).e;",
+        "(a < b), c > (d + e) * f;",
+        "(a < b < c > [d]), e > /f/;",
+        "(a as T) < b;",
+        "(a satisfies T) << b;",
+        "x as any < y;",
+        "x as X<Y> < y;",
         "f((a < b), c > /d/);",
-        "new F((a < b), c > (d || e));",
-        "f(x, (a < b), ...y, c > /d/);",
+        "f((a < b), c > (d || e));",
+        "f(...(a < b), c > /d/);",
+        "new F(x, (a < b), ...y, c > /d/);",
         "[(a < b), c > /d/];",
+        "[...(a < b), c > /d/];",
+        "[/* x */ ...(a < b), c > /d/];",
+        "import((a < b), c > /d/);",
+        "!(a < b), c > /d/;",
+        "/* x */ (a < b), c > /d/;",
+        "c, /* x */ (a < b), d > /e/;",
+        "(a < b) > /* x */ c;",
     ] {
         test_ts(code, &format!("{code}\n"));
         test_idempotency(code);
     }
-    test_ts("[(a < b), c, d > /e/];", "[\n\t(a < b),\n\tc,\n\td > /e/\n];\n");
-    test_idempotency("[(a < b), c, d > /e/];");
 
-    // A sequence nested in a sequence prints bare unless it has to be wrapped
-    test_ts("((a < b), c), d > /e/;", "(a < b, c), d > /e/;\n");
-    test_idempotency("((a < b), c), d > /e/;");
-    test_ts("(a < b), (c, d > /e/);", "(a < b), c, d > /e/;\n");
-    test_idempotency("(a < b), (c, d > /e/);");
+    for (code, expected) in [
+        ("((a < b) < c) > /a/;", "(a < b < c) > /a/;\n"),
+        ("((a < b), c), d > /e/;", "(a < b, c), d > /e/;\n"),
+        ("(a < b), (c, d > /e/);", "(a < b), c, d > /e/;\n"),
+        ("(a < b) & (c >> /d/);", "(a < b) & c >> /d/;\n"),
+        ("[(a < b), c, d > /e/];", "[\n\t(a < b),\n\tc,\n\td > /e/\n];\n"),
+        ("(a < b) /* x */, c > /d/;", "(a < b /* x */), c > /d/;\n"),
+        ("(a < b) // x\n, c > /d/;", "(a < b // x\n), c > /d/;\n"),
+        ("(a < b), c > d;", "a < b, c > d;\n"),
+        ("(a < b), c > d.e + f;", "a < b, c > d.e + f;\n"),
+        ("(a < b), c < d;", "a < b, c < d;\n"),
+        ("(a < b) > c;", "a < b > c;\n"),
+        ("(a < b) | c > d;", "a < b | c > d;\n"),
+    ] {
+        test_ts(code, expected);
+        test_idempotency(code);
+    }
 
-    // A unary operand is parenthesized, which closes its `<`
-    test_ts("!(a < b), c > d;", "!(a < b), c > d;\n");
+    for (code, expected) in [
+        ("(null < 356) > /a/;", "(null<356)>/a/;"),
+        ("(\"hello\" < false), null > /a/;", "(`hello`<false),null>/a/;"),
+        ("(a < b), c > \"d\";", "(a<b),c>`d`;"),
+        ("(a < b), c > true;", "a<b,c>true;"),
+    ] {
+        test_options_with_source_type(code, expected, SourceType::ts(), CodegenOptions::minify());
+    }
 
-    // Also works when `preserve_parens` is false
     let no_parens = ParseOptions { preserve_parens: false, ..ParseOptions::default() };
-    test_with_parse_options("(null < 356) > /a/;", "(null < 356) > /a/;\n", no_parens);
-    test_with_parse_options(
-        "(\"hello\" < false), null > /a/;",
-        "(\"hello\" < false), null > /a/;\n",
-        no_parens,
-    );
+    for code in ["(null < 356) > /a/;", "(\"hello\" < false), null > /a/;"] {
+        test_with_parse_options(code, &format!("{code}\n"), no_parens);
+    }
 
-    // Comments around the parenthesized operand are kept once
-    test_ts("/* x */ (a < b), c > /d/;", "/* x */ (a < b), c > /d/;\n");
-    test_ts("(a < b) /* x */, c > /d/;", "(a < b /* x */), c > /d/;\n");
-    test_idempotency("(a < b) /* x */, c > /d/;");
-    test_idempotency("(a < b) // x\n, c > /d/;");
-    test_ts("(a < b) // x\n, c > /d/;", "(a < b // x\n), c > /d/;\n");
-    test_ts("c, /* x */ (a < b), d > /e/;", "c, /* x */ (a < b), d > /e/;\n");
-
-    // Non-ambiguous TS sequence without a following `>` does not add parens
-    test_ts("(a < b), c < d;", "a < b, c < d;\n");
-
-    // JavaScript output does not add unnecessary parens
     test_options_with_source_type(
         "(null < 356) > /a/;",
         "null < 356 > /a/;\n",

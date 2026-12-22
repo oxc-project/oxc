@@ -2,7 +2,7 @@ use std::ops::Not;
 
 use cow_utils::CowUtils;
 
-use oxc_ast::{Comment, ast::*};
+use oxc_ast::{Comment, ast::*, match_member_expression};
 use oxc_span::{GetSpan, Span};
 use oxc_str::JSStr;
 use oxc_syntax::{
@@ -1951,11 +1951,7 @@ impl Gen for ArrayExpression<'_> {
 
         if let Some(last) = self.elements.last() {
             let multiline = self.elements.len() > 2 && !p.options.minify;
-            let last_closing_angle = last_closing_angle(
-                p,
-                self.elements.iter().map(ArrayExpressionElement::as_expression),
-                Context::empty(),
-            );
+            let last_closing_angle = last_closing_angle(p, self.elements.iter().map(element_value));
             if multiline {
                 p.indent();
             }
@@ -1970,11 +1966,17 @@ impl Gen for ArrayExpression<'_> {
                     } else if index != 0 {
                         p.print_soft_space();
                     }
-                    let wrap = index < last_closing_angle
-                        && element
-                            .as_expression()
-                            .is_some_and(|e| leaves_angle_open(p, e, Context::empty()));
-                    p.wrap(wrap, |p| element.print(p, ctx));
+                    if let Some(value) = element_value(element)
+                        && index < last_closing_angle
+                        && has_angle(p, value, false)
+                    {
+                        p.print_inline_leading_comments(element.node_id());
+                        let spread = element.is_spread().then(|| element.span());
+                        try_print_closed_item(p, value, spread);
+                        p.print_inline_trailing_comments(element.node_id());
+                    } else {
+                        element.print(p, ctx);
+                    }
                 }
             } else if multiline {
                 p.print_multiline_list(&self.elements, ctx);
@@ -2626,13 +2628,11 @@ impl GenExpr for SequenceExpression<'_> {
         p.wrap(wrap, |p| {
             let ctx = ctx.and_forbid_call(false);
             let ctx = if wrap { ctx - Context::FORBID_IN } else { ctx };
-            let last_closing_angle = last_closing_angle(p, self.expressions.iter().map(Some), ctx);
+            let last_closing_angle = last_closing_angle(p, self.expressions.iter().map(Some));
             for (index, item) in self.expressions.iter().enumerate() {
-                let is_type_argument_ambiguous =
-                    index < last_closing_angle && leaves_angle_open(p, item, ctx);
-                if is_type_argument_ambiguous
-                    || (index == 0 && p.has_leading_comments(item.node_id()))
-                {
+                if index < last_closing_angle && has_angle(p, item, false) {
+                    p.print_parenthesized_expression(item, ctx - Context::FORBID_IN);
+                } else if index == 0 && p.has_leading_comments(item.node_id()) {
                     p.print_parenthesized_expression(item, ctx);
                 } else {
                     item.print_expr(p, Precedence::Lowest, ctx);
@@ -2673,114 +2673,156 @@ impl GenExpr for SequenceExpression<'_> {
 /// Only items before it which leave a `<` open need parentheses.
 pub fn last_closing_angle<'a: 'b, 'b>(
     p: &Codegen,
-    items: impl DoubleEndedIterator<Item = Option<&'b Expression<'a>>> + ExactSizeIterator,
-    ctx: Context,
+    mut items: impl DoubleEndedIterator<Item = Option<&'b Expression<'a>>> + ExactSizeIterator,
 ) -> usize {
     if !p.is_typescript {
         return 0;
     }
-    let mut items = items;
-    items.rposition(|item| item.is_some_and(|item| expr_has_closing_angle(item, ctx))).unwrap_or(0)
+    items.rposition(|item| item.is_some_and(|item| has_angle(p, item, true))).unwrap_or(0)
 }
 
-/// Whether an item before the last closing `>` of its list needs parentheses.
-pub fn leaves_angle_open(p: &Codegen, item: &Expression<'_>, ctx: Context) -> bool {
-    expr_has_open_angle(item, ctx)
-        // Source parentheses that hold comments are already printed.
-        && !matches!(
-            item,
-            Expression::ParenthesizedExpression(e)
-                if p.has_leading_or_trailing_comments(e.expression.node_id())
-        )
-}
-
-/// Returns `true` if printing `expr` unparenthesized can leave a `<` operator open, so that
-/// TypeScript might pair it with a later `>` as type arguments.
-pub fn expr_has_open_angle(mut expr: &Expression<'_>, ctx: Context) -> bool {
-    // A sequence which is itself an item of a sequence prints its items without parentheses.
-    if let Expression::SequenceExpression(e) = expr.without_parentheses() {
-        return e.expressions.iter().any(|item| expr_has_open_angle(item, ctx));
+/// Prints a list item in parentheses, after any `...`, if it leaves a `<` open.
+/// Returns whether it did. `spread` is the span of the `...` element holding the item.
+pub fn try_print_closed_item(p: &mut Codegen, item: &Expression<'_>, spread: Option<Span>) -> bool {
+    let is_open = has_angle(p, item, false);
+    if is_open {
+        if let Some(span) = spread {
+            p.add_source_mapping(span);
+            p.print_ellipsis();
+        }
+        p.print_parenthesized_expression(item, Context::empty());
     }
+    is_open
+}
+
+/// The expression of an array element, looking through `...`.
+fn element_value<'a, 'b>(element: &'b ArrayExpressionElement<'a>) -> Option<&'b Expression<'a>> {
+    match element {
+        ArrayExpressionElement::SpreadElement(spread) => Some(&spread.argument),
+        _ => element.as_expression(),
+    }
+}
+
+/// Returns `true` if `expr` prints with an unparenthesized `<` which TypeScript could read as
+/// opening type arguments, or with `closing`, with a `>` which could close them.
+/// Type syntax has to run unbroken between the two, so a `<` only counts after the last operator
+/// which is not type syntax, and a `>` only before the first.
+/// It errs towards `true`, which only costs a pair of parentheses.
+pub fn has_angle(p: &Codegen, mut expr: &Expression<'_>, closing: bool) -> bool {
+    // Long operator chains lean left, so only the other operand recurses.
     loop {
         expr = match expr {
-            Expression::ParenthesizedExpression(e) => &e.expression,
+            // Source parentheses which hold comments are printed, so they end the search.
+            Expression::ParenthesizedExpression(e)
+                if !p.has_leading_or_trailing_comments(e.expression.node_id()) =>
+            {
+                &e.expression
+            }
+            Expression::BinaryExpression(e) if closing => {
+                if closes_type_arguments(p, e) || has_angle(p, &e.right, true) {
+                    return true;
+                }
+                &e.left
+            }
             Expression::BinaryExpression(e) => match e.operator {
                 BinaryOperator::LessThan => return true,
-                // `|` and `&` join types, so the `<` can be on either side of them.
-                // Long chains lean left, so only the right side recurses.
+                // `>` closes an inner list, and `|` and `&` join types.
+                BinaryOperator::GreaterThan => &e.left,
                 BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd => {
-                    if expr_has_open_angle(&e.right, ctx) {
+                    if has_angle(p, &e.right, false) {
                         return true;
                     }
                     &e.left
                 }
-                // Tighter operators parenthesize a right operand like `b < c`.
+                // Looser operators than `<` print it bare on their right.
                 operator if operator.precedence() < Precedence::Compare => &e.right,
+                // The rest parenthesize a `<` operand, or are not type syntax.
                 _ => return false,
             },
-            Expression::LogicalExpression(e) => &e.right,
-            Expression::AssignmentExpression(e) => &e.right,
-            Expression::ConditionalExpression(e) => &e.alternate,
-            Expression::YieldExpression(e) => {
+            Expression::LogicalExpression(e) => {
+                if closing {
+                    &e.left
+                } else {
+                    &e.right
+                }
+            }
+            Expression::ConditionalExpression(e) => {
+                if closing {
+                    &e.test
+                } else {
+                    &e.alternate
+                }
+            }
+            Expression::AssignmentExpression(e) if !closing => &e.right,
+            Expression::YieldExpression(e) if !closing => {
                 let Some(argument) = &e.argument else { return false };
                 argument
             }
-            // `pife` and `for` init arrows print inside parentheses, which close their body.
-            Expression::ArrowFunctionExpression(e) if !e.pife && !ctx.forbid_in() => {
+            // `(x) => c` reads as a function type. `pife` arrows print inside parentheses.
+            Expression::ArrowFunctionExpression(e) if !e.pife => {
                 let Some(body) = e.body.as_expression() else { return false };
                 body
+            }
+            Expression::SequenceExpression(e) => {
+                return e.expressions.iter().any(|item| has_angle(p, item, closing));
             }
             _ => return false,
         };
     }
 }
 
-/// Whether `expr` is a `>>` or `>>>` operation, which closes two type argument lists.
-pub fn is_right_shift(expr: &Expression<'_>) -> bool {
-    matches!(
-        expr.without_parentheses(),
-        Expression::BinaryExpression(e) if matches!(
-            e.operator,
-            BinaryOperator::ShiftRight | BinaryOperator::ShiftRightZeroFill
-        )
-    )
-}
-
-/// Returns `true` if `expr` contains an unparenthesized `>` / `>>` / `>>>` operator which
-/// TypeScript could treat as closing a type argument list started before `expr`.
-pub fn expr_has_closing_angle(mut expr: &Expression<'_>, ctx: Context) -> bool {
-    // Like BinaryExpressionVisitor, keep long operator chains off the call stack.
+/// Whether `e` is a `>`, `>>` or `>>>` which TypeScript can read as the end of type arguments,
+/// which it only does before a regular expression, a template, `(` or a new line.
+pub fn closes_type_arguments(p: &Codegen, e: &BinaryExpression<'_>) -> bool {
+    // The lowest precedence an operand needs to print here without parentheses.
+    let mut min = match e.operator {
+        BinaryOperator::GreaterThan => Precedence::Shift,
+        BinaryOperator::ShiftRight | BinaryOperator::ShiftRightZeroFill => Precedence::Add,
+        _ => return false,
+    };
+    if p.has_dangling_comments(e.node_id()) {
+        return true;
+    }
+    // Look for what the right operand starts with.
+    let mut expr = &e.right;
     loop {
+        // Comments can end the line, or keep source parentheses.
+        if p.has_leading_or_trailing_comments(expr.node_id()) {
+            return true;
+        }
         expr = match expr {
             Expression::ParenthesizedExpression(e) => &e.expression,
-            Expression::BinaryExpression(e) => match e.operator {
-                BinaryOperator::GreaterThan
-                | BinaryOperator::ShiftRight
-                | BinaryOperator::ShiftRightZeroFill => return true,
-                // In `c < d >> e`, the `>>` also closes a list opened before `c`.
-                BinaryOperator::LessThan if is_right_shift(&e.right) => return true,
-                // `c | d > e` reads as the union type `c | d` followed by the closing `>`.
-                BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd => {
-                    if expr_has_closing_angle(&e.right, ctx) {
-                        return true;
-                    }
-                    &e.left
-                }
-                // Operators tighter than a shift parenthesize a left operand like `a >> b`.
-                operator if operator.precedence() <= Precedence::Shift => &e.left,
-                _ => return false,
-            },
-            Expression::LogicalExpression(e) => &e.left,
-            Expression::ConditionalExpression(e) => &e.test,
-            Expression::SequenceExpression(e) => {
-                return e.expressions.iter().any(|item| expr_has_closing_angle(item, ctx));
+            Expression::BinaryExpression(e)
+                if e.operator.precedence() >= min && e.operator != BinaryOperator::Exponential =>
+            {
+                min = e.operator.precedence();
+                &e.left
             }
-            // `(x) => c` reads as a function type, so the `>` can be in a bare arrow's body.
-            Expression::ArrowFunctionExpression(e) if !e.pife && !ctx.forbid_in() => {
-                let Some(body) = e.body.as_expression() else { return false };
-                body
+            match_member_expression!(Expression) => {
+                min = Precedence::Member;
+                expr.to_member_expression().object()
             }
-            _ => return false,
+            Expression::CallExpression(e) => {
+                min = Precedence::Member;
+                &e.callee
+            }
+            // As a member object or callee, a unary operation is parenthesized.
+            Expression::UnaryExpression(_) => return min == Precedence::Member,
+            // `a < b > as` does not parse, unlike with other names.
+            Expression::Identifier(ident) => {
+                return matches!(ident.name.as_str(), "as" | "satisfies");
+            }
+            // Minifying can print a string as a template.
+            Expression::StringLiteral(_) => return p.options.minify,
+            Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::NumericLiteral(_)
+            | Expression::BigIntLiteral(_)
+            | Expression::ThisExpression(_)
+            | Expression::NewExpression(_)
+            | Expression::ArrayExpression(_)
+            | Expression::ObjectExpression(_) => return false,
+            _ => return true,
         };
     }
 }
@@ -2810,7 +2852,12 @@ impl GenExpr for ImportExpression<'_> {
                 p.indent();
                 p.print_argument_start(self.source.node_id());
             }
-            self.source.print_expr(p, Precedence::Comma, Context::empty());
+            let items = [Some(&self.source), self.options.as_ref()];
+            if !(last_closing_angle(p, items.into_iter()) > 0
+                && try_print_closed_item(p, &self.source, None))
+            {
+                self.source.print_expr(p, Precedence::Comma, Context::empty());
+            }
             if let Some(options) = &self.options {
                 p.print_comma();
                 if has_comment {

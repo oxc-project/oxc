@@ -403,7 +403,7 @@ function printArguments(
   write(state, "(", CAT_OTHER);
 
   const { length } = args;
-  const lastClosingAngle = TS ? findLastClosingAngle(args, false) : 0;
+  const lastClosingAngle = TS ? findLastClosingAngle(args) : 0;
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);
 
@@ -419,7 +419,7 @@ function printArguments(
       inner.type === "AssignmentExpression"
       && (inner.left.type === "ArrayPattern" || inner.left.type === "ObjectPattern");
     const precedence = destructuring ? PREC_ASSIGN : PREC_COMMA;
-    printListItem(arg, state, precedence, i < lastClosingAngle);
+    printListItem(arg, state, precedence, CTX_NONE, i < lastClosingAngle);
   }
 
   writeWithMapEnd(state, ")", CAT_CLOSE_BRACKET, node.start, node.end, node);
@@ -643,7 +643,7 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
 
   const { elements } = node,
     { length } = elements;
-  const lastClosingAngle = TS ? findLastClosingAngle(elements, false) : 0;
+  const lastClosingAngle = TS ? findLastClosingAngle(elements) : 0;
 
   if (length > 2) {
     // 3 or more elements, each on its own line
@@ -654,7 +654,7 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
     // `printExpression` prints a spread too
     const firstElement = elements[0];
     if (firstElement !== null) {
-      printListItem(firstElement, state, PREC_COMMA, lastClosingAngle > 0);
+      printListItem(firstElement, state, PREC_COMMA, CTX_NONE, lastClosingAngle > 0);
     }
 
     for (let i = 1; i < length; i++) {
@@ -663,7 +663,9 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
       printIndent(state);
 
       const element = elements[i];
-      if (element !== null) printListItem(element, state, PREC_COMMA, i < lastClosingAngle);
+      if (element !== null) {
+        printListItem(element, state, PREC_COMMA, CTX_NONE, i < lastClosingAngle);
+      }
     }
 
     // A trailing hole needs a comma after it.
@@ -676,7 +678,7 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
     // 1 or 2 elements, on one line
     const firstElement = elements[0];
     if (firstElement !== null) {
-      printListItem(firstElement, state, PREC_COMMA, lastClosingAngle > 0);
+      printListItem(firstElement, state, PREC_COMMA, CTX_NONE, lastClosingAngle > 0);
     }
 
     if (length === 2) {
@@ -887,20 +889,10 @@ function printSequenceExpression(
   const innerCtx = wrap ? ctx & ~(CTX_FORBID_CALL | CTX_FORBID_IN) : ctx & ~CTX_FORBID_CALL;
   const { expressions } = node;
   const { length } = expressions;
-
-  const forbidIn = (innerCtx & CTX_FORBID_IN) !== 0;
-  const lastClosingAngle = TS ? findLastClosingAngle(expressions, forbidIn) : 0;
-
+  const lastClosingAngle = TS ? findLastClosingAngle(expressions) : 0;
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);
-    const expression = expressions[i];
-    if (TS && i < lastClosingAngle && hasOpenAngle(expression, forbidIn)) {
-      write(state, "(", CAT_OTHER);
-      printExpression(expression, state, PREC_LOWEST, innerCtx);
-      write(state, ")", CAT_CLOSE_BRACKET);
-    } else {
-      printExpression(expression, state, PREC_LOWEST, innerCtx);
-    }
+    printListItem(expressions[i], state, PREC_LOWEST, innerCtx, i < lastClosingAngle);
   }
 
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
@@ -908,25 +900,32 @@ function printSequenceExpression(
 
 /**
  * Print an item of a comma-separated list, in parentheses if it comes before the list's last
- * closing `>` and would leave a `<` open.
+ * closing `>` and would leave a `<` open. A spread keeps its `...` outside them.
+ * Port of `try_print_closed_item` in `gen.rs`.
  *
- * @param item - Argument or array element
+ * @param item - Argument, array element or sequence expression
  * @param state - Printer state
  * @param precedence - Precedence to print the item at
+ * @param ctx - Context flags
  * @param beforeClosingAngle - Whether a later item has a closing `>`, only ever `true` for TS
  */
 function printListItem(
   item: ESTree.Expression | ESTree.SpreadElement,
   state: State,
   precedence: number,
+  ctx: number,
   beforeClosingAngle: boolean,
 ): void {
-  if (TS && beforeClosingAngle && hasOpenAngle(item, false)) {
+  if (TS && beforeClosingAngle && hasAngle(item, false)) {
+    if (item.type === "SpreadElement") {
+      writeWithMap(state, "...", CAT_OTHER, item.start, item.end, item);
+      item = item.argument;
+    }
     write(state, "(", CAT_OTHER);
-    printExpression(item, state, precedence, CTX_NONE);
+    printExpression(item, state, PREC_LOWEST, CTX_NONE);
     write(state, ")", CAT_CLOSE_BRACKET);
   } else {
-    printExpression(item, state, precedence, CTX_NONE);
+    printExpression(item, state, precedence, ctx);
   }
 }
 
@@ -937,141 +936,142 @@ function printListItem(
  * Port of `last_closing_angle` in `gen.rs`.
  *
  * @param items - Items of the list
- * @param forbidIn - Whether the list is in a `for` init, where arrows are parenthesized
  * @returns Index of that item, or 0 if there is none
  */
 function findLastClosingAngle(
   items: readonly (ESTree.Expression | ESTree.SpreadElement | null)[],
-  forbidIn: boolean,
 ): number {
   for (let i = items.length - 1; i > 0; i--) {
     const item = items[i];
-    if (item !== null && item.type !== "SpreadElement" && hasClosingAngle(item, forbidIn)) return i;
+    if (item !== null && hasAngle(item, true)) return i;
   }
   return 0;
 }
 
 /**
- * Whether printing `expression` unparenthesized can leave a `<` open, which TypeScript might pair
- * with a later `>` as type arguments.
- * Port of `expr_has_open_angle` in `gen.rs`.
+ * Whether `expression` prints with an unparenthesized `<` which TypeScript could read as opening
+ * type arguments, or with `closing`, with a `>` which could close them.
+ * Type syntax has to run unbroken between the two, so a `<` only counts after the last operator
+ * which is not type syntax, and a `>` only before the first.
+ * It errs towards `true`, which only costs a pair of parentheses.
+ * Port of `has_angle` in `gen.rs`.
  *
- * @param expression - Expression, or a spread, which never needs it
- * @param forbidIn - Whether the expression is in a `for` init, where arrows are parenthesized
+ * @param expression - Expression or spread
+ * @param closing - Whether to look for a closing `>` rather than a `<`
  */
-export function hasOpenAngle(
+export function hasAngle(
   expression: ESTree.Expression | ESTree.SpreadElement,
-  forbidIn: boolean,
+  closing: boolean,
 ): boolean {
-  // A sequence which is itself an item of a sequence prints its items without parentheses
-  if (expression.type !== "SpreadElement") {
-    const inner = withoutParens(expression);
-    if (inner.type === "SequenceExpression") {
-      return inner.expressions.some((item) => hasOpenAngle(item, forbidIn));
-    }
-  }
-
+  // Long operator chains lean left, so only the other operand recurses
   for (;;) {
     switch (expression.type) {
       case "ParenthesizedExpression":
-        // Parens around an arrow are printed (Oxc `pife`), so they close its body
+        // Parens around an arrow are printed (Oxc `pife`), so they end the search
         if (withoutParens(expression).type === "ArrowFunctionExpression") return false;
         expression = expression.expression;
         break;
-      case "ArrowFunctionExpression":
-        if (forbidIn || expression.body.type === "BlockStatement") return false;
-        expression = expression.body;
-        break;
       case "BinaryExpression": {
-        const { operator } = expression;
-        if (operator === "<") return true;
         // Private-in is a separate node type in Rust, which the Rust walk stops at
         if (expression.left.type === "PrivateIdentifier") return false;
-        // `|` and `&` join types, so the `<` can be on either side of them.
-        // Long chains lean left, so only the right side recurses.
-        if (operator === "|" || operator === "&") {
-          if (hasOpenAngle(expression.right, forbidIn)) return true;
-          expression = expression.left as ESTree.Expression;
+        const { operator } = expression;
+        if (closing) {
+          if (closesTypeArguments(expression as ESTree.BinaryExpression)) return true;
+          if (hasAngle(expression.right, true)) return true;
+        } else if (operator === "<") {
+          return true;
+        } else if (operator === "|" || operator === "&") {
+          if (hasAngle(expression.right, false)) return true;
+        } else if (operator !== ">") {
+          // The rest parenthesize a `<` operand, or are not type syntax
+          if (BIN_PRECEDENCE[operator] >= PREC_COMPARE) return false;
+          // Looser operators than `<` print it bare on their right
+          expression = expression.right;
           break;
         }
-        // Tighter operators parenthesize a right operand like `b < c`
-        if (BIN_PRECEDENCE[operator] >= PREC_COMPARE) return false;
-        expression = expression.right as ESTree.Expression;
-        break;
-      }
-      case "LogicalExpression":
-      case "AssignmentExpression":
-        expression = expression.right;
-        break;
-      case "ConditionalExpression":
-        expression = expression.alternate;
-        break;
-      case "YieldExpression":
-        if (expression.argument == null) return false;
-        expression = expression.argument;
-        break;
-      default:
-        return false;
-    }
-  }
-}
-
-/**
- * Whether an expression is a `>>` or `>>>` operation, which closes two type argument lists.
- * Port of `is_right_shift` in `gen.rs`.
- *
- * @param expression - Expression, ignoring parentheses
- */
-export function isRightShift(expression: ESTree.Expression): boolean {
-  const inner = withoutParens(expression);
-  return inner.type === "BinaryExpression" && (inner.operator === ">>" || inner.operator === ">>>");
-}
-
-/**
- * Whether `expression` has an unparenthesized `>`, `>>` or `>>>` which TypeScript could read as
- * closing a type argument list opened before it.
- * Port of `expr_has_closing_angle` in `gen.rs`.
- *
- * @param expression - Expression to check
- * @param forbidIn - Whether the expression is in a `for` init, where arrows are parenthesized
- */
-export function hasClosingAngle(expression: ESTree.Expression, forbidIn: boolean): boolean {
-  // Loops to keep long operator chains off the call stack
-  for (;;) {
-    switch (expression.type) {
-      case "ParenthesizedExpression":
-        if (withoutParens(expression).type === "ArrowFunctionExpression") return false;
-        expression = expression.expression;
-        break;
-      case "ArrowFunctionExpression":
-        // `(x) => c` reads as a function type, so the `>` can be in the body
-        if (forbidIn || expression.body.type === "BlockStatement") return false;
-        expression = expression.body;
-        break;
-      case "BinaryExpression": {
-        const { operator } = expression;
-        if (operator === ">" || operator === ">>" || operator === ">>>") return true;
-        // In `c < d >> e`, the `>>` also closes a list opened before `c`
-        if (operator === "<" && isRightShift(expression.right)) return true;
-        // `c | d > e` reads as the union type `c | d` followed by the closing `>`
-        if ((operator === "|" || operator === "&") && hasClosingAngle(expression.right, forbidIn)) {
-          return true;
-        }
-        // Operators tighter than a shift parenthesize a left operand like `a >> b`
-        if (BIN_PRECEDENCE[operator] > BIN_PRECEDENCE[">>"]) return false;
+        // `>` closes an inner list, and `|` and `&` join types
         expression = expression.left as ESTree.Expression;
         break;
       }
       case "LogicalExpression":
-        expression = expression.left;
+        expression = closing ? expression.left : expression.right;
         break;
       case "ConditionalExpression":
-        expression = expression.test;
+        expression = closing ? expression.test : expression.alternate;
+        break;
+      case "AssignmentExpression":
+        if (closing) return false;
+        expression = expression.right;
+        break;
+      case "SpreadElement":
+        expression = expression.argument;
+        break;
+      case "YieldExpression":
+        if (closing || expression.argument == null) return false;
+        expression = expression.argument;
+        break;
+      case "ArrowFunctionExpression":
+        // `(x) => c` reads as a function type
+        if (expression.body.type === "BlockStatement") return false;
+        expression = expression.body;
         break;
       case "SequenceExpression":
-        return expression.expressions.some((item) => hasClosingAngle(item, forbidIn));
+        return expression.expressions.some((item) => hasAngle(item, closing));
       default:
         return false;
+    }
+  }
+}
+
+/**
+ * Whether `node` is a `>`, `>>` or `>>>` which TypeScript can read as the end of type arguments,
+ * which it only does before a regular expression, a template, `(` or a new line.
+ * Port of `closes_type_arguments` in `gen.rs`. This printer writes no comments and never minifies.
+ *
+ * @param node - Binary expression
+ */
+export function closesTypeArguments(node: ESTree.BinaryExpression): boolean {
+  const { operator } = node;
+  if (operator !== ">" && operator !== ">>" && operator !== ">>>") return false;
+  // The lowest precedence an operand needs to print here without parentheses
+  let min = BIN_PRECEDENCE[operator] + 1;
+  // Look for what the right operand starts with
+  let expression: ESTree.Expression = node.right;
+  for (;;) {
+    switch (expression.type) {
+      case "ParenthesizedExpression":
+        expression = expression.expression;
+        break;
+      case "BinaryExpression": {
+        const precedence = BIN_PRECEDENCE[expression.operator];
+        if (precedence < min || expression.operator === "**") return true;
+        min = precedence;
+        expression = expression.left as ESTree.Expression;
+        break;
+      }
+      case "MemberExpression":
+        min = PREC_CALL;
+        expression = expression.object;
+        break;
+      case "CallExpression":
+        min = PREC_CALL;
+        expression = expression.callee;
+        break;
+      // As a member object or callee, a unary operation is parenthesized
+      case "UnaryExpression":
+        return min === PREC_CALL;
+      // `a < b > as` does not parse, unlike with other names
+      case "Identifier":
+        return expression.name === "as" || expression.name === "satisfies";
+      case "Literal":
+        return (expression as ESTree.RegExpLiteral).regex != null;
+      case "ThisExpression":
+      case "NewExpression":
+      case "ArrayExpression":
+      case "ObjectExpression":
+        return false;
+      default:
+        return true;
     }
   }
 }
@@ -1286,7 +1286,8 @@ function printImportExpression(
   }
 
   write(state, "(", CAT_OTHER);
-  printExpression(node.source, state, PREC_COMMA, CTX_NONE);
+  const beforeClosingAngle = TS && node.options != null && hasAngle(node.options, true);
+  printListItem(node.source, state, PREC_COMMA, CTX_NONE, beforeClosingAngle);
   if (node.options != null) {
     write(state, ", ", CAT_OTHER);
     printExpression(node.options, state, PREC_COMMA, CTX_NONE);

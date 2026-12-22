@@ -12,7 +12,7 @@ use oxc_data_structures::{code_buffer::CodeBuffer, stack::Stack};
 use oxc_ecmascript::with_number_literal;
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
-use oxc_span::{SourceType, Span};
+use oxc_span::{GetSpan, SourceType, Span};
 use oxc_str::CompactStr;
 use oxc_syntax::{
     class::ClassId,
@@ -1242,8 +1242,7 @@ impl<'a> Codegen<'a> {
                     .any(|item| self.has_leading_or_trailing_comments(item.node_id())));
         let last_closing_angle = r#gen::last_closing_angle(
             self,
-            arguments.iter().map(Argument::as_expression),
-            Context::empty(),
+            arguments.iter().map(|argument| Some(argument_value(argument))),
         );
         if !multiline && quoted_argument.is_none() {
             // The scan above ruled out comments on each argument. Spread and parentheses
@@ -1253,14 +1252,10 @@ impl<'a> Codegen<'a> {
                 if index != 0 {
                     self.print_comma_and_soft_space();
                 }
+                if index < last_closing_angle && self.try_print_closed_argument(argument) {
+                    continue;
+                }
                 match argument {
-                    _ if index < last_closing_angle
-                        && argument.as_expression().is_some_and(|e| {
-                            r#gen::leaves_angle_open(self, e, Context::empty())
-                        }) =>
-                    {
-                        self.wrap(true, |p| argument.print(p, ctx));
-                    }
                     // An opening parenthesis or comma already separates the name.
                     Argument::Identifier(ident) => {
                         let name = self.get_identifier_reference_name(ident);
@@ -1332,18 +1327,14 @@ impl<'a> Codegen<'a> {
                 && let Argument::StringLiteral(lit) = item
             {
                 self.print_string_literal(lit, false);
-            } else {
+            } else if index >= last_closing_angle || !self.try_print_closed_argument(item) {
                 // Without parentheses the trailing comment would attach to the type on reparse.
                 let wrap = dangling.is_some()
                     && index + 1 == arguments.len()
                     && matches!(
                         item,
                         Argument::TSAsExpression(_) | Argument::TSSatisfiesExpression(_)
-                    )
-                    || index < last_closing_angle
-                        && item
-                            .as_expression()
-                            .is_some_and(|e| r#gen::leaves_angle_open(self, e, Context::empty()));
+                    );
                 self.wrap(wrap, |p| item.print(p, ctx));
             }
             if index + 1 < arguments.len() {
@@ -1361,6 +1352,11 @@ impl<'a> Codegen<'a> {
             self.dedent();
             self.print_indent();
         }
+    }
+
+    fn try_print_closed_argument(&mut self, argument: &Argument<'_>) -> bool {
+        let spread = argument.is_spread().then(|| argument.span());
+        r#gen::try_print_closed_item(self, argument_value(argument), spread)
     }
 
     fn print_argument_start(&mut self, id: NodeId) {
@@ -1608,4 +1604,12 @@ impl<'a> Codegen<'a> {
     #[inline]
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
     fn add_source_mapping_for_private_name(&mut self, _span: Span, _name: &str) {}
+}
+
+/// The expression of a call argument, looking through `...`.
+fn argument_value<'a, 'b>(argument: &'b Argument<'a>) -> &'b Expression<'a> {
+    match argument {
+        Argument::SpreadElement(spread) => &spread.argument,
+        _ => argument.to_expression(),
+    }
 }

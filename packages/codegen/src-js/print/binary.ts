@@ -6,9 +6,8 @@ import { write } from "./write.ts";
 import {
   printPrivateInExpression,
   printExpression,
-  hasClosingAngle,
-  hasOpenAngle,
-  isRightShift,
+  closesTypeArguments,
+  hasAngle,
 } from "./expression.ts";
 import { BIN_PRECEDENCE, CTX_FORBID_IN, PADDED_BIN_OPERATORS } from "./operators.ts";
 import {
@@ -29,6 +28,7 @@ import type {
   LogicalOperator,
   ParenthesizedExpression,
   PrivateInExpression,
+  TSType,
 } from "../../../../npm/oxc-types/types.d.ts";
 
 /**
@@ -45,6 +45,8 @@ interface BinaryVisitor {
   operator: BinaryOperator | LogicalOperator;
   wrap: boolean;
   rightPrecedence: number;
+  /** Whether a `>` which could close type arguments follows this `|` or `&` chain */
+  closerFollows: boolean;
   parent: BinaryVisitor | null;
 }
 
@@ -77,6 +79,7 @@ export function printBinaryish(
     operator: node.operator,
     wrap: false,
     rightPrecedence: PREC_LOWEST,
+    closerFollows: false,
     parent: null,
   };
 
@@ -131,6 +134,7 @@ export function printBinaryish(
       operator: v.operator,
       wrap: false,
       rightPrecedence: PREC_LOWEST,
+      closerFollows: false,
       parent: v,
     };
 
@@ -221,43 +225,42 @@ function binCheckAndPrepare(
     ) {
       v.leftPrecedence = PREC_CALL;
     }
-  } else if (TS && typeAbsorbsOperator(left, eOperator)) {
-    // Without parentheses the operator becomes part of the type
-    v.leftPrecedence = PREC_COMPARE;
   } else if (TS && (eOperator === "|" || eOperator === "&")) {
-    // `|` and `&` also join types: `(a < b) | c > d` would reparse as `a<b | c> d`
-    const forbidIn = (v.ctx & CTX_FORBID_IN) !== 0;
-    if (hasClosingAngle(e.right, forbidIn) && hasOpenAngle(left, forbidIn)) {
+    if (leftType === "TSAsExpression" || leftType === "TSSatisfiesExpression") {
+      v.leftPrecedence = PREC_COMPARE;
+    }
+    // They also join types: `(a < b) | c > /d/` reads as `a<b | c> /d/`.
+    // A chain tells its left side about a closing `>`, to search each operand once.
+    const closerFollows = !v.wrap && v.parent !== null && v.parent.closerFollows;
+    v.closerFollows = closerFollows || hasAngle(e.right as Expression, true);
+    if (closerFollows && hasAngle(e.right as Expression, false)) v.rightPrecedence = PREC_PREFIX;
+    const isChain =
+      leftType === "BinaryExpression"
+      && ((left as BinaryExpression).operator === "|"
+        || (left as BinaryExpression).operator === "&");
+    if (v.closerFollows && !isChain && hasAngle(e.left as Expression, false)) {
       v.leftPrecedence = PREC_PREFIX;
     }
-  } else if (
-    TS
-    && (eOperator === ">" || eOperator === "<")
-    && leftType === "BinaryExpression"
-    && (left as BinaryExpression).operator === "<"
-    && (eOperator === ">" || isRightShift(e.right))
-  ) {
-    // Without parentheses TypeScript can reparse `(a < b) > c` as a generic call,
-    // tagged template or instantiation expression. Likewise `(a < b) < (c >> d)`,
-    // where `>>` closes two lists.
-    v.leftPrecedence = PREC_COMPARE;
+  } else if (TS && (eOperator === "<" || eOperator === ">")) {
+    // `(a < b) > /c/` reads as `a<b> /c/`, and `(a < b) < (c >> /d/)` as `a<b<c>> /d/`.
+    // In `(value as Type) < other`, `<` would extend the type.
+    const isAmbiguous =
+      leftType === "BinaryExpression" && (left as BinaryExpression).operator === "<"
+        ? closesTypeArguments(e as BinaryExpression) || hasAngle(e.right as Expression, true)
+        : eOperator === "<"
+          && (left.type === "TSAsExpression" || left.type === "TSSatisfiesExpression")
+          && takesTypeArguments(left.typeAnnotation);
+    if (isAmbiguous) v.leftPrecedence = PREC_COMPARE;
   }
 }
 
 /**
- * Whether `operator`, printed after `left`, would become part of its `as` or `satisfies` type.
- * Port of `type_absorbs_operator` in `binary_expr_visitor.rs`.
+ * Whether a `<` printed after `type` would be read as the start of its type arguments.
+ * Port of `takes_type_arguments` in `binary_expr_visitor.rs`.
  *
- * @param left - Left operand, with any parens unwrapped
- * @param operator - Operator which follows it
+ * @param type - Type of an `as` or `satisfies` expression
  */
-function typeAbsorbsOperator(left: Expression, operator: string): boolean {
-  if (left.type !== "TSAsExpression" && left.type !== "TSSatisfiesExpression") return false;
-  // `|` and `&` turn any type into a union or intersection
-  if (operator === "|" || operator === "&") return true;
-  if (operator !== "<") return false;
-  // `<` starts type arguments, unless the type cannot take any
-  const type = left.typeAnnotation;
+function takesTypeArguments(type: TSType): boolean {
   if (type.type === "TSTypeReference") return type.typeArguments == null;
   return !(
     type.type.endsWith("Keyword")
