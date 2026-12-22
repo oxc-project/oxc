@@ -52,6 +52,8 @@ fn test_comments_preserved_once_and_idempotent() {
         "function f() { return new.// keep\ntarget; }",
         "const o = { get /* open */ [/* key */ k /* end */] /* params */ () {} };",
         "const a = [.../* spread */ xs, /* end */];",
+        "[a, (/* before */ b, c /* after */), d];",
+        "[(// before\na, b // after\n)];",
         "const t = tag /* tag */ `value = ${x /* inner */}`;",
         "(x // trailing\n)++;",
         "++ /* outer */ (/* before */ x /* after */);",
@@ -675,6 +677,10 @@ fn assignment_and_expression_comments() {
 fn operand_comments_with_stripped_parentheses() {
     let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
     for (source, expected) in [
+        (
+            "[a,(/* before */b,c/* after */),d];",
+            "[\n\ta,\n\t(/* before */ b, c /* after */),\n\td\n];\n",
+        ),
         ("a = (b + c /* inner */) /* outer */ * d;", "a = (b + c /* inner */) * /* outer */ d;\n"),
         (
             "const z = ((x + y /* sum */) /* inner */) * (a + b // right\n);",
