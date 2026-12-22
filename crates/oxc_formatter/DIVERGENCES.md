@@ -538,25 +538,21 @@ and elsewhere moves it past the `)` (and the `;`), one `)` per pass where pairs 
 var
 /*c*/
 a = require("./a");
-var /*c*/
-  b = 1;
 
 // ours
 var
   /*c*/
   a = require("./a");
-var /*c*/
-  b = 1;
 
-// prettier (first pass; its second pass joins `var /*c*/ a`)
+// prettier (first pass, then its second pass)
 var /*c*/
   a = require("./a");
-var /*c*/ b = 1;
+var /*c*/ a = require("./a");
 ```
 
-The comments between a declaration's keyword and its first declarator keep their line breaks (`uniform-rule (comment line breaks kept)`):
-an own-line one keeps the break before it, so the declarators start on the next line, and a block one ending its line keeps the break after it.
-Prettier drops the break before on its first pass and the break after on its second, so its output is not a fixpoint.
+An own-line comment after a declaration's keyword keeps the break before it, so the declarators start on the next line.
+Prettier drops that break on its first pass and the break after it on its second, so its output is not a fixpoint.
+A tool reading lines sees another target too: `/* c8 ignore next */` covers the next line only when it is alone on its own.
 Not in a `for` head, whose declarations stay on the head's line.
 
 ## unary-cast-left-edge-parens

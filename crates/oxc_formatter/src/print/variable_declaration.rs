@@ -60,10 +60,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, VariableDeclaration<'a>> {
                 write!(f, declarations);
             }
         });
-        let after_keyword = comments_after_keyword(&declarations, f);
-        // An own-line comment after the keyword keeps the break before it (`var` + break + `/* c */` + break + `a = 1`):
-        // the declarators then start on their own line, see `comments_after_keyword`
-        let own_line = after_keyword.first().is_some_and(Comment::preceded_by_newline);
+        let own_line = has_own_line_comment_after_keyword(&declarations, f);
         write!(
             f,
             group(&format_args!(
@@ -75,20 +72,22 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, VariableDeclaration<'a>> {
     }
 }
 
-/// The comments between the keyword and the first declarator of a declaration outside a `for` head,
-/// which keep their line breaks (FORMATTER_POLICY "Comment placement"):
-/// an own-line one keeps the break before it, so the declarators start on the next line (`var` + break + `/* c */` + break + `a = 1`),
-/// and a block one ending its line keeps the break after it (`var /* c */` + break + `a = 1`).
-/// Empty in a `for` head.
-fn comments_after_keyword<'a>(
+/// Whether an own-line comment follows the keyword of a declaration outside a `for` head.
+/// It keeps the break before it, so the declarators start on the next line (`var` + break + `/* c */` + break + `a = 1`):
+/// on the keyword's line, the next pass joins `a` to it.
+fn has_own_line_comment_after_keyword<'a>(
     declarations: &AstNode<'_, 'a, ArenaVec<'a, VariableDeclarator<'a>>>,
     f: &JsFormatter<'_, 'a>,
-) -> &'a [Comment] {
+) -> bool {
     let is_for_head = matches!(declarations.parent(), AstNodes::VariableDeclaration(decl) if is_for_head_declaration(decl));
-    match declarations.iter().next() {
-        Some(first) if !is_for_head => f.context().comments().comments_before(first.span().start),
-        _ => &[],
-    }
+    !is_for_head
+        && declarations.iter().next().is_some_and(|first| {
+            f.context()
+                .comments()
+                .comments_before(first.span().start)
+                .first()
+                .is_some_and(Comment::preceded_by_newline)
+        })
 }
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, VariableDeclarator<'a>>> {
@@ -127,18 +126,12 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, Variab
             };
         }
 
-        let after_keyword = comments_after_keyword(self, f);
+        let own_line = has_own_line_comment_after_keyword(self, f);
         write!(
             f,
             indent(&format_once(|f| {
-                if after_keyword.first().is_some_and(Comment::preceded_by_newline) {
+                if own_line {
                     write!(f, hard_line_break());
-                } else if after_keyword
-                    .last()
-                    .is_some_and(|c| c.is_block() && c.followed_by_newline())
-                {
-                    // The leading pass ends it with a soft break, which must break here
-                    write!(f, expand_parent());
                 }
                 write!(f, first_declarator);
 

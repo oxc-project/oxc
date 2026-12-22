@@ -1,5 +1,5 @@
 // DIVERGENCES.md#declaration-keyword-comment-breaks
-// The comments between the keyword and the first declarator keep their line breaks
+// An own-line comment between the keyword and the first declarator keeps its line
 var
 /*istanbul ignore start*/
 _base = _interopRequireDefault(require("./base"))
@@ -8,10 +8,10 @@ _base = _interopRequireDefault(require("./base"))
 const
 /*c*/
 x = 1;
-var /*c*/
-  y = require("./y");
 
 // Unchanged
+var /*c*/
+  y = require("./y");
 var /*c*/ z = 1;
 var // c
   w = 1;
