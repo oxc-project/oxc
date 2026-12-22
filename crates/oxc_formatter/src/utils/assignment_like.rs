@@ -1013,7 +1013,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
                 if layout != AssignmentLikeLayout::SuppressedInitializer {
                     self.write_operator(f);
                     if !operator_line_run.is_empty() {
-                        write!(f, [FormatTrailingComments::Comments(operator_line_run)]);
+                        // Indented as the right-hand side: one behind a line comment of the left side starts a line
+                        write!(f, [indent(&FormatTrailingComments::Comments(operator_line_run))]);
                         if operator_line_run
                             .iter()
                             .any(|c| f.context().comments().is_suppression_comment(c))

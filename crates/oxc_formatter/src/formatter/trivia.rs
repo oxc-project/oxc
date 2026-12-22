@@ -83,7 +83,7 @@ use oxc_formatter_core::{SourceText, normalize_newlines_in};
 use oxc_span::Span;
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
 
-use crate::{JsLabels, write};
+use crate::{JsLabels, format_args, write};
 
 use super::prelude::*;
 
@@ -204,6 +204,48 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ContentBefore {
+    /// An opening delimiter, a JSX attribute's `=` or the `semi: false` guard's `;`:
+    /// what follows is glued to it, with no place for a line of its own
+    Opener,
+    /// An operator, a keyword, a `...`
+    Other,
+}
+
+/// What is written last on the current line, `None` at its start.
+fn content_before(elements: &[FormatElement<'_>]) -> Option<ContentBefore> {
+    let last = elements
+        .iter()
+        .rev()
+        .find(|element| !matches!(element, FormatElement::Tag(_) | FormatElement::ExpandParent))?;
+    let text = match last {
+        FormatElement::Space => return Some(ContentBefore::Other),
+        FormatElement::Token { text } | FormatElement::Text { text, .. } => text.as_str(),
+        _ => return None,
+    };
+    Some(if text.ends_with(['(', '[', '<', '{', '=', ';']) {
+        ContentBefore::Opener
+    } else {
+        ContentBefore::Other
+    })
+}
+
+/// Whether a line comment waits for the end of the line `elements` end on, or was just written there.
+/// `false` behind a soft line, only the printer knows if it breaks.
+fn ends_with_line_comment(elements: &[FormatElement<'_>]) -> bool {
+    for element in elements.iter().rev() {
+        match element {
+            FormatElement::Tag(Tag::EndLineSuffix) => return true,
+            FormatElement::Text { text, .. } if text.starts_with("//") => return true,
+            FormatElement::Line(_) | FormatElement::LineSuffixBoundary => return false,
+            FormatElement::Interned(interned) => return ends_with_line_comment(interned),
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Leading comments of the node at `span`, hoisted above a leading operator
 /// (binary-like chains and intersection types under `operatorPosition: start`).
 /// Union `|` chains apply the same rule with trailing-style rendering instead:
@@ -267,7 +309,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
             f: &mut JsFormatter<'_, 'a>,
         ) {
             let mut total_lines_before = 0;
-            let mut previous_comment: Option<&Comment> = None;
+            // Another pass may have left a line comment at the end of this line, nothing joins or passes it:
+            // `x = (b // c` + break + `); // d` -> `x = b; // c` + break + `// d`
+            let mut previous_comment: Option<&Comment> = f
+                .context()
+                .comments()
+                .printed_comments()
+                .last()
+                .filter(|comment| comment.is_line() && ends_with_line_comment(f.elements()));
 
             for comment in comments {
                 f.context_mut().comments_mut().increment_printed_count(comment);
@@ -322,7 +371,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
                     });
 
                     if comment.is_line() {
-                        write!(f, [line_suffix(&content), expand_parent()]);
+                        write!(
+                            f,
+                            [
+                                line_suffix(&format_args!(line_suffix_boundary(), content)),
+                                expand_parent()
+                            ]
+                        );
                     } else {
                         write!(f, [content]);
                     }

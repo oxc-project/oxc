@@ -1,0 +1,29 @@
+// DIVERGENCES.md#line-comments-apart
+x = (b // inner
+); // outer
+x = (b // inner
+); /* outer */
+const y = b // inner
+; // outer
+export default (b // inner
+); // outer
+function f() {
+  return (b // inner
+  ); // outer
+}
+class A { p = (b // inner
+); // outer
+}
+o = { a: (b // inner
+) // outer
+, c };
+a // one
+.b // two
+.c; // three
+x // one
+= // two
+b;
+import a from "a" // one
+; // two
+for (x of /* a */ // b
+y); // c

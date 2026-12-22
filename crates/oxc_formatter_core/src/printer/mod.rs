@@ -199,6 +199,10 @@ impl<'a> Printer<'a> {
 
             FormatElement::LineSuffixBoundary => {
                 const HARD_BREAK: &FormatElement = &FormatElement::Line(LineMode::Hard);
+                // In a suffix being flushed: the pending ones are taken already
+                if self.state.line_suffix_flushed && stack.top_kind() == Some(TagKind::LineSuffix) {
+                    queue.push(HARD_BREAK);
+                }
                 self.flush_line_suffixes(queue, stack, indent_stack, Some(HARD_BREAK));
             }
 
@@ -404,9 +408,14 @@ impl<'a> Printer<'a> {
                     indent_stack.pop();
                 }
             }
-            FormatElement::Tag(tag @ (EndIndent | EndAlign | EndPrefix | EndLineSuffix)) => {
+            FormatElement::Tag(tag @ (EndIndent | EndAlign | EndPrefix)) => {
                 stack.pop(tag.kind())?;
                 indent_stack.pop();
+            }
+            FormatElement::Tag(EndLineSuffix) => {
+                stack.pop(TagKind::LineSuffix)?;
+                indent_stack.pop();
+                self.state.line_suffix_flushed = true;
             }
             FormatElement::Tag(tag @ EndDedent(mode)) => {
                 match mode {
@@ -570,6 +579,7 @@ impl<'a> Printer<'a> {
         let suffixes = self.state.line_suffixes.take_pending();
 
         if suffixes.len() > 0 {
+            self.state.line_suffix_flushed = false;
             // Print this line break element again once all the line suffixes have been flushed
             if let Some(line_break) = line_break {
                 queue.push(line_break);
@@ -1181,6 +1191,8 @@ struct PrinterState<'a> {
     line_width: usize,
     has_empty_line: bool,
     line_suffixes: LineSuffixes<'a>,
+    /// Whether the current flush of `line_suffixes` printed one already (see [FormatElement::LineSuffixBoundary])
+    line_suffix_flushed: bool,
     group_modes: GroupModes,
     analyzer: Analyzer<'a>,
     // Re-used queue to measure if a group fits. Optimisation to avoid re-allocating a new
@@ -1943,9 +1955,10 @@ mod tests {
         builders::{
             align, block_indent, dedent, dedent_to_root, embedded_root, empty_line,
             exact_line_breaks, group, hard_line_break, host_frame, host_part, if_group_breaks,
-            if_group_fits_on_line, indent, indent_if_group_breaks, line_suffix, literal_line_break,
-            mark_as_root, prefix_align, soft_block_indent, soft_line_break,
-            soft_line_break_or_space, space, space_align, text, token,
+            if_group_fits_on_line, indent, indent_if_group_breaks, line_suffix,
+            line_suffix_boundary, literal_line_break, mark_as_root, prefix_align,
+            soft_block_indent, soft_line_break, soft_line_break_or_space, space, space_align, text,
+            token,
         },
         format_args,
         format_element::{
@@ -3290,6 +3303,28 @@ two lines`,
         );
 
         assert_eq!(printed.as_code(), "[1, 2, 3]; // trailing");
+    }
+
+    #[test]
+    fn boundary_inside_line_suffix_keeps_suffixes_apart() {
+        let allocator = Allocator::default();
+        let comment = test_format_with(|f| {
+            write!(f, [line_suffix_boundary(), space(), token("// c")]);
+        });
+        let printed = format_simple(
+            &allocator,
+            &format_args!(
+                token("a"),
+                line_suffix(&comment),
+                token(";"),
+                line_suffix(&comment),
+                hard_line_break(),
+                token("b"),
+                line_suffix(&comment),
+            ),
+        );
+
+        assert_eq!(printed.as_code(), "a; // c\n// c\nb // c");
     }
 
     #[test]
