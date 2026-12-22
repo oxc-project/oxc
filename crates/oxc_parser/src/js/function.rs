@@ -46,7 +46,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
         let (directives, statements) =
             self.context(Context::Return, Context::TopLevel | Context::Decorator, |p| {
-                p.parse_directives_and_statements(/* in_ts_namespace_body */ false)
+                p.parse_directives_and_statements(StatementContext::StatementList)
             });
 
         self.state.cover_depth = cover_depth;

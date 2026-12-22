@@ -1,5 +1,5 @@
-commit: e4a5a93b
+commit: 3bdf15a6
 
 minifier_test262 Summary:
-AST Parsed     : 45293/45293 (100.00%)
-Positive Passed: 45293/45293 (100.00%)
+AST Parsed     : 45400/45400 (100.00%)
+Positive Passed: 45400/45400 (100.00%)

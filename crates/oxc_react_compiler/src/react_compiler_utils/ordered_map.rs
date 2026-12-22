@@ -12,14 +12,13 @@
 //! [`FxIndexMap`]: crate::react_compiler_utils::FxIndexMap
 //! [`FxIndexSet`]: crate::react_compiler_utils::FxIndexSet
 
-use std::alloc::Layout;
-use std::fmt;
-use std::hash::Hash;
+use std::{alloc::Layout, fmt, hash::Hash};
+
+use rustc_hash::FxHashMap;
 
 use oxc_allocator::{
     Allocator, ArenaHashMap, ArenaVec, CloneIn, CloneInOptions, clone_in::clone_in_alloc_size,
 };
-use rustc_hash::FxHashMap;
 
 /// Insertion-ordered map with O(1) keyed lookup. Mirrors the subset of the
 /// `IndexMap` API used by the HIR. Keys are `Copy` (all current keys are ids).
@@ -38,6 +37,13 @@ impl<K, V> Default for OrderedMap<K, V> {
 }
 
 impl<K: Copy + Eq + Hash, V> OrderedMap<K, V> {
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            entries: Vec::with_capacity(capacity),
+            index: FxHashMap::with_capacity_and_hasher(capacity, Default::default()),
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -106,6 +112,21 @@ impl<K: Copy + Eq + Hash, V> OrderedMap<K, V> {
         for (i, (k, _)) in self.entries.iter().enumerate() {
             self.index.insert(*k, i);
         }
+    }
+
+    /// Remove `key` in O(1) by swapping with the last entry (does not preserve order).
+    pub fn swap_remove(&mut self, key: &K) -> Option<V> {
+        let i = self.index.remove(key)?;
+        let (_, value) = self.entries.swap_remove(i);
+        if let Some((moved_k, _)) = self.entries.get(i) {
+            self.index.insert(*moved_k, i);
+        }
+        Some(value)
+    }
+
+    /// Consume the map and yield its values in insertion order.
+    pub fn into_values(self) -> impl Iterator<Item = V> {
+        self.entries.into_iter().map(|(_, v)| v)
     }
 
     /// Remove and yield all entries (the only range used is `..`).

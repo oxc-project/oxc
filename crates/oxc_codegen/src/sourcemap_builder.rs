@@ -84,6 +84,9 @@ pub struct SourcemapBuilder<'a> {
     /// Most calls to this method access positions in increasing order (e.g., when mapping source tokens linearly),
     /// so we can avoid unnecessary binary searches by advancing linearly from this cached index.
     last_line_lookup: u32,
+    // Positions in this interval are on the cached line and have ASCII columns.
+    last_line_start: u32,
+    last_line_ascii_len: u32,
 }
 
 impl<'a> SourcemapBuilder<'a> {
@@ -106,6 +109,8 @@ impl<'a> SourcemapBuilder<'a> {
             generated_line: 0,
             generated_column: 0,
             last_line_lookup: 0,
+            last_line_start: 0,
+            last_line_ascii_len: 0,
         }
     }
 
@@ -249,13 +254,28 @@ impl<'a> SourcemapBuilder<'a> {
 
     #[expect(clippy::cast_possible_truncation)]
     fn search_original_line_and_column(&mut self, position: u32) -> (u32, u32) {
+        // Positions before the cached line wrap past its length.
+        let column = position.wrapping_sub(self.last_line_start);
+        if column < self.last_line_ascii_len {
+            return (self.last_line_lookup, column);
+        }
         let original_line = self.search_original_line(position);
 
         // Store line index as starting point for next search
         self.last_line_lookup = original_line as u32;
 
         let line = &self.line_offset_tables.lines[original_line];
-        let mut original_column = position - line.byte_offset_to_start_of_line;
+        self.last_line_start = line.byte_offset_to_start_of_line;
+        self.last_line_ascii_len = if line.column_offsets_id.is_some() {
+            0
+        } else {
+            self.line_offset_tables
+                .lines
+                .get(original_line + 1)
+                .map_or(u32::MAX, |next| next.byte_offset_to_start_of_line)
+                - self.last_line_start
+        };
+        let mut original_column = position - self.last_line_start;
         if let Some(column_offsets_id) = line.column_offsets_id {
             let column_offsets = &self.line_offset_tables.column_offsets[column_offsets_id];
             if original_column >= column_offsets.byte_offset_to_first {
@@ -400,36 +420,28 @@ impl<'a> SourcemapBuilder<'a> {
             "the line a scan starts on should have the last token"
         );
 
+        // Short runs between mappings often contain only ASCII. Read the last
+        // word and discard bytes already accounted for by the previous mapping.
+        let delta = len - start_index;
+        if delta == 0 {
+            return;
+        }
+        if delta <= STRIDE
+            && let Some(bytes) = output.last_chunk::<STRIDE>()
+            && special_bytes(u64::from_le_bytes(*bytes) >> (8 * (STRIDE - delta))) == 0
+        {
+            self.generated_column += delta as u32;
+            self.last_generated_update = len;
+            return;
+        }
+
         // Find last line break
         let mut line_start_index = start_index;
         let mut idx = start_index;
         let mut last_line_is_ascii = true;
 
         while idx < len {
-            // Fast-forward over runs of "boring" bytes `STRIDE` at a time. The vast
-            // majority of output is ASCII that is neither a line break nor part of a
-            // Unicode char; such bytes don't change the line count or the last-line
-            // ASCII flag, so a run of them can be skipped in bulk instead of matched
-            // byte-by-byte. `special_bytes` detects, branchlessly, whether any byte of an
-            // 8-byte word is `\n`, `\r`, or non-ASCII; if none are, the whole word is skipped.
-            // Only whether the mask is zero matters here, so native byte order is fine.
-            while idx + STRIDE <= len {
-                let word = u64::from_ne_bytes(output[idx..idx + STRIDE].try_into().unwrap());
-                if special_bytes(word) != 0 {
-                    break;
-                }
-                idx += STRIDE;
-            }
-
-            // The word scan stops at a special byte within the next word, or at
-            // a tail shorter than STRIDE. Skip common ASCII bytes (space and above)
-            // without repeating the word scan for every byte.
-            while idx < len {
-                if !(b' '..=0x7f).contains(&output[idx]) {
-                    break;
-                }
-                idx += 1;
-            }
+            idx += Self::find_ascii_line_end(&output[idx..]);
             if idx >= len {
                 break;
             }
@@ -442,10 +454,6 @@ impl<'a> SourcemapBuilder<'a> {
                     if output.get(idx + 1) == Some(&b'\n') {
                         idx += 1;
                     }
-                }
-                _ if byte.is_ascii() => {
-                    idx += 1;
-                    continue;
                 }
                 LS_OR_PS_FIRST_BYTE => {
                     let next_two_bytes = output.get(idx + 1..idx + 3);
@@ -925,6 +933,8 @@ mod test {
         for prefix_len in 0..=24 {
             for (suffix, expected_line, expected_column) in [
                 ("", 0, prefix_len),
+                ("1234567\n", 1, 0),
+                ("12345678", 0, prefix_len + 8),
                 ("\txyz", 0, prefix_len + 4),
                 ("é😀", 0, prefix_len + 3),
                 ("\nxyz", 1, 3),
@@ -934,14 +944,18 @@ mod test {
                 ("\u{2029}xyz", 1, 3),
             ] {
                 let output = format!("{}{suffix}", "a".repeat(prefix_len as usize));
-                let mut builder = SourcemapBuilder::new(Path::new("x.js"), "");
-                builder.update_generated_line_and_column(output.as_bytes());
-                assert_eq!(
-                    (builder.generated_line, builder.generated_column),
-                    (expected_line, expected_column),
-                    "prefix length {prefix_len}, suffix {suffix:?}"
-                );
-                assert_eq!(builder.last_generated_update, output.len());
+                // Scan the whole output and then just the suffix after an earlier mapping.
+                for split in [0, prefix_len as usize] {
+                    let mut builder = SourcemapBuilder::new(Path::new("x.js"), "");
+                    builder.update_generated_line_and_column(&output.as_bytes()[..split]);
+                    builder.update_generated_line_and_column(output.as_bytes());
+                    assert_eq!(
+                        (builder.generated_line, builder.generated_column),
+                        (expected_line, expected_column),
+                        "prefix length {prefix_len}, suffix {suffix:?}, split {split}"
+                    );
+                    assert_eq!(builder.last_generated_update, output.len());
+                }
             }
         }
     }

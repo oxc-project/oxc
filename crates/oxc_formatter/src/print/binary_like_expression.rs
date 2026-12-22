@@ -101,6 +101,7 @@ impl<'a, 'b> BinaryLikeExpression<'a, 'b> {
             AstNodes::DoWhileStatement(stmt) => stmt.test().span() == self.span(),
             AstNodes::WhileStatement(stmt) => stmt.test().span() == self.span(),
             AstNodes::SwitchStatement(stmt) => stmt.discriminant().span() == self.span(),
+            AstNodes::WithStatement(stmt) => stmt.object().span() == self.span(),
             _ => false,
         }
     }

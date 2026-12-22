@@ -12,28 +12,22 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -13,29 +13,27 @@
- 
- const { tags, class: className = 'text-sm', title = undefined, isCategory = false } = Astro.props
+@@ -15,27 +15,29 @@
  ---
  
--{tags && Array.isArray(tags) && (
--  <>
+ {tags && Array.isArray(tags) && (
+   <>
 -    {title !== undefined && <span
 -      class="align-super font-normal underline underline-offset-4 decoration-2 dark:text-slate-400"
-+{tags && Array.isArray(tags) && <>
-+  {title !== undefined && <span
-+    class="align-super font-normal underline underline-offset-4 decoration-2 dark:text-slate-400"
-+  >
-+    {title}
-+  </span>}
-+  <ul class={className}>
-+    {tags.map((tag) => <li
-+      class="bg-gray-100 dark:bg-slate-700 inline-block mr-2 rtl:mr-0 rtl:ml-2 mb-2 py-0.5 px-2 lowercase font-medium"
-     >
+-    >
 -      {title}
 -    </span>}
--    <ul class={className}>
++    {title !== undefined && (
++      <span class="align-super font-normal underline underline-offset-4 decoration-2 dark:text-slate-400">
++        {title}
++      </span>
++    )}
+     <ul class={className}>
 -      {tags.map((tag) => <li
 -        class="bg-gray-100 dark:bg-slate-700 inline-block mr-2 rtl:mr-0 rtl:ml-2 mb-2 py-0.5 px-2 lowercase font-medium"
 -      >
@@ -48,22 +42,25 @@
 -          </a>
 -        )}
 -      </li>)}
--    </ul>
--  </>
--)}
-+      {!APP_BLOG?.tag?.isEnabled ? (
-+        tag.title
-+      ) : (
-+        <a
-+          href={getPermalink(tag.slug, isCategory ? 'category' : 'tag')}
-+          class="text-muted dark:text-slate-300 hover:text-primary dark:hover:text-gray-200"
++      {tags.map((tag) => (
++        <li
++          class="bg-gray-100 dark:bg-slate-700 inline-block mr-2 rtl:mr-0 rtl:ml-2 mb-2 py-0.5 px-2 lowercase font-medium"
 +        >
-+          {tag.title}
-+        </a>
-+      )}
-+    </li>)}
-+  </ul>
-+</>}
++          {!APP_BLOG?.tag?.isEnabled ? (
++            tag.title
++          ) : (
++            <a
++              href={getPermalink(tag.slug, isCategory ? 'category' : 'tag')}
++              class="text-muted dark:text-slate-300 hover:text-primary dark:hover:text-gray-200"
++            >
++              {tag.title}
++            </a>
++          )}
++        </li>
++      ))}
+     </ul>
+   </>
+ )}
 
 `````
 
@@ -86,29 +83,33 @@ export interface Props {
 const { tags, class: className = 'text-sm', title = undefined, isCategory = false } = Astro.props
 ---
 
-{tags && Array.isArray(tags) && <>
-  {title !== undefined && <span
-    class="align-super font-normal underline underline-offset-4 decoration-2 dark:text-slate-400"
-  >
-    {title}
-  </span>}
-  <ul class={className}>
-    {tags.map((tag) => <li
-      class="bg-gray-100 dark:bg-slate-700 inline-block mr-2 rtl:mr-0 rtl:ml-2 mb-2 py-0.5 px-2 lowercase font-medium"
-    >
-      {!APP_BLOG?.tag?.isEnabled ? (
-        tag.title
-      ) : (
-        <a
-          href={getPermalink(tag.slug, isCategory ? 'category' : 'tag')}
-          class="text-muted dark:text-slate-300 hover:text-primary dark:hover:text-gray-200"
+{tags && Array.isArray(tags) && (
+  <>
+    {title !== undefined && (
+      <span class="align-super font-normal underline underline-offset-4 decoration-2 dark:text-slate-400">
+        {title}
+      </span>
+    )}
+    <ul class={className}>
+      {tags.map((tag) => (
+        <li
+          class="bg-gray-100 dark:bg-slate-700 inline-block mr-2 rtl:mr-0 rtl:ml-2 mb-2 py-0.5 px-2 lowercase font-medium"
         >
-          {tag.title}
-        </a>
-      )}
-    </li>)}
-  </ul>
-</>}
+          {!APP_BLOG?.tag?.isEnabled ? (
+            tag.title
+          ) : (
+            <a
+              href={getPermalink(tag.slug, isCategory ? 'category' : 'tag')}
+              class="text-muted dark:text-slate-300 hover:text-primary dark:hover:text-gray-200"
+            >
+              {tag.title}
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
+  </>
+)}
 
 `````
 

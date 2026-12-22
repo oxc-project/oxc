@@ -183,7 +183,7 @@ fn parse_with_return(
 
     let mut program = ret.program;
     let source_text = program.source_text;
-    let mut module_record = ret.module_record;
+    let mut module_record = ret.module_record.unwrap();
     let mut diagnostics = ret.diagnostics;
 
     if options.show_semantic_errors == Some(true) {
@@ -229,6 +229,7 @@ fn parse_impl<'a>(source: Source<'a>, options: &ParserOptions) -> ParserReturn<'
         // Ident hashes are only consumed by semantic analysis, which this crate runs solely when
         // semantic errors are requested. Skip hashing otherwise to speed up parse-and-serialize.
         enable_ident_hashes: options.show_semantic_errors == Some(true),
+        build_module_record: true,
         ..ParseOptions::default()
     };
 

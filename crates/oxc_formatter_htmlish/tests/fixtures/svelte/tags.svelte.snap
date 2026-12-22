@@ -1,0 +1,42 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p>Hello {name}! {@html raw} {@render row(a)}</p>
+{@const   x = 1}
+{@debug a, b}{@debug}
+{let y = 2;}
+<p>{a}{b}</p>
+{#if a}
+{   @const x = 43   }
+{x}
+{/if}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<p>Hello {name}! {@html raw} {@render row(a)}</p>
+{@const   x = 1}
+{@debug a, b}{@debug}
+{let y = 2}
+<p>{a}{b}</p>
+{#if a}
+  {@const x = 43}
+  {x}
+{/if}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<p>Hello {name}! {@html raw} {@render row(a)}</p>
+{@const   x = 1}
+{@debug a, b}{@debug}
+{let y = 2}
+<p>{a}{b}</p>
+{#if a}
+  {@const x = 43}
+  {x}
+{/if}
+
+===================== End =====================

@@ -8,7 +8,10 @@ use oxc_span::{SourceType, Span};
 use oxc_str::{Ident, IdentHashSet};
 use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
 
-use crate::{CompressOptions, peephole::PlacementBindings, symbol_state::SymbolState};
+use crate::{
+    CompressOptions, comment_owners::PreservedComments, peephole::PlacementBindings,
+    symbol_state::SymbolState,
+};
 
 /// Compression pipeline selected for this run.
 #[derive(Clone, Copy)]
@@ -27,6 +30,8 @@ struct CompressionConfig {
     source_type: SourceType,
     options: CompressOptions,
     mode: CompressionMode,
+    /// Start offsets of calls marked `@__NOINLINE__`, shared across passes.
+    no_inline: FxHashSet<u32>,
 }
 
 /// Changes accumulated between two pass-completion boundaries. Live from
@@ -131,8 +136,9 @@ pub struct MinifierState<'a> {
     pub(crate) removed_lexicals: FxHashSet<(ScopeId, Ident<'a>)>,
 
     comment_moves: Option<Vec<(NodeId, NodeId)>>,
+    pub(crate) preserved_comments: PreservedComments,
 
-    /// Dense per-pass values, sparse persistent metadata, and optional
+    /// Dense per-pass values, persistent metadata, and optional
     /// reachability data indexed by semantic symbols.
     pub(crate) symbols: SymbolState<'a>,
 
@@ -178,10 +184,17 @@ impl<'a> MinifierState<'a> {
         allocator: &'a Allocator,
     ) -> Self {
         let source_type = program.source_type;
+        let no_inline = program
+            .comments
+            .iter()
+            .filter(|comment| comment.is_no_inline_annotation())
+            .map(|comment| comment.attached_to)
+            .collect();
         let symbols = SymbolState::new(source_type, &options, scoping, allocator);
         Self {
-            config: CompressionConfig { source_type, options, mode },
+            config: CompressionConfig { source_type, options, mode, no_inline },
             comment_moves: (!program.comments.is_empty()).then(Vec::new),
+            preserved_comments: PreservedComments::new(&program.comments),
             symbols,
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
@@ -210,6 +223,10 @@ impl<'a> MinifierState<'a> {
         !self.is_tree_shake_only() || !self.options().treeshake.property_write_side_effects
     }
 
+    pub(crate) fn is_no_inline(&self, span: Span) -> bool {
+        self.config.no_inline.contains(&span.start)
+    }
+
     pub(crate) fn options(&self) -> &CompressOptions {
         &self.config.options
     }
@@ -232,7 +249,13 @@ impl<'a> MinifierState<'a> {
         moves.sort_unstable_by_key(|&(from, _)| from);
         debug_assert!(moves.windows(2).all(|pair| pair[0].0 != pair[1].0));
         for comment in comments {
-            if comment.is_annotation() {
+            // Bundler directives follow the import argument. Other annotations
+            // can change the meaning of a different call if moved.
+            if comment.is_annotation()
+                && !comment.is_vite()
+                && !comment.is_webpack()
+                && !comment.is_turbopack()
+            {
                 continue;
             }
             let Some(mut owner) = comment.node_id.get() else { continue };

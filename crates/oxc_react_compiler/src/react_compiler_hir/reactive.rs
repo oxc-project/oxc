@@ -11,18 +11,16 @@
 //!
 //! Corresponds to the reactive types in `HIR.ts`.
 
-use std::fmt::Display;
-use std::fmt::Formatter;
-use std::fmt::Result as FmtResult;
+use std::fmt::{Display, Formatter, Result as FmtResult};
 
+use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, CloneInOptions};
+use oxc_ast::ast::LogicalOperator;
+use oxc_span::Span;
 use oxc_str::Ident;
 
 use crate::react_compiler_hir::{
     BlockId, EvaluationOrder, FunctionDirective, InstructionValue, ParamPattern, Place, ScopeId,
 };
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, CloneInOptions};
-use oxc_ast::ast::LogicalOperator;
-use oxc_span::Span;
 
 // =============================================================================
 // ReactiveFunction

@@ -1786,14 +1786,22 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Some(parameter_name)
     }
 
+    fn parse_signature_parameters(
+        &mut self,
+    ) -> (Option<ArenaBox<'a, TSThisParameter<'a>>>, ArenaBox<'a, FormalParameters<'a>>) {
+        self.context_remove(Context::Await, |parser| {
+            parser
+                .parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature)
+        })
+    }
+
     pub(super) fn parse_signature_member(
         &mut self,
         start: u32,
         kind: CallOrConstructorSignature,
     ) -> TSSignature<'a> {
         let type_parameters = self.parse_ts_type_parameters();
-        let (this_param, params) =
-            self.parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);
+        let (this_param, params) = self.parse_signature_parameters();
         if kind == CallOrConstructorSignature::Constructor
             && let Some(this_param) = &this_param
         {
@@ -1836,8 +1844,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.error(diagnostics::ts_property_or_signature_expected(first.span()));
         }
         let key = self.parse_property_name();
-        let (this_param, params) =
-            self.parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);
+        let (this_param, params) = self.parse_signature_parameters();
         let return_type = self.parse_ts_return_type_annotation();
         self.parse_type_member_semicolon();
 
@@ -1905,8 +1912,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
 
             let type_parameters = self.parse_ts_type_parameters();
-            let (this_param, params) = self
-                .parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);
+            let (this_param, params) = self.parse_signature_parameters();
             let return_type = self.parse_ts_return_type_annotation();
             self.parse_type_member_semicolon();
             TSSignature::new_ts_method_signature(

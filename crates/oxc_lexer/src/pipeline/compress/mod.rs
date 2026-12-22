@@ -1,9 +1,9 @@
 use std::{mem::MaybeUninit, slice};
 
-use oxc_simd::{Cpu, DynCpu, cpu_multiversion};
+use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
 use oxc_span::Span;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg_attr(target_arch = "wasm32", expect(unused_imports, reason = "not used on wasm32"))]
 use crate::PAD;
 use crate::token::{SPAN_SENTINELS, TokenKind, debug_assert_kind_bytes, tk};
 
@@ -44,36 +44,24 @@ pub fn compress(
     // On wasm32, linear memory never shrinks once grown. Count the exact staged
     // token upper bound from `token_start` instead of reserving `9 * src.len()`
     // bytes with geometric doubling.
-    #[cfg(target_arch = "wasm32")]
-    {
-        let mut staged = 0usize;
-        for blk in 0..block_count {
-            staged += bitmaps.token_start.block(blk, cpu).count_ones() as usize;
+    let capacity = cfg_select! {
+        target_arch = "wasm32" => {
+            (0..block_count)
+                .map(|block_idx| bitmaps.token_start.block(block_idx, cpu).count_ones() as usize)
+                .sum::<usize>()
+                + SPAN_SENTINELS
         }
-        let capacity = staged + SPAN_SENTINELS;
+        // Can't wrap: n + PAD fits in the source slice, and SPAN_SENTINELS is small
+        _ => src.len() + PAD + SPAN_SENTINELS,
+    };
+
+    // `grow_outputs` always gives both the same capacity
+    debug_assert_eq!(out_kinds.capacity(), out_spans.capacity());
+    if out_kinds.capacity() < capacity {
+        grow_outputs(out_kinds, out_spans, capacity);
+    } else {
         out_kinds.clear();
         out_spans.clear();
-        if out_kinds.capacity() < capacity {
-            *out_kinds = Vec::new();
-        }
-        if out_spans.capacity() < capacity {
-            *out_spans = Vec::new();
-        }
-        if out_kinds.capacity() < capacity {
-            out_kinds.reserve_exact(capacity);
-        }
-        if out_spans.capacity() < capacity {
-            out_spans.reserve_exact(capacity);
-        }
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        // Can't wrap: n + PAD fits in the source slice, and SPAN_SENTINELS is small.
-        let capacity = src.len() + PAD + SPAN_SENTINELS;
-        out_kinds.clear();
-        out_kinds.reserve(capacity);
-        out_spans.clear();
-        out_spans.reserve(capacity);
     }
 
     let spans = out_spans.spare_capacity_mut();
@@ -112,6 +100,28 @@ pub fn compress(
         out_spans.set_len(len);
     }
     w
+}
+
+/// Replace `out_kinds` and `out_spans` with empty `Vec`s with room for at least `capacity` items.
+#[cpu_version(Generic)]
+#[cold]
+#[inline(never)]
+fn grow_outputs(out_kinds: &mut Vec<TokenKind>, out_spans: &mut Vec<Span>, capacity: usize) {
+    // On wasm32, allocate exactly `capacity`. On other platforms, at least double the size,
+    // so reused `Tokens` don't reallocate every time they get a source a bit longer.
+    let new_capacity = cfg_select! {
+        target_arch = "wasm32" => capacity,
+        _ => capacity.max(out_kinds.capacity() * 2),
+    };
+
+    // Free the old buffers before allocating new ones, rather than reallocating.
+    // Their contents are stale, so copying them would be wasted work, and the allocator
+    // can reuse their space (in wasm linear memory, dlmalloc can coalesce them).
+    *out_kinds = Vec::new();
+    *out_spans = Vec::new();
+
+    *out_kinds = Vec::with_capacity(new_capacity);
+    *out_spans = Vec::with_capacity(new_capacity);
 }
 
 /// The kind slots as bytes, for the kernels to fill from the staged kinds.

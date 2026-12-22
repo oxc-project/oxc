@@ -27,8 +27,8 @@ use keywords::{kw_flush, kw_match_word};
 #[inline(never)]
 pub fn coalesce(
     lex: Lex,
-    kw_candidates: &mut [u32],
-    events: &mut [u32],
+    kw_candidates: &mut [u32; BATCH_SLOTS],
+    events: &mut [u32; BATCH_SLOTS],
     state: &mut LexState,
     cpu: impl Cpu,
 ) {
@@ -41,8 +41,8 @@ pub fn coalesce(
         // Classify clears these already; clearing here keeps kw_match inside the padding.
         word.clear_range(src.len(), block_count * 64 - 1, cpu);
     }
-    let kw_candidates = kw_candidates[..BATCH_SLOTS].as_mut_ptr();
-    let events = events[..BATCH_SLOTS].as_mut_ptr();
+    let kw_candidates = kw_candidates.as_mut_ptr();
+    let events = events.as_mut_ptr();
     let is_ts = options.ts;
     state.disambiguate.restart(cpu);
     // Events are collected branchlessly and handled per batch.

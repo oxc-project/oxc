@@ -15,12 +15,15 @@ use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOr
 use super::PeepholeOptimizations;
 
 impl<'a> PeepholeOptimizations {
-    pub fn init_symbol_value(decl: &VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn init_symbol_value(decl: &mut VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
         let Ancestor::VariableDeclarationDeclarations(declaration) = ctx.parent() else {
             unreachable!();
         };
         let declaration_kind = *declaration.kind();
         let BindingPattern::BindingIdentifier(ident) = &decl.id else { return };
+        if let Some(Expression::ObjectExpression(object)) = &mut decl.init {
+            Self::init_object_properties(ident, object, ctx);
+        }
         let symbol_id = ident.symbol_id();
         // An absent initializer can imply `undefined`, but only explicit
         // constants establish the falsy fact.
@@ -292,7 +295,7 @@ impl<'a> PeepholeOptimizations {
             return (allow_local && allow_closure)
                 .then(|| InitializedValue::StablePrimitive(init.value_type(ctx)));
         };
-        if allow_local && SymbolValue::can_inline_constant(&constant, references) {
+        if allow_local && SymbolValue::can_inline_constant(&constant, references, None) {
             return (allow_closure || Self::only_reachable_after_init(symbol_id, ctx))
                 .then_some(InitializedValue::Constant(constant));
         }
@@ -309,7 +312,7 @@ impl<'a> PeepholeOptimizations {
             .then_some(InitializedValue::Constant(constant))
     }
 
-    fn only_reachable_after_init(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn only_reachable_after_init(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         const MAX_SYMBOLS: usize = 32;
         const MAX_CALLER_REFERENCES: usize = 128;
 
@@ -458,9 +461,9 @@ impl<'a> PeepholeOptimizations {
         let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {
             return;
         };
-        if ident.name == "__proto__"
-            && matches!(ctx.parent(), Ancestor::ObjectPropertyValue(prop) if *prop.shorthand())
-        {
+        let shorthand =
+            matches!(ctx.parent(), Ancestor::ObjectPropertyValue(prop) if *prop.shorthand());
+        if ident.name == "__proto__" && shorthand {
             return;
         }
         match &symbol_value.initialized_value {
@@ -468,8 +471,23 @@ impl<'a> PeepholeOptimizations {
                 ctx.replace_identifier_read(ident, *name, *source);
             }
             Some(InitializedValue::Constant(constant))
-                if symbol_value
-                    .can_inline_initialized_constant(ctx.state.symbols.references(symbol_id)) =>
+                if symbol_value.can_inline_initialized_constant(
+                    ctx.state.symbols.references(symbol_id),
+                    // A shorthand property keeps printing the name as its key.
+                    Self::retained_name_len(symbol_id, ident.name, ctx).map(|len| {
+                        if shorthand {
+                            0
+                        } else {
+                            let needs_parens = matches!(
+                                ctx.parent(),
+                                Ancestor::BinaryExpressionLeft(parent)
+                                    if *parent.operator()
+                                        == oxc_syntax::operator::BinaryOperator::Exponential
+                            );
+                            len.saturating_sub(usize::from(needs_parens))
+                        }
+                    }),
+                ) =>
             {
                 let new_expr = ctx.value_to_expr(ident.span, constant.clone());
                 new_expr.set_node_id(ident.node_id());
@@ -477,5 +495,30 @@ impl<'a> PeepholeOptimizations {
             }
             _ => {}
         }
+    }
+
+    /// For a binding whose declaration stays in the output whatever its
+    /// references, the length its name is expected to print with; `None` when
+    /// the declaration can be removed. Export declarations and Script globals
+    /// keep their names unless top-level mangling is forced on a Script, while
+    /// other bindings, such as an exported local (`export { a as name }`), can
+    /// be renamed, so count them as one byte.
+    pub(super) fn retained_name_len(
+        symbol_id: SymbolId,
+        name: Ident<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<usize> {
+        let symbols = &ctx.state.symbols;
+        if !symbols.is_implicitly_observable(symbol_id) {
+            return None;
+        }
+        // Exported declaration names and Script-root names cannot be changed by
+        // the mangler. Other retained bindings may be shortened after
+        // compression, so use one byte as the conservative name length.
+        let scoping = ctx.scoping();
+        let keeps_name = symbols.is_exported_declaration(symbol_id)
+            || (ctx.source_type().is_script()
+                && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id());
+        Some(if keeps_name { name.len() } else { 1 })
     }
 }

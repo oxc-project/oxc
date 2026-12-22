@@ -695,6 +695,10 @@ impl<'a> VisitJs<'a> for ExplicitTypesChecker<'a, '_> {
         // ignore
     }
 
+    fn visit_tagged_template_expression(&mut self, _it: &TaggedTemplateExpression<'a>) {}
+
+    fn visit_template_literal(&mut self, _it: &TemplateLiteral<'a>) {}
+
     fn visit_new_expression(&mut self, it: &NewExpression<'a>) {
         // Constructor arguments are implementation details of the exported value,
         // not part of the module boundary. Still inspect the callee so class
@@ -1748,6 +1752,17 @@ mod test {
             ",
                 None,
             ),
+            (
+                "
+            import styled from 'styled-components';
+            export const Button = styled.button<{ $size: 'sm' | 'md' }>`
+              padding: ${({ $size }) => ($size === 'sm' ? '4px' : '8px')};
+            `;
+            ",
+                None,
+            ),
+            ("export const text = ((strings: TemplateStringsArray) => strings.join(''))`hello`;", None),
+            ("export const text = `value: ${x => x}`;", None),
         ];
 
         let fail = vec![

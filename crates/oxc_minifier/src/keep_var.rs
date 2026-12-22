@@ -46,6 +46,9 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
         }
     }
 
+    /// A `var` in an expression belongs to a function in it.
+    fn visit_expression(&mut self, _: &Expression<'a>) {}
+
     fn visit_block_statement(&mut self, it: &BlockStatement<'a>) {
         let prev = self.current_scope_id;
         if let Some(scope_id) = it.scope_id.get() {

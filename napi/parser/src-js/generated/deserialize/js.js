@@ -12,16 +12,17 @@ let uint8,
 
 const { fromCharCode } = String,
   { utf8Slice, latin1Slice } = Buffer.prototype,
+  // Arrays used by `deserializeStrSlow` for passing to `String.fromCharCode`.
+  // These arrays are reused over and over, avoiding allocating a new temporary array for each string.
   stringDecodeArrays = Array(65).fill(null);
 for (let i = 0; i <= 64; i++) stringDecodeArrays[i] = Array(i).fill(0);
 
 export const deserialize = (buffer, sourceText, sourceStartPos, sourceByteLen) =>
-  deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeRawTransferData);
-
-export const resetBuffer = () => {
-  // Clear buffer and source text strings to allow them to be garbage collected
-  uint8 = int32 = float64 = sourceText = sourceTextLatin = void 0;
-};
+    deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeRawTransferData),
+  resetBuffer = () => {
+    // Clear buffer and source text strings to allow them to be garbage collected
+    uint8 = int32 = float64 = sourceText = sourceTextLatin = void 0;
+  };
 
 const deserializeWith = (
     buffer,
@@ -4188,6 +4189,7 @@ const deserializeWith = (
     let type = deserializeCommentKind(pos + 17),
       start = int32[pos >> 2],
       end = int32[(pos >> 2) + 1],
+      // HTML comment discriminants equal their delimiter lengths (3 or 4).
       kind = uint8[pos + 17];
     return {
       type,
@@ -4579,6 +4581,25 @@ const deserializeWith = (
 
 function deserializeStrSlow(pos, len) {
   let end = pos + len,
+    // String which is within source text and ends at or before first non-ASCII character in source text
+    // is all ASCII. So slice it from `sourceTextLatin`.
+    //
+    // Note: Tried reducing this check to a single branch by making the comparison the equivalent of this Rust:
+    // `end.wrapping_sub(sourceStartPos) <= firstNonAsciiOffset`.
+    //
+    // The JS versions tried were:
+    // - `((end - sourceStartPos) >>> 0) <= firstNonAsciiOffset`
+    // - `((end - sourceStartPos) & 0x7FFF_FFFF) <= firstNonAsciiOffset`
+    // But it turned out that these are both slower by 5-10% on files which are all ASCII.
+    //
+    // `>>>` is slower as V8 can't assume result fits in an SMI (which is a 32-bit *signed* integer),
+    // as result could be greater or equal to `2 ** 31`. So it converts both the comparison's operands to `float64`s
+    // and does float compare (which is slower than integer compare).
+    //
+    // `& 0x7FFF_FFFF` is slower as it has a longer chain of data dependencies than the 2 independent
+    // branch comparisons.
+    //
+    // Both branches are very predictable, so 2 branches wins.
     isInSourceRegion = pos >= sourceStartPos;
   if (isInSourceRegion && end <= firstNonAsciiPos)
     return sourceTextLatin.substr(pos - sourceStartPos, len);

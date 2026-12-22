@@ -211,13 +211,14 @@ impl Oxc {
             allow_return_outside_function: parser_options.allow_return_outside_function,
             preserve_parens: parser_options.preserve_parens,
             allow_v8_intrinsics: parser_options.allow_v8_intrinsics,
+            build_module_record: true,
             ..ParseOptions::default()
         };
         let source = Source::from_str(source_text, source_type, allocator);
         let ParserReturn { program, diagnostics, module_record, .. } =
             source.parse_with_options(parser_options);
         self.diagnostics.extend(diagnostics);
-        (program, module_record)
+        (program, module_record.unwrap())
     }
 
     fn build_semantic<'a>(

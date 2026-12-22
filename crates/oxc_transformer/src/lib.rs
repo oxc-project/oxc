@@ -42,7 +42,7 @@ mod plugins;
 
 use common::{Common, class_transform::ClassTransform};
 use context::TraverseCtx;
-use decorator::Decorator;
+use decorator::{Decorator, DecoratorMode};
 use es2015::ES2015;
 use es2016::ES2016;
 use es2017::ES2017;
@@ -129,13 +129,28 @@ impl<'a> Transformer<'a> {
     }
 
     /// Run all configured transforms on `program` and return diagnostics and updated scoping.
+    ///
+    /// `scoping` must be built by [`SemanticBuilder`](oxc_semantic::SemanticBuilder) for
+    /// `program` as it is now. Among other things, its
+    /// [`has_decorators_or_auto_accessors`](Scoping::has_decorators_or_auto_accessors) decides
+    /// whether standard decorators are lowered: if code with decorators is added to `program`
+    /// after semantic analysis, those decorators are left as written.
     pub fn build_with_scoping(
         mut self,
         scoping: Scoping,
         program: &mut Program<'a>,
     ) -> TransformerReturn {
         let allocator = self.allocator;
-        let decorator_mode = self.decorator.mode();
+        let decorator_mode = self.decorator.mode(&self.env, &scoping);
+        if self.decorator.legacy
+            && self.decorator.lower.is_some()
+            && scoping.has_decorators_or_auto_accessors()
+        {
+            self.state.error(oxc_diagnostics::OxcDiagnostic::warn(
+                "When `decorator.legacy` is enabled, `decorator.lower` is ignored.",
+            ));
+        }
+        self.state.init_class_lowering(&self.env, decorator_mode);
 
         let ast_builder = AstBuilder::from_program(allocator, program);
 
@@ -175,9 +190,9 @@ impl<'a> Transformer<'a> {
             x2_es2022: ES2022::new(
                 self.env.es2022.top_level_await,
                 self.state.class_transform,
+                decorator_mode,
                 !self.typescript.allow_declare_fields
                     || self.typescript.remove_class_fields_without_initializer,
-                decorator_mode.is_legacy(),
             ),
             x2_es2021: ES2021::new(self.env.es2021),
             x2_es2020: ES2020::new(self.env.es2020),
@@ -341,7 +356,10 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
     fn enter_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
         // Record ownership before decorators or TypeScript rewrite the class.
         if self.x0_typescript.is_some()
-            || matches!(ctx.state.class_transform, ClassTransform::ClassProperties { .. })
+            || matches!(
+                ctx.state.class_transform,
+                ClassTransform::ClassProperties { .. } | ClassTransform::StandardDecorators { .. }
+            )
         {
             ctx.state.record_class_lowering(class);
         }
@@ -349,6 +367,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.enter_class(class, ctx);
         }
+        self.x2_es2022.enter_class(class, ctx);
     }
 
     fn exit_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -424,13 +443,14 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
             expr,
             Expression::ArrowFunctionExpression(_)
                 | Expression::AwaitExpression(_)
-                | Expression::CallExpression(_)
                 | Expression::ClassExpression(_)
                 | Expression::FunctionExpression(_)
                 | Expression::JSXElement(_)
                 | Expression::JSXFragment(_)
                 | Expression::YieldExpression(_)
-        ) {
+        ) || (matches!(expr, Expression::CallExpression(_))
+            && self.x1_jsx.has_pending_signature())
+        {
             self.exit_expression_impl(expr, ctx);
         }
     }
@@ -695,6 +715,8 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
                 | Statement::TSExportAssignment(_)
         ) {
             self.enter_statement_impl(stmt, ctx);
+        } else if self.x2_es2022.needs_all_statement_entry() {
+            self.x2_es2022.enter_statement(stmt, ctx);
         }
     }
 
@@ -823,6 +845,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         self.decorator.enter_decorator(node, ctx);
+        self.x2_es2022.enter_decorator(node, ctx);
     }
 
     fn enter_formal_parameter_rest(
@@ -859,6 +882,7 @@ impl<'a> TransformerImpl<'a> {
             typescript.exit_statement(stmt, ctx);
         }
         self.decorator.exit_statement(stmt, ctx);
+        self.x2_es2022.exit_statement(stmt, ctx);
         self.x2_es2018.exit_statement(stmt, ctx);
         self.x2_es2017.exit_statement(stmt, ctx);
     }

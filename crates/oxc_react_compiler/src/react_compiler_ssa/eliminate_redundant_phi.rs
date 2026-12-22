@@ -4,11 +4,10 @@ use rustc_hash::FxHashSet;
 
 use oxc_index::IndexVec;
 
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::*;
-
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
+use crate::{
+    react_compiler_hir::{environment::Environment, visitors, *},
+    react_compiler_ssa::enter_ssa::placeholder_function,
+};
 
 // =============================================================================
 // Rewrite map
@@ -39,11 +38,28 @@ fn rewrite_place(place: &mut Place, rewrites: &Rewrites) {
     }
 }
 
+/// A chain of phi eliminations needs an initial redundant phi before any
+/// operands are rewritten. Without one, the rewrite map would stay empty.
+fn redundant_phi_operand(phi: &Phi<'_>) -> Option<IdentifierId> {
+    let mut ids =
+        phi.operands.iter().map(|(_, p)| p.identifier).filter(|&id| id != phi.place.identifier);
+    let first = ids.next().unwrap_or(phi.place.identifier);
+    ids.all(|id| id == first).then_some(first)
+}
+
 // =============================================================================
 // Public entry point
 // =============================================================================
 
 pub fn eliminate_redundant_phi(func: &mut HirFunction, env: &mut Environment) {
+    if !std::iter::once(&*func).chain(env.functions.iter()).any(|f| {
+        f.body
+            .blocks
+            .values()
+            .any(|block| block.phis.iter().any(|phi| redundant_phi_operand(phi).is_some()))
+    }) {
+        return;
+    }
     let mut rewrites = Rewrites::new(env.identifiers.len());
     eliminate_redundant_phi_impl(func, env, &mut rewrites);
 }
@@ -90,23 +106,8 @@ fn eliminate_redundant_phi_impl(
                     rewrite_place(operand, rewrites);
                 }
 
-                // Find if the phi can be eliminated
-                let mut same: Option<IdentifierId> = None;
-                let mut is_redundant = true;
-                for (_, operand) in &phi.operands {
-                    if (same.is_some() && operand.identifier == same.unwrap())
-                        || operand.identifier == phi.place.identifier
-                    {
-                        continue;
-                    } else if same.is_some() {
-                        is_redundant = false;
-                        break;
-                    } else {
-                        same = Some(operand.identifier);
-                    }
-                }
-                if is_redundant {
-                    let same = same.expect("Expected phis to be non-empty");
+                if let Some(same) = redundant_phi_operand(phi) {
+                    assert_ne!(same, phi.place.identifier, "Expected a non-self phi operand");
                     rewrites.insert(phi.place.identifier, same);
                     false // remove this phi
                 } else {

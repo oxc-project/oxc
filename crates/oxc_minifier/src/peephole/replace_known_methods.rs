@@ -12,6 +12,7 @@ use oxc_ecmascript::{
 };
 use oxc_span::{GetSpan, SPAN};
 use oxc_str::{JSChar, JSStr, JSStrBuilder};
+use rustc_hash::FxHashSet;
 
 use crate::{TraverseCtx, generated::ancestor::Ancestor};
 
@@ -68,6 +69,9 @@ impl<'a> PeepholeOptimizations {
             "reverse" if arguments.is_empty() => Self::try_fold_array_reverse(object, ctx),
             "pow" => Self::try_fold_pow(*span, arguments, object, ctx),
             "of" => Self::try_fold_array_of(*span, arguments, object, ctx),
+            "keys" if ctx.is_global_expr("Object", object) => {
+                Self::try_fold_object_keys(*span, arguments, ctx)
+            }
             _ => None,
         };
         if let Some(replacement) = replacement {
@@ -146,6 +150,89 @@ impl<'a> PeepholeOptimizations {
         Some(Expression::new_array_expression(
             span,
             ArenaVec::from_iter_in(arguments.drain(..).map(ArrayExpressionElement::from), ctx),
+            ctx,
+        ))
+    }
+
+    /// `Object.keys({ b: 0, 1: 0 })` -> `["1", "b"]`
+    fn try_fold_object_keys(
+        span: Span,
+        arguments: &Arguments<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let [arg] = arguments.as_slice() else { return None };
+        let arg = arg.as_expression()?;
+        let elements = match arg {
+            Expression::ObjectExpression(object) => Self::object_literal_keys(object, ctx)?,
+            Expression::ArrayExpression(array) => {
+                if array.elements.iter().any(|e| e.is_spread() || e.may_have_side_effects(ctx)) {
+                    return None;
+                }
+                let mut buffer = itoa::Buffer::new();
+                let mut keys = ArenaVec::with_capacity_in(array.elements.len(), ctx);
+                for (i, element) in array.elements.iter().enumerate() {
+                    if !element.is_elision() {
+                        let name = Str::from_str_in(buffer.format(i), ctx);
+                        keys.push(ArrayExpressionElement::new_string_literal(
+                            SPAN, name, None, ctx,
+                        ));
+                    }
+                }
+                keys
+            }
+            Expression::RegExpLiteral(_) => ArenaVec::new_in(ctx),
+            _ if matches!(
+                arg.value_type(ctx),
+                ValueType::Number | ValueType::BigInt | ValueType::Boolean
+            ) && arg.is_literal_value(false, ctx)
+                && !arg.may_have_side_effects(ctx) =>
+            {
+                ArenaVec::new_in(ctx)
+            }
+            _ => return None,
+        };
+        Some(Expression::new_array_expression(span, elements, ctx))
+    }
+
+    fn object_literal_keys(
+        object: &ObjectExpression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<ArenaVec<'a, ArrayExpressionElement<'a>>> {
+        let mut seen = FxHashSet::default();
+        let mut keys = Vec::new();
+        for property in &object.properties {
+            let key = property.key()?;
+            if property.may_have_side_effects(ctx) {
+                return None;
+            }
+            let name = if let Some(expr) = key.as_expression() {
+                expr.evaluate_value(ctx)?.into_js_str(ctx)?
+            } else {
+                key.literal_name()?.into_js_str_in(ctx)
+            };
+            // Only a non-computed colon definition sets the prototype.
+            if name == "__proto__"
+                && !key.is_computed()
+                && matches!(property, ObjectPropertyKind::ObjectProperty(prop) if !prop.shorthand)
+            {
+                continue;
+            }
+            if !seen.insert(name) {
+                continue;
+            }
+            // Array indices precede other names, which retain their first insertion order.
+            // 2^32 - 1 is not an array index, so it can also stand for all non-index names.
+            let index = match name.as_bytes() {
+                [b'0'] => 0,
+                [b'1'..=b'9', ..] => name.as_str().and_then(|s| s.parse().ok()).unwrap_or(u32::MAX),
+                _ => u32::MAX,
+            };
+            keys.push((index, name));
+        }
+        keys.sort_by_key(|&(index, _)| index);
+        Some(ArenaVec::from_iter_in(
+            keys.into_iter()
+                .map(|(_, name)| ArrayExpressionElement::new_string_literal(SPAN, name, None, ctx)),
             ctx,
         ))
     }
@@ -562,6 +649,11 @@ impl<'a> PeepholeOptimizations {
         Cow::Owned(raw)
     }
 
+    /// Return the raw-text length when `value` is printed as a template literal.
+    pub fn escaped_template_literal_len(value: JSStr<'a>) -> usize {
+        Self::template_literal_raw_pieces(value).map(Self::template_literal_raw_len).sum()
+    }
+
     /// Whether escaping `value` as template literal raw text yields fewer than `limit` bytes.
     /// Stops counting once the length reaches `limit`.
     pub fn is_escaped_template_literal_shorter(value: JSStr<'a>, limit: usize) -> bool {
@@ -640,11 +732,18 @@ impl<'a> PeepholeOptimizations {
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
         let span = node.span();
-        let (name, object) = match node {
-            Expression::StaticMemberExpression(member) if !member.optional => {
+        let member = node.as_member_expression_mut()?;
+        if member.optional() {
+            return None;
+        }
+        if matches!(member.object(), Expression::ObjectExpression(_)) {
+            return Self::try_fold_object_property_access(member, ctx);
+        }
+        let (name, object) = match member {
+            MemberExpression::StaticMemberExpression(member) => {
                 (member.property.name.as_str(), &mut member.object)
             }
-            Expression::ComputedMemberExpression(member) if !member.optional => {
+            MemberExpression::ComputedMemberExpression(member) => {
                 let ComputedMemberExpression { expression, object, .. } = member.as_mut();
                 if let Expression::StringLiteral(string) = expression {
                     (string.value.as_str()?, object)
@@ -659,7 +758,7 @@ impl<'a> PeepholeOptimizations {
                     return Self::try_fold_integer_index_access(object, index, span, ctx);
                 }
             }
-            _ => return None,
+            MemberExpression::PrivateFieldExpression(_) => return None,
         };
         match object {
             Expression::Identifier(ident)

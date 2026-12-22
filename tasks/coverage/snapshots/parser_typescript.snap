@@ -1,9 +1,9 @@
-commit: 9cb19ed1
+commit: fa381208
 
 parser_typescript Summary:
-AST Parsed     : 10152/10158 (99.94%)
-Positive Passed: 10140/10158 (99.82%)
-Negative Passed: 1741/2832 (61.48%)
+AST Parsed     : 10153/10159 (99.94%)
+Positive Passed: 10141/10159 (99.82%)
+Negative Passed: 1746/2833 (61.63%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -734,8 +734,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationsImports4.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleExportsSelfReferenceCircularity.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleKeywordDeprecated.ts
@@ -1008,8 +1006,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/typeOfEnumAndVarRedeclarations.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/typeOnlyExportAsIfBody.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/typeParameterExplicitlyExtendsAny.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/typeParameterWithInvalidConstraintType.ts
@@ -1055,6 +1051,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/varNameConflictsWithImportInDifferentPartOfModule.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/variableDeclaratorResolvedDuringContextualTyping.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/varianceCycleDiscardedDiagnostics.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/varianceReferences.ts
 
@@ -1873,12 +1871,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/EnumDeclarations/parserEnumDeclaration3.d.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserCommaInTypeMemberList2.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock3.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock4.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/FunctionDeclarations/parserFunctionDeclaration3.ts
 
@@ -6212,6 +6204,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                         ──────────
    ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitInvalidExport.ts:2:3]
+ 1 │ if (false) {
+ 2 │   export var myClass = 0;
+   ·   ──────
+ 3 │ }
+   ╰────
+
   × Unexpected token
    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitInvalidExport.ts:5:1]
  4 │ export type MyClass = typeof myClass;
@@ -8263,6 +8263,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  8 │ }
    ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/exportInFunction.ts:2:5]
+ 1 │ function f() {
+ 2 │     export = 0;
+   ·     ──────
+   ╰────
+
   × Expected `}` but found `EOF`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/exportInFunction.ts:2:16]
  1 │ function f() {
@@ -8831,6 +8838,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │    declare function f() { }
    ·                         ▲
  3 │    export function f() { }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/functionsWithModifiersInBlocks1.ts:3:4]
+ 2 │    declare function f() { }
+ 3 │    export function f() { }
+   ·    ──────
+ 4 │    declare export function f() { }
    ╰────
 
   × TS(1029): 'export' modifier must precede 'declare' modifier.
@@ -10756,6 +10771,46 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │         interface Array<T> { x }
    ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts:2:5]
+ 1 │ {
+ 2 │     export { a } from "exportNamed";
+   ·     ──────
+ 3 │     export * from "exportStar";
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts:3:5]
+ 2 │     export { a } from "exportNamed";
+ 3 │     export * from "exportStar";
+   ·     ──────
+ 4 │     import { b } from "importNamed";
+   ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts:4:5]
+ 3 │     export * from "exportStar";
+ 4 │     import { b } from "importNamed";
+   ·     ──────
+ 5 │     import c = require("importEquals");
+   ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts:5:5]
+ 4 │     import { b } from "importNamed";
+ 5 │     import c = require("importEquals");
+   ·     ──────
+ 6 │     import "sideEffect";
+   ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts:6:5]
+ 5 │     import c = require("importEquals");
+ 6 │     import "sideEffect";
+   ·     ──────
+ 7 │ }
+   ╰────
+
   × Identifier `Kettle` has already been declared
     ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDuplicateIdentifiers.ts:20:14]
  19 │ 
@@ -10769,6 +10824,118 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·              ───┬──
     ·                 ╰── It can not be redeclared here
  25 │     member2 = 42;
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:3:5]
+ 2 │     namespace M { }
+ 3 │     export namespace N {
+   ·     ──────
+ 4 │         export interface I { }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:13:5]
+ 12 │ 
+ 13 │     export = M;
+    ·     ──────
+ 14 │ 
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:17:5]
+ 16 │     function foo() { }
+ 17 │     export * from "ambient";
+    ·     ──────
+ 18 │     export { foo };
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:18:5]
+ 17 │     export * from "ambient";
+ 18 │     export { foo };
+    ·     ──────
+ 19 │     export { baz as b } from "ambient";
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:19:5]
+ 18 │     export { foo };
+ 19 │     export { baz as b } from "ambient";
+    ·     ──────
+ 20 │     export default v;
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:20:5]
+ 19 │     export { baz as b } from "ambient";
+ 20 │     export default v;
+    ·     ──────
+ 21 │     export default class C { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:21:5]
+ 20 │     export default v;
+ 21 │     export default class C { }
+    ·     ──────
+ 22 │     export function bee() { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:22:5]
+ 21 │     export default class C { }
+ 22 │     export function bee() { }
+    ·     ──────
+ 23 │     import I = M;
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:23:5]
+ 22 │     export function bee() { }
+ 23 │     import I = M;
+    ·     ──────
+ 24 │     import I2 = require("foo");
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:24:5]
+ 23 │     import I = M;
+ 24 │     import I2 = require("foo");
+    ·     ──────
+ 25 │     import * as Foo from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:25:5]
+ 24 │     import I2 = require("foo");
+ 25 │     import * as Foo from "ambient";
+    ·     ──────
+ 26 │     import bar from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:26:5]
+ 25 │     import * as Foo from "ambient";
+ 26 │     import bar from "ambient";
+    ·     ──────
+ 27 │     import { baz } from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:27:5]
+ 26 │     import bar from "ambient";
+ 27 │     import { baz } from "ambient";
+    ·     ──────
+ 28 │     import "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:28:5]
+ 27 │     import { baz } from "ambient";
+ 28 │     import "ambient";
+    ·     ──────
+ 29 │ }
     ╰────
 
   × TS(1235): A namespace declaration is only allowed at the top level of a namespace or module.
@@ -10805,6 +10972,118 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  12 │     
     ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:3:5]
+ 2 │     namespace M { }
+ 3 │     export namespace N {
+   ·     ──────
+ 4 │         export interface I { }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:13:5]
+ 12 │ 
+ 13 │     export = M;
+    ·     ──────
+ 14 │ 
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:17:5]
+ 16 │     function foo() { }
+ 17 │     export * from "ambient";
+    ·     ──────
+ 18 │     export { foo };
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:18:5]
+ 17 │     export * from "ambient";
+ 18 │     export { foo };
+    ·     ──────
+ 19 │     export { baz as b } from "ambient";
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:19:5]
+ 18 │     export { foo };
+ 19 │     export { baz as b } from "ambient";
+    ·     ──────
+ 20 │     export default v;
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:20:5]
+ 19 │     export { baz as b } from "ambient";
+ 20 │     export default v;
+    ·     ──────
+ 21 │     export default class C { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:21:5]
+ 20 │     export default v;
+ 21 │     export default class C { }
+    ·     ──────
+ 22 │     export function bee() { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:22:5]
+ 21 │     export default class C { }
+ 22 │     export function bee() { }
+    ·     ──────
+ 23 │     import I = M;
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:23:5]
+ 22 │     export function bee() { }
+ 23 │     import I = M;
+    ·     ──────
+ 24 │     import I2 = require("foo");
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:24:5]
+ 23 │     import I = M;
+ 24 │     import I2 = require("foo");
+    ·     ──────
+ 25 │     import * as Foo from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:25:5]
+ 24 │     import I2 = require("foo");
+ 25 │     import * as Foo from "ambient";
+    ·     ──────
+ 26 │     import bar from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:26:5]
+ 25 │     import * as Foo from "ambient";
+ 26 │     import bar from "ambient";
+    ·     ──────
+ 27 │     import { baz } from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:27:5]
+ 26 │     import bar from "ambient";
+ 27 │     import { baz } from "ambient";
+    ·     ──────
+ 28 │     import "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:28:5]
+ 27 │     import { baz } from "ambient";
+ 28 │     import "ambient";
+    ·     ──────
+ 29 │ }
+    ╰────
+
   × TS(1235): A namespace declaration is only allowed at the top level of a namespace or module.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:2:5]
  1 │ function blah () {
@@ -10837,6 +11116,118 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  10 │ │   
  11 │ ╰─▶     }
  12 │     
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:4:9]
+ 3 │         namespace M { }
+ 4 │         export namespace N {
+   ·         ──────
+ 5 │             export interface I { }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:14:9]
+ 13 │ 
+ 14 │         export = M;
+    ·         ──────
+ 15 │ 
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:18:9]
+ 17 │         function foo() { }
+ 18 │         export * from "ambient";
+    ·         ──────
+ 19 │         export { foo };
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:19:9]
+ 18 │         export * from "ambient";
+ 19 │         export { foo };
+    ·         ──────
+ 20 │         export { baz as b } from "ambient";
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:20:9]
+ 19 │         export { foo };
+ 20 │         export { baz as b } from "ambient";
+    ·         ──────
+ 21 │         export default v;
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:21:9]
+ 20 │         export { baz as b } from "ambient";
+ 21 │         export default v;
+    ·         ──────
+ 22 │         export default class C { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:22:9]
+ 21 │         export default v;
+ 22 │         export default class C { }
+    ·         ──────
+ 23 │         export function bee() { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:23:9]
+ 22 │         export default class C { }
+ 23 │         export function bee() { }
+    ·         ──────
+ 24 │         import I = M;
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:24:9]
+ 23 │         export function bee() { }
+ 24 │         import I = M;
+    ·         ──────
+ 25 │         import I2 = require("foo");
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:25:9]
+ 24 │         import I = M;
+ 25 │         import I2 = require("foo");
+    ·         ──────
+ 26 │         import * as Foo from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:26:9]
+ 25 │         import I2 = require("foo");
+ 26 │         import * as Foo from "ambient";
+    ·         ──────
+ 27 │         import bar from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:27:9]
+ 26 │         import * as Foo from "ambient";
+ 27 │         import bar from "ambient";
+    ·         ──────
+ 28 │         import { baz } from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:28:9]
+ 27 │         import bar from "ambient";
+ 28 │         import { baz } from "ambient";
+    ·         ──────
+ 29 │         import "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:29:9]
+ 28 │         import { baz } from "ambient";
+ 29 │         import "ambient";
+    ·         ──────
+ 30 │     }
     ╰────
 
   × TS(1235): A namespace declaration is only allowed at the top level of a namespace or module.
@@ -15694,6 +16085,12 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  18 │ };
     ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/typeOnlyExportAsIfBody.ts:1:11]
+ 1 │ if (true) export type {};
+   ·           ──────
+   ╰────
+
   × Cannot assign to 'eval' in strict mode
    ╭─[typescript/tsc/testdata/tests/cases/compiler/unaryOperatorsInStrictMode.ts:3:3]
  2 │ 
@@ -16135,6 +16532,30 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │ with (ooo.eee.oo.ah_ah.ting.tang.walla.walla) { // error
    · ────
  4 │     bing = true; // no error
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/withStatementCommonJsEmit.ts:3:12]
+ 2 │ 
+ 3 │ with (obj) export let a;
+   ·            ──────
+ 4 │ with (obj) export let d = 1;
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/withStatementCommonJsEmit.ts:4:12]
+ 3 │ with (obj) export let a;
+ 4 │ with (obj) export let d = 1;
+   ·            ──────
+ 5 │ with (obj) var local = 2;
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/withStatementCommonJsEmit.ts:7:5]
+ 6 │ with (obj) {
+ 7 │     export let e;
+   ·     ──────
+ 8 │ }
    ╰────
 
   × 'with' statements are not allowed
@@ -25500,6 +25921,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ let;
    ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/exportNonInitializedVariablesInIfThenStatementNoCrash1.ts:4:1]
+ 3 │ if (true)
+ 4 │ export const cssExports: CssExports;
+   · ──────
+ 5 │ export default cssExports;
+   ╰────
+
   × Missing initializer in const declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/exportNonInitializedVariablesInIfThenStatementNoCrash1.ts:4:14]
  3 │ if (true)
@@ -28500,12 +28929,36 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Only 'readonly' modifier is allowed here.
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock1.ts:2:4]
+ 1 │ export function foo() {
+ 2 │    export var x = this;
+   ·    ──────
+ 3 │ }
+   ╰────
+
   × TS(1039): Initializers are not allowed in ambient contexts.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock2.ts:2:20]
  1 │ {
  2 │    declare var x = this;
    ·                    ────
  3 │ }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock3.ts:2:4]
+ 1 │ export function foo() {
+ 2 │    export function bar() {
+   ·    ──────
+ 3 │    }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock4.ts:2:4]
+ 1 │ {
+ 2 │    export function bar() {
+   ·    ──────
+ 3 │    }
    ╰────
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
@@ -32095,6 +32548,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │ subTitle:
    ╰────
   help: Add an initializer (e.g. ` = undefined`) here
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/labeledStatements/labeledStatementExportDeclarationNoCrash1.ts:5:1]
+ 4 │ subTitle:
+ 5 │ export const title: string
+   · ──────
+   ╰────
 
   × Missing initializer in const declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/labeledStatements/labeledStatementExportDeclarationNoCrash1.ts:5:14]

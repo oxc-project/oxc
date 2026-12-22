@@ -34,13 +34,16 @@ use serde::Deserialize;
 use oxc_allocator::{Address, ArenaBox, ArenaVec, GetAddress, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_diagnostics::OxcDiagnostic;
-use oxc_ecmascript::{BoundNames, ToJsString, WithoutGlobalReferenceInformation};
+use oxc_ecmascript::{BoundNames, PropName, ToJsString, WithoutGlobalReferenceInformation};
 use oxc_semantic::{ScopeFlags, ScopeId, SymbolFlags};
 use oxc_span::{GetSpan, SPAN};
 use oxc_traverse::{Ancestor, BoundIdentifier, MaybeBoundIdentifier, Traverse};
 
 use crate::{
-    common::helper_loader::{Helper, helper_call, helper_call_expr, helper_load},
+    common::{
+        duplicate::duplicate_expression,
+        helper_loader::{Helper, helper_call, helper_call_expr, helper_load},
+    },
     context::TraverseCtx,
     state::TransformState,
     utils::ast_builder::arrow_function_body_as_function_body_mut,
@@ -551,16 +554,15 @@ impl<'a> ObjectRestSpread<'a> {
 
         for prop in obj_expr.properties.drain(..) {
             if let ObjectPropertyKind::SpreadProperty(mut spread_prop) = prop {
-                Self::make_object_spread(&mut call_expr, &mut props, ctx);
                 let arg = spread_prop.argument.take_in(ctx);
-                call_expr.as_mut().unwrap().arguments.push(Argument::from(arg));
+                call_expr = Some(Self::make_object_spread(call_expr, &mut props, Some(arg), ctx));
             } else {
                 props.push(prop);
             }
         }
 
         if !props.is_empty() {
-            Self::make_object_spread(&mut call_expr, &mut props, ctx);
+            call_expr = Some(Self::make_object_spread(call_expr, &mut props, None, ctx));
         }
 
         let mut final_call = call_expr.unwrap();
@@ -569,34 +571,65 @@ impl<'a> ObjectRestSpread<'a> {
     }
 
     fn make_object_spread(
-        expr: &mut Option<ArenaBox<'a, CallExpression<'a>>>,
+        expr: Option<ArenaBox<'a, CallExpression<'a>>>,
         props: &mut ArenaVec<'a, ObjectPropertyKind<'a>>,
+        spread: Option<Expression<'a>>,
         ctx: &mut TraverseCtx<'a>,
-    ) {
-        let had_props = !props.is_empty();
+    ) -> ArenaBox<'a, CallExpression<'a>> {
+        let has_proto = expr.is_some()
+            && props.iter().any(|prop| {
+                matches!(prop, ObjectPropertyKind::ObjectProperty(_))
+                    && matches!(prop.prop_name(), Some(("__proto__", _)))
+            });
+        let len = props.len();
         let obj = Expression::new_object_expression(
             SPAN,
-            // Reserve maximize might be used space for new vec
-            mem::replace(props, ArenaVec::with_capacity_in(props.capacity() - props.len(), ctx)),
+            mem::replace(props, ArenaVec::with_capacity_in(props.capacity() - len, ctx)),
             ctx,
         );
-        let arguments = if let Some(call_expr) = expr.take() {
-            let arg = Expression::CallExpression(call_expr);
-            let arg = Argument::from(arg);
-            if had_props {
-                let empty_object = Expression::new_object_expression(SPAN, [], ctx);
-                ArenaVec::from_array_in(
-                    [arg, Argument::from(empty_object), Argument::from(obj)],
+        let (target, descriptors) = match expr {
+            None => (obj, None),
+            Some(call) if len == 0 => (Expression::CallExpression(call), None),
+            Some(call) if has_proto => {
+                // Keep the literal intact so accessor pairs and methods using `super` share
+                // a home object. Only reuse it for descriptors if it has other properties.
+                let (obj, descriptors) = if len == 1 {
+                    (obj, None)
+                } else {
+                    let (assignment, reference) = duplicate_expression(obj, false, ctx);
+                    (assignment, Some(reference))
+                };
+                // Reading the literal's prototype handles both null and ignored primitive values.
+                let proto = helper_call_expr(
+                    Helper::GetPrototypeOf,
+                    ArenaVec::from_value_in(Argument::from(obj), ctx),
                     ctx,
-                )
-            } else {
-                ArenaVec::from_value_in(arg, ctx)
+                );
+                let args = ArenaVec::from_array_in(
+                    [Argument::CallExpression(call), Argument::from(proto)],
+                    ctx,
+                );
+                let call = helper_call(Helper::SetPrototypeOf, args, ctx);
+                if descriptors.is_none() && spread.is_none() {
+                    return call;
+                }
+                (Expression::CallExpression(call), descriptors)
             }
-        } else {
-            ArenaVec::from_value_in(Argument::from(obj), ctx)
+            Some(call) => (Expression::CallExpression(call), Some(obj)),
         };
-        let new_expr = helper_call(Helper::ObjectSpread2, arguments, ctx);
-        expr.replace(new_expr);
+        // objectSpread2 copies descriptors at even indices and spreads values at odd indices.
+        let capacity = if descriptors.is_some() { 3 } else { 1 };
+        let mut arguments =
+            ArenaVec::with_capacity_in(capacity + usize::from(spread.is_some()), ctx);
+        arguments.push(Argument::from(target));
+        if let Some(obj) = descriptors {
+            arguments.push(Argument::new_object_expression(SPAN, [], ctx));
+            arguments.push(Argument::from(obj));
+        }
+        if let Some(arg) = spread {
+            arguments.push(Argument::from(arg));
+        }
+        helper_call(Helper::ObjectSpread2, arguments, ctx)
     }
 }
 

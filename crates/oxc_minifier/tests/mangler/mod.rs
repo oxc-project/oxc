@@ -553,6 +553,30 @@ fn reused_slot_becomes_live_in_a_nested_scope() {
         "function outer(slot_0) { return () => () => slot_1 => () => slot_0 + slot_1 }",
         &MangleOptions { debug: true, ..MangleOptions::default() },
     );
+    test(
+        "let first, second, third, last;
+         export const callbacks = [
+             outer => inner => outer + inner + first,
+             left => left + second,
+             right => right + first
+         ];",
+        "let slot_0, slot_1, slot_2, slot_3;
+         export const callbacks = [
+             slot_1 => slot_2 => slot_1 + slot_2 + slot_0,
+             slot_0 => slot_0 + slot_1,
+             slot_1 => slot_1 + slot_0
+         ];",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
+    test(
+        "try { fail(); } catch (err) { var hoisted = 1; }
+         { var hoisted; let local; use(local); }
+         var other, last; export {};",
+        "try { fail(); } catch (slot_1) { var slot_0 = 1; }
+         { var slot_0; let slot_1; use(slot_1); }
+         var slot_1, slot_2; export {};",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
 }
 
 #[test]
