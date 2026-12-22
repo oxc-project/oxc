@@ -306,20 +306,7 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
             p.add_unmapped_source_mapping();
         }
         p.print_str("else");
-        match alternate {
-            Statement::BlockStatement(block) => {
-                p.print_soft_space();
-                p.print_block_statement(block, ctx);
-                p.print_soft_newline();
-            }
-            Statement::IfStatement(if_stmt) => {
-                p.print_hard_space();
-                p.print_inline_leading_comments(if_stmt.node_id());
-                print_if(if_stmt, p, ctx);
-                p.print_trailing_comments(if_stmt.node_id());
-            }
-            stmt => p.print_body(stmt, ctx),
-        }
+        p.print_body(alternate, ctx);
     }
 }
 

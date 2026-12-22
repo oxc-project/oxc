@@ -610,6 +610,7 @@ impl Codegen<'_> {
         }
 
         if first.preceded_by_newline() || would_strand_comments(comments) {
+            self.clear_pending_indent_space();
             // Skip printing newline if this comment is already on a newline.
             if let Some(b) = self.last_byte() {
                 match b {
