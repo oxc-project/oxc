@@ -1271,7 +1271,10 @@ impl Scoping {
 
             for bindings in &mut cell.bindings {
                 bindings.retain(|_name, symbol_id| {
-                    let flags = *self.symbol_table.symbol_flags(*symbol_id);
+                    let flags = self.symbol_table.symbol_flags_mut(*symbol_id);
+                    if flags.contains(SymbolFlags::FunctionOverloadSignature) {
+                        flags.remove(SymbolFlags::FunctionOverloadSignature);
+                    }
                     !flags.intersects(
                         SymbolFlags::TypeAlias
                             | SymbolFlags::Interface
