@@ -192,7 +192,9 @@ export interface Oxfmtrc {
   /**
    * Specify the global whitespace sensitivity.
    *
-   * For Astro, it applies under `astro.compressHTML: "html"` and `"none"`; `"jsx"` lays out the template as JSX.
+   * For Astro, it applies in every `astro.compressHTML` mode.
+   * Under `"jsx"`, where whitespace with a line break renders nothing, `"ignore"` can drop a rendered space:
+   * `<p>a <i>x</i> b</p>` prints `a<i>x</i>b`.
    *
    * - Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
    * - Default: `"css"`
@@ -599,7 +601,9 @@ export interface FormatConfig {
   /**
    * Specify the global whitespace sensitivity.
    *
-   * For Astro, it applies under `astro.compressHTML: "html"` and `"none"`; `"jsx"` lays out the template as JSX.
+   * For Astro, it applies in every `astro.compressHTML` mode.
+   * Under `"jsx"`, where whitespace with a line break renders nothing, `"ignore"` can drop a rendered space:
+   * `<p>a <i>x</i> b</p>` prints `a<i>x</i>b`.
    *
    * - Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
    * - Default: `"css"`
