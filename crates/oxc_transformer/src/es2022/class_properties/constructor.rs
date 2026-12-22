@@ -101,11 +101,11 @@
 
 use std::iter;
 
-use oxc_allocator::{ArenaVec, ReplaceWith};
+use oxc_allocator::{ArenaVec, ReplaceWith, TakeIn};
 use rustc_hash::FxHashMap;
 
 use oxc_ast::ast::*;
-use oxc_ast_visit::{VisitJsMut, VisitMut, walk_js_mut};
+use oxc_ast_visit::{VisitJsMut, VisitMut, walk_js_mut, walk_mut};
 use oxc_span::SPAN;
 use oxc_str::Ident;
 use oxc_syntax::{
@@ -912,6 +912,36 @@ impl<'a, 'v> ConstructorSymbolRenamer<'a, 'v> {
 }
 
 impl<'a> VisitMut<'a> for ConstructorSymbolRenamer<'a, '_> {
+    fn visit_assignment_target_property(&mut self, property: &mut AssignmentTargetProperty<'a>) {
+        let AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(shorthand) = property
+        else {
+            return walk_mut::walk_assignment_target_property(self, property);
+        };
+
+        // Shorthand shares one identifier for the property key and the assignment target.
+        let key_name = shorthand.binding.name;
+        self.visit_assignment_target_property_identifier(shorthand);
+        if shorthand.binding.name == key_name {
+            return;
+        }
+
+        let span = shorthand.span;
+        let key = PropertyKey::new_static_identifier(shorthand.binding.span, key_name, self.ctx);
+        let target = AssignmentTarget::AssignmentTargetIdentifier(
+            self.ctx.alloc(shorthand.binding.take_in(self.ctx)),
+        );
+        let target = if let Some(init) = shorthand.init.take() {
+            AssignmentTargetMaybeDefault::new_assignment_target_with_default(
+                span, target, init, self.ctx,
+            )
+        } else {
+            AssignmentTargetMaybeDefault::from(target)
+        };
+        *property = AssignmentTargetProperty::new_assignment_target_property_property(
+            span, key, target, self.ctx,
+        );
+    }
+
     fn visit_binding_identifier(&mut self, ident: &mut BindingIdentifier<'a>) {
         let symbol_id = ident.symbol_id();
         if let Some(new_name) = self.clashing_symbols.get(&symbol_id) {
