@@ -1433,7 +1433,7 @@ while a last-argument arrow prints the same under both.
 ## callee-arguments-gap-comment
 
 - Why: invariant
-- Pin: `tests/fixtures/js/calls/callee-opener-comment.js`, `tests/fixtures/js/comments/line-comment-before-opener.js`, `tests/fixtures/js/comments/parameters-own-line-comment.js`, `tests/fixtures/ts/calls/callee-opener-comment.ts`, `tests/fixtures/ts/comments/class-heritage-type-arguments.ts`
+- Pin: `tests/fixtures/js/calls/callee-opener-comment.js`, `tests/fixtures/js/comments/line-comment-before-opener.js`, `tests/fixtures/js/comments/comment-in-every-gap.js`, `tests/fixtures/ts/comments/method-name-comment.ts`, `tests/fixtures/js/comments/parameters-own-line-comment.js`, `tests/fixtures/ts/calls/callee-opener-comment.ts`, `tests/fixtures/ts/comments/class-heritage-type-arguments.ts`
 - Conformance:
   - `externals/prettier/js/last-argument-expansion/edge_case.js`
   - `externals/prettier/typescript/call/callee-comments.ts`
@@ -1466,7 +1466,7 @@ foo(
 foo(/* c */ a);
 ```
 
-The `(` of a `new` and the `[` of a computed member follow the same rule; a line comment right after them stays inside.
+The `(` of a `new`, a function or a method and the `[` of a computed member follow the same rule; a line comment right after them stays inside.
 
 Prettier keeps an end-of-line comment there (`foo // c` + `(a)`, the same as ours) but moves a same-line block comment and an own-line comment into the arguments,
 where the `(` no longer starts the own-line one's next line (a `-next-line` target lost).

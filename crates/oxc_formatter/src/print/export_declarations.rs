@@ -16,7 +16,7 @@ use crate::{
         import_declaration::format_source_with_clause_and_semicolon,
         semicolon::{FormatContentWithSemicolon, OptionalSemicolon, right_edge_leaf_end},
     },
-    utils::decorators_before_export_start,
+    utils::{decorators_before_export_start, statement_body::FormatBeforeOpener},
     write,
 };
 
@@ -149,7 +149,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExportAllDeclaration<'a>> {
             }
             write!(f, ["*", space()]);
             if let Some(name) = &self.exported() {
-                write!(f, ["as", space(), name, space()]);
+                write!(f, ["as", space(), FormatBeforeOpener(name, b'f'), space()]);
             }
             write!(f, ["from", space()]);
         });

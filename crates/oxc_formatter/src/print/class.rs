@@ -385,18 +385,17 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                             .comments_in_range(extends.span().end, body.span.start)
                     };
 
-                    // Check if there are trailing line comments after the extends clause
-                    // These comments need special handling to ensure they're placed correctly
-                    // relative to the extends expression and any type arguments
-                    let has_trailing_line_comments = comments.iter().any(Comment::is_line);
+                    // A line or an own-line comment prints before the body's `{` (`write_head_body_separator`)
+                    let leaves_comments_to_body = comments
+                        .iter()
+                        .any(|comment| comment.is_line() || comment.preceded_by_newline());
 
                     if type_arguments.is_some() {
                         // They stay before the `<`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
                         FormatCalleeBeforeOpener(&extends, b'<').fmt(f);
                     } else if implements.is_empty() {
                         FormatNodeWithoutTrailingComments(&extends).fmt(f);
-                        // Line comments are handled separately to ensure proper placement
-                        if !has_trailing_line_comments {
+                        if !leaves_comments_to_body {
                             FormatTrailingComments::Comments(comments).fmt(f);
                         }
                     } else {

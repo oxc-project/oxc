@@ -145,6 +145,29 @@ pub enum AssignmentLikeLayout {
     SuppressedInitializer,
 }
 
+/// The left side without its trailing comments ([`format_left_trailing_comments`]).
+/// In a group of its own before a comment: an object pattern leaves its breaks to the group around it
+/// (`ObjectPatternLayout::Inline`), which the comment expands (`const { a } // c` + break + `= b`).
+struct FormatLeftTarget<'b, T>(&'b T);
+
+impl<'a, T> Format<'a, JsFormatContext<'a>> for FormatLeftTarget<'_, T>
+where
+    T: Format<'a, JsFormatContext<'a>> + GetSpan,
+{
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        let target = FormatNodeWithoutTrailingComments(self.0);
+        let end = self.0.span().end;
+        let is_before_comment = f.comments().comments_after(end).first().is_some_and(|comment| {
+            f.source_text().all_bytes_match(end, comment.span.start, |b| b.is_ascii_whitespace())
+        });
+        if is_before_comment {
+            write!(f, group(&target));
+        } else {
+            write!(f, target);
+        }
+    }
+}
+
 /// The left side's trailing comments up to the operator (see DIVERGENCES.md#eol-comment-after-assign-colon).
 fn format_left_trailing_comments(start: u32, f: &mut JsFormatter<'_, '_>) {
     let end_of_line_comments = f.context().comments().end_of_line_comments_after(start);
@@ -170,13 +193,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
         match self {
             AssignmentLike::VariableDeclarator(declarator) => {
                 if declarator.init.is_some() {
-                    write!(
-                        f,
-                        [
-                            FormatNodeWithoutTrailingComments(&declarator.id()),
-                            declarator.type_annotation()
-                        ]
-                    );
+                    write!(f, [FormatLeftTarget(&declarator.id()), declarator.type_annotation()]);
                     format_left_trailing_comments(declarator.id.span().end, f);
                 } else {
                     write!(
@@ -191,7 +208,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 false
             }
             AssignmentLike::AssignmentExpression(assignment) => {
-                write!(f, [FormatNodeWithoutTrailingComments(&assignment.left()),]);
+                write!(f, FormatLeftTarget(&assignment.left()));
                 format_left_trailing_comments(assignment.left.span().end, f);
                 false
             }
@@ -453,6 +470,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
         // A comment on its own line breaks after the operator first (`should_break_after_operator`)
         if self.should_break_left_hand_side(right_shape, left_may_break)
+            && !has_line_comment_on_operator_line
             && !self.right_has_leading_own_line_comment(f)
         {
             return AssignmentLikeLayout::BreakLeftHandSide;

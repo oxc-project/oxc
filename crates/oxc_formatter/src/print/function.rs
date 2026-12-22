@@ -6,8 +6,12 @@ use super::{
     FormatWrite, arrow_function_expression::FunctionCacheMode, block_statement::is_empty_block,
 };
 use crate::{
-    ast_nodes::AstNode, format_args, formatter::prelude::*, print::semicolon::OptionalSemicolon,
-    utils::statement_body::write_head_body_separator, write,
+    ast_nodes::AstNode,
+    format_args,
+    formatter::prelude::*,
+    print::semicolon::OptionalSemicolon,
+    utils::statement_body::{FormatBeforeOpener, write_head_body_separator},
+    write,
 };
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Function<'a>> {
@@ -40,6 +44,7 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
 
     #[inline]
     pub fn format(&self, f: &mut JsFormatter<'_, 'a>) {
+        let opener = if self.type_parameters.is_some() { b'<' } else { b'(' };
         let head = format_with(|f| {
             write!(
                 f,
@@ -49,7 +54,8 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
                     "function",
                     self.generator().then_some("*"),
                     space(),
-                    self.id(),
+                    // The comments before the `<` or `(` stay there, as a call's
+                    self.id().as_ref().map(|id| FormatBeforeOpener(id, opener)),
                     group(&self.type_parameters()),
                 ]
             );

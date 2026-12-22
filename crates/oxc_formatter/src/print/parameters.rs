@@ -42,7 +42,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameters<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         // They stay before the `(`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
         let comments = f.context().comments().comments_before(self.span.start);
-        if comments.iter().any(Comment::preceded_by_newline)
+        if comments.iter().any(|comment| comment.is_line() || comment.preceded_by_newline())
             && !matches!(self.parent(), AstNodes::ArrowFunctionExpression(_))
         {
             write_comments_between_blocks(comments, f);

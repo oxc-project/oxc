@@ -16,7 +16,9 @@ use crate::{
     },
     utils::{
         expression::{ExpressionLeftSide, LeftSide},
-        format_node_without_trailing_comments::format_content_without_comments_after,
+        format_node_without_trailing_comments::{
+            format_content_without_comments_after, write_right_edge,
+        },
     },
     write,
 };
@@ -41,9 +43,26 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, YieldExpression<'a>> {
         write!(f, ["yield", self.delegate().then_some("*")]);
         if let Some(argument) = &self.argument() {
             let parens = argument_parens(argument, f);
-            write!(f, [space(), FormatAdjacentArgument { argument, parens }]);
+            let content = FormatAdjacentArgument { argument, parens };
+            write!(f, space());
+            if yield_right_edge_argument(self, f).is_some() {
+                let parens = |f: &JsFormatter<'_, 'a>| self.needs_parentheses(f);
+                write_right_edge(argument, self.span, parens, &content, &content, f);
+            } else {
+                write!(f, content);
+            }
         }
     }
+}
+
+/// A `yield`'s argument the [`right_edge_leaf_end`] walk goes down to: not in the parens [`FormatAdjacentArgument`] keeps.
+pub fn yield_right_edge_argument<'b, 'a>(
+    node: &'b AstNode<'b, 'a, YieldExpression<'a>>,
+    f: &JsFormatter<'_, 'a>,
+) -> Option<AstNode<'b, 'a, Expression<'a>>> {
+    node.argument().filter(|argument| {
+        matches!(argument_parens(argument, f), ArgumentParens::None | ArgumentParens::GroupFit)
+    })
 }
 
 /// Unified enum for statements that have an optional argument (return/throw)

@@ -89,10 +89,15 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ChainMember<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         match self {
             Self::StaticMember(member) => {
-                write_member_lookup(member.optional(), member.property(), f);
+                write_member_lookup(
+                    member.object.span().end,
+                    member.optional(),
+                    member.property(),
+                    f,
+                );
             }
             Self::PrivateField(member) => {
-                write_member_lookup(member.optional(), member.field(), f);
+                write_member_lookup(member.object.span().end, member.optional(), member.field(), f);
             }
             Self::TSNonNullExpression(e) => {
                 e.format_leading_comments(f);
@@ -137,26 +142,25 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ChainMember<'a, '_> {
 
 /// Writes `.b` of `a.b` or `.#b` of `a.#b` with its comments.
 fn write_member_lookup<'b, 'a, P: GetSpan>(
+    object_end: u32,
     optional: bool,
     property: AstNode<'b, 'a, P>,
     f: &mut JsFormatter<'_, 'a>,
 ) where
     AstNode<'b, 'a, P>: Format<'a, JsFormatContext<'a>>,
 {
-    write!(
-        f,
-        [
-            FormatLeadingComments::Comments(
-                f.context().comments().comments_before(property.span().start)
-            ),
-            optional.then_some("?"),
-            ".",
-            property
-        ]
-    );
-
     // The member expression itself
     let member = property.parent();
+    // A same-line comment behind the `.` stays there, as outside a chain
+    let property_start = property.span().start;
+    let comments = f.context().comments();
+    let comments = if comments.has_leading_own_line_comment(property_start) {
+        comments.comments_before(property_start)
+    } else {
+        comments.comments_before_character(object_end, b'.')
+    };
+    write!(f, [FormatLeadingComments::Comments(comments), optional.then_some("?"), ".", property]);
+
     // The callee of `A.b(c)` / `A.b<T>(c)`: its comments keep their side of the opener
     if let AstNodes::CallExpression(call) = member.parent()
         && !call.optional

@@ -243,7 +243,7 @@
   - ❓unclassified
 - externals/prettier/typescript/comments/before-body/before-body.ts (💥, 57.89%)
   - ❓unclassified
-- externals/prettier/typescript/comments/consistent-with-flow/19903.ts (💥, 69.23%)
+- externals/prettier/typescript/comments/consistent-with-flow/19903.ts (💥, 58.33%)
   - ❓unclassified
 - externals/prettier/typescript/comments/first-argument/first-argument.ts (💥, 81.16%)
   - ❓unclassified

@@ -23,8 +23,7 @@ use super::{FormatWrite, call_like_expression::FormatCalleeBeforeOpener};
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ComputedMemberExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let opener = if self.optional() { b'?' } else { b'[' };
-        write!(f, FormatCalleeBeforeOpener(&self.object(), opener));
+        write!(f, FormatCalleeBeforeOpener(&self.object(), b'['));
         FormatComputedMemberExpressionWithoutObject(self).fmt(f);
     }
 }
