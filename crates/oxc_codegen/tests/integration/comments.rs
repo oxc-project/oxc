@@ -37,6 +37,9 @@ fn test_comments_preserved_once_and_idempotent() {
         "function f() { \"use strict\" // note\n; // after\n return 1; }",
         "((\"text\" /* inner */) /* outer */); foo();",
         "if (x) {} // a\nelse /* b */ if (y) {}",
+        "if (x); else if /** keep */ (y);",
+        "if (x) {} else if // keep\n(y) {}",
+        "if (x) {} else /* a */ if /* b */ (y) {} else if /* c */ (z) {}",
         "if (x) /* a */ ; /* b */ else /* c */ ;",
         "do /* empty */ ; // next\nwhile (x);",
         "try {} // a\ncatch (e // b\n) {} // c\nfinally {}",
@@ -412,6 +415,11 @@ fn control_flow_comments() {
     test_same("try {} catch /* param */ (err) {}\n");
     test_same("switch (x) {\n\tdefault /* last */: break;\n}\n");
     test_same("if (x) {} /* a */ else if (y) {} /* b */ else {}\n");
+    test("if (x) {} else /* a */ if /* b */ (y) {}", "if (x) {} else /* a */ /* b */ if (y) {}\n");
+    test(
+        "function f() { if (x) {} else if // keep\n(y) {} }",
+        "function f() {\n\tif (x) {} else\n\t// keep\n\tif (y) {}\n}\n",
+    );
     test_same("try {} /* a */ catch (/* b */ e /* c */) /* d */ {} /* e */ finally {}\n");
     test_same("try {} // a\ncatch (e // b\n) {} // c\nfinally {}\n");
     test_same("do {} /* a */ while (/* b */ x /* c */);\n");
