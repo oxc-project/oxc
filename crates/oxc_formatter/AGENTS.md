@@ -395,6 +395,7 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   - before a function called in parens around the whole call (`(// prettier-ignore` + break + `function () {}())`), the call prints verbatim without parens: invalid code
   - with `semi: false`, before the head of a chain (`;(// prettier-ignore` + break + `[a,   b]).c()`), it trails the guard `;`, where it suppresses nothing on the second pass
   - before a default value's or an assignment's `=` (`[a,b] // prettier-ignore` + break + `= c`), it moves behind the `=` and is for the value on the second pass
+- An own-line comment at the end of a default value's dropped parens (`{ a = ( // c` + break + `b, c` + break + `// d` + break + `) }`) is indented as the value on the first pass only, not a fixpoint
 - The parens limiting a pure annotation (DIVERGENCES.md#pure-annotation-parens) are dropped where more parens are between it and its target
   (`(/* @__PURE__ */ (a())).b()`), and around what is no call, member or name (`(/* @__PURE__ */ import("x")).then()`)
 - A line comment around a JSX attribute's `=` (`<a b= // c` + break + `"d" />`) moves behind the element, and past the parens added for it on a second pass, not a fixpoint
