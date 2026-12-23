@@ -12,7 +12,7 @@ use oxc_syntax::{
 use crate::TraverseCtx;
 use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOrigin};
 
-use super::PeepholeOptimizations;
+use super::{InlineFunction, PeepholeOptimizations};
 
 impl<'a> PeepholeOptimizations {
     pub fn init_symbol_value(decl: &mut VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -79,6 +79,14 @@ impl<'a> PeepholeOptimizations {
             init.is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
         let origin =
             Self::declarator_origin(decl, declaration_kind, is_straight_line, symbol_id, ctx);
+        if is_body_statement
+            && matches!(
+                init,
+                Some(Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_))
+            )
+        {
+            InlineFunction::initialize(ident, ctx);
+        }
         ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined, origin);
     }
 
