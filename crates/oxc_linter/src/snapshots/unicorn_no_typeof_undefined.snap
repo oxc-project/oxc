@@ -148,3 +148,10 @@ source: crates/oxc_linter/src/tester.rs
    ·                        ──────────────────────────
    ╰────
   help: Replace `typeof foo === "undefined"` with `foo === undefined`.
+
+  ⚠ unicorn(no-typeof-undefined): Compare with `undefined` directly instead of using `typeof`.
+   ╭─[no_typeof_undefined.tsx:1:29]
+ 1 │ declare const foo: unknown; typeof foo === "undefined"
+   ·                             ──────────────────────────
+   ╰────
+  help: Replace `typeof foo === "undefined"` with `foo === undefined`.

@@ -16128,10 +16128,10 @@
       "type": "object",
       "properties": {
         "checkGlobalVariables": {
-          "description": "If set to `true`, also report `typeof x === \"undefined\"` when `x` may be a global\nvariable that is not declared (commonly checked via `typeof foo === \"undefined\"`).",
+          "description": "If set to `true`, also report `typeof x === \"undefined\"` when `x` may be a global\nvariable that is not declared (commonly checked via `typeof foo === \"undefined\"`), or\nthat is only declared with `declare`.",
           "default": false,
           "type": "boolean",
-          "markdownDescription": "If set to `true`, also report `typeof x === \"undefined\"` when `x` may be a global\nvariable that is not declared (commonly checked via `typeof foo === \"undefined\"`)."
+          "markdownDescription": "If set to `true`, also report `typeof x === \"undefined\"` when `x` may be a global\nvariable that is not declared (commonly checked via `typeof foo === \"undefined\"`), or\nthat is only declared with `declare`."
         }
       },
       "additionalProperties": false
