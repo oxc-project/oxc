@@ -147,6 +147,46 @@ impl Vec256<Avx2> {
         })
     }
 
+    /// Add each `u64` of `other` to the `u64` at the same position, wrapping on overflow.
+    #[inline(always)]
+    pub fn add_u64(self, other: Self) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                Self::new(unsafe { _mm256_add_epi64(self.inner(), other.inner()) }, self.cpu())
+            }
+            _ => unused!(self, other)
+        })
+    }
+
+    /// Multiply each `u8` by the `i8` at the same position in `factors`,
+    /// and add up the 2 products of each `u16`, as an `i16`. The sums saturate.
+    #[inline(always)]
+    pub fn mul_add_u8s(self, factors: Self) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                let sums = unsafe { _mm256_maddubs_epi16(self.inner(), factors.inner()) };
+                Self::new(sums, self.cpu())
+            }
+            _ => unused!(self, factors)
+        })
+    }
+
+    /// Multiply each `i16` by the `i16` at the same position in `factors`,
+    /// and add up the 2 products of each `u32`, as an `i32`.
+    #[inline(always)]
+    pub fn mul_add_i16s(self, factors: Self) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                let sums = unsafe { _mm256_madd_epi16(self.inner(), factors.inner()) };
+                Self::new(sums, self.cpu())
+            }
+            _ => unused!(self, factors)
+        })
+    }
+
     /// Rearrange the bytes of this [`Vec256`].
     ///
     /// The low and high 128 bits are treated as 2 separate 16-byte vectors,

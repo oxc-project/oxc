@@ -91,6 +91,45 @@ fn vec256_sum_u8s(cpu: Avx2) {
 }
 
 #[test_cpus]
+fn vec256_add_u64(cpu: Avx2) {
+    let a = [1u64, u64::MAX, 0xFFFF_FFFF, 1 << 63];
+    let b = [2u64, 1, 1, (1 << 63) + 5];
+    let sums = Vec256::read_unaligned(&a, cpu).add_u64(Vec256::read_unaligned(&b, cpu));
+    // Carries go into the upper half, but not into the next `u64`
+    assert_eq!(to_u32s256(sums), [3, 0, 0, 0, 0, 1, 5, 0]);
+}
+
+#[test_cpus]
+fn vec256_mul_add_u8s(cpu: Avx2) {
+    let (mut a, mut b): ([u8; 32], [u8; 32]) = (pattern(37, 11), pattern(101, 200));
+    // Too much for an `i16`, both ways
+    (a[0], a[1], b[0], b[1]) = (255, 255, 127, 127);
+    (a[2], a[3], b[2], b[3]) = (255, 255, 0x80, 0x80);
+    let sums =
+        to_bytes256(Vec256::read_unaligned(&a, cpu).mul_add_u8s(Vec256::read_unaligned(&b, cpu)));
+    for i in 0..16 {
+        let product = |i: usize| i32::from(a[i]) * i32::from(b[i].cast_signed());
+        let sum = product(i * 2) + product(i * 2 + 1);
+        let expected = sum.clamp(i32::from(i16::MIN), i32::from(i16::MAX));
+        assert_eq!(i32::from(i16::from_le_bytes([sums[i * 2], sums[i * 2 + 1]])), expected);
+    }
+}
+
+#[test_cpus]
+fn vec256_mul_add_i16s(cpu: Avx2) {
+    let (a, b): ([u8; 32], [u8; 32]) = (pattern(37, 11), pattern(101, 200));
+    let sums =
+        to_u32s256(Vec256::read_unaligned(&a, cpu).mul_add_i16s(Vec256::read_unaligned(&b, cpu)));
+    let product = |i: usize| {
+        let get = |v: &[u8; 32]| i32::from(i16::from_le_bytes([v[i * 2], v[i * 2 + 1]]));
+        get(&a) * get(&b)
+    };
+    for (i, sum) in sums.into_iter().enumerate() {
+        assert_eq!(sum.cast_signed(), product(i * 2) + product(i * 2 + 1));
+    }
+}
+
+#[test_cpus]
 fn vec256_shuffle_u8s(cpu: Avx2) {
     let bytes = pattern(37, 11);
     let control: [u8; 32] = pattern(23, 5);

@@ -1,4 +1,4 @@
-use oxc_simd::{Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
 use oxc_span::Span;
 
 use crate::{error::DiagCode, token::tk};
@@ -43,12 +43,20 @@ pub fn lanes_post(
             *mask = hits64(group, &VALUE_KINDS, [tk!(Invalid)], cpu);
         }
         found.fill(&masks[..count], first, cpu);
-        for i in found.positions() {
-            if kinds[i] == tk!(Invalid) {
-                any_invalid = true;
-            } else {
-                emit_value(src, kinds[i], spans[i], lanes, cpu);
+        let mut positions = found.positions();
+        if let DynCpu::Avx2(cpu) = DynCpu::from(cpu) {
+            while let Some(four) = positions.next_four() {
+                if four.map(|i| kinds[i]) == [tk!(Number); 4] {
+                    lanes.push_four_numbers(src, four.map(|i| spans[i]), cpu);
+                } else {
+                    for i in four {
+                        any_invalid |= !emit_value(src, kinds[i], spans[i], lanes, cpu);
+                    }
+                }
             }
+        }
+        for i in positions {
+            any_invalid |= !emit_value(src, kinds[i], spans[i], lanes, cpu);
         }
     }
     if any_invalid {
@@ -56,10 +64,10 @@ pub fn lanes_post(
     }
 }
 
-/// Push the value of a token, whose kind is one of [`VALUE_KINDS`].
+/// Push the value of a token if its kind is one of [`VALUE_KINDS`]. Returns false for `Invalid`.
 #[cpu_multiversion]
 #[inline(always)]
-fn emit_value(src: &[u8], kind: u8, span: Span, lanes: &mut Lanes, cpu: impl Cpu) {
+fn emit_value(src: &[u8], kind: u8, span: Span, lanes: &mut Lanes, cpu: impl Cpu) -> bool {
     let (s, e) = (span.start as usize, span.end as usize);
     if kind == tk!(Number) {
         lanes.push_number(src, s, e, cpu);
@@ -67,9 +75,12 @@ fn emit_value(src: &[u8], kind: u8, span: Span, lanes: &mut Lanes, cpu: impl Cpu
         lanes.push_bigint(src, s, e);
     } else if kind == tk!(IdentEscaped) {
         lanes.push_atom(src, s, e);
-    } else {
+    } else if kind == tk!(PrivateIdentEscaped) {
         lanes.push_atom(src, s + 1, e);
+    } else {
+        return false;
     }
+    true
 }
 
 /// Push a diagnostic for each `Invalid` token.
