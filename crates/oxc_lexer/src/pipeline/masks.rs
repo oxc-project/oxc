@@ -129,6 +129,17 @@ pub(super) struct Positions<'a> {
     base: u64,
 }
 
+impl Positions<'_> {
+    /// The next 4 positions, if there are as many left.
+    #[inline(always)]
+    pub(super) fn next_four(&mut self) -> Option<[usize; 4]> {
+        if self.left < 4 {
+            return None;
+        }
+        Some([self.next()?, self.next()?, self.next()?, self.next()?])
+    }
+}
+
 impl Iterator for Positions<'_> {
     type Item = usize;
 
