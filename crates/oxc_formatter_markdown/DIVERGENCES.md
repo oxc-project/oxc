@@ -764,3 +764,29 @@ Layout-only, and only for a multi-line definition title under `always`.
 Matching it fully needs a core `TextWidth` mode for a whole-string measure, as markdown does not know the definition's start column when building the IR.
 Summing the widths from column 0 and expanding the group where they overflow would match a top-level definition, not yet done here:
 `oxc_formatter_htmlish` does so for Angular's block parameters (crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-multiline-as-written-width).
+
+## footnote-astral-label
+
+- Why: uniform-rule (same construct, same output: `[^é]: 1) x`)
+- Pin: `tests/fixtures/markdown/footnote-astral-label.md`
+
+```markdown
+<!-- input -->
+[^😀]: 1. x
+
+[^🎉]:1. x
+
+<!-- ours -->
+[^😀]: 1. x
+
+[^🎉]: 1.  x
+
+<!-- prettier -->
+[^😀]: 1.  x
+
+[^🎉]: 1. x
+```
+
+An ordered list whose content starts at a tab stop in the source is kept aligned, with more spaces after the marker.
+Ours counts that column in characters, as the parser counts them for a tab; Prettier in UTF-16 code units, where an emoji is 2 and `é` is 1.
+It is a position in the source, not the width of printed text (`oxc_formatter_core`'s FORMATTER_POLICY.md "Text width").
