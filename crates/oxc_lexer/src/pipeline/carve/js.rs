@@ -13,31 +13,72 @@ use super::{
         html_close_comment_at, html_open_comment_at, lex_html_close_comment, lex_html_open_comment,
     },
     common::{
-        OPENER_BYTES, OPENER_MODULE_BYTES, OPENER8_BYTES, OPENER8_MODULE_BYTES,
-        is_unicode_escape_brace, lex_hashbang, lex_slash, lex_string, skip_unicode_brace_escape,
+        BRACE_OPENER_BYTES, OPENER_BYTES, OPENER_MODULE_BYTES, OPENER8_BYTES, OPENER8_MODULE_BYTES,
+        Substitutions, is_unicode_escape_brace, lex_hashbang, lex_slash, lex_string,
+        skip_unicode_brace_escape,
     },
+    openers::Openers,
 };
 
 #[cpu_multiversion]
 pub(super) fn carve_js(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
-    let Lex { src, bitmaps, kinds, options } = lex;
-    let Bitmaps { token_start, op_char, .. } = *bitmaps;
-    let LexState { lanes, disambiguate, substitutions, .. } = state;
-    let module = options.source_type_module;
+    let Lex { src, bitmaps, kinds, .. } = lex;
+    let Bitmaps { token_start, opener, .. } = *bitmaps;
     // Reuse the previous lex's allocation, which matters for small inputs
-    let mut subs = mem::take(substitutions);
+    let mut subs = mem::take(&mut state.substitutions);
     subs.clear();
     let mut i = lex_hashbang(src, token_start, kinds, cpu);
+    if state.html_comments {
+        i = carve_find::<true>(lex, i, &mut subs, state, cpu);
+    }
+    let mut openers = Openers::new(opener, cpu);
     loop {
+        let s = openers.next(i, cpu);
+        if s >= src.len() {
+            break;
+        }
+        let c = src[s];
+        i = match c {
+            b'"' | b'\'' => lex_string(src, token_start, kinds, s, c, &mut state.lanes, cpu),
+            b'/' => lex_slash(lex, s, &mut state.lanes, &mut state.disambiguate, cpu),
+            _ => {
+                let end = subs.lex_template(src, token_start, kinds, s, &mut state.lanes, cpu);
+                if subs.is_empty() {
+                    end
+                } else {
+                    carve_find::<false>(lex, end, &mut subs, state, cpu)
+                }
+            }
+        };
+    }
+    state.substitutions = subs;
+}
+
+/// Carve from i, also looking for HTML-like comments, or for braces until substitutions close.
+#[cpu_multiversion]
+#[inline(never)]
+fn carve_find<const HTML: bool>(
+    lex: Lex,
+    mut i: usize,
+    subs: &mut Substitutions,
+    state: &mut LexState,
+    cpu: impl Cpu,
+) -> usize {
+    let Lex { src, bitmaps, kinds, options } = lex;
+    let Bitmaps { token_start, op_char, .. } = *bitmaps;
+    let LexState { lanes, disambiguate, .. } = state;
+    let module = options.source_type_module;
+    while HTML || !subs.is_empty() {
         // HTML close comments only exist in scripts, so modules needn't stop at closing brackets
         let s = match (subs.is_empty(), module) {
+            _ if !HTML => find_set(src, i, &BRACE_OPENER_BYTES, [], cpu),
             (true, false) => find_set(src, i, &OPENER_BYTES, [], cpu),
             (true, true) => find_set(src, i, &OPENER_MODULE_BYTES, [], cpu),
             (false, false) => find_set(src, i, &OPENER8_BYTES, [], cpu),
             (false, true) => find_set(src, i, &OPENER8_MODULE_BYTES, [], cpu),
         };
         if s >= src.len() {
-            break;
+            return src.len();
         }
         let c = src[s];
         match c {
@@ -82,5 +123,5 @@ pub(super) fn carve_js(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
             }
         }
     }
-    *substitutions = subs;
+    i
 }

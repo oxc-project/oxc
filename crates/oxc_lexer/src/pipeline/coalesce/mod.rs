@@ -10,6 +10,7 @@ use crate::{error::DiagCode, token::TokenKind};
 use crate::pipeline::{
     bitmap::{Bitmap, Bitmaps},
     bytes::{is_digit, is_word, is_ws},
+    carve::{html_close_comment_at, html_open_comment_at},
     disambiguate::DisambiguateState,
     kinds::Kinds,
     lanes::Lanes,
@@ -268,6 +269,10 @@ fn coalesce_events(
                 cursor = munch_walk(lex, p, disambiguate, cpu);
                 continue;
             }
+            if q & 0xFF_FFFF == u32::from_le_bytes(*b"-->\0") {
+                disambiguate.html_comment_met |=
+                    html_close_comment_at(src, p + 2, options.source_type_module, cpu);
+            }
             cursor = fuse_triple(kinds, token_start, p, q, cpu);
         }
     }
@@ -414,6 +419,11 @@ fn munch_walk(
     let Bitmaps { token_start, op_char, .. } = *bitmaps;
     let is_ts = options.ts;
     let end = op_char.next0(pos, src.len(), cpu);
+    if end - pos >= 3 {
+        let module = options.source_type_module;
+        disambiguate.html_comment_met |= html_close_comment_at(src, pos + 2, module, cpu)
+            || (pos..end - 2).any(|p| src[p] == b'<' && html_open_comment_at(src, p, module, cpu));
+    }
     while end - pos >= 2 {
         token_start.set(pos, cpu);
         let rem = end - pos;

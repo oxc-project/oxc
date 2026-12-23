@@ -6,11 +6,11 @@ use crate::pipeline::{
     bitmap::{Bitmap, Bitmaps},
     bytes::{hex_digit, is_ls_ps_tail},
     disambiguate::DisambiguateState,
-    find::{ByteSet, NEWLINES, find, find_set},
+    find::{ByteSet, NEWLINES, find, find_set, len_before32},
     kinds::Kinds,
     lanes::Lanes,
     lex::Lex,
-    scan::{TemplateEnd, scan_quoted, scan_regex, scan_tmpl_text},
+    scan::{STRING_BYTES, TemplateEnd, scan_quoted, scan_regex, scan_tmpl_text},
     source::Source,
 };
 
@@ -29,6 +29,10 @@ pub(super) const OPENER_MODULE_BYTES: ByteSet<5> = ByteSet::new([b'"', b'`', b'\
 /// [`OPENER8_BYTES`] without the closing angle bracket, which only scripts need.
 pub(super) const OPENER8_MODULE_BYTES: ByteSet<7> =
     ByteSet::new([b'"', b'`', b'\'', b'/', b'{', b'}', b'<']);
+
+/// What carving stops at in a template substitution, in a source without HTML-like comments.
+pub(super) const BRACE_OPENER_BYTES: ByteSet<6> =
+    ByteSet::new([b'"', b'`', b'\'', b'/', b'{', b'}']);
 
 /// Kind the token at s and fold s + 1..end into it.
 #[cpu_multiversion]
@@ -52,6 +56,32 @@ pub(super) fn mark_token(
 #[cpu_multiversion]
 #[inline(always)]
 pub(super) fn lex_string(
+    src: Source,
+    token_start: Bitmap,
+    kinds: Kinds,
+    s: usize,
+    c: u8,
+    lanes: &mut Lanes,
+    cpu: impl Cpu,
+) -> usize {
+    // Nearly every string has a body of at most 32 bytes, without an escape or a line terminator.
+    let window = src.window::<32>(s + 1);
+    let len = len_before32(window, &STRING_BYTES, [c], cpu);
+    let e = s + 1 + len;
+    // The padding is zero, so there is no quote past the end of the source.
+    if src[e] == c {
+        kinds.set(s, TokenKind::String);
+        token_start.clear_short(s + 1, e, cpu);
+        lanes.push_short_string(window, len, cpu);
+        return e + 1;
+    }
+    lex_any_string(src, token_start, kinds, s, c, lanes, cpu)
+}
+
+/// [`lex_string`] for a string of any length, with escapes, line terminators or no closing quote.
+#[cpu_multiversion]
+#[inline(never)]
+fn lex_any_string(
     src: Source,
     token_start: Bitmap,
     kinds: Kinds,

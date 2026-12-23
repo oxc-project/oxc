@@ -4,6 +4,7 @@ use crate::token::tk;
 
 use crate::pipeline::{
     bytes::{is_digit, is_word, is_ws},
+    find::OPENERS,
     keywords::{is_kw_init, is_kw_init_ts},
     operators::is_op_char,
 };
@@ -32,7 +33,7 @@ const fn bitmaps_of(ts: bool) -> [u64; 256] {
             is_digit(b, Const) as u8,
             (b == b'.') as u8,
             (b == b'#' || b == b'\\' || b >= 0x80 || b == 0x0b || b == 0x0c) as u8,
-            0,
+            OPENERS.contains(b) as u8,
         ]);
         i += 1;
     }
@@ -76,6 +77,7 @@ pub(super) fn classify_generic(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
         digit,
         dot,
         misc,
+        opener,
         kinds: kind,
     } = out;
     let mut cw: u64 = 0;
@@ -90,7 +92,7 @@ pub(super) fn classify_generic(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
                 kind[b][g * 8 + j] = KINDS[c];
             }
         }
-        let [mw, ms, mkw, mop, mdg, mdt, mmi, _] = transpose(rows);
+        let [mw, ms, mkw, mop, mdg, mdt, mmi, mon] = transpose(rows);
         let wprev = (mw << 1) | cw;
         let sprev = (ms << 1) | cs;
         // A byte starts a token unless it continues a whitespace or word run
@@ -103,9 +105,10 @@ pub(super) fn classify_generic(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
         digit[b] = mdg;
         dot[b] = mdt;
         misc[b] = mmi;
+        opener[b] = mon;
     }
     // The last block is classified whole, padding included, like the vector kernels do.
-    mask_tail([st, word, kwinit, opch, digit, dot, misc], n);
+    mask_tail([st, word, kwinit, opch, digit, dot, misc, opener], n);
 }
 
 /// Transpose the 8x8 bytes of rows, so that byte p of row g becomes byte g of row p.

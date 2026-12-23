@@ -118,7 +118,12 @@ pub(super) fn lex_comment_at(
 /// and `carve_jsx` JS mode: the goal, not the JSX setting, decides.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn html_open_comment_at(src: Source, s: usize, module: bool, cpu: impl Cpu) -> bool {
+pub(in crate::pipeline) fn html_open_comment_at(
+    src: Source,
+    s: usize,
+    module: bool,
+    cpu: impl Cpu,
+) -> bool {
     s + 3 < src.len()
         && src[s + 1] == b'!'
         && src[s + 2] == b'-'
@@ -154,7 +159,12 @@ pub(super) fn lex_html_open_comment(
 /// only at line start.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn html_close_comment_at(src: Source, s: usize, module: bool, cpu: impl Cpu) -> bool {
+pub(in crate::pipeline) fn html_close_comment_at(
+    src: Source,
+    s: usize,
+    module: bool,
+    cpu: impl Cpu,
+) -> bool {
     !module
         && s >= 2
         && src[s - 1] == b'-'

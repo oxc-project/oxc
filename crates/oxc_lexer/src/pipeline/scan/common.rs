@@ -7,7 +7,7 @@ use crate::pipeline::{
 };
 
 /// String-body scan, with the quote. LF and CR are watched to diagnose raw line terminators.
-const STRING_BYTES: ByteSet<3> = ByteSet::new([b'\\', b'\n', b'\r']);
+pub const STRING_BYTES: ByteSet<3> = ByteSet::new([b'\\', b'\n', b'\r']);
 
 /// Regex-body scan, with [`REGEX_MORE_BYTES`]. LF, CR and 0xE2 are watched for line terminators.
 const REGEX_BYTES: ByteSet<5> = ByteSet::new([b'\\', b'[', b']', b'/', b'\n']);

@@ -11,7 +11,7 @@ mod tests;
 pub(super) use avx2::in_set_avx2;
 
 use avx2::{bracket_bits_avx2, find_avx2, hits32_avx2};
-use generic::{bracket_bits_generic, find_generic, hits32_generic};
+use generic::{bracket_bits_generic, find_generic, hits32_generic, len_before_generic};
 use neon::{bracket_bits_neon, find_neon, hits32_neon};
 use simd128::{bracket_bits_simd128, find_simd128, hits32_simd128};
 
@@ -25,13 +25,13 @@ const BRACKET_BYTES: [u8; 6] = [b'(', b')', b'[', b'{', b']', b'}'];
 #[derive(Clone, Copy)]
 pub(super) struct ByteSet<const N: usize> {
     needles: [u8; N],
-    lut: VecData128,
+    /// At each low nibble, the byte of the set which has it, or a byte with another low nibble.
+    pub lut: VecData128,
 }
 
 impl<const N: usize> ByteSet<N> {
     pub(super) const fn new(needles: [u8; N]) -> Self {
         let mut lut = [0u8; 16];
-        // A free slot holds a byte with another low nibble, which no byte that looks there equals.
         let mut slot = 0;
         while slot < 16 {
             lut[slot] = slot as u8 ^ 1;
@@ -47,7 +47,14 @@ impl<const N: usize> ByteSet<N> {
         }
         Self { needles, lut: VecData128::from_bytes(lut) }
     }
+
+    pub(super) const fn contains(&self, byte: u8) -> bool {
+        self.lut.as_bytes()[(byte & 0x0f) as usize] == byte
+    }
 }
+
+/// Bytes which may open a literal or a comment in a source without JSX or HTML-like comments.
+pub(super) const OPENERS: ByteSet<4> = ByteSet::new([b'"', b'\'', b'`', b'/']);
 
 /// LF and CR.
 pub(super) const NEWLINES: ByteSet<2> = ByteSet::new([b'\n', b'\r']);
@@ -79,6 +86,21 @@ pub(super) fn find_set<const N: usize, const K: usize>(
         DynCpu::Neon(cpu) => find_neon(src, i, set, more, cpu),
         DynCpu::Simd128(cpu) => find_simd128(src, i, set, more, cpu),
         DynCpu::Generic(_) => find_generic(src, i, set, more),
+    }
+}
+
+/// Number of bytes of `window` before the first that is in `set` or one of `more`.
+#[cpu_multiversion]
+#[inline(always)]
+pub(super) fn len_before32<const N: usize, const K: usize>(
+    window: &[u8; 32],
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: impl Cpu,
+) -> usize {
+    match DynCpu::from(cpu) {
+        DynCpu::Generic(_) => len_before_generic(window, set, more),
+        _ => hits32(window, set, more, cpu).trailing_zeros() as usize,
     }
 }
 

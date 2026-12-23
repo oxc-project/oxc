@@ -132,7 +132,33 @@ impl<'a> Bitmap<'a> {
         if a > b {
             return;
         }
-        clear_bits(&self.0[a >> 6..=b >> 6], a, b);
+        let blocks = &self.0[a >> 6..=b >> 6];
+        clear_ends(&blocks[0], &blocks[blocks.len() - 1], a, b);
+        if blocks.len() > 2 {
+            for block in &blocks[1..blocks.len() - 1] {
+                block.set(0);
+            }
+        }
+    }
+
+    /// Clear bits a..=b, which are at most 65, without a branch.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(super) fn clear_short(self, a: usize, b: usize, _cpu: impl Cpu) {
+        debug_assert!(a <= b && b - a <= 64);
+        clear_ends(&self.0[a >> 6], &self.0[b >> 6], a, b);
+    }
+
+    /// Which of the 64 blocks from first on have a set bit: bit i for block first + i.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(super) fn nonzero_blocks(self, first: usize, _cpu: impl Cpu) -> u64 {
+        let blocks = &self.0[first..self.0.len().min(first + 64)];
+        let mut out = 0u64;
+        for (i, block) in blocks.iter().enumerate() {
+            out |= u64::from(block.get() != 0) << i;
+        }
+        out
     }
 
     #[cpu_multiversion]
@@ -145,22 +171,14 @@ impl<'a> Bitmap<'a> {
     }
 }
 
-/// Clears bits a..=b in blocks, the blocks from the one holding bit a to the one holding bit b.
+/// Clear bits a..=b in the blocks holding a and b. If they're the same, twice beats a branch.
 #[inline(always)]
-fn clear_bits(blocks: &[Cell<u64>], a: usize, b: usize) {
-    let lo = !0u64 << (a & 63);
-    let hi = !0u64 >> (63 - (b & 63));
-    match blocks {
-        [block] => block.set(block.get() & !(lo & hi)),
-        [first, middle @ .., last] => {
-            first.set(first.get() & !lo);
-            for block in middle {
-                block.set(0);
-            }
-            last.set(last.get() & !hi);
-        }
-        [] => {}
-    }
+fn clear_ends(first: &Cell<u64>, last: &Cell<u64>, a: usize, b: usize) {
+    let one_block = a >> 6 == b >> 6;
+    let from_a = !0u64 << (a & 63);
+    let to_b = !0u64 >> (63 - (b & 63));
+    first.set(first.get() & !(from_a & if one_block { to_b } else { !0 }));
+    last.set(last.get() & !(to_b & if one_block { from_a } else { !0 }));
 }
 
 /// The per-byte bitmaps classify fills in and the later stages refine.
@@ -176,6 +194,8 @@ pub(super) struct Bitmaps<'a> {
     pub dot: Bitmap<'a>,
     /// Bytes the misc passes look at: hash, backslash, non-ASCII, vertical tab and form feed.
     pub misc: Bitmap<'a>,
+    /// Bytes which may open a literal or a comment, whether or not they're inside one.
+    pub opener: Bitmap<'a>,
 }
 
 impl Bitmaps<'_> {
@@ -190,6 +210,7 @@ impl Bitmaps<'_> {
             digit: self.digit.first(count),
             dot: self.dot.first(count),
             misc: self.misc.first(count),
+            opener: self.opener.first(count),
         }
     }
 }
