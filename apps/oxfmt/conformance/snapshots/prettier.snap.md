@@ -207,7 +207,7 @@
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/ternaries/indent-after-paren.js (💥💥💥💥, 99.14%)
   - crates/oxc_formatter/DIVERGENCES.md#computed-member-object-paren-break
-- externals/prettier/js/unary-expression/comments.js (💥, 93.68%)
+- externals/prettier/js/unary-expression/comments.js (💥, 94.70%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/jsx/comments/in-attributes.js (💥, 60.00%)
   - crates/oxc_formatter/DIVERGENCES.md#opener-own-line-comment
