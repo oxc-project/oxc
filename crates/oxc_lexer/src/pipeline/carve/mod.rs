@@ -6,7 +6,9 @@ mod comments;
 mod common;
 mod js;
 mod jsx;
+mod openers;
 
+pub(super) use comments::{html_close_comment_at, html_open_comment_at};
 pub(super) use common::Substitutions;
 use js::carve_js;
 pub(super) use jsx::JsxFrame;

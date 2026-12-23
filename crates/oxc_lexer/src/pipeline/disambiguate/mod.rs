@@ -63,6 +63,8 @@ const FORWARD_SCAN_CAP: usize = 4096;
 /// the forward scans resolved. Owned by the lexer, begun at each lex, restarted when `coalesce`
 /// starts asking.
 pub(super) struct DisambiguateState {
+    /// Whether coalesce met an HTML-like comment, which carve didn't look for.
+    pub html_comment_met: bool,
     walks: Walks,
     shared: Shared,
 }
@@ -85,12 +87,13 @@ impl DisambiguateState {
             is_ts: false,
             is_module: false,
         };
-        Self { walks: Walks::new(), shared }
+        Self { html_comment_met: false, walks: Walks::new(), shared }
     }
 
     /// A new lex over `n` bytes of a script or module.
     #[cpu_multiversion]
     pub fn begin(&mut self, n: usize, is_ts: bool, is_module: bool, cpu: impl Cpu) {
+        self.html_comment_met = false;
         self.shared.is_ts = is_ts;
         self.shared.is_module = is_module;
         self.walks.restart(is_module, cpu);

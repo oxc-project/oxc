@@ -9,9 +9,9 @@ use crate::pipeline::{
 
 /// The planes which `classify` fills in and the later stages refine, in a single allocation.
 ///
-/// For each 64-byte block of source, the allocation holds 120 bytes:
+/// For each 64-byte block of source, the allocation holds 128 bytes:
 /// - 64 bytes of `kinds`
-/// - 8 bytes for each of the 7 bitmaps = 56 bytes total
+/// - 8 bytes for each of the 8 bitmaps = 64 bytes total
 ///
 /// All of `kinds` comes first, then `misc`, then the other bitmaps.
 ///
@@ -24,8 +24,6 @@ use crate::pipeline::{
 ///
 /// The other bitmaps are only read and written a `u64` at a time, so they only need to be
 /// aligned on 8.
-///
-/// Allocation is rounded up to a multiple of 64 bytes. This wastes at most 56 bytes.
 ///
 /// [`classify`]: super::classify::classify
 /// [`compress`]: super::compress::compress
@@ -69,7 +67,7 @@ impl OwnedPlanes {
         self.memory = Box::default();
 
         // Can't overflow - `capacity` is less than twice the block count of a source slice
-        let len = (capacity * 15).div_ceil(8);
+        let len = capacity * 2;
         // SAFETY: an `Aligned64Bytes` of zeros is valid
         self.memory = unsafe { Box::new_zeroed_slice(len).assume_init() };
 
@@ -80,8 +78,7 @@ impl OwnedPlanes {
     #[cpu_multiversion]
     #[inline(always)]
     fn block_capacity(&self, _cpu: impl Cpu) -> usize {
-        // Exactly inverts `grow`'s `len = ceil(capacity * 15 / 8)`
-        self.memory.len() * 8 / 15
+        self.memory.len() / 2
     }
 
     /// Get the planes, for `classify` to fill in.
@@ -96,32 +93,32 @@ impl OwnedPlanes {
         let kinds =
             unsafe { slice::from_raw_parts_mut(kinds.as_mut_ptr().cast::<[u8; 64]>(), capacity) };
 
-        // `capacity` is `floor(len * 8 / 15)`, where `len` is the length of `self.memory`,
-        // so `capacity * 15 <= len * 8`, and `capacity * 7 <= (len - capacity) * 8`,
-        // which is the number of `u64`s which `bitmaps` holds
-        debug_assert!(capacity * 7 <= bitmaps.len() * 8);
+        // `capacity` is half the length of `self.memory`, so `bitmaps` has at least `capacity`
+        // elements of 8 `u64`s each
+        debug_assert!(capacity <= bitmaps.len());
 
         // SAFETY: an `Aligned64Bytes` is 64 bytes aligned on 64, so it holds 8 `u64`s,
         // and any bits are a valid `u64`.
-        // `bitmaps` holds at least `capacity * 7` `u64`s (see above).
+        // `bitmaps` holds at least `capacity * 8` `u64`s (see above).
         let words =
-            unsafe { slice::from_raw_parts_mut(bitmaps.as_mut_ptr().cast::<u64>(), capacity * 7) };
+            unsafe { slice::from_raw_parts_mut(bitmaps.as_mut_ptr().cast::<u64>(), capacity * 8) };
 
         let (misc, words) = words.split_at_mut(capacity);
         let (token_start, words) = words.split_at_mut(capacity);
         let (word, words) = words.split_at_mut(capacity);
         let (keyword_initial, words) = words.split_at_mut(capacity);
         let (op_char, words) = words.split_at_mut(capacity);
-        let (digit, dot) = words.split_at_mut(capacity);
+        let (digit, words) = words.split_at_mut(capacity);
+        let (dot, opener) = words.split_at_mut(capacity);
 
-        Planes { token_start, word, keyword_initial, op_char, digit, dot, misc, kinds }
+        Planes { token_start, word, keyword_initial, op_char, digit, dot, misc, opener, kinds }
     }
 
     /// Get the bitmaps, and `kinds` as bytes, for the stages after `classify`.
     #[cpu_multiversion]
     #[inline]
     pub fn as_bitmaps_and_kinds(&mut self, cpu: impl Cpu) -> (Bitmaps<'_>, &mut [u8]) {
-        let Planes { token_start, word, keyword_initial, op_char, digit, dot, misc, kinds } =
+        let Planes { token_start, word, keyword_initial, op_char, digit, dot, misc, opener, kinds } =
             self.as_planes(cpu);
 
         let bitmaps = Bitmaps {
@@ -132,6 +129,7 @@ impl OwnedPlanes {
             digit: Bitmap::new(digit),
             dot: Bitmap::new(dot),
             misc: Bitmap::new(misc),
+            opener: Bitmap::new(opener),
         };
 
         (bitmaps, kinds.as_flattened_mut())

@@ -1,6 +1,9 @@
 use oxc_simd::{Neon, Vec128, Vec256, cpu_version};
 
-use crate::{pipeline::chunk::mm64, token::tk};
+use crate::{
+    pipeline::{chunk::mm64, find::OPENERS},
+    token::tk,
+};
 
 use super::{
     Planes,
@@ -19,6 +22,7 @@ struct Luts {
     punct_lo: Vec128<Neon>,
     punct_hi: Vec128<Neon>,
     punct_kinds: Vec256<Neon>,
+    openers: Vec128<Neon>,
 }
 
 /// One chunk's lanes, each 0xFF or 0x00 as mm64 requires, plus its kind bytes.
@@ -30,6 +34,7 @@ struct Classified {
     kwinit: Vec128<Neon>,
     opch: Vec128<Neon>,
     misc: Vec128<Neon>,
+    opener: Vec128<Neon>,
     kind: Vec128<Neon>,
 }
 
@@ -45,6 +50,7 @@ pub(super) fn classify_neon(ts: bool, src: &[[u8; 64]], n: usize, out: Planes, c
         punct_lo: PUNCT_HASH_LO.read(cpu),
         punct_hi: PUNCT_HASH_HI_NEON.read(cpu),
         punct_kinds: PUNCT_HASH_KINDS_NEON.read(cpu),
+        openers: OPENERS.lut.read(cpu),
     };
 
     let mut cw: u64 = 0;
@@ -59,6 +65,7 @@ pub(super) fn classify_neon(ts: bool, src: &[[u8; 64]], n: usize, out: Planes, c
         digit,
         dot,
         misc,
+        opener,
         kinds: kind,
     } = out;
     for b in 0..nb_ceil {
@@ -83,6 +90,7 @@ pub(super) fn classify_neon(ts: bool, src: &[[u8; 64]], n: usize, out: Planes, c
         kwinit[b] = mm64(c0.kwinit, c1.kwinit, c2.kwinit, c3.kwinit);
         opch[b] = mm64(c0.opch, c1.opch, c2.opch, c3.opch);
         misc[b] = mm64(c0.misc, c1.misc, c2.misc, c3.misc);
+        opener[b] = mm64(c0.opener, c1.opener, c2.opener, c3.opener);
 
         let wprev = (wordm << 1) | cw;
         let sprev = (wsm << 1) | cs;
@@ -92,7 +100,7 @@ pub(super) fn classify_neon(ts: bool, src: &[[u8; 64]], n: usize, out: Planes, c
         st[b] = !((wsm & sprev) | (wordm & wprev));
     }
     // Zero PAD bytes classify as a token start, which would mint spurious tokens past n.
-    mask_tail([st, word, kwinit, opch, digit, dot, misc], n);
+    mask_tail([st, word, kwinit, opch, digit, dot, misc, opener], n);
 }
 
 #[cpu_version(Neon)]
@@ -124,6 +132,7 @@ fn chunk(v: Vec128<Neon>, l: &Luts) -> Classified {
         // Any set bit above the keyword-start bits implies an operator char
         opch: t.gt_u8(KWINIT_MASK),
         misc,
+        opener: l.openers.shuffle_u8s(lo).eq_u8(v),
         kind,
     }
 }

@@ -7,7 +7,7 @@ use crate::{PAD, pipeline::source::Source};
 use super::{
     ByteSet, bracket_bits, find_set,
     generic::{bracket_bits_generic, find_generic, hits32_generic},
-    hits32,
+    hits32, len_before32,
 };
 
 /// Needles, brackets, and bytes with the low nibble of a needle, some of them not ASCII.
@@ -53,11 +53,10 @@ fn find_and_bracket_bits_match_generic(cpu: DynCpu) {
             "case {case}"
         );
 
-        assert_eq!(
-            hits32(source.window(i), &nl, [b'}'], cpu),
-            hits32_generic(source.window(i), &nl, [b'}']),
-            "case {case}"
-        );
+        let bits = hits32_generic(source.window(i), &nl, [b'}']);
+        assert_eq!(hits32(source.window(i), &nl, [b'}'], cpu), bits, "case {case}");
+        let len = bits.trailing_zeros() as usize;
+        assert_eq!(len_before32(source.window(i), &nl, [b'}'], cpu), len, "case {case}");
 
         for base in (0..n).step_by(64) {
             let bits = bracket_bits(&src, base, cpu);

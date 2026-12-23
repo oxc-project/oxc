@@ -85,11 +85,21 @@ impl Lexer {
         let src = Source::new(src, n);
         // Lend the caller's lane buffers to the stages, so they fill them in place.
         self.state.begin(mem::take(&mut tokens.lanes), src.len(), &options, self.cpu);
-        let count = self.lex_raw(src, &mut tokens.kinds, &mut tokens.spans, options, self.cpu);
+        // A script that hides itself from browsers without JavaScript starts with `<!--`.
+        self.state.html_comments = src.bytes().trim_ascii_start().starts_with(b"<!--");
+        let (kinds, spans) = (&mut tokens.kinds, &mut tokens.spans);
+        let count = self.lex_raw(src, kinds, spans, options, self.cpu).unwrap_or_else(|| {
+            // Coalesce met an HTML-like comment that carve didn't look for.
+            let lanes = mem::take(&mut self.state.lanes);
+            self.state.begin(lanes, src.len(), &options, self.cpu);
+            self.state.html_comments = true;
+            self.lex_raw(src, kinds, spans, options, self.cpu).unwrap()
+        });
         tokens.lanes =
             self.state.finish(src.bytes(), &tokens.kinds[..count], &tokens.spans[..count]);
     }
 
+    /// Returns the number of tokens, or None if carve has to look for HTML-like comments after all.
     #[cpu_multiversion]
     fn lex_raw(
         &mut self,
@@ -98,7 +108,7 @@ impl Lexer {
         out_spans: &mut Vec<Span>,
         options: LexOptions,
         cpu: impl Cpu,
-    ) -> usize {
+    ) -> Option<usize> {
         // One spare block past the source, which the bit scans may read.
         self.planes.ensure_capacity(src.block_count() + 1, cpu);
 
@@ -110,18 +120,21 @@ impl Lexer {
         let kinds = unsafe { Kinds::new(kinds) };
         let lex = Lex { src, bitmaps: &bitmaps, kinds, options: &options };
         if src.len() == 0 {
-            return compress(
+            return Some(compress(
                 lex,
                 &mut self.stage_pos,
                 &mut self.stage_kind,
                 out_kinds,
                 out_spans,
                 cpu,
-            );
+            ));
         }
         let escaped_ident_count = misc_pre(lex, &mut self.state, cpu);
         carve(lex, &mut self.state, cpu);
         coalesce(lex, &mut self.kw_candidates, &mut self.events, &mut self.state, cpu);
+        if self.state.disambiguate.html_comment_met && !self.state.html_comments && !options.jsx {
+            return None;
+        }
         misc_post(lex, escaped_ident_count, cpu);
         if !self.state.lanes.irregular_whitespaces.is_empty() {
             let spans = &mut self.state.lanes.irregular_whitespaces;
@@ -131,7 +144,7 @@ impl Lexer {
             compress(lex, &mut self.stage_pos, &mut self.stage_kind, out_kinds, out_spans, cpu);
         let (values, spans) = (kind_bytes(&out_kinds[..count]), &out_spans[..count]);
         lanes_post(src.padded(), values, spans, src.len() as u32, &mut self.state.lanes, cpu);
-        count
+        Some(count)
     }
 }
 

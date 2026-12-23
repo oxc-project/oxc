@@ -10,7 +10,7 @@ mod simd128;
 mod tests;
 
 pub(super) use common::{
-    TemplateEnd, scan_ident_esc, scan_number, scan_quoted, scan_regex, scan_tmpl_text,
+    STRING_BYTES, TemplateEnd, scan_ident_esc, scan_number, scan_quoted, scan_regex, scan_tmpl_text,
 };
 
 use avx2::{scan_block_comment_avx2, scan_line_comment_avx2};
