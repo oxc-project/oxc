@@ -2431,10 +2431,10 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
                 self.visit_computed_member_expression(self.rows.read(it));
             }
             MemberExpression::StaticMemberExpression(it) => {
-                self.visit_static_member_expression(self.rows.read(it))
+                self.visit_static_member_expression(self.rows.read(it));
             }
             MemberExpression::PrivateFieldExpression(it) => {
-                self.visit_private_field_expression(self.rows.read(it))
+                self.visit_private_field_expression(self.rows.read(it));
             }
         }
 

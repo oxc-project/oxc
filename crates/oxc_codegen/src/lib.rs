@@ -1259,7 +1259,7 @@ impl<'a> Codegen<'a> {
                         self.rows.read(num).gen_expr(self, Precedence::Comma, Context::empty());
                     }
                     Argument::StringLiteral(lit) => {
-                        self.rows.read(lit).print(self, Context::empty())
+                        self.rows.read(lit).print(self, Context::empty());
                     }
                     Argument::ObjectExpression(obj) => {
                         self.rows.read(obj).gen_expr(self, Precedence::Comma, Context::empty());
