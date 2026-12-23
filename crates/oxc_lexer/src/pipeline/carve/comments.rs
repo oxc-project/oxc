@@ -1,11 +1,12 @@
 use oxc_ast::{Comment, CommentContent, CommentKind};
-use oxc_simd::{BASELINE, Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{BASELINE, Cpu, DynCpu, cpu_multiversion, cpu_version};
 
 use crate::{error::DiagCode, token::TokenKind};
 
 use crate::pipeline::{
     bitmap::Bitmap,
     bytes::{is_ls_ps_tail, is_ws, unicode_ws_len},
+    find::{ByteSet, hits32},
     kinds::Kinds,
     lanes::Lanes,
     scan::{scan_block_comment, scan_line_comment},
@@ -25,14 +26,14 @@ pub(super) fn lex_line_comment(
     lanes: &mut Lanes,
     cpu: impl Cpu,
 ) -> usize {
-    let (end, license_at) = scan_line_comment(src, s + 2, cpu);
+    let (end, maybe_license) = scan_line_comment(src, s + 2, cpu);
     mark_token(token_start, kinds, s, end, TokenKind::LineComment, cpu);
     if end < src.len() {
         token_start.set(end, cpu);
     }
-    let legal = license_at.is_some_and(|at| at as usize + 8 < end);
     let body = comment_body(src.bytes(), s as u32, end as u32, false, cpu);
-    let m = comment_content(body, false, legal, cpu);
+    let legal = maybe_license && contains_license_or_preserve(body, cpu);
+    let m = comment_content_at(src, s, body, false, legal, cpu);
     debug_assert_eq!(
         m,
         comment_content_exact(body, false, cpu),
@@ -54,7 +55,7 @@ pub(super) fn lex_block_comment(
     lanes: &mut Lanes,
     cpu: impl Cpu,
 ) -> usize {
-    let (e, mut saw_nl, license_at) = scan_block_comment(src, s + 2, cpu);
+    let (e, mut saw_nl, maybe_license) = scan_block_comment(src, s + 2, cpu);
     let end = if e < src.len() { e + 1 } else { src.len() };
     if e >= src.len() {
         lanes.push_diag(s as u32, (src.len() - s) as u32, DiagCode::UnterminatedBlockComment);
@@ -63,8 +64,8 @@ pub(super) fn lex_block_comment(
 
     let body = comment_body(src.bytes(), s as u32, end as u32, true, cpu);
     let m = if e < src.len() {
-        let legal = license_at.is_some_and(|at| at as usize + 8 < e - 1);
-        let m = comment_content(body, true, legal, cpu);
+        let legal = maybe_license && contains_license_or_preserve(body, cpu);
+        let m = comment_content_at(src, s, body, true, legal, cpu);
         debug_assert_eq!(
             m,
             comment_content_exact(body, true, cpu),
@@ -80,19 +81,7 @@ pub(super) fn lex_block_comment(
     let comment_kind =
         if saw_nl { CommentKind::MultiLineBlock } else { CommentKind::SingleLineBlock };
 
-    let mut q = end;
-    let mut followed_by_newline = false;
-    while q < src.len() && is_ws(src[q], cpu) {
-        if src[q] == b'\n' || src[q] == b'\r' {
-            followed_by_newline = true;
-            break;
-        }
-        q += 1;
-    }
-    if !followed_by_newline && q < src.len() && src[q] >= 0x80 {
-        followed_by_newline = followed_by_line_terminator(src, q);
-    }
-
+    let followed_by_newline = newline_after(src, end, cpu);
     push_comment_record(
         src,
         s as u32,
@@ -294,19 +283,66 @@ fn contains_license_or_preserve(hay: &[u8], _cpu: impl Cpu) -> bool {
         return false;
     }
     let lim = hay.len() - 8;
+    memchr::memchr_iter(b'@', &hay[..lim]).any(|at| {
+        let tag = &hay[at + 1..];
+        tag.starts_with(b"license") || tag.starts_with(b"preserve")
+    })
+}
+
+/// [`comment_content`] of the comment at s, without its checks for nearly every comment.
+#[cpu_multiversion]
+#[inline(always)]
+fn comment_content_at(
+    src: Source,
+    s: usize,
+    body: &[u8],
+    is_block: bool,
+    legal: bool,
+    cpu: impl Cpu,
+) -> CommentContent {
+    if is_block && body.len() > 1 && body[0] == b'*' && body[1] != b'*' {
+        return if legal { CommentContent::JsdocLegal } else { CommentContent::Jsdoc };
+    }
+    // This may read past a comment under 4 bytes, which at worst takes the slower path.
+    let text = src.u32_at(s + 2 + usize::from(src[s + 2] == b' '));
+    let first = text as u8;
+    if PLAIN_FIRST_BYTES[first as usize] && ANNOTATIONS[(first & 0x0f) as usize] != text {
+        return if legal { CommentContent::Legal } else { CommentContent::None };
+    }
+    comment_content(body, is_block, legal, cpu)
+}
+
+/// Bytes which start no annotation, except for those in [`ANNOTATIONS`].
+const PLAIN_FIRST_BYTES: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut c = 0;
+    while c < 256 {
+        let byte = c as u8;
+        table[c] = byte.is_ascii_graphic() && !matches!(byte, b'!' | b'*' | b'@' | b'#');
+        c += 1;
+    }
+    table
+};
+
+/// The first 4 bytes of each annotation that starts with a letter, at its low nibble, as a u32.
+const ANNOTATIONS: [u32; 16] = {
+    let mut table = [0; 16];
+    let mut slot = 0;
+    while slot < 16 {
+        table[slot] = slot as u32 ^ 1;
+        slot += 1;
+    }
+    // webpack, turbopack, v8 ignore, c8 ignore, node:coverage and istanbul ignore
+    let starts = [*b"webp", *b"turb", *b"v8 i", *b"c8 i", *b"node", *b"ista"];
     let mut i = 0;
-    while i < lim {
-        if hay[i] == b'@' {
-            match hay[i + 1] {
-                b'l' if &hay[i + 2..i + 8] == b"icense" => return true,
-                b'p' if &hay[i + 2..i + 9] == b"reserve" => return true,
-                _ => {}
-            }
-        }
+    while i < starts.len() {
+        let slot = (starts[i][0] & 0x0f) as usize;
+        assert!(table[slot] == slot as u32 ^ 1, "two annotations share a slot");
+        table[slot] = u32::from_le_bytes(starts[i]);
         i += 1;
     }
-    false
-}
+    table
+};
 
 #[cpu_multiversion]
 #[inline]
@@ -454,24 +490,66 @@ fn push_comment_record(
     let mut c = Comment::new(start, end.min(src.len() as u32), kind);
     c.content = content;
 
-    let mut q = (start as usize).min(src.len());
-    let preceded_by_newline = loop {
-        if q == 0 {
-            break true;
-        }
-        let b = src[q - 1];
-        if b == b'\n' || b == b'\r' {
-            break true;
-        }
-        if !is_ws(b, cpu) {
-            break b >= 0x80 && preceded_by_line_terminator(src, q);
-        }
-        q -= 1;
-    };
-    c.set_preceded_by_newline(preceded_by_newline);
+    c.set_preceded_by_newline(newline_before(src, start as usize, cpu));
     c.set_followed_by_newline(followed_by_newline);
 
     lanes.comments.push(c);
+}
+
+/// Whitespace within a line.
+const BLANKS: ByteSet<4> = ByteSet::new([b' ', b'\t', 0x0b, 0x0c]);
+
+/// Whether only whitespace is between the start of a line and i.
+#[cpu_multiversion]
+#[inline(always)]
+fn newline_before(src: Source, i: usize, cpu: impl Cpu) -> bool {
+    if !matches!(DynCpu::from(cpu), DynCpu::Generic(_)) && i >= 32 {
+        let others = !hits32(src.window(i - 32), &BLANKS, [], cpu);
+        if others != 0 {
+            let b = src[i - 1 - others.leading_zeros() as usize];
+            if b < 0x80 {
+                return b == b'\n' || b == b'\r';
+            }
+        }
+    }
+    let mut q = i;
+    loop {
+        if q == 0 {
+            return true;
+        }
+        let b = src[q - 1];
+        if b == b'\n' || b == b'\r' {
+            return true;
+        }
+        if !is_ws(b, cpu) {
+            return b >= 0x80 && preceded_by_line_terminator(src, q);
+        }
+        q -= 1;
+    }
+}
+
+/// Whether only whitespace is between i and the end of a line.
+#[cpu_multiversion]
+#[inline(always)]
+fn newline_after(src: Source, i: usize, cpu: impl Cpu) -> bool {
+    if !matches!(DynCpu::from(cpu), DynCpu::Generic(_)) {
+        // The padding is zero, so past the end of the source there is no newline.
+        let others = !hits32(src.window(i), &BLANKS, [], cpu);
+        if others != 0 {
+            let b = src[i + others.trailing_zeros() as usize];
+            if b < 0x80 {
+                return b == b'\n' || b == b'\r';
+            }
+        }
+    }
+    let mut q = i;
+    while q < src.len() && is_ws(src[q], cpu) {
+        if src[q] == b'\n' || src[q] == b'\r' {
+            return true;
+        }
+        q += 1;
+    }
+    q < src.len() && src[q] >= 0x80 && followed_by_line_terminator(src, q)
 }
 
 /// Cold: scan forward from q over WhiteSpace, including non-ASCII.

@@ -8,10 +8,12 @@ mod simd128;
 #[cfg(test)]
 mod tests;
 
-use avx2::{bracket_bits_avx2, find_avx2};
-use generic::{bracket_bits_generic, find_generic};
-use neon::{bracket_bits_neon, find_neon};
-use simd128::{bracket_bits_simd128, find_simd128};
+pub(super) use avx2::in_set_avx2;
+
+use avx2::{bracket_bits_avx2, find_avx2, hits32_avx2};
+use generic::{bracket_bits_generic, find_generic, hits32_generic};
+use neon::{bracket_bits_neon, find_neon, hits32_neon};
+use simd128::{bracket_bits_simd128, find_simd128, hits32_simd128};
 
 use crate::pipeline::source::Source;
 
@@ -77,6 +79,23 @@ pub(super) fn find_set<const N: usize, const K: usize>(
         DynCpu::Neon(cpu) => find_neon(src, i, set, more, cpu),
         DynCpu::Simd128(cpu) => find_simd128(src, i, set, more, cpu),
         DynCpu::Generic(_) => find_generic(src, i, set, more),
+    }
+}
+
+/// Bits of the bytes of `window` that are in `set` or one of `more`. Bit `i` is for `window[i]`.
+#[cpu_multiversion]
+#[inline(always)]
+pub(super) fn hits32<const N: usize, const K: usize>(
+    window: &[u8; 32],
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: impl Cpu,
+) -> u32 {
+    match DynCpu::from(cpu) {
+        DynCpu::Avx2(cpu) => hits32_avx2(window, set, more, cpu),
+        DynCpu::Neon(cpu) => hits32_neon(window, set, more, cpu),
+        DynCpu::Simd128(cpu) => hits32_simd128(window, set, more, cpu),
+        DynCpu::Generic(_) => hits32_generic(window, set, more),
     }
 }
 

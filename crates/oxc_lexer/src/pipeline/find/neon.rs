@@ -1,6 +1,9 @@
 use oxc_simd::{Neon, Vec128, cpu_version};
 
-use crate::pipeline::{chunk::mm64, source::Source};
+use crate::pipeline::{
+    chunk::{mm32, mm64},
+    source::Source,
+};
 
 use super::{BRACKET_BYTES, ByteSet};
 
@@ -35,6 +38,29 @@ pub fn find_neon<const N: usize, const K: usize>(
     n
 }
 
+/// Bits of the bytes of `window` that are in `set` or one of `more`: bit `i` for `window[i]`.
+#[cpu_version(Neon)]
+#[inline(always)]
+pub fn hits32_neon<const N: usize, const K: usize>(
+    window: &[u8; 32],
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: Neon,
+) -> u32 {
+    let (halves, _) = window.as_chunks::<16>();
+    mm32(
+        hits(Vec128::read_unaligned(&halves[0], cpu), set, more),
+        hits(Vec128::read_unaligned(&halves[1], cpu), set, more),
+    )
+}
+
+/// Lanes of `v` which are in `set`.
+#[cpu_version(Neon)]
+#[inline(always)]
+pub fn in_set_neon<const N: usize>(v: Vec128<Neon>, set: &ByteSet<N>) -> Vec128<Neon> {
+    set.lut.read(v.cpu()).shuffle_u8s(v & 0x0f).eq_u8(v)
+}
+
 /// Lanes of `v` which are in `set` or one of `more`.
 #[cpu_version(Neon)]
 #[inline(always)]
@@ -43,10 +69,7 @@ fn hits<const N: usize, const K: usize>(
     set: &ByteSet<N>,
     more: [u8; K],
 ) -> Vec128<Neon> {
-    let mut m = Vec128::zero(v.cpu());
-    if N > 0 {
-        m = set.lut.read(v.cpu()).shuffle_u8s(v & 0x0f).eq_u8(v);
-    }
+    let mut m = if N == 0 { Vec128::zero(v.cpu()) } else { in_set_neon(v, set) };
     for c in more {
         m |= v.eq_u8(c);
     }

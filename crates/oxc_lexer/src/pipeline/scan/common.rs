@@ -279,24 +279,21 @@ pub(super) fn is_license_at(src: Source, q: usize, _cpu: impl Cpu) -> bool {
         || (c1 == b'p' && src[q + 2..q + 9] == *b"reserve")
 }
 
-/// First `@license` or `@preserve` among the `@`s in `am`, where bit `i` is for byte `base + i`.
+/// Whether an `@` in `am`, where bit `i` is for byte `base + i`, starts `@license` or `@preserve`.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn first_license_at(
-    src: Source,
-    base: usize,
-    mut am: u32,
-    cpu: impl Cpu,
-) -> Option<u32> {
+pub(super) fn any_license(src: Source, base: usize, mut am: u32, cpu: impl Cpu) -> bool {
     while am != 0 {
-        let q = base + am.trailing_zeros() as usize;
-        am &= am - 1;
-        if is_license_at(src, q, cpu) {
-            return Some(q as u32);
+        if is_license_at(src, base + am.trailing_zeros() as usize, cpu) {
+            return true;
         }
+        am &= am - 1;
     }
-    None
+    false
 }
+
+/// The bytes 3 after the `@` of `@license` and `@preserve`. Few other tags have one of them there.
+pub(super) const LICENSE_MARKS: ByteSet<2> = ByteSet::new([b'c', b'e']);
 
 /// Bits for the first k bytes of a 32-byte window.
 #[cpu_version(Generic)]

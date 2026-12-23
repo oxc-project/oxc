@@ -35,6 +35,27 @@ pub fn find_simd128<const N: usize, const K: usize>(
     n
 }
 
+/// Bits of the bytes of `window` that are in `set` or one of `more`: bit `i` for `window[i]`.
+#[cpu_version(Simd128)]
+#[inline(always)]
+pub fn hits32_simd128<const N: usize, const K: usize>(
+    window: &[u8; 32],
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: Simd128,
+) -> u32 {
+    hits(Vec256::read_unaligned(window, cpu), set, more).movemask()
+}
+
+/// Lanes of `v` which are in `set`.
+#[cpu_version(Simd128)]
+#[inline(always)]
+pub fn in_set_simd128<const N: usize>(v: Vec256<Simd128>, set: &ByteSet<N>) -> Vec256<Simd128> {
+    let lut = set.lut.read(v.cpu());
+    let (lo, hi) = (v & 0x0f).into_halves();
+    Vec256::from_halves(lut.shuffle_u8s(lo), lut.shuffle_u8s(hi)).eq_u8(v)
+}
+
 /// Lanes of `v` which are in `set` or one of `more`.
 #[cpu_version(Simd128)]
 #[inline(always)]
@@ -43,12 +64,7 @@ fn hits<const N: usize, const K: usize>(
     set: &ByteSet<N>,
     more: [u8; K],
 ) -> Vec256<Simd128> {
-    let mut m = Vec256::zero(v.cpu());
-    if N > 0 {
-        let lut = set.lut.read(v.cpu());
-        let (lo, hi) = (v & 0x0f).into_halves();
-        m = Vec256::from_halves(lut.shuffle_u8s(lo), lut.shuffle_u8s(hi)).eq_u8(v);
-    }
+    let mut m = if N == 0 { Vec256::zero(v.cpu()) } else { in_set_simd128(v, set) };
     for c in more {
         m |= v.eq_u8(c);
     }
