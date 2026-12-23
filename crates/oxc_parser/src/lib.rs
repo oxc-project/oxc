@@ -83,6 +83,7 @@ mod state;
 mod top_level_await;
 
 mod js;
+pub use js::flat::FlatExpression;
 mod jsx;
 mod ts;
 
