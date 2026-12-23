@@ -308,7 +308,7 @@ fn may_have_left_edge_comment(start: u32, f: &JsFormatter<'_, '_>) -> bool {
 }
 
 /// Writes `inner` between delimiters that take no line break, except for a comment ending its line right behind `open`:
-/// it gets a line of its own, as in an array (`left`: the node at the left edge of `inner`, which ends at `end`).
+/// it gets a line of its own, as in an array (`left_start`: [left_edge_leaf_start] of `inner`, which ends at `end`).
 /// ```js
 /// a = {
 ///   [
@@ -319,15 +319,16 @@ fn may_have_left_edge_comment(start: u32, f: &JsFormatter<'_, '_>) -> bool {
 /// ```
 pub fn write_delimited<'a>(
     open: &'static str,
-    left: &AstNodes<'_, 'a>,
+    left_start: impl FnOnce(&JsFormatter<'_, 'a>) -> u32,
     end: u32,
     inner: &impl Format<'a, JsFormatContext<'a>>,
     close: &'static str,
     f: &mut JsFormatter<'_, 'a>,
 ) {
     write!(f, open);
-    if !f.comments().unprinted_comments().is_empty()
-        && f.comments().has_leading_own_line_comment(left_edge_leaf_start(left, f))
+    // Asked for only with a comment before `end`: most keys have none
+    if f.comments().has_comment_before(end)
+        && f.comments().has_leading_own_line_comment(left_start(f))
     {
         // The ones behind `close` stay there
         let end = f

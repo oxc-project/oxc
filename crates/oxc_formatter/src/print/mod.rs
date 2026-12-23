@@ -79,7 +79,7 @@ use crate::{
         conditional::ConditionalLike,
         expression::{
             ExpressionLeftSide, expression_comments_start, left_edge_comments_start,
-            write_delimited,
+            left_edge_leaf_start, write_delimited,
         },
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, format_content_without_comments_after,
@@ -970,7 +970,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForInStatement<'a>> {
                 space(),
                 format_with(|f| write_delimited(
                     "(",
-                    &left.as_kind().as_ast_nodes(),
+                    |f| left_edge_leaf_start(&left.as_kind().as_ast_nodes(), f),
                     self.right.span().end,
                     &format_with(|f| write!(
                         f,
@@ -1021,7 +1021,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForOfStatement<'a>> {
                     space(),
                     format_with(|f| write_delimited(
                         "(",
-                        &left.as_kind().as_ast_nodes(),
+                        |f| left_edge_leaf_start(&left.as_kind().as_ast_nodes(), f),
                         self.right.span().end,
                         &format_with(|f| write!(
                             f,
@@ -1435,7 +1435,14 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumMember<'a>> {
         // Enum member names behave like object property keys for `quoteProps`;
         // intercept them here (like `ImportAttribute`) so the generic `StringLiteral` writer stays context-free.
         if matches!(id.as_ref(), TSEnumMemberName::ComputedTemplateString(_)) {
-            write_delimited("[", &id.as_kind().as_ast_nodes(), id.span().end, &id, "]", f);
+            write_delimited(
+                "[",
+                |f| left_edge_leaf_start(&id.as_kind().as_ast_nodes(), f),
+                id.span().end,
+                &id,
+                "]",
+                f,
+            );
         } else if let (
             // NOTE: `ComputedString` (`['baz']`, rejected by TSC but parsed by Oxc) is included
             TSEnumMemberName::String(_) | TSEnumMemberName::ComputedString(_),

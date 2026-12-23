@@ -18,7 +18,7 @@ use crate::{
         is_line_ending_trailing_jsdoc_comment, type_alias_left_end,
     },
     utils::{
-        expression::{expression_comments_start, write_delimited},
+        expression::{expression_comments_start, left_edge_leaf_start, write_delimited},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
         object::{format_property_key, write_member_name},
@@ -204,7 +204,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     let key = property.key();
                     write_delimited(
                         "[",
-                        &key.as_kind().as_ast_nodes(),
+                        |f| left_edge_leaf_start(&key.as_kind().as_ast_nodes(), f),
                         key.span().end,
                         &key,
                         "]",
@@ -242,7 +242,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     let key = property.key();
                     write_delimited(
                         "[",
-                        &key.as_kind().as_ast_nodes(),
+                        |f| left_edge_leaf_start(&key.as_kind().as_ast_nodes(), f),
                         key.span().end,
                         &key,
                         "]",
@@ -263,7 +263,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     let name = property.name();
                     write_delimited(
                         "[",
-                        &name.as_kind().as_ast_nodes(),
+                        |f| left_edge_leaf_start(&name.as_kind().as_ast_nodes(), f),
                         name.span().end,
                         &name,
                         "]",

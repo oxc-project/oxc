@@ -9,7 +9,7 @@ use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{JsFormatter, JsFormatterExt as _, TailwindContextEntry},
     utils::{
-        expression::write_delimited,
+        expression::{left_edge_leaf_start, write_delimited},
         string::{FormatLiteralStringToken, StringLiteralParentKind},
         tailwindcss::{
             tailwind_context_for_class_list, tailwind_single_class_key,
@@ -24,7 +24,14 @@ pub fn format_property_key<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     if key.is_computed() {
-        write_delimited("[", &key.as_kind().as_ast_nodes(), key.span().end, key, "]", f);
+        write_delimited(
+            "[",
+            |f| left_edge_leaf_start(&key.as_kind().as_ast_nodes(), f),
+            key.span().end,
+            key,
+            "]",
+            f,
+        );
         return;
     }
 
