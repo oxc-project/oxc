@@ -525,7 +525,7 @@ fn has_newline(src: Source, i: usize, len: usize, cpu: impl Cpu) -> bool {
 }
 
 #[cpu_multiversion]
-#[inline]
+#[inline(always)]
 fn push_comment_record(
     src: Source,
     start: u32,
