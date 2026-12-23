@@ -15,15 +15,12 @@ use crate::{
     common::helper_loader::{Helper, helper_call_expr},
     context::TraverseCtx,
     decorator::standard::StandardDecoratorState,
-    utils::{
-        ast_builder::{create_assignment, create_new_weakset, create_variable_declaration},
-        class_binding::rebind_references_moved_out_of_class,
-    },
+    utils::ast_builder::{create_assignment, create_new_weakset, create_variable_declaration},
 };
 
 use super::{
     ClassBindings, ClassDetails, ClassIdentity, ClassProperties, IdentIndexMap, PrivateProp,
-    PrivateProps, utils::exprs_into_stmts,
+    PrivateProps, computed_key::rebind_references_moved_out_of_class, utils::exprs_into_stmts,
 };
 
 // TODO(improve-on-babel): If outer scope is sloppy mode, all code which is moved to outside
