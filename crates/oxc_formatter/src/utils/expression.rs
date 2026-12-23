@@ -399,12 +399,14 @@ pub fn write_function_in_kept_parens<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     let span = node.span();
-    // The left operand prints one behind the `(` (`a || ( // c`), so none may be left
-    if function_paren_block_start(node, f).is_none()
-        || !(f.comments().has_comment_before(span.start)
-            || f.comments()
+    // The left operand prints one behind the `(` (`a || ( // c`), so none may be left.
+    // The parens are asked for last: most functions have no comment around them
+    if !(f.comments().has_comment_before(span.start)
+        || (f.source_text().next_non_whitespace_byte_is(span.end, b'/')
+            && f.comments()
                 .comments_before_closing_paren(span.end)
-                .is_some_and(|comments| !is_same_line_block_run(comments)))
+                .is_some_and(|comments| !is_same_line_block_run(comments))))
+        || function_paren_block_start(node, f).is_none()
     {
         return content.fmt(f);
     }
