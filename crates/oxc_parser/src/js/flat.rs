@@ -56,16 +56,20 @@ impl<'a> FlatExpression<'a> {
     pub fn try_parse(source: &str, allocator: &'a Allocator) -> Option<Self> {
         let source = allocator.alloc_str(source);
         let input = ValidSource::from_str(source, SourceType::default(), allocator).ok()?;
+        // Growing interleaved arena vectors strands the old buffers until reset.
+        // Estimate one row per three bytes, capped for long string literals.
+        let capacity = source.len().div_ceil(3).min(16);
         let mut rows = Rows {
-            nodes: ArenaVec::new_in(&allocator),
-            spans: ArenaVec::new_in(&allocator),
+            nodes: ArenaVec::with_capacity_in(capacity, &allocator),
+            spans: ArenaVec::with_capacity_in(capacity, &allocator),
             extra: ArenaVec::new_in(&allocator),
         };
         let root = BrandOrigin::scope_within(|origin, _: BrandScope<'_, 'a>| {
             let mut parser =
                 ParserImpl::new(input, ParseOptions::default(), NoTokensParserConfig, origin);
             parser.token = parser.lexer.first_token_without_hashbang();
-            let root = rows.parse(&mut parser, Precedence::Comma, 0)?;
+            let mut pending = [ExprId(0); 256];
+            let root = rows.parse(&mut parser, Precedence::Comma, 0, &mut pending)?;
             (parser.at(Kind::Eof)
                 && parser.lexer.errors.is_empty()
                 && parser.errors.is_empty()
@@ -164,6 +168,7 @@ impl Rows<'_> {
         p: &mut ParserImpl<'_, NoTokensParserConfig>,
         min: Precedence,
         depth: u8,
+        pending: &mut [ExprId],
     ) -> Option<ExprId> {
         if depth >= 32 || p.at(Kind::Eof) || p.cur_token().escaped() {
             return None;
@@ -179,7 +184,7 @@ impl Rows<'_> {
             Kind::True | Kind::False => Row::Boolean(kind == Kind::True),
             Kind::Null => Row::Null,
             Kind::LParen => {
-                let inner = self.parse(p, Precedence::Comma, depth + 1)?;
+                let inner = self.parse(p, Precedence::Comma, depth + 1, pending)?;
                 if !p.eat(Kind::RParen) {
                     return None;
                 }
@@ -187,9 +192,12 @@ impl Rows<'_> {
             }
             Kind::LBrack => {
                 // Nested arrays finish first; only append a complete contiguous list.
-                let mut children = Vec::new();
+                // Reuse one scratch slot per possible row, across all arrays.
+                let mut count = 0;
                 while !p.at(Kind::RBrack) {
-                    children.push(self.parse(p, Precedence::Comma, depth + 1)?);
+                    let id = self.parse(p, Precedence::Comma, depth + 1, &mut pending[count..])?;
+                    *pending.get_mut(count)? = id;
+                    count += 1;
                     if !p.eat(Kind::Comma) {
                         break;
                     }
@@ -198,8 +206,8 @@ impl Rows<'_> {
                     return None;
                 }
                 let start = u32::try_from(self.extra.len()).ok()?;
-                let len = u32::try_from(children.len()).ok()?;
-                self.extra.extend(children);
+                let len = u32::try_from(count).ok()?;
+                self.extra.extend_from_slice(&pending[..count]);
                 Row::Array { start, len }
             }
             _ => return None,
@@ -226,7 +234,7 @@ impl Rows<'_> {
                 break;
             }
             p.bump_any();
-            let right = self.parse(p, prec, depth + 1)?;
+            let right = self.parse(p, prec, depth + 1, pending)?;
             let row = if op.is_logical_operator() {
                 Row::Logical(left, map_logical_operator(op), right)
             } else {
