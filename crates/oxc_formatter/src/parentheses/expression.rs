@@ -214,15 +214,14 @@ fn is_limited_pure_annotation_target(
     parent: &AstNodes<'_, '_>,
     f: &JsFormatter<'_, '_>,
 ) -> bool {
-    f.comments().has_pure_comment() && has_limiting_parens(span, parent, f)
+    f.comments().is_preceded_by_pure_comment(span.start) && has_limiting_parens(span, parent, f)
 }
 
-/// [`is_limited_pure_annotation_target`] in a file with a pure annotation.
+/// [`is_limited_pure_annotation_target`] of a node behind a pure annotation.
 #[cold]
 fn has_limiting_parens(mut span: Span, parent: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> bool {
-    if !f.comments().is_preceded_by_pure_comment(span.start)
-        // A chain answers for the member or call it wraps
-        || matches!(parent, AstNodes::ChainExpression(_))
+    // A chain answers for the member or call it wraps
+    if matches!(parent, AstNodes::ChainExpression(_))
         || !is_parenthesized_in_source(span, parent, f)
     {
         return false;

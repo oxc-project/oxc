@@ -461,8 +461,7 @@ fn chain_members_iter<'a, 'b>(
 
         // The parens of a pure annotation too (`is_limited_pure_annotation_target`)
         if is_cast_target(expression.span(), f)
-            || (f.comments().has_pure_comment()
-                && f.comments().is_preceded_by_pure_comment(expression.span().start)
+            || (f.comments().is_preceded_by_pure_comment(expression.span().start)
                 && expression.needs_parentheses(f))
         {
             return ChainMember::Node(expression.in_arena(allocator)).into();

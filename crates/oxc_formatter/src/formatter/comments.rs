@@ -134,7 +134,7 @@ pub struct CommentSnapshot {
 pub struct Comments<'a> {
     source_text: SourceText<'a>,
     inner: &'a [Comment],
-    /// See [`Self::has_pure_comment`].
+    /// Whether the file has a pure annotation: rare, asked before a lookup.
     has_pure_comment: bool,
     /// **Critical state field**: Tracks how many comments have been processed.
     ///
@@ -979,7 +979,14 @@ impl<'a> Comments<'a> {
     }
 
     /// Whether a pure annotation is right before `pos`, comments in between left out.
-    pub fn is_preceded_by_pure_comment(&self, mut pos: u32) -> bool {
+    /// Asked for every call and member: most files have none.
+    #[inline]
+    pub fn is_preceded_by_pure_comment(&self, pos: u32) -> bool {
+        self.has_pure_comment && self.pure_comment_run_ends_at(pos)
+    }
+
+    #[cold]
+    fn pure_comment_run_ends_at(&self, mut pos: u32) -> bool {
         self.all_comments_before(pos)
             .iter()
             .rev()
@@ -989,12 +996,6 @@ impl<'a> Comments<'a> {
                 is_right_before
             })
             .any(Self::is_pure_comment)
-    }
-
-    /// Whether the file has a pure annotation: rare, ask before a lookup for every call or member.
-    #[inline]
-    pub fn has_pure_comment(&self) -> bool {
-        self.has_pure_comment
     }
 
     /// An annotation for a bundler: a pure one, or a `/* @__NO_SIDE_EFFECTS__ */` for the function behind it.
