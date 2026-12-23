@@ -38,6 +38,19 @@ fn unterminated_string(cpu: DynCpu) {
     assert_eq!((d[0].off, d[0].len), (4, 4));
 }
 
+/// The carve guesses that the next opener is a string's closing quote.
+#[test_cpus]
+fn string_with_openers_inside(cpu: DynCpu) {
+    // The openers are found in runs of 4096 bytes.
+    for start in (0..4).chain(4080..4100) {
+        let source = format!("{}'a' + \"it's\" + './b' + \"`\" + 'c'", " ".repeat(start));
+        let res = lex_with_cpu(&source, LexOptions::default(), cpu);
+        assert_eq!(res.diagnostics(), []);
+        assert_eq!(res.cooked_bytes(), b"ait's./b`c");
+        assert_eq!(codes(&format!("{source} + 'd"), cpu), [DiagCode::UnterminatedString]);
+    }
+}
+
 #[test_cpus]
 fn unterminated_template(cpu: DynCpu) {
     assert_eq!(codes("x = `abc", cpu), [DiagCode::UnterminatedTemplate]);

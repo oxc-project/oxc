@@ -64,7 +64,7 @@ impl<'a> Stops<'a> {
         Self {
             src,
             bitmaps: *bitmaps,
-            openers: Openers::new(bitmaps.opener, cpu),
+            openers: Openers::new(bitmaps.opener, 0, cpu),
             stops: [[0; CHUNK + 1]; 3],
             chunk: usize::MAX,
         }
@@ -74,7 +74,8 @@ impl<'a> Stops<'a> {
     #[cpu_multiversion]
     #[inline(always)]
     pub(super) fn opener(&mut self, i: usize, cpu: impl Cpu) -> usize {
-        self.openers.next(i, cpu)
+        self.openers.seek(i, cpu);
+        self.openers.take(cpu)
     }
 
     /// First stop of MODE at or after i, or a position past the source if there is none.
