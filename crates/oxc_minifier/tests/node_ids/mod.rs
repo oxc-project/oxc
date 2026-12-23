@@ -273,6 +273,10 @@ function key(x) { return `key-${x}`; }
 use(key(a), key(b));
 function chain(x) { return x?.value; }
 use(chain(a), chain(b));
+export function square(a,b) {
+    function mul(x) { return x*x; }
+    return [mul(a()),mul(b())];
+}
 /* keep */
 export function select(flag) {
     if (false) {

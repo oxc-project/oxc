@@ -303,6 +303,11 @@ and verifies that captured names still resolve to the same bindings.
 [Substitution](../src/peephole/inline_call/substitute.rs) moves the original
 argument on its last use and creates fresh references for copied reads.
 
+In a strict caller, [temporary variables](../src/peephole/inline_call/temporaries.rs)
+let calls such as `square(next())` evaluate `next()` once before two reads.
+The inliner prices the assignments and shared slots across all sites and
+requires a removable helper declaration.
+
 In sloppy scopes, a getter or coercion can observe the helper frame through
 `Function.caller`, limiting which bodies can be substituted.
 

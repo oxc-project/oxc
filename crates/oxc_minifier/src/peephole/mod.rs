@@ -506,6 +506,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if ctx.parent().is_function_body() && ctx.state.body_frames.last().needs_inline_temps {
+            InlineFunction::inline_with_temporaries(stmts, ctx);
+        }
         if ctx.parent().is_function_body()
             && let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take()
         {
