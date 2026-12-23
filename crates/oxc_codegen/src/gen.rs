@@ -1747,7 +1747,7 @@ impl GenExpr for MemberExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         match self {
             Self::ComputedMemberExpression(expr) => {
-                p.rows.read(expr).print_expr(p, precedence, ctx)
+                p.rows.read(expr).print_expr(p, precedence, ctx);
             }
             Self::StaticMemberExpression(expr) => p.rows.read(expr).print_expr(p, precedence, ctx),
             Self::PrivateFieldExpression(expr) => p.rows.read(expr).print_expr(p, precedence, ctx),
