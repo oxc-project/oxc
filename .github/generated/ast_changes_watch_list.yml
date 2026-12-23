@@ -26,6 +26,7 @@ src:
   - 'crates/oxc_codegen/src/**/*.rs'
   - 'crates/oxc_formatter/src/ast_nodes/generated/ast_nodes.rs'
   - 'crates/oxc_formatter/src/ast_nodes/generated/format.rs'
+  - 'crates/oxc_linter/src/generated/estree_node_type_mask.rs'
   - 'crates/oxc_minifier/src/**/*.rs'
   - 'crates/oxc_parser/src/**/*.rs'
   - 'crates/oxc_regular_expression/src/**/*.rs'

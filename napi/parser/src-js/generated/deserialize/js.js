@@ -43,13 +43,13 @@ const deserializeWith = (
     // `lastNonAsciiCharEndPos` are within source text, and all ASCII.
     // Strings within source text which end at or before `firstNonAsciiPos` are also all ASCII.
     // These strings can be sliced from `sourceTextLatin`.
-    firstNonAsciiPos = sourceStartPos + int32[536870893];
-    lastNonAsciiCharEndPos = sourceStartPos + int32[536870894];
+    firstNonAsciiPos = sourceStartPos + int32[536870887];
+    lastNonAsciiCharEndPos = sourceStartPos + int32[536870888];
     sourceTextLatin =
       sourceText.length === sourceByteLen
         ? sourceText
         : latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
-    let data = deserialize(int32[536870890]);
+    let data = deserialize(int32[536870884]);
     resetBuffer();
     return data;
   },

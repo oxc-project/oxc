@@ -632,11 +632,12 @@ impl ConfigStoreBuilder {
         let plugin_name = result.name;
 
         if LintPlugins::try_from(plugin_name.as_str()).is_err() {
-            external_plugin_store.register_plugin(
+            external_plugin_store.register_plugin_with_masks(
                 plugin_path,
                 plugin_name,
                 result.offset,
                 result.rule_names,
+                &result.rule_node_masks,
             );
             Ok(())
         } else {

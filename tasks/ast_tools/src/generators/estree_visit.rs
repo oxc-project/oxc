@@ -114,17 +114,13 @@ struct Codes {
 
 /// Details of a node's name and visitor keys.
 #[derive(Deserialize, Debug)]
-struct NodeKeys {
-    name: String,
-    keys: Vec<String>,
+pub(super) struct NodeKeys {
+    pub(super) name: String,
+    pub(super) keys: Vec<String>,
 }
 
-/// Generate:
-/// * Walk functions.
-/// * Visitor keys.
-/// * `Map` from node type name to node type ID.
-/// * Visitor type definition.
-fn generate(codegen: &Codegen) -> Codes {
+/// Load and sort ESTree node definitions in exact node-type-ID order (`0..NODE_TYPES_COUNT`).
+pub(super) fn get_sorted_estree_nodes(codegen: &Codegen) -> IndexVec<NodeId, NodeKeys> {
     // Run `napi/parser/scripts/visitor-keys.js` to get visitor keys from TS-ESLint
     let script_path = codegen.root_path().join("napi/parser/scripts/visitor-keys.js");
 
@@ -198,6 +194,17 @@ fn generate(codegen: &Codegen) -> Codes {
             }
         }
     });
+
+    nodes
+}
+
+/// Generate:
+/// * Walk functions.
+/// * Visitor keys.
+/// * `Map` from node type name to node type ID.
+/// * Visitor type definition.
+fn generate(codegen: &Codegen) -> Codes {
+    let nodes = get_sorted_estree_nodes(codegen);
 
     // Generate code
     #[rustfmt::skip]

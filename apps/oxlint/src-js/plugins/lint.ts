@@ -5,7 +5,19 @@ import { allOptions, DEFAULT_OPTIONS_ID } from "./options.ts";
 import { diagnostics } from "./report.ts";
 import { setSettingsForFile, resetSettings } from "./settings.ts";
 import { ast, initAst, resetSourceAndAst, setupSourceForFile } from "./source_code.ts";
-import { BUFFER_SIZE, HAS_BOM_FLAG_POS } from "../generated/constants.ts";
+import visitorKeys from "../generated/keys.ts";
+import { NODE_TYPE_IDS_MAP } from "../generated/type_ids.ts";
+import {
+  BUFFER_SIZE,
+  HAS_BOM_FLAG_POS,
+  HAS_NODE_MASK_FLAG_POS,
+  NODE_MASK_0_POS_32,
+  NODE_MASK_1_POS_32,
+  NODE_MASK_2_POS_32,
+  NODE_MASK_3_POS_32,
+  NODE_MASK_4_POS_32,
+  NODE_MASK_5_POS_32,
+} from "../generated/constants.ts";
 import { debugAssert, debugAssertIsNonNull } from "../utils/asserts.ts";
 import { getErrorMessage } from "../utils/utils.ts";
 import { setGlobalsForFile, resetGlobals } from "./globals.ts";
@@ -13,6 +25,12 @@ import { resetWeakMaps } from "./weak_map.ts";
 import { switchWorkspace } from "./workspace.ts";
 import { timeCall, wrapTimedFunction } from "./timing.ts";
 import {
+  activeVisitorMask0,
+  activeVisitorMask1,
+  activeVisitorMask2,
+  activeVisitorMask3,
+  activeVisitorMask4,
+  activeVisitorMask5,
   compiledVisitor,
   finalizeCompiledVisitor,
   recordRuleVisitor,
@@ -269,24 +287,41 @@ export function lintFileImpl(
     recordRuleVisitor(visitor, ruleDetails, timing);
   }
 
+  const { int32 } = buffer;
+  const m0 = int32[NODE_MASK_0_POS_32];
+  const m1 = int32[NODE_MASK_1_POS_32];
+  const m2 = int32[NODE_MASK_2_POS_32];
+  const m3 = int32[NODE_MASK_3_POS_32];
+  const m4 = int32[NODE_MASK_4_POS_32];
+  const m5 = int32[NODE_MASK_5_POS_32];
+
   // Visit AST.
-  // Skip this if no visitors visit any AST nodes.
-  // Some rules seen in the wild return an empty visitor object from `create` if some initial check fails
-  // e.g. file extension is not one the rule acts on.
+  // Skip AST deserialization and traversal if no active listeners exist, or if the active rules'
+  // 192-bit ESTree node type mask does not intersect the file's `EstreeNodeTypeMask` from Rust.
   const visitorState = finalizeCompiledVisitor();
   if (visitorState !== VISITOR_EMPTY) {
-    if (ast === null) initAst();
-    debugAssertIsNonNull(ast);
+    const hit =
+      (activeVisitorMask0 & m0)
+      | (activeVisitorMask1 & m1)
+      | (activeVisitorMask2 & m2)
+      | (activeVisitorMask3 & m3)
+      | (activeVisitorMask4 & m4)
+      | (activeVisitorMask5 & m5);
 
-    debugAssert(ancestors.length === 0, "`ancestors` should be empty before walking AST");
+    if (hit !== 0) {
+      if (ast === null) initAst();
+      debugAssertIsNonNull(ast);
 
-    if (visitorState === VISITOR_CFG) {
-      walkProgramWithCfg(ast, compiledVisitor);
-    } else {
-      walkProgram(ast, compiledVisitor as (VisitFn | EnterExit | null)[]);
+      debugAssert(ancestors.length === 0, "`ancestors` should be empty before walking AST");
+
+      if (visitorState === VISITOR_CFG) {
+        walkProgramWithCfg(ast, compiledVisitor);
+      } else {
+        walkProgram(ast, compiledVisitor as (VisitFn | EnterExit | null)[]);
+      }
+
+      debugAssert(ancestors.length === 0, "`ancestors` should be empty after walking AST");
     }
-
-    debugAssert(ancestors.length === 0, "`ancestors` should be empty after walking AST");
 
     // Reset compiled visitor, ready for next file
     resetCompiledVisitor();
@@ -294,6 +329,55 @@ export function lintFileImpl(
 
   // Run any `after` hooks
   runAfterHooks(true);
+
+  if (DEBUG && buffer[HAS_NODE_MASK_FLAG_POS] === 1) {
+    if (ast === null) initAst();
+    debugAssertIsNonNull(ast);
+    debugVerifyFileNodeMask(ast as unknown as Record<string, unknown>, m0, m1, m2, m3, m4, m5);
+  }
+}
+
+/**
+ * In debug builds, verify that every ESTree node present in the deserialized JS AST
+ * had its bit set in Rust's `EstreeNodeTypeMask`.
+ */
+function debugVerifyFileNodeMask(
+  root: Record<string, unknown>,
+  m0: number,
+  m1: number,
+  m2: number,
+  m3: number,
+  m4: number,
+  m5: number,
+): void {
+  const masks = [m0, m1, m2, m3, m4, m5];
+  const stack: Record<string, unknown>[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    const nodeType = node.type;
+    if (typeof nodeType !== "string") continue;
+    const typeId = NODE_TYPE_IDS_MAP.get(nodeType);
+    if (typeId !== undefined) {
+      const hasBit = (masks[typeId >> 5] & (1 << (typeId & 31))) !== 0;
+      debugAssert(
+        hasBit,
+        `EstreeNodeTypeMask missing bit for deserialized ESTree node \`${nodeType}\` (typeId=${typeId})`,
+      );
+    }
+    const keys = (visitorKeys as Record<string, readonly string[] | undefined>)[nodeType];
+    if (keys === undefined) continue;
+    for (let i = 0; i < keys.length; i++) {
+      const child = node[keys[i]];
+      if (Array.isArray(child)) {
+        for (let j = 0; j < child.length; j++) {
+          const elem = child[j] as Record<string, unknown> | null;
+          if (elem !== null && typeof elem === "object") stack.push(elem);
+        }
+      } else if (child !== null && typeof child === "object") {
+        stack.push(child as Record<string, unknown>);
+      }
+    }
+  }
 }
 
 /**

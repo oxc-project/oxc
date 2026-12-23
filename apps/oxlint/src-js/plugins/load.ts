@@ -1,6 +1,7 @@
 import { createContext } from "./context.ts";
 import { deepFreezeJsonArray } from "./json.ts";
 import { compileSchema, DEFAULT_OPTIONS } from "./options.ts";
+import { tryComputeStaticNodeTypeMask } from "./visitor.ts";
 import { switchWorkspace } from "./workspace.ts";
 import { getErrorMessage } from "../utils/utils.ts";
 import { debugAssertIsNonNull } from "../utils/asserts.ts";
@@ -123,6 +124,8 @@ interface PluginDetails {
   offset: number;
   // Names of rules within this plugin, in same order as in `registeredRules`
   ruleNames: string[];
+  // Optional static 192-bit ESTree node masks (`6 x u32`) for `createOnce` rules without hooks
+  ruleNodeMasks: (number[] | null)[];
 }
 
 /**
@@ -189,6 +192,7 @@ export function registerPlugin(
   const { rules } = plugin;
   const ruleNames = Object.keys(rules);
   const ruleNamesLen = ruleNames.length;
+  const ruleNodeMasks: (number[] | null)[] = [];
 
   for (let i = 0; i < ruleNamesLen; i++) {
     const ruleName = ruleNames[i],
@@ -325,6 +329,16 @@ export function registerPlugin(
       (ruleDetails as unknown as Writable<CreateOnceRuleDetails>).visitor = visitor;
       (ruleDetails as unknown as Writable<CreateOnceRuleDetails>).beforeHook = beforeHook;
       (ruleDetails as unknown as Writable<CreateOnceRuleDetails>).afterHook = afterHook;
+
+      if (beforeHook === neverRunBeforeHook) {
+        ruleNodeMasks.push([0, 0, 0, 0, 0, 0]);
+      } else if (beforeHook === null && afterHook === null) {
+        ruleNodeMasks.push(tryComputeStaticNodeTypeMask(ruleDetails));
+      } else {
+        ruleNodeMasks.push(null);
+      }
+    } else {
+      ruleNodeMasks.push(null);
     }
 
     // Set `id` property on `Context` object.
@@ -336,7 +350,7 @@ export function registerPlugin(
 
   registeredPluginNames.add(pluginName);
 
-  return { name: pluginName, offset, ruleNames };
+  return { name: pluginName, offset, ruleNames, ruleNodeMasks };
 }
 
 /**
