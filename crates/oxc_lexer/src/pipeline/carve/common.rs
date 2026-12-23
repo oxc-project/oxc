@@ -6,7 +6,7 @@ use crate::pipeline::{
     bitmap::{Bitmap, Bitmaps},
     bytes::{hex_digit, is_ls_ps_tail},
     disambiguate::DisambiguateState,
-    find::find,
+    find::{ByteSet, NEWLINES, find, find_set},
     kinds::Kinds,
     lanes::Lanes,
     lex::Lex,
@@ -16,17 +16,19 @@ use crate::pipeline::{
 
 use super::comments::{lex_block_comment, lex_line_comment};
 
-/// Ordered for speed, pairing `'` with `/` and `<` with `>` (see `any_of` in `find/avx2.rs`).
-pub(super) const OPENER_BYTES: [u8; 6] = [b'"', b'`', b'\'', b'/', b'<', b'>'];
+/// What carving stops at outside template substitutions.
+pub(super) const OPENER_BYTES: ByteSet<6> = ByteSet::new([b'"', b'`', b'\'', b'/', b'<', b'>']);
 
-/// Ordered for speed, pairing `'` with `/` and `<` with `>` (see `any_of` in `find/avx2.rs`).
-pub(super) const OPENER8_BYTES: [u8; 8] = [b'"', b'`', b'\'', b'/', b'{', b'}', b'<', b'>'];
+/// [`OPENER_BYTES`] with the braces, which are counted inside a template substitution.
+pub(super) const OPENER8_BYTES: ByteSet<8> =
+    ByteSet::new([b'"', b'`', b'\'', b'/', b'{', b'}', b'<', b'>']);
 
 /// [`OPENER_BYTES`] without the closing angle bracket, which only scripts need.
-pub(super) const OPENER_MODULE_BYTES: [u8; 5] = [b'"', b'`', b'\'', b'/', b'<'];
+pub(super) const OPENER_MODULE_BYTES: ByteSet<5> = ByteSet::new([b'"', b'`', b'\'', b'/', b'<']);
 
 /// [`OPENER8_BYTES`] without the closing angle bracket, which only scripts need.
-pub(super) const OPENER8_MODULE_BYTES: [u8; 7] = [b'"', b'`', b'\'', b'/', b'{', b'}', b'<'];
+pub(super) const OPENER8_MODULE_BYTES: ByteSet<7> =
+    ByteSet::new([b'"', b'`', b'\'', b'/', b'{', b'}', b'<']);
 
 /// Kind the token at s and fold s + 1..end into it.
 #[cpu_multiversion]
@@ -321,7 +323,7 @@ pub(super) fn skip_unicode_brace_escape(src: Source, s: usize, cpu: impl Cpu) ->
 #[inline]
 pub(super) fn find_line_terminator(src: Source, mut i: usize, cpu: impl Cpu) -> usize {
     loop {
-        let p = find(src, i, [b'\n', b'\r', 0xE2], cpu);
+        let p = find_set(src, i, &NEWLINES, [0xE2], cpu);
         if p >= src.len() {
             return src.len();
         }

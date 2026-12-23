@@ -1,4 +1,4 @@
-use oxc_simd::{Cpu, DynCpu, cpu_multiversion};
+use oxc_simd::{Cpu, DynCpu, VecData128, cpu_multiversion};
 
 mod avx2;
 mod generic;
@@ -19,9 +19,38 @@ use crate::pipeline::source::Source;
 /// See the comment on `any_of` in `avx2.rs`.
 const BRACKET_BYTES: [u8; 6] = [b'(', b')', b'[', b'{', b']', b'}'];
 
-/// First byte at or after `i` that is one of `needles`, or `n`.
-///
-/// Needle order matters for speed. See the comment on `any_of` in `avx2.rs`.
+/// ASCII bytes to look for, no two of which share a low nibble, so one table lookup finds them.
+#[derive(Clone, Copy)]
+pub(super) struct ByteSet<const N: usize> {
+    needles: [u8; N],
+    lut: VecData128,
+}
+
+impl<const N: usize> ByteSet<N> {
+    pub(super) const fn new(needles: [u8; N]) -> Self {
+        let mut lut = [0u8; 16];
+        // A free slot holds a byte with another low nibble, which no byte that looks there equals.
+        let mut slot = 0;
+        while slot < 16 {
+            lut[slot] = slot as u8 ^ 1;
+            slot += 1;
+        }
+        let mut i = 0;
+        while i < N {
+            let slot = (needles[i] & 0x0f) as usize;
+            assert!(needles[i].is_ascii(), "the bytes of a set must be ASCII");
+            assert!(lut[slot] == slot as u8 ^ 1, "two bytes of a set share a low nibble");
+            lut[slot] = needles[i];
+            i += 1;
+        }
+        Self { needles, lut: VecData128::from_bytes(lut) }
+    }
+}
+
+/// LF and CR.
+pub(super) const NEWLINES: ByteSet<2> = ByteSet::new([b'\n', b'\r']);
+
+/// First byte at or after `i` that is one of `needles`, or `src.len()`.
 #[cpu_multiversion]
 #[inline(always)]
 pub(super) fn find<const K: usize>(
@@ -30,11 +59,24 @@ pub(super) fn find<const K: usize>(
     needles: [u8; K],
     cpu: impl Cpu,
 ) -> usize {
+    find_set(src, i, &const { ByteSet::new([]) }, needles, cpu)
+}
+
+/// First byte at or after `i` that is in `set` or one of `more`, or `src.len()`.
+#[cpu_multiversion]
+#[inline(always)]
+pub(super) fn find_set<const N: usize, const K: usize>(
+    src: Source,
+    i: usize,
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: impl Cpu,
+) -> usize {
     match DynCpu::from(cpu) {
-        DynCpu::Avx2(cpu) => find_avx2(src, i, needles, cpu),
-        DynCpu::Neon(cpu) => find_neon(src, i, needles, cpu),
-        DynCpu::Simd128(cpu) => find_simd128(src, i, needles, cpu),
-        DynCpu::Generic(_) => find_generic(src, i, needles),
+        DynCpu::Avx2(cpu) => find_avx2(src, i, set, more, cpu),
+        DynCpu::Neon(cpu) => find_neon(src, i, set, more, cpu),
+        DynCpu::Simd128(cpu) => find_simd128(src, i, set, more, cpu),
+        DynCpu::Generic(_) => find_generic(src, i, set, more),
     }
 }
 

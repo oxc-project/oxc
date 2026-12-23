@@ -2,18 +2,22 @@ use oxc_simd::{Neon, Vec128, cpu_version};
 
 use crate::pipeline::{chunk::mm64, source::Source};
 
-use super::BRACKET_BYTES;
+use super::{BRACKET_BYTES, ByteSet};
 
-/// First byte at or after i that is one of needles, or src.len().
-///
-/// 16 bytes at a time, as a nibble mask is the cheapest way to find the first hit on Neon.
+/// First byte at or after i that is in set or one of more, or src.len(), 16 bytes at a time.
 #[cpu_version(Neon)]
 #[inline]
-pub fn find_neon<const K: usize>(src: Source, mut i: usize, needles: [u8; K], cpu: Neon) -> usize {
+pub fn find_neon<const N: usize, const K: usize>(
+    src: Source,
+    mut i: usize,
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: Neon,
+) -> usize {
     let n = src.len();
     if let Some(last) = n.checked_sub(16) {
         while i <= last {
-            let m = any_of(Vec128::read_unaligned(src.window(i), cpu), needles).nibble_mask();
+            let m = hits(Vec128::read_unaligned(src.window(i), cpu), set, more).nibble_mask();
             if m != 0 {
                 return i + (m.trailing_zeros() / 4) as usize;
             }
@@ -22,13 +26,31 @@ pub fn find_neon<const K: usize>(src: Source, mut i: usize, needles: [u8; K], cp
     }
     if i < n {
         // The last window reaches into the padding, so its nibbles past n are dropped.
-        let m = any_of(Vec128::read_unaligned(src.window(i), cpu), needles).nibble_mask();
+        let m = hits(Vec128::read_unaligned(src.window(i), cpu), set, more).nibble_mask();
         let m = m & (u64::MAX >> (4 * (16 - (n - i))));
         if m != 0 {
             return i + (m.trailing_zeros() / 4) as usize;
         }
     }
     n
+}
+
+/// Lanes of `v` which are in `set` or one of `more`.
+#[cpu_version(Neon)]
+#[inline(always)]
+fn hits<const N: usize, const K: usize>(
+    v: Vec128<Neon>,
+    set: &ByteSet<N>,
+    more: [u8; K],
+) -> Vec128<Neon> {
+    let mut m = Vec128::zero(v.cpu());
+    if N > 0 {
+        m = set.lut.read(v.cpu()).shuffle_u8s(v & 0x0f).eq_u8(v);
+    }
+    for c in more {
+        m |= v.eq_u8(c);
+    }
+    m
 }
 
 /// Bits of the 64 bytes at `base` that are brackets (`(){}[]`): bit `i` for byte `base + i`.

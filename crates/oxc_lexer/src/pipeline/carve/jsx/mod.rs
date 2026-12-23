@@ -6,7 +6,7 @@ use crate::pipeline::{
     bitmap::{Bitmap, Bitmaps},
     bytes::{is_digit, is_id_start, is_word},
     disambiguate::DisambiguateState,
-    find::find,
+    find::{ByteSet, find, find_set},
     kinds::Kinds,
     lanes::Lanes,
     lex::{Lex, LexState},
@@ -34,17 +34,17 @@ use angle_brackets::{jsx_over_type_params, lex_type_arguments};
 use hyphens::jsx_glue_hyphens;
 use names::{jsx_name_end, jsx_names_equal_fast, jsx_skip_trivia, jsx_skip_trivia_fast};
 
-/// Ordered for speed, pairing `'` with `/` (see `any_of` in `find/avx2.rs`).
-const OPENER_JSX5_BYTES: [u8; 5] = [b'"', b'`', b'\'', b'/', b'<'];
+/// What JavaScript mode stops at while no brace has to be matched.
+const OPENER_JSX5_BYTES: ByteSet<5> = ByteSet::new([b'"', b'`', b'\'', b'/', b'<']);
 
-/// Ordered for speed, pairing `'` with `/` (see `any_of` in `find/avx2.rs`).
-const OPENER_JSX7_BYTES: [u8; 7] = [b'"', b'`', b'\'', b'/', b'{', b'}', b'<'];
+/// What JavaScript mode stops at inside a JSX expression or a template substitution.
+const OPENER_JSX7_BYTES: ByteSet<7> = ByteSet::new([b'"', b'`', b'\'', b'/', b'{', b'}', b'<']);
 
-/// Ordered for speed, pairing `'` with `/` and `<` with `>` (see `any_of` in `find/avx2.rs`).
-const JSX_TAG_BYTES: [u8; 6] = [b'"', b'{', b'\'', b'/', b'<', b'>'];
+/// What a tag stops at.
+const JSX_TAG_BYTES: ByteSet<6> = ByteSet::new([b'"', b'{', b'\'', b'/', b'<', b'>']);
 
-/// Ordered for speed, pairing `<` with `>` (see `any_of` in `find/avx2.rs`).
-const JSX_TEXT_BYTES: [u8; 4] = [b'<', b'>', b'{', b'}'];
+/// What ends a run of JSX text.
+const JSX_TEXT_BYTES: ByteSet<4> = ByteSet::new([b'<', b'>', b'{', b'}']);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum JsxMode {
@@ -140,10 +140,10 @@ impl JsxCarve<'_> {
             .last()
             .is_some_and(|f| matches!(f.kind, JsxFrameKind::TemplateSub | JsxFrameKind::Container));
         let s = match (in_brace, self.html_close) {
-            (true, false) => find(src, i, OPENER_JSX7_BYTES, cpu),
-            (true, true) => find(src, i, OPENER8_BYTES, cpu),
-            (false, false) => find(src, i, OPENER_JSX5_BYTES, cpu),
-            (false, true) => find(src, i, OPENER_BYTES, cpu),
+            (true, false) => find_set(src, i, &OPENER_JSX7_BYTES, [], cpu),
+            (true, true) => find_set(src, i, &OPENER8_BYTES, [], cpu),
+            (false, false) => find_set(src, i, &OPENER_JSX5_BYTES, [], cpu),
+            (false, true) => find_set(src, i, &OPENER_BYTES, [], cpu),
         };
         if s >= src.len() {
             return None;
@@ -245,7 +245,7 @@ impl JsxCarve<'_> {
     fn tag(&mut self, i: usize, cpu: impl Cpu) -> Option<usize> {
         let Lex { src, bitmaps, kinds, .. } = self.lex;
         let Bitmaps { token_start, keyword_initial, op_char, .. } = self.bitmaps;
-        let s = find(src, i, JSX_TAG_BYTES, cpu);
+        let s = find_set(src, i, &JSX_TAG_BYTES, [], cpu);
         if s >= src.len() {
             return None;
         }
@@ -323,7 +323,7 @@ impl JsxCarve<'_> {
     fn text(&mut self, i: usize, cpu: impl Cpu) -> Option<usize> {
         let Lex { src, kinds, .. } = self.lex;
         let Bitmaps { token_start, word, keyword_initial, op_char, digit, dot, .. } = self.bitmaps;
-        let s = find(src, i, JSX_TEXT_BYTES, cpu);
+        let s = find_set(src, i, &JSX_TEXT_BYTES, [], cpu);
         let run_end = if s < src.len() { s } else { src.len() };
         let start = self.text_start;
         if run_end > start {
