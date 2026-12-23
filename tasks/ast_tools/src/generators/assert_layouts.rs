@@ -107,11 +107,11 @@ impl LayoutCalculator<'_> {
                 }
                 &self.schema.option_def(type_id).layout
             }
-            TypeDef::Box(box_def) => {
-                if is_not_calculated(&box_def.layout) {
-                    self.schema.box_def_mut(type_id).layout = Self::calculate_box();
+            TypeDef::Row(row_def) => {
+                if is_not_calculated(&row_def.layout) {
+                    self.schema.row_def_mut(type_id).layout = Self::calculate_box();
                 }
-                &self.schema.box_def(type_id).layout
+                &self.schema.row_def(type_id).layout
             }
             TypeDef::Vec(vec_def) => {
                 if is_not_calculated(&vec_def.layout) {

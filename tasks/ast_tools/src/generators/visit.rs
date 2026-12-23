@@ -824,10 +824,10 @@ pub fn generate_visit_type<V: VisitorOutputs>(
         TypeDef::Option(option_def) => {
             generate_visit_option(option_def, target, visit_args, field_ident, visitor, schema)
         }
-        TypeDef::Box(box_def) => {
+        TypeDef::Row(row_def) => {
             // `Box`es can be treated as transparent, as auto-deref handles it
             generate_visit_type(
-                box_def.inner_type(schema),
+                row_def.inner_type(schema),
                 target,
                 visit_args,
                 field_ident,
@@ -1028,8 +1028,8 @@ fn generate_visit_vec<V: VisitorOutputs>(
                 inner_type = option_def.inner_type(schema);
                 maybe_flatten.extend(quote!( .flatten() ));
             }
-            TypeDef::Box(box_def) => {
-                inner_type = box_def.inner_type(schema);
+            TypeDef::Row(row_def) => {
+                inner_type = row_def.inner_type(schema);
             }
             _ => break,
         }

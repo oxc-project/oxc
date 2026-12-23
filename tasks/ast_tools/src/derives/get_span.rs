@@ -192,7 +192,7 @@ fn derive_enum(
     let matches = enum_def.all_variants(schema).map(|variant| {
         let variant_ident = variant.ident();
         let variant_type = variant.field_type(schema).unwrap();
-        if variant_type.is_box() {
+        if variant_type.is_row() {
             quote!( Self::#variant_ident(it) => #trait_ident::#method_ident(#reference **it) )
         } else {
             quote!( Self::#variant_ident(it) => #trait_ident::#method_ident(it) )

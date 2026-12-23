@@ -250,10 +250,10 @@ fn generate_struct_impls(
 
         let field_type_def = field.type_def(schema);
         let is_option = field_type_def.is_option();
-        let (original_field_type, is_box) = if let TypeDef::Box(box_def) =
+        let (original_field_type, is_box) = if let TypeDef::Row(row_def) =
             field_type_def.as_option().map_or(field_type_def, |opt| opt.inner_type(schema))
         {
-            (box_def.inner_type(schema), true)
+            (row_def.inner_type(schema), true)
         } else {
             (field_type_def.as_option().map_or(field_type_def, |opt| opt.inner_type(schema)), false)
         };
@@ -283,7 +283,7 @@ fn generate_struct_impls(
                 }
                 return None;
             }
-            TypeDef::Option(_) | TypeDef::Box(_) | TypeDef::Pointer(_) => {
+            TypeDef::Option(_) | TypeDef::Row(_) | TypeDef::Pointer(_) => {
                 unreachable!("Option/Box/pointer should have been unwrapped");
             }
         };
@@ -482,13 +482,13 @@ fn generate_next_following_node_start(
     // For non-optional fields, return plain u32 expression
     // For optional/vec fields, return Option<u32> expression
     let following_span_start = match next_field_type_def {
-        TypeDef::Box(_) | TypeDef::Struct(_) | TypeDef::Enum(_) => {
+        TypeDef::Row(_) | TypeDef::Struct(_) | TypeDef::Enum(_) => {
             // Non-optional: returns plain u32
             quote! { #next_field_accessor.span().start }
         }
         TypeDef::Option(option_def) => {
             let inner_type = option_def.inner_type(schema);
-            let inner_type_call = if inner_type.is_box() {
+            let inner_type_call = if inner_type.is_row() {
                 quote! { as_deref() }
             } else {
                 quote! { as_ref() }
@@ -520,7 +520,7 @@ fn generate_simple_following_node_start(
     let following_span_start = match next_field_type_def {
         TypeDef::Option(option_def) => {
             let inner_type = option_def.inner_type(schema);
-            let inner_type_call = if inner_type.is_box() {
+            let inner_type_call = if inner_type.is_row() {
                 quote! { as_deref() }
             } else {
                 quote! { as_ref() }
@@ -580,7 +580,7 @@ fn generate_enum_impls(enum_def: &EnumDef, schema: &Schema) -> TokenStream {
     let variant_match_arms = enum_def.variants.iter().map(|variant| {
         let variant_name = &variant.ident();
         let field_type = variant.field_type(schema).unwrap();
-        let is_box = field_type.is_box();
+        let is_box = field_type.is_row();
         let node_type_ident = field_type
             .maybe_inner_type(schema)
             .map_or_else(|| field_type.ident(), TypeDef::ident);
@@ -639,7 +639,7 @@ fn generate_enum_impls(enum_def: &EnumDef, schema: &Schema) -> TokenStream {
 fn has_kind(type_def: &TypeDef, schema: &Schema) -> bool {
     match type_def {
         TypeDef::Struct(struct_def) => struct_def.kind.has_kind,
-        TypeDef::Box(box_def) => has_kind(box_def.inner_type(schema), schema),
+        TypeDef::Row(row_def) => has_kind(row_def.inner_type(schema), schema),
         _ => false,
     }
 }

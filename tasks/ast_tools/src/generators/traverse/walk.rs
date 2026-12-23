@@ -372,8 +372,8 @@ fn generate_field_walk_inner(
                         }
                     }
                 }
-                TypeDef::Box(box_def) => {
-                    let unboxed = box_def.inner_type(schema);
+                TypeDef::Row(row_def) => {
+                    let unboxed = row_def.inner_type(schema);
                     let innermost = unboxed.innermost_type(schema);
                     let inner_snake = innermost.snake_name();
                     let walk_fn = format_ident!("walk_{inner_snake}");
@@ -423,8 +423,8 @@ fn generate_field_walk_inner(
                 }
             }
         }
-        TypeDef::Box(box_def) => {
-            let inner_type = box_def.inner_type(schema);
+        TypeDef::Row(row_def) => {
+            let inner_type = row_def.inner_type(schema);
             let innermost = inner_type.innermost_type(schema);
             let inner_snake = innermost.snake_name();
             let walk_fn = format_ident!("walk_{inner_snake}");
@@ -496,8 +496,8 @@ fn generate_field_walk_option_with_retag(
                 }
             }
         }
-        TypeDef::Box(box_def) => {
-            let unboxed = box_def.inner_type(schema);
+        TypeDef::Row(row_def) => {
+            let unboxed = row_def.inner_type(schema);
             let innermost = unboxed.innermost_type(schema);
             let inner_snake = innermost.snake_name();
             let walk_fn = format_ident!("walk_{inner_snake}");
@@ -555,7 +555,7 @@ fn generate_walk_for_enum(enum_def: &EnumDef, schema: &Schema, config: &WalkConf
         let walk_fn = format_ident!("walk_{inner_snake}");
         let variant_ident = variant.ident();
 
-        let node_expr = if field_type.is_box() {
+        let node_expr = if field_type.is_row() {
             quote!((&mut **node) as *mut _)
         } else {
             quote!(node as *mut _)
@@ -643,7 +643,7 @@ fn ty_no_lifetime(type_def: &TypeDef, schema: &Schema) -> TokenStream {
             let inner = ty_no_lifetime(opt.inner_type(schema), schema);
             quote!(Option<#inner>)
         }
-        TypeDef::Box(b) => {
+        TypeDef::Row(b) => {
             let inner = ty_no_lifetime(b.inner_type(schema), schema);
             quote!(ArenaRow<#inner>)
         }

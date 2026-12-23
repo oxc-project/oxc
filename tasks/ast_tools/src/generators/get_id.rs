@@ -180,8 +180,8 @@ fn generate_for_enum(enum_def: &EnumDef, schema: &Schema) -> Option<TokenStream>
 
     for variant in enum_def.all_variants(schema) {
         let mut field_type = variant.field_type(schema)?;
-        if let Some(box_def) = field_type.as_box() {
-            field_type = box_def.inner_type(schema);
+        if let Some(row_def) = field_type.as_row() {
+            field_type = row_def.inner_type(schema);
             all_variants_unboxed = false;
         } else {
             all_variants_boxed = false;

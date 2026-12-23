@@ -97,7 +97,7 @@ fn generate(schema: &Schema) -> TokenStream {
                 quote!()
             }
             // Containers' impls are in `check_pointers.rs`
-            TypeDef::Option(_) | TypeDef::Box(_) | TypeDef::Vec(_) | TypeDef::Cell(_) => {
+            TypeDef::Option(_) | TypeDef::Row(_) | TypeDef::Vec(_) | TypeDef::Cell(_) => {
                 return None;
             }
             TypeDef::Pointer(_) => unreachable!("`require_impl` panics for pointers"),
@@ -327,7 +327,7 @@ impl<'s> State<'s> {
                 }
             }
             TypeDef::Option(option_def) => self.require_impl(option_def.inner_type_id),
-            TypeDef::Box(box_def) => self.require_impl(box_def.inner_type_id),
+            TypeDef::Row(row_def) => self.require_impl(row_def.inner_type_id),
             TypeDef::Vec(vec_def) => self.require_impl(vec_def.inner_type_id),
             TypeDef::Cell(cell_def) => self.require_impl(cell_def.inner_type_id),
             TypeDef::Primitive(primitive_def) => {
@@ -369,7 +369,7 @@ impl<'s> State<'s> {
             TypeDef::Enum(enum_def) => enum_def.all_variants(schema).any(|variant| {
                 variant.field_type_id.is_some_and(|type_id| self.contains_pointers(type_id))
             }),
-            TypeDef::Box(_) | TypeDef::Vec(_) => true,
+            TypeDef::Row(_) | TypeDef::Vec(_) => true,
             TypeDef::Option(option_def) => self.contains_pointers(option_def.inner_type_id),
             TypeDef::Cell(cell_def) => self.contains_pointers(cell_def.inner_type_id),
             TypeDef::Primitive(primitive_def) => primitive_contains_pointers(primitive_def),

@@ -120,7 +120,7 @@ impl<'s> ScopesCalculator<'s> {
             TypeDef::Primitive(_) => CalculationState::Calculated(false),
             // Containers contain a scope if their inner type does
             TypeDef::Option(option_def) => self.calculate_type(option_def.inner_type_id),
-            TypeDef::Box(box_def) => self.calculate_type(box_def.inner_type_id),
+            TypeDef::Row(row_def) => self.calculate_type(row_def.inner_type_id),
             TypeDef::Vec(vec_def) => self.calculate_type(vec_def.inner_type_id),
             TypeDef::Cell(cell_def) => self.calculate_type(cell_def.inner_type_id),
             TypeDef::Pointer(pointer_def) => self.calculate_type(pointer_def.inner_type_id),

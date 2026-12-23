@@ -268,7 +268,7 @@ fn generate_builder_methods_for_struct_impl(
 
     // Only generate a `boxed` method if `Box<T>` exists in AST
     let boxed_fn_name =
-        struct_def.containers.box_id.is_some().then(|| format_ident!("boxed{fn_name_postfix}"));
+        struct_def.containers.row_id.is_some().then(|| format_ident!("boxed{fn_name_postfix}"));
 
     // Generate main builder method
     let struct_name = struct_def.name();
@@ -520,8 +520,8 @@ fn generate_builder_method_for_enum_variant(
 ) -> TokenStream {
     let mut variant_type = variant.field_type(schema).unwrap();
     let mut is_boxed = false;
-    if let TypeDef::Box(box_def) = variant_type {
-        variant_type = box_def.inner_type(schema);
+    if let TypeDef::Row(row_def) = variant_type {
+        variant_type = row_def.inner_type(schema);
         is_boxed = true;
     }
     let TypeDef::Struct(struct_def) = variant_type else { panic!("Unsupported!") };

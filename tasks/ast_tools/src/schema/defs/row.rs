@@ -3,9 +3,9 @@ use quote::quote;
 
 use super::{Containers, Def, Derives, Schema, TypeDef, TypeId, extensions::layout::Layout};
 
-/// Type definition for a `Box`.
+/// Type definition for an `ArenaRow`.
 #[derive(Debug)]
-pub struct BoxDef {
+pub struct RowDef {
     pub id: TypeId,
     pub name: String,
     pub inner_type_id: TypeId,
@@ -13,8 +13,8 @@ pub struct BoxDef {
     pub layout: Layout,
 }
 
-impl BoxDef {
-    /// Create new [`BoxDef`].
+impl RowDef {
+    /// Create new [`RowDef`].
     pub fn new(name: String, inner_type_id: TypeId) -> Self {
         Self {
             id: TypeId::DUMMY,
@@ -27,7 +27,7 @@ impl BoxDef {
 
     /// Get inner type.
     ///
-    /// This is the direct inner type e.g. `Box<Option<Expression>>` -> `Option<Expression>`.
+    /// This is the direct inner type e.g. `ArenaRow<Option<Expression>>` -> `Option<Expression>`.
     /// Use [`innermost_type`] method if you want `Expression` in this example.
     ///
     /// [`innermost_type`]: Self::innermost_type
@@ -36,7 +36,7 @@ impl BoxDef {
     }
 }
 
-impl Def for BoxDef {
+impl Def for RowDef {
     /// Get [`TypeId`] for type.
     fn id(&self) -> TypeId {
         self.id
@@ -49,7 +49,7 @@ impl Def for BoxDef {
 
     /// Get all traits which have derives generated for this type.
     ///
-    /// `Box`es never have any generated derives.
+    /// `ArenaRow`s never have any generated derives.
     fn generated_derives(&self) -> Derives {
         Derives::none()
     }
@@ -70,7 +70,7 @@ impl Def for BoxDef {
 
     /// Get inner type, if type has one.
     ///
-    /// All `Box`es have an inner type, so better to use [`inner_type`] or [`innermost_type`] methods,
+    /// All `ArenaRow`s have an inner type, so better to use [`inner_type`] or [`innermost_type`] methods,
     /// which don't return an `Option`.
     ///
     /// [`inner_type`]: Self::inner_type

@@ -1,7 +1,7 @@
 use proc_macro2::TokenStream;
 
 use super::{
-    BoxDef, CellDef, Def, Derives, EnumDef, OptionDef, PointerDef, PrimitiveDef, Schema, StructDef,
+    CellDef, Def, Derives, EnumDef, OptionDef, PointerDef, PrimitiveDef, RowDef, Schema, StructDef,
     StructOrEnum, TypeId, VecDef,
 };
 
@@ -12,7 +12,7 @@ pub enum TypeDef {
     Enum(EnumDef),
     Primitive(PrimitiveDef),
     Option(OptionDef),
-    Box(BoxDef),
+    Row(RowDef),
     Vec(VecDef),
     Cell(CellDef),
     Pointer(PointerDef),
@@ -26,7 +26,7 @@ impl Def for TypeDef {
             TypeDef::Enum(def) => def.id(),
             TypeDef::Primitive(def) => def.id(),
             TypeDef::Option(def) => def.id(),
-            TypeDef::Box(def) => def.id(),
+            TypeDef::Row(def) => def.id(),
             TypeDef::Vec(def) => def.id(),
             TypeDef::Cell(def) => def.id(),
             TypeDef::Pointer(def) => def.id(),
@@ -40,7 +40,7 @@ impl Def for TypeDef {
             TypeDef::Enum(def) => def.name(),
             TypeDef::Primitive(def) => def.name(),
             TypeDef::Option(def) => def.name(),
-            TypeDef::Box(def) => def.name(),
+            TypeDef::Row(def) => def.name(),
             TypeDef::Vec(def) => def.name(),
             TypeDef::Cell(def) => def.name(),
             TypeDef::Pointer(def) => def.name(),
@@ -54,7 +54,7 @@ impl Def for TypeDef {
             TypeDef::Enum(def) => def.generated_derives(),
             TypeDef::Primitive(def) => def.generated_derives(),
             TypeDef::Option(def) => def.generated_derives(),
-            TypeDef::Box(def) => def.generated_derives(),
+            TypeDef::Row(def) => def.generated_derives(),
             TypeDef::Vec(def) => def.generated_derives(),
             TypeDef::Cell(def) => def.generated_derives(),
             TypeDef::Pointer(def) => def.generated_derives(),
@@ -68,7 +68,7 @@ impl Def for TypeDef {
             TypeDef::Enum(def) => def.has_lifetime(schema),
             TypeDef::Primitive(def) => def.has_lifetime(schema),
             TypeDef::Option(def) => def.has_lifetime(schema),
-            TypeDef::Box(def) => def.has_lifetime(schema),
+            TypeDef::Row(def) => def.has_lifetime(schema),
             TypeDef::Vec(def) => def.has_lifetime(schema),
             TypeDef::Cell(def) => def.has_lifetime(schema),
             TypeDef::Pointer(def) => def.has_lifetime(schema),
@@ -82,7 +82,7 @@ impl Def for TypeDef {
             TypeDef::Enum(def) => def.ty_with_lifetime(schema, anon),
             TypeDef::Primitive(def) => def.ty_with_lifetime(schema, anon),
             TypeDef::Option(def) => def.ty_with_lifetime(schema, anon),
-            TypeDef::Box(def) => def.ty_with_lifetime(schema, anon),
+            TypeDef::Row(def) => def.ty_with_lifetime(schema, anon),
             TypeDef::Vec(def) => def.ty_with_lifetime(schema, anon),
             TypeDef::Cell(def) => def.ty_with_lifetime(schema, anon),
             TypeDef::Pointer(def) => def.ty_with_lifetime(schema, anon),
@@ -103,7 +103,7 @@ impl Def for TypeDef {
             TypeDef::Enum(def) => def.maybe_inner_type(schema),
             TypeDef::Primitive(def) => def.maybe_inner_type(schema),
             TypeDef::Option(def) => def.maybe_inner_type(schema),
-            TypeDef::Box(def) => def.maybe_inner_type(schema),
+            TypeDef::Row(def) => def.maybe_inner_type(schema),
             TypeDef::Vec(def) => def.maybe_inner_type(schema),
             TypeDef::Cell(def) => def.maybe_inner_type(schema),
             TypeDef::Pointer(def) => def.maybe_inner_type(schema),
@@ -194,20 +194,20 @@ impl TypeDef {
         }
     }
 
-    pub fn is_box(&self) -> bool {
-        matches!(self, Self::Box(_))
+    pub fn is_row(&self) -> bool {
+        matches!(self, Self::Row(_))
     }
 
-    pub fn as_box(&self) -> Option<&BoxDef> {
+    pub fn as_row(&self) -> Option<&RowDef> {
         match self {
-            Self::Box(def) => Some(def),
+            Self::Row(def) => Some(def),
             _ => None,
         }
     }
 
-    pub fn as_box_mut(&mut self) -> Option<&mut BoxDef> {
+    pub fn as_row_mut(&mut self) -> Option<&mut RowDef> {
         match self {
-            Self::Box(def) => Some(def),
+            Self::Row(def) => Some(def),
             _ => None,
         }
     }

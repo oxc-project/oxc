@@ -33,7 +33,7 @@ use crate::{
     },
     output::{Output, javascript::VariantGenerator},
     schema::{
-        BoxDef, CellDef, Def, EnumDef, FieldDef, MetaType, OptionDef, PointerDef, PrimitiveDef,
+        CellDef, Def, EnumDef, FieldDef, MetaType, OptionDef, PointerDef, PrimitiveDef, RowDef,
         Schema, StructDef, TypeDef, TypeId, VecDef,
         extensions::layout::{GetLayout, GetOffset},
     },
@@ -351,7 +351,7 @@ fn generate_deserializers(
                     schema,
                 );
             }
-            TypeDef::Box(_) | TypeDef::Pointer(_) | TypeDef::Cell(_) => {
+            TypeDef::Row(_) | TypeDef::Pointer(_) | TypeDef::Cell(_) => {
                 // No standalone deserializers: `Box` and `Pointer` are inlined at call sites,
                 // and `Cell` uses its inner type's deserializer
             }
@@ -1002,7 +1002,7 @@ fn generate_enum(
         let all_boxed = variants.len() >= 2
             && variants.iter().all(|variant| {
                 variant.estree.via.is_none()
-                    && variant.field_type(schema).is_some_and(|ty| matches!(ty, TypeDef::Box(_)))
+                    && variant.field_type(schema).is_some_and(|ty| matches!(ty, TypeDef::Row(_)))
             });
 
         let mut switch_cases = String::new();
@@ -1480,7 +1480,7 @@ impl InlinedPrimitive {
 /// Return the inner type if `type_def` is a `Box` or `Pointer`.
 fn boxed_inner_type<'s>(type_def: &'s TypeDef, schema: &'s Schema) -> Option<&'s TypeDef> {
     match type_def {
-        TypeDef::Box(box_def) => Some(box_def.inner_type(schema)),
+        TypeDef::Row(row_def) => Some(row_def.inner_type(schema)),
         TypeDef::Pointer(ptr_def) => Some(ptr_def.inner_type(schema)),
         _ => None,
     }
@@ -1492,7 +1492,7 @@ fn is_inlined_type(type_def: &TypeDef, schema: &Schema) -> bool {
         TypeDef::Primitive(primitive_def) => {
             InlinedPrimitive::from_def(primitive_def, schema).is_some()
         }
-        TypeDef::Box(_) | TypeDef::Pointer(_) => true,
+        TypeDef::Row(_) | TypeDef::Pointer(_) => true,
         TypeDef::Cell(cell_def) => is_inlined_type(cell_def.inner_type(schema), schema),
         _ => false,
     }
@@ -1510,7 +1510,7 @@ fn generate_inline_deser_expr(
 ) -> Option<String> {
     if let Some(inner_type) = boxed_inner_type(type_def, schema) {
         let word = pos.pos_shifted(2);
-        let ptr = if matches!(type_def, TypeDef::Box(_)) {
+        let ptr = if matches!(type_def, TypeDef::Row(_)) {
             format!("(int32[{word}] + int32[{word} + 2])")
         } else {
             format!("int32[{word}]")
@@ -1785,7 +1785,7 @@ impl DeserializeFunctionName for TypeDef {
             TypeDef::Enum(def) => def.plain_name(schema),
             TypeDef::Primitive(def) => def.plain_name(schema),
             TypeDef::Option(def) => def.plain_name(schema),
-            TypeDef::Box(def) => def.plain_name(schema),
+            TypeDef::Row(def) => def.plain_name(schema),
             TypeDef::Vec(def) => def.plain_name(schema),
             TypeDef::Cell(def) => def.plain_name(schema),
             TypeDef::Pointer(def) => def.plain_name(schema),
@@ -1818,7 +1818,7 @@ macro_rules! impl_deser_name_concat {
 
 impl_deser_name_concat!(OptionDef, "Option");
 // Used in composite wrapper names such as `deserializeOptionBox*` and `deserializeVecBox*`
-impl_deser_name_concat!(BoxDef, "Box");
+impl_deser_name_concat!(RowDef, "Box");
 impl_deser_name_concat!(VecDef, "Vec");
 
 impl DeserializeFunctionName for PrimitiveDef {

@@ -13,9 +13,9 @@ use crate::{
     DERIVES, GENERATORS, Result,
     codegen::Codegen,
     schema::{
-        BoxDef, CellDef, Def, EnumDef, FieldDef, File, FileId, MetaId, MetaType, OptionDef,
-        PointerDef, PointerKind, PrimitiveDef, Schema, StructDef, TypeDef, TypeId, VariantDef,
-        VecDef, Visibility,
+        CellDef, Def, EnumDef, FieldDef, File, FileId, MetaId, MetaType, OptionDef, PointerDef,
+        PointerKind, PrimitiveDef, RowDef, Schema, StructDef, TypeDef, TypeId, VariantDef, VecDef,
+        Visibility,
     },
     utils::{FxIndexSet, ident_name},
 };
@@ -50,15 +50,15 @@ struct Parser<'c> {
     /// Reference to `CodeGen`
     codegen: &'c Codegen,
     /// Extra types which don't have type definitions in the source files
-    /// e.g. primitives (`u8` etc), `Option`s, `Box`es, `Vec`s, `Cell`s
+    /// e.g. primitives (`u8` etc), `Option`s, `ArenaRow`s, `Vec`s, `Cell`s
     extra_types: Vec<TypeDef>,
     // These `FxHashMap`s:
     // * Key: Inner type's `TypeId`.
-    // * Value: Outer type's (`Option`/`Box`/`Vec`/`Cell`) `TypeId`.
+    // * Value: Outer type's (`Option`/`ArenaRow`/`Vec`/`Cell`) `TypeId`.
     // i.e. if `Expression` has ID 1, and `Option<Expression>` has ID 2, then key is 1 and value is 2
     // `options` hash map.
     options: FxHashMap<TypeId, TypeId>,
-    boxes: FxHashMap<TypeId, TypeId>,
+    rows: FxHashMap<TypeId, TypeId>,
     vecs: FxHashMap<TypeId, TypeId>,
     cells: FxHashMap<TypeId, TypeId>,
     non_nulls: FxHashMap<TypeId, TypeId>,
@@ -79,7 +79,7 @@ impl<'c> Parser<'c> {
             codegen,
             extra_types: vec![],
             options: FxHashMap::default(),
-            boxes: FxHashMap::default(),
+            rows: FxHashMap::default(),
             vecs: FxHashMap::default(),
             cells: FxHashMap::default(),
             non_nulls: FxHashMap::default(),
@@ -135,7 +135,7 @@ impl<'c> Parser<'c> {
     /// i.e. if `Option<Expression>` exists in AST, set `option_id` on type def for `Expression`
     /// to the `TypeId` of `Option<Expression>`.
     ///
-    /// Same for `Box`, `Vec` and `Cell`.
+    /// Same for `ArenaRow`, `Vec` and `Cell`.
     fn set_container_ids(&self, types: &mut IndexVec<TypeId, TypeDef>) {
         for (&inner_type_id, &option_id) in &self.options {
             match &mut types[inner_type_id] {
@@ -143,23 +143,23 @@ impl<'c> Parser<'c> {
                 TypeDef::Enum(def) => def.containers.option_id = Some(option_id),
                 TypeDef::Primitive(def) => def.containers.option_id = Some(option_id),
                 TypeDef::Option(def) => def.containers.option_id = Some(option_id),
-                TypeDef::Box(def) => def.containers.option_id = Some(option_id),
+                TypeDef::Row(def) => def.containers.option_id = Some(option_id),
                 TypeDef::Vec(def) => def.containers.option_id = Some(option_id),
                 TypeDef::Cell(def) => def.containers.option_id = Some(option_id),
                 TypeDef::Pointer(def) => def.containers.option_id = Some(option_id),
             }
         }
 
-        for (&inner_type_id, &box_id) in &self.boxes {
+        for (&inner_type_id, &row_id) in &self.rows {
             match &mut types[inner_type_id] {
-                TypeDef::Struct(def) => def.containers.box_id = Some(box_id),
-                TypeDef::Enum(def) => def.containers.box_id = Some(box_id),
-                TypeDef::Primitive(def) => def.containers.box_id = Some(box_id),
-                TypeDef::Option(def) => def.containers.box_id = Some(box_id),
-                TypeDef::Box(def) => def.containers.box_id = Some(box_id),
-                TypeDef::Vec(def) => def.containers.box_id = Some(box_id),
-                TypeDef::Cell(def) => def.containers.box_id = Some(box_id),
-                TypeDef::Pointer(def) => def.containers.box_id = Some(box_id),
+                TypeDef::Struct(def) => def.containers.row_id = Some(row_id),
+                TypeDef::Enum(def) => def.containers.row_id = Some(row_id),
+                TypeDef::Primitive(def) => def.containers.row_id = Some(row_id),
+                TypeDef::Option(def) => def.containers.row_id = Some(row_id),
+                TypeDef::Row(def) => def.containers.row_id = Some(row_id),
+                TypeDef::Vec(def) => def.containers.row_id = Some(row_id),
+                TypeDef::Cell(def) => def.containers.row_id = Some(row_id),
+                TypeDef::Pointer(def) => def.containers.row_id = Some(row_id),
             }
         }
 
@@ -169,7 +169,7 @@ impl<'c> Parser<'c> {
                 TypeDef::Enum(def) => def.containers.vec_id = Some(vec_id),
                 TypeDef::Primitive(def) => def.containers.vec_id = Some(vec_id),
                 TypeDef::Option(def) => def.containers.vec_id = Some(vec_id),
-                TypeDef::Box(def) => def.containers.vec_id = Some(vec_id),
+                TypeDef::Row(def) => def.containers.vec_id = Some(vec_id),
                 TypeDef::Vec(def) => def.containers.vec_id = Some(vec_id),
                 TypeDef::Cell(def) => def.containers.vec_id = Some(vec_id),
                 TypeDef::Pointer(def) => def.containers.vec_id = Some(vec_id),
@@ -182,7 +182,7 @@ impl<'c> Parser<'c> {
                 TypeDef::Enum(def) => def.containers.cell_id = Some(cell_id),
                 TypeDef::Primitive(def) => def.containers.cell_id = Some(cell_id),
                 TypeDef::Option(def) => def.containers.cell_id = Some(cell_id),
-                TypeDef::Box(def) => def.containers.cell_id = Some(cell_id),
+                TypeDef::Row(def) => def.containers.cell_id = Some(cell_id),
                 TypeDef::Vec(def) => def.containers.cell_id = Some(cell_id),
                 TypeDef::Cell(def) => def.containers.cell_id = Some(cell_id),
                 TypeDef::Pointer(def) => def.containers.cell_id = Some(cell_id),
@@ -195,7 +195,7 @@ impl<'c> Parser<'c> {
                 TypeDef::Enum(def) => def.containers.non_null_id = Some(non_null_id),
                 TypeDef::Primitive(def) => def.containers.non_null_id = Some(non_null_id),
                 TypeDef::Option(def) => def.containers.non_null_id = Some(non_null_id),
-                TypeDef::Box(def) => def.containers.non_null_id = Some(non_null_id),
+                TypeDef::Row(def) => def.containers.non_null_id = Some(non_null_id),
                 TypeDef::Vec(def) => def.containers.non_null_id = Some(non_null_id),
                 TypeDef::Cell(def) => def.containers.non_null_id = Some(non_null_id),
                 TypeDef::Pointer(def) => def.containers.non_null_id = Some(non_null_id),
@@ -304,7 +304,7 @@ impl<'c> Parser<'c> {
             TypeDef::Enum(def) => def.id = type_id,
             TypeDef::Primitive(def) => def.id = type_id,
             TypeDef::Option(def) => def.id = type_id,
-            TypeDef::Box(def) => def.id = type_id,
+            TypeDef::Row(def) => def.id = type_id,
             TypeDef::Vec(def) => def.id = type_id,
             TypeDef::Cell(def) => def.id = type_id,
             TypeDef::Pointer(def) => def.id = type_id,
@@ -626,11 +626,11 @@ impl<'c> Parser<'c> {
                 self.options.insert(inner_type_id, type_id);
                 type_id
             }),
-            "ArenaRow" => self.boxes.get(&inner_type_id).copied().unwrap_or_else(|| {
-                let name = format!("Box<{}>", self.type_name(inner_type_id));
-                let type_def = TypeDef::Box(BoxDef::new(name, inner_type_id));
+            "ArenaRow" => self.rows.get(&inner_type_id).copied().unwrap_or_else(|| {
+                let name = format!("ArenaRow<{}>", self.type_name(inner_type_id));
+                let type_def = TypeDef::Row(RowDef::new(name, inner_type_id));
                 let type_id = self.create_new_type(type_def);
-                self.boxes.insert(inner_type_id, type_id);
+                self.rows.insert(inner_type_id, type_id);
                 type_id
             }),
             "Vec" | "ArenaVec" => self.vecs.get(&inner_type_id).copied().unwrap_or_else(|| {

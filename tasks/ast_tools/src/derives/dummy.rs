@@ -106,8 +106,8 @@ fn calculate_alloc(type_id: TypeId, schema: &mut Schema) -> Alloc {
         // `Option`s are `None` in dummy nodes
         TypeDef::Option(_) => Alloc::ZERO,
         // `Box`es have cost of the inner type plus an allocation of the type itself
-        TypeDef::Box(box_def) => {
-            let inner_type_id = box_def.inner_type_id;
+        TypeDef::Row(row_def) => {
+            let inner_type_id = row_def.inner_type_id;
             let mut alloc = calculate_alloc(inner_type_id, schema);
             if alloc != Alloc::NOT_CALCULATED {
                 let inner_type = &schema.types[inner_type_id];

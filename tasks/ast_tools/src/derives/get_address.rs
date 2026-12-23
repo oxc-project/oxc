@@ -48,7 +48,7 @@ fn derive_enum(enum_def: &EnumDef, schema: &Schema) -> TokenStream {
     let matches = enum_def.all_variants(schema).map(|variant| {
         let variant_type = variant.field_type(schema).unwrap();
         assert!(
-            variant_type.is_box(),
+            variant_type.is_row(),
             "`GetAddress` can only be derived on enums where all variants are boxed: `{}::{}`",
             enum_def.name(),
             variant.name(),
