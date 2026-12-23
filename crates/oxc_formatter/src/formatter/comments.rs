@@ -134,6 +134,8 @@ pub struct CommentSnapshot {
 pub struct Comments<'a> {
     source_text: SourceText<'a>,
     inner: &'a [Comment],
+    /// See [`Self::has_pure_comment`].
+    has_pure_comment: bool,
     /// **Critical state field**: Tracks how many comments have been processed.
     ///
     /// This acts as a cursor dividing the comments array into two sections:
@@ -164,6 +166,7 @@ impl<'a> Comments<'a> {
         Comments {
             source_text,
             inner: comments,
+            has_pure_comment: comments.iter().any(Self::is_pure_comment),
             printed_count: 0,
             last_handled_type_cast_comment: 0,
             type_cast_node_span: Span::default(),
@@ -319,9 +322,14 @@ impl<'a> Comments<'a> {
         self.comments_before_while(pos, Comment::is_line)
     }
 
-    /// Returns comments that are on their own line and end before or at the given position.
+    /// Returns comments that are on their own line and end before or at the given position,
+    /// up to a cast or an annotation for a bundler, which stays before its target.
     pub fn own_line_comments_before(&self, pos: u32) -> &'a [Comment] {
-        self.comments_before_while(pos, Comment::preceded_by_newline)
+        self.comments_before_while(pos, |comment| {
+            comment.preceded_by_newline()
+                && !Self::is_annotation_comment(comment)
+                && !self.is_type_cast_comment(comment)
+        })
     }
 
     /// The leading run of [`Self::comments_before_iter`] satisfying `predicate`, as a slice.
@@ -868,10 +876,10 @@ impl<'a> Comments<'a> {
     }
 
     /// Whether `comment` binds to the node right after it, so no `(` may come in between:
-    /// a type cast, a suppression, and a pure annotation, which would apply to another call
+    /// a type cast, a suppression, and an annotation for a bundler, which would apply to another call or function
     /// (`(/* @__PURE__ */ a() || b)()` -> `/* @__PURE__ */ (a() || b)()`).
     pub fn is_binding_comment(&self, comment: &Comment) -> bool {
-        Self::is_pure_comment(comment)
+        Self::is_annotation_comment(comment)
             || self.is_suppression_comment(comment)
             || self.is_type_cast_comment(comment)
     }
@@ -908,11 +916,39 @@ impl<'a> Comments<'a> {
         matches!(comment.content, CommentContent::Pure | CommentContent::PureNotApplied)
     }
 
+    /// Whether a pure annotation is right before `pos`, comments in between left out.
+    pub fn is_preceded_by_pure_comment(&self, mut pos: u32) -> bool {
+        self.all_comments_before(pos)
+            .iter()
+            .rev()
+            .take_while(|comment| {
+                let is_right_before = self.is_right_before(comment, pos);
+                pos = comment.span.start;
+                is_right_before
+            })
+            .any(Self::is_pure_comment)
+    }
+
+    /// Whether the file has a pure annotation: rare, ask before a lookup for every call or member.
+    #[inline]
+    pub fn has_pure_comment(&self) -> bool {
+        self.has_pure_comment
+    }
+
+    /// An annotation for a bundler: a pure one, or a `/* @__NO_SIDE_EFFECTS__ */` for the function behind it.
+    pub fn is_annotation_comment(comment: &Comment) -> bool {
+        Self::is_pure_comment(comment)
+            || matches!(
+                comment.content,
+                CommentContent::NoSideEffects | CommentContent::NoSideEffectsNotApplied
+            )
+    }
+
     /// Whether `comment` always leads the node starting at `start`, even when it ends the line of the node before:
-    /// a type cast, and a pure annotation with only `(`s and comments in between.
+    /// a type cast, and an annotation for a bundler with only `(`s and comments in between.
     /// Not a suppression, which targets the node it trails too.
     pub fn is_bound_to_following(&self, comment: &Comment, start: u32) -> bool {
-        if !Self::is_pure_comment(comment) {
+        if !Self::is_annotation_comment(comment) {
             return self.is_type_cast_comment(comment);
         }
         let end = comment.span.end;

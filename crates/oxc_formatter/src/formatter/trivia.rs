@@ -202,9 +202,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         }
         // Another pass may have left a line comment at the end of this line, nothing joins or passes it:
         // `import a // c` + break + `from /* d */ "b"` -> `import a from // c` + break + `/* d */ "b"`
-        if pending_line_comment(f).is_some() {
-            write!(f, hard_line_break());
-        }
+        end_line_of_waiting_comment(f);
         format_leading_comments_impl(comments, terminator_limit, f);
     }
 }

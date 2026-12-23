@@ -4,7 +4,7 @@
 //!
 //! - The node lists here decide which fragments of the `fmt` skeleton are EMITTED (comment-printing ownership, parentheses frames)
 //!   - they change the shape of the generated code, nothing else
-//! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`, `binding_comment`)
+//! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`, `binding_comment`, `is_suppressed`)
 //!   - defaults cover the common case, overrides sit next to the node's `write` and need no regeneration
 //! - A suppressed node prints its whole span verbatim here (an expression-shaped one through `write_suppressed_expression`);
 //!   a node owning its terminator is decided before its own `fmt`, by its container
@@ -227,14 +227,7 @@ fn generate_struct_implementation(
                 | "ExportDeclaration"
                 | "ExportDefaultDeclaration"
         ))
-        .then(|| {
-            // A comment behind the parameters' `)` is for the return type or the body
-            if struct_name == "FormalParameters" {
-                quote! { let is_suppressed = f.comments().is_suppressed(self.span().start); }
-            } else {
-                quote! { let is_suppressed = f.comments().is_span_suppressed(self.span()); }
-            }
-        });
+        .then(|| quote! { let is_suppressed = self.is_suppressed(f); });
 
         // Expression-shaped nodes (formatter parens + own comment printing) hand the whole suppressed sequence to one owner,
         // so the cast-target decision is made once while every comment is still unprinted (see `write_suppressed_expression`).

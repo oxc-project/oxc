@@ -77,6 +77,9 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, IdentifierReference<'_>> {
         if f.comments().is_marked_as_type_cast_node(self) {
             return false;
         }
+        if is_limited_pure_annotation_target(self.span, self.parent(), f) {
+            return true;
+        }
         // An html-in-js placeholder (reaching JS through HTML's `<script>` or Angular's bindings, a dispatch deep)
         // stands in for an expression of any precedence: the parens around it in the source stay
         if f.session().dispatch_depth() > 0 && is_html_placeholder(self.name.as_str()) {
@@ -197,6 +200,46 @@ pub fn is_parenthesized_in_source(
         parent => f.context().is_embedded_root(parent),
     };
     pairs > usize::from(syntax_parens)
+}
+
+/// Whether the source parens around the node at `span` limit a pure annotation inside them to it.
+/// Without them, it applies to the outermost call (or tag) starting there:
+/// ```js
+/// (/* @__PURE__ */ a()).b(); // `a()`
+/// /* @__PURE__ */ a().b(); // the whole of it, which may then be dropped
+/// ```
+#[inline]
+fn is_limited_pure_annotation_target(
+    span: Span,
+    parent: &AstNodes<'_, '_>,
+    f: &JsFormatter<'_, '_>,
+) -> bool {
+    f.comments().has_pure_comment() && has_limiting_parens(span, parent, f)
+}
+
+/// [`is_limited_pure_annotation_target`] in a file with a pure annotation.
+#[cold]
+fn has_limiting_parens(mut span: Span, parent: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> bool {
+    if !f.comments().is_preceded_by_pure_comment(span.start)
+        // A chain answers for the member or call it wraps
+        || matches!(parent, AstNodes::ChainExpression(_))
+        || !is_parenthesized_in_source(span, parent, f)
+    {
+        return false;
+    }
+    let mut ancestor = parent;
+    loop {
+        match ancestor {
+            AstNodes::CallExpression(call) => return call.is_callee_span(span),
+            AstNodes::NewExpression(new) => return new.is_callee_span(span),
+            AstNodes::TaggedTemplateExpression(template) => return template.tag.span() == span,
+            AstNodes::ChainExpression(_) | AstNodes::TSNonNullExpression(_) => {}
+            _ if ancestor.is_member_object_span(span) => {}
+            _ => return false,
+        }
+        span = ancestor.span();
+        ancestor = ancestor.parent();
+    }
 }
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, BooleanLiteral> {
@@ -339,13 +382,14 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, ObjectExpression<'_>> {
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, TaggedTemplateExpression<'_>> {
     #[inline]
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
         // `class A extends (tag`x`) {}`; keep in sync with the wrapped-in-`!` case
         // in `class_extends_needs_parens_through_non_null`.
         is_class_extends(self.span, self.parent())
             // `new (import("foo")`bar`)()`; a tag containing a call/import
             // cannot appear in a new callee without parens
             || (self.is_new_callee() && member_chain_callee_needs_parens(&self.tag))
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -357,8 +401,9 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, MemberExpression<'_>> {
 }
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, ComputedMemberExpression<'_>> {
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
-        self.is_new_callee() && (self.optional || member_chain_callee_needs_parens(&self.object))
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
+        (self.is_new_callee() && (self.optional || member_chain_callee_needs_parens(&self.object)))
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -368,14 +413,16 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, StaticMemberExpression<'_>> {
             return false;
         }
 
-        self.is_new_callee() && member_chain_callee_needs_parens(&self.object)
+        (self.is_new_callee() && member_chain_callee_needs_parens(&self.object))
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, PrivateFieldExpression<'_>> {
     #[inline]
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
-        self.is_new_callee() && (self.optional || member_chain_callee_needs_parens(&self.object))
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
+        (self.is_new_callee() && (self.optional || member_chain_callee_needs_parens(&self.object)))
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -385,7 +432,7 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, CallExpression<'_>> {
             return false;
         }
 
-        self.is_new_callee()
+        self.is_new_callee() || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -396,6 +443,7 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, NewExpression<'_>> {
         }
 
         is_class_extends(self.span, self.parent())
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -749,6 +797,7 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, ChainExpression<'_>> {
         }
         // Check if chain expression needs parens based on how it's being accessed
         chain_expression_needs_parens(self.span, self.parent())
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -959,12 +1008,13 @@ fn type_cast_like_needs_parens(
 }
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, TSNonNullExpression<'_>> {
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
         (self.is_new_callee() && member_chain_callee_needs_parens(&self.expression))
             // `class A extends ({}!) {}` needs parens, `class A extends B! {}` does not:
             // like Prettier, judge by the expression under the `!`, not the `!` itself.
             || (is_class_extends(self.span, self.parent())
                 && class_extends_needs_parens_through_non_null(&self.expression))
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 

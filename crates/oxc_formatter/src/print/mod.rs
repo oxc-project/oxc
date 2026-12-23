@@ -127,6 +127,14 @@ pub trait FormatWrite<'ast> {
     fn binding_comment(&self) -> BindingComment {
         BindingComment::Inside
     }
+
+    /// Whether the node prints as written.
+    fn is_suppressed(&self, f: &JsFormatter<'_, 'ast>) -> bool
+    where
+        Self: GetSpan,
+    {
+        f.comments().is_span_suppressed(self.span())
+    }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, IdentifierName<'a>> {

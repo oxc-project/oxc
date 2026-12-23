@@ -1650,3 +1650,30 @@ acc[path] = `src/${path
 "#,
     );
 }
+
+#[test]
+fn keeps_a_line_comment_waiting_for_the_end_of_its_line() {
+    assert_format(
+        r#"
+import b // b1
+from /* b2 */ "b"; // b3
+import c from "c" // c1
+; /* c2 */ // c3
+import a // a1
+from /* a2 */ "a";
+
+foo();
+"#,
+        r#"{ "sortImports": {} }"#,
+        r#"
+import a from // a1
+/* a2 */ "a";
+import b from // b1
+/* b2 */ "b"; // b3
+import c from "c"; // c1
+/* c2 */ // c3
+
+foo();
+"#,
+    );
+}

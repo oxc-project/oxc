@@ -52,4 +52,10 @@ function g() {
 }
 
 // Behind a JSX attribute's `=`
+x6 = <div a= // c
+/* d */
+{b} />;
 x7 = <div a=/* prettier-ignore */ {a   +b} />;
+x10 = <div a // c
+= // d
+{b} />;

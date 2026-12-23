@@ -653,7 +653,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, IdentifierName<'a>>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -686,7 +686,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, IdentifierReference
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -727,7 +727,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BindingIdentifier<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -749,7 +749,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, LabelIdentifier<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -782,7 +782,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ThisExpression> {
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -834,7 +834,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayExpression<'a>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -909,7 +909,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Elision> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -942,7 +942,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectExpression<'a
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1016,7 +1016,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectProperty<'a>>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -1038,7 +1038,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectMethodPropert
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -1129,7 +1129,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TemplateLiteral<'a>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1181,7 +1181,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TaggedTemplateExpre
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1213,7 +1213,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TaggedTemplateExpre
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TemplateElement<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             format_leading_comments(self.span()).fmt(f);
             FormatSuppressedNode(self.span()).fmt(f);
@@ -1279,7 +1279,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ComputedMemberExpre
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1331,7 +1331,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, StaticMemberExpress
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1383,7 +1383,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PrivateFieldExpress
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1435,7 +1435,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, CallExpression<'a>>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1487,7 +1487,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NewExpression<'a>> 
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1539,7 +1539,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportMeta> {
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1591,7 +1591,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NewTarget> {
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1632,7 +1632,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SpreadElement<'a>> 
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -1691,7 +1691,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, UpdateExpression<'a
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1743,7 +1743,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, UnaryExpression<'a>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1795,7 +1795,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BinaryExpression<'a
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1847,7 +1847,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PrivateInExpression
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1899,7 +1899,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, LogicalExpression<'
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -1951,7 +1951,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ConditionalExpressi
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -2003,7 +2003,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentExpressio
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -2154,7 +2154,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayAssignmentTarg
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -2176,7 +2176,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectAssignmentTar
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -2198,7 +2198,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTargetRes
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -2272,7 +2272,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTargetWit
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -2321,7 +2321,7 @@ impl<'a> Format<'a, JsFormatContext<'a>>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -2343,7 +2343,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTargetPro
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -2376,7 +2376,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SequenceExpression<
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -2428,7 +2428,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Super> {
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -2480,7 +2480,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AwaitExpression<'a>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -2532,7 +2532,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ChainExpression<'a>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -2618,7 +2618,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ParenthesizedExpres
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -2839,7 +2839,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Directive<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -2861,7 +2861,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Hashbang<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -2883,7 +2883,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BlockStatement<'a>>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -2990,7 +2990,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, VariableDeclaration
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3012,7 +3012,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, VariableDeclarator<
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3034,7 +3034,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, EmptyStatement> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3047,7 +3047,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, EmptyStatement> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ExpressionStatement<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             format_leading_comments(self.span()).fmt(f);
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3069,7 +3069,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, IfStatement<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3091,7 +3091,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, DoWhileStatement<'a
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3113,7 +3113,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, WhileStatement<'a>>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3135,7 +3135,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ForStatement<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3183,7 +3183,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ForInStatement<'a>>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3231,7 +3231,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ForOfStatement<'a>>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3253,7 +3253,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ContinueStatement<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3275,7 +3275,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BreakStatement<'a>>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3297,7 +3297,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ReturnStatement<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3319,7 +3319,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, WithStatement<'a>> 
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3341,7 +3341,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SwitchStatement<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3363,7 +3363,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SwitchCase<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3385,7 +3385,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, LabeledStatement<'a
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3407,7 +3407,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ThrowStatement<'a>>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3429,7 +3429,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TryStatement<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3442,7 +3442,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TryStatement<'a>> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, CatchClause<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             format_leading_comments(self.span()).fmt(f);
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3455,7 +3455,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, CatchClause<'a>> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, CatchParameter<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             format_leading_comments(self.span()).fmt(f);
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3477,7 +3477,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, DebuggerStatement> 
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3540,7 +3540,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentPattern<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3562,7 +3562,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectPattern<'a>> 
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3584,7 +3584,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BindingProperty<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3606,7 +3606,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayPattern<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3654,7 +3654,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BindingRestElement<
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3687,7 +3687,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Function<'a>> {
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -3719,7 +3719,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Function<'a>> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, FormalParameters<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_suppressed = f.comments().is_suppressed(self.span().start);
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             format_leading_comments(self.span()).fmt(f);
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3741,7 +3741,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, FormalParameter<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3763,7 +3763,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, FormalParameterRest
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3776,7 +3776,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, FormalParameterRest
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, FunctionBody<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             format_leading_comments(self.span()).fmt(f);
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3835,7 +3835,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrowFunctionExpres
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -3887,7 +3887,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, YieldExpression<'a>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -3939,7 +3939,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Class<'a>> {
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -3980,7 +3980,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ClassHeritage<'a>> 
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -3993,7 +3993,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ClassHeritage<'a>> 
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ClassBody<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             format_leading_comments(self.span()).fmt(f);
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4064,7 +4064,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, MethodDefinition<'a
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4086,7 +4086,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PropertyDefinition<
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4108,7 +4108,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PrivateIdentifier<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4130,7 +4130,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, StaticBlock<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4225,7 +4225,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AccessorProperty<'a
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4258,7 +4258,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportExpression<'a
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -4299,7 +4299,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportDeclaration<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4354,7 +4354,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportSpecifier<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4376,7 +4376,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportDefaultSpecif
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4398,7 +4398,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportNamespaceSpec
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4420,7 +4420,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, WithClause<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4442,7 +4442,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportAttribute<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4486,7 +4486,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ExportDeclaration<'
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ExportNamedDeclaration<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             format_leading_comments(self.span()).fmt(f);
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4499,7 +4499,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ExportNamedDeclarat
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ExportFromDeclaration<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             format_leading_comments(self.span()).fmt(f);
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4527,7 +4527,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ExportAllDeclaratio
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4549,7 +4549,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ExportSpecifier<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -4653,7 +4653,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, V8IntrinsicExpressi
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -4705,7 +4705,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BooleanLiteral> {
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -4757,7 +4757,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NullLiteral> {
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -4809,7 +4809,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NumericLiteral<'a>>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -4861,7 +4861,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, StringLiteral<'a>> 
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -4913,7 +4913,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BigIntLiteral<'a>> 
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -4965,7 +4965,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, RegExpLiteral<'a>> 
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -5022,7 +5022,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXOpeningElement<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5044,7 +5044,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXClosingElement<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5082,7 +5082,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXOpeningFragment>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5104,7 +5104,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXClosingFragment>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5175,7 +5175,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXNamespacedName<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5197,7 +5197,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXMemberExpression
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5252,7 +5252,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXExpressionContai
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5300,7 +5300,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXEmptyExpression>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5347,7 +5347,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXAttribute<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5369,7 +5369,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXSpreadAttribute<
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5457,7 +5457,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXIdentifier<'a>> 
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5528,7 +5528,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXSpreadChild<'a>>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5550,7 +5550,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXText<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5572,7 +5572,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSThisParameter<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5594,7 +5594,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSEnumDeclaration<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5616,7 +5616,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSEnumBody<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5638,7 +5638,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSEnumMember<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5701,7 +5701,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeAnnotation<'a
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -5723,7 +5723,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSLiteralType<'a>> 
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6118,7 +6118,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSConditionalType<'
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -6150,7 +6150,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSConditionalType<'
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSUnionType<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -6197,7 +6197,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSIntersectionType<
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -6238,7 +6238,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSParenthesizedType
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6271,7 +6271,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeOperator<'a>>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -6312,7 +6312,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSArrayType<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6334,7 +6334,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSIndexedAccessType
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6356,7 +6356,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTupleType<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6378,7 +6378,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNamedTupleMember<
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6400,7 +6400,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSOptionalType<'a>>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6422,7 +6422,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSRestType<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6478,7 +6478,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSAnyKeyword> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6500,7 +6500,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSStringKeyword> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6522,7 +6522,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSBooleanKeyword> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6544,7 +6544,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNumberKeyword> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6566,7 +6566,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNeverKeyword> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6588,7 +6588,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSIntrinsicKeyword>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6610,7 +6610,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSUnknownKeyword> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6632,7 +6632,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNullKeyword> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6654,7 +6654,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSUndefinedKeyword>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6676,7 +6676,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSVoidKeyword> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6698,7 +6698,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSSymbolKeyword> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6720,7 +6720,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSThisType> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6742,7 +6742,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSObjectKeyword> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6764,7 +6764,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSBigIntKeyword> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6786,7 +6786,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeReference<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6841,7 +6841,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSQualifiedName<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6863,7 +6863,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeParameterInst
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6885,7 +6885,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeParameter<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6907,7 +6907,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeParameterDecl
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6929,7 +6929,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeAliasDeclarat
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6951,7 +6951,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSClassImplements<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6973,7 +6973,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSInterfaceDeclarat
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -6995,7 +6995,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSInterfaceBody<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7017,7 +7017,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSPropertySignature
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7088,7 +7088,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSIndexSignature<'a
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7110,7 +7110,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSCallSignatureDecl
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7132,7 +7132,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSMethodSignature<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7154,7 +7154,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSConstructSignatur
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7176,7 +7176,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSIndexSignatureNam
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7198,7 +7198,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSInterfaceHeritage
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7220,7 +7220,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypePredicate<'a>
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7267,7 +7267,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSExternalModuleDec
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7289,7 +7289,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNamespaceDeclarat
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7336,7 +7336,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSGlobalDeclaration
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7358,7 +7358,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSModuleBlock<'a>> 
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7380,7 +7380,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeLiteral<'a>> 
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7413,7 +7413,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSInferType<'a>> {
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -7465,7 +7465,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeQuery<'a>> {
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -7532,7 +7532,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSImportType<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7579,7 +7579,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSImportTypeQualifi
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7612,7 +7612,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSFunctionType<'a>>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -7664,7 +7664,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSConstructorType<'
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -7705,7 +7705,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSMappedType<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7727,7 +7727,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTemplateLiteralTy
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7760,7 +7760,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSAsExpression<'a>>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -7812,7 +7812,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSSatisfiesExpressi
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -7864,7 +7864,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeAssertion<'a>
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -7905,7 +7905,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSImportEqualsDecla
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7960,7 +7960,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSExternalModuleRef
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -7993,7 +7993,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNonNullExpression
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -8034,7 +8034,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Decorator<'a>> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -8056,7 +8056,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSExportAssignment<
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -8078,7 +8078,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNamespaceExportDe
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -8111,7 +8111,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSInstantiationExpr
             }
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         if is_suppressed {
             write_suppressed_expression(
                 self.span(),
@@ -8152,7 +8152,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSDocNullableType<'
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -8174,7 +8174,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSDocNonNullableTyp
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
@@ -8196,7 +8196,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSDocUnknownType> {
             self.write(f);
             return;
         }
-        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let is_suppressed = self.is_suppressed(f);
         self.format_leading_comments(f);
         if is_suppressed {
             FormatSuppressedNode(self.span()).fmt(f);
