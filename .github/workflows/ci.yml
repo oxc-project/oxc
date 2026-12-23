@@ -725,7 +725,7 @@ jobs:
 
   lexer-arm64:
     # `oxc_lexer` has 4 implementations:
-    # 1. AVX2 on x86_64 with `avx2` + `bmi2` + `popcnt`.
+    # 1. AVX2 on x86_64 with `avx2` + `bmi1` + `bmi2` + `lzcnt` + `popcnt`.
     # 2. Neon on aarch64.
     # 3. SIMD128 on wasm32 with `simd128`. The "Lexer WASM" job covers it.
     # 4. Generic everywhere else.
