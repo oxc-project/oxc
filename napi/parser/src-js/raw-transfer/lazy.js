@@ -1,4 +1,4 @@
-import { DATA_POINTER_POS_32, PROGRAM_OFFSET } from "../generated/constants.js";
+import { DATA_POINTER_POS_32, PROGRAM_OFFSET, ROW_TABLE_POS_32 } from "../generated/constants.js";
 import { RawTransferData } from "../generated/lazy/constructors.js";
 import { walkProgram } from "../generated/lazy/walk.js";
 import { parseAsyncRawImpl, parseSyncRawImpl, returnBufferToCache } from "./common.js";
@@ -92,8 +92,21 @@ const bufferRecycleRegistry =
 function construct(buffer, sourceText, sourceStartPos, sourceByteLen, _options) {
   // Create AST object
   const sourceIsAscii = sourceText.length === sourceByteLen;
+  const pages = new Map();
+  const { int32 } = buffer;
+  let record = int32[ROW_TABLE_POS_32] >>> 2;
+  const pageCount = int32[record++];
+  for (let i = 0; i < pageCount; i++, record += 3) {
+    pages.set(int32[record], record + 1);
+  }
   const ast = {
     buffer,
+    pages,
+    rowPos(id) {
+      const index = this.pages.get(id >>> 6);
+      const words = this.buffer.int32;
+      return words[index] + (id & 63) * words[index + 1];
+    },
     sourceText,
     sourceStartPos,
     sourceByteLen,
@@ -151,6 +164,7 @@ function dispose(ast) {
 
   // Remove connection between `ast` and the buffer
   ast.buffer = null;
+  ast.pages = null;
 
   // Clear other contents of `ast`, so they can be garbage collected
   ast.sourceText = null;

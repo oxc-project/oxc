@@ -361,7 +361,7 @@ impl ESTree for CatchParameterConverter<'_, '_> {
         const restWord = POS_OFFSET.rest >> 2;
         pos = int32[restWord];
         if (pos !== 0) {
-            pos += int32[restWord + 2];
+            pos = rowPos(pos);
             let start, end,
                 previousParent = parent,
                 rest = parent = {

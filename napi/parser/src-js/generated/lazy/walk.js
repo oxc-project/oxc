@@ -587,7 +587,7 @@ function walkObjectProperty(pos, ast, visitors) {
   }
 
   walkPropertyKey(pos + 12, ast, visitors);
-  walkExpression(pos + 28, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -604,7 +604,7 @@ function walkObjectMethodProperty(pos, ast, visitors) {
   }
 
   walkPropertyKey(pos + 12, ast, visitors);
-  walkBoxFunction(pos + 28, ast, visitors);
+  walkBoxFunction(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -792,8 +792,8 @@ function walkTaggedTemplateExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 28, ast, visitors);
-  walkTemplateLiteral(pos + 40, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation(pos + 20, ast, visitors);
+  walkTemplateLiteral(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -815,7 +815,7 @@ function walkComputedMemberExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkExpression(pos + 28, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -832,7 +832,7 @@ function walkStaticMemberExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkIdentifierName(pos + 32, ast, visitors);
+  walkIdentifierName(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -849,7 +849,7 @@ function walkPrivateFieldExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkPrivateIdentifier(pos + 32, ast, visitors);
+  walkPrivateIdentifier(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -866,8 +866,8 @@ function walkCallExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 28, ast, visitors);
-  walkVecArgument(pos + 40, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation(pos + 20, ast, visitors);
+  walkVecArgument(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -884,8 +884,8 @@ function walkNewExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 28, ast, visitors);
-  walkVecArgument(pos + 40, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation(pos + 20, ast, visitors);
+  walkVecArgument(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1102,7 +1102,7 @@ function walkBinaryExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkExpression(pos + 28, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1118,7 +1118,7 @@ function walkPrivateInExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkPrivateIdentifier(pos + 32, ast, visitors);
+  walkPrivateIdentifier(pos + 24, ast, visitors);
   walkExpression(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -1136,7 +1136,7 @@ function walkLogicalExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkExpression(pos + 28, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1153,8 +1153,8 @@ function walkConditionalExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
   walkExpression(pos + 28, ast, visitors);
-  walkExpression(pos + 44, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1171,7 +1171,7 @@ function walkAssignmentExpression(pos, ast, visitors) {
   }
 
   walkAssignmentTarget(pos + 12, ast, visitors);
-  walkExpression(pos + 28, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1255,7 +1255,7 @@ function walkArrayAssignmentTarget(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecArrayAssignmentTargetElement(pos + 24, ast, visitors);
+  walkVecArrayAssignmentTargetElement(pos + 16, ast, visitors);
   walkOptionBoxAssignmentTargetRest(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -1272,7 +1272,7 @@ function walkObjectAssignmentTarget(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecAssignmentTargetProperty(pos + 24, ast, visitors);
+  walkVecAssignmentTargetProperty(pos + 16, ast, visitors);
   walkOptionBoxAssignmentTargetRest(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -1393,7 +1393,7 @@ function walkAssignmentTargetWithDefault(pos, ast, visitors) {
   }
 
   walkAssignmentTarget(pos + 12, ast, visitors);
-  walkExpression(pos + 28, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1422,7 +1422,7 @@ function walkAssignmentTargetPropertyIdentifier(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkIdentifierReference(pos + 32, ast, visitors);
+  walkIdentifierReference(pos + 24, ast, visitors);
   walkOptionExpression(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -1440,7 +1440,7 @@ function walkAssignmentTargetPropertyProperty(pos, ast, visitors) {
   }
 
   walkPropertyKey(pos + 12, ast, visitors);
-  walkAssignmentTargetMaybeDefault(pos + 28, ast, visitors);
+  walkAssignmentTargetMaybeDefault(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1753,8 +1753,8 @@ function walkVariableDeclarator(pos, ast, visitors) {
   }
 
   walkBindingPattern(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 28, ast, visitors);
-  walkOptionExpression(pos + 40, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 20, ast, visitors);
+  walkOptionExpression(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1792,8 +1792,8 @@ function walkIfStatement(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkStatement(pos + 28, ast, visitors);
-  walkOptionStatement(pos + 44, ast, visitors);
+  walkStatement(pos + 20, ast, visitors);
+  walkOptionStatement(pos + 28, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1810,7 +1810,7 @@ function walkDoWhileStatement(pos, ast, visitors) {
   }
 
   walkStatement(pos + 12, ast, visitors);
-  walkExpression(pos + 28, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1827,7 +1827,7 @@ function walkWhileStatement(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkStatement(pos + 28, ast, visitors);
+  walkStatement(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1844,9 +1844,9 @@ function walkForStatement(pos, ast, visitors) {
   }
 
   walkOptionForStatementInit(pos + 12, ast, visitors);
+  walkOptionExpression(pos + 20, ast, visitors);
   walkOptionExpression(pos + 28, ast, visitors);
-  walkOptionExpression(pos + 44, ast, visitors);
-  walkStatement(pos + 60, ast, visitors);
+  walkStatement(pos + 36, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2005,8 +2005,8 @@ function walkForInStatement(pos, ast, visitors) {
   }
 
   walkForStatementLeft(pos + 12, ast, visitors);
-  walkExpression(pos + 28, ast, visitors);
-  walkStatement(pos + 44, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
+  walkStatement(pos + 28, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2063,8 +2063,8 @@ function walkForOfStatement(pos, ast, visitors) {
   }
 
   walkForStatementLeft(pos + 12, ast, visitors);
-  walkExpression(pos + 28, ast, visitors);
-  walkStatement(pos + 44, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
+  walkStatement(pos + 28, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2129,7 +2129,7 @@ function walkWithStatement(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkStatement(pos + 28, ast, visitors);
+  walkStatement(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2146,7 +2146,7 @@ function walkSwitchStatement(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkVecSwitchCase(pos + 32, ast, visitors);
+  walkVecSwitchCase(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2163,7 +2163,7 @@ function walkSwitchCase(pos, ast, visitors) {
   }
 
   walkOptionExpression(pos + 12, ast, visitors);
-  walkVecStatement(pos + 32, ast, visitors);
+  walkVecStatement(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2179,7 +2179,7 @@ function walkLabeledStatement(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkLabelIdentifier(pos + 32, ast, visitors);
+  walkLabelIdentifier(pos + 24, ast, visitors);
   walkStatement(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -2213,8 +2213,8 @@ function walkTryStatement(pos, ast, visitors) {
   }
 
   walkBoxBlockStatement(pos + 12, ast, visitors);
-  walkOptionBoxCatchClause(pos + 24, ast, visitors);
-  walkOptionBoxBlockStatement(pos + 36, ast, visitors);
+  walkOptionBoxCatchClause(pos + 16, ast, visitors);
+  walkOptionBoxBlockStatement(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2230,7 +2230,7 @@ function walkCatchClause(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionCatchParameter(pos + 24, ast, visitors);
+  walkOptionCatchParameter(pos + 16, ast, visitors);
   walkBoxBlockStatement(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -2238,7 +2238,7 @@ function walkCatchClause(pos, ast, visitors) {
 
 function walkCatchParameter(pos, ast, visitors) {
   walkBindingPattern(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 28, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 20, ast, visitors);
 }
 
 function walkDebuggerStatement(pos, ast, visitors) {
@@ -2277,7 +2277,7 @@ function walkAssignmentPattern(pos, ast, visitors) {
   }
 
   walkBindingPattern(pos + 12, ast, visitors);
-  walkExpression(pos + 28, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2293,7 +2293,7 @@ function walkObjectPattern(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecBindingProperty(pos + 24, ast, visitors);
+  walkVecBindingProperty(pos + 16, ast, visitors);
   walkOptionBoxBindingRestElement(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -2311,7 +2311,7 @@ function walkBindingProperty(pos, ast, visitors) {
   }
 
   walkPropertyKey(pos + 12, ast, visitors);
-  walkBindingPattern(pos + 28, ast, visitors);
+  walkBindingPattern(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2327,7 +2327,7 @@ function walkArrayPattern(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecArrayPatternElement(pos + 24, ast, visitors);
+  walkVecArrayPatternElement(pos + 16, ast, visitors);
   walkOptionBoxBindingRestElement(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -2382,12 +2382,12 @@ function walkFunction(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionBindingIdentifier(pos + 24, ast, visitors);
+  walkOptionBindingIdentifier(pos + 16, ast, visitors);
   walkOptionBoxTSTypeParameterDeclaration(pos + 12, ast, visitors);
-  walkOptionBoxTSThisParameter(pos + 56, ast, visitors);
-  walkBoxFormalParameters(pos + 68, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 80, ast, visitors);
-  walkOptionBoxFunctionBody(pos + 92, ast, visitors);
+  walkOptionBoxTSThisParameter(pos + 48, ast, visitors);
+  walkBoxFormalParameters(pos + 52, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 56, ast, visitors);
+  walkOptionBoxFunctionBody(pos + 60, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2403,22 +2403,22 @@ function walkFormalParameters(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecFormalParameter(pos + 24, ast, visitors);
+  walkVecFormalParameter(pos + 16, ast, visitors);
   walkOptionBoxFormalParameterRest(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
 }
 
 function walkFormalParameter(pos, ast, visitors) {
-  walkVecDecorator(pos + 40, ast, visitors);
+  walkVecDecorator(pos + 24, ast, visitors);
   walkBindingPattern(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 28, ast, visitors);
-  walkOptionBoxExpression(pos + 64, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 20, ast, visitors);
+  walkOptionBoxExpression(pos + 48, ast, visitors);
 }
 
 function walkFormalParameterRest(pos, ast, visitors) {
-  walkVecDecorator(pos + 24, ast, visitors);
-  walkBindingRestElement(pos + 48, ast, visitors);
+  walkVecDecorator(pos + 16, ast, visitors);
+  walkBindingRestElement(pos + 40, ast, visitors);
   walkOptionBoxTSTypeAnnotation(pos + 12, ast, visitors);
 }
 
@@ -2593,9 +2593,9 @@ function walkArrowFunctionExpression(pos, ast, visitors) {
   }
 
   walkOptionBoxTSTypeParameterDeclaration(pos + 12, ast, visitors);
-  walkBoxFormalParameters(pos + 24, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 36, ast, visitors);
-  walkArrowFunctionBody(pos + 48, ast, visitors);
+  walkBoxFormalParameters(pos + 16, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 20, ast, visitors);
+  walkArrowFunctionBody(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2627,19 +2627,19 @@ function walkClass(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecDecorator(pos + 24, ast, visitors);
-  walkOptionBindingIdentifier(pos + 48, ast, visitors);
+  walkVecDecorator(pos + 16, ast, visitors);
+  walkOptionBindingIdentifier(pos + 40, ast, visitors);
   walkOptionBoxTSTypeParameterDeclaration(pos + 12, ast, visitors);
-  walkOptionClassHeritage(pos + 104, ast, visitors);
-  walkVecTSClassImplements(pos + 80, ast, visitors);
-  walkBoxClassBody(pos + 132, ast, visitors);
+  walkOptionClassHeritage(pos + 96, ast, visitors);
+  walkVecTSClassImplements(pos + 72, ast, visitors);
+  walkBoxClassBody(pos + 108, ast, visitors);
 
   if (exit !== null) exit(node);
 }
 
 function walkClassHeritage(pos, ast, visitors) {
   walkExpression(pos, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 16, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation(pos + 8, ast, visitors);
 }
 
 function walkClassBody(pos, ast, visitors) {
@@ -2691,9 +2691,9 @@ function walkMethodDefinition(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecDecorator(pos + 40, ast, visitors);
+  walkVecDecorator(pos + 24, ast, visitors);
   walkPropertyKey(pos + 12, ast, visitors);
-  walkBoxFunction(pos + 28, ast, visitors);
+  walkBoxFunction(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2709,10 +2709,10 @@ function walkPropertyDefinition(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecDecorator(pos + 40, ast, visitors);
+  walkVecDecorator(pos + 24, ast, visitors);
   walkPropertyKey(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 28, ast, visitors);
-  walkOptionExpression(pos + 64, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 20, ast, visitors);
+  walkOptionExpression(pos + 48, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2749,10 +2749,10 @@ function walkAccessorProperty(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecDecorator(pos + 40, ast, visitors);
+  walkVecDecorator(pos + 24, ast, visitors);
   walkPropertyKey(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 28, ast, visitors);
-  walkOptionExpression(pos + 64, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 20, ast, visitors);
+  walkOptionExpression(pos + 48, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2769,7 +2769,7 @@ function walkImportExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkOptionExpression(pos + 28, ast, visitors);
+  walkOptionExpression(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -2785,8 +2785,8 @@ function walkImportDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionVecImportDeclarationSpecifier(pos + 24, ast, visitors);
-  walkStringLiteral(pos + 48, ast, visitors);
+  walkOptionVecImportDeclarationSpecifier(pos + 16, ast, visitors);
+  walkStringLiteral(pos + 40, ast, visitors);
   walkOptionBoxWithClause(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -2934,8 +2934,8 @@ function walkExportFromDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecExportSpecifier(pos + 24, ast, visitors);
-  walkStringLiteral(pos + 48, ast, visitors);
+  walkVecExportSpecifier(pos + 16, ast, visitors);
+  walkStringLiteral(pos + 40, ast, visitors);
   walkOptionBoxWithClause(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -2968,8 +2968,8 @@ function walkExportAllDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkOptionModuleExportName(pos + 24, ast, visitors);
-  walkStringLiteral(pos + 80, ast, visitors);
+  walkOptionModuleExportName(pos + 16, ast, visitors);
+  walkStringLiteral(pos + 72, ast, visitors);
   walkOptionBoxWithClause(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -3217,8 +3217,8 @@ function walkJSXElement(pos, ast, visitors) {
   }
 
   walkBoxJSXOpeningElement(pos + 12, ast, visitors);
-  walkVecJSXChild(pos + 24, ast, visitors);
-  walkOptionBoxJSXClosingElement(pos + 48, ast, visitors);
+  walkVecJSXChild(pos + 16, ast, visitors);
+  walkOptionBoxJSXClosingElement(pos + 40, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3235,8 +3235,8 @@ function walkJSXOpeningElement(pos, ast, visitors) {
   }
 
   walkJSXElementName(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 28, ast, visitors);
-  walkVecJSXAttributeItem(pos + 40, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation(pos + 20, ast, visitors);
+  walkVecJSXAttributeItem(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3336,7 +3336,7 @@ function walkJSXMemberExpression(pos, ast, visitors) {
   }
 
   walkJSXMemberExpressionObject(pos + 12, ast, visitors);
-  walkJSXIdentifier(pos + 32, ast, visitors);
+  walkJSXIdentifier(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3545,7 +3545,7 @@ function walkJSXAttribute(pos, ast, visitors) {
   }
 
   walkJSXAttributeName(pos + 12, ast, visitors);
-  walkOptionJSXAttributeValue(pos + 28, ast, visitors);
+  walkOptionJSXAttributeValue(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3707,7 +3707,7 @@ function walkTSEnumMember(pos, ast, visitors) {
   }
 
   walkTSEnumMemberName(pos + 12, ast, visitors);
-  walkOptionExpression(pos + 28, ast, visitors);
+  walkOptionExpression(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3918,9 +3918,9 @@ function walkTSConditionalType(pos, ast, visitors) {
   }
 
   walkTSType(pos + 12, ast, visitors);
+  walkTSType(pos + 20, ast, visitors);
   walkTSType(pos + 28, ast, visitors);
-  walkTSType(pos + 44, ast, visitors);
-  walkTSType(pos + 60, ast, visitors);
+  walkTSType(pos + 36, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4017,7 +4017,7 @@ function walkTSIndexedAccessType(pos, ast, visitors) {
   }
 
   walkTSType(pos + 12, ast, visitors);
-  walkTSType(pos + 28, ast, visitors);
+  walkTSType(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4049,7 +4049,7 @@ function walkTSNamedTupleMember(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkIdentifierName(pos + 32, ast, visitors);
+  walkIdentifierName(pos + 24, ast, visitors);
   walkTSTupleElement(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -4293,7 +4293,7 @@ function walkTSTypeReference(pos, ast, visitors) {
   }
 
   walkTSTypeName(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 28, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4326,7 +4326,7 @@ function walkTSQualifiedName(pos, ast, visitors) {
   }
 
   walkTSTypeName(pos + 12, ast, visitors);
-  walkIdentifierName(pos + 32, ast, visitors);
+  walkIdentifierName(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4358,9 +4358,9 @@ function walkTSTypeParameter(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 48, ast, visitors);
+  walkBindingIdentifier(pos + 32, ast, visitors);
   walkOptionTSType(pos + 12, ast, visitors);
-  walkOptionTSType(pos + 28, ast, visitors);
+  walkOptionTSType(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4392,9 +4392,9 @@ function walkTSTypeAliasDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 24, ast, visitors);
+  walkBindingIdentifier(pos + 16, ast, visitors);
   walkOptionBoxTSTypeParameterDeclaration(pos + 12, ast, visitors);
-  walkTSType(pos + 56, ast, visitors);
+  walkTSType(pos + 48, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4411,7 +4411,7 @@ function walkTSClassImplements(pos, ast, visitors) {
   }
 
   walkTSTypeName(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 28, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4427,10 +4427,10 @@ function walkTSInterfaceDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 24, ast, visitors);
+  walkBindingIdentifier(pos + 16, ast, visitors);
   walkOptionBoxTSTypeParameterDeclaration(pos + 12, ast, visitors);
-  walkVecTSInterfaceHeritage(pos + 56, ast, visitors);
-  walkBoxTSInterfaceBody(pos + 80, ast, visitors);
+  walkVecTSInterfaceHeritage(pos + 48, ast, visitors);
+  walkBoxTSInterfaceBody(pos + 72, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4463,7 +4463,7 @@ function walkTSPropertySignature(pos, ast, visitors) {
   }
 
   walkPropertyKey(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 28, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4501,7 +4501,7 @@ function walkTSIndexSignature(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkTSIndexSignatureName(pos + 24, ast, visitors);
+  walkTSIndexSignatureName(pos + 16, ast, visitors);
   walkBoxTSTypeAnnotation(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -4519,9 +4519,9 @@ function walkTSCallSignatureDeclaration(pos, ast, visitors) {
   }
 
   walkOptionBoxTSTypeParameterDeclaration(pos + 12, ast, visitors);
-  walkOptionBoxTSThisParameter(pos + 24, ast, visitors);
-  walkBoxFormalParameters(pos + 36, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 48, ast, visitors);
+  walkOptionBoxTSThisParameter(pos + 16, ast, visitors);
+  walkBoxFormalParameters(pos + 20, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4538,10 +4538,10 @@ function walkTSMethodSignature(pos, ast, visitors) {
   }
 
   walkPropertyKey(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeParameterDeclaration(pos + 28, ast, visitors);
-  walkOptionBoxTSThisParameter(pos + 40, ast, visitors);
-  walkBoxFormalParameters(pos + 52, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 64, ast, visitors);
+  walkOptionBoxTSTypeParameterDeclaration(pos + 20, ast, visitors);
+  walkOptionBoxTSThisParameter(pos + 24, ast, visitors);
+  walkBoxFormalParameters(pos + 28, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 32, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4558,8 +4558,8 @@ function walkTSConstructSignatureDeclaration(pos, ast, visitors) {
   }
 
   walkOptionBoxTSTypeParameterDeclaration(pos + 12, ast, visitors);
-  walkBoxFormalParameters(pos + 24, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 36, ast, visitors);
+  walkBoxFormalParameters(pos + 16, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4592,7 +4592,7 @@ function walkTSInterfaceHeritage(pos, ast, visitors) {
   }
 
   walkTSTypeName(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 28, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4609,7 +4609,7 @@ function walkTSTypePredicate(pos, ast, visitors) {
   }
 
   walkTSTypePredicateName(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeAnnotation(pos + 28, ast, visitors);
+  walkOptionBoxTSTypeAnnotation(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4638,9 +4638,9 @@ function walkTSExternalModuleDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkStringLiteral(pos + 24, ast, visitors);
+  walkStringLiteral(pos + 16, ast, visitors);
   walkOptionBoxWithClause(pos + 12, ast, visitors);
-  walkOptionBoxTSModuleBlock(pos + 72, ast, visitors);
+  walkOptionBoxTSModuleBlock(pos + 64, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4656,7 +4656,7 @@ function walkTSNamespaceDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 32, ast, visitors);
+  walkBindingIdentifier(pos + 24, ast, visitors);
   walkTSNamespaceDeclarationBody(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -4752,7 +4752,7 @@ function walkTSTypeQuery(pos, ast, visitors) {
   }
 
   walkTSTypeQueryExprName(pos + 12, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 28, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4787,10 +4787,10 @@ function walkTSImportType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkStringLiteral(pos + 24, ast, visitors);
+  walkStringLiteral(pos + 16, ast, visitors);
   walkOptionBoxObjectExpression(pos + 12, ast, visitors);
-  walkOptionTSImportTypeQualifier(pos + 72, ast, visitors);
-  walkOptionBoxTSTypeParameterInstantiation(pos + 88, ast, visitors);
+  walkOptionTSImportTypeQualifier(pos + 64, ast, visitors);
+  walkOptionBoxTSTypeParameterInstantiation(pos + 72, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4820,7 +4820,7 @@ function walkTSImportTypeQualifiedName(pos, ast, visitors) {
   }
 
   walkTSImportTypeQualifier(pos + 12, ast, visitors);
-  walkIdentifierName(pos + 32, ast, visitors);
+  walkIdentifierName(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4837,9 +4837,9 @@ function walkTSFunctionType(pos, ast, visitors) {
   }
 
   walkOptionBoxTSTypeParameterDeclaration(pos + 12, ast, visitors);
-  walkOptionBoxTSThisParameter(pos + 24, ast, visitors);
-  walkBoxFormalParameters(pos + 36, ast, visitors);
-  walkBoxTSTypeAnnotation(pos + 48, ast, visitors);
+  walkOptionBoxTSThisParameter(pos + 16, ast, visitors);
+  walkBoxFormalParameters(pos + 20, ast, visitors);
+  walkBoxTSTypeAnnotation(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4856,8 +4856,8 @@ function walkTSConstructorType(pos, ast, visitors) {
   }
 
   walkOptionBoxTSTypeParameterDeclaration(pos + 12, ast, visitors);
-  walkBoxFormalParameters(pos + 24, ast, visitors);
-  walkBoxTSTypeAnnotation(pos + 36, ast, visitors);
+  walkBoxFormalParameters(pos + 16, ast, visitors);
+  walkBoxTSTypeAnnotation(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4873,10 +4873,10 @@ function walkTSMappedType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 64, ast, visitors);
+  walkBindingIdentifier(pos + 40, ast, visitors);
   walkTSType(pos + 12, ast, visitors);
+  walkOptionTSType(pos + 20, ast, visitors);
   walkOptionTSType(pos + 28, ast, visitors);
-  walkOptionTSType(pos + 44, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4910,7 +4910,7 @@ function walkTSAsExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkTSType(pos + 28, ast, visitors);
+  walkTSType(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4927,7 +4927,7 @@ function walkTSSatisfiesExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkTSType(pos + 28, ast, visitors);
+  walkTSType(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4944,7 +4944,7 @@ function walkTSTypeAssertion(pos, ast, visitors) {
   }
 
   walkTSType(pos + 12, ast, visitors);
-  walkExpression(pos + 28, ast, visitors);
+  walkExpression(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4960,7 +4960,7 @@ function walkTSImportEqualsDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkBindingIdentifier(pos + 32, ast, visitors);
+  walkBindingIdentifier(pos + 24, ast, visitors);
   walkTSModuleReference(pos + 12, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -5074,7 +5074,7 @@ function walkTSInstantiationExpression(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkBoxTSTypeParameterInstantiation(pos + 28, ast, visitors);
+  walkBoxTSTypeParameterInstantiation(pos + 20, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -5135,393 +5135,221 @@ function walkVecStatement(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkStatement(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxBooleanLiteral(pos, ast, visitors) {
-  return walkBooleanLiteral(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkBooleanLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxNullLiteral(pos, ast, visitors) {
-  return walkNullLiteral(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkNullLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxNumericLiteral(pos, ast, visitors) {
-  return walkNumericLiteral(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkNumericLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxBigIntLiteral(pos, ast, visitors) {
-  return walkBigIntLiteral(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkBigIntLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxRegExpLiteral(pos, ast, visitors) {
-  return walkRegExpLiteral(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkRegExpLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxStringLiteral(pos, ast, visitors) {
-  return walkStringLiteral(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkStringLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTemplateLiteral(pos, ast, visitors) {
-  return walkTemplateLiteral(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTemplateLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxIdentifierReference(pos, ast, visitors) {
-  return walkIdentifierReference(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkIdentifierReference(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxSuper(pos, ast, visitors) {
-  return walkSuper(ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2], ast, visitors);
+  return walkSuper(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxArrayExpression(pos, ast, visitors) {
-  return walkArrayExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkArrayExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxArrowFunctionExpression(pos, ast, visitors) {
-  return walkArrowFunctionExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkArrowFunctionExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxAssignmentExpression(pos, ast, visitors) {
-  return walkAssignmentExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkAssignmentExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxAwaitExpression(pos, ast, visitors) {
-  return walkAwaitExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkAwaitExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxBinaryExpression(pos, ast, visitors) {
-  return walkBinaryExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkBinaryExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxCallExpression(pos, ast, visitors) {
-  return walkCallExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkCallExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxChainExpression(pos, ast, visitors) {
-  return walkChainExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkChainExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxClass(pos, ast, visitors) {
-  return walkClass(ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2], ast, visitors);
+  return walkClass(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxConditionalExpression(pos, ast, visitors) {
-  return walkConditionalExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkConditionalExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxFunction(pos, ast, visitors) {
-  return walkFunction(ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2], ast, visitors);
+  return walkFunction(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxImportExpression(pos, ast, visitors) {
-  return walkImportExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkImportExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxLogicalExpression(pos, ast, visitors) {
-  return walkLogicalExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkLogicalExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxNewExpression(pos, ast, visitors) {
-  return walkNewExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkNewExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxObjectExpression(pos, ast, visitors) {
-  return walkObjectExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkObjectExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxParenthesizedExpression(pos, ast, visitors) {
-  return walkParenthesizedExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkParenthesizedExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxSequenceExpression(pos, ast, visitors) {
-  return walkSequenceExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkSequenceExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTaggedTemplateExpression(pos, ast, visitors) {
-  return walkTaggedTemplateExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTaggedTemplateExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxThisExpression(pos, ast, visitors) {
-  return walkThisExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkThisExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxUnaryExpression(pos, ast, visitors) {
-  return walkUnaryExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkUnaryExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxUpdateExpression(pos, ast, visitors) {
-  return walkUpdateExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkUpdateExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxYieldExpression(pos, ast, visitors) {
-  return walkYieldExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkYieldExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxPrivateInExpression(pos, ast, visitors) {
-  return walkPrivateInExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkPrivateInExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxImportMeta(pos, ast, visitors) {
-  return walkImportMeta(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkImportMeta(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxNewTarget(pos, ast, visitors) {
-  return walkNewTarget(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkNewTarget(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSXElement(pos, ast, visitors) {
-  return walkJSXElement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSXFragment(pos, ast, visitors) {
-  return walkJSXFragment(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXFragment(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSAsExpression(pos, ast, visitors) {
-  return walkTSAsExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSAsExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSSatisfiesExpression(pos, ast, visitors) {
-  return walkTSSatisfiesExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSSatisfiesExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSTypeAssertion(pos, ast, visitors) {
-  return walkTSTypeAssertion(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTypeAssertion(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSNonNullExpression(pos, ast, visitors) {
-  return walkTSNonNullExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSNonNullExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSInstantiationExpression(pos, ast, visitors) {
-  return walkTSInstantiationExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSInstantiationExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxV8IntrinsicExpression(pos, ast, visitors) {
-  return walkV8IntrinsicExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkV8IntrinsicExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecArrayExpressionElement(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkArrayExpressionElement(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxSpreadElement(pos, ast, visitors) {
-  return walkSpreadElement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkSpreadElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxElision(pos, ast, visitors) {
-  return walkElision(ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2], ast, visitors);
+  return walkElision(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecObjectPropertyKind(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkObjectPropertyKind(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxObjectProperty(pos, ast, visitors) {
-  return walkObjectProperty(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkObjectProperty(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxObjectMethodProperty(pos, ast, visitors) {
-  return walkObjectMethodProperty(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkObjectMethodProperty(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxIdentifierName(pos, ast, visitors) {
-  return walkIdentifierName(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkIdentifierName(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxPrivateIdentifier(pos, ast, visitors) {
-  return walkPrivateIdentifier(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkPrivateIdentifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecTemplateElement(pos, ast, visitors) {
@@ -5539,19 +5367,15 @@ function walkVecExpression(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkExpression(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxTSTypeParameterInstantiation(pos, ast, visitors) {
-  return walkTSTypeParameterInstantiation(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTypeParameterInstantiation(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxTSTypeParameterInstantiation(pos, ast, visitors) {
@@ -5559,73 +5383,49 @@ function walkOptionBoxTSTypeParameterInstantiation(pos, ast, visitors) {
 }
 
 function walkBoxComputedMemberExpression(pos, ast, visitors) {
-  return walkComputedMemberExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkComputedMemberExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxStaticMemberExpression(pos, ast, visitors) {
-  return walkStaticMemberExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkStaticMemberExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxPrivateFieldExpression(pos, ast, visitors) {
-  return walkPrivateFieldExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkPrivateFieldExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecArgument(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkArgument(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxArrayAssignmentTarget(pos, ast, visitors) {
-  return walkArrayAssignmentTarget(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkArrayAssignmentTarget(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxObjectAssignmentTarget(pos, ast, visitors) {
-  return walkObjectAssignmentTarget(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkObjectAssignmentTarget(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecArrayAssignmentTargetElement(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkArrayAssignmentTargetElement(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxAssignmentTargetRest(pos, ast, visitors) {
-  return walkAssignmentTargetRest(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkAssignmentTargetRest(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxAssignmentTargetRest(pos, ast, visitors) {
@@ -5636,24 +5436,20 @@ function walkVecAssignmentTargetProperty(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkAssignmentTargetProperty(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxAssignmentTargetWithDefault(pos, ast, visitors) {
-  return walkAssignmentTargetWithDefault(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkAssignmentTargetWithDefault(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxAssignmentTargetPropertyIdentifier(pos, ast, visitors) {
   return walkAssignmentTargetPropertyIdentifier(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
+    ast.rowPos(ast.buffer.int32[pos >> 2]),
     ast,
     visitors,
   );
@@ -5661,7 +5457,7 @@ function walkBoxAssignmentTargetPropertyIdentifier(pos, ast, visitors) {
 
 function walkBoxAssignmentTargetPropertyProperty(pos, ast, visitors) {
   return walkAssignmentTargetPropertyProperty(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
+    ast.rowPos(ast.buffer.int32[pos >> 2]),
     ast,
     visitors,
   );
@@ -5672,230 +5468,122 @@ function walkOptionExpression(pos, ast, visitors) {
 }
 
 function walkBoxBlockStatement(pos, ast, visitors) {
-  return walkBlockStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkBlockStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxBreakStatement(pos, ast, visitors) {
-  return walkBreakStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkBreakStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxContinueStatement(pos, ast, visitors) {
-  return walkContinueStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkContinueStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxDebuggerStatement(pos, ast, visitors) {
-  return walkDebuggerStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkDebuggerStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxDoWhileStatement(pos, ast, visitors) {
-  return walkDoWhileStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkDoWhileStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxEmptyStatement(pos, ast, visitors) {
-  return walkEmptyStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkEmptyStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxExpressionStatement(pos, ast, visitors) {
-  return walkExpressionStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkExpressionStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxForInStatement(pos, ast, visitors) {
-  return walkForInStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkForInStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxForOfStatement(pos, ast, visitors) {
-  return walkForOfStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkForOfStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxForStatement(pos, ast, visitors) {
-  return walkForStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkForStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxIfStatement(pos, ast, visitors) {
-  return walkIfStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkIfStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxLabeledStatement(pos, ast, visitors) {
-  return walkLabeledStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkLabeledStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxReturnStatement(pos, ast, visitors) {
-  return walkReturnStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkReturnStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxSwitchStatement(pos, ast, visitors) {
-  return walkSwitchStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkSwitchStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxThrowStatement(pos, ast, visitors) {
-  return walkThrowStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkThrowStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTryStatement(pos, ast, visitors) {
-  return walkTryStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTryStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxWhileStatement(pos, ast, visitors) {
-  return walkWhileStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkWhileStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxWithStatement(pos, ast, visitors) {
-  return walkWithStatement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkWithStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxVariableDeclaration(pos, ast, visitors) {
-  return walkVariableDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkVariableDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSTypeAliasDeclaration(pos, ast, visitors) {
-  return walkTSTypeAliasDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTypeAliasDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSInterfaceDeclaration(pos, ast, visitors) {
-  return walkTSInterfaceDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSInterfaceDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSEnumDeclaration(pos, ast, visitors) {
-  return walkTSEnumDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSEnumDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSExternalModuleDeclaration(pos, ast, visitors) {
-  return walkTSExternalModuleDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSExternalModuleDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSNamespaceDeclaration(pos, ast, visitors) {
-  return walkTSNamespaceDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSNamespaceDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSGlobalDeclaration(pos, ast, visitors) {
-  return walkTSGlobalDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSGlobalDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSImportEqualsDeclaration(pos, ast, visitors) {
-  return walkTSImportEqualsDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSImportEqualsDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecVariableDeclarator(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 64;
+  const endPos = pos + int32[pos32 + 2] * 40;
   while (pos < endPos) {
     walkVariableDeclarator(pos, ast, visitors);
-    pos += 64;
+    pos += 40;
   }
 }
 
 function walkBoxTSTypeAnnotation(pos, ast, visitors) {
-  return walkTSTypeAnnotation(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTypeAnnotation(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxTSTypeAnnotation(pos, ast, visitors) {
@@ -5918,19 +5606,15 @@ function walkVecSwitchCase(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 56;
+  const endPos = pos + int32[pos32 + 2] * 48;
   while (pos < endPos) {
     walkSwitchCase(pos, ast, visitors);
-    pos += 56;
+    pos += 48;
   }
 }
 
 function walkBoxCatchClause(pos, ast, visitors) {
-  return walkCatchClause(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkCatchClause(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxCatchClause(pos, ast, visitors) {
@@ -5946,54 +5630,34 @@ function walkOptionCatchParameter(pos, ast, visitors) {
 }
 
 function walkBoxBindingIdentifier(pos, ast, visitors) {
-  return walkBindingIdentifier(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkBindingIdentifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxObjectPattern(pos, ast, visitors) {
-  return walkObjectPattern(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkObjectPattern(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxArrayPattern(pos, ast, visitors) {
-  return walkArrayPattern(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkArrayPattern(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxAssignmentPattern(pos, ast, visitors) {
-  return walkAssignmentPattern(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkAssignmentPattern(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecBindingProperty(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 48;
+  const endPos = pos + int32[pos32 + 2] * 32;
   while (pos < endPos) {
     walkBindingProperty(pos, ast, visitors);
-    pos += 48;
+    pos += 32;
   }
 }
 
 function walkBoxBindingRestElement(pos, ast, visitors) {
-  return walkBindingRestElement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkBindingRestElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxBindingRestElement(pos, ast, visitors) {
@@ -6004,10 +5668,10 @@ function walkVecArrayPatternElement(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkArrayPatternElement(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
@@ -6016,11 +5680,7 @@ function walkOptionBindingIdentifier(pos, ast, visitors) {
 }
 
 function walkBoxTSTypeParameterDeclaration(pos, ast, visitors) {
-  return walkTSTypeParameterDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTypeParameterDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxTSTypeParameterDeclaration(pos, ast, visitors) {
@@ -6028,11 +5688,7 @@ function walkOptionBoxTSTypeParameterDeclaration(pos, ast, visitors) {
 }
 
 function walkBoxTSThisParameter(pos, ast, visitors) {
-  return walkTSThisParameter(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSThisParameter(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxTSThisParameter(pos, ast, visitors) {
@@ -6040,19 +5696,11 @@ function walkOptionBoxTSThisParameter(pos, ast, visitors) {
 }
 
 function walkBoxFormalParameters(pos, ast, visitors) {
-  return walkFormalParameters(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkFormalParameters(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxFunctionBody(pos, ast, visitors) {
-  return walkFunctionBody(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkFunctionBody(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxFunctionBody(pos, ast, visitors) {
@@ -6063,19 +5711,15 @@ function walkVecFormalParameter(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 80;
+  const endPos = pos + int32[pos32 + 2] * 56;
   while (pos < endPos) {
     walkFormalParameter(pos, ast, visitors);
-    pos += 80;
+    pos += 56;
   }
 }
 
 function walkBoxFormalParameterRest(pos, ast, visitors) {
-  return walkFormalParameterRest(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkFormalParameterRest(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxFormalParameterRest(pos, ast, visitors) {
@@ -6086,19 +5730,15 @@ function walkVecDecorator(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 32;
+  const endPos = pos + int32[pos32 + 2] * 24;
   while (pos < endPos) {
     walkDecorator(pos, ast, visitors);
-    pos += 32;
+    pos += 24;
   }
 }
 
 function walkBoxExpression(pos, ast, visitors) {
-  return walkExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxExpression(pos, ast, visitors) {
@@ -6113,144 +5753,88 @@ function walkVecTSClassImplements(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 40;
+  const endPos = pos + int32[pos32 + 2] * 24;
   while (pos < endPos) {
     walkTSClassImplements(pos, ast, visitors);
-    pos += 40;
+    pos += 24;
   }
 }
 
 function walkBoxClassBody(pos, ast, visitors) {
-  return walkClassBody(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkClassBody(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecClassElement(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkClassElement(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxStaticBlock(pos, ast, visitors) {
-  return walkStaticBlock(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkStaticBlock(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxMethodDefinition(pos, ast, visitors) {
-  return walkMethodDefinition(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkMethodDefinition(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxPropertyDefinition(pos, ast, visitors) {
-  return walkPropertyDefinition(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkPropertyDefinition(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxAccessorProperty(pos, ast, visitors) {
-  return walkAccessorProperty(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkAccessorProperty(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSIndexSignature(pos, ast, visitors) {
-  return walkTSIndexSignature(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSIndexSignature(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxImportDeclaration(pos, ast, visitors) {
-  return walkImportDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkImportDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxExportAllDeclaration(pos, ast, visitors) {
-  return walkExportAllDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkExportAllDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxExportDefaultDeclaration(pos, ast, visitors) {
-  return walkExportDefaultDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkExportDefaultDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxExportDeclaration(pos, ast, visitors) {
-  return walkExportDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkExportDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxExportNamedDeclaration(pos, ast, visitors) {
-  return walkExportNamedDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkExportNamedDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxExportFromDeclaration(pos, ast, visitors) {
-  return walkExportFromDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkExportFromDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSExportAssignment(pos, ast, visitors) {
-  return walkTSExportAssignment(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSExportAssignment(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSNamespaceExportDeclaration(pos, ast, visitors) {
-  return walkTSNamespaceExportDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSNamespaceExportDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecImportDeclarationSpecifier(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkImportDeclarationSpecifier(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
@@ -6259,11 +5843,7 @@ function walkOptionVecImportDeclarationSpecifier(pos, ast, visitors) {
 }
 
 function walkBoxWithClause(pos, ast, visitors) {
-  return walkWithClause(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkWithClause(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxWithClause(pos, ast, visitors) {
@@ -6271,27 +5851,15 @@ function walkOptionBoxWithClause(pos, ast, visitors) {
 }
 
 function walkBoxImportSpecifier(pos, ast, visitors) {
-  return walkImportSpecifier(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkImportSpecifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxImportDefaultSpecifier(pos, ast, visitors) {
-  return walkImportDefaultSpecifier(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkImportDefaultSpecifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxImportNamespaceSpecifier(pos, ast, visitors) {
-  return walkImportNamespaceSpecifier(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkImportNamespaceSpecifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecImportAttribute(pos, ast, visitors) {
@@ -6321,30 +5889,22 @@ function walkOptionModuleExportName(pos, ast, visitors) {
 }
 
 function walkBoxJSXOpeningElement(pos, ast, visitors) {
-  return walkJSXOpeningElement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXOpeningElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecJSXChild(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkJSXChild(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxJSXClosingElement(pos, ast, visitors) {
-  return walkJSXClosingElement(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXClosingElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxJSXClosingElement(pos, ast, visitors) {
@@ -6355,59 +5915,35 @@ function walkVecJSXAttributeItem(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkJSXAttributeItem(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxJSXIdentifier(pos, ast, visitors) {
-  return walkJSXIdentifier(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXIdentifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSXNamespacedName(pos, ast, visitors) {
-  return walkJSXNamespacedName(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXNamespacedName(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSXMemberExpression(pos, ast, visitors) {
-  return walkJSXMemberExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXMemberExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSXEmptyExpression(pos, ast, visitors) {
-  return walkJSXEmptyExpression(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXEmptyExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSXAttribute(pos, ast, visitors) {
-  return walkJSXAttribute(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXAttribute(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSXSpreadAttribute(pos, ast, visitors) {
-  return walkJSXSpreadAttribute(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXSpreadAttribute(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionJSXAttributeValue(pos, ast, visitors) {
@@ -6415,340 +5951,184 @@ function walkOptionJSXAttributeValue(pos, ast, visitors) {
 }
 
 function walkBoxJSXExpressionContainer(pos, ast, visitors) {
-  return walkJSXExpressionContainer(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXExpressionContainer(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSXText(pos, ast, visitors) {
-  return walkJSXText(ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2], ast, visitors);
+  return walkJSXText(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSXSpreadChild(pos, ast, visitors) {
-  return walkJSXSpreadChild(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSXSpreadChild(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecTSEnumMember(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 48;
+  const endPos = pos + int32[pos32 + 2] * 32;
   while (pos < endPos) {
     walkTSEnumMember(pos, ast, visitors);
-    pos += 48;
+    pos += 32;
   }
 }
 
 function walkBoxTSAnyKeyword(pos, ast, visitors) {
-  return walkTSAnyKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSAnyKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSBigIntKeyword(pos, ast, visitors) {
-  return walkTSBigIntKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSBigIntKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSBooleanKeyword(pos, ast, visitors) {
-  return walkTSBooleanKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSBooleanKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSIntrinsicKeyword(pos, ast, visitors) {
-  return walkTSIntrinsicKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSIntrinsicKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSNeverKeyword(pos, ast, visitors) {
-  return walkTSNeverKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSNeverKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSNullKeyword(pos, ast, visitors) {
-  return walkTSNullKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSNullKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSNumberKeyword(pos, ast, visitors) {
-  return walkTSNumberKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSNumberKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSObjectKeyword(pos, ast, visitors) {
-  return walkTSObjectKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSObjectKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSStringKeyword(pos, ast, visitors) {
-  return walkTSStringKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSStringKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSSymbolKeyword(pos, ast, visitors) {
-  return walkTSSymbolKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSSymbolKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSUndefinedKeyword(pos, ast, visitors) {
-  return walkTSUndefinedKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSUndefinedKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSUnknownKeyword(pos, ast, visitors) {
-  return walkTSUnknownKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSUnknownKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSVoidKeyword(pos, ast, visitors) {
-  return walkTSVoidKeyword(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSVoidKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSArrayType(pos, ast, visitors) {
-  return walkTSArrayType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSArrayType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSConditionalType(pos, ast, visitors) {
-  return walkTSConditionalType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSConditionalType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSConstructorType(pos, ast, visitors) {
-  return walkTSConstructorType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSConstructorType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSFunctionType(pos, ast, visitors) {
-  return walkTSFunctionType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSFunctionType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSImportType(pos, ast, visitors) {
-  return walkTSImportType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSImportType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSIndexedAccessType(pos, ast, visitors) {
-  return walkTSIndexedAccessType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSIndexedAccessType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSInferType(pos, ast, visitors) {
-  return walkTSInferType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSInferType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSIntersectionType(pos, ast, visitors) {
-  return walkTSIntersectionType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSIntersectionType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSLiteralType(pos, ast, visitors) {
-  return walkTSLiteralType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSLiteralType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSMappedType(pos, ast, visitors) {
-  return walkTSMappedType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSMappedType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSNamedTupleMember(pos, ast, visitors) {
-  return walkTSNamedTupleMember(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSNamedTupleMember(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSTemplateLiteralType(pos, ast, visitors) {
-  return walkTSTemplateLiteralType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTemplateLiteralType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSThisType(pos, ast, visitors) {
-  return walkTSThisType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSThisType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSTupleType(pos, ast, visitors) {
-  return walkTSTupleType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTupleType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSTypeLiteral(pos, ast, visitors) {
-  return walkTSTypeLiteral(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTypeLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSTypeOperator(pos, ast, visitors) {
-  return walkTSTypeOperator(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTypeOperator(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSTypePredicate(pos, ast, visitors) {
-  return walkTSTypePredicate(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTypePredicate(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSTypeQuery(pos, ast, visitors) {
-  return walkTSTypeQuery(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTypeQuery(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSTypeReference(pos, ast, visitors) {
-  return walkTSTypeReference(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTypeReference(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSUnionType(pos, ast, visitors) {
-  return walkTSUnionType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSUnionType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSParenthesizedType(pos, ast, visitors) {
-  return walkTSParenthesizedType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSParenthesizedType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSDocNullableType(pos, ast, visitors) {
-  return walkJSDocNullableType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSDocNullableType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSDocNonNullableType(pos, ast, visitors) {
-  return walkJSDocNonNullableType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSDocNonNullableType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxJSDocUnknownType(pos, ast, visitors) {
-  return walkJSDocUnknownType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkJSDocUnknownType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecTSType(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkTSType(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
@@ -6756,35 +6136,23 @@ function walkVecTSTupleElement(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkTSTupleElement(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxTSOptionalType(pos, ast, visitors) {
-  return walkTSOptionalType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSOptionalType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSRestType(pos, ast, visitors) {
-  return walkTSRestType(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSRestType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSQualifiedName(pos, ast, visitors) {
-  return walkTSQualifiedName(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSQualifiedName(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionTSType(pos, ast, visitors) {
@@ -6795,10 +6163,10 @@ function walkVecTSTypeParameter(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 80;
+  const endPos = pos + int32[pos32 + 2] * 64;
   while (pos < endPos) {
     walkTSTypeParameter(pos, ast, visitors);
-    pos += 80;
+    pos += 64;
   }
 }
 
@@ -6806,70 +6174,46 @@ function walkVecTSInterfaceHeritage(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 40;
+  const endPos = pos + int32[pos32 + 2] * 24;
   while (pos < endPos) {
     walkTSInterfaceHeritage(pos, ast, visitors);
-    pos += 40;
+    pos += 24;
   }
 }
 
 function walkBoxTSInterfaceBody(pos, ast, visitors) {
-  return walkTSInterfaceBody(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSInterfaceBody(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkVecTSSignature(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 16;
+  const endPos = pos + int32[pos32 + 2] * 8;
   while (pos < endPos) {
     walkTSSignature(pos, ast, visitors);
-    pos += 16;
+    pos += 8;
   }
 }
 
 function walkBoxTSPropertySignature(pos, ast, visitors) {
-  return walkTSPropertySignature(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSPropertySignature(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSCallSignatureDeclaration(pos, ast, visitors) {
-  return walkTSCallSignatureDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSCallSignatureDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSConstructSignatureDeclaration(pos, ast, visitors) {
-  return walkTSConstructSignatureDeclaration(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSConstructSignatureDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSMethodSignature(pos, ast, visitors) {
-  return walkTSMethodSignature(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSMethodSignature(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSModuleBlock(pos, ast, visitors) {
-  return walkTSModuleBlock(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSModuleBlock(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxTSModuleBlock(pos, ast, visitors) {
@@ -6877,11 +6221,7 @@ function walkOptionBoxTSModuleBlock(pos, ast, visitors) {
 }
 
 function walkBoxTSTypeParameter(pos, ast, visitors) {
-  return walkTSTypeParameter(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSTypeParameter(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxObjectExpression(pos, ast, visitors) {
@@ -6893,17 +6233,9 @@ function walkOptionTSImportTypeQualifier(pos, ast, visitors) {
 }
 
 function walkBoxTSImportTypeQualifiedName(pos, ast, visitors) {
-  return walkTSImportTypeQualifiedName(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSImportTypeQualifiedName(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkBoxTSExternalModuleReference(pos, ast, visitors) {
-  return walkTSExternalModuleReference(
-    ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2],
-    ast,
-    visitors,
-  );
+  return walkTSExternalModuleReference(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }

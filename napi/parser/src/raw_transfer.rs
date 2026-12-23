@@ -358,6 +358,7 @@ fn parse_source(
     // Return metadata, to be written into end of buffer.
     // `is_jsx` and `has_bom` are only used by Oxlint, so they're always `false` here.
     RawTransferMetadata {
+        row_table_offset: allocator.row_table_offset(),
         data_offset,
         tokens_offset,
         tokens_len,

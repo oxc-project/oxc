@@ -294,6 +294,7 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
 
     // Return metadata, to be written into end of buffer
     RawTransferMetadata {
+        row_table_offset: allocator.row_table_offset(),
         data_offset: program_offset,
         tokens_offset,
         tokens_len,

@@ -152,6 +152,7 @@ fn generate_deserializers(
     // Prelude to generated deserializer.
     // Defines the main `deserialize` function.
     let data_pointer_pos_32 = consts.data_pointer_pos / 4;
+    let row_table_pos_32 = consts.row_table_pos / 4;
     let first_non_ascii_offset_pos_32 = consts.first_non_ascii_offset_pos / 4;
     let last_non_ascii_char_end_offset_pos_32 = consts.last_non_ascii_char_end_offset_pos / 4;
 
@@ -163,7 +164,7 @@ fn generate_deserializers(
         import {{ computeLoc }} from '../plugins/location.js';
         /* END_IF */
 
-        let uint8, int32, float64, sourceText, sourceTextLatin,
+        let uint8, int32, float64, pages, sourceText, sourceTextLatin,
             sourceStartPos = 0, firstNonAsciiPos = 0, lastNonAsciiCharEndPos = 0;
 
         let parent = null;
@@ -237,13 +238,24 @@ fn generate_deserializers(
 
         export const resetBuffer = () => {{
             // Clear buffer and source text strings to allow them to be garbage collected
-            uint8 = int32 = float64 = sourceText = sourceTextLatin = undefined;
+            uint8 = int32 = float64 = pages = sourceText = sourceTextLatin = undefined;
+        }};
+
+        const rowPos = (id) => {{
+            const record = pages.get(id >>> 6);
+            return int32[record] + (id & 63) * int32[record + 1];
         }};
 
         const deserializeWith = (buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) => {{
             uint8 = buffer;
             int32 = buffer.int32;
             float64 = buffer.float64;
+            pages = new Map();
+            let record = int32[{row_table_pos_32}] >>> 2;
+            const pageCount = int32[record++];
+            for (let i = 0; i < pageCount; i++, record += 3) {{
+                pages.set(int32[record], record + 1);
+            }}
 
             sourceText = sourceTextInput;
             sourceStartPos = sourceStartPosInput;
@@ -997,7 +1009,7 @@ fn generate_enum(
             .collect::<Vec<_>>();
         variants.sort_by_key(|variant| variant.discriminant);
 
-        // Rows store the page base and a byte index. Resolve the pair once
+        // Rows store a typed page key and slot. Resolve the ID once
         // before dispatch when every variant is an indexed child.
         let all_boxed = variants.len() >= 2
             && variants.iter().all(|variant| {
@@ -1032,7 +1044,7 @@ fn generate_enum(
         let prelude = if all_boxed {
             assert!(payload_offset.is_multiple_of(4));
             let ptr_pos32 = pos_offset_shift(payload_offset, 2);
-            format!("const payloadPos = int32[{ptr_pos32}] + int32[({ptr_pos32}) + 2];")
+            format!("const payloadPos = rowPos(int32[{ptr_pos32}]);")
         } else {
             String::new()
         };
@@ -1511,7 +1523,7 @@ fn generate_inline_deser_expr(
     if let Some(inner_type) = boxed_inner_type(type_def, schema) {
         let word = pos.pos_shifted(2);
         let ptr = if matches!(type_def, TypeDef::Row(_)) {
-            format!("(int32[{word}] + int32[({word}) + 2])")
+            format!("rowPos(int32[{word}])")
         } else {
             format!("int32[{word}]")
         };
@@ -1862,6 +1874,7 @@ struct Constants {
     active_size: u32,
     /// Offset within buffer of `u32` containing position of `RawTransferData`
     data_pointer_pos: u32,
+    row_table_pos: u32,
     /// Offset within buffer of `bool` indicating if AST is TS or JS
     is_ts_pos: u32,
     /// Offset within buffer of `bool` indicating if AST is JSX
@@ -1907,6 +1920,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         buffer_size,
         active_size,
         data_pointer_pos,
+        row_table_pos,
         is_ts_pos,
         is_jsx_pos,
         has_bom_pos,
@@ -1927,6 +1941,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
     } = consts;
 
     let data_pointer_pos_32 = data_pointer_pos / 4;
+    let row_table_pos_32 = row_table_pos / 4;
     let tokens_offset_pos_32 = tokens_offset_pos / 4;
     let tokens_len_pos_32 = tokens_len_pos / 4;
 
@@ -1981,6 +1996,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
          * Byte offset of the data pointer within the buffer, divided by 4 (for `Int32Array` indexing).
          */
         export const DATA_POINTER_POS_32 = {data_pointer_pos_32};
+        export const ROW_TABLE_POS_32 = {row_table_pos_32};
 
         /**
          * Byte offset of the `is_ts` flag within the buffer.
@@ -2149,6 +2165,8 @@ fn get_constants(schema: &Schema) -> Constants {
     let raw_metadata_pos = active_size;
     let data_pointer_pos =
         raw_metadata_pos + raw_metadata_struct.field_by_name("data_offset").offset_64();
+    let row_table_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("row_table_offset").offset_64();
     let is_ts_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_ts").offset_64();
     let is_jsx_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_jsx").offset_64();
     let has_bom_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("has_bom").offset_64();
@@ -2190,6 +2208,7 @@ fn get_constants(schema: &Schema) -> Constants {
         buffer_size,
         active_size,
         data_pointer_pos,
+        row_table_pos,
         is_ts_pos,
         is_jsx_pos,
         has_bom_pos,

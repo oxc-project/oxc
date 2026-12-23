@@ -1215,7 +1215,7 @@ fn generate_box(
         #[rustfmt::skip]
         write_it!(state.constructors, "
             function {construct_fn_name}(pos, ast) {{
-                return {inner_construct_fn_name}(ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2], ast);
+                return {inner_construct_fn_name}(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
             }}
         ");
     }
@@ -1228,7 +1228,7 @@ fn generate_box(
         #[rustfmt::skip]
         write_it!(state.walkers, "
             function {walk_fn_name}(pos, ast, visitors) {{
-                return {inner_walk_fn_name}(ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2], ast, visitors);
+                return {inner_walk_fn_name}(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
             }}
         ");
     }
