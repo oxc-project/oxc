@@ -1,6 +1,6 @@
 use std::mem;
 
-use oxc_simd::{Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
 use oxc_span::Span;
 
 use crate::{error::DiagCode, options::LexOptions, token::TokenKind};
@@ -25,7 +25,6 @@ pub(super) struct Lex<'a> {
 }
 
 /// What the stages keep across a lex besides the per-block buffers.
-#[derive(Default)]
 pub(super) struct LexState {
     /// The lanes of the Tokens being filled, lent for the lex.
     pub lanes: Lanes,
@@ -41,6 +40,18 @@ pub(super) struct LexState {
 }
 
 impl LexState {
+    #[cpu_version(Generic)]
+    pub fn new(cpu: DynCpu) -> Self {
+        Self {
+            lanes: Lanes::default(),
+            disambiguate: DisambiguateState::new(cpu),
+            unicode_leads: Vec::new(),
+            diag_suppress: Vec::new(),
+            substitutions: Substitutions::default(),
+            jsx_stack: Vec::new(),
+        }
+    }
+
     /// Start a lex of n bytes that fills the lanes lent by Tokens.
     #[cpu_multiversion]
     pub fn begin(&mut self, lanes: Lanes, n: usize, options: &LexOptions, cpu: impl Cpu) {
