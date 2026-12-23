@@ -27,3 +27,12 @@ f<A, B> // c
 (a) // d
 .b();
 new A<T>;
+// On either side of the `?`
+class Optional {
+  a? /* c */ (b);
+  a /* c */ ?(b);
+}
+interface Optional {
+  a? /* c */ (b): void;
+  a /* c */ ? /* d */ <T>(b): void;
+}

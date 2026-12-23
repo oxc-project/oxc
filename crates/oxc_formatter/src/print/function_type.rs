@@ -78,9 +78,6 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMethodSignature<'a>> {
             }
         }
         format_property_key(&self.key(), f);
-        if self.optional() {
-            write!(f, "?");
-        }
 
         let format_inner = format_with(|f| {
             let type_parameters = self.type_parameters();

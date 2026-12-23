@@ -740,7 +740,7 @@ fn expression_statement_needs_semicolon<'a>(
                     | AssignmentTarget::TSTypeAssertion(_)
                     | AssignmentTarget::TSAsExpression(_)
                     | AssignmentTarget::TSSatisfiesExpression(_)
-            )
+            ) || is_cast_target(assignment.span(), f)
         }
         ExpressionLeftSide::SimpleAssignmentTarget(assignment) => {
             matches!(
@@ -748,7 +748,7 @@ fn expression_statement_needs_semicolon<'a>(
                 SimpleAssignmentTarget::TSTypeAssertion(_)
                     | SimpleAssignmentTarget::TSAsExpression(_)
                     | SimpleAssignmentTarget::TSSatisfiesExpression(_)
-            )
+            ) || is_cast_target(assignment.span(), f)
         }
     })
 }
@@ -781,6 +781,8 @@ fn write_leading_comments_with_asi_guard<'a>(
     write!(f, FormatLeadingComments::CommentsOfNode(&leading_comments[..split], start));
     if needs_semicolon {
         write!(f, ";");
+        let expression_start = stmt.expression().span().start;
+        f.context_mut().comments_mut().carry_suppression(leading_comments, expression_start);
     }
     // The cast stays on the guard's line, which has to start with the `;`
     if let Some(cast) = leading_comments.get(split) {

@@ -123,10 +123,6 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, MethodDefinition<'a>> {
         }
         format_property_key(&self.key(), f);
 
-        if self.optional {
-            write!(f, "?");
-        }
-
         format_grouped_parameters_with_return_type_for_method(
             value.type_parameters(),
             value.this_param.as_deref(),

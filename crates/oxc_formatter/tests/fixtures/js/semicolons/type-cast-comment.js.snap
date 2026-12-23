@@ -13,6 +13,9 @@ source: crates/oxc_formatter/tests/fixtures/mod.rs
 ;/** @type {T} */
 
 (a).b
+;/** @type {string} */ (a.b) += c
+;/** @type {string} */ (a) = c
+;/** @type {string} */ (a)++
 
 ==================== Output ====================
 ------------------------------
@@ -29,6 +32,9 @@ source: crates/oxc_formatter/tests/fixtures/mod.rs
 /** @type {T} */
 
 (a).b;
+/** @type {string} */ (a.b) += c;
+/** @type {string} */ (a) = c;
+/** @type {string} */ (a)++;
 
 -------------------------------
 { printWidth: 100, semi: true }
@@ -44,6 +50,9 @@ source: crates/oxc_formatter/tests/fixtures/mod.rs
 /** @type {T} */
 
 (a).b;
+/** @type {string} */ (a.b) += c;
+/** @type {string} */ (a) = c;
+/** @type {string} */ (a)++;
 
 -------------------------------
 { printWidth: 80, semi: false }
@@ -59,6 +68,9 @@ source: crates/oxc_formatter/tests/fixtures/mod.rs
 ;/** @type {T} */
 
 (a).b
+;/** @type {string} */ (a.b) += c
+;/** @type {string} */ (a) = c
+;/** @type {string} */ (a)++
 
 --------------------------------
 { printWidth: 100, semi: false }
@@ -74,5 +86,8 @@ source: crates/oxc_formatter/tests/fixtures/mod.rs
 ;/** @type {T} */
 
 (a).b
+;/** @type {string} */ (a.b) += c
+;/** @type {string} */ (a) = c
+;/** @type {string} */ (a)++
 
 ===================== End =====================

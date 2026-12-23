@@ -22,8 +22,8 @@ use crate::{
     },
     print::{
         semicolon::{
-            right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
-            write_suppressed_statement,
+            right_edge_leaf_end, suppressed_statement_content_end,
+            trailing_comments_to_move_behind_semicolon, write_suppressed_statement,
         },
         union_prints_itself,
     },
@@ -364,6 +364,11 @@ impl<'a> FormatStatementBody<'a, '_> {
             AstNodeKind::VariableDeclaration(declaration) => {
                 let declarator = declaration.declarations().last()?;
                 declarator.init().map_or(declarator.span.end, |init| right_edge_leaf_end(&init, f))
+            }
+            AstNodeKind::BreakStatement(_)
+            | AstNodeKind::ContinueStatement(_)
+            | AstNodeKind::DebuggerStatement(_) => {
+                suppressed_statement_content_end(self.body.as_ref(), f)?
             }
             _ => return None,
         };
