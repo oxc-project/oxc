@@ -1,6 +1,6 @@
 import { Worker } from "node:worker_threads";
 import { runInNewContext } from "node:vm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { minify, minifySync } from "../index";
 import type { CodegenOptions } from "../index";

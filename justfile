@@ -25,10 +25,9 @@ submodules:
   node .github/scripts/clone-parallel.mts
   just update-transformer-fixtures
 
-# Install git pre-commit hook to format files
+# Install git pre-commit hook (`.vite-hooks/pre-commit`) to format staged files
 install-hook:
-  echo -e "#!/bin/sh\njust fmt" > .git/hooks/pre-commit
-  chmod +x .git/hooks/pre-commit
+  pnpm vp config --hooks --no-agent
 
 # ==================== CORE DEVELOPMENT ====================
 

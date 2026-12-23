@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { format, defineConfig, type FormatConfig } from "../../dist/index.js";
 
 describe("defineConfig() API", () => {

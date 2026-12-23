@@ -12,4 +12,4 @@ const packageDirPath = pathJoin(import.meta.dirname, "..");
 rmSync(pathJoin(packageDirPath, "dist"), { recursive: true, force: true });
 
 // Build both flavours with TSDown
-execSync("pnpm tsdown", { stdio: "inherit", cwd: packageDirPath });
+execSync("pnpm vp pack", { stdio: "inherit", cwd: packageDirPath });

@@ -8,15 +8,14 @@
     "build-wasm-dev": "pnpm --workspace-concurrency=2 --filter \"./napi/*\" build-wasm-dev",
     "build-wasip1-dev": "pnpm --workspace-concurrency=2 --filter oxc-parser --filter oxc-minify --filter oxc-transform --filter oxc-transform-react --filter oxc-transform-relay build-wasip1-dev",
     "test": "pnpm --workspace-concurrency=1 --filter \"./napi/*\" --filter \"./apps/*\" --filter \"./packages/*\" test",
-    "fmt": "oxfmt -c oxfmtrc.jsonc",
-    "lint": "oxlint -c oxlintrc.json --deny-warnings --report-unused-disable-directives"
+    "fmt": "vp fmt -c oxfmtrc.jsonc",
+    "lint": "vp lint -c oxlintrc.json --deny-warnings --report-unused-disable-directives"
   },
   "devDependencies": {
     "@napi-rs/cli": "catalog:",
     "emnapi": "catalog:",
-    "oxfmt": "^0.84.0",
-    "oxlint": "^1.66.0",
-    "oxlint-tsgolint": "7.0.2008"
+    "oxlint-tsgolint": "7.0.2008",
+    "vite-plus": "catalog:"
   },
   "packageManager": "pnpm@12.7.0"
 }

@@ -14,7 +14,7 @@
     "build-napi-test": "pnpm run build-napi --profile coverage",
     "build-napi-release": "pnpm run build-napi --release --features allocator",
     "build-js": "node scripts/build.ts",
-    "test": "vitest run",
+    "test": "vp test run",
     "conformance": "pnpm run conformance:fixture && pnpm run conformance:prettier && pnpm run conformance:live",
     "conformance:fixture": "node conformance/run_fixture.ts",
     "conformance:live": "node conformance/run_live.ts",
@@ -39,9 +39,7 @@
     "execa": "^10.2.1",
     "json-schema-to-typescript": "catalog:",
     "svelte": "^5.60.2",
-    "tsdown": "catalog:",
     "vite-plus": "catalog:",
-    "vitest": "catalog:",
     "vscode-languageserver-protocol": "^3.18.7",
     "vscode-languageserver-textdocument": "^1.0.16"
   },

@@ -34,7 +34,7 @@
     "build-napi-release": "pnpm run build-napi --release --features allocator",
     "build-js": "node scripts/build.ts",
     "generate-config-types": "node scripts/generate-config-types.ts",
-    "test": "vitest --dir ./test run",
+    "test": "vp test --dir ./test run",
     "init-conformance": "cd conformance; ./init.sh",
     "conformance": "cross-env NODE_DISABLE_COLORS=1 tsx --conditions=code ./conformance/src/index.ts"
   },
@@ -65,11 +65,9 @@
     "oxc-parser": "^0.164.0",
     "rolldown": "catalog:",
     "serialize-javascript": "^7.0.4",
-    "tsdown": "catalog:",
     "tsx": "^4.21.0",
     "type-fest": "^6.0.0",
     "vite-plus": "catalog:",
-    "vitest": "catalog:",
     "vscode-languageserver-protocol": "^3.17.5",
     "vscode-languageserver-textdocument": "^1.0.12"
   },

@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join as pathJoin } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { experimentalGetLazyVisitor, parseSync, visitorKeys } from "../src-js/index.js";
 import { NODE_TYPE_IDS_MAP } from "../src-js/generated/lazy/type_ids.js";

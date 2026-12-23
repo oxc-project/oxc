@@ -41,6 +41,7 @@ tasks/coverage/node-compat-table/
 /*.jsx
 /*.ts
 /*.tsx
+!/vite.config.ts
 /*.ast.txt
 /*.cfg.txt
 /*.dot
@@ -58,3 +59,6 @@ tasks/coverage/node-compat-table/
 # * https://stackoverflow.com/a/7335487
 # * https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files#configuring-ignored-files-for-all-repositories-on-your-computer
 .serena/
+
+# Vitest
+.vitest/

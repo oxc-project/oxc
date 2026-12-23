@@ -51,7 +51,7 @@
       "files": [
         "napi/parser/test/**",
         "napi/parser/test-browser/**",
-        "napi/parser/vitest.config.ts",
+        "napi/parser/vite.config.ts",
         "napi/parser/vitest.config.browser.ts",
         "tasks/e2e/**"
       ],

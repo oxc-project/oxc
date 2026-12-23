@@ -22,8 +22,8 @@ rmSync(distPkgPluginEslintDirPath, { recursive: true, force: true });
 console.log("Generating oxlint-plugin-eslint files...");
 generatePluginEslint();
 
-console.log("Building with tsdown...");
-execSync("pnpm tsdown", { stdio: "inherit", cwd: oxlintDirPath });
+console.log("Building with vp pack...");
+execSync("pnpm vp pack", { stdio: "inherit", cwd: oxlintDirPath });
 
 console.log("Deleting cli.d.ts...");
 rmSync(join(distDirPath, "cli.d.ts"));

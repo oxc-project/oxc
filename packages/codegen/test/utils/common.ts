@@ -17,7 +17,7 @@
 import { join as pathJoin } from "node:path";
 import { codegen as rustPrint } from "oxc-codegen-conformance";
 import { parseSync } from "oxc-parser";
-import { expect } from "vitest";
+import { expect } from "vite-plus/test";
 
 import { printSync } from "../../dist/index.js";
 

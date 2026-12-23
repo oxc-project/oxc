@@ -26,7 +26,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join as pathJoin } from "node:path";
 import { parseSync } from "oxc-parser";
-import { describe, test } from "vitest";
+import { describe, test } from "vite-plus/test";
 
 import { printSync as oxcPrintSync } from "./dist/index.js";
 

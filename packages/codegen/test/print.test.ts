@@ -11,7 +11,7 @@
 // or a deliberate change which needs the string updated with it.
 
 import { parseSync } from "oxc-parser";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 
 import { printSync } from "../dist/index.js";
 

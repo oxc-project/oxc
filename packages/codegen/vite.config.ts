@@ -3,7 +3,8 @@
 // 5 builds out of one source tree - the entry point, and the printer over the 2 build-time feature flags.
 // The plugin order matters: `strip_ts` is a text transform, so it has to run before the plugins which parse.
 
-import { defineConfig } from "tsdown";
+import { defineConfig } from "vite-plus";
+import { defineConfig as definePackConfig } from "vite-plus/pack";
 import removeAssertsPlugin from "./tsdown_plugins/remove_asserts.ts";
 import stripTsPlugin from "./tsdown_plugins/strip_ts.ts";
 import unmapWritesPlugin from "./tsdown_plugins/unmap_writes.ts";
@@ -34,7 +35,7 @@ const definedGlobals = {
 
 // Base config.
 // `platform: "node"` because the entry point loads the printer with `createRequire`.
-const commonConfig = defineConfig({
+const commonConfig = definePackConfig({
   platform: "node",
   target: "node20",
   outDir: "dist",
@@ -46,10 +47,6 @@ const commonConfig = defineConfig({
   // This allows generating all 5 builds into the same directory.
   clean: false,
   plugins: [...assertPlugins],
-  inputOptions: {
-    // For plugins
-    experimental: { nativeMagicString: true },
-  },
 });
 
 // Minification options.
@@ -99,23 +96,31 @@ const printerConfig = (name: string, { sourcemaps, ts }: { sourcemaps: boolean; 
   ],
 });
 
-export default defineConfig([
-  // Entry point
-  {
-    ...commonConfig,
-    entry: { index: "src-js/index.ts" },
-    minify: minifyConfig,
-    dts: true,
-    define: definedGlobals,
-    deps: {
-      // The printer builds are loaded at runtime, so must not be bundled in
-      neverBundle: ["./print_js.js", "./print_js_maps.js", "./print_ts.js", "./print_ts_maps.js"],
-    },
+export default defineConfig({
+  test: {
+    reporters: [
+      process.env.CI ? "minimal" : "default",
+      ...(process.env.GITHUB_ACTIONS === "true" ? ["github-actions"] : []),
+    ],
   },
+  pack: [
+    // Entry point
+    {
+      ...commonConfig,
+      entry: { index: "src-js/index.ts" },
+      minify: minifyConfig,
+      dts: true,
+      define: definedGlobals,
+      deps: {
+        // The printer builds are loaded at runtime, so must not be bundled in
+        neverBundle: ["./print_js.js", "./print_js_maps.js", "./print_ts.js", "./print_ts_maps.js"],
+      },
+    },
 
-  // Printers
-  printerConfig("print_js", { sourcemaps: false, ts: false }),
-  printerConfig("print_js_maps", { sourcemaps: true, ts: false }),
-  printerConfig("print_ts", { sourcemaps: false, ts: true }),
-  printerConfig("print_ts_maps", { sourcemaps: true, ts: true }),
-]);
+    // Printers
+    printerConfig("print_js", { sourcemaps: false, ts: false }),
+    printerConfig("print_js_maps", { sourcemaps: true, ts: false }),
+    printerConfig("print_ts", { sourcemaps: false, ts: true }),
+    printerConfig("print_ts_maps", { sourcemaps: true, ts: true }),
+  ],
+});
