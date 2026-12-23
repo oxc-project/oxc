@@ -167,6 +167,11 @@ fn generate_deserializers(
     let data_pointer_pos_32 = consts.data_pointer_pos / 4;
     let first_non_ascii_offset_pos_32 = consts.first_non_ascii_offset_pos / 4;
     let last_non_ascii_char_end_offset_pos_32 = consts.last_non_ascii_char_end_offset_pos / 4;
+    let program_span_start_pos32 = pos_offset_shift(consts.program_span_offset, 2);
+    let program_span_end_pos32 = pos_offset_shift(consts.program_span_offset + 4, 2);
+    let program_module_kind_pos = pos_offset(consts.module_kind_offset);
+    let program_directives_pos = pos_offset(consts.program_directives_offset);
+    let program_body_pos = pos_offset(consts.program_body_offset);
 
     #[rustfmt::skip]
     let mut code = format!("
@@ -246,6 +251,71 @@ fn generate_deserializers(
         export const deserializeProgramOnly = (buffer, sourceText, sourceStartPos, sourceByteLen) => {{
             return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeProgram);
         }};
+
+        export const deserializeProgramShellOnly = (buffer, onNeedBody, onSetBody) => {{
+            uint8 = buffer;
+            const {{ int32 }} = buffer,
+                pos = int32[{data_pointer_pos_32}],
+                start = int32[{program_span_start_pos32}],
+                end = int32[{program_span_end_pos32}],
+                sourceType = deserializeModuleKind({program_module_kind_pos}),
+                node = new AstNode('Program');
+            uint8 = undefined;
+            Object.defineProperty(node, 'body', {{
+                get() {{
+                    return onNeedBody(node);
+                }},
+                set(v) {{
+                    Object.defineProperty(node, 'body', {{
+                        value: v,
+                        writable: true,
+                        enumerable: true,
+                        configurable: true,
+                    }});
+                    onSetBody(node);
+                }},
+                enumerable: true,
+                configurable: true,
+            }});
+            node.sourceType = sourceType;
+            Object.defineProperty(node, 'comments', {{
+                get() {{
+                    if (comments === null) initComments();
+                    return comments;
+                }},
+                enumerable: true,
+                configurable: true,
+            }});
+            Object.defineProperty(node, 'tokens', {{
+                get() {{
+                    if (tokens === null) initTokens();
+                    return tokens;
+                }},
+                enumerable: true,
+                configurable: true,
+            }});
+            node.start = start;
+            node.end = end;
+            node.range = [start, end];
+            node.parent = null;
+            return node;
+        }};
+
+        export const populateProgramBodyOnly = (program, buffer, sourceText, sourceStartPos, sourceByteLen) => {{
+            return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, (pos) => {{
+                parent = program;
+                let body = deserializeVecDirective({program_directives_pos});
+                body = deserializeVecStatement({program_body_pos}, body);
+                parent = null;
+                Object.defineProperty(program, 'body', {{
+                    value: body,
+                    writable: true,
+                    enumerable: true,
+                    configurable: true,
+                }});
+                return body;
+            }});
+        }};
         /* END_IF */
 
         export const resetBuffer = () => {{
@@ -301,6 +371,20 @@ fn generate_deserializers(
             sourceStartPosInput: number,
             sourceByteLen: number,
         ): Program;
+
+        export declare function deserializeProgramShellOnly(
+            buffer: BufferWithArrays,
+            onNeedBody: (program: Program) => Program['body'],
+            onSetBody: (program: Program) => void,
+        ): Program;
+
+        export declare function populateProgramBodyOnly(
+            program: Program,
+            buffer: BufferWithArrays,
+            sourceText: string,
+            sourceStartPosInput: number,
+            sourceByteLen: number,
+        ): Program['body'];
 
         export declare function resetBuffer(): void;
     ".to_string();
@@ -1897,6 +1981,12 @@ struct Constants {
     last_non_ascii_char_end_offset_pos: u32,
     /// Offset of `Program` in buffer, relative to position of `RawTransferData`
     program_offset: u32,
+    /// Offset of `span` field, relative to position of `Program`
+    program_span_offset: u32,
+    /// Offset of `directives` `Vec`, relative to position of `Program`
+    program_directives_offset: u32,
+    /// Offset of `body` `Vec`, relative to position of `Program`
+    program_body_offset: u32,
     /// Offset of `u32` source text start pos, relative to position of `Program`
     source_start_offset: u32,
     /// Offset of `u32` source text length, relative to position of `Program`
@@ -2262,6 +2352,9 @@ fn get_constants(schema: &Schema) -> Constants {
         .offset_64();
 
     let program_struct = schema.type_by_name("Program").as_struct().unwrap();
+    let program_span_offset = program_struct.field_by_name("span").offset_64();
+    let program_directives_offset = program_struct.field_by_name("directives").offset_64();
+    let program_body_offset = program_struct.field_by_name("body").offset_64();
 
     let source_start_offset = program_struct.field_by_name("source_text").offset_64();
     let source_len_offset = source_start_offset + STR_LEN_OFFSET;
@@ -2311,6 +2404,9 @@ fn get_constants(schema: &Schema) -> Constants {
         first_non_ascii_offset_pos,
         last_non_ascii_char_end_offset_pos,
         program_offset,
+        program_span_offset,
+        program_directives_offset,
+        program_body_offset,
         source_start_offset,
         source_len_offset,
         comments_offset,

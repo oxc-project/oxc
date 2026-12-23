@@ -64,6 +64,68 @@ const AstNode = class {
 
 export const deserializeProgramOnly = (buffer, sourceText, sourceStartPos, sourceByteLen) =>
     deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeProgram),
+  deserializeProgramShellOnly = (buffer, onNeedBody, onSetBody) => {
+    uint8 = buffer;
+    let { int32 } = buffer,
+      pos = int32[536870884],
+      start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1],
+      sourceType = deserializeModuleKind(pos + 145),
+      node = new AstNode("Program");
+    uint8 = void 0;
+    Object.defineProperty(node, "body", {
+      get() {
+        return onNeedBody(node);
+      },
+      set(v) {
+        Object.defineProperty(node, "body", {
+          value: v,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+        onSetBody(node);
+      },
+      enumerable: true,
+      configurable: true,
+    });
+    node.sourceType = sourceType;
+    Object.defineProperty(node, "comments", {
+      get() {
+        comments === null && initComments();
+        return comments;
+      },
+      enumerable: true,
+      configurable: true,
+    });
+    Object.defineProperty(node, "tokens", {
+      get() {
+        tokens === null && initTokens();
+        return tokens;
+      },
+      enumerable: true,
+      configurable: true,
+    });
+    node.start = start;
+    node.end = end;
+    node.range = [start, end];
+    node.parent = null;
+    return node;
+  },
+  populateProgramBodyOnly = (program, buffer, sourceText, sourceStartPos, sourceByteLen) =>
+    deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, (pos) => {
+      parent = program;
+      let body = deserializeVecDirective(pos + 88);
+      body = deserializeVecStatement(pos + 112, body);
+      parent = null;
+      Object.defineProperty(program, "body", {
+        value: body,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+      return body;
+    }),
   resetBuffer = () => {
     // Clear buffer and source text strings to allow them to be garbage collected
     uint8 = int32 = float64 = sourceText = sourceTextLatin = void 0;

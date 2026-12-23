@@ -4,7 +4,13 @@ import { registeredRules } from "./load.ts";
 import { allOptions, DEFAULT_OPTIONS_ID } from "./options.ts";
 import { diagnostics } from "./report.ts";
 import { setSettingsForFile, resetSettings } from "./settings.ts";
-import { ast, initAst, resetSourceAndAst, setupSourceForFile } from "./source_code.ts";
+import {
+  ast,
+  ensureFullAst,
+  initAstShell,
+  resetSourceAndAst,
+  setupSourceForFile,
+} from "./source_code.ts";
 import visitorKeys from "../generated/keys.ts";
 import { NODE_TYPE_IDS_MAP } from "../generated/type_ids.ts";
 import {
@@ -52,6 +58,14 @@ import type { RuleTiming } from "./timing.ts";
 // Buffers are only added to this array, never removed, so no buffers will be garbage collected
 // until the process exits.
 export const buffers: (BufferWithArrays | null)[] = [];
+
+const PROGRAM_TYPE_ID = NODE_TYPE_IDS_MAP.get("Program")!;
+const PROG_MASK_0 = PROGRAM_TYPE_ID >>> 5 === 0 ? 1 << (PROGRAM_TYPE_ID & 31) : 0;
+const PROG_MASK_1 = PROGRAM_TYPE_ID >>> 5 === 1 ? 1 << (PROGRAM_TYPE_ID & 31) : 0;
+const PROG_MASK_2 = PROGRAM_TYPE_ID >>> 5 === 2 ? 1 << (PROGRAM_TYPE_ID & 31) : 0;
+const PROG_MASK_3 = PROGRAM_TYPE_ID >>> 5 === 3 ? 1 << (PROGRAM_TYPE_ID & 31) : 0;
+const PROG_MASK_4 = PROGRAM_TYPE_ID >>> 5 === 4 ? 1 << (PROGRAM_TYPE_ID & 31) : 0;
+const PROG_MASK_5 = PROGRAM_TYPE_ID >>> 5 === 5 ? 1 << (PROGRAM_TYPE_ID & 31) : 0;
 
 // Array of `after` hooks to run after traversal. This array reused for every file.
 const afterHooks: AfterHook[] = [];
@@ -300,27 +314,46 @@ export function lintFileImpl(
   // 192-bit ESTree node type mask does not intersect the file's `EstreeNodeTypeMask` from Rust.
   const visitorState = finalizeCompiledVisitor();
   if (visitorState !== VISITOR_EMPTY) {
-    const hit =
-      (activeVisitorMask0 & m0)
-      | (activeVisitorMask1 & m1)
-      | (activeVisitorMask2 & m2)
-      | (activeVisitorMask3 & m3)
-      | (activeVisitorMask4 & m4)
-      | (activeVisitorMask5 & m5);
+    const hit0 = activeVisitorMask0 & m0;
+    const hit1 = activeVisitorMask1 & m1;
+    const hit2 = activeVisitorMask2 & m2;
+    const hit3 = activeVisitorMask3 & m3;
+    const hit4 = activeVisitorMask4 & m4;
+    const hit5 = activeVisitorMask5 & m5;
 
-    if (hit !== 0) {
-      if (ast === null) initAst();
-      debugAssertIsNonNull(ast);
+    if ((hit0 | hit1 | hit2 | hit3 | hit4 | hit5) !== 0) {
+      const nonProgHits =
+        (hit0 & ~PROG_MASK_0)
+        | (hit1 & ~PROG_MASK_1)
+        | (hit2 & ~PROG_MASK_2)
+        | (hit3 & ~PROG_MASK_3)
+        | (hit4 & ~PROG_MASK_4)
+        | (hit5 & ~PROG_MASK_5);
 
-      debugAssert(ancestors.length === 0, "`ancestors` should be empty before walking AST");
-
-      if (visitorState === VISITOR_CFG) {
-        walkProgramWithCfg(ast, compiledVisitor);
+      if (nonProgHits === 0 && visitorState !== VISITOR_CFG) {
+        // Only `Program` / `Program:exit` can match on this file: skip full AST deserialization and tree walk
+        if (ast === null) initAstShell();
+        debugAssertIsNonNull(ast);
+        const progEntry = compiledVisitor[PROGRAM_TYPE_ID] as EnterExit | null;
+        if (progEntry !== null) {
+          const { enter, exit } = progEntry;
+          if (enter !== null) enter(ast);
+          if (exit !== null) exit(ast);
+        }
       } else {
-        walkProgram(ast, compiledVisitor as (VisitFn | EnterExit | null)[]);
-      }
+        ensureFullAst();
+        debugAssertIsNonNull(ast);
 
-      debugAssert(ancestors.length === 0, "`ancestors` should be empty after walking AST");
+        debugAssert(ancestors.length === 0, "`ancestors` should be empty before walking AST");
+
+        if (visitorState === VISITOR_CFG) {
+          walkProgramWithCfg(ast, compiledVisitor);
+        } else {
+          walkProgram(ast, compiledVisitor as (VisitFn | EnterExit | null)[]);
+        }
+
+        debugAssert(ancestors.length === 0, "`ancestors` should be empty after walking AST");
+      }
     }
 
     // Reset compiled visitor, ready for next file
@@ -331,7 +364,7 @@ export function lintFileImpl(
   runAfterHooks(true);
 
   if (DEBUG && buffer[HAS_NODE_MASK_FLAG_POS] === 1) {
-    if (ast === null) initAst();
+    ensureFullAst();
     debugAssertIsNonNull(ast);
     debugVerifyFileNodeMask(ast as unknown as Record<string, unknown>, m0, m1, m2, m3, m4, m5);
   }
