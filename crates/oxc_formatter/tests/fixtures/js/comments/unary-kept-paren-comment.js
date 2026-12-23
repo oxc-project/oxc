@@ -8,3 +8,8 @@
 async function f() {
   return -(await (a /* c */));
 }
+// One comment in the operand's own parens, one behind them
+!((() => a /* c */) /* d */);
+!((a ? b : c /* c */) /* d */);
+!(// c
+/* d */ () => a);

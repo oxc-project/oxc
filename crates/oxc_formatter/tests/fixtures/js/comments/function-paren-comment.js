@@ -58,3 +58,23 @@ function () {}).call(1);
 // For the call, not the function
 x = (/* @__PURE__ */
 function () {})();
+// No parens of the function's own are kept
+x = () => (
+  // c
+  () => a, b);
+x = () => ((
+  // c
+  () => a), b);
+x = () => (
+  // c
+  function () {}(), b);
+for ((
+  // c
+  () => a), b;;) {}
+o = {
+  [// c
+  function () {}()]: 1,
+};
+// An arrow chain that breaks
+((aaaaaaaaaaaaaaaaaaaaaaaaaa) => (bbbbbbbbbbbbbbbbbbbbbbbbbbbbb) => cccccccccccccccccccccccccccc /* d */
+)();

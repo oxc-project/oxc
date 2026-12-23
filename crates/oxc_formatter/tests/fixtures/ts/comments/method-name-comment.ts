@@ -35,4 +35,5 @@ class Optional {
 interface Optional {
   a? /* c */ (b): void;
   a /* c */ ? /* d */ <T>(b): void;
+  f /* prettier-ignore */ ?(a:  number): void;
 }

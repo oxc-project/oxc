@@ -805,6 +805,10 @@ impl<'a> Comments<'a> {
     /// when a comment in it ends its line or starts one: the first comment, or the function.
     /// Not with a pure annotation, which stays outside (`BindingComment::InsideUnlessPure`).
     pub fn function_paren_block_start(&self, span: Span) -> Option<u32> {
+        // No parens of its own in `[// c` + break + `function () {}()]`
+        if !self.is_followed_by_closing_paren(span.end) {
+            return None;
+        }
         let leading = self.comment_run_before(self.all_comments_before(span.start), span.start);
         let trailing = self
             .comment_run_before_closing_paren(self.all_comments_after(span.end), span.end)

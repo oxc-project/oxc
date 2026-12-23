@@ -37,6 +37,9 @@ foo // d
 .bar()] = x;
 (a = // c
 () => { b }) => {};
+// A suppression inside the dropped parens of the value
+({ a = (// prettier-ignore
+source  (  )).items } = b);
 
 ==================== Output ====================
 ------------------
@@ -100,6 +103,12 @@ function f(
       b;
     },
 ) => {};
+// A suppression inside the dropped parens of the value
+({
+  a =
+    // prettier-ignore
+    source  (  ).items,
+} = b);
 
 -------------------
 { printWidth: 100 }
@@ -162,5 +171,11 @@ function f(
       b;
     },
 ) => {};
+// A suppression inside the dropped parens of the value
+({
+  a =
+    // prettier-ignore
+    source  (  ).items,
+} = b);
 
 ===================== End =====================

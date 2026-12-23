@@ -298,6 +298,9 @@ fn left_edge_outer_end<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> 
     }
     let comments = f.context().comments();
     let mut leaf_start = left_edge_leaf_start(node, f);
+    if !comments.has_any_comment_in_range(start, leaf_start) {
+        return start;
+    }
     let allocator = f.allocator();
     // Those in a function's kept parens all stay inside
     if let Some(start) =
@@ -418,14 +421,17 @@ pub fn outer_comments_end<'a>(
     expression: &AstNode<'_, 'a, Expression<'a>>,
     f: &JsFormatter<'_, 'a>,
 ) -> u32 {
+    let node = expression.as_kind();
+    let node = node.as_ast_nodes();
+    if let Some(start) = function_paren_block_start(&node, f) {
+        return start;
+    }
     if let Some(start) = own_kept_paren_comment_start(expression.span(), expression.parent(), f)
         && expression.needs_parentheses(f)
     {
         return start;
     }
-    let node = expression.as_kind();
-    let node = node.as_ast_nodes();
-    function_paren_block_start(&node, f).unwrap_or_else(|| left_edge_outer_end(&node, f))
+    left_edge_outer_end(&node, f)
 }
 
 /// [left_edge_leaf_start] of an expression without its parents, for the layout decisions made before it prints.
@@ -492,6 +498,7 @@ pub fn left_edge_leaf_start(node: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) ->
     let mut leaf_start = node.span().start;
     let comments = f.context().comments();
     let mut left = LeftSide::of(node, false);
+    let mut is_sequence = matches!(node, AstNodes::SequenceExpression(_));
     let mut is_callee = match node {
         AstNodes::CallExpression(_) | AstNodes::TaggedTemplateExpression(_) => true,
         AstNodes::ChainExpression(chain) => {
@@ -507,7 +514,7 @@ pub fn left_edge_leaf_start(node: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) ->
         leaf_start = span.start;
         // Those in a function's kept parens all stay inside ([write_function_in_kept_parens])
         let keeps_parens = match side {
-            LeftSide::Expression(Expression::ArrowFunctionExpression(_)) => true,
+            LeftSide::Expression(Expression::ArrowFunctionExpression(_)) => !is_sequence,
             LeftSide::Expression(Expression::FunctionExpression(_)) => is_callee,
             _ => false,
         };
@@ -519,6 +526,7 @@ pub fn left_edge_leaf_start(node: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) ->
             break;
         }
         left = side.left();
+        is_sequence = matches!(side, LeftSide::Expression(Expression::SequenceExpression(_)));
         is_callee = match side {
             LeftSide::Expression(
                 Expression::CallExpression(_) | Expression::TaggedTemplateExpression(_),

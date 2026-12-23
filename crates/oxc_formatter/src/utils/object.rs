@@ -51,13 +51,18 @@ pub fn format_property_key<'a>(
     } else {
         write_property_key(key, &FormatNodeWithoutTrailingComments(key), f);
     }
-    if optional {
-        write_comments_before_opener(key.span().end, b'?', f);
-        write!(f, "?");
-    }
+    let key_end = key.span().end;
     // The comments before the `<` or `(` stay there, as a call's
     let opener = if type_parameters.is_some() { b'<' } else { b'(' };
-    write_comments_before_opener(key.span().end, opener, f);
+    if optional {
+        let comments = f.context().comments().comments_before_character(key_end, b'?');
+        write_comments_before_opener(key_end, b'?', f);
+        write!(f, "?");
+        // A suppression there is for the list too
+        let opener_start = f.comments().position_after_character(key_end, opener) - 1;
+        f.context_mut().comments_mut().carry_suppression(comments, opener_start);
+    }
+    write_comments_before_opener(key_end, opener, f);
 }
 
 /// `name` is `key` as written when it is no string.

@@ -426,10 +426,14 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UnaryExpression<'a>> {
         if unary_argument_takes_comment_parens(self, f)
             && !unary_argument_starts_with_kept_parens(self, f)
         {
-            write!(
-                f,
-                [group(&format_args!(token("("), soft_block_indent(&self.argument()), token(")")))]
-            );
+            let argument = self.argument();
+            let end = kept_parens_content_end(&argument, f);
+            let content = format_with(|f| {
+                write!(f, argument);
+                // Behind the pair the operand re-prints: `!((a ? b : c /* c */) /* d */)`
+                write_comments_before_closing_paren(f, end);
+            });
+            write!(f, [group(&format_args!(token("("), soft_block_indent(&content), token(")")))]);
         } else {
             write!(f, self.argument());
         }
@@ -1105,11 +1109,10 @@ fn write_for_in_of<'a>(
         // breaking the hugged layout.
         let format_right =
             FormatParenHeadExpression { expression: right, body_start: body.span().start };
-        let left_end = left.span().end;
         let right_start = outer_comments_end(right, f);
         if f.comments().has_comment_before(right_start) {
             // The comments around the operator keep their side and their line
-            format_content_hiding_comments_after(left, left_end, f);
+            write!(f, FormatNodeWithoutTrailingComments(left));
             let (before_operator, _) = f.context().comments().split_at_token_before(right_start);
             if !before_operator.is_empty() {
                 write!(f, indent(&FormatTrailingComments::Comments(before_operator)));
@@ -1359,12 +1362,18 @@ fn write_right_with_leading_comments<'a>(
         .position(Comment::is_line)
         .map(|index| &pending[..=index])
         .filter(|run| !run.iter().any(Comment::preceded_by_newline))
+        // A suppression inside `right` stays before the node it is for (`a = (// prettier-ignore` + break + `b).c`)
+        .filter(|run| {
+            !run.iter().any(|comment| {
+                comment.span.start > suppressed_start && comments.is_suppression_comment(comment)
+            })
+        })
         .unwrap_or_default();
     let rest = &pending[line_run.len()..];
     if !line_run.is_empty() {
         write_operator_line_run(line_run, Some(suppressed_start), f);
     }
-    if !line_run.is_empty() || rest.iter().any(Comment::preceded_by_newline) {
+    if !line_run.is_empty() || rest.iter().any(|c| c.is_line() || c.preceded_by_newline()) {
         write!(f, indent(&format_args!(hard_line_break(), right)));
     } else if f.comments().comment_may_wait() {
         // A line comment of the left side ends the line if it still waits

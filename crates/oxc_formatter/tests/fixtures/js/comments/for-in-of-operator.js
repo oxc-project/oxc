@@ -33,3 +33,11 @@ for await (const { a, b } // c
 for (a of ( // c
 b // d
 )) {}
+// A cast's parens and a suppression comment on the left
+for (/** @type {any} */ (obj.x /* c */) of xs) {}
+for (/* prettier-ignore */ /** @type {any} */ (obj.x /* ) */) of xs) {}
+for (const [a,b] // prettier-ignore
+of items) {}
+// One inside the dropped parens of the right side
+for (x of (// prettier-ignore
+source  (  )).items) {}

@@ -33,3 +33,6 @@ foo // d
 .bar()] = x;
 (a = // c
 () => { b }) => {};
+// A suppression inside the dropped parens of the value
+({ a = (// prettier-ignore
+source  (  )).items } = b);

@@ -8,7 +8,11 @@ use crate::{
     formatter::{JsFormatContext, JsFormatter, prelude::*, trivia::FormatTrailingComments},
     options::FormatTrailingCommas,
     parentheses::NeedsParentheses,
-    print::{embed_hug, function::FormatContentWithCacheMode, semicolon::arrow_right_edge_body},
+    print::{
+        embed_hug,
+        function::FormatContentWithCacheMode,
+        semicolon::{arrow_right_edge_body, write_comments_inside_source_parens},
+    },
     utils::{
         assignment_like::AssignmentLikeLayout,
         expression::{
@@ -678,6 +682,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
             }
 
             if is_callee {
+                write_comments_inside_source_parens(self.head.span(), self.head.parent(), f);
                 write!(f, [if_group_breaks(&soft_line_break()).with_group_id(Some(group_id))]);
             }
         });

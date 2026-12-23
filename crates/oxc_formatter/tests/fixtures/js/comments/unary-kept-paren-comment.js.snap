@@ -12,6 +12,11 @@ source: crates/oxc_formatter/tests/fixtures/mod.rs
 async function f() {
   return -(await (a /* c */));
 }
+// One comment in the operand's own parens, one behind them
+!((() => a /* c */) /* d */);
+!((a ? b : c /* c */) /* d */);
+!(// c
+/* d */ () => a);
 
 ==================== Output ====================
 ------------------
@@ -28,6 +33,13 @@ async function f() {
 async function f() {
   return -(await a /* c */);
 }
+// One comment in the operand's own parens, one behind them
+!((() => a /* c */) /* d */);
+!((a ? b : c /* c */) /* d */);
+!(
+  // c
+  /* d */ () => a
+);
 
 -------------------
 { printWidth: 100 }
@@ -43,5 +55,12 @@ async function f() {
 async function f() {
   return -(await a /* c */);
 }
+// One comment in the operand's own parens, one behind them
+!((() => a /* c */) /* d */);
+!((a ? b : c /* c */) /* d */);
+!(
+  // c
+  /* d */ () => a
+);
 
 ===================== End =====================
