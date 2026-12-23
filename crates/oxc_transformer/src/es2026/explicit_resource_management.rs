@@ -613,7 +613,7 @@ impl<'a> ExplicitResourceManagement<'a> {
                 using_ctx.symbol_id,
             );
 
-            ctx.scoping_mut().change_scope_parent_id(scope_id, Some(block_stmt_scope_id));
+            ctx.scoping.move_scope(scope_id, block_stmt_scope_id);
         }
     }
 
@@ -833,7 +833,7 @@ impl<'a> ExplicitResourceManagement<'a> {
 
         let block_stmt_sid = ctx.create_child_scope_of_current(ScopeFlags::empty());
 
-        ctx.scoping_mut().change_scope_parent_id(switch_stmt_scope_id, Some(block_stmt_sid));
+        ctx.scoping.move_scope(switch_stmt_scope_id, block_stmt_sid);
 
         let callee = helper_load(Helper::UsingCtx, ctx);
 

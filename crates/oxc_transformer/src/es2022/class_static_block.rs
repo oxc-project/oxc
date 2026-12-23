@@ -972,8 +972,11 @@ impl<'a> ClassStaticBlock<'a> {
 
         // Re-use the static block's scope for the arrow function.
         // Always strict mode since we're in a class.
-        *ctx.scoping_mut().scope_flags_mut(scope_id) =
-            ScopeFlags::Function | ScopeFlags::Arrow | ScopeFlags::StrictMode;
+        let flags = ctx.scoping_mut().scope_flags_mut(scope_id);
+        *flags = ScopeFlags::Function
+            | ScopeFlags::Arrow
+            | ScopeFlags::StrictMode
+            | (*flags & ScopeFlags::DirectEval);
         wrap_statements_in_arrow_function_iife(stmts.take_in(ctx), scope_id, block.span, ctx)
     }
 
