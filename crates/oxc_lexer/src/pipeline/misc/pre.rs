@@ -1,4 +1,6 @@
-use oxc_simd::{BASELINE, Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{
+    Avx2, BASELINE, Cpu, DynCpu, Neon, Simd128, Vec128, Vec256, cpu_multiversion, cpu_version,
+};
 use oxc_span::Span;
 
 use crate::{
@@ -9,6 +11,7 @@ use crate::{
 use crate::pipeline::{
     bitmap::{Bitmap, Bitmaps},
     bytes::is_id_start,
+    chunk::{mm64, movemask64},
     kinds::Kinds,
     lex::{Lex, LexState},
     scan::scan_ident_esc,
@@ -71,6 +74,9 @@ fn misc_pre_impl<const VALIDATE_UTF8: bool>(
             if VALIDATE_UTF8 { misc.block(blk, cpu) & !skip_lo } else { misc.block(blk, cpu) };
         if VALIDATE_UTF8 {
             skip_lo = 0;
+        } else {
+            // Nothing to do for these, and branches on a byte's kind predict badly in non-ASCII text.
+            m &= !continuation_bytes(src.window(blk << 6), cpu);
         }
         while m != 0 {
             let bit = m.trailing_zeros() as usize;
@@ -166,6 +172,54 @@ fn misc_pre_impl<const VALIDATE_UTF8: bool>(
         }
     }
     escaped_ident_count
+}
+
+/// Bits of the UTF-8 continuation bytes in block. Generic finds none, which is also right.
+#[cpu_multiversion]
+#[inline(always)]
+fn continuation_bytes(block: &[u8; 64], cpu: impl Cpu) -> u64 {
+    match DynCpu::from(cpu) {
+        DynCpu::Avx2(cpu) => continuation_bytes_avx2(block, cpu),
+        DynCpu::Neon(cpu) => continuation_bytes_neon(block, cpu),
+        DynCpu::Simd128(cpu) => continuation_bytes_simd128(block, cpu),
+        DynCpu::Generic(_) => 0,
+    }
+}
+
+/// 0x80 to 0xBF are the lowest 64 values as signed bytes.
+const FIRST_LEAD: i8 = 0xC0_u8 as i8;
+
+#[cpu_version(Avx2)]
+#[inline(always)]
+fn continuation_bytes_avx2(block: &[u8; 64], cpu: Avx2) -> u64 {
+    let (halves, _) = block.as_chunks::<32>();
+    let lo = Vec256::read_unaligned(&halves[0], cpu).lt_i8(FIRST_LEAD).movemask();
+    let hi = Vec256::read_unaligned(&halves[1], cpu).lt_i8(FIRST_LEAD).movemask();
+    u64::from(lo) | (u64::from(hi) << 32)
+}
+
+#[cpu_version(Neon)]
+#[inline(always)]
+fn continuation_bytes_neon(block: &[u8; 64], cpu: Neon) -> u64 {
+    let (quarters, _) = block.as_chunks::<16>();
+    mm64(
+        Vec128::read_unaligned(&quarters[0], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[1], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[2], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[3], cpu).lt_i8(FIRST_LEAD),
+    )
+}
+
+#[cpu_version(Simd128)]
+#[inline(always)]
+fn continuation_bytes_simd128(block: &[u8; 64], cpu: Simd128) -> u64 {
+    let (quarters, _) = block.as_chunks::<16>();
+    movemask64(
+        Vec128::read_unaligned(&quarters[0], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[1], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[2], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[3], cpu).lt_i8(FIRST_LEAD),
+    )
 }
 
 /// Drop the irregular whitespace candidates that carve put inside a literal, comment or JSX text.
