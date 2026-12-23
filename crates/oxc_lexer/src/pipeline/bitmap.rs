@@ -60,7 +60,7 @@ impl<'a> Bitmap<'a> {
     #[inline(always)]
     pub(super) fn get64(self, i: usize, _cpu: impl Cpu) -> u64 {
         let blocks = &self.0[i >> 6..][..2];
-        (blocks[0].get() >> (i & 63)) | ((blocks[1].get() << 1) << (63 - (i & 63)))
+        bits_from(i, blocks[0].get(), blocks[1].get())
     }
 
     /// First set bit at or after i, or n.
@@ -203,6 +203,12 @@ impl<'a> Bitmap<'a> {
         runs.iter().any(|run| run.iter().fold(0, |acc, block| acc | block.get()) != 0)
             || rest.iter().any(|block| block.get() != 0)
     }
+}
+
+/// The 64 bits from i on, given the block of bit i and the one after it.
+#[inline(always)]
+pub(super) fn bits_from(i: usize, block: u64, next_block: u64) -> u64 {
+    (block >> (i & 63)) | ((next_block << 1) << (63 - (i & 63)))
 }
 
 /// Clear bits a..=b in the blocks holding a and b. If they're the same, twice beats a branch.

@@ -135,7 +135,8 @@ pub(super) fn jsx_skip_trivia_fast(src: Source, mut i: usize, cpu: impl Cpu) -> 
     }
     if i < src.len() {
         let c = src[i];
-        if is_ws(c, cpu) || c == b'/' || c >= 0x80 {
+        let is_comment = c == b'/' && matches!(src[i + 1], b'*' | b'/');
+        if is_ws(c, cpu) || is_comment || c >= 0x80 {
             return jsx_skip_trivia(src, i, cpu);
         }
     }
