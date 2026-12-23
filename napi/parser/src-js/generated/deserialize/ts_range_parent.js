@@ -2675,7 +2675,7 @@ const rowPos = (id) => {
       superClass === null
         ? null
         : deserializeOptionBoxTSTypeParameterInstantiation(pos + 96 + (pos + 8 - pos));
-    node.implements = deserializeVecTSClassImplements(pos + 72);
+    node.implements = deserializeVecBoxTSClassImplements(pos + 72);
     node.body = deserializeClassBody(rowPos(int32[(pos >> 2) + 27]));
     parent = previousParent;
     return node;
@@ -4736,7 +4736,7 @@ const rowPos = (id) => {
       });
     node.id = deserializeBindingIdentifier(pos + 16);
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 12);
-    node.extends = deserializeVecTSInterfaceHeritage(pos + 48);
+    node.extends = deserializeVecBoxTSInterfaceHeritage(pos + 48);
     node.body = deserializeTSInterfaceBody(rowPos(int32[(pos >> 2) + 18]));
     parent = previousParent;
     return node;
@@ -6454,15 +6454,15 @@ const deserializeJSStr = (pos) => {
     int32[pos >> 2] === 0 ? null : deserializeExpression(rowPos(int32[pos >> 2])),
   deserializeOptionTSAccessibility = (pos) =>
     uint8[pos] === 255 ? null : deserializeTSAccessibility(pos),
-  deserializeVecTSClassImplements = (pos) => {
+  deserializeVecBoxTSClassImplements = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
     if (len === 0) return [];
     pos = int32[pos32];
     let arr = Array(len);
     for (let i = 0; i < len; i++) {
-      arr[i] = deserializeTSClassImplements(pos);
-      pos += 24;
+      arr[i] = deserializeTSClassImplements(rowPos(int32[pos >> 2]));
+      pos += 4;
     }
     return arr;
   },
@@ -6599,15 +6599,15 @@ const deserializeJSStr = (pos) => {
     }
     return arr;
   },
-  deserializeVecTSInterfaceHeritage = (pos) => {
+  deserializeVecBoxTSInterfaceHeritage = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
     if (len === 0) return [];
     pos = int32[pos32];
     let arr = Array(len);
     for (let i = 0; i < len; i++) {
-      arr[i] = deserializeTSInterfaceHeritage(pos);
-      pos += 24;
+      arr[i] = deserializeTSInterfaceHeritage(rowPos(int32[pos >> 2]));
+      pos += 4;
     }
     return arr;
   },

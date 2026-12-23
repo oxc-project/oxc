@@ -2631,7 +2631,7 @@ function walkClass(pos, ast, visitors) {
   walkOptionBindingIdentifier(pos + 40, ast, visitors);
   walkOptionBoxTSTypeParameterDeclaration(pos + 12, ast, visitors);
   walkOptionClassHeritage(pos + 96, ast, visitors);
-  walkVecTSClassImplements(pos + 72, ast, visitors);
+  walkVecBoxTSClassImplements(pos + 72, ast, visitors);
   walkBoxClassBody(pos + 108, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -4429,7 +4429,7 @@ function walkTSInterfaceDeclaration(pos, ast, visitors) {
 
   walkBindingIdentifier(pos + 16, ast, visitors);
   walkOptionBoxTSTypeParameterDeclaration(pos + 12, ast, visitors);
-  walkVecTSInterfaceHeritage(pos + 48, ast, visitors);
+  walkVecBoxTSInterfaceHeritage(pos + 48, ast, visitors);
   walkBoxTSInterfaceBody(pos + 72, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -5753,14 +5753,18 @@ function walkOptionClassHeritage(pos, ast, visitors) {
   if (!(ast.buffer[pos] === 255)) walkClassHeritage(pos, ast, visitors);
 }
 
-function walkVecTSClassImplements(pos, ast, visitors) {
+function walkBoxTSClassImplements(pos, ast, visitors) {
+  return walkTSClassImplements(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
+}
+
+function walkVecBoxTSClassImplements(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 24;
+  const endPos = pos + int32[pos32 + 2] * 4;
   while (pos < endPos) {
-    walkTSClassImplements(pos, ast, visitors);
-    pos += 24;
+    walkBoxTSClassImplements(pos, ast, visitors);
+    pos += 4;
   }
 }
 
@@ -6178,14 +6182,18 @@ function walkVecTSTypeParameter(pos, ast, visitors) {
   }
 }
 
-function walkVecTSInterfaceHeritage(pos, ast, visitors) {
+function walkBoxTSInterfaceHeritage(pos, ast, visitors) {
+  return walkTSInterfaceHeritage(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
+}
+
+function walkVecBoxTSInterfaceHeritage(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 24;
+  const endPos = pos + int32[pos32 + 2] * 4;
   while (pos < endPos) {
-    walkTSInterfaceHeritage(pos, ast, visitors);
-    pos += 24;
+    walkBoxTSInterfaceHeritage(pos, ast, visitors);
+    pos += 4;
   }
 }
 

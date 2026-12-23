@@ -5141,7 +5141,10 @@ export class Class {
     const internal = this.#internal,
       cached = internal.$implements;
     if (cached !== void 0) return cached;
-    return (internal.$implements = constructVecTSClassImplements(internal.pos + 72, internal.ast));
+    return (internal.$implements = constructVecBoxTSClassImplements(
+      internal.pos + 72,
+      internal.ast,
+    ));
   }
 
   get body() {
@@ -10071,7 +10074,10 @@ export class TSInterfaceDeclaration {
     const internal = this.#internal,
       cached = internal.$extends;
     if (cached !== void 0) return cached;
-    return (internal.$extends = constructVecTSInterfaceHeritage(internal.pos + 48, internal.ast));
+    return (internal.$extends = constructVecBoxTSInterfaceHeritage(
+      internal.pos + 48,
+      internal.ast,
+    ));
   }
 
   get body() {
@@ -13784,14 +13790,14 @@ function constructOptionTSAccessibility(pos, ast) {
   return constructTSAccessibility(pos, ast);
 }
 
-function constructVecTSClassImplements(pos, ast) {
-  const { int32 } = ast.buffer,
-    pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 24, constructTSClassImplements, ast);
+function constructBoxTSClassImplements(pos, ast) {
+  return new TSClassImplements(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructTSClassImplements(pos, ast) {
-  return new TSClassImplements(pos, ast);
+function constructVecBoxTSClassImplements(pos, ast) {
+  const { int32 } = ast.buffer,
+    pos32 = pos >> 2;
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxTSClassImplements, ast);
 }
 
 function constructBoxClassBody(pos, ast) {
@@ -14194,14 +14200,14 @@ function constructTSTypeParameter(pos, ast) {
   return new TSTypeParameter(pos, ast);
 }
 
-function constructVecTSInterfaceHeritage(pos, ast) {
-  const { int32 } = ast.buffer,
-    pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 24, constructTSInterfaceHeritage, ast);
+function constructBoxTSInterfaceHeritage(pos, ast) {
+  return new TSInterfaceHeritage(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructTSInterfaceHeritage(pos, ast) {
-  return new TSInterfaceHeritage(pos, ast);
+function constructVecBoxTSInterfaceHeritage(pos, ast) {
+  const { int32 } = ast.buffer,
+    pos32 = pos >> 2;
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxTSInterfaceHeritage, ast);
 }
 
 function constructBoxTSInterfaceBody(pos, ast) {

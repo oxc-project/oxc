@@ -311,3 +311,32 @@ fn contextual_spans_follow_moved_and_cloned_nodes() {
     let Statement::ExpressionStatement(stmt) = &cloned.body[0] else { panic!() };
     assert_eq!(rows.read(stmt).expression.span_in(rows), Span::new(0, 3));
 }
+
+#[test]
+fn heritage_lists_keep_row_identity_during_reorder_and_clone_independently() {
+    use oxc_allocator::{CloneIn, GetAddress};
+    use oxc_ast::ast::Statement;
+
+    let arena = Allocator::default();
+    let destination = Allocator::default();
+    let source = "interface I extends A<B>, C {} class D implements I, E<F> {}";
+    let mut parsed = Source::from_str(source, SourceType::ts(), &arena).parse();
+    assert!(parsed.diagnostics.is_empty());
+    let cloned = parsed.program.clone_in(&destination);
+    let [Statement::TSInterfaceDeclaration(interface), Statement::ClassDeclaration(class)] =
+        &mut parsed.program.body[..]
+    else {
+        panic!()
+    };
+    assert_eq!(size_of_val(&interface.extends[0]), 4);
+    assert_eq!(size_of_val(&class.implements[0]), 4);
+    let original = interface.extends[0].address();
+    interface.extends.swap(0, 1);
+    class.implements.swap(0, 1);
+    assert_eq!(interface.extends[1].address(), original);
+    assert_eq!(class.implements[0].span.source_text(source), "E<F>");
+    let Statement::TSInterfaceDeclaration(copy) = &cloned.body[0] else { panic!() };
+    assert_ne!(copy.extends[0].address(), original);
+    assert_eq!(copy.extends[0].span.source_text(source), "A<B>");
+    collect(&parsed.program);
+}

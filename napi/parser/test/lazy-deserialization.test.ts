@@ -53,6 +53,20 @@ it("resolves child IDs and detached ranges after a second parse", () => {
   expect(cases[1].consequent[0].expression).toBe(array);
 });
 
+it("resolves both TypeScript heritage lists after buffer reuse", () => {
+  const source = "interface I extends A<B>, C {} class D implements I, E<F> {}";
+  const { program } = parseSyncLazy("first.ts", source);
+  parseSyncLazy("second.ts", "interface J extends K {}");
+  const [declaration, klass] = program.body;
+  const [first, second] = declaration.extends;
+  expect(first.expression.name).toBe("A");
+  expect(second.expression.name).toBe("C");
+  const entry = klass.implements[1];
+  expect(entry.expression.name).toBe("E");
+  expect(source.slice(entry.start, entry.end)).toBe("E<F>");
+  expect(klass.implements[1]).toBe(entry);
+});
+
 it("returns same node objects and node arrays on each access", () => {
   const data = parseSyncLazy("test.js", "let x = y + z;");
   const { program } = data;
