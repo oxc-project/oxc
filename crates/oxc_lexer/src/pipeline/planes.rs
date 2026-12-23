@@ -57,7 +57,7 @@ impl OwnedPlanes {
         // doesn't reallocate every time it gets a source a bit longer than any before.
         let capacity = cfg_select! {
             target_arch = "wasm32" => blocks,
-            _ => blocks.max(self.block_capacity(BASELINE) * 2),
+            _ => spread_bitmaps(blocks.max(self.block_capacity(BASELINE) * 2)),
         };
 
         // Free the old allocation before making the new one, rather than reallocating.
@@ -134,4 +134,15 @@ impl OwnedPlanes {
 
         (bitmaps, kinds.as_flattened_mut())
     }
+}
+
+/// Round up `capacity` so that the bitmaps are an odd multiple of 512 bytes apart.
+///
+/// The same block of all 8 bitmaps is then in different sets of an L1 cache with 4096-byte ways.
+/// If they were about a multiple of 4096 bytes apart, they'd evict each other.
+/// Small bitmaps don't, so they stay as they are.
+#[cfg(not(target_arch = "wasm32"))]
+#[cpu_version(Generic)]
+fn spread_bitmaps(capacity: usize) -> usize {
+    if capacity <= 256 { capacity } else { (capacity.div_ceil(64) | 1) * 64 }
 }
