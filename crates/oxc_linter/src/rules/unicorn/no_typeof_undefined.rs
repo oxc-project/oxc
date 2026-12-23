@@ -6,10 +6,11 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::operator::{BinaryOperator, UnaryOperator};
+use oxc_syntax::symbol::SymbolFlags;
 
 use crate::{
     AstNode,
-    ast_util::get_declaration_of_variable,
+    ast_util::{get_declaration_of_variable, get_symbol_id_of_variable},
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::{DefaultRuleConfig, Rule},
@@ -82,6 +83,16 @@ impl Rule for NoTypeofUndefined {
             return;
         }
 
+        // An ambient declaration (`declare const foo`) emits no code, so the variable may
+        // not exist at runtime. `typeof` is the only safe way to reference it, so never
+        // report, even with `checkGlobalVariables: true`.
+        if let Expression::Identifier(ident) = &unary_expr.argument
+            && let Some(symbol_id) = get_symbol_id_of_variable(ident, ctx)
+            && ctx.scoping().symbol_flags(symbol_id).contains(SymbolFlags::Ambient)
+        {
+            return;
+        }
+
         let is_global_variable = is_global_variable(&unary_expr.argument, ctx);
 
         if !self.check_global_variables && is_global_variable {
@@ -145,6 +156,13 @@ fn test() {
         (r#""undefined" === typeof a.b"#, None),
         (r#"const UNDEFINED = "undefined"; typeof a.b === UNDEFINED"#, None),
         (r"typeof a.b === `undefined`", None),
+        (r#"declare const foo: unknown; typeof foo === "undefined""#, None),
+        (r#"declare var foo: number; typeof foo !== "undefined""#, None),
+        (r#"declare function foo(): void; typeof foo === "undefined""#, None),
+        (
+            r#"declare const foo: unknown; typeof foo === "undefined""#,
+            Some(serde_json::json!([{ "checkGlobalVariables": true }])),
+        ),
     ];
 
     let fail = vec![
