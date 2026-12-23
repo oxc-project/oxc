@@ -38,6 +38,21 @@ it("parses", () => {
   expect(declarator.type).toBe("VariableDeclarator");
 });
 
+it("resolves child IDs and detached ranges after a second parse", () => {
+  const source = "enum E { A, B = 2 } switch (x) { case E.B: f('👋'); break; default: [x]; }";
+  const { program } = parseSyncLazy("first.ts", source);
+  // Defer the first access until another buffer has used the arena directory.
+  const other = parseSyncLazy("second.ts", "enum F { C } switch (y) { default: [y]; }");
+  expect(other.program.body[0].body.members[0].id.name).toBe("C");
+  const members = program.body[0].body.members;
+  expect(members[1].id.name).toBe("B");
+  const cases = program.body[1].cases;
+  expect(cases[0].test.property.name).toBe("B");
+  const array = cases[1].consequent[0].expression;
+  expect(source.slice(array.start, array.end)).toBe("[x]");
+  expect(cases[1].consequent[0].expression).toBe(array);
+});
+
 it("returns same node objects and node arrays on each access", () => {
   const data = parseSyncLazy("test.js", "let x = y + z;");
   const { program } = data;

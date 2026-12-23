@@ -2146,7 +2146,7 @@ function walkSwitchStatement(pos, ast, visitors) {
   }
 
   walkExpression(pos + 12, ast, visitors);
-  walkVecSwitchCase(pos + 24, ast, visitors);
+  walkVecBoxSwitchCase(pos + 24, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -3690,7 +3690,7 @@ function walkTSEnumBody(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTSEnumMember(pos + 16, ast, visitors);
+  walkVecBoxTSEnumMember(pos + 16, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -5602,14 +5602,18 @@ function walkOptionLabelIdentifier(pos, ast, visitors) {
   if (!(ast.buffer.int32[(pos >> 2) + 4] === 0)) walkLabelIdentifier(pos, ast, visitors);
 }
 
-function walkVecSwitchCase(pos, ast, visitors) {
+function walkBoxSwitchCase(pos, ast, visitors) {
+  return walkSwitchCase(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
+}
+
+function walkVecBoxSwitchCase(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 48;
+  const endPos = pos + int32[pos32 + 2] * 4;
   while (pos < endPos) {
-    walkSwitchCase(pos, ast, visitors);
-    pos += 48;
+    walkBoxSwitchCase(pos, ast, visitors);
+    pos += 4;
   }
 }
 
@@ -5962,14 +5966,18 @@ function walkBoxJSXSpreadChild(pos, ast, visitors) {
   return walkJSXSpreadChild(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
-function walkVecTSEnumMember(pos, ast, visitors) {
+function walkBoxTSEnumMember(pos, ast, visitors) {
+  return walkTSEnumMember(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
+}
+
+function walkVecBoxTSEnumMember(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 32;
+  const endPos = pos + int32[pos32 + 2] * 4;
   while (pos < endPos) {
-    walkTSEnumMember(pos, ast, visitors);
-    pos += 32;
+    walkBoxTSEnumMember(pos, ast, visitors);
+    pos += 4;
   }
 }
 

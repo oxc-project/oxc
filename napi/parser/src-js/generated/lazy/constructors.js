@@ -3922,7 +3922,7 @@ export class SwitchStatement {
     const internal = this.#internal,
       cached = internal.$cases;
     if (cached !== void 0) return cached;
-    return (internal.$cases = constructVecSwitchCase(internal.pos + 24, internal.ast));
+    return (internal.$cases = constructVecBoxSwitchCase(internal.pos + 24, internal.ast));
   }
 
   toJSON() {
@@ -8124,7 +8124,7 @@ export class TSEnumBody {
     const internal = this.#internal,
       cached = internal.$members;
     if (cached !== void 0) return cached;
-    return (internal.$members = constructVecTSEnumMember(internal.pos + 16, internal.ast));
+    return (internal.$members = constructVecBoxTSEnumMember(internal.pos + 16, internal.ast));
   }
 
   toJSON() {
@@ -13644,14 +13644,14 @@ function constructOptionLabelIdentifier(pos, ast) {
   return new LabelIdentifier(pos, ast);
 }
 
-function constructVecSwitchCase(pos, ast) {
-  const { int32 } = ast.buffer,
-    pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 48, constructSwitchCase, ast);
+function constructBoxSwitchCase(pos, ast) {
+  return new SwitchCase(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructSwitchCase(pos, ast) {
-  return new SwitchCase(pos, ast);
+function constructVecBoxSwitchCase(pos, ast) {
+  const { int32 } = ast.buffer,
+    pos32 = pos >> 2;
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxSwitchCase, ast);
 }
 
 function constructBoxCatchClause(pos, ast) {
@@ -13997,14 +13997,14 @@ function constructBoxJSXSpreadChild(pos, ast) {
   return new JSXSpreadChild(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructVecTSEnumMember(pos, ast) {
-  const { int32 } = ast.buffer,
-    pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 32, constructTSEnumMember, ast);
+function constructBoxTSEnumMember(pos, ast) {
+  return new TSEnumMember(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructTSEnumMember(pos, ast) {
-  return new TSEnumMember(pos, ast);
+function constructVecBoxTSEnumMember(pos, ast) {
+  const { int32 } = ast.buffer,
+    pos32 = pos >> 2;
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxTSEnumMember, ast);
 }
 
 function constructBoxTSAnyKeyword(pos, ast) {

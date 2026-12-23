@@ -1774,7 +1774,7 @@ const rowPos = (id) => {
         parent,
       });
     node.discriminant = deserializeExpression(pos + 12);
-    node.cases = deserializeVecSwitchCase(pos + 24);
+    node.cases = deserializeVecBoxSwitchCase(pos + 24);
     parent = previousParent;
     return node;
   },
@@ -3301,7 +3301,7 @@ const rowPos = (id) => {
         end: int32[(pos >> 2) + 1],
         parent,
       });
-    node.members = deserializeVecTSEnumMember(pos + 16);
+    node.members = deserializeVecBoxTSEnumMember(pos + 16);
     parent = previousParent;
     return node;
   },
@@ -5404,15 +5404,15 @@ const deserializeJSStr = (pos) => {
     uint8[pos] === 255 ? null : deserializeForStatementInit(pos),
   deserializeOptionLabelIdentifier = (pos) =>
     int32[(pos >> 2) + 4] === 0 ? null : deserializeLabelIdentifier(pos),
-  deserializeVecSwitchCase = (pos) => {
+  deserializeVecBoxSwitchCase = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
     if (len === 0) return [];
     pos = int32[pos32];
     let arr = Array(len);
     for (let i = 0; i < len; i++) {
-      arr[i] = deserializeSwitchCase(pos);
-      pos += 48;
+      arr[i] = deserializeSwitchCase(rowPos(int32[pos >> 2]));
+      pos += 4;
     }
     return arr;
   },
@@ -5566,15 +5566,15 @@ const deserializeJSStr = (pos) => {
   },
   deserializeOptionJSXAttributeValue = (pos) =>
     uint8[pos] === 255 ? null : deserializeJSXAttributeValue(pos),
-  deserializeVecTSEnumMember = (pos) => {
+  deserializeVecBoxTSEnumMember = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
     if (len === 0) return [];
     pos = int32[pos32];
     let arr = Array(len);
     for (let i = 0; i < len; i++) {
-      arr[i] = deserializeTSEnumMember(pos);
-      pos += 32;
+      arr[i] = deserializeTSEnumMember(rowPos(int32[pos >> 2]));
+      pos += 4;
     }
     return arr;
   },
