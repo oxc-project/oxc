@@ -1883,13 +1883,14 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
     fn visit_expr(&mut self, target_expr: &mut Expression<'a>) -> ControlFlow<bool> {
         match target_expr {
             Expression::Identifier(id) => {
+                let id = self.ctx.rows.read(id);
                 if id.name == self.search_for {
                     let mut new_expr = self.replacement.take_in(self.ctx);
                     // Later passes look up @__NOINLINE__ by the call's original start offset.
                     if !new_expr.is_call_expression()
-                        || !self.ctx.state.is_no_inline(new_expr.span())
+                        || !self.ctx.state.is_no_inline(new_expr.span_in(self.ctx.rows))
                     {
-                        *new_expr.span_mut() = id.span;
+                        *new_expr.span_mut_in(self.ctx.rows) = id.span;
                     }
                     if new_expr.is_literal() {
                         new_expr.set_node_id(id.node_id());

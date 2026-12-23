@@ -1533,7 +1533,11 @@ impl<'a> Codegen<'a> {
     /// has no source byte are skipped.
     #[cfg(feature = "sourcemap")]
     #[inline]
-    fn add_source_mapping_after_postfix(&mut self, span: Span, precedence: Precedence) {
+    fn add_source_mapping_after_postfix(
+        &mut self,
+        node: &(impl oxc_span::GetSpan + ?Sized),
+        precedence: Precedence,
+    ) {
         #[inline(never)]
         fn add_mapping(
             sourcemap_builder: &mut SourcemapBuilder<'_>,
@@ -1552,14 +1556,24 @@ impl<'a> Codegen<'a> {
         if precedence == Precedence::Postfix
             && let Some(sourcemap_builder) = self.sourcemap_builder.as_mut()
         {
-            add_mapping(sourcemap_builder, self.code.as_bytes(), self.source_text, span);
+            add_mapping(
+                sourcemap_builder,
+                self.code.as_bytes(),
+                self.source_text,
+                node.span_in(self.rows),
+            );
         }
     }
 
     #[cfg(not(feature = "sourcemap"))]
     #[inline]
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
-    fn add_source_mapping_after_postfix(&mut self, _span: Span, _precedence: Precedence) {}
+    fn add_source_mapping_after_postfix(
+        &mut self,
+        _node: &(impl oxc_span::GetSpan + ?Sized),
+        _precedence: Precedence,
+    ) {
+    }
 
     #[cfg(feature = "sourcemap")]
     fn add_source_mapping_for_name(&mut self, span: Span, name: &str) {

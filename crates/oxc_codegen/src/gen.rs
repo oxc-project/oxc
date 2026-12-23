@@ -41,7 +41,7 @@ pub trait GenExpr: GetSpan {
     #[inline]
     fn print_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         self.gen_expr(p, precedence, ctx);
-        p.add_source_mapping_after_postfix(self.span(), precedence);
+        p.add_source_mapping_after_postfix(self, precedence);
     }
 }
 
@@ -1817,13 +1817,13 @@ impl GenExpr for PrivateFieldExpression<'_> {
 ///
 /// Member expressions and calls do not map their own span; their first token comes from their
 /// object or callee.
-fn callee_start_span(callee: &Expression<'_>) -> Span {
+fn callee_start_span(callee: &Expression<'_>, rows: oxc_allocator::RowContext<'_>) -> Span {
     match callee {
-        Expression::StaticMemberExpression(e) => callee_start_span(&e.object),
-        Expression::ComputedMemberExpression(e) => callee_start_span(&e.object),
-        Expression::PrivateFieldExpression(e) => callee_start_span(&e.object),
-        Expression::CallExpression(e) => callee_start_span(&e.callee),
-        _ => callee.span(),
+        Expression::StaticMemberExpression(e) => callee_start_span(&rows.read(e).object, rows),
+        Expression::ComputedMemberExpression(e) => callee_start_span(&rows.read(e).object, rows),
+        Expression::PrivateFieldExpression(e) => callee_start_span(&rows.read(e).object, rows),
+        Expression::CallExpression(e) => callee_start_span(&rows.read(e).callee, rows),
+        _ => callee.span_in(rows),
     }
 }
 
@@ -1849,7 +1849,7 @@ impl GenExpr for CallExpression<'_> {
                 p.add_source_mapping(self.span);
                 p.print_annotation_comment(self.node_id(), AnnotationKind::Pure, false);
             } else if p.options.source_map_path.is_some()
-                && callee_start_span(&self.callee).is_empty()
+                && callee_start_span(&self.callee, p.rows).is_empty()
             {
                 // A callee that starts with a generated node, such as a helper reference or
                 // `Math` in `Math.pow(a, b)`, prints no mapping at the start of the call. A stack
