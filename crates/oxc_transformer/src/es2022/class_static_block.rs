@@ -58,6 +58,7 @@ use rustc_hash::FxHashMap;
 use crate::{
     common::class_lowering::ClassLowering,
     common::helper_loader::{Helper, helper_call_expr},
+    common::var_declarations::VarDeclarationsStore,
     context::TraverseCtx,
     state::TransformState,
     utils::{
@@ -752,28 +753,6 @@ impl<'a> ClassStaticBlock<'a> {
             .is_some_and(|value| value.get_inner_expression().is_anonymous_function_definition())
     }
 
-    /// Scope of the statement list into which the declarations store inserts temporaries.
-    fn declaration_scope_id(ctx: &TraverseCtx<'a>) -> ScopeId {
-        let mut in_switch_consequent = false;
-        ctx.ancestors()
-            .find_map(|ancestor| match ancestor {
-                Ancestor::ProgramBody(program) => program.scope_id().get(),
-                Ancestor::BlockStatementBody(block) => block.scope_id().get(),
-                Ancestor::StaticBlockBody(block) => block.scope_id().get(),
-                Ancestor::SwitchCaseConsequent(_) => {
-                    in_switch_consequent = true;
-                    None
-                }
-                Ancestor::SwitchStatementCases(switch) if in_switch_consequent => {
-                    switch.scope_id().get()
-                }
-                Ancestor::FunctionBody(function) => function.scope_id().get(),
-                Ancestor::ArrowFunctionExpressionBody(arrow) => arrow.scope_id().get(),
-                _ => None,
-            })
-            .expect("an enclosing statement list")
-    }
-
     fn property_name(key: &mut PropertyKey<'a>, ctx: &mut TraverseCtx<'a>) -> InferredName<'a> {
         let name = match key {
             PropertyKey::PrivateIdentifier(ident) => {
@@ -799,10 +778,11 @@ impl<'a> ClassStaticBlock<'a> {
             ArenaVec::from_value_in(Argument::from(value), ctx),
             ctx,
         );
-        // Parameter patterns have no statement list. Their declarations are emitted into
-        // the surrounding body, so the symbol must belong to that same scope.
-        let scope_id = Self::declaration_scope_id(ctx);
-        let binding = ctx.generate_uid("key", scope_id, SymbolFlags::BlockScopedVariable);
+        let binding = ctx.generate_uid(
+            "key",
+            VarDeclarationsStore::block_scope_id(ctx),
+            SymbolFlags::BlockScopedVariable,
+        );
         ctx.state.var_declarations.insert_let(&binding, None, &ctx.ast);
         *key = PropertyKey::from(create_assignment(&binding, value, SPAN, ctx));
         InferredName::Computed(binding)
@@ -915,15 +895,7 @@ impl<'a> ClassStaticBlock<'a> {
         returns_class: bool,
         ctx: &mut TraverseCtx<'a>,
     ) -> (BoundIdentifier<'a>, Expression<'a>) {
-        let declaration_scope = Self::declaration_scope_id(ctx);
-        let hoist_scope = ctx
-            .scoping()
-            .scope_ancestors(declaration_scope)
-            .find(|scope_id| ctx.scoping().scope_flags(*scope_id).is_var())
-            .expect("an enclosing hoist scope");
-        let binding =
-            ctx.generate_uid("staticBlock", hoist_scope, SymbolFlags::FunctionScopedVariable);
-        ctx.state.var_declarations.insert_var(&binding, &ctx.ast);
+        let binding = VarDeclarationsStore::create_uid_var("staticBlock", ctx);
         if returns_class {
             expressions.push(Expression::new_this_expression(SPAN, ctx));
         }
