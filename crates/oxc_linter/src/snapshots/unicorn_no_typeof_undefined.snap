@@ -169,3 +169,10 @@ source: crates/oxc_linter/src/tester.rs
    · ───────────────────────────────────────
    ╰────
   help: Replace `typeof (foo as unknown) === "undefined"` with `(foo as unknown) === undefined`.
+
+  ⚠ unicorn(no-typeof-undefined): Compare with `undefined` directly instead of using `typeof`.
+   ╭─[no_typeof_undefined.tsx:1:23]
+ 1 │ enum Foo { A = 1, B = typeof A === "undefined" ? 0 : 1 }
+   ·                       ────────────────────────
+   ╰────
+  help: Replace `typeof A === "undefined"` with `A === undefined`.

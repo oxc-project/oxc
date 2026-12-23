@@ -5,7 +5,10 @@ use oxc_ast::{AstKind, ast::Expression};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use oxc_syntax::operator::{BinaryOperator, UnaryOperator};
+use oxc_syntax::{
+    operator::{BinaryOperator, UnaryOperator},
+    symbol::SymbolFlags,
+};
 
 use crate::{
     AstNode,
@@ -120,8 +123,12 @@ fn may_not_exist(operand: &Expression, ctx: &LintContext) -> bool {
         return false;
     };
 
-    get_symbol_id_of_variable(ident, ctx)
-        .is_none_or(|symbol_id| !ctx.scoping().has_runtime_declaration(symbol_id))
+    get_symbol_id_of_variable(ident, ctx).is_none_or(|symbol_id| {
+        let scoping = ctx.scoping();
+        // `A` in `enum Foo { A, B = A }` compiles to `Foo.A`, which cannot throw.
+        !scoping.has_runtime_declaration(symbol_id)
+            && !scoping.symbol_flags(symbol_id).contains(SymbolFlags::EnumMember)
+    })
 }
 
 fn generate_fix<'a>(
@@ -220,6 +227,7 @@ fn test() {
             r#"typeof (foo as unknown) === "undefined""#,
             Some(serde_json::json!([{ "checkGlobalVariables": true }])),
         ),
+        (r#"enum Foo { A = 1, B = typeof A === "undefined" ? 0 : 1 }"#, None),
     ];
 
     let fix = vec![
@@ -241,6 +249,11 @@ fn test() {
             r#"declare const foo: unknown; typeof foo === "undefined""#,
             r"declare const foo: unknown; foo === undefined",
             Some(serde_json::json!([{ "checkGlobalVariables": true }])),
+        ),
+        (
+            r#"enum Foo { A = 1, B = typeof A === "undefined" ? 0 : 1 }"#,
+            r"enum Foo { A = 1, B = A === undefined ? 0 : 1 }",
+            None,
         ),
     ];
 
