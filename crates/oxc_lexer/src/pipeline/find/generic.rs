@@ -48,6 +48,21 @@ fn hits8<const N: usize, const K: usize>(x: u64, set: &ByteSet<N>, more: [u8; K]
     m
 }
 
+/// Bits of the bytes of `window` that are in `set` or one of `more`: bit `i` for `window[i]`.
+#[cpu_version(Generic)]
+#[inline(always)]
+pub fn hits32_generic<const N: usize, const K: usize>(
+    window: &[u8; 32],
+    set: &ByteSet<N>,
+    more: [u8; K],
+) -> u32 {
+    let mut out = 0u32;
+    for (i, c) in window.iter().enumerate() {
+        out |= u32::from(set.needles.contains(c) || more.contains(c)) << i;
+    }
+    out
+}
+
 /// Bits of the 64 bytes at `base` that are brackets (`(){}[]`): bit `i` for byte `base + i`.
 #[cpu_version(Generic)]
 #[inline]

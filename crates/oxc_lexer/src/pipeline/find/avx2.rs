@@ -35,6 +35,26 @@ pub fn find_avx2<const N: usize, const K: usize>(
     n
 }
 
+/// Bits of the bytes of `window` that are in `set` or one of `more`: bit `i` for `window[i]`.
+#[cpu_version(Avx2)]
+#[inline(always)]
+pub fn hits32_avx2<const N: usize, const K: usize>(
+    window: &[u8; 32],
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: Avx2,
+) -> u32 {
+    hits(Vec256::read_unaligned(window, cpu), set, more).movemask()
+}
+
+/// Lanes of `v` which are in `set`.
+#[cpu_version(Avx2)]
+#[inline(always)]
+pub fn in_set_avx2<const N: usize>(v: Vec256<Avx2>, set: &ByteSet<N>) -> Vec256<Avx2> {
+    // The lookup gives 0 for non-ASCII bytes, which doesn't equal them.
+    Vec256::splat_v128(set.lut.read(v.cpu())).shuffle_u8s(v).eq_u8(v)
+}
+
 /// Lanes of `v` which are in `set` or one of `more`.
 #[cpu_version(Avx2)]
 #[inline(always)]
@@ -43,11 +63,7 @@ fn hits<const N: usize, const K: usize>(
     set: &ByteSet<N>,
     more: [u8; K],
 ) -> Vec256<Avx2> {
-    let mut m = Vec256::zero(v.cpu());
-    if N > 0 {
-        // The lookup gives 0 for non-ASCII bytes, which doesn't equal them.
-        m = Vec256::splat_v128(set.lut.read(v.cpu())).shuffle_u8s(v).eq_u8(v);
-    }
+    let mut m = if N == 0 { Vec256::zero(v.cpu()) } else { in_set_avx2(v, set) };
     for c in more {
         m |= v.eq_u8(c);
     }
