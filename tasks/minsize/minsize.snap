@@ -1,16 +1,16 @@
 Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 ------------------------------------------------------------------------------------------
-72.14 kB    | 22,209 B    | 7,943 B     | 6,959 B     |           2 | react.development.js
+72.14 kB    | 22,186 B    | 7,938 B     | 6,964 B     |           2 | react.development.js
 
 173.90 kB   | 54,493 B    | 18,097 B    | 16,450 B    |           2 | moment.js
 
 287.63 kB   | 88,833 B    | 30,707 B    | 27,905 B    |           2 | jquery.js
 
-342.15 kB   | 113,641 B   | 41,819 B    | 37,250 B    |           3 | vue.js
+342.15 kB   | 113,610 B   | 41,788 B    | 37,283 B    |           3 | vue.js
 
 544.10 kB   | 68,527 B    | 24,375 B    | 21,751 B    |           3 | lodash.js
 
-555.77 kB   | 260,101 B   | 86,372 B    | 73,085 B    |           3 | d3.js
+555.77 kB   | 260,070 B   | 86,357 B    | 72,995 B    |           3 | d3.js
 
 1.01 MB     | 435,100 B   | 121,402 B   | 105,448 B   |           2 | bundle.min.js
 
@@ -22,5 +22,5 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 6.69 MB     | 2,116,518 B | 451,126 B   | 354,497 B   |           3 | antd.js
 
-10.95 MB    | 3,279,276 B | 836,936 B   | 627,050 B   |           5 | typescript.js
+10.95 MB    | 3,279,072 B | 836,906 B   | 627,006 B   |           5 | typescript.js
 

@@ -9,7 +9,7 @@ use oxc_syntax::{
 };
 
 use super::{
-    MAX_NODES, Operand, PeepholeOptimizations, Source,
+    Access, MAX_NODES, Operand, PeepholeOptimizations, Source,
     cost::{Adjacent, binary_operands, literal_cost, logical_left, parens, precedence},
     preserve_annotated_call,
 };
@@ -51,7 +51,12 @@ impl<'b, 'a> Analysis<'b, 'a> {
         self.eager = self.eager.min(self.next);
     }
 
-    fn capture(&mut self, symbol: SymbolId, ctx: &TraverseCtx<'a>) -> Option<Source<'a>> {
+    fn capture(
+        &mut self,
+        symbol: SymbolId,
+        access: Access,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Source<'a>> {
         let scoping = ctx.scoping();
         if !self.strict
             || symbol == self.function
@@ -62,20 +67,64 @@ impl<'b, 'a> Analysis<'b, 'a> {
         {
             return None;
         }
-        if !scoping.symbol_flags(symbol).is_function_scoped_declaration()
-            || ctx.state.symbols.references(symbol).has_writes()
-            || ctx.state.symbols.is_implicitly_observable(symbol)
-            || !PeepholeOptimizations::is_initialized_local(symbol, ctx)
-        {
-            self.end_eager_reads();
+        // Resolving a local assignment target does not read its value.
+        // Compound assignments and property accesses can observe the value
+        // before the RHS, so the arguments must run first.
+        match access {
+            Access::Write => {}
+            Access::Read
+                if scoping.symbol_flags(symbol).is_function_scoped_declaration()
+                    && !ctx.state.symbols.references(symbol).has_writes()
+                    && !ctx.state.symbols.is_implicitly_observable(symbol)
+                    && PeepholeOptimizations::is_initialized_local(symbol, ctx) => {}
+            _ => self.end_eager_reads(),
         }
-        Some(Source::Capture(symbol))
+        Some(Source::Capture(symbol, access))
+    }
+
+    pub(super) fn arity(&self) -> usize {
+        self.params.items.len() + usize::from(self.params.rest.is_some())
     }
 
     fn parameter_index(&self, symbol: SymbolId) -> Option<usize> {
+        if let Some(rest) = &self.params.rest
+            && let BindingPattern::BindingIdentifier(id) = &rest.rest.argument
+            && id.symbol_id() == symbol
+        {
+            return Some(self.params.items.len());
+        }
         self.params.items.iter().position(|param| {
             matches!(&param.pattern, BindingPattern::BindingIdentifier(binding) if binding.symbol_id() == symbol)
         })
+    }
+
+    fn target(
+        &mut self,
+        target: &SimpleAssignmentTarget<'a>,
+        read: bool,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<()> {
+        if self.nodes == MAX_NODES {
+            return None;
+        }
+        self.nodes += 1;
+        let (id, access) = match target {
+            SimpleAssignmentTarget::AssignmentTargetIdentifier(id) => {
+                (&**id, if read { Access::ReadWrite } else { Access::Write })
+            }
+            SimpleAssignmentTarget::StaticMemberExpression(member) if !member.optional => {
+                let Expression::Identifier(id) = &member.object else { return None };
+                self.syntax += 1 + member.property.name.len();
+                (&**id, Access::MemberWrite)
+            }
+            _ => return None,
+        };
+        let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
+        let source = self.capture(symbol, access, ctx)?;
+        self.reads[self.next] =
+            Operand { source, parent: Precedence::Lowest, adjacent: Adjacent::None, copy: false };
+        self.next += 1;
+        Some(())
     }
 
     fn static_member(
@@ -115,12 +164,24 @@ impl<'b, 'a> Analysis<'b, 'a> {
         self.call_arguments(&e.arguments, ctx)
     }
 
+    fn spread(&mut self, spread: &SpreadElement<'a>, ctx: &TraverseCtx<'a>) -> Option<()> {
+        if !self.strict {
+            return None;
+        }
+        self.record(&spread.argument, Precedence::Comma, ctx)?;
+        // Iteration and property enumeration can execute user code.
+        self.end_eager_reads();
+        self.syntax += 3;
+        Some(())
+    }
+
     fn call_arguments(&mut self, args: &[Argument<'a>], ctx: &TraverseCtx<'a>) -> Option<()> {
         for arg in args {
-            if arg.is_spread() {
-                return None;
+            if let Argument::SpreadElement(spread) = arg {
+                self.spread(spread, ctx)?;
+            } else {
+                self.record(arg.to_expression(), Precedence::Comma, ctx)?;
             }
-            self.record(arg.to_expression(), Precedence::Comma, ctx)?;
         }
         self.syntax += 2 + args.len().saturating_sub(1);
         Some(())
@@ -180,11 +241,22 @@ impl<'b, 'a> Analysis<'b, 'a> {
                     }
                     Source::Argument(index)
                 } else {
-                    self.capture(symbol, ctx)?
+                    self.capture(symbol, Access::Read, ctx)?
                 };
                 self.reads[self.next] = Operand { source, parent, adjacent, copy: false };
                 self.next += 1;
                 return Some(());
+            }
+            Expression::AssignmentExpression(e) if self.strict => {
+                self.target(e.left.as_simple_assignment_target()?, !e.operator.is_assign(), ctx)?;
+                let adjacent =
+                    if e.operator.is_assign() { Adjacent::NamedEvaluation } else { Adjacent::None };
+                self.record_operand(&e.right, Precedence::Comma, adjacent, ctx)?;
+                self.syntax += e.operator.as_str().len();
+            }
+            Expression::UpdateExpression(e) if self.strict => {
+                self.target(&e.argument, true, ctx)?;
+                self.syntax += e.operator.as_str().len();
             }
             Expression::UnaryExpression(e)
                 if !e.operator.is_delete()
@@ -216,6 +288,42 @@ impl<'b, 'a> Analysis<'b, 'a> {
                 self.computed_member(e, ctx)?;
             }
             Expression::CallExpression(e) if self.strict => self.call(e, ctx)?,
+            Expression::ChainExpression(chain) if self.strict => match &chain.expression {
+                ChainElement::StaticMemberExpression(e) => self.static_member(e, ctx)?,
+                ChainElement::ComputedMemberExpression(e) => self.computed_member(e, ctx)?,
+                ChainElement::CallExpression(e) => self.call(e, ctx)?,
+                _ => return None,
+            },
+            Expression::NewExpression(e) if self.strict => {
+                if preserve_annotated_call(e.span, e.pure, ctx) {
+                    return None;
+                }
+                self.record(&e.callee, Precedence::Call, ctx)?;
+                self.syntax += "new ".len();
+                if !e.arguments.is_empty() {
+                    self.call_arguments(&e.arguments, ctx)?;
+                }
+            }
+            Expression::RegExpLiteral(re) if re.regex.pattern.text.len() <= 64 => {
+                self.syntax +=
+                    2 + re.regex.pattern.text.len() + re.regex.flags.bits().count_ones() as usize;
+            }
+            Expression::TemplateLiteral(e) if self.strict => {
+                if e.expressions.len() > MAX_NODES - self.nodes {
+                    return None;
+                }
+                for quasi in &e.quasis {
+                    if quasi.value.raw.len() > 64 {
+                        return None;
+                    }
+                    self.syntax += quasi.value.raw.len();
+                }
+                for item in &e.expressions {
+                    self.record(item, Precedence::Lowest, ctx)?;
+                    self.end_eager_reads();
+                }
+                self.syntax += 2 + 3 * e.expressions.len();
+            }
             Expression::SequenceExpression(e) => {
                 for expression in &e.expressions {
                     self.record(expression, Precedence::Comma, ctx)?;
@@ -224,13 +332,24 @@ impl<'b, 'a> Analysis<'b, 'a> {
             }
             Expression::ArrayExpression(e) => {
                 for element in &e.elements {
-                    self.record(element.as_expression()?, Precedence::Comma, ctx)?;
+                    if let ArrayExpressionElement::SpreadElement(spread) = element {
+                        self.spread(spread, ctx)?;
+                    } else {
+                        self.record(element.as_expression()?, Precedence::Comma, ctx)?;
+                    }
                 }
                 self.syntax += 2 + e.elements.len().saturating_sub(1);
             }
             Expression::ObjectExpression(e) => {
                 for property in &e.properties {
-                    let ObjectPropertyKind::ObjectProperty(prop) = property else { return None };
+                    let prop = match property {
+                        ObjectPropertyKind::ObjectProperty(prop) => prop,
+                        ObjectPropertyKind::MethodProperty(_) => return None,
+                        ObjectPropertyKind::SpreadProperty(spread) => {
+                            self.spread(spread, ctx)?;
+                            continue;
+                        }
+                    };
                     let PropertyKey::StaticIdentifier(key) = &prop.key else { return None };
                     if key.name == "__proto__" {
                         return None;

@@ -17,6 +17,7 @@ pub(super) fn literal_cost(expr: &Expression<'_>) -> Option<usize> {
         Expression::StringLiteral(s) if s.value.len() <= 64 => {
             literal_size::constant_upper_bound(&ConstantValue::String(s.value))
         }
+        Expression::BigIntLiteral(n) if n.value.len() <= 64 => Some(n.value.len() + 1),
         Expression::BooleanLiteral(_) => Some(literal_size::BOOLEAN),
         Expression::NullLiteral(_) => Some(literal_size::NULL),
         _ => None,
@@ -68,7 +69,12 @@ impl<'a> InlineFunction<'a> {
         arguments: &ArgumentPlan,
         ctx: &TraverseCtx<'a>,
     ) -> CallCost {
-        let arity = call.arguments.len();
+        // Extra commas between rest arguments survive in the new array.
+        let arity = if self.params.rest {
+            call.arguments.len().min(self.params.arity)
+        } else {
+            call.arguments.len()
+        };
         let replacement = if arguments.effects != 0 {
             self.replacement_cost(call, ctx) + arguments.copies + arguments.effects + 2
         } else if self.folds_to_boolean(call, ctx) {
@@ -86,6 +92,7 @@ impl<'a> InlineFunction<'a> {
     fn folds_to_boolean(&self, call: &CallExpression<'a>, ctx: &TraverseCtx<'a>) -> bool {
         let Expression::BinaryExpression(binary) = self.body else { return false };
         if self.params.captures
+            || self.params.rest
             || !(binary.operator.is_equality() || binary.operator.is_compare())
             || call.arguments.iter().any(|arg| {
                 !arg.to_expression().is_literal() || stable_argument_cost(arg, ctx).is_none()
@@ -135,6 +142,10 @@ impl<'a> InlineFunction<'a> {
                 cost += 1;
                 continue;
             };
+            if self.params.rest && index + 1 == self.params.arity {
+                cost += 2;
+                continue;
+            }
             let Some(arg) = call.arguments.get(index) else {
                 cost += "void 0".len() + parens(Precedence::Prefix, parent);
                 continue;
@@ -148,6 +159,7 @@ impl<'a> InlineFunction<'a> {
             }
         }
         let result = match self.body {
+            Expression::Identifier(_) if self.params.rest => Precedence::Member,
             Expression::Identifier(_) => {
                 let Source::Argument(index) = self.params.reads[0].source else {
                     return cost
