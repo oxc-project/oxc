@@ -77,7 +77,7 @@ impl Rule for NoPromiseInCallback {
             return;
         };
 
-        if is_promise(call_expr).is_none() {
+        if is_promise(call_expr, ctx).is_none() {
             return;
         }
 

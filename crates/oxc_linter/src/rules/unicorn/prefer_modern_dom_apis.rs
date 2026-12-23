@@ -687,7 +687,8 @@ fn needs_leading_semicolon_before_while(
         _ => return false,
     };
 
-    let Some(idx) = statements.iter().position(|stmt| stmt.span() == while_span) else {
+    let Some(idx) = crate::ast_util::statement_index(statements, while_span, ctx.row_context())
+    else {
         return false;
     };
 

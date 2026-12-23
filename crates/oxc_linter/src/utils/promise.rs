@@ -12,8 +12,9 @@ use crate::context::LintContext;
 pub const PROMISE_STATIC_METHODS: [&str; 8] =
     ["all", "allSettled", "any", "race", "reject", "resolve", "try", "withResolvers"];
 
-pub fn is_promise(call_expr: &CallExpression) -> Option<String> {
-    let member_expr = call_expr.callee.get_member_expr()?;
+pub fn is_promise(call_expr: &CallExpression, ctx: &LintContext<'_>) -> Option<String> {
+    let rows = ctx.row_context();
+    let member_expr = call_expr.callee.get_member_expr_in(rows)?.view_in(rows);
     let prop_name = member_expr.static_property_name()?.as_str()?;
 
     // hello.then(), hello.catch(), hello.finally()
@@ -21,7 +22,8 @@ pub fn is_promise(call_expr: &CallExpression) -> Option<String> {
         return Some(prop_name.into());
     }
 
-    if member_expr.object().is_specific_id("Promise") && PROMISE_STATIC_METHODS.contains(&prop_name)
+    if PROMISE_STATIC_METHODS.contains(&prop_name)
+        && member_expr.object().is_specific_id_in("Promise", rows)
     {
         return Some(prop_name.into());
     }
@@ -37,14 +39,15 @@ pub fn is_promise_with_context<'a>(
     call_expr: &CallExpression<'a>,
     ctx: &LintContext<'a>,
 ) -> Option<String> {
-    let prop_name = is_promise(call_expr)?;
+    let prop_name = is_promise(call_expr, ctx)?;
 
     // Promise static methods are already explicit (`Promise.resolve`, etc.).
     if !matches!(prop_name.as_str(), "then" | "catch" | "finally") {
         return Some(prop_name);
     }
 
-    let member_expr = call_expr.callee.get_member_expr()?;
+    let member_expr =
+        call_expr.callee.get_member_expr_in(ctx.row_context())?.view_in(ctx.row_context());
     let mut visited = FxHashSet::<SymbolId>::default();
     if matches!(
         classify_receiver(member_expr.object().get_inner_expression(), ctx, &mut visited),
@@ -70,7 +73,7 @@ fn classify_receiver<'a>(
 ) -> ReceiverKind {
     match expr.get_inner_expression() {
         Expression::CallExpression(call_expr) => {
-            if is_promise(call_expr).is_some() {
+            if is_promise(call_expr, ctx).is_some() {
                 ReceiverKind::PromiseLike
             } else {
                 // Arbitrary call return types are unknown.

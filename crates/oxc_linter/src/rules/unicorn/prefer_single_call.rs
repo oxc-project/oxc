@@ -120,7 +120,8 @@ impl Rule for PreferSingleCall {
             _ => return,
         };
 
-        let Some(idx) = stmts.iter().position(|stmt| stmt.span() == curr_es.span) else {
+        let Some(idx) = crate::ast_util::statement_index(stmts, curr_es.span, ctx.row_context())
+        else {
             return;
         };
         let Some(prev_stmt) = idx.checked_sub(1).and_then(|idx| stmts.get(idx)) else {

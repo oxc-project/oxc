@@ -9,7 +9,7 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::IsGlobalReference;
-use oxc_span::{GetSpan, Span};
+use oxc_span::Span;
 use oxc_str::JSStr;
 
 use crate::{AstNode, context::LintContext, rule::Rule};
@@ -126,7 +126,8 @@ impl Rule for NoImmediateMutation {
         };
 
         // Find the index of current statement
-        let Some(current_idx) = statements.iter().position(|stmt| stmt.span() == expr_stmt.span)
+        let Some(current_idx) =
+            crate::ast_util::statement_index(statements, expr_stmt.span, ctx.row_context())
         else {
             return;
         };
@@ -145,14 +146,14 @@ impl Rule for NoImmediateMutation {
 
 /// Check if the expression is a mutation that matches the previous statement
 fn check_mutation<'a>(expr: &Expression<'a>, prev_stmt: &'a Statement<'a>, ctx: &LintContext<'a>) {
-    let expr = expr.get_inner_expression();
+    let expr = expr.get_inner_expression_in(ctx.row_context());
 
     match expr {
         Expression::CallExpression(call) => {
-            check_call_mutation(call, prev_stmt, ctx);
+            check_call_mutation(ctx.row_context().read(call), prev_stmt, ctx);
         }
         Expression::AssignmentExpression(assign) => {
-            check_property_assignment(assign, prev_stmt, ctx);
+            check_property_assignment(ctx.row_context().read(assign), prev_stmt, ctx);
         }
         _ => {}
     }
@@ -185,10 +186,12 @@ fn check_call_mutation<'a>(
     }
 
     // Check for method calls like array.push(), set.add(), map.set()
-    let Some(member) = call.callee.get_member_expr() else {
+    let rows = ctx.row_context();
+    let Some(member) = call.callee.get_member_expr_in(rows) else {
         return;
     };
 
+    let member = member.view_in(rows);
     // Skip optional chaining on member access
     if member.optional() {
         return;
@@ -198,7 +201,7 @@ fn check_call_mutation<'a>(
         return;
     };
 
-    let obj = member.object().get_inner_expression();
+    let obj = member.object().get_inner_expression_in(rows);
     let Expression::Identifier(id) = obj else {
         return;
     };

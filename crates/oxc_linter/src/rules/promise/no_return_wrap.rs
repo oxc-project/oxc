@@ -153,7 +153,7 @@ impl Rule for NoReturnWrap {
             return;
         };
 
-        if is_promise(call_expr).is_none() && !inside_promise_cb(node, ctx) {
+        if is_promise(call_expr, ctx).is_none() && !inside_promise_cb(node, ctx) {
             return;
         }
 
@@ -304,7 +304,9 @@ fn check_for_resolve_reject(ctx: &LintContext, allow_reject: bool, call_expr: &C
 /// Return true if this node is inside a `then` or `catch` or `finally` promise callback.
 fn inside_promise_cb<'a, 'b>(node: &'a AstNode<'b>, ctx: &'a LintContext<'b>) -> bool {
     ctx.nodes().ancestors(node.id()).any(|node| {
-        node.kind().as_call_expression().is_some_and(|call_expr| is_promise(call_expr).is_some())
+        node.kind()
+            .as_call_expression()
+            .is_some_and(|call_expr| is_promise(call_expr, ctx).is_some())
     })
 }
 

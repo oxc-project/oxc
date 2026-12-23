@@ -22,6 +22,26 @@ use crate::{
     utils::{get_function_nearest_jsdoc_node, is_regexp_callee},
 };
 
+/// Find the exact sibling in a parsed statement list. Siblings are in source
+/// order. Restrict comparisons to equal starts to preserve first-match behavior.
+pub fn statement_index(
+    statements: &[Statement<'_>],
+    span: Span,
+    rows: oxc_allocator::RowContext<'_>,
+) -> Option<usize> {
+    let first = statements.partition_point(|s| s.span_in(rows).start < span.start);
+    for (offset, stmt) in statements[first..].iter().enumerate() {
+        let candidate = stmt.span_in(rows);
+        if candidate.start != span.start {
+            break;
+        }
+        if candidate == span {
+            return Some(first + offset);
+        }
+    }
+    None
+}
+
 /// Get a variable declarator's declaration kind, or `None` if its parent is not a variable declaration.
 pub fn variable_declaration_kind(
     declarator: &VariableDeclarator<'_>,
