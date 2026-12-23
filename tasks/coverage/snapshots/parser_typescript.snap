@@ -1,9 +1,9 @@
-commit: 7141cc0b
+commit: fa381208
 
 parser_typescript Summary:
-AST Parsed     : 10060/10066 (99.94%)
-Positive Passed: 10048/10066 (99.82%)
-Negative Passed: 1727/2835 (60.92%)
+AST Parsed     : 10153/10159 (99.94%)
+Positive Passed: 10141/10159 (99.82%)
+Negative Passed: 1746/2833 (61.63%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -66,6 +66,10 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseExpressionTypeParameters.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseTypeCycleIndexedAccess.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseTypeCycleIndexedAccessConstraint.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/binaryArithmatic1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/binaryArithmatic2.ts
@@ -75,8 +79,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/binaryArithmatic4.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/bindingPatternCannotBeOnlyInferenceSource.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/boundedRecursiveTypeInferredThroughClosure.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/callOverloads1.ts
 
@@ -184,6 +186,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constEnumInitializerTypeErasureIsolated.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constEnumObjectInSpreadArgument.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constWithNonNull.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constantEnumAssert.ts
@@ -216,8 +220,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitCircularMergedExportAliases.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitCommonJsModuleReferencedType.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitComputedPropertyNameEnum3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDefaultExportArrowFunctionPrivateName.ts
@@ -228,37 +230,19 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitIndexTypeNotFound.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitObjectAssignedDefaultExport.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitReexportedSymlinkReference3.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitRelativeModuleError.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitTwoMergedExportAliases.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUnreachablePackageExports.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUnsafeImportSymbolName.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUsingTypeAlias1.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/decoratorRestNoCrash1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/decoratorsOnComputedProperties.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultBestCommonTypesHaveDecls.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultRootDirExternalFiles.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultRootDirInheritedInclude.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultValueInConstructorOverload1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionOverload1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionTypes.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/deleteExpressionMustBeOptional.ts
 
@@ -422,6 +406,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportStarFromEmptyModule.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportTypeStarBarrelReexports.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/extBaseClass2.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/extendFromAny.ts
@@ -568,6 +554,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalImportUnInstantiatedModuleMergedWithClassNotReferencingInstance.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionOfConstructorTypesNewExpression.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionWithConflictingPrivates.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionsOfLargeUnions2.ts
@@ -635,8 +623,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/jsxNamespacePrefixIntrinsics.tsx
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keepImportsInDts1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keyofGenericExtendingClassDoubleLayer.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keyofIsLiteralContexualType.ts
 
@@ -747,8 +733,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationsImports3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationsImports4.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleExportsSelfReferenceCircularity.ts
 
@@ -1022,8 +1006,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/typeOfEnumAndVarRedeclarations.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/typeOnlyExportAsIfBody.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/typeParameterExplicitlyExtendsAny.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/typeParameterWithInvalidConstraintType.ts
@@ -1070,6 +1052,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/variableDeclaratorResolvedDuringContextualTyping.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/varianceCycleDiscardedDiagnostics.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/varianceReferences.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/voidAsNonAmbiguousReturnType.ts
@@ -1113,8 +1097,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/classConstructorOverloadsAccessibility.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorDefaultValuesReferencingThis.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorParameterProperties.ts
 
@@ -1588,8 +1570,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadCompatibilityWithVoid01.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrors.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/parameterInitializersForwardReferencing.2.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/parameterInitializersForwardReferencing.ts
@@ -1860,15 +1840,9 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/allowJs/nodeModulesAllowJsTopLevelAwait.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/legacyNodeModulesExportsSpecifierGenerationConditions.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesCJSEmit1.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsBlocksSpecifierResolution.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsBlocksTypesVersions.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsSourceTs.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesGeneratedNameCollisions.ts
 
@@ -1898,12 +1872,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserCommaInTypeMemberList2.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock3.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock4.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/FunctionDeclarations/parserFunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/FunctionDeclarations/parserFunctionDeclaration4.ts
@@ -1925,14 +1893,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ModuleDeclarations/parserModuleDeclaration10.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ModuleDeclarations/parserModuleDeclaration2.d.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList14.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList15.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList16.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList17.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/Statements/parserES5ForOfStatement20.ts
 
@@ -2131,8 +2091,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/nonPrimitive/nonPrimitiveNarrow.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/nonPrimitive/nonPrimitiveStrictNull.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/specializedSignatureIsNotSubtypeOfNonSpecializedSignature.ts
 
@@ -6246,6 +6204,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                         ──────────
    ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitInvalidExport.ts:2:3]
+ 1 │ if (false) {
+ 2 │   export var myClass = 0;
+   ·   ──────
+ 3 │ }
+   ╰────
+
   × Unexpected token
    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitInvalidExport.ts:5:1]
  4 │ export type MyClass = typeof myClass;
@@ -6366,6 +6332,19 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ export default Foo
    ╰────
 
+  × Identifier `Config` has already been declared
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationFileMemberMerging.ts:9:18]
+  8 │ 
+  9 │ export interface Config { verbose: boolean; level: number }
+    ·                  ───┬──
+    ·                     ╰── `Config` has already been declared here
+ 10 │ export declare const Config: { create(): Config };
+ 11 │ export declare namespace Config { const defaults: Config; }
+    ·                          ───┬──
+    ·                             ╰── It can not be redeclared here
+ 12 │ 
+    ╰────
+
   × TS(2309): An export assignment cannot be used in a module with other exported elements
    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationFileNoCrashOnExtraExportModifier.ts:1:1]
  1 │ export = exports;
@@ -6431,6 +6410,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    · ───────
    ╰────
 
+  × Decorators are not valid here.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/decoratedTypePredicateMethods.ts:32:5]
+ 31 │ class Invalid {
+ 32 │     @keepMethod
+    ·     ───────────
+ 33 │     constructor() {}
+    ╰────
+
   × Expected `,` or `)` but found `:`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/decoratorInJsFile.ts:3:10]
  2 │ class SomeClass {
@@ -6491,6 +6478,45 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  5 │ 
    ╰────
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:2:14]
+ 1 │ function fun(a: string);
+ 2 │ function fun(a = 3);
+   ·              ─────
+ 3 │ function fun(a = null) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:7:6]
+ 6 │     fun(a: string);
+ 7 │     fun(a = 3);
+   ·         ─────
+ 8 │     fun(a = null) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:10:13]
+  9 │     static fun(a: string);
+ 10 │     static fun(a = 3);
+    ·                ─────
+ 11 │     static fun(a = null) { }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:16:9]
+ 15 │     fun(a: string);
+ 16 │     fun(a = 3);
+    ·         ─────
+ 17 │ }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:19:9]
+ 18 │ 
+ 19 │ var f: (a = 3) => number;
+    ·         ─────
+    ╰────
+
   × 'default' modifier cannot be used here.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultKeywordWithoutExport1.ts:4:1]
  3 │ @decorator
@@ -6512,6 +6538,36 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  1 │ default function () {
    · ───────
  2 │ 
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInConstructorOverload1.ts:2:17]
+ 1 │ class C {
+ 2 │     constructor(x = '');
+   ·                 ──────
+ 3 │     constructor(x = '') {
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionOverload1.ts:1:14]
+ 1 │ function foo(x: string = '');
+   ·              ──────────────
+ 2 │ function foo(x = '') { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionTypes.ts:3:9]
+ 2 │ 
+ 3 │ var x: (a: number = 1) => number;
+   ·         ─────────────
+ 4 │ var y = <(a : string = "") => any>(undefined)
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionTypes.ts:4:11]
+ 3 │ var x: (a: number = 1) => number;
+ 4 │ var y = <(a : string = "") => any>(undefined)
+   ·           ───────────────
    ╰────
 
   × TS(1264): Declarations with definite assignment assertions must also have type annotations.
@@ -8207,6 +8263,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  8 │ }
    ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/exportInFunction.ts:2:5]
+ 1 │ function f() {
+ 2 │     export = 0;
+   ·     ──────
+   ╰────
+
   × Expected `}` but found `EOF`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/exportInFunction.ts:2:16]
  1 │ function f() {
@@ -8775,6 +8838,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │    declare function f() { }
    ·                         ▲
  3 │    export function f() { }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/functionsWithModifiersInBlocks1.ts:3:4]
+ 2 │    declare function f() { }
+ 3 │    export function f() { }
+   ·    ──────
+ 4 │    declare export function f() { }
    ╰────
 
   × TS(1029): 'export' modifier must precede 'declare' modifier.
@@ -9811,12 +9882,28 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  6 │ 
    ╰────
 
+  × TS(1009): Trailing comma not allowed.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:7:22]
+ 6 │ 
+ 7 │ const b = <div<number,>></div>; // trailing comma type args
+   ·                      ─
+ 8 │ 
+   ╰────
+
   × TS(1099): Type argument list cannot be empty.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:18:15]
  17 │ // self-closing
  18 │ const g = <div<>/>; // empty type args
     ·               ──
  19 │ 
+    ╰────
+
+  × TS(1009): Trailing comma not allowed.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:20:22]
+ 19 │ 
+ 20 │ const h = <div<number,>/>; // trailing comma type args
+    ·                      ─
+ 21 │ 
     ╰────
 
   × Unexpected token
@@ -9841,6 +9928,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   9 │ var tooManySeparators1 = <a:ele:ment />;
     ·                                ─
  10 │ var tooManySeparators2 = <a:ele:ment></a:ele:ment>;
+    ╰────
+
+  × Decorators are not valid here.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/legacyDecoratedTypePredicateMethods.ts:28:5]
+ 27 │ class Invalid {
+ 28 │     @decorate
+    ·     ─────────
+ 29 │     constructor() {}
     ╰────
 
   × Identifier `e0` has already been declared
@@ -10676,6 +10771,46 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │         interface Array<T> { x }
    ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts:2:5]
+ 1 │ {
+ 2 │     export { a } from "exportNamed";
+   ·     ──────
+ 3 │     export * from "exportStar";
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts:3:5]
+ 2 │     export { a } from "exportNamed";
+ 3 │     export * from "exportStar";
+   ·     ──────
+ 4 │     import { b } from "importNamed";
+   ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts:4:5]
+ 3 │     export * from "exportStar";
+ 4 │     import { b } from "importNamed";
+   ·     ──────
+ 5 │     import c = require("importEquals");
+   ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts:5:5]
+ 4 │     import { b } from "importNamed";
+ 5 │     import c = require("importEquals");
+   ·     ──────
+ 6 │     import "sideEffect";
+   ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDeclarationsInNonScopeBlock.ts:6:5]
+ 5 │     import c = require("importEquals");
+ 6 │     import "sideEffect";
+   ·     ──────
+ 7 │ }
+   ╰────
+
   × Identifier `Kettle` has already been declared
     ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleDuplicateIdentifiers.ts:20:14]
  19 │ 
@@ -10689,6 +10824,118 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·              ───┬──
     ·                 ╰── It can not be redeclared here
  25 │     member2 = 42;
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:3:5]
+ 2 │     namespace M { }
+ 3 │     export namespace N {
+   ·     ──────
+ 4 │         export interface I { }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:13:5]
+ 12 │ 
+ 13 │     export = M;
+    ·     ──────
+ 14 │ 
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:17:5]
+ 16 │     function foo() { }
+ 17 │     export * from "ambient";
+    ·     ──────
+ 18 │     export { foo };
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:18:5]
+ 17 │     export * from "ambient";
+ 18 │     export { foo };
+    ·     ──────
+ 19 │     export { baz as b } from "ambient";
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:19:5]
+ 18 │     export { foo };
+ 19 │     export { baz as b } from "ambient";
+    ·     ──────
+ 20 │     export default v;
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:20:5]
+ 19 │     export { baz as b } from "ambient";
+ 20 │     export default v;
+    ·     ──────
+ 21 │     export default class C { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:21:5]
+ 20 │     export default v;
+ 21 │     export default class C { }
+    ·     ──────
+ 22 │     export function bee() { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:22:5]
+ 21 │     export default class C { }
+ 22 │     export function bee() { }
+    ·     ──────
+ 23 │     import I = M;
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:23:5]
+ 22 │     export function bee() { }
+ 23 │     import I = M;
+    ·     ──────
+ 24 │     import I2 = require("foo");
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:24:5]
+ 23 │     import I = M;
+ 24 │     import I2 = require("foo");
+    ·     ──────
+ 25 │     import * as Foo from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:25:5]
+ 24 │     import I2 = require("foo");
+ 25 │     import * as Foo from "ambient";
+    ·     ──────
+ 26 │     import bar from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:26:5]
+ 25 │     import * as Foo from "ambient";
+ 26 │     import bar from "ambient";
+    ·     ──────
+ 27 │     import { baz } from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:27:5]
+ 26 │     import bar from "ambient";
+ 27 │     import { baz } from "ambient";
+    ·     ──────
+ 28 │     import "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext.ts:28:5]
+ 27 │     import { baz } from "ambient";
+ 28 │     import "ambient";
+    ·     ──────
+ 29 │ }
     ╰────
 
   × TS(1235): A namespace declaration is only allowed at the top level of a namespace or module.
@@ -10725,6 +10972,118 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  12 │     
     ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:3:5]
+ 2 │     namespace M { }
+ 3 │     export namespace N {
+   ·     ──────
+ 4 │         export interface I { }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:13:5]
+ 12 │ 
+ 13 │     export = M;
+    ·     ──────
+ 14 │ 
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:17:5]
+ 16 │     function foo() { }
+ 17 │     export * from "ambient";
+    ·     ──────
+ 18 │     export { foo };
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:18:5]
+ 17 │     export * from "ambient";
+ 18 │     export { foo };
+    ·     ──────
+ 19 │     export { baz as b } from "ambient";
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:19:5]
+ 18 │     export { foo };
+ 19 │     export { baz as b } from "ambient";
+    ·     ──────
+ 20 │     export default v;
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:20:5]
+ 19 │     export { baz as b } from "ambient";
+ 20 │     export default v;
+    ·     ──────
+ 21 │     export default class C { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:21:5]
+ 20 │     export default v;
+ 21 │     export default class C { }
+    ·     ──────
+ 22 │     export function bee() { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:22:5]
+ 21 │     export default class C { }
+ 22 │     export function bee() { }
+    ·     ──────
+ 23 │     import I = M;
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:23:5]
+ 22 │     export function bee() { }
+ 23 │     import I = M;
+    ·     ──────
+ 24 │     import I2 = require("foo");
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:24:5]
+ 23 │     import I = M;
+ 24 │     import I2 = require("foo");
+    ·     ──────
+ 25 │     import * as Foo from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:25:5]
+ 24 │     import I2 = require("foo");
+ 25 │     import * as Foo from "ambient";
+    ·     ──────
+ 26 │     import bar from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:26:5]
+ 25 │     import * as Foo from "ambient";
+ 26 │     import bar from "ambient";
+    ·     ──────
+ 27 │     import { baz } from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:27:5]
+ 26 │     import bar from "ambient";
+ 27 │     import { baz } from "ambient";
+    ·     ──────
+ 28 │     import "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:28:5]
+ 27 │     import { baz } from "ambient";
+ 28 │     import "ambient";
+    ·     ──────
+ 29 │ }
+    ╰────
+
   × TS(1235): A namespace declaration is only allowed at the top level of a namespace or module.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext2.ts:2:5]
  1 │ function blah () {
@@ -10757,6 +11116,118 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  10 │ │   
  11 │ ╰─▶     }
  12 │     
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:4:9]
+ 3 │         namespace M { }
+ 4 │         export namespace N {
+   ·         ──────
+ 5 │             export interface I { }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:14:9]
+ 13 │ 
+ 14 │         export = M;
+    ·         ──────
+ 15 │ 
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:18:9]
+ 17 │         function foo() { }
+ 18 │         export * from "ambient";
+    ·         ──────
+ 19 │         export { foo };
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:19:9]
+ 18 │         export * from "ambient";
+ 19 │         export { foo };
+    ·         ──────
+ 20 │         export { baz as b } from "ambient";
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:20:9]
+ 19 │         export { foo };
+ 20 │         export { baz as b } from "ambient";
+    ·         ──────
+ 21 │         export default v;
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:21:9]
+ 20 │         export { baz as b } from "ambient";
+ 21 │         export default v;
+    ·         ──────
+ 22 │         export default class C { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:22:9]
+ 21 │         export default v;
+ 22 │         export default class C { }
+    ·         ──────
+ 23 │         export function bee() { }
+    ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:23:9]
+ 22 │         export default class C { }
+ 23 │         export function bee() { }
+    ·         ──────
+ 24 │         import I = M;
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:24:9]
+ 23 │         export function bee() { }
+ 24 │         import I = M;
+    ·         ──────
+ 25 │         import I2 = require("foo");
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:25:9]
+ 24 │         import I = M;
+ 25 │         import I2 = require("foo");
+    ·         ──────
+ 26 │         import * as Foo from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:26:9]
+ 25 │         import I2 = require("foo");
+ 26 │         import * as Foo from "ambient";
+    ·         ──────
+ 27 │         import bar from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:27:9]
+ 26 │         import * as Foo from "ambient";
+ 27 │         import bar from "ambient";
+    ·         ──────
+ 28 │         import { baz } from "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:28:9]
+ 27 │         import bar from "ambient";
+ 28 │         import { baz } from "ambient";
+    ·         ──────
+ 29 │         import "ambient";
+    ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleElementsInWrongContext3.ts:29:9]
+ 28 │         import { baz } from "ambient";
+ 29 │         import "ambient";
+    ·         ──────
+ 30 │     }
     ╰────
 
   × TS(1235): A namespace declaration is only allowed at the top level of a namespace or module.
@@ -15614,6 +16085,12 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  18 │ };
     ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/typeOnlyExportAsIfBody.ts:1:11]
+ 1 │ if (true) export type {};
+   ·           ──────
+   ╰────
+
   × Cannot assign to 'eval' in strict mode
    ╭─[typescript/tsc/testdata/tests/cases/compiler/unaryOperatorsInStrictMode.ts:3:3]
  2 │ 
@@ -15882,6 +16359,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  9 │ 
    ╰────
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/varBlock.ts:11:22]
+ 10 │     class C {
+ 11 │         constructor (public c = 10);
+    ·                      ─────────────
+ 12 │     }
+    ╰────
+
   × TS(1039): Initializers are not allowed in ambient contexts.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/varBlock.ts:15:17]
  14 │ 
@@ -16049,6 +16534,30 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │     bing = true; // no error
    ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/withStatementCommonJsEmit.ts:3:12]
+ 2 │ 
+ 3 │ with (obj) export let a;
+   ·            ──────
+ 4 │ with (obj) export let d = 1;
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/withStatementCommonJsEmit.ts:4:12]
+ 3 │ with (obj) export let a;
+ 4 │ with (obj) export let d = 1;
+   ·            ──────
+ 5 │ with (obj) var local = 2;
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/withStatementCommonJsEmit.ts:7:5]
+ 6 │ with (obj) {
+ 7 │     export let e;
+   ·     ──────
+ 8 │ }
+   ╰────
+
   × 'with' statements are not allowed
    ╭─[typescript/tsc/testdata/tests/cases/compiler/withStatementCommonJsEmit.ts:3:1]
  2 │ 
@@ -16121,6 +16630,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                 ─
  3 │ 
    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientErrors.ts:17:22]
+ 16 │ // Ambient function with default parameter values
+ 17 │ declare function fn3(x = 3);
+    ·                      ─────
+ 18 │ 
+    ╰────
 
   × TS(1183): An implementation cannot be declared in ambient contexts.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientErrors.ts:20:24]
@@ -17421,6 +17938,22 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·          ╰── it cannot be redeclared here
  9 │ }
    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts:3:17]
+ 2 │     foo: string;
+ 3 │     constructor(x = 1); // error
+   ·                 ─────
+ 4 │     constructor() {
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts:10:17]
+  9 │     foo: string;
+ 10 │     constructor(x = 1); // error
+    ·                 ─────
+ 11 │     constructor() {
+    ╰────
 
   × TS(1090): 'readonly' modifier cannot appear on a parameter.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/readonlyInAmbientClass.ts:3:9]
@@ -19125,6 +19658,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Private identifiers are enforced at runtime, while accessibility modifiers only affect type checking, so using both is redundant.
 
+  × TS(18019): 'declare' modifier cannot be used with a private identifier.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:6:5]
+ 5 │     readonly #qux = 3;       // OK
+ 6 │     declare #what: number;   // Error
+   ·     ───────
+ 7 │ 
+   ╰────
+
   × TS(18010): An accessibility modifier cannot be used with a private identifier.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:8:5]
  7 │ 
@@ -20309,6 +20850,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·          ─
    ╰────
   help: Function name is required in function declaration or named export
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/controlFlow/dependentDestructuredVariablesNoCrash2.ts:3:11]
+ 2 │ 
+ 3 │ function ([undefined, unknown]: string | undefined = undefined)
+   ·           ────────────────────────────────────────────────────
+   ╰────
 
   × Unexpected token
    ╭─[typescript/tsc/testdata/tests/cases/conformance/controlFlow/dependentDestructuredVariablesNoCrash3.ts:3:95]
@@ -25373,6 +25921,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ let;
    ╰────
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/exportNonInitializedVariablesInIfThenStatementNoCrash1.ts:4:1]
+ 3 │ if (true)
+ 4 │ export const cssExports: CssExports;
+   · ──────
+ 5 │ export default cssExports;
+   ╰────
+
   × Missing initializer in const declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/exportNonInitializedVariablesInIfThenStatementNoCrash1.ts:4:14]
  3 │ if (true)
@@ -25721,6 +26277,22 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·               ╰── It can not be redeclared here
  18 │ 
     ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrors.ts:2:14]
+ 1 │ //Function overload signature with initializer
+ 2 │ function fn1(x = 3);
+   ·              ─────
+ 3 │ function fn1() { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+     ╭─[typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrors.ts:116:19]
+ 115 │ //Function overloads which use initializer expressions
+ 116 │ function initExpr(n = 13);
+     ·                   ──────
+ 117 │ function initExpr() { }
+     ╰────
 
   × TS(1016): A required parameter cannot follow an optional parameter.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrorsSyntax.ts:2:27]
@@ -28357,12 +28929,36 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Only 'readonly' modifier is allowed here.
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock1.ts:2:4]
+ 1 │ export function foo() {
+ 2 │    export var x = this;
+   ·    ──────
+ 3 │ }
+   ╰────
+
   × TS(1039): Initializers are not allowed in ambient contexts.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock2.ts:2:20]
  1 │ {
  2 │    declare var x = this;
    ·                    ────
  3 │ }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock3.ts:2:4]
+ 1 │ export function foo() {
+ 2 │    export function bar() {
+   ·    ──────
+ 3 │    }
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ErrorRecovery/parserModifierOnStatementInBlock4.ts:2:4]
+ 1 │ {
+ 2 │    export function bar() {
+   ·    ──────
+ 3 │    }
    ╰────
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
@@ -29209,6 +29805,37 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │ }
    ╰────
   help: No modifiers are allowed here.
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList14.ts:2:7]
+ 1 │ declare class C {
+ 2 │   foo(a = 1): void;
+   ·       ─────
+ 3 │ }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList15.ts:1:14]
+ 1 │ function foo(a = 4);
+   ·              ─────
+ 2 │ function foo(a, b) {}
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList16.ts:2:8]
+ 1 │ class C {
+ 2 │    foo(a = 4);
+   ·        ─────
+ 3 │    foo(a, b) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList17.ts:2:16]
+ 1 │ class C {
+ 2 │    constructor(a = 4);
+   ·                ─────
+ 3 │    constructor(a, b) { }
+   ╰────
 
   × TS(1015): A parameter cannot have a question mark and an initializer.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList2.ts:2:5]
@@ -31922,6 +32549,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Add an initializer (e.g. ` = undefined`) here
 
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/labeledStatements/labeledStatementExportDeclarationNoCrash1.ts:5:1]
+ 4 │ subTitle:
+ 5 │ export const title: string
+   · ──────
+   ╰────
+
   × Missing initializer in const declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/labeledStatements/labeledStatementExportDeclarationNoCrash1.ts:5:14]
  4 │ subTitle:
@@ -32891,6 +33525,54 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  38 │ }
     ╰────
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:24:6]
+ 23 │ interface I {
+ 24 │     (x = 1);
+    ·      ─────
+ 25 │     foo(x: number, y = 1);
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:25:20]
+ 24 │     (x = 1);
+ 25 │     foo(x: number, y = 1);
+    ·                    ─────
+ 26 │ }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:36:6]
+ 35 │ declare var a: {
+ 36 │     (x = 1);
+    ·      ─────
+ 37 │     foo(x = 1);
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:37:9]
+ 36 │     (x = 1);
+ 37 │     foo(x = 1);
+    ·         ─────
+ 38 │ }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers2.ts:4:14]
+ 3 │ 
+ 4 │ function foo(x = 2);
+   ·              ─────
+ 5 │ function foo(x = 1) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers2.ts:11:9]
+ 10 │ class C {
+ 11 │     foo(x = 2);
+    ·         ─────
+ 12 │     foo(x = 1) { }
+    ╰────
+
   × Expected function body
     ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers2.ts:20:8]
  19 │ var b = {
@@ -33528,6 +34210,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  98 │ type T23<out in T> = T;  // Error
     ╰────
   help: Remove the duplicate modifier.
+
+  × TS(1029): 'in' modifier must precede 'out' modifier.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/varianceAnnotations.ts:98:14]
+ 97 │ type T22<in out out T> = T;  // Error
+ 98 │ type T23<out in T> = T;  // Error
+    ·              ──
+ 99 │ 
+    ╰────
 
   × TS(1274): 'in' modifier can only appear on a type parameter of a class, interface or type alias.
      ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/varianceAnnotations.ts:100:21]

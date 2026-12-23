@@ -21,13 +21,13 @@ use rustc_hash::FxHashMap;
 
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::visitors::each_pattern_operand;
-use crate::react_compiler_hir::{
-    BlockKind, DeclarationId, HirFunction, InstructionKind, InstructionValue, ParamPattern, Place,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        BlockKind, DeclarationId, HirFunction, InstructionKind, InstructionValue, ParamPattern,
+        Place, environment::Environment, visitors::each_pattern_operand,
+    },
 };
-
-use crate::react_compiler_hir::environment::Environment;
 
 /// Format an InstructionKind variant name (matches TS `${kind}` interpolation).
 fn format_kind(kind: Option<InstructionKind>) -> &'static str {

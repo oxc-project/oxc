@@ -28,6 +28,24 @@ fn preserve_file_coverage_comment_when_typescript_import_is_removed() {
 }
 
 #[test]
+fn decorated_field_assignments_keep_property_key_annotations() {
+    let mut options = TransformOptions::default();
+    options.decorator.legacy = true;
+    options.assumptions.set_public_class_fields = true;
+    options.typescript.remove_class_fields_without_initializer = true;
+    let source = "class Foo {
+        @dec [/* @__KEY__ */ 'field'] = null;
+        @dec static [/* @__KEY__ */ 'shared'] = null;
+        @dec /* @__KEY__ */ 'literal' = null;
+    }";
+    let output = test_with_source_type(source, SourceType::ts(), &options).unwrap();
+    assert!(output.contains("this[/* @__KEY__ */ 'field'] = null;"), "{output}");
+    assert!(output.contains("this[/* @__KEY__ */ 'shared'] = null;"), "{output}");
+    assert!(output.contains("this[/* @__KEY__ */ 'literal'] = null;"), "{output}");
+    assert_eq!(output.matches("@__KEY__").count(), 3);
+}
+
+#[test]
 fn lowered_class_field_keeps_trailing_function_comment_inside_call() {
     // The lowered `_defineProperty(...)` call reuses the field's span. Without a `;` after the
     // field, the comment before the function's closing `}` sits at the call's `span.end - 1`.

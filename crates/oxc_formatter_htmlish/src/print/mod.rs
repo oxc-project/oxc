@@ -7,30 +7,29 @@ use oxc_formatter_core::{
     builders::{FormatOnce, FormatWith, group, space, text, token},
     write,
 };
-use oxc_htmlish_parser::{
-    Dialect,
-    ast::{Interpolation, NodeId, NodeKind},
-};
+use oxc_htmlish_parser::ast::{Interpolation, NodeId, NodeKind};
 
 use crate::{context::HtmlishFormatContext, rules::TemplateExpressions, tree::Tree};
 
 mod angular;
 mod astro;
 mod attribute;
-mod block;
 mod children;
 mod element;
 mod embed;
+mod quote;
+mod svelte;
 mod tag;
 mod text;
+mod value_lists;
 mod vue;
 
 pub use angular::JsInAngularTemplate;
 pub use astro::{AstroExpressionPosition, JsInAstroExpression};
-pub use embed::{CssInHtmlStyleAttribute, JsInHtmlEventHandler};
+pub use embed::{CssInHtmlStyleAttribute, JsAsModule, JsInHtmlEventHandler};
+pub use svelte::JsInSvelte;
 pub use vue::JsInVueTemplate;
 
-use block::write_block;
 use children::write_siblings;
 use element::write_element;
 use tag::{
@@ -82,6 +81,10 @@ pub fn write_root(f: &mut HtmlishFormatter<'_, '_>) {
         astro::jsx::write_template(t, skip, f);
         return;
     }
+    if let Some(order) = t.rules().svelte_sort_order {
+        write!(f, group(&format_with(|f| svelte::write_root_sorted(t, order, f))));
+        return;
+    }
     write!(
         f,
         group(&format_with(|f| {
@@ -95,17 +98,14 @@ fn write_child<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>
         write_node(t, id, f);
         return;
     }
-    let mut start = t[id].span.start as usize;
-    if opening_start_borrowed(t, id) {
-        start += opening_start_marker(t, id).len();
-    }
-    let mut end = end_with_content(t, id) as usize;
+    let start = t[id].span.start as usize;
+    let end = end_with_content(t, id) as usize;
     // Whoever borrows the closing `>` prints it,
-    // the parent included (DIVERGENCES.md#ignored-closing-end-once)
-    if closing_end_borrowed(t, id) {
-        end -= closing_end_marker(t, id).len();
-    }
-    let raw = t.source()[start..end].trim_ascii_end();
+    // the parent included (DIVERGENCES.md#ignored-closing-end-once),
+    // right after the rest of the end tag as written (`</b  >`)
+    let lent = if closing_end_borrowed(t, id) { closing_end_marker(t, id).len() } else { 0 };
+    let raw = &t.source()[start..end - lent];
+    let raw = if lent == 0 { raw.trim_ascii_end() } else { raw };
     write!(f, [opening_tag_prefix(t, id), text(raw), closing_tag_suffix(t, id)]);
 }
 
@@ -133,16 +133,17 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
             let expression = Interpolation::expression(item.span).slice(t.source());
             // Each its own type, borrowed as one
             let (vue, angular);
-            // Vue and Angular decode a character reference before they read the code: one to a quote, in a string it re-quotes,
-            // reads otherwise, so it prints as written (apps/oxfmt/DIVERGENCES.md#character-reference-in-code-as-written)
-            let decodes_quote = |dialect| Interpolation::decodes_quote(expression, dialect);
             let formatted: Option<&dyn Format<'a, _>> = match t.rules().template_expressions {
-                TemplateExpressions::Vue if !decodes_quote(Dialect::Vue) => {
+                TemplateExpressions::Vue => {
                     vue = vue::dispatch_interpolation(t, expression, f).map(format_ir);
                     vue.as_ref().map(|ir| ir as _)
                 }
-                TemplateExpressions::Angular if !decodes_quote(Dialect::Angular) => {
-                    angular = angular::format_interpolation(interpolation.angular.as_deref(), f);
+                TemplateExpressions::Angular => {
+                    angular = angular::format_interpolation(
+                        expression,
+                        interpolation.angular.as_deref(),
+                        f,
+                    );
                     angular.as_ref().map(|ir| ir as _)
                 }
                 // The parser reads `{{ }}` in Vue and Angular only
@@ -198,7 +199,7 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
             }
             write!(f, [opening_tag_prefix(t, id), text(written), closing_tag_suffix(t, id)]);
         }
-        NodeKind::AngularBlock(block) => write_block(t, id, block, f),
+        NodeKind::AngularBlock(block) => angular::write_block(t, id, block, f),
         NodeKind::AstroFrontmatter(frontmatter) => {
             write!(f, opening_tag_prefix(t, id));
             astro::write_frontmatter(t, id, *frontmatter, f);
@@ -210,6 +211,9 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
             write_closing_tag_end(t, id, f);
         }
         NodeKind::AstroChunk => unreachable!("a chunk is written by its expression"),
+        NodeKind::SvelteTag(tag) => svelte::write_tag(t, id, tag, f),
+        NodeKind::SvelteBlock(block) => svelte::write_block(t, id, *block, f),
+        NodeKind::SvelteBranch(branch) => svelte::write_branch(t, id, branch, f),
         NodeKind::Document => unreachable!("the root is written by `write_root`"),
     }
 }

@@ -163,8 +163,13 @@ what it changed in `PassChanges` (`src/state.rs`):
 - dropped direct `eval` calls;
 - dropped declarations of redeclared symbols.
 
-The `ctx.replace_*` and `ctx.drop_*` helpers fill this journal (the checklist is
-in [AGENTS.md](../AGENTS.md#semantic-bookkeeping-checklist)).
+The `ctx.replace_*` and `ctx.drop_*` helpers fill this
+journal (the checklist is in [AGENTS.md](../AGENTS.md#semantic-bookkeeping-checklist)).
+
+When an IIFE body moves into its caller, `ctx.dissolve_iife_scope` immediately
+clears `Function` and `Arrow` on the former wrapper's scope. Moved references
+keep their scope IDs and usage counts, but later checks in the same pass no
+longer see a function boundary that is absent from the AST.
 
 ### Facts may only over-approximate within a pass
 
@@ -191,8 +196,8 @@ Over-approximation is always safe: a symbol that looks more used than it is only
 keeps code that a later pass can still remove. Under-approximation is wrong code.
 If a reference or a `Read` flag disappears while the code that reads the symbol
 is still live, a later rewrite may remove the declaration or assignment it reads.
-This is why a rewrite must not delete references or clear flags mid-pass, and
-must add `Read` when it turns a plain assignment into a compound one.
+This is why a rewrite must not delete references or clear reference flags
+mid-pass, and must add `Read` when it turns a plain assignment into a compound one.
 
 ### The flush makes facts exact
 

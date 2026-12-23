@@ -229,7 +229,7 @@ fn write_combinator(
 }
 
 fn write_compound_selector<'a>(compound: &CompoundSelector<'a>, f: &mut CssFormatter<'_, 'a>) {
-    for child in &compound.children {
+    for child in compound.children {
         write_simple_selector(child, f);
     }
 }
@@ -407,7 +407,7 @@ fn write_attribute_selector<'a>(attribute: &AttributeSelector<'a>, f: &mut CssFo
         match value {
             // Unquoted values get quoted (Prettier's `quoteAttributeValue`).
             AttributeSelectorValue::Ident(ident) => {
-                let quote = f.options().single_quote.as_str();
+                let quote = f.options().quote_style.as_str();
                 let span = to_span(ident.span());
                 write!(f, [text(quote), text(source.text_for(&span)), text(quote)]);
             }
@@ -667,7 +667,7 @@ pub(super) fn write_keyframe_selector<'a>(
             // Only `from`/`to` lowercase (Prettier's `isKeyframeAtRuleKeywords`);
             // oxc-css-parser flags anything else as a recoverable error anyway.
             InterpolableIdent::Literal(lit) => {
-                let lower = lit.raw.cow_to_ascii_lowercase();
+                let lower = source.text_for(&to_span(lit.span)).cow_to_ascii_lowercase();
                 write!(f, text(arena_cow_str(&lower, f)));
             }
             // Interpolations reprint structurally:

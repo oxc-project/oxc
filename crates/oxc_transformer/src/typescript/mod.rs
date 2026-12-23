@@ -1,6 +1,7 @@
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
 use oxc_ast_visit::VisitJs;
+use oxc_semantic::{ReferenceFlags, Scoping};
 use oxc_span::Span;
 use oxc_str::Ident;
 use oxc_syntax::scope::ScopeId;
@@ -402,5 +403,15 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
 
     fn enter_catch_parameter(&mut self, node: &mut CatchParameter<'a>, ctx: &mut TraverseCtx<'a>) {
         self.annotations.enter_catch_parameter(node, ctx);
+    }
+}
+
+/// Mark reads in discarded expressions for the same bulk removal as type references.
+/// VisitJs skips type annotations, which already have the right flags.
+struct EraseReferences<'s>(&'s mut Scoping);
+
+impl<'a> VisitJs<'a> for EraseReferences<'_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        *self.0.get_reference_mut(ident.reference_id()).flags_mut() = ReferenceFlags::Type;
     }
 }

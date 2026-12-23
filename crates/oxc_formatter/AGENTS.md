@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible JS/TSX formatter (`oxfmt`'s Tier 1 backend), ported from [Biome](https://github.com/biomejs/biome)'s `biome_js_formatter`.
+JS/TSX formatter (`oxfmt`'s Tier 1 backend), ported from [Biome](https://github.com/biomejs/biome)'s `biome_js_formatter`.
 It turns a parsed AST into an IR ("Document") of `FormatElement`s, then prints that IR via the shared `oxc_formatter_core` Printer.
 
 The AST glue under `ast_nodes/generated/` comes from `tasks/ast_tools` (`just ast`).
@@ -97,26 +97,20 @@ Known gaps, left as is for their cost (loud: the host fails to compile the outpu
 
 Each kind's wrapper, checks and printing live in `print/embedded/`, one module per kind;
 a host's new use is a new policy of a kind (Astro's frontmatter is a `Program`), or a new `JsRoot` variant and module there (Svelte's `{@const}`).
-A host's syntax JS has not goes to JS as code the host's grammar has not, which prints as the host writes it (Angular's pipe as `(a) | new (~"name")((x))`, `JsEmbeddedIn::pipes`):
-its rules live in its module there (`print/embedded/host_pipe.rs`), each asked from one line where a generic printer decides (find them by `host_pipe::`), never for a file.
-A host's markup in the code (Astro's `{a && <b>x</b>}`) goes as an element of its own, and its IR, formatted first, as `format_to_ir`'s `preformatted`:
-the JSX printer writes the IR in place of the element, so every layout decision sees the real content (`print/embedded/host_markup.rs`).
-The host masks or rewrites its syntax so JS parses it, so a printer writing the code as written goes through `host_markup::verbatim` / `printed_pieces`:
-a slice of `source_text()` prints the mask, and nothing catches it.
-A host whose markup JSX reads as its own (Astro's `jsx`) states how it reads it (`JsEmbeddedIn::jsx_markup`), each a fact named by what the host reads, never by the host;
-their rules live in `print/embedded/` (`host_markup.rs`, `host_raw_text.rs`, `host_js_string.rs`), each asked from one line where a generic printer decides.
+A host's syntax or markup in the code (Angular's pipe, Astro's `{a && <b>x</b>}`) reaches JS masked as code it parses;
+its rules live in a `host_*` module there (see each module doc), each asked from one line where a generic printer decides (find them by `host_pipe::`, `host_markup::`, ...), never for a file.
+A host fact is named by what the host reads (`JsEmbeddedIn::jsx_markup`), never by the host.
+A printer writing the code as written goes through `host_markup::verbatim` / `printed_pieces`: a slice of `source_text()` prints the mask, and nothing catches it.
 
 An embedded expression's root prints with the parsed `Program` as its parent, skipping its `ExpressionStatement`,
 so no statement rule applies to it (no `;`, no ASI guard):
 
-- A rule tells the root's parent by `JsFormatContext::is_embedded_root`, the `Program` while an embedded expression formats: a file has none
-- A walk up the ancestors ends at the `Program` as in any file
-- No `AstNodes` variant of its own: one would cost every node, as `AstNodes::span` would no longer inline
+- A rule tells the root's parent by `JsFormatContext::is_embedded_root` (see its rustdoc); a walk up the ancestors ends at the `Program` as in any file
 - Where the root needs a rule of its own, it asks `is_embedded_root`, commented "An embedded expression's root" (find them by either)
 - A root the host reads as statements (`ExpressionRoot::reads_as_statements`) starts one, as an expression statement does (`parentheses::expression::starts_statement`):
   a leading `{`, `function`, `class` or `let[` prints in parens
 
-For now, Svelte is hosted (formatted) by Prettier, but `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`). See `apps/oxfmt` in details.
+For now, Svelte is formatted by Prettier, but its `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`), from `apps/oxfmt`'s `src/api/text_to_doc_api.rs`.
 
 ## Comments
 
@@ -164,8 +158,11 @@ Three token classes decide a comment's freedom of movement:
 - (3) Delimiter: a body's `{` `}`, a head's `(` `)`, a call's argument `(` `)` and type argument `<` `>`, the `}`-to-keyword gap.
   User content: comments keep their side of it (FORMATTER_POLICY's best-effort position, applied here: "Head-body and operator gaps (class 3)")
 
-Redundant expression parens are formatter-owned, not delimiters (FORMATTER_POLICY):
-a comment inside a dropped pair moves with the content's trailing run; a pair that survives keeps its comments inside (the keeps table below).
+Redundant expression parens are not delimiters: the formatter drops them and re-derives parens by its own rules, so any paren in the output is formatter-owned.
+
+- A comment inside a dropped pair moves with the content's trailing run, behind the terminator, even across a re-printed pair
+  - Never across a re-printed paren that ends up on its own line (the same-line comment keeps its line)
+- The source pair stays user content only where a sub-printer claims it and prints the comment inside (the keeps table below)
 
 ### Moving behind a terminator (class 1)
 
@@ -176,7 +173,7 @@ An own-line comment defers to the next leading pass and crosses only already-pri
 
 The only comment that stays before the `;` sits inside source parens that survive in the output;
 which parens survive is the keeps table in `print/semicolon.rs` (`keeps_trailing_comment_inside_parens`, prettier#19263), a measured compat table.
-The content bound for the move is the chain-leaf walk there (`assignment_chain_leaf_end`).
+The content bound for the move is the right edge walk there (`right_edge_leaf_end`).
 
 Site specifics: return/throw's same-line-prefix dangling split (`ReturnAndThrowStatement`),
 and the single-statement-body escape for deferred own-line comments in `Comments::get_trailing_comments` (`if (1) foo\n// c\n;`).
@@ -275,6 +272,9 @@ The second line of each item is the drift symptom.
 - keeps table: `keeps_trailing_comment_inside_parens` (statement side) ⇄ `write_trailing_comments_inside_parens` (expression side),
   plus its arrow-body slice `arrow_body_keeps_trailing_comment_inside_parens`
   - a comment silently lands elsewhere
+- right edge walk: `right_edge_leaf_end` (the content end above, `container_inlines`) ⇄ the printers leaving their right edge child's comments to the outermost trailing pass
+  (`write_right_edge` on a conditional's alternate, a binary's right operand and an arrow's expression body)
+  - a line comment in dropped parens breaks a group on the first pass only (not a fixpoint)
 - terminator set: `Comments::has_semicolon_or_closing_paren_in_range` (does the run move) ⇄ `lines_after_skipping_terminators` (deferred break measurement)
   - a deferred comment's blank lines miscounted
 - suppressed content end: `suppressed_statement_content_end` ⇄ the reprint's `;` sites (`FormatContentWithSemicolon` / `OptionalSemicolon`);
@@ -300,13 +300,6 @@ The second line of each item is the drift symptom.
 - `Comments::is_quiet` (the generated `fmt` fast path) ⇄ the bound of `get_trailing_comments` (the parent's end), `is_span_suppressed`, `classify_type_cast`
   - a comment near no other one is dropped or misplaced
 
-## No Prettier baseline
-
-Syntax Prettier rejects at the pin, so a rule of ours decides; re-check each at a pin bump.
-
-- An ambient module's attributes (`declare module "*.css" with { type: "css" }`, TS 7.1) print as an import's (`,`, a sole `type` never breaks): the same `WithClause` node (prettier/prettier#20531).
-  TS parses them as a type literal; switch to its layout if the AST ever becomes one
-
 ## Known issues
 
 Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
@@ -324,6 +317,17 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - An own-line block comment before a conditional's `?` (`cond` + break + `/* c */` + break + `? a : b`) prints after the `?` with the consequent on the next line, then joins on a second pass: not a fixpoint (Prettier too)
 - A trailing comment in a short JSX arrow body's parens (`x = (a) => (<div /> /* c */)`) or a `;`-less return argument whose parenthesized binary fits flat
   settles only on the second pass, not a fixpoint (shared with upstream): whether the parens survive is a group-fit decision, unknown when the content end is chosen (DIVERGENCES.md#paren-comment-fixpoint)
+- A line comment moved behind the `;` from dropped parens joins a line comment already there, merging two comments into one (Prettier too):
+  `x = (b // inner` + break + `); // outer` -> `x = b; // inner // outer`, a `return` argument too.
+  The fix keeps a break between them (the moved one, or the one already there, goes own-line)
+- A line comment in an arrow's assignment body parens (`x = () => (a = b // c` + break + `);`) prints outside the kept parens and breaks after `=>` on the first pass only, not a fixpoint (Prettier is stable there):
+  the right edge walk stops at that body per the keeps table (`arrow_body_keeps_trailing_comment_inside_parens`), which holds for block comments only
+- The right edge walk (`right_edge_leaf_end`) does not go into a TS `as` / `satisfies` type, and nothing handles the left edge,
+  so a line comment there settles only on the second pass, not a fixpoint (Prettier too):
+  `y = a + (b as (T // c` + break + `));` breaks after `y =`, `{(` + break + `// c` + break + `a) + b}` glues `a + b` after the comment in the container
+- A comment in dropped parens inside parens a node prints of its own stays inside them (`write_right_edge`), then moves past them on the second pass (Prettier too):
+  `(a + (b /* c */)).c` -> `(a + b /* c */).c` -> `(a + b) /* c */.c`.
+  Moving it on the first pass is right only where nothing outside moves it again: a `return`'s parens or a `;` do (`return !!(a & (b /* c */))` would not settle)
 
 ### Layout
 
@@ -333,6 +337,22 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   any other breaks inside itself, so `class X extends a.B<T> {}` overflows when neither `a.B` nor `<T>` can break (Prettier too).
   Moving it always is worse: a superclass breaking inside anyway only gets indented deeper (`extends Modal<` + break + ... + `>` + break + `{`).
   The fix moves it only when it then fits, a fits check in the class head
+
+### Embedded languages
+
+- A `${` split across embedded texts is escaped only when the two sit in one slice with tags between (`NextText::first`):
+  a JSX `$` then `{x}` in an html-in-js `<script type="text/babel">` (a fill soft line and interned content between) loses its `\`,
+  and so does a `{` after conditional content or a line suffix.
+  The fix escapes a `$` whenever a `{` may print next, looking into interned and `BestFitting` content (any variant):
+  a soft line, the end of interned content (shared, so no continuation to carry), conditional content and a line suffix count as may,
+  as an unneeded `\$` still reads `$`
+- Tailwind classes in a cooked template (html-in-js, an Angular `template`) are sorted at print time, after the IR is escaped:
+  a `\` or backtick in a class (`content-['\201C']`) prints unescaped.
+  The fix escapes the classes a dispatch added after sorting (a post-sort rewrite the host registers in the session),
+  or, with no core change, writes such a class list as escaped text, unsorted
+- Markdown-in-js doubles the backslashes before a backtick within one text only: a run split from its backtick across texts is not doubled.
+  The fix doubles them across texts adjacent with tags between; where it cannot tell (a soft line between), the template prints as written:
+  an unneeded doubling would change the Markdown, unlike an unneeded `\$`
 
 ## Verification
 

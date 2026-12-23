@@ -78,9 +78,9 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
                     // Type-only bindings (type aliases, interfaces) live in a separate
                     // declaration space, so a hoisted `var` must not merge into them.
                     if let Some(symbol_id) = builder.scoping.get_binding(scope_id, name)
-                        && let Some(symbol_id) = builder.check_redeclaration_with_binding(
-                            scope_id,
+                        && let Some(symbol_id) = builder.check_redeclaration(
                             Some(symbol_id),
+                            builder.hoisting_variables.get(&(scope_id, name)).copied(),
                             span,
                             name,
                             excludes,
@@ -174,6 +174,8 @@ impl<'a> Binder<'a> for Function<'a> {
             let mut includes = SymbolFlags::Function;
             if self.declare {
                 includes |= SymbolFlags::Ambient;
+            } else if self.body.is_none() {
+                includes |= SymbolFlags::FunctionOverloadSignature;
             }
             // A named function expression, so `check_redeclaration` can recognise its name binding
             // (e.g. `(function n(n) {})` - the parameter `n` is not a redeclaration of the name).
@@ -372,7 +374,7 @@ impl<'a> Binder<'a> for ImportNamespaceSpecifier<'a> {
 
 impl<'a> Binder<'a> for TSImportEqualsDeclaration<'a> {
     fn bind(&self, builder: &mut SemanticBuilder<'a>) {
-        declare_symbol_for_import_specifier(&self.id, false, builder);
+        declare_symbol_for_import_specifier(&self.id, self.import_kind.is_type(), builder);
     }
 }
 
@@ -447,7 +449,7 @@ impl<'a> Binder<'a> for TSNamespaceDeclaration<'a> {
     fn bind(&self, builder: &mut SemanticBuilder<'a>) {
         let id = &self.id;
         let instantiated =
-            get_module_instance_state(builder, self, builder.node_store.current_node_id)
+            get_module_instance_state(builder, self, builder.node_store.current_node_id())
                 .is_instantiated();
         let (mut includes, excludes) = if instantiated {
             (SymbolFlags::ValueModule, SymbolFlags::ValueModuleExcludes)

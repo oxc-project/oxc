@@ -445,10 +445,7 @@ fn compression_does_not_revisit_folded_computed_keys() {
     })
     .minify(&allocator, &mut program);
     let actual = Codegen::new().with_scoping(result.scoping).build(&program).code;
-    assert_eq!(
-        actual,
-        codegen("export const o = { foo_: 1 }; export const v = o.e;", SourceType::mjs())
-    );
+    assert_eq!(actual, codegen("export const o = { foo_: 1 }, v = o.e;", SourceType::mjs()));
 }
 
 #[test]

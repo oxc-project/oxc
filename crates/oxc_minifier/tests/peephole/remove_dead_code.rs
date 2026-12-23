@@ -134,6 +134,27 @@ fn test_remove_unused_labels() {
 }
 
 #[test]
+fn test_fold_do_while() {
+    test("do {} while (false)", "");
+    test("do { a(); b(); } while (void 0)", "a(), b();");
+    test(
+        "do { let x = f(); use(x, x); } while (0); use(x);",
+        "{ let x = f(); use(x, x); } use(x);",
+    );
+    test_same("do y(); while (check(), 0);");
+
+    // Only jumps targeting the do-while prevent unwrapping.
+    test("do { for (x of xs) if (x) break; } while (0);", "for (x of xs) if (x) break;");
+    test(
+        "do { switch (x) { case 1: f(); break; case 2: g(); } } while (0);",
+        "switch (x) { case 1: f(); break; case 2: g(); }",
+    );
+    test_same("do { try { if (x) break; } finally { cleanup(); } work(); } while (0);");
+    test_same("do { switch (x) { case 1: continue; case 2: f(); } g(); } while (0);");
+    test_same("outer: do { for (x of xs) if (x) continue outer; g(); } while (0);");
+}
+
+#[test]
 fn test_fold_useless_for() {
     test("for(;false;) { foo() }", "");
     test("for(;void 0;) { foo() }", "");
@@ -160,7 +181,7 @@ fn test_fold_dead_for_lexical_initializer() {
     for kind in ["let", "const"] {
         test_unused(
             &format!("function f(){{for({kind} x=console.log('effect');false;){{}}}} f();"),
-            "(function() { console.log('effect'); })();",
+            "console.log('effect');",
         );
         test(
             &format!("for ({kind} x = foo(); false; update()) {{ body(); }}"),
@@ -223,6 +244,9 @@ fn test_fold_try_statement() {
     test("try {} finally { let x = foo() }", "{ let x = foo() }");
     test("try {} catch (e) { foo() } finally { let x = bar() }", "{ let x = bar();}");
     test("try {} catch (e) { } finally {}", "");
+    test("try { foo() } finally {}", "foo()");
+    test("try { let x = foo() } finally {}", "{ let x = foo() }");
+    test("try { throw err } finally { 0 }", "throw err");
     test("try { foo() } catch (e) { bar() } finally {}", "try { foo() } catch { bar() }");
     test_same("try { foo() } catch { bar() } finally { baz() }");
 
@@ -243,7 +267,28 @@ fn test_fold_if_statement() {
     test("if (foo) {} else {}", "foo");
     test("if (false) {}", "");
     test("if (true) {}", "");
-    test("if (false) { var a; console.log(a) }", "if (0) var a");
+    test(
+        "function f(n, e, r, t) { if (n.kind, !0) return e.visitEachChild(n, r, t); }",
+        "function f(n, e, r, t) { return n.kind, e.visitEachChild(n, r, t); }",
+    );
+    test("if (check(), false) miss(); else throw error();", "throw check(), error();");
+    test("if (outer) if (check(), true) return value();", "if (outer) return check(), value();");
+    test_same_options_source_type(
+        "if (check(f), 1) function f() {}",
+        SourceType::script(),
+        &default_options(),
+    );
+    // `{ var f; function f() {} }` would be a SyntaxError.
+    test_same_options_source_type(
+        "if (1) function f() {} else var f; use(f);",
+        SourceType::script(),
+        &default_options(),
+    );
+    test("if (false) { var a; console.log(a) }", "var a");
+    test("if (false) var a; else b()", "var a; b()");
+    test("if (true) b(); else var a", "var a; b()");
+    test("if (x) if (0) var a; else b(); else c()", "if (x) { var a; b() } else c()");
+    test("for (;;) if (0) var a;", "for (;;) var a;");
     test_unused("if (false) { var a; console.log(a) }", "");
 }
 
@@ -270,12 +315,31 @@ fn test_remove_empty_static_block() {
 fn keep_module_syntax() {
     test_same("throw foo; export let bar");
     test_same("throw foo; export default bar");
+
+    // Without the declarations, `export { ... }` is a syntax error.
+    test_same("throw foo; let a = b(), { c } = d; export { a, c };");
+    test_same("throw foo; class A {} export { A as B };");
+    test_unused(
+        "throw foo; const a = b(), c = d(); class A {} var e = f(); export { c, e };",
+        "throw foo; const c = d(); export { c, e }; var e;",
+    );
+    // A `using` that no export names is still dead.
+    test("throw foo; using a = b(); export {};", "throw foo; export {};");
+    test_same("throw foo; using a = b(); export { a };");
+    test_same("throw foo; await using a = b(); export { a };");
 }
 
 #[test]
-fn remove_empty_spread_arguments() {
-    test("foo(...[])", "foo()");
-    test("new Foo(...[])", "new Foo()");
+fn keep_var_scopes_in_dead_code() {
+    // The `var` belongs to the callback. Declared outside, it would redeclare the `let`.
+    test(
+        "let a = b(); if (false) while (c(function () { var a = d(); return a + a; })) e(); f(a);",
+        "let a = b(); f(a);",
+    );
+    test(
+        "let a = b(); if (false) for (var i = () => { var a = d(); return a + a; };;) e(i); f(a, i);",
+        "let a = b(); var i; f(a, i);",
+    );
 }
 
 #[test]
@@ -285,9 +349,9 @@ fn remove_unreachable() {
     test("while(true) { throw a; unreachable;}", "for(;;) throw a");
     test("while(true) { return a; unreachable;}", "for(;;) return a");
 
-    // A kept function declaration (not a dead IIFE) so the unreachable `var a`
-    // after `return` is preserved under `unused: Keep`.
-    test("function f() { return; var a }", "function f() { return; var a }");
+    // A kept function declaration (not a dead IIFE) so `var a` is preserved under `unused: Keep`,
+    // while the redundant trailing `return;` is dropped.
+    test("function f() { return; var a }", "function f() { var a }");
     test_unused("(function () { return; var a })()", "");
 
     // https://github.com/rolldown/rolldown/issues/10184
@@ -309,7 +373,7 @@ fn remove_unreachable() {
     // hide that the block terminates.
     test(
         "function f() { { const a = g(); a.x = a; return a; function g() { return {} } } h(); }",
-        "function f() { { let a = function() { return {}; }(); return a.x = a, a; } }",
+        "function f() { { let a = {}; return a.x = a, a; } }",
     );
     test(
         "function f() { { const a = g(); return a.x = g(), a; function g() { return {} } } h(); }",

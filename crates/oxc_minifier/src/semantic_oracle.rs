@@ -15,9 +15,7 @@
 //!    list appears in the program. A violation means a site discarded a subtree
 //!    without a `drop_*` / `replace_*` helper (stale references silently block
 //!    optimizations), or the caller passed a `scoping` inconsistent with
-//!    `program`. References minted during the run are exempt: the capacity
-//!    guard (see `PassChanges::removed_references`) deliberately leaves a
-//!    same-pass mint-then-drop unmarked.
+//!    `program`.
 //! 3. **Reference flags**: a reference in a read position has
 //!    `ReferenceFlags::Read`, and a reference in a write position has
 //!    `ReferenceFlags::Write`. A rewrite that moves a reference into a new
@@ -96,7 +94,6 @@ pub fn assert_semantic_consistent(program: &Program<'_>, ctx: &mut TraverseCtx<'
     } = &mut ctx.state;
     let pass = journal.pass();
     live.clear();
-    let initial_references_len = live.capacity();
     let mut oracle = SemanticOracle {
         scoping,
         journal: &mut *journal,
@@ -165,7 +162,7 @@ pub fn assert_semantic_consistent(program: &Program<'_>, ctx: &mut TraverseCtx<'
         for &reference_id in reference_ids {
             let idx = reference_id.index();
             assert!(
-                idx >= initial_references_len || live.has_bit(idx),
+                live.has_bit(idx),
                 "semantic oracle ({pass}): under-prune: reference {idx} to `{}`{} is still in its \
                  resolved-references list but its node is gone from the program{} — a drop site \
                  bypassed the `drop_*` / `replace_*` helpers, or the caller passed a `scoping` \
@@ -263,10 +260,8 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
             At(it.span),
             self.journal.describe_reference(reference_id),
         );
-        // `contains` is false past capacity — the capacity guard
-        // (see `PassChanges::removed_references`).
         assert!(
-            !self.removed_references.contains(idx),
+            !self.removed_references.has_bit(idx),
             "semantic oracle ({}): over-prune: reference {idx} (`{}`) at {} is marked removed \
              but still appears in the live program{} — the drop helper was given a subtree \
              that stays in the program, or the node was moved out of it first",
@@ -276,9 +271,7 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
             self.journal.describe_reference(reference_id),
         );
         self.journal.record_span(reference_id, it.span);
-        if idx < self.live.capacity() {
-            self.live.set_bit(idx);
-        }
+        self.live.set_bit(idx);
     }
 
     fn visit_expression(&mut self, it: &Expression<'a>) {
@@ -398,7 +391,7 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
     }
 
     fn visit_binding_identifier(&mut self, it: &BindingIdentifier<'a>) {
-        let Some(symbol_id) = it.symbol_id.get() else { return };
+        let symbol_id = it.symbol_id();
         for symbol_id in
             redeclared_symbols(symbol_id, self.scoping, self.catch_parameter == Some(symbol_id))
         {

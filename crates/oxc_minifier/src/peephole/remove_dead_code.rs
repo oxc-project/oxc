@@ -5,12 +5,13 @@ use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js_mut};
 use oxc_ecmascript::{constant_evaluation::ConstantEvaluation, side_effects::MayHaveSideEffects};
+use oxc_semantic::ScopeFlags;
 use oxc_span::GetSpan;
 use oxc_str::Ident;
 
 use crate::{TraverseCtx, keep_var::KeepVar, symbol_metadata::FunctionSummary};
 
-use super::PeepholeOptimizations;
+use super::{PeepholeOptimizations, minimize_statements::Jump};
 
 /// Remove Dead Code from the AST.
 ///
@@ -73,105 +74,105 @@ impl<'a> PeepholeOptimizations {
     #[expect(clippy::float_cmp)]
     pub fn try_fold_if(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::IfStatement(if_stmt) = stmt else { return };
-        // Descend and remove `else` blocks first.
-        match &mut if_stmt.alternate {
-            Some(Statement::IfStatement(_)) => {
-                Self::try_fold_if(if_stmt.alternate.as_mut().unwrap(), ctx);
-            }
-            Some(Statement::BlockStatement(s)) if s.body.is_empty() => {
-                if_stmt.alternate = None;
-                ctx.notice_change();
-            }
-            Some(Statement::EmptyStatement(_)) => {
-                if_stmt.alternate = None;
-                ctx.notice_change();
-            }
-            _ => {}
+        if if_stmt.alternate.as_ref().is_some_and(Self::is_statement_empty) {
+            if_stmt.alternate = None;
+            ctx.notice_change();
         }
 
-        if let Some(boolean) = if_stmt.test.evaluate_value_to_boolean(ctx) {
-            let test_has_side_effects = if_stmt.test.may_have_side_effects(ctx);
-            // Use "1" and "0" instead of "true" and "false" to be shorter.
-            // And also prevent swapping consequent and alternate when `!0` is encountered.
-            //
-            // Idempotency: skip the rewrite when `if_stmt.test` is already the canonical
-            // numeric form (NumericLiteral 1.0 / 0.0). Without this gate, the typed
-            // `replace_expression` helper would re-record a mutation on every loop
-            // iteration (NumericLiteral 1.0 still evaluates to Some(true) via the line-73
-            // predicate), preventing fixed-point convergence.
-            if !test_has_side_effects
-                && !matches!(
-                    &if_stmt.test,
-                    Expression::NumericLiteral(n)
-                        if (boolean && n.value == 1.0) || (!boolean && n.value == 0.0)
-                )
-            {
-                let new_test = Expression::new_numeric_literal(
-                    if_stmt.test.span(),
-                    if boolean { 1.0 } else { 0.0 },
-                    None,
-                    ctx,
-                );
-                ctx.replace_expression(&mut if_stmt.test, new_test);
-            }
+        if if_stmt.alternate.is_none() && Self::is_statement_empty(&if_stmt.consequent) {
+            Self::fold_empty_if(stmt, ctx);
+            return;
+        }
+
+        let Some(boolean) = if_stmt.test.evaluate_value_to_boolean(ctx) else { return };
+        let test_has_side_effects = if_stmt.test.may_have_side_effects(ctx);
+        let value = f64::from(boolean);
+        if !test_has_side_effects
+            && !matches!(&if_stmt.test, Expression::NumericLiteral(n) if n.value == value)
+        {
+            let new_test = Expression::new_numeric_literal(if_stmt.test.span(), value, None, ctx);
+            ctx.replace_expression(&mut if_stmt.test, new_test);
+        }
+
+        let if_stmt = &mut **if_stmt;
+        let (live, mut dead) = if boolean {
+            (Some(&if_stmt.consequent), if_stmt.alternate.as_mut())
+        } else {
+            (if_stmt.alternate.as_ref(), Some(&mut if_stmt.consequent))
+        };
+        // A live branch that cares about scope (a sloppy-mode function declaration) can't
+        // share a block with other statements: `{ var f; function f() {} }` is a SyntaxError.
+        let live_cares_about_scope = live.is_some_and(Self::statement_cares_about_scope);
+        // `var`s declared in the dead branch still hoist, so their declarations are kept
+        // (without initializers) next to the live branch: `if (0) var a; else b()` becomes
+        // `var a; b()`.
+        let mut var_stmt = None;
+        if let Some(dead) = dead.as_deref_mut() {
             let mut keep_var = KeepVar::new();
-            if boolean {
-                if let Some(alternate) = &if_stmt.alternate {
-                    keep_var.visit_statement(alternate);
-                }
-            } else {
-                keep_var.visit_statement(&if_stmt.consequent);
-            }
-            let var_stmt = keep_var
+            keep_var.visit_statement(dead);
+            var_stmt = keep_var
                 .get_variable_declaration_statement(ctx)
                 .and_then(|stmt| Self::remove_unused_variable_declaration(stmt, ctx));
-            if let Some(var_stmt) = var_stmt {
-                // Idempotency: skip when the target slot is already in canonical KeepVar
-                // output shape (a `var` declaration whose declarators all lack initializers).
-                // On the next loop iteration `KeepVar` would re-extract the same names from
-                // that slot and produce a structurally-equivalent fresh allocation; routing
-                // through `replace_statement` would re-record a mutation indefinitely.
-                if boolean {
-                    let already_canonical =
-                        if_stmt.alternate.as_ref().is_some_and(Self::is_keep_var_canonical);
-                    if !already_canonical {
-                        if let Some(alternate) = if_stmt.alternate.as_mut() {
-                            ctx.replace_statement(alternate, var_stmt);
-                        } else {
-                            // `KeepVar` only produced a stmt because it visited the alternate,
-                            // so the alternate must be Some. Defensive fall-through preserves
-                            // historical behaviour: install it without dropping anything.
-                            if_stmt.alternate = Some(var_stmt);
-                            ctx.notice_change();
-                        }
-                    }
-                } else if !Self::is_keep_var_canonical(&if_stmt.consequent) {
-                    ctx.replace_statement(&mut if_stmt.consequent, var_stmt);
+            if live_cares_about_scope && (test_has_side_effects || var_stmt.is_some()) {
+                if let Some(var_stmt) = var_stmt
+                    && !Self::is_keep_var_canonical(dead)
+                {
+                    ctx.replace_statement(dead, var_stmt);
                 }
                 return;
             }
-            if test_has_side_effects {
-                if boolean {
-                    // Idempotent: `Option::take` only fires when the slot still holds a value.
-                    if let Some(old) = if_stmt.alternate.take() {
-                        ctx.drop_statement(&old);
-                    }
-                } else if !matches!(&if_stmt.consequent, Statement::EmptyStatement(_)) {
-                    // Idempotency: skip when consequent is already empty.
-                    let new_consequent =
-                        Statement::new_empty_statement(if_stmt.consequent.span(), ctx);
-                    ctx.replace_statement(&mut if_stmt.consequent, new_consequent);
+        }
+        if test_has_side_effects && live_cares_about_scope {
+            return;
+        }
+        if let Some(dead) = dead {
+            ctx.drop_statement(dead);
+        }
+        ctx.replace_statement_with(stmt, |stmt, ctx| {
+            let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
+            let IfStatement { span, mut test, consequent, alternate, .. } = if_stmt.unbox();
+            let live = if boolean { Some(consequent) } else { alternate };
+            let live = live.filter(|branch| !Self::is_statement_empty(branch));
+            let effects =
+                if !test_has_side_effects || Self::remove_unused_expression(&mut test, ctx) {
+                    ctx.drop_expression(&test);
+                    None
+                } else {
+                    Some(Statement::new_expression_statement(test.span(), test, ctx))
+                };
+            let body = match (effects, var_stmt, live) {
+                (None, None, None) => return Statement::new_empty_statement(span, ctx),
+                (Some(stmt), None, None) | (None, Some(stmt), None) | (None, None, Some(stmt)) => {
+                    return stmt;
                 }
-                return;
-            }
-            let new_stmt = if boolean {
-                if_stmt.consequent.take_in(ctx)
-            } else if let Some(alternate) = if_stmt.alternate.take() {
-                alternate
-            } else {
-                Statement::new_empty_statement(if_stmt.span, ctx)
+                (Some(a), Some(b), None) | (Some(a), None, Some(b)) | (None, Some(a), Some(b)) => {
+                    ArenaVec::from_array_in([a, b], ctx)
+                }
+                (Some(a), Some(b), Some(c)) => ArenaVec::from_array_in([a, b, c], ctx),
             };
-            ctx.replace_statement(stmt, new_stmt);
+            let scope_id = ctx.insert_scope_below_statements(&body, ScopeFlags::empty());
+            Statement::new_block_statement_with_scope_id(span, body, scope_id, ctx)
+        });
+    }
+
+    pub(super) fn fold_empty_if(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.replace_statement_with(stmt, |stmt, ctx| {
+            let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
+            let IfStatement { mut test, span, .. } = if_stmt.unbox();
+            if Self::remove_unused_expression(&mut test, ctx) {
+                ctx.drop_expression(&test);
+                Statement::new_empty_statement(span, ctx)
+            } else {
+                Statement::new_expression_statement(span, test, ctx)
+            }
+        });
+    }
+
+    pub(super) fn is_statement_empty(stmt: &Statement<'a>) -> bool {
+        match stmt {
+            Statement::BlockStatement(block_stmt) if block_stmt.body.is_empty() => true,
+            Statement::EmptyStatement(_) => true,
+            _ => false,
         }
     }
 
@@ -183,8 +184,7 @@ impl<'a> PeepholeOptimizations {
     fn is_keep_var_canonical(stmt: &Statement<'a>) -> bool {
         matches!(
             stmt,
-            Statement::VariableDeclaration(decl)
-                if decl.kind.is_var() && decl.declarations.iter().all(|d| d.init.is_none())
+            Statement::VariableDeclaration(decl) if decl.kind.is_var() && !decl.has_init()
         )
     }
 
@@ -406,6 +406,8 @@ impl<'a> PeepholeOptimizations {
                 ctx,
             );
             ctx.replace_statement(stmt, new_stmt);
+        } else if !ctx.is_tree_shake_only() {
+            Self::drop_trailing_jump_in_switch(switch_stmt, Jump::Break, ctx);
         } else if let Some(last_case) = switch_stmt.cases.last_mut()
             && let Some(Statement::BreakStatement(last_break)) = last_case.consequent.last()
             && last_break.label.is_none()
@@ -455,10 +457,15 @@ impl<'a> PeepholeOptimizations {
             }
         }
 
-        if let Some(finalizer) = &s.finalizer
-            && finalizer.body.is_empty()
-            && s.handler.is_some()
-        {
+        if s.finalizer.as_ref().is_some_and(|finalizer| finalizer.body.is_empty()) {
+            if s.handler.is_none() {
+                // Keep the original block so lexical declarations retain their scope.
+                ctx.replace_statement_with(stmt, |stmt, _ctx| {
+                    let Statement::TryStatement(s) = stmt else { unreachable!() };
+                    Statement::BlockStatement(s.unbox().block)
+                });
+                return;
+            }
             s.finalizer = None;
             ctx.notice_change();
         }
@@ -666,7 +673,8 @@ impl<'a> PeepholeOptimizations {
         if body_has_side_effects {
             return;
         }
-        let Some(symbol_id) = id.and_then(|id| id.symbol_id.get()) else { return };
+        let Some(id) = id else { return };
+        let symbol_id = id.symbol_id();
         let binding_scope_id = ctx.scoping().symbol_scope_id(symbol_id);
         let binding_scope_flags = ctx.scoping().scope_flags(binding_scope_id);
         // Redeclarations are span-only in semantic and create no references,
@@ -750,27 +758,10 @@ impl<'a> PeepholeOptimizations {
                 true
             }
             Ancestor::CallExpressionCallee(_) | Ancestor::TaggedTemplateExpressionTag(_) => {
-                match access_value {
-                    Expression::Identifier(id) => id.name == "eval" && ctx.is_global_reference(id),
-                    match_member_expression!(Expression) => true,
-                    // Example case: `(0, o?.f)()` (`this` is undefined) -> `(o?.f)()` (`this` is `o`)
-                    Expression::ChainExpression(chain) => {
-                        matches!(&chain.expression, match_member_expression!(ChainElement))
-                    }
-                    _ => false,
-                }
+                access_value.get_member_expr().is_some()
+                    || matches!(access_value, Expression::Identifier(id) if id.name == "eval" && ctx.is_global_reference(id))
             }
-            Ancestor::DecoratorExpression(_) => match access_value {
-                // Example case: `@((0, foo.bar))` (decorator `this` is `undefined`)
-                // -> `@(foo.bar)` (decorator `this` is `foo`)
-                match_member_expression!(Expression) => true,
-                // Example case: `@((0, foo?.bar))` (decorator `this` is `undefined`)
-                // -> `@(foo?.bar)` (decorator `this` is `foo`)
-                Expression::ChainExpression(chain) => {
-                    matches!(&chain.expression, match_member_expression!(ChainElement))
-                }
-                _ => false,
-            },
+            Ancestor::DecoratorExpression(_) => access_value.get_member_expr().is_some(),
             Ancestor::UnaryExpressionArgument(unary) => match unary.operator() {
                 UnaryOperator::Typeof => {
                     // Example case: `typeof (0, foo)` (error) -> `typeof foo` (no error)
@@ -781,20 +772,9 @@ impl<'a> PeepholeOptimizations {
                     }
                 }
                 UnaryOperator::Delete => {
-                    match access_value {
-                        // Example case: `delete (0, foo)` (no error) -> `delete foo` (error)
-                        Expression::Identifier(_)
-                        // Example case: `delete (0, foo.#a)` (no error) -> `delete foo.#a` (error)
-                        | Expression::PrivateFieldExpression(_)
-                        // Example case: `delete (0, foo.bar)` (noop) -> `delete foo.bar` (deletes bar)
-                        | Expression::ComputedMemberExpression(_)
-                        | Expression::StaticMemberExpression(_) => true,
-                        // Example case: `delete (0, foo?.bar)` (noop) -> `delete foo?.bar` (deletes bar)
-                        Expression::ChainExpression(chain) => {
-                            matches!(&chain.expression, match_member_expression!(ChainElement))
-                        }
-                        _ => false,
-                    }
+                    // Example case: `delete (0, foo?.bar)` (noop) -> `delete foo?.bar` (deletes bar)
+                    access_value.is_identifier_reference()
+                        || access_value.get_member_expr().is_some()
                 }
                 _ => false,
             },
@@ -864,17 +844,6 @@ impl<'a> PeepholeOptimizations {
         body.body.retain(|e| !matches!(e, ClassElement::StaticBlock(s) if s.body.is_empty()));
         if body.body.len() != len {
             ctx.notice_change();
-        }
-    }
-
-    pub fn remove_empty_spread_arguments(args: &mut ArenaVec<'a, Argument<'a>>) {
-        if args.len() != 1 {
-            return;
-        }
-        let Argument::SpreadElement(e) = &args[0] else { return };
-        let Expression::ArrayExpression(e) = &e.argument else { return };
-        if e.elements.is_empty() {
-            args.drain(..);
         }
     }
 }

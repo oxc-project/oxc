@@ -9,17 +9,21 @@
 //!
 //! Ported from TypeScript `src/ReactiveScopes/AlignMethodCallScopes.ts`.
 
-use std::cmp::{max, min};
-use std::mem::replace;
+use std::{
+    cmp::{max, min},
+    mem::replace,
+};
 
 use rustc_hash::FxHashMap;
 
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    EvaluationOrder, HirFunction, IdentifierId, InstructionValue, MutableRangeId, ScopeId,
+use crate::{
+    react_compiler_hir::{
+        EvaluationOrder, HirFunction, IdentifierId, InstructionValue, MutableRangeId, ScopeId,
+        environment::Environment,
+    },
+    react_compiler_ssa::enter_ssa::placeholder_function,
+    react_compiler_utils::DisjointSet,
 };
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
-use crate::react_compiler_utils::DisjointSet;
 
 // =============================================================================
 // Public API

@@ -245,7 +245,7 @@ if (x) {
 
 ### Variable Inlining
 
-**Module**: `inline.rs`, `minimize_statements.rs`
+**Module**: `inline.rs`, `inline_function.rs`, `minimize_statements.rs`
 **Size Impact**: Medium
 **Description**: Propagates known constants and inlines eligible single-use variables
 
@@ -257,6 +257,13 @@ console.log(x);
 // After
 console.log(5);
 ```
+
+`inline_function.rs` can move a single-use arrow to its call site, where
+[IIFE simplification](#iife-simplification) can fold the call. For `const` and
+`let`, the [no TDZ violation](./ASSUMPTIONS.md#no-tdz-violation) assumption
+allows a call inside a later function declaration. A hoisted function can
+observe a `var` binding as `undefined` before its initializer runs, so `var`
+arrows keep the same ordering restrictions as `var` function expressions.
 
 ### Switch Statement Optimization
 
@@ -271,9 +278,38 @@ folding is dispatched from `peephole/mod.rs`.
 
 ### IIFE Simplification
 
-**Module**: `substitute_alternate_syntax.rs`
+**Module**: `iife.rs`
 **Description**: Simplifies eligible immediately invoked function expressions,
-including empty bodies and parameterless single-expression arrow functions.
+including empty bodies and arrows and ordinary functions with a single
+expression or return. For example, `(function () { log() })()` becomes
+`log()` as a statement and `(log(), void 0)` when its result is used.
+For nonempty bodies, parameters must be plain identifiers. Unused arguments
+still run left to right before the body: `(x => log())(first(), second())`
+becomes `first(), second(), log()`. A directly returned parameter can forward
+the last argument (`(x => x)(read())` becomes `read()`) or `void 0` if omitted.
+Single-use primitive literals can also move into the body: `(x => log(x))(1)`
+becomes `log(1)`. When only one parameter is used, its argument can move to
+the first operation in the body if all later arguments are primitive literals.
+For example, `(x => x.run())(read())` becomes `read().run()`, but
+`(x => log(x))(read())` stays wrapped because `read()` must run before the
+lookup of `log`.
+Spread arguments are supported only for empty bodies.
+Ordinary functions keep their wrapper when the expression depends on the
+function's name, `this`, `arguments`, `new.target`, or direct `eval`. Nested
+arrows inherit those bindings; nested ordinary functions have their own.
+
+A standalone IIFE can become a block that binds simple parameters with
+`let`. Omitted parameters start as `undefined` on each invocation, including
+inside loops. Extra arguments run after the supplied parameter initializers
+and before the body. For example, `(x => { if (!x) throw fail(); save(x) })(read(), extra())`
+becomes `{ let x = read(); extra(); if (!x) throw fail(); save(x) }`.
+If a body declaration would shadow a name in an argument, the body keeps
+its own nested block.
+
+A standalone call discards the final return value but keeps its effects.
+For a directly returned call, the block must end in a `return` so execution
+cannot fall through into the caller. The inliner keeps wrappers with
+`var`, early returns, directives or direct `eval`.
 
 ## Ideas for Further Optimization
 

@@ -10,9 +10,7 @@ function Component(t0) {
 	const { x, y, z } = t0;
 	let t1;
 	if ($[0] !== x) {
-		t1 = () => {
-			log(x);
-		};
+		t1 = _temp(x);
 		$[0] = x;
 		$[1] = t1;
 	} else {
@@ -21,9 +19,7 @@ function Component(t0) {
 	const effectEvent = useEffectEvent(t1);
 	let t2;
 	if ($[2] !== y) {
-		t2 = (z_0) => {
-			log(y, z_0);
-		};
+		t2 = _temp2(y);
 		$[2] = y;
 		$[3] = t2;
 	} else {
@@ -32,9 +28,7 @@ function Component(t0) {
 	const effectEvent2 = useEffectEvent(t2);
 	let t3;
 	if ($[4] !== effectEvent) {
-		t3 = () => {
-			effectEvent();
-		};
+		t3 = _temp3(effectEvent);
 		$[4] = effectEvent;
 		$[5] = t3;
 	} else {
@@ -50,9 +44,7 @@ function Component(t0) {
 	useEffect(t3, t4);
 	let t5;
 	if ($[7] !== effectEvent2 || $[8] !== z) {
-		t5 = () => {
-			effectEvent2(z);
-		};
+		t5 = _temp4(effectEvent2, z);
 		$[7] = effectEvent2;
 		$[8] = z;
 		$[9] = t5;
@@ -68,4 +60,24 @@ function Component(t0) {
 		t6 = $[11];
 	}
 	useEffect(t5, t6);
+}
+function _temp4(effectEvent2, z) {
+	return () => {
+		effectEvent2(z);
+	};
+}
+function _temp3(effectEvent) {
+	return () => {
+		effectEvent();
+	};
+}
+function _temp2(y) {
+	return (z_0) => {
+		log(y, z_0);
+	};
+}
+function _temp(x) {
+	return () => {
+		log(x);
+	};
 }

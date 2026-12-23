@@ -1,6 +1,6 @@
 {
   "name": "oxc-parser",
-  "version": "0.162.0",
+  "version": "0.164.0",
   "description": "Oxc Parser Node API",
   "keywords": [
     "ast",
@@ -81,7 +81,6 @@
     "@oxc-project/types": "workspace:^"
   },
   "devDependencies": {
-    "@codspeed/vitest-plugin": "^6.0.0",
     "@emnapi/core": "catalog:",
     "@emnapi/runtime": "catalog:",
     "@napi-rs/cli": "catalog:",

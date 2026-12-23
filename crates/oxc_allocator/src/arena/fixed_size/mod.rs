@@ -6,9 +6,11 @@
 //!
 //! [`Arena::from_fixed_size_block`] constructs an [`Arena`] which uses an existing fixed-size block.
 //! [`Arena::fixed_size_block_ptr`] gets pointer to the block of a fixed-size [`Arena`].
-//! [`Arena::fixed_size_id`] and [`Arena::fixed_size_is_double_owned_flag`] access metadata stored
-//! in the block's `ChunkFooter`.
+//! [`Arena::fixed_size_id`] accesses metadata stored in the block's `ChunkFooter`.
 //! They are the same on all platforms.
+//!
+//! On all platforms, a fixed-size [`Arena`] never allocates at the very start of its block
+//! (see `MIN_CHUNK_START_OFFSET`).
 //!
 //! Allocating directly from the system bypasses any registered alternative global allocator
 //! (e.g. Mimalloc in linter). Mimalloc complains that it cannot serve allocations with high alignment,
@@ -90,13 +92,32 @@ mod system;
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
 use system::dealloc_fixed_size_arena_chunk;
 
+/// Offset within a fixed-size block of the lowest address that the `Arena`'s chunk can start at.
+///
+/// The `Arena` never allocates in the first `MIN_CHUNK_START_OFFSET` bytes of its block.
+/// So no allocation is at the very start of the block. The block is aligned on `BLOCK_ALIGN` (4 GiB),
+/// so the bottom 32 bits of a pointer to any allocation in the block are never 0.
+///
+/// `CHUNK_ALIGN` is the smallest offset which keeps the start of the chunk aligned on `CHUNK_ALIGN`.
+///
+/// On Linux and Windows, the chunk grows downwards as more memory is committed. Once the whole block is committed,
+/// the chunk starts `MIN_CHUNK_START_OFFSET` bytes into the block (see `vm.rs`).
+pub const MIN_CHUNK_START_OFFSET: usize = CHUNK_ALIGN;
+
 // `ChunkFooter` lives in the last `CHUNK_FOOTER_SIZE` bytes of the block and must be aligned on `CHUNK_ALIGN` (16).
 // `BLOCK_SIZE` and `CHUNK_FOOTER_SIZE` are both multiples of `CHUNK_ALIGN`.
+//
+// Chunk starts at least `MIN_CHUNK_START_OFFSET` bytes into the block. `MIN_CHUNK_START_OFFSET`
+// must be a multiple of `CHUNK_ALIGN`, so start of the chunk is aligned on `CHUNK_ALIGN`,
+// and must leave room for the `ChunkFooter`.
 const _: () = {
     assert!(BLOCK_SIZE > 0);
     assert!(BLOCK_SIZE.is_multiple_of(CHUNK_ALIGN));
     assert!(BLOCK_SIZE >= CHUNK_FOOTER_SIZE);
     assert!(CHUNK_FOOTER_SIZE.is_multiple_of(CHUNK_ALIGN));
+    assert!(MIN_CHUNK_START_OFFSET > 0);
+    assert!(MIN_CHUNK_START_OFFSET.is_multiple_of(CHUNK_ALIGN));
+    assert!(BLOCK_SIZE - CHUNK_FOOTER_SIZE >= MIN_CHUNK_START_OFFSET);
 };
 
 impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
@@ -170,21 +191,6 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // with a valid `ChunkFooter`
         let footer = unsafe { self.current_chunk_footer_ptr.get().unwrap_unchecked().as_ref() };
         footer.id
-    }
-
-    /// Get reference to `is_double_owned` flag of this fixed-size [`Arena`].
-    ///
-    /// # SAFETY
-    ///
-    /// This [`Arena`] must have been created with [`Arena::new_fixed_size`] or [`Arena::from_fixed_size_block`].
-    pub unsafe fn fixed_size_is_double_owned_flag(&self) -> &AtomicBool {
-        // SAFETY: Caller guarantees this is a fixed-size `Arena`, so it has a current chunk,
-        // with a valid `ChunkFooter`. The `ChunkFooter` lives as long as the `Arena`,
-        // so the returned `&AtomicBool` lives as long as the borrow of `&self`.
-        unsafe {
-            let footer_ptr = self.current_chunk_footer_ptr.get().unwrap_unchecked();
-            ChunkFooter::is_double_owned_flag(footer_ptr)
-        }
     }
 }
 
@@ -375,9 +381,10 @@ mod tests {
         let arena = Arena::new_fixed_size(0).unwrap();
         let footer_ptr = arena.current_chunk_footer_ptr.get().unwrap();
 
-        // Add a 2nd owner of the block
-        // SAFETY: `arena` was created with `Arena::new_fixed_size`
-        let is_double_owned_flag = unsafe { arena.fixed_size_is_double_owned_flag() };
+        // Add a 2nd owner of the block.
+        // SAFETY: `footer_ptr` points to `arena`'s `ChunkFooter`,
+        // and the reference is not used after `arena` is dropped.
+        let is_double_owned_flag = unsafe { ChunkFooter::is_double_owned_flag(footer_ptr) };
         let was_double_owned = is_double_owned_flag.swap(true, Ordering::SeqCst);
         assert!(!was_double_owned);
 
@@ -410,10 +417,12 @@ mod tests {
         let arena = Arena::new_fixed_size(0).unwrap();
         // SAFETY: `arena` was created with `Arena::new_fixed_size`
         let block_ptr = unsafe { arena.fixed_size_block_ptr() };
+        let footer_ptr = arena.current_chunk_footer_ptr.get().unwrap();
 
-        // Add a 2nd owner of the block
-        // SAFETY: `arena` was created with `Arena::new_fixed_size`
-        let is_double_owned_flag = unsafe { arena.fixed_size_is_double_owned_flag() };
+        // Add a 2nd owner of the block.
+        // SAFETY: `footer_ptr` points to the block's `ChunkFooter`, which is not freed until both owners
+        // have released the block, and the reference is not used after that.
+        let is_double_owned_flag = unsafe { ChunkFooter::is_double_owned_flag(footer_ptr) };
         let was_double_owned = is_double_owned_flag.swap(true, Ordering::SeqCst);
         assert!(!was_double_owned);
 
@@ -427,8 +436,6 @@ mod tests {
         // The 2nd owner holds one of the block's ownerships, and transfers it to `owner`.
         // No other `Arena` using the block exists. No references to data in the block exist.
         let owner: Arena = unsafe { Arena::from_fixed_size_block(block_ptr) };
-        // SAFETY: `owner` was created with `Arena::from_fixed_size_block`
-        let is_double_owned_flag = unsafe { owner.fixed_size_is_double_owned_flag() };
         assert!(!is_double_owned_flag.load(Ordering::SeqCst));
         write_to_arena(&owner);
 

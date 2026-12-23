@@ -2,7 +2,7 @@
 
 ## Testing parser behavior
 
-Parser syntax regressions should usually be tested through coverage fixtures, not Rust unit tests in this crate.
+Check grammar changes against the relevant specification and update `oxc_ast` if needed. Cover new syntax and diagnostic regressions with conformance fixtures.
 
 Before adding a `misc` fixture, check whether the case is already covered by the normal `just coverage` suites. Do not duplicate coverage from Test262, Babel, TypeScript, or another existing fixture.
 
@@ -18,26 +18,26 @@ Put valid syntax that must parse successfully in `pass/`, and invalid syntax or 
 If the regression fixes a tracked OXC issue, name the fixture after the issue. Otherwise, choose a short descriptive name for the syntax or diagnostic category:
 
 ```text
-tasks/coverage/misc/pass/oxc-12345.ts
-tasks/coverage/misc/fail/oxc-12345.js
+tasks/coverage/misc/pass/oxc-10159.js
+tasks/coverage/misc/fail/oxc-10159.js
 tasks/coverage/misc/fail/missing-conditional-alternative.js
 ```
 
-Run a focused parser coverage case with:
+Follow the [coverage setup](../../tasks/coverage/README.md) first. Even filtered runs need the TypeScript reference baselines.
+
+From the repository root, run both fixtures for issue 10159. Check that `parser_misc` reports one positive and one negative case passing:
 
 ```sh
-cargo coverage parser --filter misc/pass/oxc-12345.ts
-cargo coverage parser --filter misc/fail/oxc-12345.js
+cargo coverage parser --filter oxc-10159.js
 ```
 
-Run all parser coverage with:
+For parser changes, run full parser conformance and check the allocation snapshots:
 
 ```sh
 cargo coverage parser
+just allocs
 ```
 
 ## When to use crate tests
 
-Use Rust tests in `crates/oxc_parser` only for parser API behavior, lexer internals, or focused implementation details that cannot be represented as a source fixture.
-
-Do not add ordinary syntax or diagnostic regressions there when a `tasks/coverage/misc` fixture can cover the behavior.
+Do not add parser or lexer unit tests unless the user explicitly requests them. Reserve those tests for parser API behavior, lexer internals, or implementation details that cannot be represented as a source fixture.

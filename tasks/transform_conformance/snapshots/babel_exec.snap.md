@@ -1,226 +1,37 @@
-commit: ab263aa5
+commit: 3b0ad9e9
 
-node: v26.12.1
+node: v26.15.1
 
-Passed: 363 of 629 (57.71%)
+Passed: 530 of 656 (80.79%)
 
 Failures:
 
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-context-name-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-context-name-exec.test.js:11
-  @dec static accessor a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-context-name-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-nested-class-redeclares-private-name-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-nested-class-redeclares-private-name-exec.test.js:10
-      accessor #x = 2;
-               ^^
-
-SyntaxError: Unexpected identifier '#x'
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-nested-class-redeclares-private-name-exec.test.js:12:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-private-exec.test.js:21
-  @dec accessor #a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-public-exec.test.js:21
-  @dec accessor a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-static-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-static-private-exec.test.js:21
-  @dec static accessor #a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-static-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-static-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-static-public-exec.test.js:21
-  @dec static accessor a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-static-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-static-public-this-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-static-public-this-exec.test.js:3
-  static accessor x;
-                  ^
-
-SyntaxError: Unexpected identifier 'x'
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-static-public-this-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-private-exec.test.js:3
-  accessor #a;
-           ^^
-
-SyntaxError: Unexpected identifier '#a'
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-public-exec.test.js:3
-  accessor a;
-           ^
-
-SyntaxError: Unexpected identifier 'a'
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-static-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-static-private-exec.test.js:3
-  static accessor #a;
-                  ^^
-
-SyntaxError: Unexpected identifier '#a'
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-static-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-static-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-static-public-exec.test.js:3
-  static accessor a;
-                  ^
-
-SyntaxError: Unexpected identifier 'a'
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors--to-es2015-undecorated-static-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors-context-name-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors-context-name-exec.test.js:11
-  @dec static accessor a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors-context-name-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors-static-public-inherited-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors-static-public-inherited-exec.test.js:3
-  static accessor x;
-                  ^
-
-SyntaxError: Unexpected identifier 'x'
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-accessors-static-public-inherited-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-ctx-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-ctx-exec.test.js:6
-@dec class A {}
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-ctx-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-decorator-access-modified-classes-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-decorator-access-modified-classes-exec.test.js:16
-@decorateB @decorateA class Target {}
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-decorator-access-modified-classes-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-decorator-access-modified-fields-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-decorator-access-modified-fields-exec.test.js:8
-@classDec class C {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-decorator-access-modified-fields-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-decorator-access-modified-methods-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-decorator-access-modified-methods-exec.test.js:8
-@classDec class C {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-decorator-access-modified-methods-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-inheritance-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-inheritance-exec.test.js:7
-@dec1 class Bar {}
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-inheritance-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-initializers-exec.test.js:8
-@dec1 class Foo {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-exec.test.js:7
-@dec class Foo {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-exec.test.js:10:15
-
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-block-super-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-block-super-exec.test.js:34
-      @dec class B extends idFactory("B") {
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-block-super-exec.test.js:12:15
+TypeError: _superPropGet(...) is not a function
+    at [Symbol.iterator] (./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-block-super-exec.test.js:56:61)
+    at [Symbol.iterator].next (<anonymous>)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-block-super-exec.test.js:62:14
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-block-super-exec.test.js:25:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-decorator-initializer-this-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-decorator-initializer-this-exec.test.js:18
-@dec class Foo {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-decorator-initializer-this-exec.test.js:10:15
+AssertionError: expected [Function replaced] to be [Function Foo] // Object.is equality
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-decorator-initializer-this-exec.test.js:59:20
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-decorator-initializer-this-exec.test.js:27:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-installed-on-correct-class-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-installed-on-correct-class-exec.test.js:8
-@dec class Foo {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-installed-on-correct-class-exec.test.js:10:15
+AssertionError: expected false to be true // Object.is equality
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-installed-on-correct-class-exec.test.js:54:19
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-installed-on-correct-class-exec.test.js:29:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-environment-super-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-environment-super-exec.test.js:34
-      @dec class B extends idFactory("B") {
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-environment-super-exec.test.js:12:15
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at B.iter (./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-environment-super-exec.test.js:52:28)
+    at iter.next (<anonymous>)
+    at [Symbol.iterator] (./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-environment-super-exec.test.js:68:24)
+    at [Symbol.iterator].next (<anonymous>)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-environment-super-exec.test.js:71:14
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-environment-super-exec.test.js:31:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-instance-element-super-assumption-ignoreFunctionLength-exec.test.js
 Error: Transform error
@@ -228,22 +39,17 @@ Error: Transform error
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-instance-element-super-assumption-ignoreFunctionLength-exec.test.js:13:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-instance-element-super-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-instance-element-super-exec.test.js:14
-  @dec class Foo extends class {} {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-instance-element-super-exec.test.js:10:15
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at Foo.method (./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-instance-element-super-exec.test.js:35:5)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-instance-element-super-exec.test.js:82:15
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-method-private-instance-element-super-exec.test.js:37:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-private-instance-element-access-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-private-instance-element-access-exec.test.js:10
-  @dec class Foo {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-private-instance-element-access-exec.test.js:10:15
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-private-instance-element-access-exec.test.js:208:3
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-private-instance-element-access-exec.test.js:35:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-private-instance-element-destructuring-exec.test.js
 Error: Transform error
@@ -251,107 +57,33 @@ Error: Transform error
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-private-instance-element-destructuring-exec.test.js:13:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-property-super-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-property-super-exec.test.js:34
-      @dec class B extends idFactory("B") {
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-property-super-exec.test.js:12:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-this-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-this-exec.test.js:4
-@(() => Bar) class Foo {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-this-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-with-expr-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-with-expr-exec.test.js:7
-const Foo = @dec class Bar {
-            ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-with-expr-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-ctx-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-ctx-exec.test.js:6
-@dec class A {}
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-ctx-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-decorator-access-modified-classes-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-decorator-access-modified-classes-exec.test.js:16
-@decorateB @decorateA class Target {}
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-decorator-access-modified-classes-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-decorator-access-modified-fields-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-decorator-access-modified-fields-exec.test.js:8
-@classDec class C {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-decorator-access-modified-fields-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-decorator-access-modified-methods-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-decorator-access-modified-methods-exec.test.js:8
-@classDec class C {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-decorator-access-modified-methods-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-expressions-named-evaluation-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-expressions-named-evaluation-exec.test.js:12
-const __vite_ssr_export_default__ = @dec class {};
-                                    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at createScript (node:vm:270:10)
-    at Object.runInThisContext (node:vm:318:10)
-    at VitestModuleRunner.directRequest (./node_modules/vite/dist/node/module-runner.js:1288:80)
-    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
-    at async VitestModuleRunner.cachedRequest (./node_modules/vite/dist/node/module-runner.js:1195:73)
+TypeError: _superPropGet(...) is not a function
+    at [Symbol.iterator] (./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-property-super-exec.test.js:59:109)
+    at [Symbol.iterator].next (<anonymous>)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-property-super-exec.test.js:66:14
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-property-super-exec.test.js:29:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-block-super-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-block-super-exec.test.js:23
-      @dec class B extends idFactory("B") {
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-block-super-exec.test.js:10:15
+TypeError: _superPropGet(...) is not a function
+    at [Symbol.iterator] (./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-block-super-exec.test.js:46:61)
+    at [Symbol.iterator].next (<anonymous>)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-block-super-exec.test.js:52:14
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-block-super-exec.test.js:25:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-elements-super-this-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-elements-super-this-exec.test.js:7
-      static accessor ["x" + hint] = hint + "Super" + ".x";
-                      ^
-
-SyntaxError: Unexpected token '['
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-elements-super-this-exec.test.js:10:15
+AssertionError: expected 'ASuper.x,A.x,BSuper.x,B.x,,C.x' to be 'ASuper.x,A.x,BSuper.x,B.x,CSuper.x,C.x' // Object.is equality
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-elements-super-this-exec.test.js:83:25
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-elements-super-this-exec.test.js:37:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-environment-super-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-environment-super-exec.test.js:23
-      @dec class B extends idFactory("B") {
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-environment-super-exec.test.js:10:15
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at B.iter (./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-environment-super-exec.test.js:30:24)
+    at iter.next (<anonymous>)
+    at [Symbol.iterator] (./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-environment-super-exec.test.js:58:24)
+    at [Symbol.iterator].next (<anonymous>)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-environment-super-exec.test.js:61:14
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-environment-super-exec.test.js:31:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-instance-element-super-assumption-ignoreFunctionLength-exec.test.js
 Error: Transform error
@@ -359,22 +91,17 @@ Error: Transform error
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-instance-element-super-assumption-ignoreFunctionLength-exec.test.js:13:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-instance-element-super-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-instance-element-super-exec.test.js:14
-  @dec class Foo extends class {} {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-instance-element-super-exec.test.js:10:15
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at Foo.method (./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-instance-element-super-exec.test.js:35:5)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-instance-element-super-exec.test.js:82:15
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-method-private-instance-element-super-exec.test.js:37:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-private-instance-element-access-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-private-instance-element-access-exec.test.js:10
-  @dec class Foo {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-private-instance-element-access-exec.test.js:10:15
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-private-instance-element-access-exec.test.js:208:3
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-private-instance-element-access-exec.test.js:35:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-private-instance-element-destructuring-exec.test.js
 Error: Transform error
@@ -382,1129 +109,28 @@ Error: Transform error
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-private-instance-element-destructuring-exec.test.js:13:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-property-super-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-property-super-exec.test.js:23
-      @dec class B extends idFactory("B") {
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-property-super-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-computed-keys-same-ast-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-computed-keys-same-ast-exec.test.js:14
-  @dec [getKey()]() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-computed-keys-same-ast-exec.test.js:10:15
+TypeError: _superPropGet(...) is not a function
+    at [Symbol.iterator] (./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-property-super-exec.test.js:49:109)
+    at [Symbol.iterator].next (<anonymous>)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-property-super-exec.test.js:56:14
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes-replacement-static-property-super-exec.test.js:29:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-computed-keys-same-value-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-computed-keys-same-value-exec.test.js:11
-    @dec [getKey()]() {
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-computed-keys-same-value-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-method-and-field-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-method-and-field-exec.test.js:10
-  @dec a = 123;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-method-and-field-exec.test.js:10:15
+AssertionError: expected [Function] to throw an error
+    at Proxy.methodWrapper (./node_modules/chai/index.js:1737:25)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-computed-keys-same-value-exec.test.js:47:4
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-computed-keys-same-value-exec.test.js:25:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-methods-with-same-key-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-methods-with-same-key-exec.test.js:8
-    @dec a() {
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-methods-with-same-key-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-context-name-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-context-name-exec.test.js:11
-  @dec static a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-context-name-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-private-exec.test.js:9
-  @dec #a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-public-exec.test.js:9
-  @dec a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-static-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-static-private-exec.test.js:9
-  @dec static #a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-static-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-static-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-static-public-exec.test.js:9
-  @dec static a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields--to-es2015-static-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields-context-name-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields-context-name-exec.test.js:11
-  @dec static a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-fields-context-name-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-context-name-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-context-name-exec.test.js:11
-  @dec static get a() {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-context-name-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-private-exec.test.js:13
-  @dec get #a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-public-exec.test.js:13
-  @dec get a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-static-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-static-private-exec.test.js:13
-  @dec static get #a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-static-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-static-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-static-public-exec.test.js:13
-  @dec static get a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters--to-es2015-static-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-private-exec.test.js:18
-  @dec get #a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-public-exec.test.js:18
-  @dec get a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-static-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-static-private-exec.test.js:18
-  @dec static get #a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-static-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-static-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-static-public-exec.test.js:18
-  @dec static get a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-and-setters--to-es2015-static-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-context-name-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-context-name-exec.test.js:11
-  @dec static get a() {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-getters-context-name-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-context-name-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-context-name-exec.test.js:11
-  @dec static a() {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-context-name-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-async-and-generator-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-async-and-generator-exec.test.js:4
-  @(function(fn) {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-async-and-generator-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-exec.test.js:12
-  @dec #a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-with-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-with-initializers-exec.test.js:13
-  @dec #a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-with-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-public-exec.test.js:12
-  @dec a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-public-with-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-public-with-initializers-exec.test.js:13
-  @dec a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-public-with-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-private-exec.test.js:12
-  @dec static #a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-private-with-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-private-with-initializers-exec.test.js:13
-  @dec static #a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-private-with-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-public-exec.test.js:12
-  @dec static a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-public-with-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-public-with-initializers-exec.test.js:13
-  @dec static a() {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-static-public-with-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods-context-name-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods-context-name-exec.test.js:11
-  @dec static a() {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods-context-name-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods-private-async-and-generator-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods-private-async-and-generator-exec.test.js:4
-  @(function(fn) {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods-private-async-and-generator-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-and-method-decorators-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-and-method-decorators-exec.test.js:12
-new @dec class C1 {
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-and-method-decorators-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-and-property-decorators-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-and-property-decorators-exec.test.js:12
-new @dec class C1 {
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-and-property-decorators-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-in-for-loop-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-in-for-loop-exec.test.js:8
-      @noop [i];
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-in-for-loop-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-underscore-property-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-underscore-property-exec.test.js:7
-    @noopFactory() static _ = "B";
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-class-underscore-property-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-ctx-access-public-other-this-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-ctx-access-public-other-this-exec.test.js:9
-  @dec static accessor a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-ctx-access-public-other-this-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-arguments-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-arguments-exec.test.js:10
-      @decFactory(arguments) #p;
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-arguments-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-new-target-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-new-target-exec.test.js:10
-      @decFactory(new.target) #p;
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-new-target-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-private-environment-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-private-environment-exec.test.js:20
-        @(capture((_) => _.#X, (_) => _.#x), dummy) method() {}
-        ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-private-environment-exec.test.js:16:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-super-getter-setter-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-super-getter-setter-exec.test.js:18
-        @(super.setter = super.getter, noop) p;
-        ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-super-getter-setter-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-super-property-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-super-property-exec.test.js:8
-        @(receivedName = super.name, noop) p;
-        ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-super-property-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-this-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-this-exec.test.js:11
-        @decFactory(this.name) #p;
-        ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-this-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-yield-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-yield-exec.test.js:6
-      @(yield 1, noop) method() {}
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-yield-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-yield-private-super-property-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-yield-private-super-property-exec.test.js:16
-        @(yield* super.id((_) => _.#X), dummy) method() {}
-        ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-decorator-evaluation-yield-private-super-property-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initField-existing-derived-constructor-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initField-existing-derived-constructor-exec.test.js:20
-    @deco accessor foo = 42;
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initField-existing-derived-constructor-exec.test.js:12:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initProto-existing-derived-constructor-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initProto-existing-derived-constructor-exec.test.js:20
-    @deco method() {}
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initProto-existing-derived-constructor-exec.test.js:12:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initializer-property-ignored-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initializer-property-ignored-exec.test.js:17
-  @decorator accessor x;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initializer-property-ignored-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initializer-timing-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initializer-timing-exec.test.js:10
-  @dec1 foo() {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-initializer-timing-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-invalid-non-callable-decorators-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-invalid-non-callable-decorators-exec.test.js:9
-  expect(() => @nonCallable class {}).toThrow("A decorator must be a function");
-               ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-invalid-non-callable-decorators-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-leaked-context-addInitializer-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-leaked-context-addInitializer-exec.test.js:12
-    @callCapturedFunc @decMethod m() {}
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-leaked-context-addInitializer-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-leaked-context-addInitializer-throw-2-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-leaked-context-addInitializer-throw-2-exec.test.js:9
-    @decMethod m() {}
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-leaked-context-addInitializer-throw-2-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-leaked-context-addInitializer-throw-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-leaked-context-addInitializer-throw-exec.test.js:9
-    @decMethod m() {}
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-leaked-context-addInitializer-throw-exec.test.js:10:15
+AssertionError: expected [Function] to throw an error
+    at Proxy.methodWrapper (./node_modules/chai/index.js:1737:25)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-methods-with-same-key-exec.test.js:41:4
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-duplicated-keys--to-es2015-methods-with-same-key-exec.test.js:23:7
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-outer-class-binding-mutated-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-outer-class-binding-mutated-exec.test.js:22
-    @capture(() => K) @assertUninitialized(() => K) [(capture(() => K), assertUninitialized(() => K))];
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-outer-class-binding-mutated-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-private-name-in-class-decorator-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-private-name-in-class-decorator-exec.test.js:5
-    @(_x) class B extends A {
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-private-name-in-class-decorator-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-this-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-this-exec.test.js:10
-@o1.dec @dec @o2.dec class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-this-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-class-in-for-loop-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-class-in-for-loop-exec.test.js:8
-      @noop [i];
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-class-in-for-loop-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-class-not-available-during-decorators-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-class-not-available-during-decorators-exec.test.js:7
-@dec(() => {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-class-not-available-during-decorators-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-class-underscore-property-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-class-underscore-property-exec.test.js:7
-    @noopFactory() static _ = "B";
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-class-underscore-property-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-ctx-access-public-other-this-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-ctx-access-public-other-this-exec.test.js:9
-  @dec static accessor a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-ctx-access-public-other-this-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-arguments-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-arguments-exec.test.js:10
-      @decFactory(arguments) #p;
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-arguments-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-new-target-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-new-target-exec.test.js:10
-      @decFactory(new.target) #p;
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-new-target-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-private-environment-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-private-environment-exec.test.js:17
-        @(capture((_) => _.#X, (_) => _.#x), dummy) method() {}
-        ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-private-environment-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-super-getter-setter-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-super-getter-setter-exec.test.js:18
-        @(super.setter = super.getter, noop) p;
-        ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-super-getter-setter-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-super-property-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-super-property-exec.test.js:8
-        @(receivedName = super.name, noop) p;
-        ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-super-property-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-this-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-this-exec.test.js:11
-        @decFactory(this.name) #p;
-        ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-this-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-yield-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-yield-exec.test.js:6
-      @(yield 1, noop) method() {}
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-yield-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-yield-private-super-property-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-yield-private-super-property-exec.test.js:15
-        @(yield* super.id((_) => _.#X), dummy) method() {}
-        ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-decorator-evaluation-yield-private-super-property-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-initField-existing-derived-constructor-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-initField-existing-derived-constructor-exec.test.js:19
-    @deco accessor foo = 42;
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-initField-existing-derived-constructor-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-initProto-existing-derived-constructor-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-initProto-existing-derived-constructor-exec.test.js:19
-    @deco method() {}
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-initProto-existing-derived-constructor-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-initializer-property-ignored-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-initializer-property-ignored-exec.test.js:17
-  @decorator accessor x;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-initializer-property-ignored-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-invalid-non-callable-decorators-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-invalid-non-callable-decorators-exec.test.js:9
-  expect(() => @nonCallable class {}).toThrow("A decorator must be a function");
-               ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-invalid-non-callable-decorators-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-outer-class-binding-mutated-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-outer-class-binding-mutated-exec.test.js:22
-    @capture(() => K) @assertUninitialized(() => K) [(capture(() => K), assertUninitialized(() => K))];
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-outer-class-binding-mutated-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-private-name-in-class-decorator-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-private-name-in-class-decorator-exec.test.js:8
-    @(A.#x) class B extends A {
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-private-name-in-class-decorator-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-this-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-this-exec.test.js:15
-@o1.dec @dec @o2.dec @(o4.o().dec) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc-this-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-initializers-fields-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-initializers-fields-exec.test.js:34
-@logClassDecoratorRun(0, 19, 21) @logClassDecoratorRun(1, 18, 20) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-initializers-fields-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-initializers-setters-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-initializers-setters-exec.test.js:42
-@logClassDecoratorRun(0, 11, 13) @logClassDecoratorRun(1, 10, 12) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-initializers-setters-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-method-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-method-initializers-exec.test.js:37
-@logClassDecoratorRun(0, 19, 21) @logClassDecoratorRun(1, 18, 20) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-method-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-static-accessor-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-static-accessor-initializers-exec.test.js:27
-@logClassDecoratorRun(0, 19, 29) @logClassDecoratorRun(1, 18, 28) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-static-accessor-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-static-method-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-static-method-initializers-exec.test.js:37
-@logClassDecoratorRun(0, 19, 29) @logClassDecoratorRun(1, 18, 28) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-accessor-static-method-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-class-decorators-without-element-decorators-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-class-decorators-without-element-decorators-exec.test.js:14
-  @classDec1(log) @classDec2(log) class C {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-class-decorators-without-element-decorators-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-decorators-evaluation-with-this-caching-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-decorators-evaluation-with-this-caching-exec.test.js:15
-  @fn() @obj.prop.foo method() {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-decorators-evaluation-with-this-caching-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-field-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-field-exec.test.js:14
-@logDecoratorRun(0, 21) @logDecoratorRun(1, 20) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-field-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-field-initializers-after-methods-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-field-initializers-after-methods-exec.test.js:3
-@((x) => x) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-field-initializers-after-methods-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-initializers-and-static-blocks-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-initializers-and-static-blocks-exec.test.js:138
-@classDec1 @classDec2 class Foo extends (log.push("extends"), Object) {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-initializers-and-static-blocks-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-initializers-exec.test.js:17
-@logDecoratorRun(0, 35, 45) @logDecoratorRun(1, 34, 44) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-method-initializers-field-value-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-method-initializers-field-value-exec.test.js:44
-    @methodDec1 @methodDec2 method() {}
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-method-initializers-field-value-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-static-accessor-method-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-static-accessor-method-initializers-exec.test.js:37
-@logClassDecoratorRun(0, 19, 29) @logClassDecoratorRun(1, 18, 28) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-static-accessor-method-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-static-field-initializers-after-methods-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-static-field-initializers-after-methods-exec.test.js:3
-@((x) => x) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-static-field-initializers-after-methods-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-init-and-set-consistent-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-init-and-set-consistent-exec.test.js:23
-  @minusTwo @timesFour accessor bar = 5;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-init-and-set-consistent-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-initializers-fields-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-initializers-fields-exec.test.js:34
-@logClassDecoratorRun(0, 19, 21) @logClassDecoratorRun(1, 18, 20) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-initializers-fields-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-initializers-setters-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-initializers-setters-exec.test.js:42
-@logClassDecoratorRun(0, 11, 13) @logClassDecoratorRun(1, 10, 12) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-initializers-setters-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-method-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-method-initializers-exec.test.js:37
-@logClassDecoratorRun(0, 19, 21) @logClassDecoratorRun(1, 18, 20) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-method-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-static-accessor-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-static-accessor-initializers-exec.test.js:27
-@logClassDecoratorRun(0, 19, 29) @logClassDecoratorRun(1, 18, 28) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-static-accessor-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-static-method-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-static-method-initializers-exec.test.js:37
-@logClassDecoratorRun(0, 19, 29) @logClassDecoratorRun(1, 18, 28) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-accessor-static-method-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-class-decorators-without-element-decorators-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-class-decorators-without-element-decorators-exec.test.js:14
-  @classDec1(log) @classDec2(log) class C {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-class-decorators-without-element-decorators-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-exec.test.js:14
-@logDecoratorRun(0, 21) @logDecoratorRun(1, 20) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-exec.test.js:3
-@((x) => x) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-private-exec.test.js:4
-  @((_, { addInitializer }) => {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-initializers-and-static-blocks-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-initializers-and-static-blocks-exec.test.js:138
-@classDec1 @classDec2 class Foo extends (log.push("extends"), Object) {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-initializers-and-static-blocks-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-initializers-exec.test.js:17
-@logDecoratorRun(0, 35, 45) @logDecoratorRun(1, 34, 44) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-method-initializers-field-value-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-method-initializers-field-value-exec.test.js:44
-    @methodDec1 @methodDec2 method() {}
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-method-initializers-field-value-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-static-accessor-method-initializers-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-static-accessor-method-initializers-exec.test.js:37
-@logClassDecoratorRun(0, 19, 29) @logClassDecoratorRun(1, 18, 28) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-static-accessor-method-initializers-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-static-field-initializers-after-methods-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-static-field-initializers-after-methods-exec.test.js:3
-@((x) => x) class A {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-static-field-initializers-after-methods-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-accessor-decorator-return-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-accessor-decorator-return-exec.test.js:15
-  @returnsNull accessor a;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-accessor-decorator-return-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-add-initializer-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-add-initializer-exec.test.js:6
-  @decWithInitializer(null) static m() {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-add-initializer-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-class-decorator-return-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-class-decorator-return-exec.test.js:6
-expect(() => @returnsNull class {}).toThrow("class decorators must return a function or undefined");
-             ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-class-decorator-return-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-field-decorator-return-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-field-decorator-return-exec.test.js:7
-  @returnsNull m() {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-field-decorator-return-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-getter-decorator-return-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-getter-decorator-return-exec.test.js:7
-  @returnsNull get p() {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-getter-decorator-return-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-method-decorator-return-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-method-decorator-return-exec.test.js:7
-  @returnsNull p;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-method-decorator-return-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-setter-decorator-return-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-setter-decorator-return-exec.test.js:7
-  @returnsNull set p(v) {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-runtime-errors--to-es2015-invalid-setter-decorator-return-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-context-name-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-context-name-exec.test.js:11
-  @dec static set a(v) {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-context-name-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-private-exec.test.js:13
-  @dec set #a(v) {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-public-exec.test.js:13
-  @dec set a(v) {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-static-private-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-static-private-exec.test.js:13
-  @dec static set #a(v) {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-static-private-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-static-public-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-static-public-exec.test.js:13
-  @dec static set a(v) {
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters--to-es2015-static-public-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters-context-name-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters-context-name-exec.test.js:11
-  @dec static set a(v) {}
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-setters-context-name-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-typescript-computed-key-ts-as-expression-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-typescript-computed-key-ts-as-expression-exec.test.js:10
-    @noopFactory(0) #p;
-    ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-typescript-computed-key-ts-as-expression-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-typescript-member-expression-decorator-declare-field-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-typescript-member-expression-decorator-declare-field-exec.test.js:7
-  @lib.dec(() => Example) target = 2;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-typescript-member-expression-decorator-declare-field-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-typescript-member-expression-decorator-multiple-fields-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-typescript-member-expression-decorator-multiple-fields-exec.test.js:6
-@lib.dec() class Example {
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-typescript-member-expression-decorator-multiple-fields-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-class-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-class-exec.test.js:6
-@dec class A {}
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-class-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-element-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-element-exec.test.js:7
-  @dec foo;
-  ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-element-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-subclass-no-super-decorators-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-subclass-no-super-decorators-exec.test.js:9
-@dec(3) class A extends B {}
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-subclass-no-super-decorators-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-subclass-super-decorators-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-subclass-super-decorators-exec.test.js:8
-@dec(2) class B {}
-^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-metadata-subclass-super-decorators-exec.test.js:10:15
+AssertionError: expected function to throw an error, but it didn't
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-outer-class-binding-mutated-exec.test.js:49:18
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-misc--to-es2015-outer-class-binding-mutated-exec.test.js:25:7
 
 ./fixtures/babel/babel-plugin-transform-arrow-functions-test-fixtures-arrow-functions-implicit-var-arguments-exec.test.js
 AssertionError: expected undefined to strictly equal 1
@@ -1533,32 +159,10 @@ TypeError: Cannot destructure property 'b' of 'undefined' as it is undefined.
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-async-to-generator-test-fixtures-async-to-generator-async-complex-params-exec.test.js:8:5
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-async-to-generator-test-fixtures-async-to-generator-async-complex-params-exec.test.js:15:7
 
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-nested-class-super-call-in-decorator-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-nested-class-super-call-in-decorator-exec.test.js:11
-      @(super()) hello;
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-nested-class-super-call-in-decorator-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-nested-class-super-property-in-accessor-key-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-nested-class-super-property-in-accessor-key-exec.test.js:12
-      accessor [super.toString()] = "hello";
-               ^
-
-SyntaxError: Unexpected token '['
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-nested-class-super-property-in-accessor-key-exec.test.js:10:15
-
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-nested-class-super-property-in-decorator-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-nested-class-super-property-in-decorator-exec.test.js:12
-      @(super.dec) hello;
-      ^
-
-SyntaxError: Invalid or unexpected token
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-nested-class-super-property-in-decorator-exec.test.js:10:15
+./fixtures/babel/babel-plugin-transform-async-to-generator-test-fixtures-regression-fn-name-parenthesized-exec.test.js
+AssertionError: expected '' to be 'f' // Object.is equality
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-async-to-generator-test-fixtures-regression-fn-name-parenthesized-exec.test.js:5:16
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-async-to-generator-test-fixtures-regression-fn-name-parenthesized-exec.test.js:15:7
 
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-instance-new-target-exec.test.js
 AssertionError: expected [ Array(5) ] to deeply equal [ undefined, undefined, …(3) ]
@@ -1625,17 +229,40 @@ TypeError: Cannot read properties of undefined (reading 'bind')
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-loose-parenthesized-optional-member-call-with-transform-exec.test.js:76:11
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-loose-parenthesized-optional-member-call-with-transform-exec.test.js:19:7
 
+./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at _classPrivateFieldGet2 (./npm/runtime/src/helpers/esm/classPrivateFieldGet2.js:3:16)
+    at Function.get (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:8:9)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:77:32
+    at Array.map (<anonymous>)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:77:14
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:19:7
+
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js
 AssertionError: expected function to throw an error, but it didn't
     at Foo.test (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:67:8)
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:167:5
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:17:7
 
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-member-tagged-template-exec.test.js
-AssertionError: expected { Object: [Function Object], …(144), …(6) } to be [Function Foo] // Object.is equality
-    at Foo.test (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-member-tagged-template-exec.test.js:7:64)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-member-tagged-template-exec.test.js:15:11
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-member-tagged-template-exec.test.js:15:7
+./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at _classPrivateFieldGet2 (./npm/runtime/src/helpers/esm/classPrivateFieldGet2.js:3:16)
+    at Foo.instance (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js:8:9)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js:28:11
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js:17:7
+
+./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-static-strict-mode-exec.test.js
+AssertionError: expected { Object: [Function Object], …(144), …(6) } to be undefined
+    at A.test (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-static-strict-mode-exec.test.js:4:17)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-static-strict-mode-exec.test.js:14:2
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-static-strict-mode-exec.test.js:13:7
+
+./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-computed-strict-mode-exec.test.js
+AssertionError: expected [ { …(145), …(6) }, …(2) ] to deeply equal [ undefined, undefined, undefined ]
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-computed-strict-mode-exec.test.js:25:19
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-computed-strict-mode-exec.test.js:15:7
 
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-computed-toPrimitive-exec.test.js
 AssertionError: expected [Function] to throw error including '@@toPrimitive must return a primitive…' but got 'Cannot convert object to primitive va…'
@@ -1653,12 +280,31 @@ AssertionError: expected [Function Foo] to be undefined
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-instance-new-target-exec.test.js:12:15
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-instance-new-target-exec.test.js:15:7
 
+./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-static-strict-mode-exec.test.js
+AssertionError: expected { Object: [Function Object], …(144), …(6) } to be undefined
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-static-strict-mode-exec.test.js:22:17
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-static-strict-mode-exec.test.js:15:7
+
+./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-ts-exec-exec.test.js
+./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-ts-exec-exec.test.js:17
+      this.#x++,
+          ^
+
+SyntaxError: Private field '#x' must be declared in an enclosing class
+    at new Script (node:vm:118:7)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-ts-exec-exec.test.js:18:15
+
 ./fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-private-methods-access-exec.test.js
 TypeError: attempted to use private field on non-instance
     at _classPrivateFieldBase (./npm/runtime/src/helpers/esm/classPrivateFieldLooseBase.js:2:44)
     at getFoo (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-private-methods-access-exec.test.js:6:16)
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-private-methods-access-exec.test.js:7:2
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-private-methods-access-exec.test.js:15:7
+
+./fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-strict-mode-exec.test.js
+AssertionError: expected { Object: [Function Object], …(144), …(6) } to be undefined
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-strict-mode-exec.test.js:19:18
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-strict-mode-exec.test.js:13:7
 
 ./fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-assignment-shadowed-block-scoped-bindings-exec.test.js
 ReferenceError: Cannot access 'a' before initialization
@@ -1809,6 +455,17 @@ TypeError: "#privateFieldValue" is write-only
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsSymbols-get-only-setter-exec.test.js:11:9
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsSymbols-get-only-setter-exec.test.js:21:7
 
+./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-misc-strict-mode-classes-exec.test.js
+AssertionError: expected { Object: [Function Object], …(144), …(6) } to be undefined
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-misc-strict-mode-classes-exec.test.js:37:20
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-misc-strict-mode-classes-exec.test.js:19:7
+
+./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-misc-strict-mode-exec.test.js
+AssertionError: expected 1 to be 1 // Object.is equality
+    at A.test (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-misc-strict-mode-exec.test.js:11:2)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-misc-strict-mode-exec.test.js:87:10
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-misc-strict-mode-exec.test.js:19:7
+
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-assignment-exec.test.js
 ReferenceError: _Foo_brand is not defined
     at new Foo (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-assignment-exec.test.js:6:39)
@@ -1862,11 +519,12 @@ ReferenceError: _Sub_brand is not defined
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-super-exec.test.js:27:8
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-super-exec.test.js:19:7
 
-./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-tagged-template-exec.test.js
-AssertionError: expected { Object: [Function Object], …(144), …(6) } to be Foo{} // Object.is equality
-    at new Foo (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-tagged-template-exec.test.js:9:22)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-tagged-template-exec.test.js:13:1
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-tagged-template-exec.test.js:17:7
+./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at C.get (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:9:2)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:35:19
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:17:7
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-privateFieldsAsProperties-assignment-exec.test.js
 ReferenceError: _Foo_brand is not defined
@@ -2106,11 +764,25 @@ TypeError: "#privateStaticFieldValue" is write-only
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-static-accessors-privateFieldsAsSymbols-get-only-setter-exec.test.js:8:7
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-static-accessors-privateFieldsAsSymbols-get-only-setter-exec.test.js:15:7
 
+./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-transparent-expr-wrappers-ts-accessor-exec-exec.test.js
+./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-transparent-expr-wrappers-ts-accessor-exec-exec.test.js:13
+    const results = [this.#x++, ++this.#x];
+                         ^
+
+SyntaxError: Private field '#x' must be declared in an enclosing class
+    at new Script (node:vm:118:7)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-transparent-expr-wrappers-ts-accessor-exec-exec.test.js:18:15
+
 ./fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js
 ReferenceError: _Foo_brand is not defined
     at new Foo (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js:6:39)
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js:12:12
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js:17:7
+
+./fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-private-static-field-redeclared-in-loop-exec.test.js
+AssertionError: expected [ false, true, true, true ] to deeply equal [ false, true, false, true ]
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-private-static-field-redeclared-in-loop-exec.test.js:8:17
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-private-static-field-redeclared-in-loop-exec.test.js:17:7
 
 ./fixtures/babel/babel-preset-env-test-fixtures-sanity-check-es2015-constants-exec.test.js
 TypeError: Assignment to constant variable.

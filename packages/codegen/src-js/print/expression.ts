@@ -406,7 +406,17 @@ function printArguments(
     if (i > 0) write(state, ", ", CAT_OTHER);
 
     // `printExpression` prints a spread too
-    printExpression(args[i], state, PREC_COMMA, CTX_NONE);
+    const arg = args[i];
+    let inner = arg.type === "SpreadElement" ? arg.argument : arg;
+    while (true) {
+      if (inner.type === "ParenthesizedExpression") inner = inner.expression;
+      else if (inner.type === "YieldExpression" && inner.argument) inner = inner.argument;
+      else break;
+    }
+    const destructuring =
+      inner.type === "AssignmentExpression"
+      && (inner.left.type === "ArrayPattern" || inner.left.type === "ObjectPattern");
+    printExpression(arg, state, destructuring ? PREC_ASSIGN : PREC_COMMA, CTX_NONE);
   }
 
   writeWithMapEnd(state, ")", CAT_CLOSE_BRACKET, node.start, node.end, node);
@@ -848,6 +858,7 @@ function printConditionalExpression(
 
 /**
  * Wraps from `PREC_COMMA` upwards.
+ * Parentheses around the sequence allow `in` even in a `for` initializer.
  * `CTX_FORBID_CALL` is cleared for the elements, since every position which sets that flag
  * also passes a precedence at or above `PREC_COMMA`, so the parens are already written by then.
  *
@@ -865,7 +876,7 @@ function printSequenceExpression(
   const wrap = precedence >= PREC_COMMA;
   if (wrap) write(state, "(", CAT_OTHER);
 
-  const innerCtx = ctx & ~CTX_FORBID_CALL;
+  const innerCtx = wrap ? ctx & ~(CTX_FORBID_CALL | CTX_FORBID_IN) : ctx & ~CTX_FORBID_CALL;
   const { expressions } = node;
   const { length } = expressions;
   for (let i = 0; i < length; i++) {

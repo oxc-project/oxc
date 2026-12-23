@@ -421,7 +421,7 @@ Prettier attaches the comment as the next statement's leading and measures its b
 ## paren-comment-fixpoint
 
 - Why: invariant (prettier/prettier#19893, prettier/prettier#19894, prettier/prettier#19930, prettier/prettier#19956)
-- Pin: `tests/fixtures/ts/semicolons/trailing-comments-parens.ts`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`, `tests/fixtures/js/sequence-expression/leading-comment-in-first-element-parens.js`
+- Pin: `tests/fixtures/ts/semicolons/trailing-comments-parens.ts`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`, `tests/fixtures/js/sequence-expression/leading-comment-in-first-element-parens.js`, `tests/fixtures/js/conditional/alternate-paren-comment.js`, `tests/fixtures/ts/conditional-type/alternate-paren-comment.ts`, `tests/fixtures/js/comments/right-edge-paren-comment.js`, `tests/fixtures/js/jsx/container-right-edge-paren-comment.jsx`, `tests/fixtures/js/comments/logical.js`
 
 Comment placements printing Prettier's second-pass fixpoint directly, where the pin's output is not a fixpoint:
 
@@ -430,27 +430,57 @@ Comment placements printing Prettier's second-pass fixpoint directly, where the 
 parenthesized = (someValue /* c1 */);
 asiLeaf = (someValue /* c2 */)
 const arrowPlainBody = (a) => (b /* c3 */);
+sum = a + (
+  b // c4
+);
+<p>
+  {ok ? b : (
+    c // c5
+  )}
+</p>;
 
 // ours
 parenthesized = someValue; /* c1 */
 asiLeaf = someValue; /* c2 */
 const arrowPlainBody = (a) => b; /* c3 */
+sum = a + b; // c4
+<p>
+  {
+    ok ? b : c // c5
+  }
+</p>;
 
 // prettier (first pass; its second pass produces ours)
 parenthesized = someValue /* c1 */;
 asiLeaf = someValue /* c2 */;
 const arrowPlainBody = (a) => b /* c3 */;
+sum =
+  a +
+  b; // c4
+<p>
+  {ok
+    ? b
+    : c // c5
+  }
+</p>;
 ```
 
 - A trailing comment inside a statement's dropped parentheses moves behind the `;`, including the chain-leaf shapes prettier/prettier#19893 left out
 - The chain passes through arrow expression bodies, and a dropped `)` counts as the terminator even without a source `;`
   - Prettier moves it on the first pass for an assignment chain, a sequence and a block-bodied arrow (prettier/prettier#19893, #19930, #19956), not for a plain leaf or an expression body; ours is one uniform rule
-- The walk stops where the comment stays inside re-added parens (sequence, assignment, JSX); conditional bodies move
+- The walk goes down the right edge: assignment right-hand sides, arrow expression bodies, conditional alternates, binary and logical right operands
+  - It stops where the comment stays inside re-added parens (an arrow's sequence, assignment or JSX body, a JSX right operand, a conditional printed as a JSX chain, a JSDoc cast)
+  - Outside a statement, a node printing parens of its own keeps the comment inside them (`!!(a & (b /* c */))`)
   - Prettier keeps a conditional body's comment inside its parens since 3.10 (`(a) => (a ? b : c /* c */)`, a fixpoint there); ours keeps the one rule
+- Outside a statement too (a call argument, a JSX container, an embedded expression's root laid out as one), such a comment prints after the whole expression on the first pass
+  - Prettier prints a line comment there inside the groups on the edge, which break on the first pass only (`sum` and `c5` above, and `foo(a + (b // c` + break + `), 1)`, `{() => (x // c` + break + `)}`)
+  - A JSX container breaks around the expression, as for a comment after it
 - Applied at every semicolon-terminated site: expression statements, export defaults, variable declarations, class property values, return arguments
 - A class member's same-line comment moves even when an own-line comment sits between it and the `;` (the pinned Prettier cancels the move on its first pass, then moves on its second — the `dmixed` pin); the own-line one defers to the next element, like statements
   - Prettier 3.10 pulls that own-line comment onto the next member's line (`/* own line */ e = 5;`), changing its line
 - A comment inside a sequence's parenthesized first element leads the sequence, outside the formatter-added parens
+- An own-line comment in a nested conditional's dropped alternate parens is deferred to what follows, as without the parens (`a ? (b ? c : (d` + break + `// c` + break + `)) : e` -> `: // c` + break + `e`)
+  - Prettier's first pass keeps it own-line under the alternate, before the outer `:`
 
 A known issue (AGENTS.md "Known issues"), shared with upstream: whether these parens survive is a group-fit decision, unknowable when the content end is chosen, so the comment settles only on the second pass when they end up dropped — a short JSX arrow body (`x = (a) => (<div /> /* c */)`), or a `;`-less return argument whose parenthesized binary fits flat (the `asiReturn` pin).
 
@@ -557,6 +587,11 @@ The shapes, each pinned by its fixture:
 - Why: style-hold (oxc#25841)
 - Pin: `tests/fixtures/ts/union/annotation-flat-retry.ts`, `tests/fixtures/ts/union/alias-flat-retry.ts`
 - Conformance:
+  - `externals/appwrite-console/cardGrid.svelte`
+  - `externals/appwrite-console/drop.svelte`
+  - `externals/appwrite-console/estimatedCard.svelte`
+  - `externals/astrowind/components/common/Metadata.astro`
+  - `externals/astrowind/pages/[...blog]/index.astro`
   - `externals/ng-zorro-antd/components/button/button.component.ts`
   - `externals/ng-zorro-antd/components/cdk/overflow/overflow-container.component.ts`
   - `externals/ng-zorro-antd/components/date-picker/date-picker.component.ts`
@@ -577,8 +612,6 @@ The shapes, each pinned by its fixture:
   - `externals/ng-zorro-antd/components/time-picker/time-picker-panel.component.ts`
   - `externals/ng-zorro-antd/components/tree-select/tree-select.component.ts`
   - `externals/ng-zorro-antd/components/upload/upload.component.ts`
-  - `externals/astrowind/components/common/Metadata.astro`
-  - `externals/astrowind/pages/[...blog]/index.astro`
   - `externals/prettier/typescript/union/consistent-with-flow/81-characters.ts`
   - `externals/prettier/typescript/union/union-parens.ts` (the `as (string | undefined)[]` cast)
   - `externals/vue-vben-admin/@core/ui-kit/shadcn-ui/src/components/render-content/render-content.vue`
@@ -590,8 +623,8 @@ The shapes, each pinned by its fixture:
   - `externals/webawesome/color-picker/color-picker.ts`
   - `externals/webawesome/copy-button/copy-button.ts`
   - `externals/webawesome/details/details.ts`
-  - `externals/webawesome/dropdown/dropdown.ts`
   - `externals/webawesome/dropdown-item/dropdown-item.ts`
+  - `externals/webawesome/dropdown/dropdown.ts`
   - `externals/webawesome/format-number/format-number.ts`
   - `externals/webawesome/icon/icon.ts`
   - `externals/webawesome/input/input.ts`
@@ -599,8 +632,8 @@ The shapes, each pinned by its fixture:
   - `externals/webawesome/page/page.ts`
   - `externals/webawesome/popup/popup.ts`
   - `externals/webawesome/qr-code/qr-code.ts`
-  - `externals/webawesome/radio/radio.ts`
   - `externals/webawesome/radio-group/radio-group.ts`
+  - `externals/webawesome/radio/radio.ts`
   - `externals/webawesome/rating/rating.ts`
   - `externals/webawesome/select/select.ts`
   - `externals/webawesome/slider/slider.ts`
@@ -1433,3 +1466,34 @@ for an own-line block comment, a JSDoc cast here, its output is not a fixpoint (
 After a class's `implements` or an interface's `extends` its output keeps the comment there (`implements // c` + break + `B` at column 0), but a second pass moves it before the keyword: not a fixpoint either.
 Ours prints every heritage keyword as Prettier prints an anonymous class's `extends`: a comment after the keyword leads the first type, a `//` on the keyword's line (`extends // c` + break + `B`), a block comment on a line of its own.
 Comments before the keyword trail the name or the type parameters, as Prettier prints them.
+
+## with-object-binary-indent
+
+- Why: uniform-rule (same construct, same output: `while` test; prettier/prettier#20814)
+- Pin: `tests/fixtures/js/with/binary-object.js`
+- Conformance:
+  - `externals/prettier/js/comments/while-like/with.js`
+
+```js
+// input
+with (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb && cccccccccccccccccccccccc) {}
+
+// ours
+with (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb &&
+  cccccccccccccccccccccccc
+) {
+}
+
+// prettier
+with (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb &&
+    cccccccccccccccccccccccc
+) {
+}
+```
+
+A binary or logical expression as a `with` object is not indented again inside the parentheses, as Prettier prints an `if`, `while` or `switch` head.
+Prettier prints `with` like `while` since prettier/prettier#18795 but its binary printing missed it, fixed on `main` by prettier/prettier#20814.

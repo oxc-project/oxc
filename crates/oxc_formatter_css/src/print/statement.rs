@@ -353,8 +353,8 @@ pub(super) fn write_declaration_until<'a>(
     let prop = source.text_for(&name_span);
     let is_custom_property = decl.name.is_custom_property();
     // postcss keeps the IE `*color` prefix as part of the prop, so Prettier preserves it
-    if let Some(prefix) = decl.name_prefix {
-        write!(f, text(f.allocator().alloc_str(prefix.encode_utf8(&mut [0; 4]))));
+    if decl.name_prefix {
+        write!(f, text("*"));
     }
     if decl.name.has_placeholder() {
         // A css-in-js placeholder property name (`${foo}: ...`, `${a}-${b}: ...`) holds typed markers
@@ -528,7 +528,7 @@ pub(super) fn write_declaration_until<'a>(
             // Typed values, plus a normal property's raw `<any-value>` fallback:
             // the spec says that value is component values,
             // so raw there is only a hole in our grammar and the value writer lays it out like typed tokens.
-            let values = &*decl.value;
+            let values = decl.value;
             // The decoded name: an escaped `\66ont` is still `font` to the value rules
             let prop_lower = match &decl.name {
                 InterpolableIdent::Literal(ident) => ident.name,
@@ -751,7 +751,7 @@ pub(super) fn write_block<'a>(block: &SimpleBlock<'a>, f: &mut CssFormatter<'_, 
         }
     } else {
         let body = format_with(|f: &mut CssFormatter<'_, 'a>| {
-            write_statement_sequence_bounded(&block.statements, r_curly, false, f);
+            write_statement_sequence_bounded(block.statements, r_curly, false, f);
             let last_end = block.statements.last().map_or(block_span.start, |s| stmt_end(s, f));
             flush_trailing_inside_comments(last_end, r_curly, f);
         });

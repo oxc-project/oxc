@@ -4,6 +4,50 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- d2991ec transformer/decorators: [**BREAKING**] Lower decorators by default when a target is set (4/4) (#28882) (Dunqing)
+- 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
+- 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
+
+### 🚀 Features
+
+- 5a32541 semantic: Remap `Program::comments` and compact `next_node_id` in Full mode (#31026) (Cameron)
+- a3ab9a7 semantic: Preserve `NodeIds` and fill `DUMMY` nodes in Ancestry mode (#31025) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 3a94375 parser,semantic: Respect await and strict mode in interface signatures (#31497) (Cameron)
+- 04728ce parser: Reject unparenthesized TypeScript assertions as assignment targets (#31486) (Cameron)
+
+### ⚡ Performance
+
+- 4af604d semantic: Avoid quadratic CFG edges for literal switches without fallthrough (#31775) (Cameron)
+- a0c3aeb semantic: Skip scope and ancestry checks for unescaped strings (#31610) (Cameron)
+- 0d0b1e3 semantic: Move missing node ID allocation out of line (#31609) (Cameron)
+- 2a4e4b9 semantic: Isolate full node storage from ancestry traversal (#31607) (Cameron)
+- a47718b semantic: Read ancestry node IDs only when needed (#31606) (Cameron)
+- 7d6d0d4 semantic: Let final reference lookups stop at the end of the scope chain (#31586) (Cameron)
+- 2c42a27 semantic: Reuse the binding lookup when declaring fresh symbols (#31584) (Cameron)
+- 676ed03 semantic: Clone root unresolved names only on first use (#31582) (Cameron)
+- 29e24d5 semantic: Speed up `NodeId` rebuilds in Full mode (#31577) (Cameron)
+
+### 📚 Documentation
+
+- 0a14399 agents: Scope semantic testing guidance to semantic analysis (#31778) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+### 🐛 Bug Fixes
+
+- 66da0bf semantic: Gate the `Redeclaration` import on debug assertions (#31213) (Cameron)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
 ## [0.162.0] - 2026-12-07
 
 ### 🚀 Features

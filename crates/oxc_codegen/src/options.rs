@@ -34,8 +34,6 @@ pub struct CodegenOptions {
 
     /// Print comments?
     ///
-    /// At present, only some leading comments are preserved.
-    ///
     /// Default is [CommentOptions::default].
     pub comments: CommentOptions,
 
@@ -118,8 +116,6 @@ impl CodegenOptions {
 pub struct CommentOptions {
     /// Print normal comments that do not have special meanings.
     ///
-    /// At present only statement level comments are printed.
-    ///
     /// Default is `true`.
     pub normal: bool,
 
@@ -135,6 +131,7 @@ pub struct CommentOptions {
     /// * pure: `/* #__PURE__ */` and `/* #__NO_SIDE_EFFECTS__ */`
     /// * webpack: `/* webpackChunkName */`
     /// * vite: `/* @vite-ignore */`
+    /// * no inline: `/* @__NOINLINE__ */` and `/* #__NOINLINE__ */`
     /// * property key: `/* @__KEY__ */` and `/* #__KEY__ */`
     /// * coverage: `v8 ignore`, `c8 ignore`, `node:coverage`, `istanbul ignore`
     ///

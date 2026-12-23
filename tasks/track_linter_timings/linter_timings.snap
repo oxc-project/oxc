@@ -47,7 +47,7 @@ eslint/no-constant-binary-expression                    |  32723
 eslint/no-constant-condition                            |  18694
 eslint/no-constructor-return                            |  14199
 eslint/no-continue                                      |    205
-eslint/no-control-regex                                 |  64236
+eslint/no-control-regex                                 |  63178
 eslint/no-debugger                                      |      1
 eslint/no-delete-var                                    |   9106
 eslint/no-div-regex                                     |    209
@@ -78,7 +78,7 @@ eslint/no-implied-eval                                  |  62606
 eslint/no-import-assign                                 |    103
 eslint/no-inline-comments                               |      7
 eslint/no-inner-declarations                            |  45646
-eslint/no-invalid-regexp                                |  64027
+eslint/no-invalid-regexp                                |  43313
 eslint/no-irregular-whitespace                          |  63961
 eslint/no-iterator                                      |  94090
 eslint/no-label-var                                     |      5
@@ -88,7 +88,7 @@ eslint/no-lonely-if                                     |  13190
 eslint/no-loop-func                                     |   1607
 eslint/no-loss-of-precision                             |  14295
 eslint/no-magic-numbers                                 |  14334
-eslint/no-misleading-character-class                    |  64236
+eslint/no-misleading-character-class                    |  63178
 eslint/no-multi-assign                                  |  51262
 eslint/no-multi-str                                     |  62460
 eslint/no-negated-condition                             |  17912
@@ -98,7 +98,7 @@ eslint/no-new-func                                      |  64027
 eslint/no-new-native-nonconstructor                     |   1421
 eslint/no-new-wrappers                                  |   1421
 eslint/no-nonoctal-decimal-escape                       |  62460
-eslint/no-obj-calls                                     |  64027
+eslint/no-obj-calls                                     |  62969
 eslint/no-object-constructor                            |  64027
 eslint/no-param-reassign                                |  24902
 eslint/no-plusplus                                      |    769
@@ -139,7 +139,7 @@ eslint/no-unused-private-class-members                  |      4
 eslint/no-unused-vars                                   |      7
 eslint/no-use-before-define                             | 209565
 eslint/no-useless-assignment                            |      7
-eslint/no-useless-backreference                         |  64236
+eslint/no-useless-backreference                         |  63178
 eslint/no-useless-call                                  |  62606
 eslint/no-useless-catch                                 |    151
 eslint/no-useless-computed-key                          |  36054
@@ -340,10 +340,10 @@ oxc/bad-array-method-on-arguments                       |      7
 oxc/bad-bitwise-operator                                |  33609
 oxc/bad-char-at-comparison                              |  20604
 oxc/bad-comparison-sequence                             |  20604
-oxc/bad-match-all-arg                                   |  62606
+oxc/bad-match-all-arg                                   |  61552
 oxc/bad-min-max-func                                    |  62606
 oxc/bad-object-literal-comparison                       |  20604
-oxc/bad-replace-all-arg                                 |  62606
+oxc/bad-replace-all-arg                                 |  61552
 oxc/branches-sharing-code                               |  13190
 oxc/const-comparisons                                   |  32723
 oxc/double-comparisons                                  |  12119
@@ -610,7 +610,7 @@ unicorn/prefer-event-target                             |   1721
 unicorn/prefer-export-from                              |    103
 unicorn/prefer-global-this                              | 209565
 unicorn/prefer-import-meta-properties                   |      3
-unicorn/prefer-includes                                 |  20604
+unicorn/prefer-includes                                 |  83210
 unicorn/prefer-keyboard-event-key                       |  77225
 unicorn/prefer-logical-operator-over-ternary            |   4722
 unicorn/prefer-math-min-max                             |   4722

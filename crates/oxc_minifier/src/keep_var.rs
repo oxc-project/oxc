@@ -4,12 +4,13 @@ use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::BoundNames;
 use oxc_span::{SPAN, Span};
 use oxc_str::Ident;
-use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
 
 use crate::traverse_context::redeclared_symbols;
 
 pub struct KeepVar<'a> {
-    vars: Vec<(Ident<'a>, Span, Option<SymbolId>)>,
+    vars: Vec<(Ident<'a>, Span, SymbolId)>,
+    single_declaration_id: Option<NodeId>,
 }
 
 impl<'a> VisitJs<'a> for KeepVar<'a> {
@@ -32,10 +33,14 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
         }
     }
 
+    /// A `var` in an expression belongs to a function in it.
+    fn visit_expression(&mut self, _: &Expression<'a>) {}
+
     fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
         if it.kind.is_var() {
+            self.single_declaration_id = self.vars.is_empty().then(|| it.node_id());
             it.bound_names(&mut |ident| {
-                self.vars.push((ident.name, ident.span, ident.symbol_id.get()));
+                self.vars.push((ident.name, ident.span, ident.symbol_id()));
             });
         }
     }
@@ -43,7 +48,7 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
 
 impl<'a> KeepVar<'a> {
     pub fn new() -> Self {
-        Self { vars: std::vec![] }
+        Self { vars: std::vec![], single_declaration_id: None }
     }
 
     /// Declare the collected `var`s in the current scope.
@@ -66,21 +71,18 @@ impl<'a> KeepVar<'a> {
         }
 
         for (name, span, symbol_id) in &mut self.vars {
-            if let Some(symbol_id) = symbol_id {
-                let declared_symbol =
-                    Self::declared_symbol(*name, *span, *symbol_id, scope_id, ctx);
-                if declared_symbol != *symbol_id {
-                    // Identity drops skip the drop walk. Retire the old declaration if
-                    // rebinding replaces it; callers can also discard a canonical regeneration.
-                    let declaration = (*symbol_id, *span);
-                    ctx.state.pass_changes.removed_declarations.insert(declaration);
-                    ctx.state.pass_changes.reemitted_declarations.insert(declaration);
-                    *symbol_id = declared_symbol;
-                }
-                // Tell the pass flush these declarations may still be live.
-                for symbol_id in redeclared_symbols(*symbol_id, ctx.scoping.scoping(), false) {
-                    ctx.state.pass_changes.reemitted_declarations.insert((symbol_id, *span));
-                }
+            let declared_symbol = Self::declared_symbol(*name, *span, *symbol_id, scope_id, ctx);
+            if declared_symbol != *symbol_id {
+                // Identity drops skip the drop walk. Retire the old declaration if
+                // rebinding replaces it; callers can also discard a canonical regeneration.
+                let declaration = (*symbol_id, *span);
+                ctx.state.pass_changes.removed_declarations.insert(declaration);
+                ctx.state.pass_changes.reemitted_declarations.insert(declaration);
+                *symbol_id = declared_symbol;
+            }
+            // Tell the pass flush these declarations may still be live.
+            for symbol_id in redeclared_symbols(*symbol_id, ctx.scoping.scoping(), false) {
+                ctx.state.pass_changes.reemitted_declarations.insert((symbol_id, *span));
             }
         }
 
@@ -89,20 +91,19 @@ impl<'a> KeepVar<'a> {
         let kind = VariableDeclarationKind::Var;
         let decls = ArenaVec::from_iter_in(
             self.vars.into_iter().map(|(name, span, symbol_id)| {
-                let id = symbol_id.map_or_else(
-                    || BindingPattern::new_binding_identifier(span, name, builder),
-                    |symbol_id| {
-                        BindingPattern::new_binding_identifier_with_symbol_id(
-                            span, name, symbol_id, builder,
-                        )
-                    },
+                let id = BindingPattern::new_binding_identifier_with_symbol_id(
+                    span, name, symbol_id, builder,
                 );
                 VariableDeclarator::new(span, id, None, None, false, builder)
             }),
             builder,
         );
 
-        Some(VariableDeclaration::boxed(SPAN, kind, decls, false, builder))
+        let declaration = VariableDeclaration::boxed(SPAN, kind, decls, false, builder);
+        if let Some(id) = self.single_declaration_id {
+            declaration.set_node_id(id);
+        }
+        Some(declaration)
     }
 
     /// The symbol for a regenerated `var` identifier placed in `scope_id`: the binding semantic

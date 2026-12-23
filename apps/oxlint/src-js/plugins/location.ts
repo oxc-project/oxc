@@ -7,7 +7,7 @@ import { ast, initAst, initSourceText, sourceText } from "./source_code.ts";
 import visitorKeys from "../generated/keys.ts";
 import { debugAssert, debugAssertIsNonNull } from "../utils/asserts.ts";
 
-import type { NodeOrToken, Node } from "./types.ts";
+import type { NodeOrToken } from "./types.ts";
 import type { Node as ESTreeNode } from "../generated/types.d.ts";
 
 /**
@@ -261,55 +261,12 @@ export function getRange(nodeOrToken: NodeOrToken): Range {
  * @param nodeOrToken - Node or token to get the location of
  * @returns Location of the node or token
  */
-// AST nodes, tokens, and comments handle lazy `loc` computation and caching via their respective getters
-// (AST nodes via `NodeProto` prototype getter which caches via `Object.defineProperty`,
-// tokens and comments via `Token` / `Comment` class getters which cache in private fields).
-// So accessing `.loc` gives the right behavior for all 3, including stable object identity.
+// AST nodes, tokens, and comments compute and cache `loc` lazily through their getters
+// (`AstNode`, `Token`, and `Comment` cache the result in a private `#loc` field).
+// Accessing `.loc` preserves object identity across repeated reads.
 export function getLoc(nodeOrToken: NodeOrToken): Location {
   return nodeOrToken.loc;
 }
-
-/**
- * Calculate the `Location` for an AST node, and cache it on the node.
- *
- * Used in `loc` getter on AST nodes (not tokens or comments - they use their own caching
- * via `Token` / `Comment` class private fields).
- *
- * Defines a `loc` property on the node with the calculated `Location`, so accessing `loc` twice on same node
- * results in the same object each time.
- *
- * For internal use only.
- *
- * @param node - AST node
- * @returns Location
- */
-export function getNodeLoc(node: Node): Location {
-  const loc = computeLoc(node.start, node.end);
-
-  // Define `loc` property with the calculated `Location`, so accessing `loc` twice on same node
-  // results in the same object each time.
-  //
-  // We do not make the `loc` property enumerable, because it wasn't present before.
-  // It would be weird if `Object.keys(node)` included `loc` if the property had been accessed previously,
-  // but not if it hadn't.
-  //
-  // We also don't make it configurable, because deleting it wouldn't make `node.loc` evaluate to `undefined`,
-  // because the access would fall through to the getter on the prototype.
-  //
-  // Reuse `LOC_DESCRIPTOR` object to avoid unnecessarily creating a temporary object each time.
-  LOC_DESCRIPTOR.value = loc;
-  Object.defineProperty(node, "loc", LOC_DESCRIPTOR);
-
-  return loc;
-}
-
-// Reusable property descriptor for `Object.defineProperty` in `getNodeLoc`.
-const LOC_DESCRIPTOR: PropertyDescriptor = {
-  value: null,
-  writable: true,
-  enumerable: false,
-  configurable: false,
-};
 
 /**
  * Compute a `Location` from `start` and `end` source offsets.
@@ -460,7 +417,10 @@ function traverse(node: ESTreeNode): ESTreeNode {
           if (entry.end > index) return traverse(entry);
         }
       }
-    } else if (child !== null) {
+    } else if (child != null) {
+      // `!= null` not `!== null`, because some optional properties are omitted entirely, rather than being `null`
+      // e.g. `attributes` and `body` of `TSModuleDeclaration`
+      //
       // Node properties are in source order, so if this node is after the index,
       // all other properties are too. So we can skip checking the rest of them.
       if (child.start > index) break;

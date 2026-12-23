@@ -79,7 +79,7 @@ impl<'a> FormatLiteralStringToken<'a> {
         } else if self.parent_kind == StringLiteralParentKind::Directive {
             (options.quote_style, false)
         } else {
-            (f.context().string_quote_style(), f.context().in_html_attribute())
+            (f.context().string_quote_style(), f.context().html_attribute_quote().is_some())
         };
 
         let is_quote_needed = match options.quote_properties {
@@ -190,6 +190,8 @@ impl FormatLiteralStringToken<'_> {
         );
 
         let quoteless = &literal[1..literal.len() - 1];
+        // Not `oxc_formatter_core::spec::preferred_quote`:
+        // this one pass also derives `raw_content_has_quotes`, on a path every string literal takes.
         let (chosen_quote_count, alternate_quote_count) = quoteless.bytes().fold(
             (0u32, 0u32),
             |(chosen_quote_count, alternate_quote_count), current_character| {

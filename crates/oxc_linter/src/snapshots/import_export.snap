@@ -9,6 +9,49 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Rename or remove the duplicate export so each name is exported only once.
 
+  ⚠ import(export): Multiple exports of name 'FOO'.
+   ╭─[index.ts:1:1]
+ 1 │ export * from './named-export-collision/a';
+   · ───────────────────────────────────────────
+ 2 │ export * from './named-export-collision/b';
+   · ───────────────────────────────────────────
+   ╰────
+  help: Rename or remove the duplicate export so each name is exported only once.
+
+  ⚠ import(export): Multiple exports of name 'foo'.
+   ╭─[index.ts:1:1]
+ 1 │ export * from './sibling-with-names';
+   · ─────────────────────────────────────
+ 2 │ export * from './export-all';
+   · ─────────────────────────────
+   ╰────
+  help: Rename or remove the duplicate export so each name is exported only once.
+
+  ⚠ import(export): Multiple exports of name 'foo'.
+   ╭─[index.ts:1:14]
+ 1 │ export const foo = 1;
+   ·              ───
+ 2 │ export { foo };
+   ·          ───
+ 3 │ export * from './export-all';
+   · ─────────────────────────────
+   ╰────
+  help: Rename or remove the duplicate export so each name is exported only once.
+
+  ⚠ import(export): No named exports found in module './default-export'
+   ╭─[index.ts:1:15]
+ 1 │ export * from "./default-export"
+   ·               ──────────────────
+   ╰────
+  help: Remove the `export *` re-export, or add named exports to the target module.
+
+  ⚠ import(export): No named exports found in module './named-default-export'
+   ╭─[index.ts:1:15]
+ 1 │ export * from "./named-default-export"
+   ·               ────────────────────────
+   ╰────
+  help: Remove the `export *` re-export, or add named exports to the target module.
+
   ⚠ import(export): Multiple exports of name 'foo'.
    ╭─[index.ts:1:26]
  1 │ let foo; export { foo as "foo" }; export * from "./export-all"

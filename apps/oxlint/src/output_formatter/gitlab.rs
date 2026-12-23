@@ -112,8 +112,8 @@ impl DiagnosticReporter for GitlabReporter {
 }
 
 fn format_gitlab(diagnostics: &mut Vec<Error>, repo_path_prefix: Option<&Path>) -> String {
-    let errors = diagnostics.drain(..).map(|error| {
-        let Info { start, end, filename, message, severity, rule_id } = Info::new(&error);
+    let errors = Info::from_diagnostics(diagnostics).map(|info| {
+        let Info { start, end, filename, message, severity, rule_id } = info;
         let severity = match severity {
             Severity::Error => "critical".to_string(),
             Severity::Warning => "major".to_string(),
@@ -162,7 +162,9 @@ fn format_gitlab(diagnostics: &mut Vec<Error>, repo_path_prefix: Option<&Path>) 
         }
     });
 
-    serde_json::to_string_pretty(&errors.collect::<Vec<_>>()).expect("Failed to serialize")
+    let errors = errors.collect::<Vec<_>>();
+    diagnostics.clear();
+    serde_json::to_string_pretty(&errors).expect("Failed to serialize")
 }
 
 #[cfg(test)]

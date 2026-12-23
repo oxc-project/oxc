@@ -5,6 +5,15 @@ use oxc_span::SourceType;
 use crate::{default_options, test, test_options_source_type, test_same};
 
 #[test]
+fn preserve_comments_on_rewritten_statements() {
+    test("// flags\nif (mask & 1) flags += 'a';", "// flags\nmask & 1 && (flags += 'a');");
+    test(
+        "let first = foo();\n// second\nlet second = bar();",
+        "let first = foo(),\n// second\nsecond = bar();",
+    );
+}
+
+#[test]
 fn test_for_variable_declaration() {
     test(
         "function _() { var x; for (var i = 0; i < 10; i++) console.log(i) }",
@@ -45,6 +54,17 @@ fn test_for_break_preserves_block_function_scope_in_module() {
     test(
         "for (;;) { if (x) break; let y = foo(); bar(y); bar(y); }",
         "for (; !x;) { let y = foo(); bar(y), bar(y); }",
+    );
+}
+
+#[test]
+fn test_for_break_preserves_loop_body_bindings() {
+    test_same("for (let i = 0; i < 2; i++) { if (saved.push(() => x) > 2) break; let x = i }");
+    test_same("for (let i = 0; i < 2; i++) { if (save(class { field = x })) break; let x = i }");
+    test_same("for (;;) { if (save(() => eval('x'))) run(); else break; let x = foo() }");
+    test(
+        "for (;;) { if (save(x => x)) break; let x = foo(); bar(x, x) }",
+        "for (; !save(x => x);) { let x = foo(); bar(x, x) }",
     );
 }
 
@@ -240,6 +260,10 @@ fn test_handle_switch_statement() {
     test("switch (a) { case 1: b();}", "a === 1 && b();");
     test("switch (a) { case 1: b();break; }", "a === 1 && b();");
     test("switch (a) { case 1: b();return; }", "if (a === 1) { b(); return; }");
+    test("switch (x()) { case y(): a(); break; }", "x() === y() && a();");
+    test_same("switch (x) { case y: let y = a(); }");
+    test_same("switch (x) { case y: function y() {} a(y); }");
+    test_same("switch (x) { case y: if (z) break; a(); }");
 
     test("switch (a) { default: case 1: }", "a;");
     test("switch (a) { case 1: default: }", "a;");
@@ -262,7 +286,7 @@ fn test_handle_switch_statement() {
     test("switch (a) { default: b();break;case 1: c();break;}", "a === 1 ? c() : b();");
     test("switch (a) { default: {b();break;} case 1: {c();break;}}", "a === 1 ? c() : b();");
 
-    test("switch (a) { case b(): default:}", "switch (a) { case b(): }"); // a, b();
+    test("switch (a) { case b(): default:}", "a, b();");
     test("switch (a) { case 2: case 1: break; default: break;}", "a;");
     test("switch (a) { case 3: b(); break; case 2: break;}", "a === 3 && b();");
     test("switch (a) { case 3: b(); case 2: break;}", "a === 3 && b();");
@@ -273,16 +297,13 @@ fn test_handle_switch_statement() {
     test("switch (a) { case 3: b(); case 2: case 1: break;}", "a === 3 && b();");
     test("switch (a) { case 3: b(); case 2: case 1: }", "a === 3 && b();");
     test_same("switch (x) { default: case 1: foo(); case 2: }"); // x !== 2 && foo();
-    test_same("switch (a) { case 3: if (b) break }"); // a === 3 && b;
+    test("switch (a) { case 3: if (b) break }", "a === 3 && b;");
     test_same("switch (a) { case 1: if (b) break; c(); }");
-    test(
-        "switch (a) { case 3: { if(b) {c()} else {break;} }}",
-        "switch (a) { case 3: if (b) c(); else break; }",
-    ); // a === 3 && b && c();
+    test("switch (a) { case 3: { if(b) {c()} else {break;} }}", "a === 3 && b && c();");
     test(
         "switch (a) { case 3: { if(b) {c(); break;} else { d(); break;} }}",
-        "switch (a) { case 3: if(b) {c(); break;} d(); }",
-    ); // if (a === 3) b ? c() : d();
+        "a === 3 && (b ? c() : d());",
+    );
     test("switch (a) { case 3: { for (;;) break } }", "if (a === 3) for (;;) break;");
     test("switch (a) { case 3: { for (b of c) break; } }", "if (a === 3) for (b of c) break;");
     test_same("switch (a) { case 3: with(b) break}");
@@ -312,10 +333,7 @@ fn test_handle_switch_statement() {
     );
     test("x: switch (a) { case 2: if(b) { break outer; } }", "if (a === 2 && b) break outer;");
 
-    test(
-        "switch ('r') { case 'r': a();break; case 'r': var x=0;break;}",
-        "switch ('r') { case 'r': a();break; var x;}",
-    );
+    test("switch ('r') { case 'r': a();break; case 'r': var x=0;break;}", "a(); var x;");
     test("switch (2) { default: a; case 1: b()}", "a, b();");
     test("switch (1) { case 1: a();break; default: b();}", "a();");
     test("switch ('e') { case 'e': case 'f': a();}", "a();");
@@ -353,7 +371,7 @@ fn test_handle_switch_statement() {
         "foo();",
     );
     test("let x = 1; switch ('x') { case 'x': let x = 2; break;}", "let x = 1; { let x = 2; }");
-    test("switch (1) { case 2: var x=0;}", "if (0) var x;");
+    test("switch (1) { case 2: var x=0;}", "var x;");
     test(
         "switch (b) { case 2: switch (a) { case 2: a();break;case 3: foo();break;}}",
         "if (b === 2) switch (a) { case 2: a();break;case 3: foo();}",
@@ -368,9 +386,7 @@ fn test_handle_switch_statement() {
         "if (a) { if (c) switch (b) { case 2: switch (a) { case 2: foo()}}; b() }",
         "if (a) { if (c) switch (b) { case 2: a===2 && foo() } b() }",
     );
-    test(
-        "function f(){ switch (0) { case x: break; } let x = 1; }",
-        "function f(){ switch (0) { case x: } let x = 1; }",
-    ); // TDZ; function f() { x; let x = 1; }
+    // The unused read of `x` is dropped under the no-TDZ-violation assumption.
+    test("function f(){ switch (0) { case x: break; } let x = 1; }", "function f(){ let x = 1; }");
     test_same("function f(){ switch (0) { case x: case y: } let x = 1; }"); // TDZ; function f() { x, y; let x = 1; }
 }

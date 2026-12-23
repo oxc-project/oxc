@@ -12,25 +12,22 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -29,14 +29,12 @@
-   )}
- >
-   <InputGroupInput {type} data-slot="combobox-input" {disabled} {...props} />
-   <InputGroupAddon align="inline-end">
--    {showTrigger && (
--      <ComboboxTrigger
--        class="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
--        {disabled}
--      />
--    )}
-+    {showTrigger && <ComboboxTrigger
-+      class="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
-+      {disabled}
-+    />}
-     {showClear && <InputGroupButton type="button" variant="ghost" size="icon-xs" data-slot="combobox-clear" {disabled}>
-       <XIcon class="pointer-events-none" />
-     </InputGroupButton>}
+@@ -35,10 +35,12 @@
+         class="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
+         {disabled}
+       />
+     )}
+-    {showClear && <InputGroupButton type="button" variant="ghost" size="icon-xs" data-slot="combobox-clear" {disabled}>
+-      <XIcon class="pointer-events-none" />
+-    </InputGroupButton>}
++    {showClear && (
++      <InputGroupButton type="button" variant="ghost" size="icon-xs" data-slot="combobox-clear" {disabled}>
++        <XIcon class="pointer-events-none" />
++      </InputGroupButton>
++    )}
    </InputGroupAddon>
+   <slot />
+ </InputGroup>
 
 `````
 
@@ -69,13 +66,17 @@ const {
 >
   <InputGroupInput {type} data-slot="combobox-input" {disabled} {...props} />
   <InputGroupAddon align="inline-end">
-    {showTrigger && <ComboboxTrigger
-      class="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
-      {disabled}
-    />}
-    {showClear && <InputGroupButton type="button" variant="ghost" size="icon-xs" data-slot="combobox-clear" {disabled}>
-      <XIcon class="pointer-events-none" />
-    </InputGroupButton>}
+    {showTrigger && (
+      <ComboboxTrigger
+        class="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
+        {disabled}
+      />
+    )}
+    {showClear && (
+      <InputGroupButton type="button" variant="ghost" size="icon-xs" data-slot="combobox-clear" {disabled}>
+        <XIcon class="pointer-events-none" />
+      </InputGroupButton>
+    )}
   </InputGroupAddon>
   <slot />
 </InputGroup>

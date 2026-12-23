@@ -115,7 +115,7 @@ impl<'a> NullishCoalescingOperator {
         let current_scope_id = if is_parent_formal_parameter {
             ctx.create_child_scope_of_current(ScopeFlags::Arrow | ScopeFlags::Function)
         } else {
-            ctx.current_hoist_scope_id()
+            ctx.state.var_declarations.var_scope_id(ctx)
         };
 
         // Add `var _name` to scope

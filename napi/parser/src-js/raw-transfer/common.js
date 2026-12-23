@@ -3,6 +3,7 @@ import {
   BUFFER_SIZE,
   ACTIVE_SIZE,
   SOURCE_PADDING,
+  SOURCE_ALIGNMENT,
   COMMITTED_START_POINTER_POS,
   IS_TS_FLAG_POS,
 } from "../generated/constants.js";
@@ -17,13 +18,11 @@ import { rawTransferSupported } from "./supported.js";
 // Throw an error if running on a platform which raw transfer doesn't support.
 //
 // Note: This module is lazy-loaded only when user calls `parseSync` or `parseAsync` with
-// `experimentalRawTransfer` or `experimentalLazy` options, or calls `experimentalGetLazyVisitor`.
+// `rawTransfer` or `experimentalLazy` options, or calls `experimentalGetLazyVisitor`.
 if (!rawTransferSupported()) {
   throw new Error(
-    "`experimentalRawTransfer` and `experimentalLazy` options are not supported "
-      + "on 32-bit or big-endian systems, versions of NodeJS prior to v22.0.0, "
-      + "versions of Deno prior to v2.0.0, runtimes that do not support external `ArrayBuffer`s "
-      + "(e.g. Electron), or other runtimes",
+    "`rawTransfer` and `experimentalLazy` options are not supported on 32-bit or big-endian systems, "
+      + "or runtimes that do not support external `ArrayBuffer`s (e.g. Electron)",
   );
 }
 
@@ -221,14 +220,17 @@ export function prepareRaw(sourceText) {
   // `TextEncoder` cannot write into a `Uint8Array` larger than 1 GiB, so size is capped at 1 GiB.
   // Leave `SOURCE_PADDING` bytes free after the source text. Rust side writes zero padding there,
   // which the lexer relies on.
+  // Start of source text must be aligned on `SOURCE_ALIGNMENT`, so round it down.
   const maxSourceByteLen = sourceText.length * 3;
   if (maxSourceByteLen > ONE_GIB) throw new Error("Source text is too long");
-  const sourceStartPos = ACTIVE_SIZE - SOURCE_PADDING - maxSourceByteLen;
+  const sourceStartPos =
+    (ACTIVE_SIZE - SOURCE_PADDING - maxSourceByteLen) & ~(SOURCE_ALIGNMENT - 1);
 
   // On Linux and Windows, memory in the buffer is committed lazily, and the committed region grows
   // downwards from end of the buffer. Memory before the start of the committed region must not be written to.
   // If the source text would start before the committed region, commit more memory.
-  // On other platforms, start of the committed region is always 0, so this branch is never taken.
+  // On other platforms, start of the committed region is fixed, close to start of the buffer,
+  // so this branch is never taken.
   const committedStartPos = buffer.committedStartView[0];
   if (sourceStartPos < committedStartPos) commitBuffer(buffer.buffer, sourceStartPos);
 

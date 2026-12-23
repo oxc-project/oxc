@@ -40,6 +40,8 @@ src/
 
 ### Testing Commands
 
+Add regressions to the matching suite under `tests/`. Use `ecmascript/` for ECMAScript operations, `peephole/` for optimizations, `mangler/` for name mangling and `node_ids/` for node identity checks.
+
 ```bash
 just test           # Unit tests
 just minsize        # Size benchmarks (PRIMARY METRIC)
@@ -160,7 +162,9 @@ fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'
 
 1. **Side Effects**: Always check `may_have_side_effects()`
 2. **Scope Issues**: Use `scoping()` for variable lookups
-3. **TDZ**: Be careful with `let`/`const` transformations
+3. **Correctness assumptions**: Check [ASSUMPTIONS.md](./docs/ASSUMPTIONS.md) before treating a
+   runtime difference as a bug. Optimizations must not introduce temporal dead zone (TDZ)
+   violations, but they need not preserve a `ReferenceError` caused by an existing TDZ violation.
 4. **Evaluation Order**: Preserve execution order
 5. **Edge Cases**: Test with `NaN`, `Infinity`, `-0`, etc.
 6. **Unsupported Syntax**: Do not add or imply support for TypeScript, TSX, or JSX syntax.

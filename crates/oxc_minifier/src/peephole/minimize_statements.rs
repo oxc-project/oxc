@@ -1,9 +1,10 @@
-use std::iter;
+use std::{iter, ops::ControlFlow};
 
 use oxc_allocator::{ArenaBox, ArenaVec, BitSet, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::{
+    BoundNames,
     constant_evaluation::{ConstantEvaluation, DetermineValueType, IsLiteralValue, ValueType},
     side_effects::MayHaveSideEffects,
 };
@@ -12,11 +13,40 @@ use oxc_span::{ContentEq, GetSpan, GetSpanMut, SPAN};
 
 use crate::{
     TraverseCtx, generated::ancestor::Ancestor, is_terminated::IsTerminated, keep_var::KeepVar,
+    symbol_value::ValueOrigin,
 };
 
 use super::PeepholeOptimizations;
 
 type StatementIter<'a> = <ArenaVec<'a, Statement<'a>> as IntoIterator>::IntoIter;
+
+#[derive(Clone, Copy)]
+pub(super) enum Jump<'b, 'a> {
+    Return(&'b Option<Expression<'a>>),
+    Break,
+    Continue,
+}
+
+impl Jump<'_, '_> {
+    fn from_unlabeled_jump(stmt: &Statement<'_>) -> Option<Self> {
+        match stmt {
+            Statement::BreakStatement(jump) if jump.label.is_none() => Some(Self::Break),
+            Statement::ContinueStatement(jump) if jump.label.is_none() => Some(Self::Continue),
+            _ => None,
+        }
+    }
+
+    fn matches(self, stmt: &Statement<'_>) -> bool {
+        match (self, stmt) {
+            (Self::Return(argument), Statement::ReturnStatement(ret)) => {
+                ret.argument.content_eq(argument)
+            }
+            (Self::Break, Statement::BreakStatement(jump)) => jump.label.is_none(),
+            (Self::Continue, Statement::ContinueStatement(jump)) => jump.label.is_none(),
+            _ => false,
+        }
+    }
+}
 
 /// `false` when dropping `stmt` produces a byte-identical AST — a `var`
 /// with no initializers, which `KeepVar` re-emits unchanged at the end of
@@ -51,6 +81,23 @@ impl<'a> PeepholeOptimizations {
     /// ## MinimizeExitPoints:
     /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/MinimizeExitPoints.java>
     pub fn minimize_statements(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+        match stmts.as_slice() {
+            [] => return,
+            [stmt] => {
+                let expression = match stmt {
+                    Statement::ExpressionStatement(stmt) => Some(&stmt.expression),
+                    Statement::ReturnStatement(stmt) => stmt
+                        .argument
+                        .as_ref()
+                        .filter(|arg| arg.value_type(ctx) != ValueType::Undefined),
+                    _ => None,
+                };
+                if expression.is_some_and(|expr| !Self::starts_with_plain_assignment(expr)) {
+                    return;
+                }
+            }
+            _ => {}
+        }
         // Record symbols freed while this list is minimized: a declarator the
         // loop already passed is retried by `drain_dirty_declarators`.
         let dirty_since = ctx.state.pass_changes.dirty_symbols.len();
@@ -65,6 +112,7 @@ impl<'a> PeepholeOptimizations {
             if is_control_flow_dead
                 && !stmt.is_module_declaration()
                 && !matches!(stmt.as_declaration(), Some(Declaration::FunctionDeclaration(_)))
+                && !Self::declares_lexical_export(&stmt, ctx)
             {
                 // Harvest any `var` bindings so they re-emit at the end of
                 // the block (see `keep_var.get_variable_declaration_statement`
@@ -119,6 +167,9 @@ impl<'a> PeepholeOptimizations {
             let dropped = new_stmts.pop().unwrap();
             ctx.drop_statement(&dropped);
         }
+        if !ctx.is_tree_shake_only() && ctx.parent().is_function_body() {
+            Self::drop_trailing_jump_in_statements(&mut new_stmts, Jump::Return(&None), ctx);
+        }
         if ctx.state.pass_changes.dirty_symbols.len() > dirty_since {
             Self::drain_dirty_declarators(&mut new_stmts, dirty_since, ctx);
             // A nested call leaves its records to the enclosing list.
@@ -127,7 +178,120 @@ impl<'a> PeepholeOptimizations {
             }
         }
         ctx.state.pass_changes.record_dirty_symbols = was_recording;
+        if ctx.options().join_vars
+            && new_stmts.len() >= 3
+            && !ctx.current_scope_flags().contains_direct_eval()
+        {
+            Self::join_bare_lets(&mut new_stmts, ctx);
+        }
         *stmts = new_stmts;
+    }
+
+    /// React Compiler emits `let a; if (...) ...; let b; if (...) ...` (#31309).
+    /// Give assignment folding and single-use inlining first chance at each
+    /// declaration before joining the remaining slots.
+    fn join_bare_lets(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+        let mut target: Option<(usize, &mut VariableDeclaration<'a>)> = None;
+        let mut retry_from = None;
+        let mut iter = stmts.iter_mut().enumerate().peekable();
+        while let Some((index, stmt)) = iter.next() {
+            let Statement::VariableDeclaration(decl) = stmt else { continue };
+            if decl.kind != VariableDeclarationKind::Let || decl.declare {
+                continue;
+            }
+            // Only the last binding can absorb a following assignment, so
+            // neither move this declaration nor append more bindings to it.
+            if let Some(last) = decl.declarations.last()
+                && last.init.is_none()
+                && let BindingPattern::BindingIdentifier(id) = &last.id
+                && let Some((_, next)) = iter.peek()
+                && Self::may_initialize_let(id, next, ctx)
+            {
+                continue;
+            }
+            if let Some((previous_index, previous)) = &mut target
+                && decl.declarations.iter().all(|d| Self::can_move_bare_let(d, ctx))
+            {
+                if let Some(first) = decl.declarations.first() {
+                    ctx.state.move_comments(decl.node_id(), first.node_id());
+                }
+                previous.declarations.append(&mut decl.declarations);
+                retry_from.get_or_insert(*previous_index + 1);
+            } else {
+                target = Some((index, decl));
+            }
+        }
+
+        let Some(start) = retry_from else { return };
+        ctx.notice_change();
+        // Retry only the affected suffix, once. Removing a declaration can
+        // unblock a preceding early return, or expose a run of expressions
+        // that can fuse into a single return. Keep the original output buffer.
+        let mut suffix = stmts.split_off(start);
+        suffix.retain(|stmt| {
+            !matches!(stmt, Statement::VariableDeclaration(decl) if decl.declarations.is_empty())
+        });
+        let mut pending = suffix.into_iter();
+        while let Some(stmt) = pending.next() {
+            Self::minimize_statement(stmt, &mut pending, stmts, ctx);
+        }
+    }
+
+    /// A guard such as `enabled() && (x = 1)` can become unconditional
+    /// after inlining. Keep the write adjacent so the next pass can fold
+    /// it into the declaration and propagate the constant.
+    fn may_initialize_let(
+        id: &BindingIdentifier<'a>,
+        stmt: &Statement<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let expr = match stmt {
+            Statement::ExpressionStatement(s) => &s.expression,
+            Statement::ReturnStatement(s) => {
+                let Some(expr) = &s.argument else { return false };
+                expr
+            }
+            Statement::ThrowStatement(s) => &s.argument,
+            Statement::IfStatement(s) => &s.test,
+            Statement::SwitchStatement(s) => &s.discriminant,
+            _ => return false,
+        };
+        let first = match expr {
+            Expression::SequenceExpression(seq) => &seq.expressions[0],
+            _ => expr,
+        };
+        let Expression::LogicalExpression(logical) = first else { return false };
+        let Expression::AssignmentExpression(assign) = &logical.right else { return false };
+        let AssignmentTarget::AssignmentTargetIdentifier(write) = &assign.left else {
+            return false;
+        };
+        // A plain flag has already had its constant propagated on the
+        // in-order walk. More complex guards may need another pass.
+        assign.operator.is_assign()
+            && write.name == id.name
+            && !logical.left.is_identifier_reference()
+            && assign.right.evaluate_value(ctx).is_some()
+    }
+
+    fn can_move_bare_let(decl: &VariableDeclarator<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let BindingPattern::BindingIdentifier(id) = &decl.id else { return false };
+        let symbol_id = id.symbol_id();
+        if decl.init.is_some()
+            || decl.type_annotation.is_some()
+            || decl.definite
+            || ctx.scoping().symbol_scope_id(symbol_id) != ctx.current_scope_id()
+            || !matches!(
+                ctx.state.symbols.value(symbol_id).map(|v| v.origin),
+                Some(ValueOrigin::BareLet)
+            )
+        {
+            return false;
+        }
+        // Even a later function declaration can be called before this statement.
+        // Check only this binding's references, never rescan the statements between slots.
+        !ctx.scoping().get_resolved_references(symbol_id).any(|reference| {
+            Self::read_crosses_function_boundary(reference.scope_id(), ctx.current_scope_id(), ctx)
+        })
     }
 
     /// Retry declarations in this statement list whose binding lost its last
@@ -172,7 +336,7 @@ impl<'a> PeepholeOptimizations {
             for decl in &var_decl.declarations {
                 let BindingPattern::BindingIdentifier(ident) = &decl.id else { continue };
                 declaration_count += 1;
-                owns_dirty_symbol |= ident.symbol_id.get().is_some_and(is_recorded);
+                owns_dirty_symbol |= is_recorded(ident.symbol_id());
             }
         }
         if !owns_dirty_symbol {
@@ -187,8 +351,7 @@ impl<'a> PeepholeOptimizations {
             let Statement::VariableDeclaration(var_decl) = stmt else { continue };
             for decl in &var_decl.declarations {
                 let BindingPattern::BindingIdentifier(ident) = &decl.id else { continue };
-                let Some(symbol_id) = ident.symbol_id.get() else { continue };
-                declarations_by_symbol.push((symbol_id, statement_index));
+                declarations_by_symbol.push((ident.symbol_id(), statement_index));
             }
         }
         declarations_by_symbol.sort_unstable_by_key(|(symbol_id, statement_index)| {
@@ -289,6 +452,14 @@ impl<'a> PeepholeOptimizations {
             Statement::ReturnStatement(ret_stmt) => {
                 Self::handle_return_statement(ret_stmt, result, ctx);
             }
+            Statement::BreakStatement(_) | Statement::ContinueStatement(_) => {
+                if !ctx.is_tree_shake_only()
+                    && let Some(target) = Jump::from_unlabeled_jump(&stmt)
+                {
+                    Self::drop_trailing_jump_in_statements(result, target, ctx);
+                }
+                result.push(stmt);
+            }
             Statement::ThrowStatement(throw_stmt) => {
                 Self::handle_throw_statement(throw_stmt, result, ctx);
             }
@@ -302,8 +473,37 @@ impl<'a> PeepholeOptimizations {
                 Self::handle_for_of_statement(for_of_stmt, result, ctx);
             }
             Statement::BlockStatement(block_stmt) => Self::handle_block(result, block_stmt, ctx),
+            Statement::ExportDeclaration(export) => {
+                Self::handle_export_declaration(export, result, ctx);
+            }
             stmt => result.push(stmt),
         }
+    }
+
+    /// `export const a = 1; export const b = 2` => `export const a = 1, b = 2`
+    fn handle_export_declaration(
+        mut export: ArenaBox<'a, ExportDeclaration<'a>>,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let export_id = export.node_id();
+        if ctx.options().join_vars
+            && let Declaration::VariableDeclaration(var_decl) = &mut export.declaration
+            && !var_decl.declare
+            && let Some(Statement::ExportDeclaration(prev_export)) = result.last_mut()
+            && let Declaration::VariableDeclaration(prev_var_decl) = &mut prev_export.declaration
+            && !prev_var_decl.declare
+            && prev_var_decl.kind == var_decl.kind
+            && let Some(first) = var_decl.declarations.first()
+        {
+            let first = first.node_id();
+            ctx.state.move_comments(export_id, first);
+            ctx.state.move_comments(var_decl.node_id(), first);
+            prev_var_decl.declarations.append(&mut var_decl.declarations);
+            ctx.notice_change();
+            return;
+        }
+        result.push(Statement::ExportDeclaration(export));
     }
 
     /// Merge `expr` expression with the previous expression statement or emit as a new one.
@@ -325,6 +525,19 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    fn skip_hoisted_functions(stmts: &[Statement<'a>], ctx: &TraverseCtx<'a>) -> usize {
+        // Sloppy-mode block/switch function declarations assign to an outer `var` binding at
+        // their syntactic position (Annex B.3.2), so only skip them in hoisted/strict scopes.
+        let flags = ctx.current_scope_flags();
+        let mut end = stmts.len();
+        if flags.is_function() || flags.is_top() || flags.is_strict_mode() {
+            while end > 0 && matches!(stmts[end - 1], Statement::FunctionDeclaration(_)) {
+                end -= 1;
+            }
+        }
+        end
+    }
+
     /// Fold `target` expression into previous expression as sequence
     /// `a; b` -> `a, b`, dropping a read of the local `a` just assigned:
     /// `x = e; return x` -> `return x = e`.
@@ -340,14 +553,11 @@ impl<'a> PeepholeOptimizations {
         }
         let last_epr = result.pop().unwrap();
         let Statement::ExpressionStatement(prev_expr_stmt) = last_epr else { unreachable!() };
-        let ExpressionStatement { span, expression: a, .. } = prev_expr_stmt.unbox();
-        if let Expression::Identifier(read) = target
-            && Self::reads_last_assigned_local(&a, read, ctx)
-        {
-            ctx.replace_expression(target, a);
-        } else {
-            ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
+        let ExpressionStatement { span, expression: mut a, .. } = prev_expr_stmt.unbox();
+        if !ctx.is_tree_shake_only() && Self::collapse_trailing_assignment(&mut a, target, ctx) {
+            return;
         }
+        ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
     }
 
     /// For variable declarations:
@@ -383,6 +593,9 @@ impl<'a> PeepholeOptimizations {
                 && let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last_mut()
                 && kind == prev_var_decl.kind
             {
+                if let Some(first) = var_decl.declarations.first() {
+                    ctx.state.move_comments(var_decl.node_id(), first.node_id());
+                }
                 prev_var_decl.declarations.append(&mut var_decl.declarations);
                 ctx.notice_change();
             } else {
@@ -397,6 +610,7 @@ impl<'a> PeepholeOptimizations {
         {
             ctx.notice_change();
         }
+        let mut original_id = Some(var_decl.node_id());
         let VariableDeclaration { span, declarations, declare, .. } = var_decl.unbox();
         for mut decl in declarations {
             if Self::should_remove_unused_declarator(&decl, kind, ctx) {
@@ -408,7 +622,13 @@ impl<'a> PeepholeOptimizations {
                     if Self::remove_unused_expression(&mut init, ctx) {
                         ctx.drop_expression(&init);
                     } else {
+                        let index = result.len();
                         Self::push_new_expression_stmt_to_result(init, result, ctx);
+                        if let Some(id) = original_id
+                            && let Some(effect) = result.get(index)
+                        {
+                            ctx.state.preserved_comments.record_effect(id, effect);
+                        }
                     }
                 }
                 // Walk the rest of the dropped declarator (binding pattern +
@@ -419,11 +639,17 @@ impl<'a> PeepholeOptimizations {
                 if let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last_mut()
                     && kind == prev_var_decl.kind
                 {
+                    if let Some(id) = original_id.take() {
+                        ctx.state.move_comments(id, decl.node_id());
+                    }
                     prev_var_decl.declarations.push(decl);
                     continue;
                 }
                 let new_decl =
                     Statement::new_variable_declaration(span, kind, [decl], declare, ctx);
+                if let Some(id) = original_id.take() {
+                    new_decl.set_node_id(id);
+                }
                 result.push(new_decl);
             }
         }
@@ -461,9 +687,6 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        // `a; b;` => `a, b;`
-        Self::merge_last_expression_into_sequence(&mut expr_stmt.expression, result, ctx);
-
         // `var a; a = b();` => `var a = b();`
         if Self::merge_leading_assignments_to_declaration(
             &mut expr_stmt.expression,
@@ -476,7 +699,31 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
+        if ctx.options().sequences
+            && matches!(result.last(), Some(Statement::FunctionDeclaration(_)))
+        {
+            let end = Self::skip_hoisted_functions(result, ctx);
+            if let Some(Statement::ExpressionStatement(prev)) = result[..end].last()
+                && !Self::is_single_use_function_call(&prev.expression, ctx)
+            {
+                result[end - 1..].rotate_left(1);
+            }
+        }
+
+        // `a; b;` => `a, b;`
+        Self::merge_last_expression_into_sequence(&mut expr_stmt.expression, result, ctx);
         result.push(Statement::ExpressionStatement(expr_stmt));
+    }
+
+    fn is_single_use_function_call(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let Expression::CallExpression(call) = expr else { return false };
+        let Expression::Identifier(callee) = &call.callee else { return false };
+        let scoping = ctx.scoping();
+        let Some(symbol) = scoping.get_reference(callee.reference_id()).symbol_id() else {
+            return false;
+        };
+        scoping.symbol_flags(symbol).is_function()
+            && scoping.get_resolved_reference_ids(symbol).len() == 1
     }
 
     /// Merge a single assignment into a matching uninitialized declarator of the
@@ -540,6 +787,33 @@ impl<'a> PeepholeOptimizations {
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
+        let deferred_sequence =
+            !ctx.is_tree_shake_only() && Self::starts_with_plain_assignment(expr);
+        if Self::try_merge_leading_assignments(expr, value_is_discarded, result, ctx) {
+            return true;
+        }
+        if deferred_sequence {
+            Self::compact_sequence(expr, ctx);
+        }
+        false
+    }
+
+    fn merge_statement_head_expression(
+        expr: &mut Expression<'a>,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        Self::substitute_single_use_symbol_in_statement(expr, result, ctx, false);
+        Self::merge_leading_assignments_to_declaration(expr, false, result, ctx);
+        Self::merge_last_expression_into_sequence(expr, result, ctx);
+    }
+
+    fn try_merge_leading_assignments(
+        expr: &mut Expression<'a>,
+        value_is_discarded: bool,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
         let Some(Statement::VariableDeclaration(_)) = result.last() else {
             return false;
         };
@@ -557,6 +831,9 @@ impl<'a> PeepholeOptimizations {
                     sequence_expr.expressions.iter_mut().take(limit).position(|expr| match expr {
                         Expression::AssignmentExpression(assign_expr) => {
                             !Self::merge_assignment_to_declaration(assign_expr, result, ctx)
+                        }
+                        Expression::SequenceExpression(_) => {
+                            !Self::try_merge_leading_assignments(expr, true, result, ctx)
                         }
                         _ => true,
                     });
@@ -587,15 +864,16 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    /// Check if a switch case can be inlined by verifying:
-    /// - The test expression has no side effects
-    /// - All statements can be safely inlined (no unlabeled breaks)
-    pub fn can_switch_case_be_inlined(case: &SwitchCase<'a>) -> bool {
-        if !case.test.as_ref().is_none_or(Expression::is_literal) {
+    fn can_switch_case_be_inlined(case: &SwitchCase<'a>) -> bool {
+        // The `if` test runs outside the switch scope, so it must not depend on
+        // bindings declared in the case body, as in `case x: let x;`.
+        if case.test.as_ref().is_some_and(|test| !test.is_literal())
+            && case.consequent.iter().any(Self::statement_cares_about_scope)
+        {
             return false;
         }
 
-        !FindNestedBreak::has_unlabelled_break(&case.consequent)
+        !FindNestedJump::has_unlabelled_break(&case.consequent)
     }
 
     fn handle_switch_statement(
@@ -604,23 +882,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(
-            &mut switch_stmt.discriminant,
-            result,
-            ctx,
-            false,
-        );
-
-        // `a; switch(b){}` => `switch(a, b){}`
-        Self::merge_last_expression_into_sequence(&mut switch_stmt.discriminant, result, ctx);
-
-        // `var a; switch (a = b(), c) {}` => `var a = b(); switch (c) {}`
-        Self::merge_leading_assignments_to_declaration(
-            &mut switch_stmt.discriminant,
-            false,
-            result,
-            ctx,
-        );
+        Self::merge_statement_head_expression(&mut switch_stmt.discriminant, result, ctx);
 
         if !ctx.is_tree_shake_only()
             && switch_stmt.cases.len() == 1
@@ -679,13 +941,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(&mut if_stmt.test, result, ctx, false);
-
-        // `var a; if (a = b(), c) d;` => `var a = b(); if (c) d;`
-        Self::merge_leading_assignments_to_declaration(&mut if_stmt.test, false, result, ctx);
-
-        // `a; if (b) c;` => `if (a, b) c;`
-        Self::merge_last_expression_into_sequence(&mut if_stmt.test, result, ctx);
+        Self::merge_statement_head_expression(&mut if_stmt.test, result, ctx);
 
         if ctx.options().sequences {
             if let Some(Statement::IfStatement(prev_if_stmt)) = result.last_mut()
@@ -712,12 +968,23 @@ impl<'a> PeepholeOptimizations {
                 ctx.drop_statement(&previous.consequent);
             }
 
-            let can_merge_with_alternate = match &if_stmt.consequent {
-                Statement::BlockStatement(block) => block.body.last().is_some_and(|last_stmt| {
-                    Self::can_remove_termination_statement(last_stmt, ctx)
-                }),
-                stmt => Self::can_remove_termination_statement(stmt, ctx),
+            let consequent_tail = match &if_stmt.consequent {
+                Statement::BlockStatement(block) => block.body.last(),
+                stmt => Some(stmt),
             };
+            let can_merge_with_alternate = consequent_tail
+                .is_some_and(|stmt| Self::can_remove_termination_statement(stmt, ctx));
+            if !ctx.is_tree_shake_only()
+                && let Some(target) = consequent_tail.and_then(Jump::from_unlabeled_jump)
+                && let Some(Statement::BlockStatement(alternate)) = &mut if_stmt.alternate
+                && alternate.body.last().is_some_and(|stmt| target.matches(stmt))
+            {
+                let jump = alternate.body.pop().unwrap();
+                Self::drop_trailing_jump_in_body(&mut if_stmt.consequent, target, ctx);
+                result.push(Statement::IfStatement(if_stmt));
+                result.push(jump);
+                return;
+            }
             if can_merge_with_alternate {
                 // Don't do this transformation if the branch condition could
                 // potentially access symbols declared later on in this scope below.
@@ -768,6 +1035,8 @@ impl<'a> PeepholeOptimizations {
                         ctx.replace_expression_with(&mut if_stmt.test, |test, ctx| {
                             Self::minimize_not(test.span(), test, ctx, true)
                         });
+                        // Inverting `!x || !(x = f())` exposes `x && (x = f())`.
+                        Self::minimize_logical_expression(&mut if_stmt.test, ctx);
                         ctx.replace_statement(&mut if_stmt.consequent, alternate);
                     }
 
@@ -897,7 +1166,123 @@ impl<'a> PeepholeOptimizations {
             }
         }
 
+        if !ctx.is_tree_shake_only()
+            && ret_stmt.argument.as_ref().is_none_or(Self::is_pure_primitive_literal)
+            // In an async generator, `return <expr>` performs an implicit `Await(<expr>)`
+            // before leaving enclosing blocks (ECMA-262 §14.10.1). Moving it out of a block
+            // would run `using` / `await using` disposal before that microtask suspension.
+            && !(ret_stmt.argument.is_some() && ctx.is_closest_function_scope_an_async_generator())
+        {
+            Self::drop_trailing_jump_in_statements(result, Jump::Return(&ret_stmt.argument), ctx);
+        }
+
         result.push(Statement::ReturnStatement(ret_stmt));
+    }
+
+    fn last_runtime_statement_index(stmts: &[Statement<'_>]) -> Option<usize> {
+        stmts.iter().rposition(|stmt| {
+            !matches!(
+                stmt,
+                Statement::VariableDeclaration(decl)
+                    if decl.kind.is_var() && decl.declarations.iter().all(|d| d.init.is_none())
+            )
+        })
+    }
+
+    pub(super) fn is_pure_primitive_literal(expr: &Expression<'_>) -> bool {
+        match expr {
+            Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::NumericLiteral(_)
+            | Expression::BigIntLiteral(_)
+            | Expression::StringLiteral(_) => true,
+            Expression::UnaryExpression(e) => match e.operator {
+                UnaryOperator::Void | UnaryOperator::LogicalNot => {
+                    matches!(e.argument, Expression::NumericLiteral(_))
+                }
+                UnaryOperator::UnaryNegation => {
+                    matches!(
+                        e.argument,
+                        Expression::NumericLiteral(_) | Expression::BigIntLiteral(_)
+                    )
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    pub(super) fn drop_trailing_jump_in_switch(
+        switch: &mut SwitchStatement<'a>,
+        target: Jump<'_, 'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        for case in switch.cases.iter_mut().rev() {
+            Self::drop_trailing_jump_in_statements(&mut case.consequent, target, ctx);
+            if Self::last_runtime_statement_index(&case.consequent).is_some() {
+                break;
+            }
+        }
+    }
+
+    pub(super) fn drop_trailing_jump_in_body(
+        stmt: &mut Statement<'a>,
+        target: Jump<'_, 'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if Self::drop_trailing_jump(stmt, target, ctx) {
+            ctx.replace_statement(stmt, Statement::new_empty_statement(stmt.span(), ctx));
+        }
+    }
+
+    fn drop_trailing_jump_in_statements(
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        target: Jump<'_, 'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let Some(idx) = Self::last_runtime_statement_index(stmts) else { return };
+        if Self::drop_trailing_jump(&mut stmts[idx], target, ctx) {
+            let dropped = stmts.remove(idx);
+            ctx.drop_statement(&dropped);
+        }
+    }
+
+    fn drop_trailing_jump(
+        stmt: &mut Statement<'a>,
+        target: Jump<'_, 'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        match stmt {
+            Statement::BlockStatement(block) => {
+                Self::drop_trailing_jump_in_statements(&mut block.body, target, ctx);
+                false
+            }
+            Statement::IfStatement(if_stmt) => {
+                Self::drop_trailing_jump_in_body(&mut if_stmt.consequent, target, ctx);
+                if let Some(alternate) = &mut if_stmt.alternate
+                    && Self::drop_trailing_jump(alternate, target, ctx)
+                {
+                    let dropped = if_stmt.alternate.take().unwrap();
+                    ctx.drop_statement(&dropped);
+                }
+                false
+            }
+            Statement::TryStatement(try_stmt) => {
+                if try_stmt.finalizer.is_some() {
+                    return false;
+                }
+                if let Some(handler) = &mut try_stmt.handler {
+                    Self::drop_trailing_jump_in_statements(&mut handler.body.body, target, ctx);
+                    Self::drop_trailing_jump_in_statements(&mut try_stmt.block.body, target, ctx);
+                }
+                false
+            }
+            Statement::SwitchStatement(switch_stmt) if !matches!(target, Jump::Break) => {
+                Self::drop_trailing_jump_in_switch(switch_stmt, target, ctx);
+                false
+            }
+            _ => target.matches(stmt),
+        }
     }
 
     fn handle_throw_statement(
@@ -906,23 +1291,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(
-            &mut throw_stmt.argument,
-            result,
-            ctx,
-            false,
-        );
-
-        // `a; throw b;` => `throw a, b;`
-        Self::merge_last_expression_into_sequence(&mut throw_stmt.argument, result, ctx);
-
-        // `var a; throw a = b(), c;` => `var a = b(); throw c;`
-        Self::merge_leading_assignments_to_declaration(
-            &mut throw_stmt.argument,
-            false,
-            result,
-            ctx,
-        );
+        Self::merge_statement_head_expression(&mut throw_stmt.argument, result, ctx);
 
         // `if (a) throw b; throw c;` => `throw a ? b : c;`
         if ctx.options().sequences {
@@ -1210,6 +1579,33 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    /// Whether a separate `export { a }` names something that this statement declares. Such a name
+    /// must be declared even if the module never gets there. `var`s are kept by [`KeepVar`].
+    fn declares_lexical_export(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        if !ctx.source_type().is_module() {
+            return false;
+        }
+        let mut is_export = false;
+        let mut visit = |id: &BindingIdentifier<'a>| {
+            is_export |= ctx.state.symbols.is_implicitly_observable(id.symbol_id());
+        };
+        match stmt {
+            // Every `using` binding is implicitly observable because of disposal, so only one
+            // that something still refers to (such as `export { a }`) can be exported.
+            Statement::VariableDeclaration(declaration) if declaration.kind.is_using() => {
+                declaration.bound_names(&mut |id| {
+                    is_export |= !ctx.symbol_has_no_live_references(id.symbol_id());
+                });
+            }
+            Statement::VariableDeclaration(declaration) if declaration.kind.is_lexical() => {
+                declaration.bound_names(&mut visit);
+            }
+            Statement::ClassDeclaration(class) => class.bound_names(&mut visit),
+            _ => {}
+        }
+        is_export
+    }
+
     /// `statementCaresAboutScope`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_parser/js_parser.go#L9754-L9768>
     pub fn statement_cares_about_scope(stmt: &Statement<'a>) -> bool {
         match stmt {
@@ -1234,6 +1630,17 @@ impl<'a> PeepholeOptimizations {
             Statement::VariableDeclaration(decl) => !decl.kind.is_var(),
             _ => true,
         }
+    }
+
+    pub(super) fn expand_object_shorthand(
+        prop: &mut ObjectProperty<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if prop.shorthand && prop.key.is_specific_id("__proto__") {
+            let key = PropertyKey::new_string_literal(prop.key.span(), "__proto__", None, ctx);
+            ctx.replace_property_key(&mut prop.key, key);
+        }
+        prop.shorthand = false;
     }
 
     /// Inline single-use variable declarations where possible:
@@ -1261,24 +1668,11 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
 
-        // Sloppy-mode block/switch function declarations assign to an outer `var` binding at
-        // their syntactic position (Annex B.3.2), so only skip them in hoisted/strict scopes.
-        let skip_fn_decls = {
-            let flags = ctx.current_scope_flags();
-            flags.is_function() || flags.is_top() || flags.is_strict_mode()
-        };
-
         let mut inlined = false;
         let mut read = stmts.len();
         let mut write = read;
         loop {
-            let mut next = read;
-            while skip_fn_decls
-                && next > 0
-                && matches!(stmts[next - 1], Statement::FunctionDeclaration(_))
-            {
-                next -= 1;
-            }
+            let next = Self::skip_hoisted_functions(&stmts[..read], ctx);
             if next == 0 {
                 break;
             }
@@ -1422,644 +1816,11 @@ impl<'a> PeepholeOptimizations {
             if non_scoped_literal_only && !prev_decl_init.is_literal_value(false, ctx) {
                 return true;
             }
-            let replaced = Self::substitute_single_use_symbol_in_expression(
-                target_expr,
-                prev_decl_id.name,
-                prev_decl_init,
-                prev_decl_init.may_have_side_effects(ctx),
-                ctx,
-            );
-            replaced != Some(true)
+            !SingleUseSubstituter::substitute(target_expr, prev_decl_id.name, prev_decl_init, ctx)
         });
         match last_non_inlined_index {
             None => 0,
             Some(last_non_inlined_index) => last_non_inlined_index + 1,
-        }
-    }
-
-    /// Returns Some(true) when the expression is successfully replaced.
-    /// Returns Some(false) when the expression is not replaced, and cannot try the subsequent expressions.
-    /// Return None when the expression is not replaced, and can try the subsequent expressions.
-    ///
-    /// `substituteSingleUseSymbolInExpr`: <https://github.com/evanw/esbuild/blob/v0.25.9/internal/js_parser/js_parser.go#L9642>
-    fn substitute_single_use_symbol_in_expression(
-        target_expr: &mut Expression<'a>,
-        search_for: Ident<'a>,
-        replacement: &mut Expression<'a>,
-        replacement_has_side_effect: bool,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> Option<bool> {
-        match target_expr {
-            Expression::Identifier(id) => {
-                if id.name == search_for {
-                    // Preserve the span of the target identifier so that comments
-                    // attached to it (via `attached_to`) remain correctly associated
-                    // with the replacement expression.
-                    // https://github.com/rolldown/rolldown/issues/8248
-                    let target_span = target_expr.span();
-                    let mut new_expr = replacement.take_in(ctx);
-                    // Span fix-up on the still-owned new node before the slot replacement, not the slot replacement itself.
-                    *new_expr.span_mut() = target_span;
-                    ctx.replace_expression(target_expr, new_expr);
-                    return Some(true);
-                }
-                // If the identifier is not a getter and the identifier is read-only,
-                // we know that the value is same even if we reordered the expression.
-                // Imported names are live bindings, so local read-only status is
-                // insufficient for them.
-                //
-                // But a lexical binding that is closed over from an enclosing
-                // function/module scope may still be in its Temporal Dead Zone
-                // when this function runs (e.g. the function is called before the
-                // binding's declaration executes). Reordering its read earlier —
-                // in particular before a side-effecting replacement such as an
-                // `await` — can surface a `ReferenceError` that the original order
-                // avoids. https://github.com/rolldown/rolldown/issues/9959
-                if !Self::identifier_read_blocks_reorder(id, ctx) {
-                    return None;
-                }
-            }
-            Expression::AwaitExpression(await_expr) => {
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut await_expr.argument,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-            }
-            Expression::YieldExpression(yield_expr) => {
-                if let Some(argument) = &mut yield_expr.argument
-                    && let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                        argument,
-                        search_for,
-                        replacement,
-                        replacement_has_side_effect,
-                        ctx,
-                    )
-                {
-                    return Some(changed);
-                }
-            }
-            Expression::ImportExpression(import_expr) => {
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut import_expr.source,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-
-                // The "import()" expression has side effects but the side effects are
-                // always asynchronous so there is no way for the side effects to modify
-                // the replacement value. So it's ok to reorder the replacement value
-                // past the "import()" expression assuming everything else checks out.
-                if !replacement_has_side_effect && !import_expr.source.may_have_side_effects(ctx) {
-                    return None;
-                }
-            }
-            Expression::UnaryExpression(unary_expr) => {
-                if !unary_expr.operator.is_delete()
-                    && let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                        &mut unary_expr.argument,
-                        search_for,
-                        replacement,
-                        replacement_has_side_effect,
-                        ctx,
-                    )
-                {
-                    return Some(changed);
-                }
-            }
-            Expression::StaticMemberExpression(member_expr) => {
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut member_expr.object,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-            }
-            Expression::BinaryExpression(binary_expr) => {
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut binary_expr.left,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut binary_expr.right,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-            }
-            Expression::AssignmentExpression(assign_expr) => {
-                if assign_expr.left.may_have_side_effects(ctx) {
-                    // Do not reorder past a side effect in an assignment target, as that may
-                    // change the replacement value. For example, "fn()" may change "a" here:
-                    // ```js
-                    // let a = 1;
-                    // foo[fn()] = a;
-                    // ```
-                    return Some(false);
-                }
-                if assign_expr.operator != AssignmentOperator::Assign && replacement_has_side_effect
-                {
-                    // If this is a read-modify-write assignment and the replacement has side
-                    // effects, don't reorder it past the assignment target. The assignment
-                    // target is being read so it may be changed by the side effect. For
-                    // example, "fn()" may change "foo" here:
-                    // ```js
-                    // let a = fn();
-                    // foo += a;
-                    // ```
-                    return Some(false);
-                }
-                if replacement_has_side_effect {
-                    // If the assignment target may depend on side effects of the replacement,
-                    // don't reorder it past the assignment target. The non-last part of the
-                    // assignment target is evaluated before the assignment evaluation so that
-                    // part may be changed by the side effect. For example, "fn()" may change
-                    // "foo" here:
-                    // ```js
-                    // let a = fn();
-                    // foo.bar = a;
-                    // ```
-                    let may_depend_on_side_effect = match &assign_expr.left {
-                        AssignmentTarget::AssignmentTargetIdentifier(_) => false,
-                        AssignmentTarget::ComputedMemberExpression(member_expr) => {
-                            Self::member_part_blocks_reorder(&member_expr.object, ctx)
-                                || Self::computed_key_blocks_reorder(&member_expr.expression, ctx)
-                        }
-                        AssignmentTarget::PrivateFieldExpression(member_expr) => {
-                            Self::member_part_blocks_reorder(&member_expr.object, ctx)
-                        }
-                        AssignmentTarget::StaticMemberExpression(member_expr) => {
-                            Self::member_part_blocks_reorder(&member_expr.object, ctx)
-                        }
-                        AssignmentTarget::ArrayAssignmentTarget(_)
-                        | AssignmentTarget::ObjectAssignmentTarget(_)
-                        | AssignmentTarget::TSAsExpression(_)
-                        | AssignmentTarget::TSNonNullExpression(_)
-                        | AssignmentTarget::TSSatisfiesExpression(_)
-                        | AssignmentTarget::TSTypeAssertion(_) => true,
-                    };
-                    if may_depend_on_side_effect {
-                        return Some(false);
-                    }
-                }
-                // If we get here then it should be safe to attempt to substitute the
-                // replacement past the left operand into the right operand.
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut assign_expr.right,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-            }
-            Expression::LogicalExpression(logical_expr) => {
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut logical_expr.left,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-                // Do not substitute our unconditionally-executed value into a branch
-                // unless the value itself has no side effects
-                if !replacement_has_side_effect
-                    && let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                        &mut logical_expr.right,
-                        search_for,
-                        replacement,
-                        replacement_has_side_effect,
-                        ctx,
-                    )
-                {
-                    return Some(changed);
-                }
-            }
-            Expression::PrivateInExpression(private_in_expr) => {
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut private_in_expr.right,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-            }
-            Expression::ConditionalExpression(cond_expr) => {
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut cond_expr.test,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-                // Do not substitute our unconditionally-executed value into a branch
-                // unless the value itself has no side effects
-                if !replacement_has_side_effect {
-                    // Unlike other branches in this function such as "a && b" or "a?.[b]",
-                    // the "a ? b : c" form has potential code evaluation along both control
-                    // flow paths. Handle this by allowing substitution into either branch.
-                    // Side effects in one branch should not prevent the substitution into
-                    // the other branch.
-
-                    let consequent_changed = Self::substitute_single_use_symbol_in_expression(
-                        &mut cond_expr.consequent,
-                        search_for,
-                        replacement,
-                        replacement_has_side_effect,
-                        ctx,
-                    );
-                    if consequent_changed == Some(true) {
-                        return consequent_changed;
-                    }
-                    let alternate_changed = Self::substitute_single_use_symbol_in_expression(
-                        &mut cond_expr.alternate,
-                        search_for,
-                        replacement,
-                        replacement_has_side_effect,
-                        ctx,
-                    );
-                    if alternate_changed == Some(true) {
-                        return alternate_changed;
-                    }
-                    // Side effects in either branch should stop us from continuing to try to
-                    // substitute the replacement after the control flow branches merge again.
-                    if consequent_changed == Some(false) || alternate_changed == Some(false) {
-                        return Some(false);
-                    }
-                }
-            }
-            Expression::ComputedMemberExpression(member_expr) => {
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut member_expr.object,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-                // Do not substitute our unconditionally-executed value into a branch
-                // unless the value itself has no side effects
-                if (!replacement_has_side_effect || !member_expr.optional)
-                    && let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                        &mut member_expr.expression,
-                        search_for,
-                        replacement,
-                        replacement_has_side_effect,
-                        ctx,
-                    )
-                {
-                    return Some(changed);
-                }
-            }
-            Expression::PrivateFieldExpression(private_field_expr) => {
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut private_field_expr.object,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-            }
-            Expression::CallExpression(call_expr) => {
-                let keep_indirect = call_expr.callee.is_specific_id(search_for)
-                    && (Self::passes_this_when_called(replacement)
-                        || (!call_expr.optional && replacement.is_specific_id("eval")));
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut call_expr.callee,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    if changed && keep_indirect {
-                        ctx.replace_expression_with(&mut call_expr.callee, |callee, ctx| {
-                            Self::preserve_indirect_access(callee.span(), callee, ctx)
-                        });
-                    }
-                    return Some(changed);
-                }
-
-                // Do not substitute our unconditionally-executed value into a branch
-                // unless the value itself has no side effects
-                if !replacement_has_side_effect || !call_expr.optional {
-                    for arg in &mut call_expr.arguments {
-                        match arg {
-                            Argument::SpreadElement(spread_elem) => {
-                                if let Some(changed) =
-                                    Self::substitute_single_use_symbol_in_expression(
-                                        &mut spread_elem.argument,
-                                        search_for,
-                                        replacement,
-                                        replacement_has_side_effect,
-                                        ctx,
-                                    )
-                                {
-                                    return Some(changed);
-                                }
-                                // spread element may have sideeffects
-                                return Some(false);
-                            }
-                            match_expression!(Argument) => {
-                                if let Some(changed) =
-                                    Self::substitute_single_use_symbol_in_expression(
-                                        arg.to_expression_mut(),
-                                        search_for,
-                                        replacement,
-                                        replacement_has_side_effect,
-                                        ctx,
-                                    )
-                                {
-                                    return Some(changed);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Expression::NewExpression(new_expr) => {
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut new_expr.callee,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    return Some(changed);
-                }
-
-                for arg in &mut new_expr.arguments {
-                    match arg {
-                        Argument::SpreadElement(spread_elem) => {
-                            if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                                &mut spread_elem.argument,
-                                search_for,
-                                replacement,
-                                replacement_has_side_effect,
-                                ctx,
-                            ) {
-                                return Some(changed);
-                            }
-                            // spread element may have sideeffects
-                            return Some(false);
-                        }
-                        match_expression!(Argument) => {
-                            if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                                arg.to_expression_mut(),
-                                search_for,
-                                replacement,
-                                replacement_has_side_effect,
-                                ctx,
-                            ) {
-                                return Some(changed);
-                            }
-                        }
-                    }
-                }
-            }
-            Expression::ArrayExpression(array_expr) => {
-                for elem in &mut array_expr.elements {
-                    match elem {
-                        ArrayExpressionElement::SpreadElement(spread_elem) => {
-                            if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                                &mut spread_elem.argument,
-                                search_for,
-                                replacement,
-                                replacement_has_side_effect,
-                                ctx,
-                            ) {
-                                return Some(changed);
-                            }
-                            // spread element may have sideeffects
-                            return Some(false);
-                        }
-                        ArrayExpressionElement::Elision(_) => {}
-                        match_expression!(ArrayExpressionElement) => {
-                            if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                                elem.to_expression_mut(),
-                                search_for,
-                                replacement,
-                                replacement_has_side_effect,
-                                ctx,
-                            ) {
-                                return Some(changed);
-                            }
-                        }
-                    }
-                }
-            }
-            Expression::ObjectExpression(obj_expr) => {
-                for prop in &mut obj_expr.properties {
-                    match prop {
-                        ObjectPropertyKind::ObjectProperty(prop) => {
-                            if prop.key.is_computed() {
-                                if let Some(changed) =
-                                    Self::substitute_single_use_symbol_in_expression(
-                                        prop.key.to_expression_mut(),
-                                        search_for,
-                                        replacement,
-                                        replacement_has_side_effect,
-                                        ctx,
-                                    )
-                                {
-                                    return Some(changed);
-                                }
-                                // Stop now because computed keys have side effects
-                                return Some(false);
-                            }
-
-                            if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                                &mut prop.value,
-                                search_for,
-                                replacement,
-                                replacement_has_side_effect,
-                                ctx,
-                            ) {
-                                // Only a replaced value stops being shorthand: `Some(false)`
-                                // means the search stopped here without replacing anything.
-                                if changed {
-                                    if prop.shorthand && prop.key.is_specific_id("__proto__") {
-                                        // { __proto__ } -> { ['__proto__']: value }
-                                        prop.key = PropertyKey::new_string_literal(
-                                            prop.key.span(),
-                                            "__proto__",
-                                            None,
-                                            ctx,
-                                        );
-                                    }
-                                    prop.shorthand = false;
-                                }
-                                return Some(changed);
-                            }
-                        }
-                        ObjectPropertyKind::MethodProperty(prop) => {
-                            if prop.key.is_computed() {
-                                if let Some(changed) =
-                                    Self::substitute_single_use_symbol_in_expression(
-                                        prop.key.to_expression_mut(),
-                                        search_for,
-                                        replacement,
-                                        replacement_has_side_effect,
-                                        ctx,
-                                    )
-                                {
-                                    return Some(changed);
-                                }
-                                // Stop now because computed keys have side effects
-                                return Some(false);
-                            }
-                        }
-                        ObjectPropertyKind::SpreadProperty(prop) => {
-                            if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                                &mut prop.argument,
-                                search_for,
-                                replacement,
-                                replacement_has_side_effect,
-                                ctx,
-                            ) {
-                                return Some(changed);
-                            }
-                            // Stop now because spread properties have side effects
-                            return Some(false);
-                        }
-                    }
-                }
-            }
-            Expression::TaggedTemplateExpression(tagged_expr) => {
-                let keep_indirect = tagged_expr.tag.is_specific_id(search_for)
-                    && Self::passes_this_when_called(replacement);
-                if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                    &mut tagged_expr.tag,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                ) {
-                    if changed && keep_indirect {
-                        ctx.replace_expression_with(&mut tagged_expr.tag, |tag, ctx| {
-                            Self::preserve_indirect_access(tag.span(), tag, ctx)
-                        });
-                    }
-                    return Some(changed);
-                }
-                for elem in &mut tagged_expr.quasi.expressions {
-                    if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                        elem,
-                        search_for,
-                        replacement,
-                        replacement_has_side_effect,
-                        ctx,
-                    ) {
-                        return Some(changed);
-                    }
-                }
-            }
-            Expression::TemplateLiteral(template_literal) => {
-                for elem in &mut template_literal.expressions {
-                    if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                        elem,
-                        search_for,
-                        replacement,
-                        replacement_has_side_effect,
-                        ctx,
-                    ) {
-                        return Some(changed);
-                    }
-                }
-            }
-            Expression::ChainExpression(chain_expr) => {
-                let mut expr = Expression::from(chain_expr.expression.take_in(ctx));
-                let changed = Self::substitute_single_use_symbol_in_expression(
-                    &mut expr,
-                    search_for,
-                    replacement,
-                    replacement_has_side_effect,
-                    ctx,
-                );
-                chain_expr.expression = expr.into_chain_element().expect("should be chain element");
-                return changed;
-            }
-            Expression::SequenceExpression(sequence_expr) => {
-                for expr in &mut sequence_expr.expressions {
-                    if let Some(changed) = Self::substitute_single_use_symbol_in_expression(
-                        expr,
-                        search_for,
-                        replacement,
-                        replacement_has_side_effect,
-                        ctx,
-                    ) {
-                        return Some(changed);
-                    }
-                }
-            }
-            _ => {}
-        }
-
-        // If both the replacement and this expression have no observable side
-        // effects, then we can reorder the replacement past this expression
-        //
-        // ```js
-        // // Substitution is ok
-        // let replacement = 123;
-        // return x + replacement;
-        //
-        // // Substitution is not ok because "fn()" may change "x"
-        // let replacement = fn();
-        // return x + replacement;
-        //
-        // // Substitution is not ok because "x == x" may change "x" due to "valueOf()" evaluation
-        // let replacement = [x];
-        // return (x == x) + replacement;
-        // ```
-        if !replacement_has_side_effect && !target_expr.may_have_side_effects(ctx) {
-            return None;
-        }
-
-        // We can always reorder past literal values
-        if replacement.is_literal_value(true, ctx) || target_expr.is_literal_value(true, ctx) {
-            return None;
-        }
-
-        // Otherwise we should stop trying to substitute past this point
-        Some(false)
-    }
-
-    /// Whether a direct call of `expr` takes `this` from its member reference.
-    fn passes_this_when_called(expr: &Expression<'a>) -> bool {
-        match expr {
-            match_member_expression!(Expression) => true,
-            Expression::ChainExpression(chain) => {
-                matches!(&chain.expression, match_member_expression!(ChainElement))
-            }
-            _ => false,
         }
     }
 
@@ -2096,38 +1857,434 @@ impl<'a> PeepholeOptimizations {
     }
 }
 
-#[derive(Default)]
-pub(super) struct FindNestedBreak {
-    found_unlabelled_break: bool,
+/// `substituteSingleUseSymbolInExpr`: <https://github.com/evanw/esbuild/blob/v0.25.9/internal/js_parser/js_parser.go#L9642>
+struct SingleUseSubstituter<'a, 'b> {
+    search_for: Ident<'a>,
+    replacement: &'b mut Expression<'a>,
+    replacement_has_side_effect: bool,
+    ctx: &'b mut TraverseCtx<'a>,
 }
 
-impl FindNestedBreak {
-    pub(super) fn has_unlabelled_break(stmts: &[Statement]) -> bool {
-        let mut visitor = Self::default();
-        for stmt in stmts {
-            visitor.visit_statement(stmt);
+impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
+    fn substitute(
+        target_expr: &mut Expression<'a>,
+        search_for: Ident<'a>,
+        replacement: &'b mut Expression<'a>,
+        ctx: &'b mut TraverseCtx<'a>,
+    ) -> bool {
+        let replacement_has_side_effect = replacement.may_have_side_effects(ctx);
+        let mut substituter = Self { search_for, replacement, replacement_has_side_effect, ctx };
+        substituter.visit_expr(target_expr) == ControlFlow::Break(true)
+    }
+
+    /// Returns `ControlFlow::Break(true)` when the expression is successfully replaced.
+    /// Returns `ControlFlow::Break(false)` when the expression is not replaced, and cannot try the subsequent expressions.
+    /// Returns `ControlFlow::Continue(())` when the expression is not replaced, and can try the subsequent expressions.
+    fn visit_expr(&mut self, target_expr: &mut Expression<'a>) -> ControlFlow<bool> {
+        match target_expr {
+            Expression::Identifier(id) => {
+                if id.name == self.search_for {
+                    let mut new_expr = self.replacement.take_in(self.ctx);
+                    // Later passes look up @__NOINLINE__ by the call's original start offset.
+                    if !new_expr.is_call_expression()
+                        || !self.ctx.state.is_no_inline(new_expr.span())
+                    {
+                        *new_expr.span_mut() = id.span;
+                    }
+                    if new_expr.is_literal() {
+                        new_expr.set_node_id(id.node_id());
+                    }
+                    self.ctx.replace_expression(target_expr, new_expr);
+                    return ControlFlow::Break(true);
+                }
+                // If the identifier is not a getter and the identifier is read-only,
+                // we know that the value is same even if we reordered the expression.
+                // Imported names are live bindings, so local read-only status is
+                // insufficient for them.
+                //
+                // But a lexical binding that is closed over from an enclosing
+                // function/module scope may still be in its Temporal Dead Zone
+                // when this function runs (e.g. the function is called before the
+                // binding's declaration executes). Reordering its read earlier —
+                // in particular before a side-effecting replacement such as an
+                // `await` — can surface a `ReferenceError` that the original order
+                // avoids. https://github.com/rolldown/rolldown/issues/9959
+                if !PeepholeOptimizations::identifier_read_blocks_reorder(id, self.ctx) {
+                    return ControlFlow::Continue(());
+                }
+            }
+            Expression::AwaitExpression(await_expr) => {
+                self.visit_expr(&mut await_expr.argument)?;
+            }
+            Expression::YieldExpression(yield_expr) => {
+                if let Some(argument) = &mut yield_expr.argument {
+                    self.visit_expr(argument)?;
+                }
+            }
+            Expression::ImportExpression(import_expr) => {
+                // Move bundler directives to the inlined source without overwriting
+                // the initializer's own annotations.
+                let source_id = import_expr.source.node_id();
+                let result = self.visit_expr(&mut import_expr.source);
+                self.ctx.state.move_comments(source_id, import_expr.source.node_id());
+                result?;
+
+                // The "import()" expression has side effects but the side effects are
+                // always asynchronous so there is no way for the side effects to modify
+                // the replacement value. So it's ok to reorder the replacement value
+                // past the "import()" expression assuming everything else checks out.
+                if !self.replacement_has_side_effect
+                    && !import_expr.source.may_have_side_effects(self.ctx)
+                {
+                    return ControlFlow::Continue(());
+                }
+            }
+            Expression::UnaryExpression(unary_expr) => {
+                if unary_expr.operator.is_typeof()
+                    && unary_expr.argument.is_specific_id(self.search_for)
+                    && let Expression::Identifier(id) = self.replacement
+                    && self.ctx.is_global_reference(id)
+                {
+                    return ControlFlow::Break(false);
+                }
+                if !unary_expr.operator.is_delete() {
+                    self.visit_expr(&mut unary_expr.argument)?;
+                }
+            }
+            Expression::StaticMemberExpression(member_expr) => {
+                self.visit_expr(&mut member_expr.object)?;
+            }
+            Expression::BinaryExpression(binary_expr) => {
+                self.visit_expr(&mut binary_expr.left)?;
+                self.visit_expr(&mut binary_expr.right)?;
+            }
+            Expression::AssignmentExpression(assign_expr) => {
+                if let Expression::AssignmentExpression(inner) = &assign_expr.right
+                    && inner.right.is_specific_id(self.search_for)
+                    && self.replacement.is_anonymous_function_definition()
+                {
+                    return ControlFlow::Break(false);
+                }
+                if assign_expr.left.may_have_side_effects(self.ctx) {
+                    // Do not reorder past a side effect in an assignment target, as that may
+                    // change the replacement value. For example, "fn()" may change "a" here:
+                    // ```js
+                    // let a = 1;
+                    // foo[fn()] = a;
+                    // ```
+                    return ControlFlow::Break(false);
+                }
+                if assign_expr.operator != AssignmentOperator::Assign
+                    && self.replacement_has_side_effect
+                {
+                    // If this is a read-modify-write assignment and the replacement has side
+                    // effects, don't reorder it past the assignment target. The assignment
+                    // target is being read so it may be changed by the side effect. For
+                    // example, "fn()" may change "foo" here:
+                    // ```js
+                    // let a = fn();
+                    // foo += a;
+                    // ```
+                    return ControlFlow::Break(false);
+                }
+                if self.replacement_has_side_effect {
+                    // If the assignment target may depend on side effects of the replacement,
+                    // don't reorder it past the assignment target. The non-last part of the
+                    // assignment target is evaluated before the assignment evaluation so that
+                    // part may be changed by the side effect. For example, "fn()" may change
+                    // "foo" here:
+                    // ```js
+                    // let a = fn();
+                    // foo.bar = a;
+                    // ```
+                    let may_depend_on_side_effect = match &assign_expr.left {
+                        AssignmentTarget::AssignmentTargetIdentifier(_) => false,
+                        AssignmentTarget::ComputedMemberExpression(member_expr) => {
+                            PeepholeOptimizations::member_part_blocks_reorder(
+                                &member_expr.object,
+                                self.ctx,
+                            ) || PeepholeOptimizations::computed_key_blocks_reorder(
+                                &member_expr.expression,
+                                self.ctx,
+                            )
+                        }
+                        AssignmentTarget::PrivateFieldExpression(member_expr) => {
+                            PeepholeOptimizations::member_part_blocks_reorder(
+                                &member_expr.object,
+                                self.ctx,
+                            )
+                        }
+                        AssignmentTarget::StaticMemberExpression(member_expr) => {
+                            PeepholeOptimizations::member_part_blocks_reorder(
+                                &member_expr.object,
+                                self.ctx,
+                            )
+                        }
+                        AssignmentTarget::ArrayAssignmentTarget(_)
+                        | AssignmentTarget::ObjectAssignmentTarget(_)
+                        | AssignmentTarget::TSAsExpression(_)
+                        | AssignmentTarget::TSNonNullExpression(_)
+                        | AssignmentTarget::TSSatisfiesExpression(_)
+                        | AssignmentTarget::TSTypeAssertion(_) => true,
+                    };
+                    if may_depend_on_side_effect {
+                        return ControlFlow::Break(false);
+                    }
+                }
+                // If we get here then it should be safe to attempt to substitute the
+                // replacement past the left operand into the right operand.
+                self.visit_expr(&mut assign_expr.right)?;
+            }
+            Expression::LogicalExpression(logical_expr) => {
+                self.visit_expr(&mut logical_expr.left)?;
+                // Do not substitute our unconditionally-executed value into a branch
+                // unless the value itself has no side effects
+                if !self.replacement_has_side_effect {
+                    self.visit_expr(&mut logical_expr.right)?;
+                }
+            }
+            Expression::PrivateInExpression(private_in_expr) => {
+                self.visit_expr(&mut private_in_expr.right)?;
+            }
+            Expression::ConditionalExpression(cond_expr) => {
+                self.visit_expr(&mut cond_expr.test)?;
+                // Do not substitute our unconditionally-executed value into a branch
+                // unless the value itself has no side effects
+                if !self.replacement_has_side_effect {
+                    // Unlike other branches in this function such as "a && b" or "a?.[b]",
+                    // the "a ? b : c" form has potential code evaluation along both control
+                    // flow paths. Handle this by allowing substitution into either branch.
+                    // Side effects in one branch should not prevent the substitution into
+                    // the other branch.
+                    let consequent = self.visit_expr(&mut cond_expr.consequent);
+                    if consequent == ControlFlow::Break(true) {
+                        return consequent;
+                    }
+                    // Side effects in either branch should stop us from continuing to try to
+                    // substitute the replacement after the control flow branches merge again.
+                    self.visit_expr(&mut cond_expr.alternate)?;
+                    consequent?;
+                }
+            }
+            Expression::ComputedMemberExpression(member_expr) => {
+                self.visit_expr(&mut member_expr.object)?;
+                // Do not substitute our unconditionally-executed value into a branch
+                // unless the value itself has no side effects
+                if !self.replacement_has_side_effect || !member_expr.optional {
+                    self.visit_expr(&mut member_expr.expression)?;
+                }
+            }
+            Expression::PrivateFieldExpression(private_field_expr) => {
+                self.visit_expr(&mut private_field_expr.object)?;
+            }
+            Expression::CallExpression(call_expr) => {
+                if self.ctx.state.is_no_inline(call_expr.span)
+                    && call_expr.callee.is_specific_id(self.search_for)
+                {
+                    return ControlFlow::Break(false);
+                }
+                let optional = call_expr.optional;
+                self.visit_callee(&mut call_expr.callee, !optional)?;
+
+                // Do not substitute our unconditionally-executed value into a branch
+                // unless the value itself has no side effects
+                if !self.replacement_has_side_effect || !optional {
+                    self.visit_arguments(&mut call_expr.arguments)?;
+                }
+            }
+            Expression::NewExpression(new_expr) => {
+                self.visit_expr(&mut new_expr.callee)?;
+                self.visit_arguments(&mut new_expr.arguments)?;
+            }
+            Expression::ArrayExpression(array_expr) => {
+                for elem in &mut array_expr.elements {
+                    match elem {
+                        ArrayExpressionElement::SpreadElement(spread_elem) => {
+                            self.visit_expr(&mut spread_elem.argument)?;
+                            // spread element may have sideeffects
+                            return ControlFlow::Break(false);
+                        }
+                        ArrayExpressionElement::Elision(_) => {}
+                        match_expression!(ArrayExpressionElement) => {
+                            self.visit_expr(elem.to_expression_mut())?;
+                        }
+                    }
+                }
+            }
+            Expression::ObjectExpression(obj_expr) => {
+                for prop in &mut obj_expr.properties {
+                    match prop {
+                        ObjectPropertyKind::ObjectProperty(prop) => {
+                            if prop.key.is_computed() {
+                                self.visit_expr(prop.key.to_expression_mut())?;
+                                // Stop now because computed keys have side effects
+                                return ControlFlow::Break(false);
+                            }
+
+                            if let ControlFlow::Break(changed) = self.visit_expr(&mut prop.value) {
+                                // Only a replaced value stops being shorthand: `Break(false)`
+                                // means the search stopped here without replacing anything.
+                                if changed {
+                                    PeepholeOptimizations::expand_object_shorthand(prop, self.ctx);
+                                }
+                                return ControlFlow::Break(changed);
+                            }
+                        }
+                        ObjectPropertyKind::MethodProperty(prop) => {
+                            if prop.key.is_computed() {
+                                self.visit_expr(prop.key.to_expression_mut())?;
+                                // Stop now because computed keys have side effects
+                                return ControlFlow::Break(false);
+                            }
+                        }
+                        ObjectPropertyKind::SpreadProperty(prop) => {
+                            self.visit_expr(&mut prop.argument)?;
+                            // Stop now because spread properties have side effects
+                            return ControlFlow::Break(false);
+                        }
+                    }
+                }
+            }
+            Expression::TaggedTemplateExpression(tagged_expr) => {
+                self.visit_callee(&mut tagged_expr.tag, false)?;
+                self.visit_expressions(&mut tagged_expr.quasi.expressions)?;
+            }
+            Expression::TemplateLiteral(template_literal) => {
+                self.visit_expressions(&mut template_literal.expressions)?;
+            }
+            Expression::ChainExpression(chain_expr) => {
+                let mut expr = Expression::from(chain_expr.expression.take_in(self.ctx));
+                let result = self.visit_expr(&mut expr);
+                chain_expr.expression = expr.into_chain_element().expect("should be chain element");
+                return result;
+            }
+            Expression::SequenceExpression(sequence_expr) => {
+                self.visit_expressions(&mut sequence_expr.expressions)?;
+            }
+            _ => {}
         }
-        visitor.found_unlabelled_break
+
+        // If both the replacement and this expression have no observable side
+        // effects, then we can reorder the replacement past this expression
+        //
+        // ```js
+        // // Substitution is ok
+        // let replacement = 123;
+        // return x + replacement;
+        //
+        // // Substitution is not ok because "fn()" may change "x"
+        // let replacement = fn();
+        // return x + replacement;
+        //
+        // // Substitution is not ok because "x == x" may change "x" due to "valueOf()" evaluation
+        // let replacement = [x];
+        // return (x == x) + replacement;
+        // ```
+        if !self.replacement_has_side_effect && !target_expr.may_have_side_effects(self.ctx) {
+            return ControlFlow::Continue(());
+        }
+
+        // We can always reorder past literal values
+        if self.replacement.is_literal_value(true, self.ctx)
+            || target_expr.is_literal_value(true, self.ctx)
+        {
+            return ControlFlow::Continue(());
+        }
+
+        // Otherwise we should stop trying to substitute past this point
+        ControlFlow::Break(false)
+    }
+
+    fn visit_callee(
+        &mut self,
+        callee: &mut Expression<'a>,
+        can_be_direct_eval: bool,
+    ) -> ControlFlow<bool> {
+        let is_target = callee.is_specific_id(self.search_for);
+        let result = self.visit_expr(callee);
+        if is_target
+            && result == ControlFlow::Break(true)
+            && (callee.get_member_expr().is_some()
+                || (can_be_direct_eval && callee.is_specific_id("eval")))
+        {
+            self.ctx.replace_expression_with(callee, |callee, ctx| {
+                PeepholeOptimizations::preserve_indirect_access(callee.span(), callee, ctx)
+            });
+        }
+        result
+    }
+
+    fn visit_arguments(&mut self, args: &mut [Argument<'a>]) -> ControlFlow<bool> {
+        for arg in args {
+            match arg {
+                Argument::SpreadElement(spread_elem) => {
+                    self.visit_expr(&mut spread_elem.argument)?;
+                    // spread element may have sideeffects
+                    return ControlFlow::Break(false);
+                }
+                match_expression!(Argument) => {
+                    self.visit_expr(arg.to_expression_mut())?;
+                }
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn visit_expressions(&mut self, exprs: &mut [Expression<'a>]) -> ControlFlow<bool> {
+        for expr in exprs {
+            self.visit_expr(expr)?;
+        }
+        ControlFlow::Continue(())
     }
 }
 
-impl<'a> VisitJs<'a> for FindNestedBreak {
+#[derive(Default)]
+pub(super) struct FindNestedJump {
+    check_continue: bool,
+    in_switch: bool,
+    found: bool,
+}
+
+impl FindNestedJump {
+    pub(super) fn has_unlabelled_break(stmts: &[Statement]) -> bool {
+        let mut visitor = Self::default();
+        stmts.iter().any(|stmt| {
+            visitor.visit_statement(stmt);
+            visitor.found
+        })
+    }
+
+    pub(super) fn has_loop_jump(body: &Statement) -> bool {
+        let mut visitor = Self { check_continue: true, ..Self::default() };
+        visitor.visit_statement(body);
+        visitor.found
+    }
+}
+
+impl<'a> VisitJs<'a> for FindNestedJump {
     fn visit_expression(&mut self, _it: &Expression<'a>) {
         // do nothing
     }
 
     fn visit_statement(&mut self, it: &Statement<'a>) {
-        if self.found_unlabelled_break || it.is_declaration() || it.is_iteration_statement() {
+        if self.found || it.is_declaration() || it.is_iteration_statement() {
             return;
         }
         match it {
             Statement::ThrowStatement(_)
-            | Statement::SwitchStatement(_)
-            | Statement::ContinueStatement(_)
             | Statement::ReturnStatement(_)
             | Statement::ExpressionStatement(_) => {}
-            Statement::BreakStatement(it) if it.label.is_none() => {
-                self.found_unlabelled_break = true;
+            Statement::BreakStatement(it) => self.found = !self.in_switch && it.label.is_none(),
+            Statement::ContinueStatement(it) => {
+                self.found = self.check_continue && it.label.is_none();
+            }
+            Statement::SwitchStatement(_) => {
+                // A switch captures `break`, but `continue` still targets the enclosing loop.
+                if self.check_continue {
+                    let was_in_switch = std::mem::replace(&mut self.in_switch, true);
+                    walk_js::walk_statement(self, it);
+                    self.in_switch = was_in_switch;
+                }
             }
             _ => walk_js::walk_statement(self, it),
         }

@@ -34,9 +34,11 @@
 //! * Babel plugin implementation: <https://github.com/babel/babel/blob/v7.26.2/packages/babel-plugin-transform-react-jsx-source/src/index.ts>
 
 use oxc_ast::ast::*;
-use oxc_data_structures::rope::{Rope, get_line_column};
 use oxc_span::SPAN;
-use oxc_syntax::symbol::SymbolFlags;
+use oxc_syntax::{
+    line_terminator::{LS_LAST_2_BYTES, LS_OR_PS_FIRST_BYTE, PS_LAST_2_BYTES},
+    symbol::SymbolFlags,
+};
 use oxc_traverse::{BoundIdentifier, Traverse};
 
 use crate::{context::TraverseCtx, state::TransformState};
@@ -44,14 +46,49 @@ use crate::{context::TraverseCtx, state::TransformState};
 const SOURCE: &str = "__source";
 const FILE_NAME_VAR: &str = "jsxFileName";
 
+#[derive(Clone, Copy, Default)]
+struct LinePosition {
+    line: u32,
+    start: usize,
+}
+
+impl LinePosition {
+    #[expect(clippy::cast_possible_truncation)]
+    fn advance(mut self, bytes: &[u8], from: usize, to: usize) -> Self {
+        let range = &bytes[from..to];
+        self.line += memchr::memchr_iter(b'\n', range).count() as u32;
+        if let Some(index) = memchr::memrchr(b'\n', range) {
+            self.start = from + index + 1;
+        }
+        for relative in memchr::memchr2_iter(b'\r', LS_OR_PS_FIRST_BYTE, range) {
+            let index = from + relative;
+            let next = match bytes[index] {
+                b'\r' if bytes.get(index + 1) == Some(&b'\n') => continue,
+                b'\r' => index + 1,
+                _ if matches!(
+                    [bytes[index + 1], bytes[index + 2]],
+                    LS_LAST_2_BYTES | PS_LAST_2_BYTES
+                ) =>
+                {
+                    index + 3
+                }
+                _ => continue,
+            };
+            self.start = self.start.max(next);
+            self.line += 1;
+        }
+        self
+    }
+}
+
 pub struct JsxSource<'a> {
     filename_var: Option<BoundIdentifier<'a>>,
-    source_rope: Option<Rope>,
+    checkpoints: Vec<LinePosition>,
 }
 
 impl JsxSource<'_> {
     pub fn new() -> Self {
-        Self { filename_var: None, source_rope: None }
+        Self { filename_var: None, checkpoints: Vec::new() }
     }
 }
 
@@ -78,12 +115,28 @@ impl<'a> JsxSource<'a> {
     /// Column number is in UTF-16 characters, and starts at 1.
     ///
     /// This matches Babel's output.
+    #[expect(clippy::cast_possible_truncation)]
     pub fn get_line_column(&mut self, offset: u32, ctx: &TraverseCtx<'a>) -> (u32, u32) {
-        let source_rope =
-            self.source_rope.get_or_insert_with(|| Rope::from_str(ctx.state.source_text));
-        let (line, column) = get_line_column(source_rope, offset, ctx.state.source_text);
-        // line and column are zero-indexed, but we want 1-indexed
-        (line + 1, column + 1)
+        const STRIDE: usize = 1024;
+        let source_text = ctx.state.source_text;
+        let offset = offset as usize;
+        let bytes = source_text.as_bytes();
+        let end = if offset == bytes.len() {
+            source_text.floor_char_boundary(offset.saturating_sub(1))
+        } else {
+            offset
+        };
+        let block = end / STRIDE;
+        while self.checkpoints.len() < block {
+            let from = self.checkpoints.len() * STRIDE;
+            let last = self.checkpoints.last().copied().unwrap_or_default();
+            self.checkpoints.push(last.advance(bytes, from, from + STRIDE));
+        }
+        let checkpoint =
+            if block == 0 { LinePosition::default() } else { self.checkpoints[block - 1] };
+        let position = checkpoint.advance(bytes, block * STRIDE, end);
+        let column = source_text[position.start..offset].encode_utf16().count();
+        (position.line + 1, column as u32 + 1)
     }
 
     pub fn get_object_property_kind_for_jsx_plugin(
@@ -118,9 +171,6 @@ impl<'a> JsxSource<'a> {
         }
 
         let key = JSXAttributeName::new_identifier(SPAN, SOURCE, ctx);
-        // TODO: We shouldn't calculate line + column from scratch each time as it's expensive.
-        // Build a table of byte indexes of each line's start on first usage, and save it.
-        // Then calculate line and column from that.
         let (line, column) = self.get_line_column(elem.span.start, ctx);
         let object = self.get_source_object(line, column, ctx);
         let value =
