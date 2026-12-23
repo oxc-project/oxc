@@ -264,48 +264,56 @@ impl Rule for NoFallthrough {
         let AstKind::SwitchStatement(switch) = node.kind() else { return };
 
         let cfg = ctx.cfg();
-        let switch_id = ctx.nodes().cfg_id(node.id());
         let graph = cfg.graph();
 
-        let (cfg_ids, tests, default, exit) = get_switch_semantic_cases(ctx, node, switch);
+        // `None` when the switch has no case condition blocks (empty or `default`-only switch);
+        // nothing can fall through into a case then.
+        let Some(SwitchSemanticCases { discriminant_block, cfg_ids, tests, default, exit }) =
+            get_switch_semantic_cases(ctx, node, switch)
+        else {
+            return;
+        };
 
         if default.or(exit).is_none() {
-            // TODO: our `get_switch_semantic_cases` can't evaluate cfg_ids for switch statements
-            // with conditional discriminant. If we can access the IDs correctly it should never be `None`.
+            // Unexpected control flow graph shape, bail out instead of risking false positives.
             return;
         }
 
         let mut fallthroughs = FxHashSet::default();
-        let _: Control<()> = set_depth_first_search(graph, Some(switch_id), |event| match event {
-            DfsEvent::TreeEdge(source, target) => {
-                if graph.edges_connecting(source, target).any(|edge| match edge.weight() {
-                    EdgeType::Normal => !is_always_true_loop_condition(source, ctx),
-                    EdgeType::Jump | EdgeType::Error(ErrorEdgeKind::Explicit) => true,
-                    _ => false,
-                }) {
-                    Control::Continue
-                } else {
-                    Control::Prune
+        let _: Control<()> =
+            set_depth_first_search(graph, Some(discriminant_block), |event| match event {
+                DfsEvent::TreeEdge(source, target) => {
+                    if graph.edges_connecting(source, target).any(|edge| match edge.weight() {
+                        EdgeType::Normal => !is_always_true_loop_condition(source, ctx),
+                        EdgeType::Jump | EdgeType::Error(ErrorEdgeKind::Explicit) => true,
+                        _ => false,
+                    }) {
+                        Control::Continue
+                    } else {
+                        Control::Prune
+                    }
                 }
-            }
-            DfsEvent::Discover(node, _) => {
-                if node == switch_id || Some(node) == default || tests.contains_key(&node) {
-                    Control::Continue
-                } else if Some(node) == exit || cfg.basic_block(node).is_unreachable() {
-                    Control::Prune
-                } else if let Some(fallthrough) = graph
-                    .edges_directed(node, Direction::Outgoing)
-                    .map(|edge| edge.target())
-                    .find(|target| Some(*target) == default || tests.contains_key(target))
-                {
-                    fallthroughs.insert(fallthrough);
-                    Control::Prune
-                } else {
-                    Control::Continue
+                DfsEvent::Discover(node, _) => {
+                    if node == discriminant_block
+                        || Some(node) == default
+                        || tests.contains_key(&node)
+                    {
+                        Control::Continue
+                    } else if Some(node) == exit || cfg.basic_block(node).is_unreachable() {
+                        Control::Prune
+                    } else if let Some(fallthrough) = graph
+                        .edges_directed(node, Direction::Outgoing)
+                        .map(|edge| edge.target())
+                        .find(|target| Some(*target) == default || tests.contains_key(target))
+                    {
+                        fallthroughs.insert(fallthrough);
+                        Control::Prune
+                    } else {
+                        Control::Continue
+                    }
                 }
-            }
-            _ => Control::Continue,
-        });
+                _ => Control::Continue,
+            });
 
         let mut iter = switch.cases.iter().zip(cfg_ids).peekable();
         while let Some((case, _)) = iter.next() {
@@ -467,21 +475,31 @@ impl NoFallthrough {
 // IF U NEED THIS AS AN API COMMENT ON THE ISSUE OR CREATE A DUP IF IT IS CLOSED!
 // TAKE IT AS A MAGICAL BLACK BOX, NO DOCUMENTATION TO PREVENT REUSE!
 // Issue: <https://github.com/oxc-project/oxc/issues/3662>
+struct SwitchSemanticCases {
+    /// Block that the case condition blocks hang off, see [`get_switch_discriminant_block`].
+    discriminant_block: BlockNodeId,
+    /// One CFG block per case, in case order.
+    cfg_ids: Vec<BlockNodeId>,
+    /// Case condition blocks to whether the case is empty.
+    tests: FxHashMap<BlockNodeId, bool>,
+    /// The `default` case's CFG block.
+    default: Option<BlockNodeId>,
+    /// The CFG block after the switch, `None` when there is a `default` case.
+    exit: Option<BlockNodeId>,
+}
+
 fn get_switch_semantic_cases(
     ctx: &LintContext,
     node: &AstNode,
     switch: &SwitchStatement,
-) -> (
-    Vec<BlockNodeId>,
-    FxHashMap<BlockNodeId, /* is_empty */ bool>,
-    /* default */ Option<BlockNodeId>,
-    /* exit */ Option<BlockNodeId>,
-) {
+) -> Option<SwitchSemanticCases> {
     let cfg = ctx.cfg();
     let graph = cfg.graph();
     let has_default = switch.cases.iter().any(SwitchCase::is_default_case);
+    let discriminant_block =
+        get_switch_discriminant_block(ctx, ctx.nodes().cfg_id(node.id()), switch)?;
     let (mut cfg_ids, tests, exit) = graph
-        .edges_directed(ctx.nodes().cfg_id(node.id()), Direction::Outgoing)
+        .edges_directed(discriminant_block, Direction::Outgoing)
         .fold((Vec::new(), Vec::new(), None), |(mut cfg_ids, mut conds, exit), it| {
             let target = it.target();
             if !matches!(it.weight(), EdgeType::Normal) {
@@ -522,7 +540,73 @@ fn get_switch_semantic_cases(
 
     let (default, exit) = if has_default { (exit, None) } else { (None, exit) };
     cfg_ids.reverse();
-    (cfg_ids, FxHashMap::from_iter(tests), default, exit)
+    Some(SwitchSemanticCases {
+        discriminant_block,
+        cfg_ids,
+        tests: FxHashMap::from_iter(tests),
+        default,
+        exit,
+    })
+}
+
+/// Find the basic block that this switch's case condition blocks hang off.
+///
+/// The semantic builder attaches the case condition edges to the block that is current *after*
+/// the discriminant expression is visited (`discriminant_graph_ix` in `visit_switch_statement`).
+/// Discriminants that create basic blocks of their own (conditional and logical expressions)
+/// advance the current block, so for `switch (a ? b : c)` the case edges originate from the
+/// discriminant's merge block instead of the switch statement's own block. Walk forward through
+/// the discriminant's sub-CFG and return the first block with a normal edge to one of this
+/// switch's case condition blocks. For discriminants that don't create blocks this is the
+/// switch statement's block itself.
+// NOTE: part of the `get_switch_semantic_cases` hack, treat like black magic, see its comments!
+fn get_switch_discriminant_block(
+    ctx: &LintContext,
+    switch_id: BlockNodeId,
+    switch: &SwitchStatement,
+) -> Option<BlockNodeId> {
+    let cfg = ctx.cfg();
+    let graph = cfg.graph();
+
+    let is_case_condition_block = |block: BlockNodeId| {
+        cfg.basic_block(block).instructions().iter().any(|instruction| {
+            matches!(instruction.kind, InstructionKind::Condition)
+                && instruction.node_id.is_some_and(|test_id| {
+                    matches!(
+                        ctx.nodes().parent_kind(test_id),
+                        AstKind::SwitchCase(case)
+                            if switch.cases.iter().any(|it| it.span == case.span)
+                    )
+                })
+        })
+    };
+
+    if !switch.cases.iter().any(|case| case.test.is_some()) {
+        // Without tested cases there are no condition blocks to search for. Bail out instead of
+        // walking the whole control flow graph for nothing.
+        return None;
+    }
+
+    // Walk forward from the switch statement's block. The discriminant's sub-CFG is the only
+    // thing between it and the block we are looking for, so this stops within the discriminant.
+    let mut visited = FxHashSet::default();
+    let mut stack = vec![switch_id];
+    while let Some(block) = stack.pop() {
+        if !visited.insert(block) {
+            continue;
+        }
+        for edge in graph.edges_directed(block, Direction::Outgoing) {
+            if !matches!(edge.weight(), EdgeType::Normal) {
+                continue;
+            }
+            let target = edge.target();
+            if is_case_condition_block(target) {
+                return Some(block);
+            }
+            stack.push(target);
+        }
+    }
+    None
 }
 
 #[test]
@@ -679,6 +763,14 @@ fn test() {
         ("switch(foo) { case 0: do { bar(); } while ((true)); case 1: baz(); }", None),
         ("switch(foo) { case 0: for (; (true); bar()) {} case 1: baz(); }", None),
         ("switch(foo) { case 0: while (true) { throw x; break; } case 1: baz(); }", None),
+        // Issue #32144: block-creating discriminants (conditional, logical expressions)
+        (
+            "switch (x === 1 ? x : 2) { case 0: g(); break; case 1: g(); break; default: break; }",
+            None,
+        ),
+        ("switch (x || 2) { case 0: g(); break; case 1: g(); break; default: break; }", None),
+        ("switch (c ? a : b) { case 0: g(); break; case 1: g(); break; }", None),
+        ("switch (x === 1 ? x : 2) { default: g(); }", None),
     ];
 
     let fail = vec![
@@ -759,8 +851,10 @@ fn test() {
             "switch(foo) { case 0: while (true) {} /* falls through */ case 1: baz(); }",
             Some(serde_json::json!([{ "reportUnusedFallthroughComment": true }])),
         ),
-        // TODO: it should fail but doesn't, we ignore conditional discriminants for now.
-        // ("switch (a === b ? c : d) { case 1: ; case 2: ; case 3: ; }", None)
+        // Issue #32144: fallthrough inside block-creating discriminants
+        ("switch (x === 1 ? x : 2) { case 0: g(); case 1: g(); break; default: break; }", None),
+        ("switch (x || 2) { case 0: g(); case 1: g(); break; default: break; }", None),
+        ("switch (a === b ? c : d) { case 1: ; case 2: ; case 3: ; }", None),
     ];
 
     Tester::new(NoFallthrough::NAME, NoFallthrough::PLUGIN, pass, fail).test_and_snapshot();
