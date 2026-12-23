@@ -39,3 +39,7 @@ function f() {
     .prototype.equals.call(jsonDiff, left, right)
   );
 }
+// DIVERGENCES.md#member-suppression-target
+x = a(  1 )
+  // prettier-ignore
+  .c;

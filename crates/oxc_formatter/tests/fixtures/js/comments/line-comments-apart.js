@@ -46,3 +46,6 @@ of // two
 b);
 for (a // one
 in /* two */ b);
+// DIVERGENCES.md#member-line-comment-indent
+x = `long ${a // c
+.b} long`;

@@ -25,6 +25,11 @@ source: crates/oxc_formatter/tests/fixtures/mod.rs
   a; /* same-line */ ;
   b;
 }
+// DIVERGENCES.md#stray-semicolon-comment-blank-line
+foo; // first
+; // second
+
+bar;
 
 ==================== Output ====================
 ------------------
@@ -52,6 +57,11 @@ source: crates/oxc_formatter/tests/fixtures/mod.rs
   a; /* same-line */
   b;
 }
+// DIVERGENCES.md#stray-semicolon-comment-blank-line
+foo; // first
+// second
+
+bar;
 
 -------------------
 { printWidth: 100 }
@@ -78,5 +88,10 @@ source: crates/oxc_formatter/tests/fixtures/mod.rs
   a; /* same-line */
   b;
 }
+// DIVERGENCES.md#stray-semicolon-comment-blank-line
+foo; // first
+// second
+
+bar;
 
 ===================== End =====================
