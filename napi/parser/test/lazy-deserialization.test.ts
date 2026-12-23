@@ -44,9 +44,9 @@ it("resolves child IDs and detached ranges after a second parse", () => {
   // Defer the first access until another buffer has used the arena directory.
   const other = parseSyncLazy("second.ts", "enum F { C } switch (y) { default: [y]; }");
   expect(other.program.body[0].body.members[0].id.name).toBe("C");
-  const members = program.body[0].body.members;
+  const { members } = program.body[0].body;
   expect(members[1].id.name).toBe("B");
-  const cases = program.body[1].cases;
+  const { cases } = program.body[1];
   expect(cases[0].test.property.name).toBe("B");
   const array = cases[1].consequent[0].expression;
   expect(source.slice(array.start, array.end)).toBe("[x]");
