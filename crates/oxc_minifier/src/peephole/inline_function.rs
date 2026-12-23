@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaRow, ArenaHashMap, ArenaVec, GetAllocator};
+use oxc_allocator::{ArenaHashMap, ArenaRow, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_ecmascript::{BoundNames, IsSimpleParameterList};

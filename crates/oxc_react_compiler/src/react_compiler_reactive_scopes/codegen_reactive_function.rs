@@ -2210,10 +2210,9 @@ fn ox_codegen_instruction_nullable<'a: 'ir, 'ir>(
             }
             InstructionValue::TSEnumDeclaration { declaration, .. } => {
                 let declaration = ox_reemit_ts_enum_declaration(cx, declaration);
-                return Ok(Some(oxc::Statement::TSEnumDeclaration(oxc_allocator::ArenaRow::new_in(
-                    declaration,
-                    &cx.ast,
-                ))));
+                return Ok(Some(oxc::Statement::TSEnumDeclaration(
+                    oxc_allocator::ArenaRow::new_in(declaration, &cx.ast),
+                )));
             }
             InstructionValue::ObjectMethod { lowered_func, .. } => {
                 if instr.lvalue.is_none() {
