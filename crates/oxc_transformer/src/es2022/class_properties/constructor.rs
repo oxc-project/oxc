@@ -102,24 +102,24 @@
 use std::iter;
 
 use oxc_allocator::{ArenaVec, ReplaceWith};
-use rustc_hash::FxHashMap;
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, VisitMut, walk_js_mut};
 use oxc_span::SPAN;
-use oxc_str::Ident;
 use oxc_syntax::{
     node::NodeId,
     scope::{ScopeFlags, ScopeId},
-    symbol::{SymbolFlags, SymbolId},
+    symbol::SymbolFlags,
 };
 use oxc_traverse::BoundIdentifier;
 
 use crate::{
+    common::var_declarations::VarDeclarationsStore,
     context::TraverseCtx,
     utils::ast_builder::{
         create_assignment, create_class_constructor_with_params, create_super_call,
     },
+    utils::symbol_renamer::SymbolRenamer,
 };
 
 use super::{ClassProperties, utils::exprs_into_stmts};
@@ -483,10 +483,19 @@ impl<'a> ClassProperties<'a> {
         super_func_scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        // Add `"use strict"` directive if outer scope is not strict mode
-        // TODO: This should be parent scope if insert `_super` function as expression before class expression.
-        let outer_scope_id = ctx.current_block_scope_id();
-        let directives = if ctx.scoping().scope_flags(outer_scope_id).is_strict_mode() {
+        // Add `"use strict"` directive if outer scope is not strict mode.
+        // Check the nearest function or top level scope, skipping scopes of any classes in between.
+        // They're strict mode, but if this class is in a static property or computed key of
+        // another class, `_super` is later moved out of that class.
+        let is_outer_scope_strict = ctx
+            .scoping()
+            .scope_ancestors(super_func_scope_id)
+            .skip(1)
+            .map(|scope_id| ctx.scoping().scope_flags(scope_id))
+            .find(|flags| flags.is_var())
+            .unwrap()
+            .is_strict_mode();
+        let directives = if is_outer_scope_strict {
             ArenaVec::new_in(ctx)
         } else {
             ArenaVec::from_value_in(Directive::new_use_strict(ctx), ctx)
@@ -550,19 +559,7 @@ impl<'a> ClassProperties<'a> {
             return;
         }
 
-        // Rename symbols to UIDs
-        let constructor_scope_id = constructor.scope_id();
-        for (&symbol_id, name) in clashing_symbols.iter_mut() {
-            // Generate replacement UID name
-            let new_name = ctx.generate_uid_name(name);
-            // Save replacement name in `clashing_symbols`
-            *name = new_name;
-            // Rename symbol and binding
-            ctx.scoping_mut().rename_symbol(symbol_id, constructor_scope_id, new_name);
-        }
-
-        // Rename identifiers for clashing symbols in constructor params and body
-        let mut renamer = ConstructorSymbolRenamer::new(clashing_symbols, ctx);
+        let mut renamer = SymbolRenamer::new(clashing_symbols, constructor.scope_id(), ctx);
         renamer.visit_function(constructor, ScopeFlags::empty());
 
         // Empty `clashing_constructor_symbols` hashmap for reuse on next class
@@ -613,8 +610,10 @@ impl<'a, 'ctx> ConstructorParamsSuperReplacer<'a, 'ctx> {
         let super_binding = self.super_binding.unwrap();
         let insert_location = InstanceInitsInsertLocation::SuperFnOutsideClass(super_binding);
 
-        // Create scope for `_super` function
-        let outer_scope_id = self.ctx.current_block_scope_id();
+        // Create scope for `_super` function.
+        // The function is inserted beside the class, so its parent is the scope containing the class.
+        let class_scope_id = self.ctx.current_scope_id();
+        let outer_scope_id = self.ctx.scoping().scope_parent_id(class_scope_id).unwrap();
         let super_func_scope_id = self.ctx.scoping_mut().add_scope(
             Some(outer_scope_id),
             NodeId::DUMMY,
@@ -695,7 +694,7 @@ impl<'a> ConstructorParamsSuperReplacer<'a, '_> {
         let super_binding = self.super_binding.get_or_insert_with(|| {
             self.ctx.generate_uid(
                 "super",
-                self.ctx.current_block_scope_id(),
+                VarDeclarationsStore::block_scope_id(self.ctx),
                 SymbolFlags::BlockScopedVariable,
             )
         });
@@ -893,38 +892,5 @@ impl<'a> ConstructorBodySuperReplacer<'a, '_> {
             self.constructor_scope_id,
             SymbolFlags::FunctionScopedVariable,
         )
-    }
-}
-
-/// Visitor to rename bindings and references.
-struct ConstructorSymbolRenamer<'a, 'v> {
-    clashing_symbols: &'v mut FxHashMap<SymbolId, Ident<'a>>,
-    ctx: &'v TraverseCtx<'a>,
-}
-
-impl<'a, 'v> ConstructorSymbolRenamer<'a, 'v> {
-    fn new(
-        clashing_symbols: &'v mut FxHashMap<SymbolId, Ident<'a>>,
-        ctx: &'v TraverseCtx<'a>,
-    ) -> Self {
-        Self { clashing_symbols, ctx }
-    }
-}
-
-impl<'a> VisitMut<'a> for ConstructorSymbolRenamer<'a, '_> {
-    fn visit_binding_identifier(&mut self, ident: &mut BindingIdentifier<'a>) {
-        let symbol_id = ident.symbol_id();
-        if let Some(new_name) = self.clashing_symbols.get(&symbol_id) {
-            ident.name = *new_name;
-        }
-    }
-
-    fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
-        let reference_id = ident.reference_id();
-        if let Some(symbol_id) = self.ctx.scoping().get_reference(reference_id).symbol_id()
-            && let Some(new_name) = self.clashing_symbols.get(&symbol_id)
-        {
-            ident.name = *new_name;
-        }
     }
 }

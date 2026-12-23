@@ -107,15 +107,20 @@ fn unambiguous_diff(code: &str, source_type: SourceType) -> TestResult {
     if actual.fatal_error != expected.fatal_error || actual_diagnostics != expected_diagnostics {
         return mismatch("Diagnostics", &actual_diagnostics, &expected_diagnostics);
     }
-    if !module_record_eq(&actual.module_record, &expected.module_record) {
-        return mismatch("Module record", &actual.module_record, &expected.module_record);
+    let actual_record = actual.module_record.unwrap();
+    let expected_record = expected.module_record.unwrap();
+    if !module_record_eq(&actual_record, &expected_record) {
+        return mismatch("Module record", &actual_record, &expected_record);
     }
     TestResult::Passed
 }
 
 fn parse<'a>(allocator: &'a Allocator, code: &str, source_type: SourceType) -> ParserReturn<'a> {
     let source = Source::from_str(code, source_type, allocator);
-    source.parse_with_config(ParseOptions::default(), TokensParserConfig)
+    source.parse_with_config(
+        ParseOptions { build_module_record: true, ..ParseOptions::default() },
+        TokensParserConfig,
+    )
 }
 
 fn mismatch(case: &'static str, actual: &impl Debug, expected: &impl Debug) -> TestResult {

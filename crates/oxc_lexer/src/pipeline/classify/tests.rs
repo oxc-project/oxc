@@ -2,14 +2,14 @@ use std::iter;
 
 use oxc_simd::{DynCpu, test_cpus};
 
-use crate::{PAD, pipeline::source::Source};
+use crate::{PAD, options::LexOptions, pipeline::source::Source};
 
 use super::{Planes, classify, generic::classify_generic};
 
 /// The planes and kinds of one classify call, with a block to spare past the source.
 #[derive(Debug, PartialEq, Eq)]
 struct Output {
-    planes: [Vec<u64>; 7],
+    planes: [Vec<u64>; 8],
     kinds: Vec<[u8; 64]>,
 }
 
@@ -19,7 +19,8 @@ impl Output {
     }
 
     fn planes(&mut self) -> Planes<'_> {
-        let [token_start, word, keyword_initial, op_char, digit, dot, misc] = &mut self.planes;
+        let [token_start, word, keyword_initial, op_char, digit, dot, misc, opener] =
+            &mut self.planes;
         Planes {
             token_start,
             word,
@@ -28,6 +29,7 @@ impl Output {
             digit,
             dot,
             misc,
+            opener,
             kinds: &mut self.kinds,
         }
     }
@@ -48,12 +50,13 @@ fn classify_matches_generic(cpu: DynCpu) {
         src.resize(n + PAD, 0);
         let source = Source::new(&src, n);
         let blocks = source.block_count() + 1;
-        for ts in [false, true] {
+        for (ts, jsx) in [(false, false), (false, true), (true, false), (true, true)] {
+            let options = LexOptions { ts, jsx, ..LexOptions::default() };
             let (mut simd, mut generic) = (Output::new(blocks), Output::new(blocks));
-            classify(source, ts, simd.planes(), cpu);
+            classify(source, &options, simd.planes(), cpu);
             let (padded, _) = source.padded().as_chunks::<64>();
-            classify_generic(ts, padded, n, generic.planes());
-            assert_eq!(simd, generic, "case {case}, ts {ts}");
+            classify_generic(&options, padded, n, generic.planes());
+            assert_eq!(simd, generic, "case {case}, ts {ts}, jsx {jsx}");
         }
     }
 }

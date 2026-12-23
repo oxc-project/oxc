@@ -35,7 +35,6 @@
     "napi/parser/node_modules",
     "napi/playground/node_modules",
     "napi/transform/node_modules",
-    "napi/transform-react/node_modules",
     "node_modules",
     "npm/oxfmt/node_modules",
     "npm/oxlint/node_modules",

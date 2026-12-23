@@ -14,8 +14,6 @@ pub mod visitors;
 
 use std::{fmt, sync::Arc};
 
-use bitflags::bitflags;
-
 use oxc_allocator::{Allocator, ArenaVec, CloneIn, CloneInOptions};
 use oxc_ast::ast::*;
 use oxc_diagnostics::OxcDiagnostic;
@@ -200,232 +198,6 @@ impl std::fmt::Display for FloatValue {
 // Core HIR types
 // =============================================================================
 
-bitflags! {
-    /// Compact bitflags summarizing syntactic/CFG features present in an `HirFunction`,
-    /// computed in a single O(|func|) scan so inapplicable pipeline passes skip in O(1).
-    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-    pub struct HirFeatures: u32 {
-        const HAS_TRY = 1 << 0;
-        const HAS_MAYBE_THROW = 1 << 1;
-        const HAS_LOOPS = 1 << 2;
-        const HAS_LABELS = 1 << 3;
-        const HAS_MULTI_BLOCK = 1 << 4;
-        const HAS_CONTEXT_VARS = 1 << 5;
-        const HAS_MANUAL_MEMO = 1 << 6;
-        const HAS_START_MEMOIZE = 1 << 7;
-        const HAS_NESTED_FN = 1 << 8;
-        const HAS_FUNC_EXPR = 1 << 9;
-        const HAS_OBJECT_METHOD = 1 << 10;
-        const HAS_METHOD_CALL = 1 << 11;
-        const HAS_CALL = 1 << 12;
-        const HAS_JSX = 1 << 13;
-        const HAS_TAGGED_TEMPLATE = 1 << 14;
-        const HAS_FBT = 1 << 15;
-        const HAS_PHIS = 1 << 16;
-        const HAS_HOOK_NAME = 1 << 17;
-    }
-}
-
-impl HirFeatures {
-    /// Single-pass zero-allocation scan over `body`, `instructions`, `params`, and `context`.
-    pub fn scan(
-        body: &HIR<'_>,
-        instructions: &[Instruction<'_>],
-        params: &[ParamPattern],
-        context: &[Place],
-        identifiers: &oxc_index::IndexSlice<IdentifierId, [Identifier<'_>]>,
-    ) -> Self {
-        let mut bits = Self::empty();
-        if body.blocks.len() > 1 {
-            bits.insert(Self::HAS_MULTI_BLOCK);
-        }
-        if !context.is_empty() {
-            bits.insert(Self::HAS_CONTEXT_VARS);
-        }
-
-        let check_ident_hook_name = |id: IdentifierId, bits: &mut Self| {
-            if !bits.contains(Self::HAS_HOOK_NAME)
-                && let Some(IdentifierName::Named(name)) = &identifiers[id].name
-                && environment::is_hook_name(name.as_str())
-            {
-                bits.insert(Self::HAS_HOOK_NAME);
-            }
-        };
-
-        for param in params {
-            let p = match param {
-                ParamPattern::Place(p) => p,
-                ParamPattern::Spread(s) => &s.place,
-            };
-            check_ident_hook_name(p.identifier, &mut bits);
-        }
-        for place in context {
-            check_ident_hook_name(place.identifier, &mut bits);
-        }
-
-        let is_fbt_tag = |name: &str| {
-            matches!(
-                name,
-                "fbt"
-                    | "fbt:param"
-                    | "fbt:enum"
-                    | "fbt:plural"
-                    | "fbs"
-                    | "fbs:param"
-                    | "fbs:enum"
-                    | "fbs:plural"
-            )
-        };
-
-        for block in body.blocks.values() {
-            if !block.phis.is_empty() {
-                bits.insert(Self::HAS_PHIS);
-            }
-            match &block.terminal {
-                Terminal::Try { .. } => bits.insert(Self::HAS_TRY),
-                Terminal::MaybeThrow { .. } => bits.insert(Self::HAS_MAYBE_THROW),
-                Terminal::For { .. }
-                | Terminal::ForIn { .. }
-                | Terminal::ForOf { .. }
-                | Terminal::While { .. }
-                | Terminal::DoWhile { .. } => bits.insert(Self::HAS_LOOPS),
-                Terminal::Label { .. } => bits.insert(Self::HAS_LABELS),
-                _ => {}
-            }
-            for &instr_id in &block.instructions {
-                let instr = &instructions[instr_id.index()];
-                check_ident_hook_name(instr.lvalue.identifier, &mut bits);
-                match &instr.value {
-                    InstructionValue::DeclareContext { lvalue, .. }
-                    | InstructionValue::StoreContext { lvalue, .. } => {
-                        bits.insert(Self::HAS_CONTEXT_VARS);
-                        check_ident_hook_name(lvalue.place.identifier, &mut bits);
-                    }
-                    InstructionValue::LoadContext { .. }
-                    | InstructionValue::PrefixUpdateContext { .. }
-                    | InstructionValue::PostfixUpdateContext { .. } => {
-                        bits.insert(Self::HAS_CONTEXT_VARS);
-                    }
-                    InstructionValue::StoreLocal { lvalue, .. }
-                    | InstructionValue::DeclareLocal { lvalue, .. } => {
-                        check_ident_hook_name(lvalue.place.identifier, &mut bits);
-                    }
-                    InstructionValue::Destructure { lvalue, .. } => {
-                        for p in visitors::each_pattern_operand(&lvalue.pattern) {
-                            check_ident_hook_name(p.identifier, &mut bits);
-                        }
-                    }
-                    InstructionValue::LoadGlobal { binding, .. } => {
-                        let name = binding.name().as_str();
-                        if name == "useMemo" || name == "useCallback" {
-                            bits.insert(Self::HAS_MANUAL_MEMO);
-                        } else if let NonLocalBinding::ImportSpecifier { imported, .. } = binding
-                            && (imported.as_str() == "useMemo"
-                                || imported.as_str() == "useCallback")
-                        {
-                            bits.insert(Self::HAS_MANUAL_MEMO);
-                        }
-                        if is_fbt_tag(name) {
-                            bits.insert(Self::HAS_FBT);
-                        }
-                        if !bits.contains(Self::HAS_HOOK_NAME) && environment::is_hook_name(name) {
-                            bits.insert(Self::HAS_HOOK_NAME);
-                        }
-                    }
-                    InstructionValue::PropertyLoad {
-                        property: PropertyLiteral::String(prop_name),
-                        ..
-                    } => {
-                        let prop = prop_name.as_str();
-                        if prop == "useMemo" || prop == "useCallback" {
-                            bits.insert(Self::HAS_MANUAL_MEMO);
-                        }
-                        if !bits.contains(Self::HAS_HOOK_NAME) && environment::is_hook_name(prop) {
-                            bits.insert(Self::HAS_HOOK_NAME);
-                        }
-                    }
-                    InstructionValue::StartMemoize { .. } => {
-                        bits.insert(Self::HAS_START_MEMOIZE);
-                    }
-                    InstructionValue::FunctionExpression { .. } => {
-                        bits.insert(Self::HAS_NESTED_FN | Self::HAS_FUNC_EXPR);
-                    }
-                    InstructionValue::ObjectMethod { .. } => {
-                        bits.insert(Self::HAS_NESTED_FN | Self::HAS_OBJECT_METHOD);
-                    }
-                    InstructionValue::CallExpression { .. } => {
-                        bits.insert(Self::HAS_CALL);
-                    }
-                    InstructionValue::MethodCall { .. } => {
-                        bits.insert(Self::HAS_CALL | Self::HAS_METHOD_CALL);
-                    }
-                    InstructionValue::TaggedTemplateExpression { .. } => {
-                        bits.insert(Self::HAS_CALL | Self::HAS_TAGGED_TEMPLATE);
-                    }
-                    InstructionValue::JsxExpression { tag, .. } => {
-                        bits.insert(Self::HAS_JSX);
-                        if let JsxTag::Builtin(tag) = tag
-                            && is_fbt_tag(tag.name.as_str())
-                        {
-                            bits.insert(Self::HAS_FBT);
-                        }
-                    }
-                    InstructionValue::JsxFragment { .. } => {
-                        bits.insert(Self::HAS_JSX);
-                    }
-                    InstructionValue::Primitive { value: PrimitiveValue::String(s), .. }
-                        if s.as_str().is_some_and(is_fbt_tag) =>
-                    {
-                        bits.insert(Self::HAS_FBT);
-                    }
-                    _ => {}
-                }
-            }
-        }
-        bits
-    }
-}
-
-bitflags! {
-    /// Compact bitflags computed once in O(|env.types|) immediately after `infer_types`.
-    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-    pub struct TypeFeatures: u8 {
-        const HAS_REF_TYPE = 1 << 0;
-        const HAS_SET_STATE_TYPE = 1 << 1;
-        const HAS_EFFECT_HOOK_TYPE = 1 << 2;
-        const HAS_HOOK_OR_USE_TYPE = 1 << 3;
-        const HAS_PROPS_TYPE = 1 << 4;
-    }
-}
-
-impl TypeFeatures {
-    pub fn scan(env: &environment::Environment<'_>) -> Self {
-        let mut bits = Self::empty();
-        for ty in &env.types {
-            if is_use_ref_type(ty) || is_ref_value_type(ty) {
-                bits.insert(Self::HAS_REF_TYPE);
-            }
-            if is_set_state_type(ty) {
-                bits.insert(Self::HAS_SET_STATE_TYPE);
-            }
-            if is_use_effect_hook_type(ty)
-                || is_use_layout_effect_hook_type(ty)
-                || is_use_insertion_effect_hook_type(ty)
-            {
-                bits.insert(Self::HAS_EFFECT_HOOK_TYPE | Self::HAS_HOOK_OR_USE_TYPE);
-            } else if is_use_operator_type(ty)
-                || env.get_hook_kind_for_type(ty).ok().flatten().is_some()
-            {
-                bits.insert(Self::HAS_HOOK_OR_USE_TYPE);
-            }
-            if is_props_type(ty) {
-                bits.insert(Self::HAS_PROPS_TYPE);
-            }
-        }
-        bits
-    }
-}
-
 /// A function lowered to HIR form
 #[derive(Debug)]
 pub struct HirFunction<'a> {
@@ -454,8 +226,6 @@ pub struct HirFunction<'a> {
     pub preserve_memo_callback_scope: bool,
     pub directives: ArenaVec<'a, FunctionDirective<'a>>,
     pub aliasing_effects: Option<ArenaVec<'a, AliasingEffect<'a>>>,
-    /// Compact feature summary populated during lowering and maintained across HIR mutations.
-    pub features: HirFeatures,
 }
 
 impl HirFunction<'_> {
@@ -1845,7 +1615,6 @@ impl<'a> CloneIn<'a> for HirFunction<'a> {
             preserve_memo_callback_scope: self.preserve_memo_callback_scope,
             directives: self.directives.clone_in_impl(sem, alloc),
             aliasing_effects: self.aliasing_effects.as_ref().map(|v| v.clone_in_impl(sem, alloc)),
-            features: self.features,
         }
     }
 

@@ -4,6 +4,7 @@ use oxc_allocator::{ArenaBox, ArenaVec, BitSet, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::{
+    BoundNames,
     constant_evaluation::{ConstantEvaluation, DetermineValueType, IsLiteralValue, ValueType},
     side_effects::MayHaveSideEffects,
 };
@@ -111,6 +112,7 @@ impl<'a> PeepholeOptimizations {
             if is_control_flow_dead
                 && !stmt.is_module_declaration()
                 && !matches!(stmt.as_declaration(), Some(Declaration::FunctionDeclaration(_)))
+                && !Self::declares_lexical_export(&stmt, ctx)
             {
                 // Harvest any `var` bindings so they re-emit at the end of
                 // the block (see `keep_var.get_variable_declaration_statement`
@@ -1575,6 +1577,33 @@ impl<'a> PeepholeOptimizations {
             result.append(&mut block_stmt.unbox().body);
             ctx.notice_change();
         }
+    }
+
+    /// Whether a separate `export { a }` names something that this statement declares. Such a name
+    /// must be declared even if the module never gets there. `var`s are kept by [`KeepVar`].
+    fn declares_lexical_export(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        if !ctx.source_type().is_module() {
+            return false;
+        }
+        let mut is_export = false;
+        let mut visit = |id: &BindingIdentifier<'a>| {
+            is_export |= ctx.state.symbols.is_implicitly_observable(id.symbol_id());
+        };
+        match stmt {
+            // Every `using` binding is implicitly observable because of disposal, so only one
+            // that something still refers to (such as `export { a }`) can be exported.
+            Statement::VariableDeclaration(declaration) if declaration.kind.is_using() => {
+                declaration.bound_names(&mut |id| {
+                    is_export |= !ctx.symbol_has_no_live_references(id.symbol_id());
+                });
+            }
+            Statement::VariableDeclaration(declaration) if declaration.kind.is_lexical() => {
+                declaration.bound_names(&mut visit);
+            }
+            Statement::ClassDeclaration(class) => class.bound_names(&mut visit),
+            _ => {}
+        }
+        is_export
     }
 
     /// `statementCaresAboutScope`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_parser/js_parser.go#L9754-L9768>

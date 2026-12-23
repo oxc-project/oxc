@@ -180,6 +180,8 @@ Printed text is measured by its display width (`TextWidth` / `text_width`, via `
 This holds for the printer's line width and for every heuristic comparing text with a column budget (`tabWidth`, a share of `printWidth`, a short object key, ...),
 never a byte or UTF-16 length, even where Prettier uses a JS `.length`.
 
+A position in the source is not a text width: it counts characters, as the parsers do.
+
 ## Blank lines
 
 An empty line takes no indention: a container's prefixes print up to the last visible one, trimmed (a blockquote's `>`).

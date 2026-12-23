@@ -1,0 +1,263 @@
+use std::mem::MaybeUninit;
+
+use oxc_simd::{Cpu, CpuSimd, DynCpu, Vec128, Vec256, VecData128, VecData256, cpu_multiversion};
+use oxc_span::Span;
+
+use crate::token::tk;
+
+use crate::pipeline::{bitmap::Bitmap, find::hits64, kinds::Kinds};
+
+use super::{TRIVIA, pair_luts::get_pair_luts, write_token};
+
+/// How many blocks are staged at a time.
+const STAGE_BLOCKS: usize = 32;
+
+/// A slot for a token at each byte of these blocks, and 64 more, as vectors go past the last token.
+const STAGE_SLOTS: usize = STAGE_BLOCKS * 64 + 64;
+
+/// The tokens which start in up to [`STAGE_BLOCKS`] blocks, including trivia.
+pub struct Stage {
+    /// Where the tokens start, relative to the first of the blocks.
+    starts: [u16; STAGE_SLOTS],
+    kinds: [u8; STAGE_SLOTS],
+}
+
+impl Stage {
+    pub const fn new() -> Self {
+        Self { starts: [0; STAGE_SLOTS], kinds: [0; STAGE_SLOTS] }
+    }
+}
+
+/// For each 8-bit mask, the shuffle control which gathers those of 8 kinds whose bit is set.
+static KEPT_KINDS: [VecData128; 256] = {
+    let mut controls = [VecData128::from_bytes([0x80; 16]); 256];
+    let mut mask = 0;
+    while mask < 256 {
+        let (mut token, mut kept) = (0, 0);
+        while token < 8 {
+            if mask & (1 << token) != 0 {
+                controls[mask].as_bytes_mut()[kept] = token as u8;
+                kept += 1;
+            }
+            token += 1;
+        }
+        mask += 1;
+    }
+    controls
+};
+
+/// For each 4-bit mask, the shuffle control which turns 5 starts into the spans of its tokens.
+static KEPT_SPANS: [VecData256; 16] = {
+    let mut controls = [VecData256::from_bytes([0x80; 32]); 16];
+    let mut mask = 0;
+    while mask < 16 {
+        let (mut token, mut kept) = (0, 0);
+        while token < 4 {
+            if mask & (1 << token) != 0 {
+                let control = controls[mask].as_bytes_mut();
+                control[8 * kept] = 2 * token as u8;
+                control[8 * kept + 1] = 2 * token as u8 + 1;
+                control[8 * kept + 4] = 2 * token as u8 + 2;
+                control[8 * kept + 5] = 2 * token as u8 + 3;
+                kept += 1;
+            }
+            token += 1;
+        }
+        mask += 1;
+    }
+    controls
+};
+
+/// Fill `spans` and `sig_kinds` with the tokens that aren't trivia, and return their count.
+#[cpu_multiversion]
+#[inline(always)]
+pub(super) fn write_tokens_simd(
+    src_len: usize,
+    token_start: Bitmap,
+    kinds: Kinds,
+    stage: &mut Stage,
+    spans: &mut [MaybeUninit<Span>],
+    sig_kinds: &mut [MaybeUninit<u8>],
+    cpu: impl CpuSimd,
+) -> usize {
+    let block_count = src_len.div_ceil(64);
+    let mut written = 0;
+    // A stage's last token ends where the next stage's first starts, so it's written then.
+    let (mut start, mut kind) = (0, tk!(Whitespace));
+    for first in (0..block_count).step_by(STAGE_BLOCKS) {
+        let end = (first + STAGE_BLOCKS).min(block_count);
+        let staged = stage_tokens(token_start, kinds, first, end, stage, cpu);
+        let Some(last) = staged.checked_sub(1) else { continue };
+        let base = (first * 64) as u32;
+        let next = base + u32::from(stage.starts[0]);
+        written += write_token(Span::new(start, next), kind, written, spans, sig_kinds);
+        (start, kind) = (base + u32::from(stage.starts[last]), stage.kinds[last]);
+        let (spans, sig_kinds) = (&mut spans[written..], &mut sig_kinds[written..]);
+        written += write_staged(stage, last, base, spans, sig_kinds, cpu);
+    }
+    written + write_token(Span::new(start, src_len as u32), kind, written, spans, sig_kinds)
+}
+
+/// Stage the tokens which start in the blocks `first..end`, and return their count.
+#[cpu_multiversion]
+#[inline(never)]
+fn stage_tokens(
+    token_start: Bitmap,
+    kinds: Kinds,
+    first: usize,
+    end: usize,
+    stage: &mut Stage,
+    cpu: impl CpuSimd,
+) -> usize {
+    // Each block needs 64 kinds and 64 slots.
+    assert!(first <= end && end <= kinds.len() / 64 && end - first <= STAGE_BLOCKS);
+    // SAFETY: the kinds of the blocks from first on were checked.
+    let kinds = unsafe { kinds.as_ptr().add(first * 64) };
+    let (starts, stage_kinds) = (stage.starts.as_mut_ptr(), stage.kinds.as_mut_ptr());
+    let luts = get_pair_luts();
+
+    let mut staged = 0;
+    // The position of the next 16 bytes.
+    let mut base = Vec256::zero(cpu);
+    for (block, mask) in token_start.blocks(first, end - first).iter().enumerate() {
+        let mask = mask.get();
+        if mask == 0 {
+            base = base.add_u16(64);
+            continue;
+        }
+        let (before, byte_counts) = count_tokens(mask, cpu);
+        for quarter in 0..4 {
+            let low = (mask >> (16 * quarter)) as usize & 0xff;
+            let high = (mask >> (16 * quarter + 8)) as usize & 0xff;
+            let low_count = match DynCpu::from(cpu) {
+                DynCpu::Avx2(_) => low.count_ones() as usize,
+                _ => (byte_counts >> (16 * quarter)) as usize & 0xff,
+            };
+            let slot = staged + before[quarter];
+            // SAFETY: low_count is at most 8, so the 16 bytes from 8 - low_count on lie in the 32-byte
+            // row. The block's kinds were checked. No more tokens are staged than there are bytes before
+            // the quarter, which leaves it 16 slots.
+            unsafe {
+                let row = luts.lutpad[high].as_ptr().add(8 - low_count);
+                // Where in the quarter its tokens start
+                let offsets = Vec128::read_low_unaligned(&luts.lut0z[low], cpu)
+                    | Vec128::load_unaligned(row, cpu);
+                let quarter_kinds =
+                    Vec128::load_unaligned(kinds.add(block * 64 + quarter * 16), cpu);
+                quarter_kinds.shuffle_u8s(offsets).store_unaligned(stage_kinds.add(slot));
+                let quarter_starts = Vec256::widen_u8_to_u16(offsets).add_u16(base);
+                quarter_starts.store_unaligned(starts.add(slot).cast::<u8>());
+            }
+            base = base.add_u16(16);
+        }
+        staged += before[4];
+    }
+    staged
+}
+
+/// Set bits of `mask` before each 16 bits and in total, then in each byte, except with AVX2.
+#[cpu_multiversion]
+#[inline(always)]
+fn count_tokens(mask: u64, cpu: impl Cpu) -> ([usize; 5], u64) {
+    match DynCpu::from(cpu) {
+        DynCpu::Avx2(_) => {
+            let count = |mask: u64| mask.count_ones() as usize;
+            let before = [
+                0,
+                count(mask & 0xffff),
+                count(mask & 0xffff_ffff),
+                count(mask << 16),
+                count(mask),
+            ];
+            (before, 0)
+        }
+        _ => {
+            // Neon has no instruction to count bits in general registers.
+            let x = mask - ((mask >> 1) & 0x5555_5555_5555_5555);
+            let x = (x & 0x3333_3333_3333_3333) + ((x >> 2) & 0x3333_3333_3333_3333);
+            let byte_counts = (x + (x >> 4)) & 0x0f0f_0f0f_0f0f_0f0f;
+            let sums = byte_counts.wrapping_mul(0x0101_0101_0101_0101);
+            let sum = |byte: usize| (sums >> (8 * byte)) as usize & 0xff;
+            ([0, sum(1), sum(3), sum(5), sum(7)], byte_counts)
+        }
+    }
+}
+
+/// Write the first `count` staged tokens that aren't trivia. One more must be staged after them.
+#[cpu_multiversion]
+#[inline(never)]
+fn write_staged(
+    stage: &mut Stage,
+    count: usize,
+    base: u32,
+    spans: &mut [MaybeUninit<Span>],
+    sig_kinds: &mut [MaybeUninit<u8>],
+    cpu: impl CpuSimd,
+) -> usize {
+    // 8 slots are written at a time.
+    assert!(count + 8 <= spans.len().min(sig_kinds.len()));
+    // Trivia fills up the last group, so that it's like the others.
+    stage.kinds[count..][..64].fill(tk!(Whitespace));
+    let groups = &stage.kinds.as_chunks::<64>().0[..count.div_ceil(64)];
+    let starts = stage.starts.as_ptr();
+    let (spans, sig_kinds) = (spans.as_mut_ptr(), sig_kinds.as_mut_ptr().cast::<u8>());
+
+    let mut written = 0;
+    for (g, group) in groups.iter().enumerate() {
+        let mut keep = !hits64(group, &TRIVIA, [], cpu);
+        // The last group may have only a few tokens, which are all there are in a short source.
+        for i in (0..(count - 64 * g).min(64)).step_by(8) {
+            let mask = (keep & 0xff) as usize;
+            keep >>= 8;
+            let (low, high) = (mask & 0xf, mask >> 4);
+            let low_count = count4(low, cpu);
+            // SAFETY: all the tokens from count on are trivia, so at most count tokens are written
+            // before these 8, and there are 8 slots more. The groups are in the first 64 *
+            // STAGE_BLOCKS slots of the stage, and it has 64 more, so 12 starts can be read.
+            unsafe {
+                let starts = starts.add(64 * g + i);
+                let spans = spans.add(written);
+                write_spans(starts, low, base, spans, cpu);
+                write_spans(starts.add(4), high, base, spans.add(low_count), cpu);
+                let kinds = Vec128::load_low_unaligned(group.as_ptr().add(i), cpu);
+                let kinds = kinds.shuffle_u8s(KEPT_KINDS[mask].read(cpu));
+                kinds.store_low_unaligned(sig_kinds.add(written));
+            }
+            written += low_count + count4(high, cpu);
+        }
+    }
+    written
+}
+
+/// Write the spans of those of the 4 tokens at `starts` whose bit is set in `mask`.
+///
+/// # SAFETY
+///
+/// `starts` must be valid for reading 8 `u16`s, and `spans` for writing 4 spans.
+#[cpu_multiversion]
+#[inline(always)]
+unsafe fn write_spans(
+    starts: *const u16,
+    mask: usize,
+    base: u32,
+    spans: *mut MaybeUninit<Span>,
+    cpu: impl CpuSimd,
+) {
+    // SAFETY: the caller guarantees it.
+    unsafe {
+        let starts = Vec128::load_unaligned(starts.cast::<u8>(), cpu);
+        let kept = Vec256::shuffle_v128(starts, KEPT_SPANS[mask].read(cpu));
+        kept.add_u32(base).store_unaligned(spans.cast::<u8>());
+    }
+}
+
+/// How many bits of a 4-bit mask are set.
+#[cpu_multiversion]
+#[inline(always)]
+fn count4(mask: usize, cpu: impl Cpu) -> usize {
+    match DynCpu::from(cpu) {
+        DynCpu::Avx2(_) => mask.count_ones() as usize,
+        // The counts of all 16 masks, 4 bits each. See count_tokens for why.
+        _ => ((0x4332_3221_3221_2110u64 >> (4 * mask)) & 0xf) as usize,
+    }
+}

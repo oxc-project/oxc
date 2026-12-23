@@ -2029,6 +2029,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.error(diagnostics::assignment_is_not_simple(lhs.span()));
         }
         let left = AssignmentTarget::cover(lhs, self);
+        if left_parenthesized_span.is_some() && self.lexer.trivia_builder.unassigned_comments != 0 {
+            self.attach_parenthesized_target_comments(start, &left);
+        }
         self.bump_any();
         let right =
             self.parse_assignment_expression_or_higher_impl(allow_return_type_in_arrow_function);

@@ -75,6 +75,14 @@ pub fn write_list<'a>(
             prefix.push_str(if alternate_marker { "* " } else { "- " });
         }
         pad_to_min_indent(&mut prefix, min_indent);
+        // The next parse takes the spaces before a first list for the marker's own,
+        // so they are in the prefix, and the item's other children as far in.
+        // 4 after the marker at most: with more, the item would start with code
+        if starts_with_list(item) {
+            let spaces = prefix.len() - prefix.trim_end().len();
+            let alignment = list_item_alignment(prefix.len(), indent_width).min(4 - spaces);
+            prefix.push_str(&"   "[..alignment]);
+        }
 
         // An empty item is just its marker (the printer never trims trailing whitespace).
         if item.children.is_empty() {
@@ -104,10 +112,10 @@ fn write_list_item<'a>(
 ) {
     write!(f, token(checkbox));
 
-    // Non-first children (and a first child that is a list) sit `tabWidth - prefix` further in,
-    // capped at 3 (4+ would read as indented code).
     let indent_width = usize::from(f.options().indent_width.value());
-    let alignment = indent_width.saturating_sub(list_prefix_len).min(3);
+    // When the item starts with a list, `write_list` has put these spaces in the prefix already
+    let alignment =
+        if starts_with_list(item) { 0 } else { list_item_alignment(list_prefix_len, indent_width) };
     let parent = block::Parent::ListItem { loose, after_checkbox: false };
 
     for (i, child) in item.children.iter().enumerate() {
@@ -141,15 +149,24 @@ fn write_list_item<'a>(
             write!(f, body);
             continue;
         }
-        // The first child (unless a list) sits right after the checkbox;
-        // other children get the tab-width alignment.
+        // The first child sits right after the checkbox; other children get the tab-width alignment.
         // `checkbox` is `[x] ` / `[ ] ` / empty, `alignment` is at most 3.
-        if i == 0 && !matches!(child, Block::List(_)) {
+        if i == 0 {
             write!(f, space_align(checkbox.len(), &body));
         } else {
             write!(f, [token(&"   "[..alignment]), space_align(alignment, &body)]);
         }
     }
+}
+
+/// How much further in than the prefix an item's children sit (not a first child, unless it is a list):
+/// up to `tabWidth`, capped at 3 (4+ would read as indented code).
+fn list_item_alignment(list_prefix_len: usize, indent_width: usize) -> usize {
+    indent_width.saturating_sub(list_prefix_len).min(3)
+}
+
+fn starts_with_list(item: &ListItem<'_>) -> bool {
+    matches!(item.children.first(), Some(Block::List(_)))
 }
 
 /// Loose: spread, or a blank line before the next item.

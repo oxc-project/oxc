@@ -932,3 +932,26 @@ source: crates/oxc_linter/src/tester.rs
  8 │                       
    ╰────
   help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:1:56]
+ 1 │ export default defineHandler(/** Handles a request. */ req => req.body);
+   ·                                                        ───────────────
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:2:24]
+ 1 │ /** Handles a request. */
+ 2 │ export const handler = req => req.body;
+   ·                        ───────────────
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:2:37]
+ 1 │ /** Registers a handler. */
+ 2 │ export default defineHandler(flag ? req => req.body : fallback);
+   ·                                     ───────────────
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.

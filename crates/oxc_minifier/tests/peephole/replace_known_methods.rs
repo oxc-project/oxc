@@ -1223,6 +1223,14 @@ fn test_fold_concat_chaining() {
         "function f(arr) { return [1].concat(arr).concat(2).concat(arr.pop()) }",
     );
     test_same("x = [].concat(a).concat(b)"); // reading the global `b` may run a getter
+    test_same(
+        "let n = 0, a = []; Object.defineProperty(a, 0, { get() { return ++n } }), log([].concat(a).concat(n))",
+    );
+    test_same("import { n } from 'm'; log([].concat(a).concat([n]))");
+    test(
+        "function f(a, n) { return [].concat(a).concat(n) }",
+        "function f(a, n) { return [].concat(a, n) }",
+    );
     // A spread runs an iterator, and the values it passes are read later.
     test_same("function f(arr) { return [].concat(arr).concat(...arr) }");
     test_same("function f(arr) { return [].concat(...arr).concat(arr.pop()) }");

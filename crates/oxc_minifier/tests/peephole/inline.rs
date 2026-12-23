@@ -247,6 +247,55 @@ fn inline_local_alias() {
 }
 
 #[test]
+fn inline_commonjs_and_sloppy_function_aliases() {
+    let options = CompressOptions::smallest();
+    test_options_source_type(
+        "function q() {}
+        const x = q, y = q;
+        exports.z = k;
+        exports.x = x;
+        exports.y = y;",
+        "function q() {}
+        exports.z = k, exports.x = q, exports.y = q;",
+        SourceType::cjs(),
+        &options,
+    );
+    test_options_source_type(
+        "'use strict'; const m = r, p = m; h(m, p); function r() {}",
+        "'use strict'; h(r, r); function r() {}",
+        SourceType::cjs(),
+        &options,
+    );
+    test_options_source_type(
+        "function w() { var a = g(), b = a; if (t) { j(b); } return [a, s(), b]; }",
+        "function w() { var a = g(); return t && j(a), [a, s(), a]; }",
+        SourceType::script(),
+        &options,
+    );
+}
+
+#[test]
+fn preserve_unstable_aliases() {
+    let options = CompressOptions::smallest();
+    for source in [
+        "const copy = globalValue; use(copy, run(), copy);",
+        "var value = read(), copy = value; use(value, value++, copy);",
+        "var value = read(), copy = value; use(value, copy++, copy);",
+        "var value = read(), copy = value; if (ok) { function value() {} } use(value, copy, copy);",
+        "function fn() {} var copy = fn; if (ok) { function copy() {} } use(fn, copy, copy);",
+        "var eval = read(), indirect = eval; use(eval, indirect('x'), indirect);",
+        "var exports = read(), copy = exports; use(exports, arguments[0] = 1, copy);",
+    ] {
+        test_same_options_source_type(source, SourceType::cjs(), &options);
+    }
+    test_same_options_source_type(
+        "function fn() {} const copy = fn; use(fn, copy, copy);",
+        SourceType::script(),
+        &options,
+    );
+}
+
+#[test]
 fn inline_inherits_aliases() {
     test_smallest(
         "function _inherits(subClass, superClass) {
@@ -355,7 +404,7 @@ fn inline_omitted_iife_arguments() {
     test_smallest("use(((x, y, z) => () => x + (y === z))(1));", "use(() => 2);");
     test_smallest(
         "(function (x, y) { effect(x === void 0, y === void 0) })(read());",
-        "(function (x, y) { effect(x === void 0, !0) })(read());",
+        "{ let x = read(); effect(x === void 0, !0) }",
     );
     test_smallest("((x, y) => effect(y === void 0))(sideEffect());", "sideEffect(), effect(!0);");
     test_smallest(
@@ -1174,6 +1223,15 @@ fn fold_writeonce_falsy_var_in_boolean_context() {
     // Reassigned => not write-once => not folded.
     test_smallest("var h = false; h = 1; g(); if (h) a()", "var h = !1; h = 1, g(), h && a();");
     test_smallest("var h = false; h = 1; if (h) a()", "a()");
+
+    // A `for-in` head assigns its binding on every iteration (Annex B.3.5), and
+    // that write has no reference.
+    test_options_source_type(
+        "(function() { for (var k = 0 in o) if (k) a(k) })()",
+        "(function() { for (var k = 0 in o) k && a(k); })();",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
 
     // Script mode: a top-level `var` is a global another script can reassign, so
     // an in-module write count of 0 doesn't prove write-once — not folded.

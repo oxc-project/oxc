@@ -57,7 +57,12 @@ use oxc_span::{GetSpan, SPAN, Span};
 use oxc_traverse::{Ancestor, BoundIdentifier, MaybeBoundIdentifier, Traverse};
 
 use crate::{
-    common::var_declarations::VarDeclarationsStore, context::TraverseCtx, state::TransformState,
+    common::{
+        optional_chain::{bind_member_receiver, is_chain_callee},
+        var_declarations::VarDeclarationsStore,
+    },
+    context::TraverseCtx,
+    state::TransformState,
     utils::ast_builder::wrap_expression_in_arrow_function_iife,
 };
 
@@ -325,7 +330,7 @@ impl<'a> OptionalChaining<'a> {
             // To insert the temp binding in the correct scope, we wrap the expression with
             // an arrow function. During the chain expression transformation, the temp binding
             // will be inserted into the arrow function's body.
-            let is_callee = Self::is_chain_callee(ctx);
+            let is_callee = is_chain_callee(ctx);
             let wrapped = wrap_expression_in_arrow_function_iife(expr.take_in(ctx), ctx);
             if is_callee {
                 let Expression::CallExpression(call) = &wrapped else { unreachable!() };
@@ -372,7 +377,7 @@ impl<'a> OptionalChaining<'a> {
             self.callee_iife_scope_id = None;
             true
         } else {
-            Self::is_chain_callee(ctx)
+            is_chain_callee(ctx)
         };
         let span = chain_expr.span();
         let mut chain_expr = Self::convert_chain_expression_to_expression(chain_expr, ctx);
@@ -400,7 +405,7 @@ impl<'a> OptionalChaining<'a> {
         if is_callee {
             chain_expr = match chain_expr {
                 expr @ match_member_expression!(Expression) => {
-                    Self::transform_member_to_bind_context(expr.into_member_expression(), ctx)
+                    bind_member_receiver(expr.into_member_expression(), ctx)
                 }
                 expr => expr,
             };
@@ -410,67 +415,6 @@ impl<'a> OptionalChaining<'a> {
         self.call_context = CallContext::None;
 
         Self::create_conditional_expression(is_delete, left, chain_expr, span, ctx)
-    }
-
-    fn is_chain_callee(ctx: &TraverseCtx<'a>) -> bool {
-        matches!(
-            ctx.ancestors().find(|ancestor| !ancestor.is_parenthesized_expression()),
-            Some(Ancestor::CallExpressionCallee(_))
-        )
-    }
-
-    /// Bind the intrinsic call so non-callable values are checked after their arguments.
-    fn transform_member_to_bind_context(
-        mut member: MemberExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> Expression<'a> {
-        let object = member.object_mut().get_inner_expression_mut();
-        let receiver = if matches!(object, Expression::Super(_) | Expression::ThisExpression(_)) {
-            Expression::new_this_expression(SPAN, ctx)
-        } else {
-            let binding = VarDeclarationsStore::create_uid_var_based_on_node(object, ctx);
-            let target = binding.create_write_target(ctx);
-            object.replace_with(|object| Self::create_assignment_expression(target, object, ctx));
-            binding.create_read_expression(ctx)
-        };
-
-        let scope_id = ctx.create_child_scope_of_current(ScopeFlags::Arrow | ScopeFlags::Function);
-        let params = FormalParameters::boxed(
-            SPAN,
-            FormalParameterKind::ArrowFormalParameters,
-            [],
-            None,
-            ctx,
-        );
-        let body = FunctionBody::boxed(SPAN, [], [], ctx);
-        let function = Expression::new_arrow_function_expression_with_scope_id_and_pure_and_pife(
-            SPAN,
-            false,
-            None,
-            params,
-            None,
-            ArrowFunctionBody::FunctionBody(body),
-            scope_id,
-            false,
-            false,
-            ctx,
-        );
-        let intrinsic_call = Expression::new_static_member_expression(
-            SPAN,
-            function,
-            IdentifierName::new(SPAN, "call", ctx),
-            false,
-            ctx,
-        );
-        let bind = Expression::new_static_member_expression(
-            SPAN,
-            intrinsic_call,
-            IdentifierName::new(SPAN, "bind", ctx),
-            false,
-            ctx,
-        );
-        let arguments = [Argument::from(Expression::from(member)), Argument::from(receiver)];
-        Expression::new_call_expression(SPAN, bind, None, arguments, false, ctx)
     }
 
     /// Recursively transform chain expression elements

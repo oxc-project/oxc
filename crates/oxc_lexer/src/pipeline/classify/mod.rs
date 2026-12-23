@@ -1,6 +1,6 @@
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion};
 
-use crate::pipeline::source::Source;
+use crate::{options::LexOptions, pipeline::source::Source};
 
 mod avx2;
 mod generic;
@@ -26,6 +26,7 @@ pub(super) struct Planes<'a> {
     pub digit: &'a mut [u64],
     pub dot: &'a mut [u64],
     pub misc: &'a mut [u64],
+    pub opener: &'a mut [u64],
     pub kinds: &'a mut [[u8; 64]],
 }
 
@@ -33,7 +34,8 @@ impl Planes<'_> {
     /// The first count blocks of each plane, checked once.
     #[inline(always)]
     fn first(self, count: usize) -> Self {
-        let Self { token_start, word, keyword_initial, op_char, digit, dot, misc, kinds } = self;
+        let Self { token_start, word, keyword_initial, op_char, digit, dot, misc, opener, kinds } =
+            self;
         Self {
             token_start: &mut token_start[..count],
             word: &mut word[..count],
@@ -42,6 +44,7 @@ impl Planes<'_> {
             digit: &mut digit[..count],
             dot: &mut dot[..count],
             misc: &mut misc[..count],
+            opener: &mut opener[..count],
             kinds: &mut kinds[..count],
         }
     }
@@ -56,6 +59,7 @@ impl Planes<'_> {
             &mut *self.digit,
             &mut *self.dot,
             &mut *self.misc,
+            &mut *self.opener,
         ];
         for plane in all {
             plane[block_idx] = 0;
@@ -65,7 +69,7 @@ impl Planes<'_> {
 
 /// Clear the bits at and past n in the last block, which a kernel fills from the padding.
 #[inline(always)]
-fn mask_tail(planes: [&mut [u64]; 7], n: usize) {
+fn mask_tail(planes: [&mut [u64]; 8], n: usize) {
     let rem = n & 63;
     if rem != 0 {
         let keep = (1u64 << rem) - 1;
@@ -77,13 +81,13 @@ fn mask_tail(planes: [&mut [u64]; 7], n: usize) {
 
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn classify(src: Source, ts: bool, mut planes: Planes, cpu: impl Cpu) {
+pub(super) fn classify(src: Source, options: &LexOptions, mut planes: Planes, cpu: impl Cpu) {
     planes.clear_block(src.block_count());
     let (blocks, _) = src.padded().as_chunks::<64>();
     match DynCpu::from(cpu) {
-        DynCpu::Avx2(cpu) => classify_avx2(ts, blocks, src.len(), planes, cpu),
-        DynCpu::Neon(cpu) => classify_neon(ts, blocks, src.len(), planes, cpu),
-        DynCpu::Simd128(cpu) => classify_simd128(ts, blocks, src.len(), planes, cpu),
-        DynCpu::Generic(_) => classify_generic(ts, blocks, src.len(), planes),
+        DynCpu::Avx2(cpu) => classify_avx2(options, blocks, src.len(), planes, cpu),
+        DynCpu::Neon(cpu) => classify_neon(options, blocks, src.len(), planes, cpu),
+        DynCpu::Simd128(cpu) => classify_simd128(options, blocks, src.len(), planes, cpu),
+        DynCpu::Generic(_) => classify_generic(options, blocks, src.len(), planes),
     }
 }

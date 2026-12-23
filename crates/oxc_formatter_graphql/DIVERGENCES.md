@@ -119,7 +119,7 @@ Same class: `query R( # c` -> `query R($a: Int) { # c`, `directive @d( # c` -> `
 ## trailing-comment-before-continuation
 
 - Why: uniform-rule (comment position kept)
-- Pin: `tests/fixtures/graphql/comments-inside-node-spans.graphql`
+- Pin: `tests/fixtures/graphql/comments-inside-node-spans.graphql`, `tests/fixtures/graphql/union-member-comments.graphql`
 
 ```graphql
 # input
@@ -141,6 +141,43 @@ type A implements B { # c
 ```
 
 Prettier's attachment scatters the comment to the line end, across `implements B {`; same class: `f(x) # c` + break + `: T` is pulled inside the parens (`x # c` before the `)`); ours keeps the position in both.
+A comment after a union member's `|` is another: Prettier pulls `| # a` + break + `A` across the `|` onto the previous line (`union U = # a`).
+
+## union-member-own-line-comment
+
+- Why: invariant (prettier/prettier#20848)
+- Pin: `tests/fixtures/graphql/union-member-comments.graphql`
+
+```graphql
+# input
+union U =
+  # a
+  | A
+  # b
+  | B
+
+# ours
+union U =
+  # a
+  | A
+  # b
+  | B
+
+# prettier
+union U =
+  | # a
+  A
+  | # b
+  B
+```
+
+An own-line comment before a member's `|` stays before it, so the line after the comment still starts with the member (a `-next-line` target).
+Prettier's attachment makes it the name's leading comment, across the `|`, which is not a fixpoint:
+its second pass moves it again, to the end of the previous line (`union U = # a`).
+With another comment after the `|`, it also swaps the two (`# b` + break + `| # c` prints `# c` first).
+
+A comment after the `|` stays there, and the name is aligned with it (`| # a` + break + `    A`).
+Prettier prints the name at the `|`'s column where the comment is on a line of its own, again not a fixpoint (`union U = # a`).
 
 ## type-inner-comment-merge
 

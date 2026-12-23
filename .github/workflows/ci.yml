@@ -259,7 +259,7 @@ jobs:
         id: filter
         with:
           exclude: oxc_linter,oxc_language_server
-          paths: napi/parser/,napi/minify/,napi/transform/,napi/transform-react/,napi/transform-relay/,npm/oxc-types/,npm/runtime/,tasks/e2e/,pnpm-lock.yaml,package.json
+          paths: napi/parser/,napi/minify/,napi/transform/,napi/transform-relay/,npm/oxc-types/,npm/runtime/,tasks/e2e/,pnpm-lock.yaml,package.json
           token: ${{ secrets.GITHUB_TOKEN }}
           pr-number: ${{ github.event.pull_request.number }}
       - uses: $/.github/actions/clone-submodules
@@ -280,7 +280,7 @@ jobs:
             pnpm
       - if: steps.filter.outputs.changed == 'true'
         name: Build packages
-        run: pnpm --workspace-concurrency=1 --filter "./napi/parser" --filter "./napi/minify" --filter "./napi/transform" --filter "./napi/transform-react" --filter "./napi/transform-relay" build-test
+        run: pnpm --workspace-concurrency=1 --filter "./napi/parser" --filter "./napi/minify" --filter "./napi/transform" --filter "./napi/transform-relay" build-test
       - if: steps.filter.outputs.changed == 'true'
         name: Run runtime helper tests
         working-directory: npm/runtime
@@ -294,7 +294,7 @@ jobs:
             env:
               RUN_RAW_RANGE_TESTS: "true"
               RUN_RAW_TOKENS_TESTS: "true"
-            run: pnpm --workspace-concurrency=1 --filter "./napi/parser" --filter "./napi/minify" --filter "./napi/transform" --filter "./napi/transform-react" --filter "./napi/transform-relay" test
+            run: pnpm --workspace-concurrency=1 --filter "./napi/parser" --filter "./napi/minify" --filter "./napi/transform" --filter "./napi/transform-relay" test
           - if: steps.filter.outputs.changed == 'true'
             name: Run e2e tests
             working-directory: tasks/e2e
@@ -302,35 +302,6 @@ jobs:
       - if: steps.filter.outputs.changed == 'true'
         run: |
           git diff --exit-code # Must commit everything
-
-  test-react-compiler:
-    name: Test React Compiler Runtime
-    if: *not-mid-stack
-    runs-on: namespace-profile-linux-x64-default
-    steps:
-      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
-      - uses: $/.github/actions/check-changes
-        id: filter
-        with:
-          packages: oxc_sprout
-          paths: tasks/sprout/,crates/oxc_react_compiler/fixtures/,crates/oxc_react_compiler/tests/,pnpm-workspace.yaml,pnpm-lock.yaml,justfile
-          token: ${{ secrets.GITHUB_TOKEN }}
-          pr-number: ${{ github.event.pull_request.number }}
-      - uses: oxc-project/setup-node@f46a72f95efdc55273fcd042d61c84e723b2892c # v1.4.1
-        if: steps.filter.outputs.changed == 'true'
-      - uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
-        if: steps.filter.outputs.changed == 'true'
-        with:
-          path: /home/runner/.rustup
-          cache: |
-            rust
-            pnpm
-      - name: Check Sprout
-        if: steps.filter.outputs.changed == 'true'
-        run: |
-          pnpm --dir tasks/sprout test-harness
-          pnpm --dir tasks/sprout test
-          git diff --exit-code
 
   test-napi-shared:
     name: Test NAPI Shared
@@ -454,7 +425,7 @@ jobs:
         id: filter
         with:
           exclude: oxc_linter,oxc_language_server
-          paths: napi/parser/,napi/minify/,napi/transform/,napi/transform-react/,napi/transform-relay/,npm/oxc-types/,npm/runtime/,tasks/e2e/,pnpm-lock.yaml,package.json
+          paths: napi/parser/,napi/minify/,napi/transform/,napi/transform-relay/,npm/oxc-types/,npm/runtime/,tasks/e2e/,pnpm-lock.yaml,package.json
           token: ${{ secrets.GITHUB_TOKEN }}
           pr-number: ${{ github.event.pull_request.number }}
       - uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
@@ -493,7 +464,6 @@ jobs:
             -p oxc_parser_napi \
             -p oxc_minify_napi \
             -p oxc_transform_napi \
-            -p oxc_transform_react_napi \
             -p oxc_transform_relay_napi \
             --features oxc_parser_napi/tokens
 
@@ -501,7 +471,6 @@ jobs:
             "oxc_parser_napi.dll:napi/parser/src-js/parser.win32-x64-msvc.node"
             "oxc_minify_napi.dll:napi/minify/minify.win32-x64-msvc.node"
             "oxc_transform_napi.dll:napi/transform/transform.win32-x64-msvc.node"
-            "oxc_transform_react_napi.dll:napi/transform-react/transform-react.win32-x64-msvc.node"
             "oxc_transform_relay_napi.dll:napi/transform-relay/transform-relay.win32-x64-msvc.node"
           )
           for artifact in "${artifacts[@]}"; do
@@ -515,7 +484,7 @@ jobs:
         working-directory: ${{ env.DEV_DRIVE_WORKSPACE }}
         env:
           RUN_RAW_RANGE_TESTS: "true"
-        run: pnpm --workspace-concurrency=1 --filter "./napi/parser" --filter "./napi/minify" --filter "./napi/transform" --filter "./napi/transform-react" --filter "./napi/transform-relay" test
+        run: pnpm --workspace-concurrency=1 --filter "./napi/parser" --filter "./napi/minify" --filter "./napi/transform" --filter "./napi/transform-relay" test
       - if: steps.filter.outputs.changed == 'true'
         name: Run e2e tests
         working-directory: ${{ env.DEV_DRIVE_WORKSPACE }}/tasks/e2e
@@ -725,7 +694,7 @@ jobs:
 
   lexer-arm64:
     # `oxc_lexer` has 4 implementations:
-    # 1. AVX2 on x86_64 with `avx2` + `bmi2` + `popcnt`.
+    # 1. AVX2 on x86_64 with `avx2` + `bmi1` + `bmi2` + `lzcnt` + `popcnt`.
     # 2. Neon on aarch64.
     # 3. SIMD128 on wasm32 with `simd128`. The "Lexer WASM" job covers it.
     # 4. Generic everywhere else.

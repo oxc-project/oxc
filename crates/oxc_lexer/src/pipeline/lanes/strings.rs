@@ -114,6 +114,23 @@ impl Lanes {
         self.strings.push(sp);
     }
 
+    /// Push the string whose body is the first len bytes of window, none of which is a backslash.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(crate) fn push_short_string<const W: usize>(
+        &mut self,
+        window: &[u8; W],
+        len: usize,
+        cpu: impl Cpu,
+    ) {
+        let start = self.cooked.len();
+        // Copying the whole window takes a move or two, where a copy of len bytes needs a call.
+        self.cooked.extend_from_slice(window);
+        self.cooked.truncate(start + len);
+        let end = (start + len) as u32 & StringSpan::END_MASK;
+        self.strings.push(StringSpan::new(start as u32, end, false, cpu));
+    }
+
     #[cpu_multiversion]
     #[inline(always)]
     pub(crate) fn push_template(&mut self, src: &[u8], bs: usize, be: usize, cpu: impl Cpu) {

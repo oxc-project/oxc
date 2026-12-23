@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 767/1282
+Passed: 794/1282
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -202,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (214/284)
+# babel-plugin-transform-class-properties (215/284)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -276,9 +276,6 @@ x Output mismatch
 x Output mismatch
 
 * private/parenthesized-optional-member-call-with-transform/input.js
-x Output mismatch
-
-* private/parenthesized-optional-member-tagged-template/input.js
 x Output mismatch
 
 * private/reevaluated-in-loop/input.js
@@ -458,7 +455,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-private-methods (43/159)
+# babel-plugin-transform-private-methods (44/159)
 * accessors-assumption-privateFieldsAsProperties/basic/input.js
 x Output mismatch
 
@@ -562,9 +559,6 @@ x Output mismatch
 x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
 
 * private-method/loop/input.js
-x Output mismatch
-
-* private-method/parenthesized-optional-tagged-template/input.js
 x Output mismatch
 
 * private-method/super/input.js
@@ -1074,7 +1068,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-object-rest-spread (28/50)
+# babel-plugin-transform-object-rest-spread (29/50)
 * object-rest/for-x/input.js
 x Output mismatch
 
@@ -1095,47 +1089,6 @@ x Output mismatch
 
 * object-rest/object-ref-computed/input.js
 x Output mismatch
-
-* object-rest/parameters-object-rest-used-in-default/input.js
-Symbol reference IDs mismatch for "R":
-after transform: SymbolId(0): [ReferenceId(0)]
-rebuilt        : SymbolId(3): []
-Symbol reference IDs mismatch for "Y":
-after transform: SymbolId(2): [ReferenceId(1)]
-rebuilt        : SymbolId(6): []
-Symbol reference IDs mismatch for "R":
-after transform: SymbolId(6): [ReferenceId(2)]
-rebuilt        : SymbolId(10): []
-Symbol reference IDs mismatch for "R":
-after transform: SymbolId(7): [ReferenceId(3)]
-rebuilt        : SymbolId(16): []
-Symbol reference IDs mismatch for "R":
-after transform: SymbolId(13): [ReferenceId(6)]
-rebuilt        : SymbolId(20): []
-Symbol reference IDs mismatch for "R":
-after transform: SymbolId(15): [ReferenceId(7)]
-rebuilt        : SymbolId(23): []
-Reference symbol mismatch for "R":
-after transform: SymbolId(0) "R"
-rebuilt        : <None>
-Reference symbol mismatch for "Y":
-after transform: SymbolId(2) "Y"
-rebuilt        : <None>
-Reference symbol mismatch for "R":
-after transform: SymbolId(6) "R"
-rebuilt        : <None>
-Reference symbol mismatch for "R":
-after transform: SymbolId(7) "R"
-rebuilt        : <None>
-Reference symbol mismatch for "R":
-after transform: SymbolId(13) "R"
-rebuilt        : <None>
-Reference symbol mismatch for "R":
-after transform: SymbolId(15) "R"
-rebuilt        : <None>
-Unresolved references mismatch:
-after transform: ["b", "babelHelpers", "f", "q"]
-rebuilt        : ["R", "Y", "b", "babelHelpers", "f", "q"]
 
 * object-rest/remove-unused-excluded-keys-assumption-objectRestNoSymbols-pureGetters/input.js
 
@@ -1456,7 +1409,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (115/180)
+# babel-plugin-transform-typescript (139/180)
 * class/accessor-abstract-after-accessor-wrong-order/input.ts
 x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
 If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
@@ -1572,28 +1525,8 @@ If you have already enabled that plugin (or '@babel/preset-typescript'), make su
  - @babel/plugin-transform-private-methods
  - @babel/plugin-proposal-decorators
 
-* declarations/const-enum/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["E"]
-rebuilt        : ScopeId(0): []
-
 * declarations/declare-let-annex-B/input.ts
 x Output mismatch
-
-* declarations/erased/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["C", "E", "N", "f", "x"]
-rebuilt        : ScopeId(0): []
-
-* declarations/export-declare-enum/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["A"]
-rebuilt        : ScopeId(0): []
-
-* declarations/nested-namespace/input.mjs
-Bindings mismatch:
-after transform: ScopeId(0): ["P"]
-rebuilt        : ScopeId(0): []
 
 * enum/enum-after-const-fail/input.ts
 
@@ -1610,9 +1543,6 @@ rebuilt        : ScopeId(0): []
 
 
 * enum/enum-merging-inner-references/input.ts
-Symbol redeclarations mismatch for "Animals":
-after transform: SymbolId(0): [Span { start: 5, end: 12 }, Span { start: 41, end: 48 }]
-rebuilt        : SymbolId(0): []
 Unresolved references mismatch:
 after transform: ["Cat", "Dog"]
 rebuilt        : []
@@ -1624,14 +1554,6 @@ rebuilt        : SymbolId(0): []
 Symbol reference IDs mismatch for "Dog":
 after transform: SymbolId(1): [ReferenceId(1)]
 rebuilt        : SymbolId(1): []
-Symbol redeclarations mismatch for "Animals":
-after transform: SymbolId(2): [Span { start: 38, end: 45 }, Span { start: 65, end: 72 }, Span { start: 92, end: 99 }]
-rebuilt        : SymbolId(2): []
-
-* enum/export/input.ts
-Symbol redeclarations mismatch for "E":
-after transform: SymbolId(0): [Span { start: 12, end: 13 }, Span { start: 40, end: 41 }]
-rebuilt        : SymbolId(0): []
 
 * enum/merging-block-scoping/input.ts
 x Output mismatch
@@ -1657,11 +1579,6 @@ Symbol reference IDs mismatch for "Foo":
 after transform: SymbolId(7): [ReferenceId(4), ReferenceId(5), ReferenceId(6), ReferenceId(7), ReferenceId(8), ReferenceId(9), ReferenceId(10), ReferenceId(11), ReferenceId(12)]
 rebuilt        : SymbolId(2): [ReferenceId(0), ReferenceId(1), ReferenceId(3), ReferenceId(4), ReferenceId(5), ReferenceId(6), ReferenceId(7), ReferenceId(8), ReferenceId(9), ReferenceId(10), ReferenceId(12)]
 
-* enum/non-scoped/input.ts
-Symbol redeclarations mismatch for "E":
-after transform: SymbolId(0): [Span { start: 5, end: 6 }, Span { start: 40, end: 41 }]
-rebuilt        : SymbolId(0): []
-
 * enum/outer-references/input.ts
 Symbol reference IDs mismatch for "socketType":
 after transform: SymbolId(0): [ReferenceId(0), ReferenceId(1), ReferenceId(2), ReferenceId(10)]
@@ -1673,74 +1590,12 @@ x Output mismatch
 * enum/ts5.0-const-foldable/input.ts
 x Output mismatch
 
-* exports/declare-namespace/input.ts
-Symbol flags mismatch for "N":
-after transform: SymbolId(0): SymbolFlags(Class | NamespaceModule | Ambient)
-rebuilt        : SymbolId(0): SymbolFlags(Class)
-Symbol redeclarations mismatch for "N":
-after transform: SymbolId(0): [Span { start: 13, end: 14 }, Span { start: 83, end: 84 }]
-rebuilt        : SymbolId(0): []
-
-* exports/declare-shadowed/input.ts
-Symbol flags mismatch for "Signal":
-after transform: SymbolId(0): SymbolFlags(Class | Function | Ambient)
-rebuilt        : SymbolId(0): SymbolFlags(Function)
-Symbol span mismatch for "Signal":
-after transform: SymbolId(0): Span { start: 14, end: 20 }
-rebuilt        : SymbolId(0): Span { start: 54, end: 60 }
-Symbol redeclarations mismatch for "Signal":
-after transform: SymbolId(0): [Span { start: 14, end: 20 }, Span { start: 54, end: 60 }]
-rebuilt        : SymbolId(0): []
-Symbol flags mismatch for "Signal2":
-after transform: SymbolId(3): SymbolFlags(Class | Function | Ambient)
-rebuilt        : SymbolId(2): SymbolFlags(Function)
-Symbol redeclarations mismatch for "Signal2":
-after transform: SymbolId(3): [Span { start: 147, end: 154 }, Span { start: 225, end: 232 }]
-rebuilt        : SymbolId(2): []
-
-* exports/declared-types/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["BB", "BB2", "C", "C2", "E", "N", "f", "foo", "x"]
-rebuilt        : ScopeId(0): ["BB", "BB2", "C2", "foo"]
-Symbol redeclarations mismatch for "BB":
-after transform: SymbolId(10): [Span { start: 445, end: 447 }, Span { start: 461, end: 463 }]
-rebuilt        : SymbolId(1): []
-
 * exports/export=/input.ts
 x Expected transform error, but transformation succeeded: `export = <value>;` is only supported when compiling modules to CommonJS.
 Please consider using `export default <value>;`, or add @babel/plugin-transform-modules-commonjs to your Babel config.
 
 * exports/interface/input.ts
 x Output mismatch
-
-* function/overloads/input.ts
-Symbol span mismatch for "f":
-after transform: SymbolId(0): Span { start: 9, end: 10 }
-rebuilt        : SymbolId(0): Span { start: 29, end: 30 }
-Symbol redeclarations mismatch for "f":
-after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 29, end: 30 }]
-rebuilt        : SymbolId(0): []
-
-* function/overloads-exports/input.mjs
-Symbol span mismatch for "f":
-after transform: SymbolId(0): Span { start: 9, end: 10 }
-rebuilt        : SymbolId(0): Span { start: 29, end: 30 }
-Symbol redeclarations mismatch for "f":
-after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 29, end: 30 }]
-rebuilt        : SymbolId(0): []
-
-* imports/elide-ambient-declarations/input.ts
-x Output mismatch
-
-* imports/elide-declare-class/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["B"]
-rebuilt        : ScopeId(0): []
-
-* imports/elide-import-equals-entity-declare-class/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["C"]
-rebuilt        : ScopeId(0): []
 
 * imports/elide-import-equals-require-declare-class/input.ts
 x Output mismatch
@@ -1752,32 +1607,11 @@ Please consider using `import lib from '...';` alongside Typescript's --allowSyn
 * imports/type-only-export-specifier-2/input.ts
 x Output mismatch
 
-* namespace/alias/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["AliasModule", "LongNameModule", "bar", "baz", "node", "some", "str"]
-rebuilt        : ScopeId(0): ["AliasModule", "bar", "baz", "node", "some", "str"]
-Reference symbol mismatch for "LongNameModule":
-after transform: SymbolId(0) "LongNameModule"
-rebuilt        : <None>
-Unresolved references mismatch:
-after transform: ["console"]
-rebuilt        : ["LongNameModule", "console"]
-
 * namespace/annex-B-block-function/input.ts
 x Output mismatch
 
 * namespace/annex-B-block-function-multiple/input.ts
 x Output mismatch
-
-* namespace/clobber-enum/input.ts
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 5, end: 6 }, Span { start: 30, end: 31 }]
-rebuilt        : SymbolId(0): []
-
-* namespace/declare/input.ts
-Bindings mismatch:
-after transform: ScopeId(1): ["B", "C", "_N", "e", "f", "v"]
-rebuilt        : ScopeId(1): ["_N"]
 
 * namespace/declare-global-no-body-nested/input.ts
 
@@ -1791,27 +1625,6 @@ rebuilt        : ScopeId(1): ["_N"]
    `----
   help: Try inserting a semicolon here
 
-
-* namespace/empty-removed/input.ts
-Bindings mismatch:
-after transform: ScopeId(1): ["_a", "b", "c", "d"]
-rebuilt        : ScopeId(1): ["_a", "c"]
-Bindings mismatch:
-after transform: ScopeId(6): ["_WithTypes", "a", "b", "c", "d"]
-rebuilt        : ScopeId(3): ["_WithTypes", "d"]
-Bindings mismatch:
-after transform: ScopeId(12): ["D", "_d"]
-rebuilt        : ScopeId(4): ["_d"]
-
-* namespace/enum-after-namespace/input.ts
-Symbol redeclarations mismatch for "N":
-after transform: SymbolId(0): [Span { start: 17, end: 18 }, Span { start: 57, end: 58 }]
-rebuilt        : SymbolId(0): []
-
-* namespace/export-type-only/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): ["Platform"]
-rebuilt        : ScopeId(0): []
 
 * namespace/mutable-fail/input.ts
 
@@ -1837,23 +1650,10 @@ rebuilt        : ScopeId(0): []
    `----
 
 
-* namespace/nested-enum-after-namespace/input.ts
-Symbol redeclarations mismatch for "N":
-after transform: SymbolId(1): [Span { start: 37, end: 38 }, Span { start: 83, end: 84 }]
-rebuilt        : SymbolId(2): []
-
-* namespace/nested-namespace/input.ts
-Bindings mismatch:
-after transform: ScopeId(1): ["B", "G", "_A"]
-rebuilt        : ScopeId(1): ["G", "_A"]
-
 * optimize-const-enums/custom-values-exported/input.ts
 x Output mismatch
 
 * optimize-const-enums/declare/input.ts
-x Output mismatch
-
-* optimize-const-enums/declare-imported-reference/input.ts
 x Output mismatch
 
 * optimize-const-enums/declare-member-access/input.ts
@@ -1870,11 +1670,6 @@ x Output mismatch
 
 * optimize-const-enums/exported/input.ts
 x Output mismatch
-
-* optimize-const-enums/merged/input.ts
-Symbol redeclarations mismatch for "A":
-after transform: SymbolId(0): [Span { start: 11, end: 12 }, Span { start: 36, end: 37 }]
-rebuilt        : SymbolId(0): []
 
 * optimize-const-enums/merged-exported/input.ts
 x Output mismatch
