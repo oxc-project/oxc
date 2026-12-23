@@ -1,5 +1,6 @@
 // DIVERGENCES.md#kept-paren-comment-position, DIVERGENCES.md#left-edge-paren-comment
 // A same-line block comment stays inside the parens the output keeps, at their start as at their end
+// (outside for a sequence as an arrow's body)
 x = typeof (/* c */ a || b).c;
 x = !(/* c */ a || b);
 x = !(/* c */ a).b;

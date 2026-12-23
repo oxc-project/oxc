@@ -394,6 +394,12 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - The parens limiting a pure annotation (DIVERGENCES.md#pure-annotation-parens) are dropped where more parens are between it and its target
   (`(/* @__PURE__ */ (a())).b()`), and around what is no call, member or name (`(/* @__PURE__ */ import("x")).then()`)
 - A line comment around a JSX attribute's `=` (`<a b= // c` + break + `"d" />`) moves behind the element, and past the parens added for it on a second pass, not a fixpoint
+- A block comment on the line below a line comment that did not break the line (`import a, // c1` + break + `{ b /* c0 */, c } from "c"`, `A[ // c1`, `A & // c1`)
+  waits behind it, moves behind the statement, and loses its indent on the second pass, not a fixpoint
+- A bundler annotation before a statement's `;` (`b() /* @__PURE__ */;`) prints behind the `;`, and leads the next statement on the second pass, not a fixpoint
+- A line-ending comment between a JSX `<` and the name (`<A` with `/* c */` + break before the `A`) breaks the attributes on the second pass only, not a fixpoint
+- An own-line or line comment beside another one, not a fixpoint: after a multiline block comment in a kept conditional test (`x = (/* c1` + break + `*/ a ? b : c) // c0` + break + `? d : e`),
+  before and behind the `from` of an import, before a `.` in a namespace's name, before the `)!` of an `as` expression
 - A suppression comment ending the line of a JSX chain's `:` (`a ? <b /> : // prettier-ignore` + break + `<d   />`) targets the consequent
 - A suppression line comment does not reach the right side of a `for` head (`for (a of // prettier-ignore` + break + `b(1,2)) {}`)
 - A line comment in an arrow's assignment body parens (`x = () => (a = b // c` + break + `);`) prints outside the kept parens and breaks after `=>` on the first pass only, not a fixpoint (Prettier is stable there):

@@ -205,7 +205,8 @@ type T = (
 // ours (the verbatim range starts at the union's `|`)
 type T = (| Aaaa<X,Y>
   | Bbbb<X,Y> // prettier-ignore
-) & C;
+) &
+  C;
 
 // prettier
 type T = (
@@ -588,9 +589,10 @@ x =
 - Parens the formatter adds (no source pair) never take a comment in (`foo(x || a && b /* c */)` -> `foo(x || (a && b) /* c */)`)
 - The walk to the content end goes down the right edge (assignment right-hand sides, arrow expression bodies, conditional alternates, binary and logical right operands),
   stopping at a kept source pair holding only same-line block comments
-- An own-line comment in a nested conditional's dropped alternate parens is deferred to what follows, as without the parens (`a ? (b ? c : (d` + break + `// c` + break + `)) : e` -> `: // c` + break + `e`)
+- An own-line comment in a nested conditional's dropped alternate parens is deferred to what follows, as without the parens (`a ? (b ? c : (d` + break + `// c` + break + `)) : e` -> `// c` + break + `: e`)
 - A class member's same-line comment moves even when an own-line comment sits between it and the `;` (the pinned Prettier cancels the move on its first pass, then moves on its second, the `dmixed` pin); the own-line one defers to the next element, like statements
-- A comment inside a sequence's parenthesized first element leads the sequence, outside the formatter-added parens
+- A comment inside a sequence's parenthesized first element leads the sequence: a same-line block comment stays inside the sequence's parens (DIVERGENCES.md#kept-paren-comment-position),
+  a line or own-line one prints outside them
 
 ## kept-paren-comment-position
 
