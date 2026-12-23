@@ -22,7 +22,7 @@ use crate::{
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
         object::{format_property_key, write_member_name},
-        statement_body::FormatBeforeOpener,
+        statement_body::{FormatBeforeOpener, write_fluid_right},
         tailwindcss::{collapsed_class_list_width, tailwind_context_for_callee},
         typecast::is_cast_target,
         typescript::left_edge_type_start,

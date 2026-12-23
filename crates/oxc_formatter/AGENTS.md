@@ -163,6 +163,16 @@ each node's generated `fmt` prints its leading and trailing runs (`formatter/tri
 - A parent hands a decision to a node by a position-keyed mark when the cursor cannot carry it (`mark_as_type_cast_node`, `carry_suppression`);
   marks are never cleared, node starts are unique
 
+### Comments inside a small construct
+
+A comment ending its line around a token glued to what follows it:
+
+- Around a `.` (a member expression, a type's or a namespace's `A.B`, `import.meta`): keeps its line, before the `.` (`write_dotted_right`)
+- Behind a `...`: goes before it, as in a JSX spread (`write_spread_token`), except one binding to the operand (`Comments::is_binding_comment`)
+- Behind a prefix `++` / `--`: in parens around the operand, which wrap what is on several lines, as behind a `yield` or a `return`.
+  One on the operand's own line adds none (`++/* c */ a`): a comment is no reason for parens, except behind a unary operator (`!(/* c */ a)`), kept as in Prettier
+- Inside a JSX tag's name (`a.b`, `a:b`), which reads as one word: behind it (`write_tag_name`)
+
 ### Token classes
 
 Three token classes decide a comment's freedom of movement:
@@ -379,6 +389,7 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - Two comments at one place inside a type, at uncommon places, not a fixpoint: `let a /* c */ // d` + break + `: B`,
   a block comment before the `)` of a kept union that breaks (`(A // c` + break + `| B /* d */)[]`), around the `(` of `import a = require(...)`
 - An own-line block comment before the type in a template literal type's `${` joins it on the second pass only
+- A block comment at the right edge of a unary operator's operand that has parens of its own (`-(await (a /* c */))`, `!(b = (a /* c */))`) adds a second pair on the second pass
 - An own-line comment in the dropped parens at the left edge of a conditional type (`type A = (` + break + `// c` + break + `B) extends C ? D : E`)
   breaks the conditional on the first pass only, and one there in the added parens of an array's element (`((` + break + `// c` + break + `B | D) & C)[]`) stays glued to the `(`
 

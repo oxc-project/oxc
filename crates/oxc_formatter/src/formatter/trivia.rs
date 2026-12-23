@@ -83,7 +83,7 @@ use oxc_formatter_core::{SourceText, normalize_newlines_in};
 use oxc_span::Span;
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
 
-use crate::{JsLabels, write};
+use crate::{JsLabels, format_args, write};
 
 use super::prelude::*;
 
@@ -154,16 +154,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
             while let Some(comment) = leading_comments_iter.next() {
                 f.context_mut().comments_mut().increment_printed_count(comment);
                 let is_block = comment.is_block();
-                // A comment on a line of its own, claimed behind content
-                let behind = if comment.preceded_by_newline() && comment.followed_by_newline() {
-                    content_before(f.elements())
-                } else {
-                    None
-                };
-                // stays on its line behind an operator (DIVERGENCES.md#operator-own-line-comment)
-                if behind == Some(ContentBefore::Other)
-                    || (is_block && behind == Some(ContentBefore::Space))
-                {
+                // One alone on its line stays so (the printer drops the break on an empty line).
+                // A line comment ends the line of what is before it instead, as in Prettier, unless its printer breaks there.
+                if is_block && comment.preceded_by_newline() && comment.followed_by_newline() {
                     write!(f, hard_line_break());
                 }
                 write!(f, format_comment_text(comment));
@@ -212,72 +205,6 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         end_line_of_waiting_comment(f);
         format_leading_comments_impl(comments, terminator_limit, f);
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ContentBefore {
-    /// An opening delimiter, a JSX attribute's `=` or the `semi: false` guard's `;`:
-    /// what follows is glued to it, with no place for a line of its own
-    Opener,
-    /// The space behind an operator or a keyword: a line comment ends its line, as in Prettier
-    Space,
-    /// Content with nothing in between (`let a`, a `.`, a `...`)
-    Other,
-}
-
-/// What is written last on the current line, `None` at its start.
-fn content_before(elements: &[FormatElement<'_>]) -> Option<ContentBefore> {
-    let last = elements
-        .iter()
-        .rev()
-        .find(|element| !matches!(element, FormatElement::Tag(_) | FormatElement::ExpandParent))?;
-    let text = match last {
-        FormatElement::Space => return Some(ContentBefore::Space),
-        FormatElement::Interned(content) => return content_before(content),
-        FormatElement::Token { text } | FormatElement::Text { text, .. } => text.as_str(),
-        _ => return None,
-    };
-    Some(if text.ends_with(['(', '[', '<', '{', '=', ';']) {
-        ContentBefore::Opener
-    } else if text.ends_with(' ') {
-        ContentBefore::Space
-    } else {
-        ContentBefore::Other
-    })
-}
-
-/// The last printed comment, if it is a line comment at the end of the current line: written there, or waiting for the line's end.
-pub fn pending_line_comment<'a>(f: &JsFormatter<'_, 'a>) -> Option<&'a Comment> {
-    let comment = f.context().comments().printed_comments().last()?;
-    if !comment.is_line() {
-        return None;
-    }
-    let text = f.source_text().text_for(&comment.span).trim_end();
-    (ends_with_line_comment(f.elements(), text) == Some(true)).then_some(comment)
-}
-
-/// [`pending_line_comment`] for one after `pos`, the cheap check first.
-pub fn has_pending_line_comment_after(pos: u32, f: &JsFormatter<'_, '_>) -> bool {
-    f.comments().printed_line_comment_after(pos).is_some() && pending_line_comment(f).is_some()
-}
-
-/// Whether a line comment waits for the end of the line `elements` end on, or the one of `text` was just written there.
-/// `false` behind a soft line too, only the printer knows if it breaks. `None` with nothing to tell.
-fn ends_with_line_comment(elements: &[FormatElement<'_>], comment: &str) -> Option<bool> {
-    for element in elements.iter().rev() {
-        match element {
-            FormatElement::Tag(Tag::EndLineSuffix) => return Some(true),
-            FormatElement::Text { text, .. } if text.as_str() == comment => return Some(true),
-            FormatElement::Line(_) | FormatElement::LineSuffixBoundary => return Some(false),
-            FormatElement::Interned(interned) => {
-                if let Some(ends) = ends_with_line_comment(interned, comment) {
-                    return Some(ends);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 /// Leading comments of the node at `span`, hoisted above a leading operator
@@ -723,6 +650,49 @@ pub fn write_line_comment_suffix<'a>(
     let suffix = line_suffix(comment);
     write!(f, if is_first { suffix.apart() } else { suffix });
     f.context_mut().comments_mut().set_comment_may_wait(true);
+}
+
+/// Writes the `.right` of a dotted name (a type's, a namespace's, `import.meta`) behind its left side, which ends at `left_end`.
+/// A comment ending its line around the `.` keeps its line before it, as in a member expression:
+/// ```ts
+/// type T = A
+///   // c
+///   .B;
+/// ```
+pub fn write_dotted_right<'a>(
+    left_end: u32,
+    right_start: u32,
+    right: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let comments = f.context().comments().comments_before(right_start);
+    if comments.iter().any(Comment::followed_by_newline) {
+        let same_line = comments.iter().take_while(|c| !c.preceded_by_newline()).count();
+        let (same_line, own_line) = comments.split_at(same_line);
+        // Indented for a second one, which gets a line of its own
+        if !same_line.is_empty() {
+            write!(f, indent(&FormatTrailingComments::Comments(same_line)));
+        }
+        let own_line = FormatLeadingComments::Comments(own_line);
+        write!(f, indent(&format_args!(hard_line_break(), own_line, ".", right)));
+    } else {
+        let comments = f.context().comments().comments_before_character(left_end, b'.');
+        write!(f, [FormatTrailingComments::Comments(comments), ".", right]);
+    }
+}
+
+/// Writes the `...` before the operand at `start`: a comment ending its line behind it goes before it, as in a JSX spread,
+/// except one binding to the operand.
+pub fn write_spread_token(start: u32, f: &mut JsFormatter<'_, '_>) {
+    let comments = f.context().comments().comments_before(start);
+    let len = comments
+        .iter()
+        .take_while(|comment| !f.comments().is_binding_comment(comment))
+        .enumerate()
+        .filter(|(_, comment)| comment.followed_by_newline())
+        .last()
+        .map_or(0, |(index, _)| index + 1);
+    write!(f, [FormatLeadingComments::Comments(&comments[..len]), "..."]);
 }
 
 /// Returns `true` if `comment` is a multi line block comment where each line

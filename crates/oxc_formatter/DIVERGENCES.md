@@ -364,6 +364,37 @@ A comment behind the `=` of a default value or an enum member stays there, laid 
 Prettier moves it to the left side: a pure annotation, a JSDoc cast or a suppression loses its target,
 and a comment behind the name (`a /* c */ =`) changes places with it.
 
+## jsx-closing-tag-line-comment
+
+- Why: semantics
+- Pin: `tests/fixtures/js/jsx/name-comment.jsx`
+- Conformance:
+  - `externals/prettier/jsx/comments/in-end-tag.js`
+
+```jsx
+// input
+x = <a><b></b // c
+> d</a>;
+
+// ours
+x = (
+  <a>
+    <b></b // c
+    >{" "}
+    d
+  </a>
+);
+
+// prettier
+x = (
+  <a>
+    <b></b> d // c
+  </a>
+);
+```
+
+A line comment in a closing tag stays before its `>`: behind it, it is text of the parent element.
+
 ## jsx-spread-suppression
 
 - Why: invariant
@@ -752,9 +783,8 @@ a];
 
 // ours
 x = [
-  ...
   /* c */
-  a,
+  ...a,
 ];
 
 // prettier (first pass, then its second pass)
@@ -765,7 +795,8 @@ x = [
 x = [.../* c */ a];
 ```
 
-A block comment alone on its line behind an operator or a keyword (`...`, a type annotation's `:`, a conditional's `:`) keeps both breaks.
+A block comment alone on its line behind an operator or a keyword (a type annotation's `:`, a conditional's `:`) keeps both breaks,
+and one behind a `...` goes before it, as in a JSX spread.
 Prettier moves it to the operator's line, then its second pass joins the next line to it: not a fixpoint, and a `-next-line` target is lost.
 
 ## type-own-line-comment
@@ -809,6 +840,7 @@ type T<
 
 A comment alone on its line inside a type, or before a type annotation's `:`, keeps its line.
 Behind an operator or a keyword it is indented with what follows, as behind an assignment's `=`.
+Around the `.` of a name (`A.B`) it stays before the `.`, as in a member expression.
 Prettier moves it to the end of the line before, where its second pass takes it for a trailing comment: not a fixpoint, and a `-next-line` target is lost.
 
 ## require-define-argument-comment

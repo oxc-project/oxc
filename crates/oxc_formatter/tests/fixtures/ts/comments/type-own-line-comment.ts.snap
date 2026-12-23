@@ -171,14 +171,14 @@ import a =
   b.c;
 
 // Around a `.`
-type T = typeof a.
-// c
-b;
-type T = A.
-// c
-B<C>;
+type T = typeof a
+  // c
+  .b;
+type T = A
+  // c
+  .B<C>;
 namespace A // c
-.B {}
+  .B {}
 
 // Before type parameters, an arrow's parameters and a cast's expression
 type T // c
@@ -288,14 +288,14 @@ import a =
   b.c;
 
 // Around a `.`
-type T = typeof a.
-// c
-b;
-type T = A.
-// c
-B<C>;
+type T = typeof a
+  // c
+  .b;
+type T = A
+  // c
+  .B<C>;
 namespace A // c
-.B {}
+  .B {}
 
 // Before type parameters, an arrow's parameters and a cast's expression
 type T // c

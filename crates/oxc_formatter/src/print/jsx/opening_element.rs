@@ -40,8 +40,12 @@ impl<'a, 'b> FormatOpeningElement<'a, 'b> {
             self.type_arguments().map_or_else(|| self.name.span().end, |t| t.span.end);
         let first_attribute_start_or_element_end =
             self.attributes.first().map_or_else(|| self.span.end, |a| a.span().start);
-        let name_has_comment = comments
-            .has_comment_in_range(type_arguments_or_name_end, first_attribute_start_or_element_end);
+        // One inside the name goes behind it (`write_tag_name`)
+        let name_has_comment = comments.has_comment_in_span(self.name.span())
+            || comments.has_comment_in_range(
+                type_arguments_or_name_end,
+                first_attribute_start_or_element_end,
+            );
 
         if self.is_self_closing && attributes.is_empty() && !name_has_comment {
             OpeningElementLayout::Inline

@@ -24,7 +24,7 @@ use crate::{
 };
 
 use super::{
-    function::function_content_end, import_declaration::module_source_end,
+    function::function_content_end, import_declaration::module_source_end, prefix_update_leaf_end,
     return_or_throw_statement::yield_right_edge_argument, write_leading_comments_with_asi_guard,
 };
 
@@ -102,7 +102,7 @@ fn end_of_line_comments_behind_semicolon<'a>(
 /// (expression statements, export defaults, variable declarations, class property values, return arguments),
 /// and a JSX container's inline decision (`container_inlines`).
 /// The walk goes down the right edge, where nothing is printed after the leaf:
-/// assignment right-hand sides, arrow expression bodies (prettier#19930 family), `yield` arguments,
+/// assignment right-hand sides, arrow expression bodies (prettier#19930 family), `yield` and `await` arguments, the operand of a prefix `++` / `--`,
 /// conditional alternates and binary/logical right operands.
 /// Their printers leave the comments there to the outermost node's trailing pass
 /// (`write_right_edge`), so a line comment does not break their groups on the first pass only.
@@ -170,6 +170,7 @@ pub fn right_edge_leaf_end<'a>(
                 Some(argument) => argument,
                 None => break,
             },
+            AstNodeKind::AwaitExpression(node) => node.argument(),
             AstNodeKind::BinaryExpression(binary) if !binary.right.is_jsx() => binary.right(),
             AstNodeKind::LogicalExpression(logical)
                 if !logical.right.is_jsx()
@@ -192,7 +193,12 @@ pub fn right_edge_leaf_end<'a>(
     }
 
     // Bottom-up, so each node sees the end bounded below it: the topmost kept pair wins
-    let mut end = cast_target_end(leaf.span(), f).unwrap_or(leaf.span().end);
+    let mut end = cast_target_end(leaf.span(), f).unwrap_or_else(|| match leaf.as_kind() {
+        AstNodeKind::UpdateExpression(update) if update.prefix => {
+            prefix_update_leaf_end(&update, f)
+        }
+        _ => leaf.span().end,
+    });
     for node in candidates.iter().rev() {
         if let Some(close_end) = kept_source_parens_end(node, end, f) {
             end = close_end;

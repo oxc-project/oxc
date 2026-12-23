@@ -7,15 +7,17 @@ use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
+    format_args,
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _,
         prelude::{
-            empty_line, format_once, hard_line_break, indent, line_suffix,
+            empty_line, format_once, format_with, group, hard_line_break, indent,
+            indent_if_group_breaks, line_suffix_boundary, soft_line_break_or_space,
             soft_line_indent_or_space, space,
         },
         trivia::{
             FormatCommentBeforeContent, FormatLeadingComments, FormatTrailingComments,
-            format_comment_text, write_line_comment_suffix,
+            end_line_of_waiting_comment, format_comment_text, write_line_comment_suffix,
         },
     },
     print::{
@@ -58,6 +60,8 @@ use crate::{
 /// A pending `space()` a caller has already emitted is safe:
 /// the printer coalesces consecutive spaces and drops them at a line start.
 pub fn write_head_body_separator(body_start: u32, f: &mut JsFormatter<'_, '_>) {
+    // One of the head (`class A implements B. // c` + break + `C {}`) ends its line
+    end_line_of_waiting_comment(f);
     let comments = f.context().comments().comments_before(body_start);
     if comments.first().is_some_and(Comment::preceded_by_newline) {
         write!(f, hard_line_break());
@@ -128,13 +132,15 @@ pub fn write_node_with_terminator<'a, T>(
 }
 
 /// Writes a line break when the first comment leading the node at `start` is alone on its line.
-/// `FormatLeadingComments` does so itself behind content, but sees none in a buffer of its own (a memoized node).
+/// `FormatLeadingComments` does so itself for a block comment,
+/// while a line comment ends the current line, except where this is called.
 ///
 /// Returns whether it did.
 pub fn write_break_before_own_line_comment(start: u32, f: &mut JsFormatter<'_, '_>) -> bool {
-    let comments = f.context().comments().comments_before(start);
-    let is_own_line = comments
-        .first()
+    let is_own_line = f
+        .comments()
+        .comments_before_iter(start)
+        .next()
         .is_some_and(|comment| comment.preceded_by_newline() && comment.followed_by_newline());
     if is_own_line {
         write!(f, hard_line_break());

@@ -93,12 +93,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMethodSignature<'a>> {
             let return_type = self.return_type();
             let format_return_type = return_type
                 .as_ref()
-                .map(|return_type| {
-                    format_with(move |f| {
-                        write_break_before_own_line_comment(return_type.span.start, f);
-                        write!(f, return_type);
-                    })
-                })
+                .map(|return_type| format_with(move |f| write!(f, return_type)))
                 .memoized();
 
             let should_group_parameters = should_group_function_parameters(

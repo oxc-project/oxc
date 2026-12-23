@@ -17,6 +17,7 @@ use crate::{
         statement_body::{
             FormatBeforeOpener, write_gap_before_annotation, write_head_body_separator,
         },
+        typecast::BindingComment,
     },
     write,
 };

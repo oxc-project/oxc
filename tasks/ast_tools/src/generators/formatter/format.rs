@@ -4,7 +4,7 @@
 //!
 //! - The node lists here decide which fragments of the `fmt` skeleton are EMITTED (comment-printing ownership, parentheses frames)
 //!   - they change the shape of the generated code, nothing else
-//! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`, `binding_comment`, `is_suppressed`)
+//! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`, `binding_comment`, `write_before_leading_comments`, `is_suppressed`)
 //!   - defaults cover the common case, overrides sit next to the node's `write` and need no regeneration
 //! - A suppressed node prints its whole span verbatim here (an expression-shaped one through `write_suppressed_expression`);
 //!   a node owning its terminator is decided before its own `fmt`, by its container
@@ -140,6 +140,7 @@ fn generate_struct_implementation(
     // not as a standalone step.
     let leading_comments = (!do_not_print_leading_comment && !needs_parentheses).then(|| {
         quote! {
+            self.write_before_leading_comments(f);
             self.format_leading_comments(f);
         }
     });

@@ -25,6 +25,12 @@ namespace A // prettier-ignore
 type T = A extends B ? // prettier-ignore
 C<D,E> : F;
 
+// A line comment from the parens of the head stays before the `{`
+function f(a): (A // c
+) {}
+function g(a): (A | B // c
+) { a; }
+
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
@@ -58,6 +64,14 @@ type T = A extends B
     C<D,E>
   : F;
 
+// A line comment from the parens of the head stays before the `{`
+function f(a): A // c
+{}
+function g(a): A | B // c
+{
+  a;
+}
+
 -------------------
 { printWidth: 100 }
 -------------------
@@ -89,5 +103,13 @@ type T = A extends B
   ? // prettier-ignore
     C<D,E>
   : F;
+
+// A line comment from the parens of the head stays before the `{`
+function f(a): A // c
+{}
+function g(a): A | B // c
+{
+  a;
+}
 
 ===================== End =====================

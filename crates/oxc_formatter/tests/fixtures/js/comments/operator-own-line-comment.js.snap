@@ -35,9 +35,8 @@ x = ok
     /* eslint-disable-next-line no-undef */
     missing;
 x = [
-  ...
   /* c */
-  a,
+  ...a,
 ];
 // The right-hand side's own-line comment breaks after the `=`, not the pattern
 const { if: ifValue, then: thenValue, else: elseValue } =
@@ -60,9 +59,8 @@ x = ok
     /* eslint-disable-next-line no-undef */
     missing;
 x = [
-  ...
   /* c */
-  a,
+  ...a,
 ];
 // The right-hand side's own-line comment breaks after the `=`, not the pattern
 const { if: ifValue, then: thenValue, else: elseValue } =

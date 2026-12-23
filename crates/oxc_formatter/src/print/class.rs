@@ -38,9 +38,7 @@ use crate::{
         },
         is_keyword_property_key,
         object::{format_property_key, should_preserve_quote},
-        statement_body::{
-            FormatBeforeOpener, write_break_before_own_line_comment, write_head_body_separator,
-        },
+        statement_body::{FormatBeforeOpener, write_head_body_separator},
         suppressed::write_suppressed_content,
         typecast::BindingComment,
     },
@@ -767,7 +765,6 @@ pub fn format_grouped_parameters_with_return_type_for_method<'a>(
             .map(|return_type| {
                 // The ones behind it are for the body
                 format_with(|f| {
-                    write_break_before_own_line_comment(return_type.span.start, f);
                     format_content_hiding_comments_after(return_type, return_type.span.end, f);
                 })
             })
