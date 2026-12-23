@@ -379,7 +379,7 @@ fn generate_field_walk_inner(
                     let walk_fn = format_ident!("walk_{inner_snake}");
                     quote! {
                         if let Some(field) = &mut *((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name) {
-                            #walk_fn(traverser, (&mut **field) as *mut _, ctx);
+                            #walk_fn(traverser, ctx.rows.write(field) as *mut _, ctx);
                         }
                     }
                 }
@@ -418,7 +418,7 @@ fn generate_field_walk_inner(
             } else if matches!(inner_type, TypeDef::Row(_)) {
                 quote! {
                     for item in &mut *((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name) {
-                        #walk_fn(traverser, &mut **item as *mut _, ctx);
+                        #walk_fn(traverser, ctx.rows.write(item) as *mut _, ctx);
                     }
                 }
             } else {
@@ -435,7 +435,7 @@ fn generate_field_walk_inner(
             let inner_snake = innermost.snake_name();
             let walk_fn = format_ident!("walk_{inner_snake}");
             quote! {
-                #walk_fn(traverser, (&mut **((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name)) as *mut _, ctx);
+                #walk_fn(traverser, ctx.rows.write(&mut *((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name)) as *mut _, ctx);
             }
         }
         TypeDef::Struct(_) | TypeDef::Enum(_) => {
@@ -510,7 +510,7 @@ fn generate_field_walk_option_with_retag(
             quote! {
                 if let Some(field) = &mut *((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name) {
                     #retag
-                    #walk_fn(traverser, (&mut **field) as *mut _, ctx);
+                    #walk_fn(traverser, ctx.rows.write(field) as *mut _, ctx);
                 }
             }
         }
@@ -562,7 +562,7 @@ fn generate_walk_for_enum(enum_def: &EnumDef, schema: &Schema, config: &WalkConf
         let variant_ident = variant.ident();
 
         let node_expr = if field_type.is_row() {
-            quote!((&mut **node) as *mut _)
+            quote!(ctx.rows.write(node) as *mut _)
         } else {
             quote!(node as *mut _)
         };

@@ -41,42 +41,98 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_expression(&mut self, it: &Expression<'a>) {
         match it {
-            Expression::TemplateLiteral(it) => self.visit_template_literal(it),
-            Expression::ArrayExpression(it) => self.visit_array_expression(it),
-            Expression::ArrowFunctionExpression(it) => self.visit_arrow_function_expression(it),
-            Expression::AssignmentExpression(it) => self.visit_assignment_expression(it),
-            Expression::AwaitExpression(it) => self.visit_await_expression(it),
-            Expression::BinaryExpression(it) => self.visit_binary_expression(it),
-            Expression::CallExpression(it) => self.visit_call_expression(it),
-            Expression::ChainExpression(it) => self.visit_chain_expression(it),
-            Expression::ClassExpression(it) => self.visit_class(it),
-            Expression::ConditionalExpression(it) => self.visit_conditional_expression(it),
+            Expression::TemplateLiteral(it) => {
+                self.visit_template_literal(self.row_context().read(it))
+            }
+            Expression::ArrayExpression(it) => {
+                self.visit_array_expression(self.row_context().read(it))
+            }
+            Expression::ArrowFunctionExpression(it) => {
+                self.visit_arrow_function_expression(self.row_context().read(it))
+            }
+            Expression::AssignmentExpression(it) => {
+                self.visit_assignment_expression(self.row_context().read(it))
+            }
+            Expression::AwaitExpression(it) => {
+                self.visit_await_expression(self.row_context().read(it))
+            }
+            Expression::BinaryExpression(it) => {
+                self.visit_binary_expression(self.row_context().read(it))
+            }
+            Expression::CallExpression(it) => {
+                self.visit_call_expression(self.row_context().read(it))
+            }
+            Expression::ChainExpression(it) => {
+                self.visit_chain_expression(self.row_context().read(it))
+            }
+            Expression::ClassExpression(it) => self.visit_class(self.row_context().read(it)),
+            Expression::ConditionalExpression(it) => {
+                self.visit_conditional_expression(self.row_context().read(it))
+            }
             Expression::FunctionExpression(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags)
+                self.visit_function(self.row_context().read(it), flags)
             }
-            Expression::ImportExpression(it) => self.visit_import_expression(it),
-            Expression::LogicalExpression(it) => self.visit_logical_expression(it),
-            Expression::NewExpression(it) => self.visit_new_expression(it),
-            Expression::ObjectExpression(it) => self.visit_object_expression(it),
-            Expression::ParenthesizedExpression(it) => self.visit_parenthesized_expression(it),
-            Expression::SequenceExpression(it) => self.visit_sequence_expression(it),
-            Expression::TaggedTemplateExpression(it) => self.visit_tagged_template_expression(it),
-            Expression::UnaryExpression(it) => self.visit_unary_expression(it),
-            Expression::UpdateExpression(it) => self.visit_update_expression(it),
-            Expression::YieldExpression(it) => self.visit_yield_expression(it),
-            Expression::PrivateInExpression(it) => self.visit_private_in_expression(it),
-            Expression::JSXElement(it) => self.visit_jsx_element(it),
-            Expression::JSXFragment(it) => self.visit_jsx_fragment(it),
-            Expression::TSAsExpression(it) => self.visit_ts_as_expression(it),
-            Expression::TSSatisfiesExpression(it) => self.visit_ts_satisfies_expression(it),
-            Expression::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
-            Expression::TSNonNullExpression(it) => self.visit_ts_non_null_expression(it),
-            Expression::TSInstantiationExpression(it) => self.visit_ts_instantiation_expression(it),
-            Expression::V8IntrinsicExpression(it) => self.visit_v8_intrinsic_expression(it),
-            Expression::ComputedMemberExpression(it) => self.visit_computed_member_expression(it),
-            Expression::StaticMemberExpression(it) => self.visit_static_member_expression(it),
-            Expression::PrivateFieldExpression(it) => self.visit_private_field_expression(it),
+            Expression::ImportExpression(it) => {
+                self.visit_import_expression(self.row_context().read(it))
+            }
+            Expression::LogicalExpression(it) => {
+                self.visit_logical_expression(self.row_context().read(it))
+            }
+            Expression::NewExpression(it) => self.visit_new_expression(self.row_context().read(it)),
+            Expression::ObjectExpression(it) => {
+                self.visit_object_expression(self.row_context().read(it))
+            }
+            Expression::ParenthesizedExpression(it) => {
+                self.visit_parenthesized_expression(self.row_context().read(it))
+            }
+            Expression::SequenceExpression(it) => {
+                self.visit_sequence_expression(self.row_context().read(it))
+            }
+            Expression::TaggedTemplateExpression(it) => {
+                self.visit_tagged_template_expression(self.row_context().read(it))
+            }
+            Expression::UnaryExpression(it) => {
+                self.visit_unary_expression(self.row_context().read(it))
+            }
+            Expression::UpdateExpression(it) => {
+                self.visit_update_expression(self.row_context().read(it))
+            }
+            Expression::YieldExpression(it) => {
+                self.visit_yield_expression(self.row_context().read(it))
+            }
+            Expression::PrivateInExpression(it) => {
+                self.visit_private_in_expression(self.row_context().read(it))
+            }
+            Expression::JSXElement(it) => self.visit_jsx_element(self.row_context().read(it)),
+            Expression::JSXFragment(it) => self.visit_jsx_fragment(self.row_context().read(it)),
+            Expression::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
+            Expression::TSSatisfiesExpression(it) => {
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
+            }
+            Expression::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
+            Expression::TSNonNullExpression(it) => {
+                self.visit_ts_non_null_expression(self.row_context().read(it))
+            }
+            Expression::TSInstantiationExpression(it) => {
+                self.visit_ts_instantiation_expression(self.row_context().read(it))
+            }
+            Expression::V8IntrinsicExpression(it) => {
+                self.visit_v8_intrinsic_expression(self.row_context().read(it))
+            }
+            Expression::ComputedMemberExpression(it) => {
+                self.visit_computed_member_expression(self.row_context().read(it))
+            }
+            Expression::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(self.row_context().read(it))
+            }
+            Expression::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `BooleanLiteral`
@@ -126,66 +182,108 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_array_expression_element(&mut self, it: &ArrayExpressionElement<'a>) {
         match it {
-            ArrayExpressionElement::SpreadElement(it) => self.visit_spread_element(it),
-            ArrayExpressionElement::TemplateLiteral(it) => self.visit_template_literal(it),
-            ArrayExpressionElement::ArrayExpression(it) => self.visit_array_expression(it),
+            ArrayExpressionElement::SpreadElement(it) => {
+                self.visit_spread_element(self.row_context().read(it))
+            }
+            ArrayExpressionElement::TemplateLiteral(it) => {
+                self.visit_template_literal(self.row_context().read(it))
+            }
+            ArrayExpressionElement::ArrayExpression(it) => {
+                self.visit_array_expression(self.row_context().read(it))
+            }
             ArrayExpressionElement::ArrowFunctionExpression(it) => {
-                self.visit_arrow_function_expression(it)
+                self.visit_arrow_function_expression(self.row_context().read(it))
             }
             ArrayExpressionElement::AssignmentExpression(it) => {
-                self.visit_assignment_expression(it)
+                self.visit_assignment_expression(self.row_context().read(it))
             }
-            ArrayExpressionElement::AwaitExpression(it) => self.visit_await_expression(it),
-            ArrayExpressionElement::BinaryExpression(it) => self.visit_binary_expression(it),
-            ArrayExpressionElement::CallExpression(it) => self.visit_call_expression(it),
-            ArrayExpressionElement::ChainExpression(it) => self.visit_chain_expression(it),
-            ArrayExpressionElement::ClassExpression(it) => self.visit_class(it),
+            ArrayExpressionElement::AwaitExpression(it) => {
+                self.visit_await_expression(self.row_context().read(it))
+            }
+            ArrayExpressionElement::BinaryExpression(it) => {
+                self.visit_binary_expression(self.row_context().read(it))
+            }
+            ArrayExpressionElement::CallExpression(it) => {
+                self.visit_call_expression(self.row_context().read(it))
+            }
+            ArrayExpressionElement::ChainExpression(it) => {
+                self.visit_chain_expression(self.row_context().read(it))
+            }
+            ArrayExpressionElement::ClassExpression(it) => {
+                self.visit_class(self.row_context().read(it))
+            }
             ArrayExpressionElement::ConditionalExpression(it) => {
-                self.visit_conditional_expression(it)
+                self.visit_conditional_expression(self.row_context().read(it))
             }
             ArrayExpressionElement::FunctionExpression(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags)
+                self.visit_function(self.row_context().read(it), flags)
             }
-            ArrayExpressionElement::ImportExpression(it) => self.visit_import_expression(it),
-            ArrayExpressionElement::LogicalExpression(it) => self.visit_logical_expression(it),
-            ArrayExpressionElement::NewExpression(it) => self.visit_new_expression(it),
-            ArrayExpressionElement::ObjectExpression(it) => self.visit_object_expression(it),
+            ArrayExpressionElement::ImportExpression(it) => {
+                self.visit_import_expression(self.row_context().read(it))
+            }
+            ArrayExpressionElement::LogicalExpression(it) => {
+                self.visit_logical_expression(self.row_context().read(it))
+            }
+            ArrayExpressionElement::NewExpression(it) => {
+                self.visit_new_expression(self.row_context().read(it))
+            }
+            ArrayExpressionElement::ObjectExpression(it) => {
+                self.visit_object_expression(self.row_context().read(it))
+            }
             ArrayExpressionElement::ParenthesizedExpression(it) => {
-                self.visit_parenthesized_expression(it)
+                self.visit_parenthesized_expression(self.row_context().read(it))
             }
-            ArrayExpressionElement::SequenceExpression(it) => self.visit_sequence_expression(it),
+            ArrayExpressionElement::SequenceExpression(it) => {
+                self.visit_sequence_expression(self.row_context().read(it))
+            }
             ArrayExpressionElement::TaggedTemplateExpression(it) => {
-                self.visit_tagged_template_expression(it)
+                self.visit_tagged_template_expression(self.row_context().read(it))
             }
-            ArrayExpressionElement::UnaryExpression(it) => self.visit_unary_expression(it),
-            ArrayExpressionElement::UpdateExpression(it) => self.visit_update_expression(it),
-            ArrayExpressionElement::YieldExpression(it) => self.visit_yield_expression(it),
-            ArrayExpressionElement::PrivateInExpression(it) => self.visit_private_in_expression(it),
-            ArrayExpressionElement::JSXElement(it) => self.visit_jsx_element(it),
-            ArrayExpressionElement::JSXFragment(it) => self.visit_jsx_fragment(it),
-            ArrayExpressionElement::TSAsExpression(it) => self.visit_ts_as_expression(it),
+            ArrayExpressionElement::UnaryExpression(it) => {
+                self.visit_unary_expression(self.row_context().read(it))
+            }
+            ArrayExpressionElement::UpdateExpression(it) => {
+                self.visit_update_expression(self.row_context().read(it))
+            }
+            ArrayExpressionElement::YieldExpression(it) => {
+                self.visit_yield_expression(self.row_context().read(it))
+            }
+            ArrayExpressionElement::PrivateInExpression(it) => {
+                self.visit_private_in_expression(self.row_context().read(it))
+            }
+            ArrayExpressionElement::JSXElement(it) => {
+                self.visit_jsx_element(self.row_context().read(it))
+            }
+            ArrayExpressionElement::JSXFragment(it) => {
+                self.visit_jsx_fragment(self.row_context().read(it))
+            }
+            ArrayExpressionElement::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
             ArrayExpressionElement::TSSatisfiesExpression(it) => {
-                self.visit_ts_satisfies_expression(it)
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
             }
-            ArrayExpressionElement::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
+            ArrayExpressionElement::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
             ArrayExpressionElement::TSNonNullExpression(it) => {
-                self.visit_ts_non_null_expression(it)
+                self.visit_ts_non_null_expression(self.row_context().read(it))
             }
             ArrayExpressionElement::TSInstantiationExpression(it) => {
-                self.visit_ts_instantiation_expression(it)
+                self.visit_ts_instantiation_expression(self.row_context().read(it))
             }
             ArrayExpressionElement::V8IntrinsicExpression(it) => {
-                self.visit_v8_intrinsic_expression(it)
+                self.visit_v8_intrinsic_expression(self.row_context().read(it))
             }
             ArrayExpressionElement::ComputedMemberExpression(it) => {
-                self.visit_computed_member_expression(it)
+                self.visit_computed_member_expression(self.row_context().read(it))
             }
             ArrayExpressionElement::StaticMemberExpression(it) => {
-                self.visit_static_member_expression(it)
+                self.visit_static_member_expression(self.row_context().read(it))
             }
             ArrayExpressionElement::PrivateFieldExpression(it) => {
-                self.visit_private_field_expression(it)
+                self.visit_private_field_expression(self.row_context().read(it))
             }
             _ => {
                 // Remaining variants do not contain scopes:
@@ -226,50 +324,106 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         self.visit_property_key(&it.key);
         {
             let flags = ScopeFlags::Function;
-            self.visit_function(&it.value, flags);
+            self.visit_function(self.row_context().read(&it.value), flags);
         }
     }
 
     fn visit_property_key(&mut self, it: &PropertyKey<'a>) {
         match it {
-            PropertyKey::TemplateLiteral(it) => self.visit_template_literal(it),
-            PropertyKey::ArrayExpression(it) => self.visit_array_expression(it),
-            PropertyKey::ArrowFunctionExpression(it) => self.visit_arrow_function_expression(it),
-            PropertyKey::AssignmentExpression(it) => self.visit_assignment_expression(it),
-            PropertyKey::AwaitExpression(it) => self.visit_await_expression(it),
-            PropertyKey::BinaryExpression(it) => self.visit_binary_expression(it),
-            PropertyKey::CallExpression(it) => self.visit_call_expression(it),
-            PropertyKey::ChainExpression(it) => self.visit_chain_expression(it),
-            PropertyKey::ClassExpression(it) => self.visit_class(it),
-            PropertyKey::ConditionalExpression(it) => self.visit_conditional_expression(it),
+            PropertyKey::TemplateLiteral(it) => {
+                self.visit_template_literal(self.row_context().read(it))
+            }
+            PropertyKey::ArrayExpression(it) => {
+                self.visit_array_expression(self.row_context().read(it))
+            }
+            PropertyKey::ArrowFunctionExpression(it) => {
+                self.visit_arrow_function_expression(self.row_context().read(it))
+            }
+            PropertyKey::AssignmentExpression(it) => {
+                self.visit_assignment_expression(self.row_context().read(it))
+            }
+            PropertyKey::AwaitExpression(it) => {
+                self.visit_await_expression(self.row_context().read(it))
+            }
+            PropertyKey::BinaryExpression(it) => {
+                self.visit_binary_expression(self.row_context().read(it))
+            }
+            PropertyKey::CallExpression(it) => {
+                self.visit_call_expression(self.row_context().read(it))
+            }
+            PropertyKey::ChainExpression(it) => {
+                self.visit_chain_expression(self.row_context().read(it))
+            }
+            PropertyKey::ClassExpression(it) => self.visit_class(self.row_context().read(it)),
+            PropertyKey::ConditionalExpression(it) => {
+                self.visit_conditional_expression(self.row_context().read(it))
+            }
             PropertyKey::FunctionExpression(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags)
+                self.visit_function(self.row_context().read(it), flags)
             }
-            PropertyKey::ImportExpression(it) => self.visit_import_expression(it),
-            PropertyKey::LogicalExpression(it) => self.visit_logical_expression(it),
-            PropertyKey::NewExpression(it) => self.visit_new_expression(it),
-            PropertyKey::ObjectExpression(it) => self.visit_object_expression(it),
-            PropertyKey::ParenthesizedExpression(it) => self.visit_parenthesized_expression(it),
-            PropertyKey::SequenceExpression(it) => self.visit_sequence_expression(it),
-            PropertyKey::TaggedTemplateExpression(it) => self.visit_tagged_template_expression(it),
-            PropertyKey::UnaryExpression(it) => self.visit_unary_expression(it),
-            PropertyKey::UpdateExpression(it) => self.visit_update_expression(it),
-            PropertyKey::YieldExpression(it) => self.visit_yield_expression(it),
-            PropertyKey::PrivateInExpression(it) => self.visit_private_in_expression(it),
-            PropertyKey::JSXElement(it) => self.visit_jsx_element(it),
-            PropertyKey::JSXFragment(it) => self.visit_jsx_fragment(it),
-            PropertyKey::TSAsExpression(it) => self.visit_ts_as_expression(it),
-            PropertyKey::TSSatisfiesExpression(it) => self.visit_ts_satisfies_expression(it),
-            PropertyKey::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
-            PropertyKey::TSNonNullExpression(it) => self.visit_ts_non_null_expression(it),
+            PropertyKey::ImportExpression(it) => {
+                self.visit_import_expression(self.row_context().read(it))
+            }
+            PropertyKey::LogicalExpression(it) => {
+                self.visit_logical_expression(self.row_context().read(it))
+            }
+            PropertyKey::NewExpression(it) => {
+                self.visit_new_expression(self.row_context().read(it))
+            }
+            PropertyKey::ObjectExpression(it) => {
+                self.visit_object_expression(self.row_context().read(it))
+            }
+            PropertyKey::ParenthesizedExpression(it) => {
+                self.visit_parenthesized_expression(self.row_context().read(it))
+            }
+            PropertyKey::SequenceExpression(it) => {
+                self.visit_sequence_expression(self.row_context().read(it))
+            }
+            PropertyKey::TaggedTemplateExpression(it) => {
+                self.visit_tagged_template_expression(self.row_context().read(it))
+            }
+            PropertyKey::UnaryExpression(it) => {
+                self.visit_unary_expression(self.row_context().read(it))
+            }
+            PropertyKey::UpdateExpression(it) => {
+                self.visit_update_expression(self.row_context().read(it))
+            }
+            PropertyKey::YieldExpression(it) => {
+                self.visit_yield_expression(self.row_context().read(it))
+            }
+            PropertyKey::PrivateInExpression(it) => {
+                self.visit_private_in_expression(self.row_context().read(it))
+            }
+            PropertyKey::JSXElement(it) => self.visit_jsx_element(self.row_context().read(it)),
+            PropertyKey::JSXFragment(it) => self.visit_jsx_fragment(self.row_context().read(it)),
+            PropertyKey::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
+            PropertyKey::TSSatisfiesExpression(it) => {
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
+            }
+            PropertyKey::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
+            PropertyKey::TSNonNullExpression(it) => {
+                self.visit_ts_non_null_expression(self.row_context().read(it))
+            }
             PropertyKey::TSInstantiationExpression(it) => {
-                self.visit_ts_instantiation_expression(it)
+                self.visit_ts_instantiation_expression(self.row_context().read(it))
             }
-            PropertyKey::V8IntrinsicExpression(it) => self.visit_v8_intrinsic_expression(it),
-            PropertyKey::ComputedMemberExpression(it) => self.visit_computed_member_expression(it),
-            PropertyKey::StaticMemberExpression(it) => self.visit_static_member_expression(it),
-            PropertyKey::PrivateFieldExpression(it) => self.visit_private_field_expression(it),
+            PropertyKey::V8IntrinsicExpression(it) => {
+                self.visit_v8_intrinsic_expression(self.row_context().read(it))
+            }
+            PropertyKey::ComputedMemberExpression(it) => {
+                self.visit_computed_member_expression(self.row_context().read(it))
+            }
+            PropertyKey::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(self.row_context().read(it))
+            }
+            PropertyKey::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `StaticIdentifier`
@@ -301,7 +455,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_tagged_template_expression(&mut self, it: &TaggedTemplateExpression<'a>) {
         self.visit_expression(&it.tag);
         if let Some(type_arguments) = &it.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.row_context().read(type_arguments));
         }
         self.visit_template_literal(&it.quasi);
     }
@@ -331,7 +485,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
         self.visit_expression(&it.callee);
         if let Some(type_arguments) = &it.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.row_context().read(type_arguments));
         }
         self.visit_arguments(&it.arguments);
     }
@@ -340,7 +494,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_new_expression(&mut self, it: &NewExpression<'a>) {
         self.visit_expression(&it.callee);
         if let Some(type_arguments) = &it.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.row_context().read(type_arguments));
         }
         self.visit_arguments(&it.arguments);
     }
@@ -362,43 +516,97 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_argument(&mut self, it: &Argument<'a>) {
         match it {
-            Argument::SpreadElement(it) => self.visit_spread_element(it),
-            Argument::TemplateLiteral(it) => self.visit_template_literal(it),
-            Argument::ArrayExpression(it) => self.visit_array_expression(it),
-            Argument::ArrowFunctionExpression(it) => self.visit_arrow_function_expression(it),
-            Argument::AssignmentExpression(it) => self.visit_assignment_expression(it),
-            Argument::AwaitExpression(it) => self.visit_await_expression(it),
-            Argument::BinaryExpression(it) => self.visit_binary_expression(it),
-            Argument::CallExpression(it) => self.visit_call_expression(it),
-            Argument::ChainExpression(it) => self.visit_chain_expression(it),
-            Argument::ClassExpression(it) => self.visit_class(it),
-            Argument::ConditionalExpression(it) => self.visit_conditional_expression(it),
+            Argument::SpreadElement(it) => self.visit_spread_element(self.row_context().read(it)),
+            Argument::TemplateLiteral(it) => {
+                self.visit_template_literal(self.row_context().read(it))
+            }
+            Argument::ArrayExpression(it) => {
+                self.visit_array_expression(self.row_context().read(it))
+            }
+            Argument::ArrowFunctionExpression(it) => {
+                self.visit_arrow_function_expression(self.row_context().read(it))
+            }
+            Argument::AssignmentExpression(it) => {
+                self.visit_assignment_expression(self.row_context().read(it))
+            }
+            Argument::AwaitExpression(it) => {
+                self.visit_await_expression(self.row_context().read(it))
+            }
+            Argument::BinaryExpression(it) => {
+                self.visit_binary_expression(self.row_context().read(it))
+            }
+            Argument::CallExpression(it) => self.visit_call_expression(self.row_context().read(it)),
+            Argument::ChainExpression(it) => {
+                self.visit_chain_expression(self.row_context().read(it))
+            }
+            Argument::ClassExpression(it) => self.visit_class(self.row_context().read(it)),
+            Argument::ConditionalExpression(it) => {
+                self.visit_conditional_expression(self.row_context().read(it))
+            }
             Argument::FunctionExpression(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags)
+                self.visit_function(self.row_context().read(it), flags)
             }
-            Argument::ImportExpression(it) => self.visit_import_expression(it),
-            Argument::LogicalExpression(it) => self.visit_logical_expression(it),
-            Argument::NewExpression(it) => self.visit_new_expression(it),
-            Argument::ObjectExpression(it) => self.visit_object_expression(it),
-            Argument::ParenthesizedExpression(it) => self.visit_parenthesized_expression(it),
-            Argument::SequenceExpression(it) => self.visit_sequence_expression(it),
-            Argument::TaggedTemplateExpression(it) => self.visit_tagged_template_expression(it),
-            Argument::UnaryExpression(it) => self.visit_unary_expression(it),
-            Argument::UpdateExpression(it) => self.visit_update_expression(it),
-            Argument::YieldExpression(it) => self.visit_yield_expression(it),
-            Argument::PrivateInExpression(it) => self.visit_private_in_expression(it),
-            Argument::JSXElement(it) => self.visit_jsx_element(it),
-            Argument::JSXFragment(it) => self.visit_jsx_fragment(it),
-            Argument::TSAsExpression(it) => self.visit_ts_as_expression(it),
-            Argument::TSSatisfiesExpression(it) => self.visit_ts_satisfies_expression(it),
-            Argument::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
-            Argument::TSNonNullExpression(it) => self.visit_ts_non_null_expression(it),
-            Argument::TSInstantiationExpression(it) => self.visit_ts_instantiation_expression(it),
-            Argument::V8IntrinsicExpression(it) => self.visit_v8_intrinsic_expression(it),
-            Argument::ComputedMemberExpression(it) => self.visit_computed_member_expression(it),
-            Argument::StaticMemberExpression(it) => self.visit_static_member_expression(it),
-            Argument::PrivateFieldExpression(it) => self.visit_private_field_expression(it),
+            Argument::ImportExpression(it) => {
+                self.visit_import_expression(self.row_context().read(it))
+            }
+            Argument::LogicalExpression(it) => {
+                self.visit_logical_expression(self.row_context().read(it))
+            }
+            Argument::NewExpression(it) => self.visit_new_expression(self.row_context().read(it)),
+            Argument::ObjectExpression(it) => {
+                self.visit_object_expression(self.row_context().read(it))
+            }
+            Argument::ParenthesizedExpression(it) => {
+                self.visit_parenthesized_expression(self.row_context().read(it))
+            }
+            Argument::SequenceExpression(it) => {
+                self.visit_sequence_expression(self.row_context().read(it))
+            }
+            Argument::TaggedTemplateExpression(it) => {
+                self.visit_tagged_template_expression(self.row_context().read(it))
+            }
+            Argument::UnaryExpression(it) => {
+                self.visit_unary_expression(self.row_context().read(it))
+            }
+            Argument::UpdateExpression(it) => {
+                self.visit_update_expression(self.row_context().read(it))
+            }
+            Argument::YieldExpression(it) => {
+                self.visit_yield_expression(self.row_context().read(it))
+            }
+            Argument::PrivateInExpression(it) => {
+                self.visit_private_in_expression(self.row_context().read(it))
+            }
+            Argument::JSXElement(it) => self.visit_jsx_element(self.row_context().read(it)),
+            Argument::JSXFragment(it) => self.visit_jsx_fragment(self.row_context().read(it)),
+            Argument::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
+            Argument::TSSatisfiesExpression(it) => {
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
+            }
+            Argument::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
+            Argument::TSNonNullExpression(it) => {
+                self.visit_ts_non_null_expression(self.row_context().read(it))
+            }
+            Argument::TSInstantiationExpression(it) => {
+                self.visit_ts_instantiation_expression(self.row_context().read(it))
+            }
+            Argument::V8IntrinsicExpression(it) => {
+                self.visit_v8_intrinsic_expression(self.row_context().read(it))
+            }
+            Argument::ComputedMemberExpression(it) => {
+                self.visit_computed_member_expression(self.row_context().read(it))
+            }
+            Argument::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(self.row_context().read(it))
+            }
+            Argument::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `BooleanLiteral`
@@ -458,17 +666,33 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_assignment_target(&mut self, it: &AssignmentTarget<'a>) {
         match it {
-            AssignmentTarget::TSAsExpression(it) => self.visit_ts_as_expression(it),
-            AssignmentTarget::TSSatisfiesExpression(it) => self.visit_ts_satisfies_expression(it),
-            AssignmentTarget::TSNonNullExpression(it) => self.visit_ts_non_null_expression(it),
-            AssignmentTarget::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
-            AssignmentTarget::ComputedMemberExpression(it) => {
-                self.visit_computed_member_expression(it)
+            AssignmentTarget::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
             }
-            AssignmentTarget::StaticMemberExpression(it) => self.visit_static_member_expression(it),
-            AssignmentTarget::PrivateFieldExpression(it) => self.visit_private_field_expression(it),
-            AssignmentTarget::ArrayAssignmentTarget(it) => self.visit_array_assignment_target(it),
-            AssignmentTarget::ObjectAssignmentTarget(it) => self.visit_object_assignment_target(it),
+            AssignmentTarget::TSSatisfiesExpression(it) => {
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
+            }
+            AssignmentTarget::TSNonNullExpression(it) => {
+                self.visit_ts_non_null_expression(self.row_context().read(it))
+            }
+            AssignmentTarget::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
+            AssignmentTarget::ComputedMemberExpression(it) => {
+                self.visit_computed_member_expression(self.row_context().read(it))
+            }
+            AssignmentTarget::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(self.row_context().read(it))
+            }
+            AssignmentTarget::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(self.row_context().read(it))
+            }
+            AssignmentTarget::ArrayAssignmentTarget(it) => {
+                self.visit_array_assignment_target(self.row_context().read(it))
+            }
+            AssignmentTarget::ObjectAssignmentTarget(it) => {
+                self.visit_object_assignment_target(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `AssignmentTargetIdentifier`
@@ -478,22 +702,26 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
         match it {
-            SimpleAssignmentTarget::TSAsExpression(it) => self.visit_ts_as_expression(it),
+            SimpleAssignmentTarget::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
             SimpleAssignmentTarget::TSSatisfiesExpression(it) => {
-                self.visit_ts_satisfies_expression(it)
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
             }
             SimpleAssignmentTarget::TSNonNullExpression(it) => {
-                self.visit_ts_non_null_expression(it)
+                self.visit_ts_non_null_expression(self.row_context().read(it))
             }
-            SimpleAssignmentTarget::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
+            SimpleAssignmentTarget::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
             SimpleAssignmentTarget::ComputedMemberExpression(it) => {
-                self.visit_computed_member_expression(it)
+                self.visit_computed_member_expression(self.row_context().read(it))
             }
             SimpleAssignmentTarget::StaticMemberExpression(it) => {
-                self.visit_static_member_expression(it)
+                self.visit_static_member_expression(self.row_context().read(it))
             }
             SimpleAssignmentTarget::PrivateFieldExpression(it) => {
-                self.visit_private_field_expression(it)
+                self.visit_private_field_expression(self.row_context().read(it))
             }
             _ => {
                 // Remaining variants do not contain scopes:
@@ -506,7 +734,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_array_assignment_target(&mut self, it: &ArrayAssignmentTarget<'a>) {
         self.visit_array_assignment_target_elements(&it.elements);
         if let Some(rest) = &it.rest {
-            self.visit_assignment_target_rest(rest);
+            self.visit_assignment_target_rest(self.row_context().read(rest));
         }
     }
 
@@ -514,7 +742,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_object_assignment_target(&mut self, it: &ObjectAssignmentTarget<'a>) {
         self.visit_assignment_target_properties(&it.properties);
         if let Some(rest) = &it.rest {
-            self.visit_assignment_target_rest(rest);
+            self.visit_assignment_target_rest(self.row_context().read(rest));
         }
     }
 
@@ -526,30 +754,34 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_array_assignment_target_element(&mut self, it: &ArrayAssignmentTargetElement<'a>) {
         match it {
             ArrayAssignmentTargetElement::AssignmentTargetWithDefault(it) => {
-                self.visit_assignment_target_with_default(it)
+                self.visit_assignment_target_with_default(self.row_context().read(it))
             }
-            ArrayAssignmentTargetElement::TSAsExpression(it) => self.visit_ts_as_expression(it),
+            ArrayAssignmentTargetElement::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
             ArrayAssignmentTargetElement::TSSatisfiesExpression(it) => {
-                self.visit_ts_satisfies_expression(it)
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
             }
             ArrayAssignmentTargetElement::TSNonNullExpression(it) => {
-                self.visit_ts_non_null_expression(it)
+                self.visit_ts_non_null_expression(self.row_context().read(it))
             }
-            ArrayAssignmentTargetElement::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
+            ArrayAssignmentTargetElement::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
             ArrayAssignmentTargetElement::ComputedMemberExpression(it) => {
-                self.visit_computed_member_expression(it)
+                self.visit_computed_member_expression(self.row_context().read(it))
             }
             ArrayAssignmentTargetElement::StaticMemberExpression(it) => {
-                self.visit_static_member_expression(it)
+                self.visit_static_member_expression(self.row_context().read(it))
             }
             ArrayAssignmentTargetElement::PrivateFieldExpression(it) => {
-                self.visit_private_field_expression(it)
+                self.visit_private_field_expression(self.row_context().read(it))
             }
             ArrayAssignmentTargetElement::ArrayAssignmentTarget(it) => {
-                self.visit_array_assignment_target(it)
+                self.visit_array_assignment_target(self.row_context().read(it))
             }
             ArrayAssignmentTargetElement::ObjectAssignmentTarget(it) => {
-                self.visit_object_assignment_target(it)
+                self.visit_object_assignment_target(self.row_context().read(it))
             }
             _ => {
                 // Remaining variants do not contain scopes:
@@ -562,30 +794,34 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_assignment_target_maybe_default(&mut self, it: &AssignmentTargetMaybeDefault<'a>) {
         match it {
             AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(it) => {
-                self.visit_assignment_target_with_default(it)
+                self.visit_assignment_target_with_default(self.row_context().read(it))
             }
-            AssignmentTargetMaybeDefault::TSAsExpression(it) => self.visit_ts_as_expression(it),
+            AssignmentTargetMaybeDefault::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
             AssignmentTargetMaybeDefault::TSSatisfiesExpression(it) => {
-                self.visit_ts_satisfies_expression(it)
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
             }
             AssignmentTargetMaybeDefault::TSNonNullExpression(it) => {
-                self.visit_ts_non_null_expression(it)
+                self.visit_ts_non_null_expression(self.row_context().read(it))
             }
-            AssignmentTargetMaybeDefault::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
+            AssignmentTargetMaybeDefault::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
             AssignmentTargetMaybeDefault::ComputedMemberExpression(it) => {
-                self.visit_computed_member_expression(it)
+                self.visit_computed_member_expression(self.row_context().read(it))
             }
             AssignmentTargetMaybeDefault::StaticMemberExpression(it) => {
-                self.visit_static_member_expression(it)
+                self.visit_static_member_expression(self.row_context().read(it))
             }
             AssignmentTargetMaybeDefault::PrivateFieldExpression(it) => {
-                self.visit_private_field_expression(it)
+                self.visit_private_field_expression(self.row_context().read(it))
             }
             AssignmentTargetMaybeDefault::ArrayAssignmentTarget(it) => {
-                self.visit_array_assignment_target(it)
+                self.visit_array_assignment_target(self.row_context().read(it))
             }
             AssignmentTargetMaybeDefault::ObjectAssignmentTarget(it) => {
-                self.visit_object_assignment_target(it)
+                self.visit_object_assignment_target(self.row_context().read(it))
             }
             _ => {
                 // Remaining variants do not contain scopes:
@@ -646,37 +882,75 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_statement(&mut self, it: &Statement<'a>) {
         match it {
-            Statement::BlockStatement(it) => self.visit_block_statement(it),
-            Statement::DoWhileStatement(it) => self.visit_do_while_statement(it),
-            Statement::ExpressionStatement(it) => self.visit_expression_statement(it),
-            Statement::ForInStatement(it) => self.visit_for_in_statement(it),
-            Statement::ForOfStatement(it) => self.visit_for_of_statement(it),
-            Statement::ForStatement(it) => self.visit_for_statement(it),
-            Statement::IfStatement(it) => self.visit_if_statement(it),
-            Statement::LabeledStatement(it) => self.visit_labeled_statement(it),
-            Statement::ReturnStatement(it) => self.visit_return_statement(it),
-            Statement::SwitchStatement(it) => self.visit_switch_statement(it),
-            Statement::ThrowStatement(it) => self.visit_throw_statement(it),
-            Statement::TryStatement(it) => self.visit_try_statement(it),
-            Statement::WhileStatement(it) => self.visit_while_statement(it),
-            Statement::WithStatement(it) => self.visit_with_statement(it),
-            Statement::VariableDeclaration(it) => self.visit_variable_declaration(it),
+            Statement::BlockStatement(it) => {
+                self.visit_block_statement(self.row_context().read(it))
+            }
+            Statement::DoWhileStatement(it) => {
+                self.visit_do_while_statement(self.row_context().read(it))
+            }
+            Statement::ExpressionStatement(it) => {
+                self.visit_expression_statement(self.row_context().read(it))
+            }
+            Statement::ForInStatement(it) => {
+                self.visit_for_in_statement(self.row_context().read(it))
+            }
+            Statement::ForOfStatement(it) => {
+                self.visit_for_of_statement(self.row_context().read(it))
+            }
+            Statement::ForStatement(it) => self.visit_for_statement(self.row_context().read(it)),
+            Statement::IfStatement(it) => self.visit_if_statement(self.row_context().read(it)),
+            Statement::LabeledStatement(it) => {
+                self.visit_labeled_statement(self.row_context().read(it))
+            }
+            Statement::ReturnStatement(it) => {
+                self.visit_return_statement(self.row_context().read(it))
+            }
+            Statement::SwitchStatement(it) => {
+                self.visit_switch_statement(self.row_context().read(it))
+            }
+            Statement::ThrowStatement(it) => {
+                self.visit_throw_statement(self.row_context().read(it))
+            }
+            Statement::TryStatement(it) => self.visit_try_statement(self.row_context().read(it)),
+            Statement::WhileStatement(it) => {
+                self.visit_while_statement(self.row_context().read(it))
+            }
+            Statement::WithStatement(it) => self.visit_with_statement(self.row_context().read(it)),
+            Statement::VariableDeclaration(it) => {
+                self.visit_variable_declaration(self.row_context().read(it))
+            }
             Statement::FunctionDeclaration(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags)
+                self.visit_function(self.row_context().read(it), flags)
             }
-            Statement::ClassDeclaration(it) => self.visit_class(it),
-            Statement::TSTypeAliasDeclaration(it) => self.visit_ts_type_alias_declaration(it),
-            Statement::TSInterfaceDeclaration(it) => self.visit_ts_interface_declaration(it),
-            Statement::TSEnumDeclaration(it) => self.visit_ts_enum_declaration(it),
+            Statement::ClassDeclaration(it) => self.visit_class(self.row_context().read(it)),
+            Statement::TSTypeAliasDeclaration(it) => {
+                self.visit_ts_type_alias_declaration(self.row_context().read(it))
+            }
+            Statement::TSInterfaceDeclaration(it) => {
+                self.visit_ts_interface_declaration(self.row_context().read(it))
+            }
+            Statement::TSEnumDeclaration(it) => {
+                self.visit_ts_enum_declaration(self.row_context().read(it))
+            }
             Statement::TSExternalModuleDeclaration(it) => {
-                self.visit_ts_external_module_declaration(it)
+                self.visit_ts_external_module_declaration(self.row_context().read(it))
             }
-            Statement::TSNamespaceDeclaration(it) => self.visit_ts_namespace_declaration(it),
-            Statement::TSGlobalDeclaration(it) => self.visit_ts_global_declaration(it),
-            Statement::ExportDefaultDeclaration(it) => self.visit_export_default_declaration(it),
-            Statement::ExportDeclaration(it) => self.visit_export_declaration(it),
-            Statement::TSExportAssignment(it) => self.visit_ts_export_assignment(it),
+            Statement::TSNamespaceDeclaration(it) => {
+                self.visit_ts_namespace_declaration(self.row_context().read(it))
+            }
+            Statement::TSGlobalDeclaration(it) => {
+                self.visit_ts_global_declaration(self.row_context().read(it))
+            }
+            Statement::ExportDefaultDeclaration(it) => {
+                self.visit_export_default_declaration(self.row_context().read(it))
+            }
+            Statement::ExportDeclaration(it) => {
+                self.visit_export_declaration(self.row_context().read(it))
+            }
+            Statement::TSExportAssignment(it) => {
+                self.visit_ts_export_assignment(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `BreakStatement`
@@ -710,20 +984,32 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_declaration(&mut self, it: &Declaration<'a>) {
         match it {
-            Declaration::VariableDeclaration(it) => self.visit_variable_declaration(it),
+            Declaration::VariableDeclaration(it) => {
+                self.visit_variable_declaration(self.row_context().read(it))
+            }
             Declaration::FunctionDeclaration(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags)
+                self.visit_function(self.row_context().read(it), flags)
             }
-            Declaration::ClassDeclaration(it) => self.visit_class(it),
-            Declaration::TSTypeAliasDeclaration(it) => self.visit_ts_type_alias_declaration(it),
-            Declaration::TSInterfaceDeclaration(it) => self.visit_ts_interface_declaration(it),
-            Declaration::TSEnumDeclaration(it) => self.visit_ts_enum_declaration(it),
+            Declaration::ClassDeclaration(it) => self.visit_class(self.row_context().read(it)),
+            Declaration::TSTypeAliasDeclaration(it) => {
+                self.visit_ts_type_alias_declaration(self.row_context().read(it))
+            }
+            Declaration::TSInterfaceDeclaration(it) => {
+                self.visit_ts_interface_declaration(self.row_context().read(it))
+            }
+            Declaration::TSEnumDeclaration(it) => {
+                self.visit_ts_enum_declaration(self.row_context().read(it))
+            }
             Declaration::TSExternalModuleDeclaration(it) => {
-                self.visit_ts_external_module_declaration(it)
+                self.visit_ts_external_module_declaration(self.row_context().read(it))
             }
-            Declaration::TSNamespaceDeclaration(it) => self.visit_ts_namespace_declaration(it),
-            Declaration::TSGlobalDeclaration(it) => self.visit_ts_global_declaration(it),
+            Declaration::TSNamespaceDeclaration(it) => {
+                self.visit_ts_namespace_declaration(self.row_context().read(it))
+            }
+            Declaration::TSGlobalDeclaration(it) => {
+                self.visit_ts_global_declaration(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `TSImportEqualsDeclaration`
@@ -740,7 +1026,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
         self.visit_binding_pattern(&it.id);
         if let Some(type_annotation) = &it.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.row_context().read(type_annotation));
         }
         if let Some(init) = &it.init {
             self.visit_expression(init);
@@ -785,53 +1071,105 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_for_statement_init(&mut self, it: &ForStatementInit<'a>) {
         match it {
-            ForStatementInit::VariableDeclaration(it) => self.visit_variable_declaration(it),
-            ForStatementInit::TemplateLiteral(it) => self.visit_template_literal(it),
-            ForStatementInit::ArrayExpression(it) => self.visit_array_expression(it),
-            ForStatementInit::ArrowFunctionExpression(it) => {
-                self.visit_arrow_function_expression(it)
+            ForStatementInit::VariableDeclaration(it) => {
+                self.visit_variable_declaration(self.row_context().read(it))
             }
-            ForStatementInit::AssignmentExpression(it) => self.visit_assignment_expression(it),
-            ForStatementInit::AwaitExpression(it) => self.visit_await_expression(it),
-            ForStatementInit::BinaryExpression(it) => self.visit_binary_expression(it),
-            ForStatementInit::CallExpression(it) => self.visit_call_expression(it),
-            ForStatementInit::ChainExpression(it) => self.visit_chain_expression(it),
-            ForStatementInit::ClassExpression(it) => self.visit_class(it),
-            ForStatementInit::ConditionalExpression(it) => self.visit_conditional_expression(it),
+            ForStatementInit::TemplateLiteral(it) => {
+                self.visit_template_literal(self.row_context().read(it))
+            }
+            ForStatementInit::ArrayExpression(it) => {
+                self.visit_array_expression(self.row_context().read(it))
+            }
+            ForStatementInit::ArrowFunctionExpression(it) => {
+                self.visit_arrow_function_expression(self.row_context().read(it))
+            }
+            ForStatementInit::AssignmentExpression(it) => {
+                self.visit_assignment_expression(self.row_context().read(it))
+            }
+            ForStatementInit::AwaitExpression(it) => {
+                self.visit_await_expression(self.row_context().read(it))
+            }
+            ForStatementInit::BinaryExpression(it) => {
+                self.visit_binary_expression(self.row_context().read(it))
+            }
+            ForStatementInit::CallExpression(it) => {
+                self.visit_call_expression(self.row_context().read(it))
+            }
+            ForStatementInit::ChainExpression(it) => {
+                self.visit_chain_expression(self.row_context().read(it))
+            }
+            ForStatementInit::ClassExpression(it) => self.visit_class(self.row_context().read(it)),
+            ForStatementInit::ConditionalExpression(it) => {
+                self.visit_conditional_expression(self.row_context().read(it))
+            }
             ForStatementInit::FunctionExpression(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags)
+                self.visit_function(self.row_context().read(it), flags)
             }
-            ForStatementInit::ImportExpression(it) => self.visit_import_expression(it),
-            ForStatementInit::LogicalExpression(it) => self.visit_logical_expression(it),
-            ForStatementInit::NewExpression(it) => self.visit_new_expression(it),
-            ForStatementInit::ObjectExpression(it) => self.visit_object_expression(it),
+            ForStatementInit::ImportExpression(it) => {
+                self.visit_import_expression(self.row_context().read(it))
+            }
+            ForStatementInit::LogicalExpression(it) => {
+                self.visit_logical_expression(self.row_context().read(it))
+            }
+            ForStatementInit::NewExpression(it) => {
+                self.visit_new_expression(self.row_context().read(it))
+            }
+            ForStatementInit::ObjectExpression(it) => {
+                self.visit_object_expression(self.row_context().read(it))
+            }
             ForStatementInit::ParenthesizedExpression(it) => {
-                self.visit_parenthesized_expression(it)
+                self.visit_parenthesized_expression(self.row_context().read(it))
             }
-            ForStatementInit::SequenceExpression(it) => self.visit_sequence_expression(it),
+            ForStatementInit::SequenceExpression(it) => {
+                self.visit_sequence_expression(self.row_context().read(it))
+            }
             ForStatementInit::TaggedTemplateExpression(it) => {
-                self.visit_tagged_template_expression(it)
+                self.visit_tagged_template_expression(self.row_context().read(it))
             }
-            ForStatementInit::UnaryExpression(it) => self.visit_unary_expression(it),
-            ForStatementInit::UpdateExpression(it) => self.visit_update_expression(it),
-            ForStatementInit::YieldExpression(it) => self.visit_yield_expression(it),
-            ForStatementInit::PrivateInExpression(it) => self.visit_private_in_expression(it),
-            ForStatementInit::JSXElement(it) => self.visit_jsx_element(it),
-            ForStatementInit::JSXFragment(it) => self.visit_jsx_fragment(it),
-            ForStatementInit::TSAsExpression(it) => self.visit_ts_as_expression(it),
-            ForStatementInit::TSSatisfiesExpression(it) => self.visit_ts_satisfies_expression(it),
-            ForStatementInit::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
-            ForStatementInit::TSNonNullExpression(it) => self.visit_ts_non_null_expression(it),
+            ForStatementInit::UnaryExpression(it) => {
+                self.visit_unary_expression(self.row_context().read(it))
+            }
+            ForStatementInit::UpdateExpression(it) => {
+                self.visit_update_expression(self.row_context().read(it))
+            }
+            ForStatementInit::YieldExpression(it) => {
+                self.visit_yield_expression(self.row_context().read(it))
+            }
+            ForStatementInit::PrivateInExpression(it) => {
+                self.visit_private_in_expression(self.row_context().read(it))
+            }
+            ForStatementInit::JSXElement(it) => self.visit_jsx_element(self.row_context().read(it)),
+            ForStatementInit::JSXFragment(it) => {
+                self.visit_jsx_fragment(self.row_context().read(it))
+            }
+            ForStatementInit::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
+            ForStatementInit::TSSatisfiesExpression(it) => {
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
+            }
+            ForStatementInit::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
+            ForStatementInit::TSNonNullExpression(it) => {
+                self.visit_ts_non_null_expression(self.row_context().read(it))
+            }
             ForStatementInit::TSInstantiationExpression(it) => {
-                self.visit_ts_instantiation_expression(it)
+                self.visit_ts_instantiation_expression(self.row_context().read(it))
             }
-            ForStatementInit::V8IntrinsicExpression(it) => self.visit_v8_intrinsic_expression(it),
+            ForStatementInit::V8IntrinsicExpression(it) => {
+                self.visit_v8_intrinsic_expression(self.row_context().read(it))
+            }
             ForStatementInit::ComputedMemberExpression(it) => {
-                self.visit_computed_member_expression(it)
+                self.visit_computed_member_expression(self.row_context().read(it))
             }
-            ForStatementInit::StaticMemberExpression(it) => self.visit_static_member_expression(it),
-            ForStatementInit::PrivateFieldExpression(it) => self.visit_private_field_expression(it),
+            ForStatementInit::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(self.row_context().read(it))
+            }
+            ForStatementInit::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `BooleanLiteral`
@@ -856,18 +1194,36 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_for_statement_left(&mut self, it: &ForStatementLeft<'a>) {
         match it {
-            ForStatementLeft::VariableDeclaration(it) => self.visit_variable_declaration(it),
-            ForStatementLeft::TSAsExpression(it) => self.visit_ts_as_expression(it),
-            ForStatementLeft::TSSatisfiesExpression(it) => self.visit_ts_satisfies_expression(it),
-            ForStatementLeft::TSNonNullExpression(it) => self.visit_ts_non_null_expression(it),
-            ForStatementLeft::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
-            ForStatementLeft::ComputedMemberExpression(it) => {
-                self.visit_computed_member_expression(it)
+            ForStatementLeft::VariableDeclaration(it) => {
+                self.visit_variable_declaration(self.row_context().read(it))
             }
-            ForStatementLeft::StaticMemberExpression(it) => self.visit_static_member_expression(it),
-            ForStatementLeft::PrivateFieldExpression(it) => self.visit_private_field_expression(it),
-            ForStatementLeft::ArrayAssignmentTarget(it) => self.visit_array_assignment_target(it),
-            ForStatementLeft::ObjectAssignmentTarget(it) => self.visit_object_assignment_target(it),
+            ForStatementLeft::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
+            ForStatementLeft::TSSatisfiesExpression(it) => {
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
+            }
+            ForStatementLeft::TSNonNullExpression(it) => {
+                self.visit_ts_non_null_expression(self.row_context().read(it))
+            }
+            ForStatementLeft::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
+            ForStatementLeft::ComputedMemberExpression(it) => {
+                self.visit_computed_member_expression(self.row_context().read(it))
+            }
+            ForStatementLeft::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(self.row_context().read(it))
+            }
+            ForStatementLeft::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(self.row_context().read(it))
+            }
+            ForStatementLeft::ArrayAssignmentTarget(it) => {
+                self.visit_array_assignment_target(self.row_context().read(it))
+            }
+            ForStatementLeft::ObjectAssignmentTarget(it) => {
+                self.visit_object_assignment_target(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `AssignmentTargetIdentifier`
@@ -929,12 +1285,12 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_try_statement(&mut self, it: &TryStatement<'a>) {
-        self.visit_block_statement(&it.block);
+        self.visit_block_statement(self.row_context().read(&it.block));
         if let Some(handler) = &it.handler {
-            self.visit_catch_clause(handler);
+            self.visit_catch_clause(self.row_context().read(handler));
         }
         if let Some(finalizer) = &it.finalizer {
-            self.visit_block_statement(finalizer);
+            self.visit_block_statement(self.row_context().read(finalizer));
         }
     }
 
@@ -947,7 +1303,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_catch_parameter(&mut self, it: &CatchParameter<'a>) {
         self.visit_binding_pattern(&it.pattern);
         if let Some(type_annotation) = &it.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.row_context().read(type_annotation));
         }
     }
 
@@ -959,9 +1315,15 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_binding_pattern(&mut self, it: &BindingPattern<'a>) {
         match it {
-            BindingPattern::ObjectPattern(it) => self.visit_object_pattern(it),
-            BindingPattern::ArrayPattern(it) => self.visit_array_pattern(it),
-            BindingPattern::AssignmentPattern(it) => self.visit_assignment_pattern(it),
+            BindingPattern::ObjectPattern(it) => {
+                self.visit_object_pattern(self.row_context().read(it))
+            }
+            BindingPattern::ArrayPattern(it) => {
+                self.visit_array_pattern(self.row_context().read(it))
+            }
+            BindingPattern::AssignmentPattern(it) => {
+                self.visit_assignment_pattern(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `BindingIdentifier`
@@ -979,7 +1341,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_object_pattern(&mut self, it: &ObjectPattern<'a>) {
         self.visit_binding_properties(&it.properties);
         if let Some(rest) = &it.rest {
-            self.visit_binding_rest_element(rest);
+            self.visit_binding_rest_element(self.row_context().read(rest));
         }
     }
 
@@ -993,16 +1355,22 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_array_pattern(&mut self, it: &ArrayPattern<'a>) {
         self.visit_array_pattern_elements(&it.elements);
         if let Some(rest) = &it.rest {
-            self.visit_binding_rest_element(rest);
+            self.visit_binding_rest_element(self.row_context().read(rest));
         }
     }
 
     #[inline]
     fn visit_array_pattern_element(&mut self, it: &ArrayPatternElement<'a>) {
         match it {
-            ArrayPatternElement::ObjectPattern(it) => self.visit_object_pattern(it),
-            ArrayPatternElement::ArrayPattern(it) => self.visit_array_pattern(it),
-            ArrayPatternElement::AssignmentPattern(it) => self.visit_assignment_pattern(it),
+            ArrayPatternElement::ObjectPattern(it) => {
+                self.visit_object_pattern(self.row_context().read(it))
+            }
+            ArrayPatternElement::ArrayPattern(it) => {
+                self.visit_array_pattern(self.row_context().read(it))
+            }
+            ArrayPatternElement::AssignmentPattern(it) => {
+                self.visit_assignment_pattern(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `Elision`
@@ -1025,7 +1393,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_formal_parameters(&mut self, it: &FormalParameters<'a>) {
         self.visit_formal_parameter_list(&it.items);
         if let Some(rest) = &it.rest {
-            self.visit_formal_parameter_rest(rest);
+            self.visit_formal_parameter_rest(self.row_context().read(rest));
         }
     }
 
@@ -1034,10 +1402,10 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         self.visit_decorators(&it.decorators);
         self.visit_binding_pattern(&it.pattern);
         if let Some(type_annotation) = &it.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.row_context().read(type_annotation));
         }
         if let Some(initializer) = &it.initializer {
-            self.visit_expression(initializer);
+            self.visit_expression(self.row_context().read(initializer));
         }
     }
 
@@ -1046,7 +1414,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         self.visit_decorators(&it.decorators);
         self.visit_binding_rest_element(&it.rest);
         if let Some(type_annotation) = &it.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.row_context().read(type_annotation));
         }
     }
 
@@ -1057,56 +1425,106 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_arrow_function_body(&mut self, it: &ArrowFunctionBody<'a>) {
         match it {
-            ArrowFunctionBody::FunctionBody(it) => self.visit_function_body(it),
-            ArrowFunctionBody::TemplateLiteral(it) => self.visit_template_literal(it),
-            ArrowFunctionBody::ArrayExpression(it) => self.visit_array_expression(it),
-            ArrowFunctionBody::ArrowFunctionExpression(it) => {
-                self.visit_arrow_function_expression(it)
+            ArrowFunctionBody::FunctionBody(it) => {
+                self.visit_function_body(self.row_context().read(it))
             }
-            ArrowFunctionBody::AssignmentExpression(it) => self.visit_assignment_expression(it),
-            ArrowFunctionBody::AwaitExpression(it) => self.visit_await_expression(it),
-            ArrowFunctionBody::BinaryExpression(it) => self.visit_binary_expression(it),
-            ArrowFunctionBody::CallExpression(it) => self.visit_call_expression(it),
-            ArrowFunctionBody::ChainExpression(it) => self.visit_chain_expression(it),
-            ArrowFunctionBody::ClassExpression(it) => self.visit_class(it),
-            ArrowFunctionBody::ConditionalExpression(it) => self.visit_conditional_expression(it),
+            ArrowFunctionBody::TemplateLiteral(it) => {
+                self.visit_template_literal(self.row_context().read(it))
+            }
+            ArrowFunctionBody::ArrayExpression(it) => {
+                self.visit_array_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::ArrowFunctionExpression(it) => {
+                self.visit_arrow_function_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::AssignmentExpression(it) => {
+                self.visit_assignment_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::AwaitExpression(it) => {
+                self.visit_await_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::BinaryExpression(it) => {
+                self.visit_binary_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::CallExpression(it) => {
+                self.visit_call_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::ChainExpression(it) => {
+                self.visit_chain_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::ClassExpression(it) => self.visit_class(self.row_context().read(it)),
+            ArrowFunctionBody::ConditionalExpression(it) => {
+                self.visit_conditional_expression(self.row_context().read(it))
+            }
             ArrowFunctionBody::FunctionExpression(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags)
+                self.visit_function(self.row_context().read(it), flags)
             }
-            ArrowFunctionBody::ImportExpression(it) => self.visit_import_expression(it),
-            ArrowFunctionBody::LogicalExpression(it) => self.visit_logical_expression(it),
-            ArrowFunctionBody::NewExpression(it) => self.visit_new_expression(it),
-            ArrowFunctionBody::ObjectExpression(it) => self.visit_object_expression(it),
+            ArrowFunctionBody::ImportExpression(it) => {
+                self.visit_import_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::LogicalExpression(it) => {
+                self.visit_logical_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::NewExpression(it) => {
+                self.visit_new_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::ObjectExpression(it) => {
+                self.visit_object_expression(self.row_context().read(it))
+            }
             ArrowFunctionBody::ParenthesizedExpression(it) => {
-                self.visit_parenthesized_expression(it)
+                self.visit_parenthesized_expression(self.row_context().read(it))
             }
-            ArrowFunctionBody::SequenceExpression(it) => self.visit_sequence_expression(it),
+            ArrowFunctionBody::SequenceExpression(it) => {
+                self.visit_sequence_expression(self.row_context().read(it))
+            }
             ArrowFunctionBody::TaggedTemplateExpression(it) => {
-                self.visit_tagged_template_expression(it)
+                self.visit_tagged_template_expression(self.row_context().read(it))
             }
-            ArrowFunctionBody::UnaryExpression(it) => self.visit_unary_expression(it),
-            ArrowFunctionBody::UpdateExpression(it) => self.visit_update_expression(it),
-            ArrowFunctionBody::YieldExpression(it) => self.visit_yield_expression(it),
-            ArrowFunctionBody::PrivateInExpression(it) => self.visit_private_in_expression(it),
-            ArrowFunctionBody::JSXElement(it) => self.visit_jsx_element(it),
-            ArrowFunctionBody::JSXFragment(it) => self.visit_jsx_fragment(it),
-            ArrowFunctionBody::TSAsExpression(it) => self.visit_ts_as_expression(it),
-            ArrowFunctionBody::TSSatisfiesExpression(it) => self.visit_ts_satisfies_expression(it),
-            ArrowFunctionBody::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
-            ArrowFunctionBody::TSNonNullExpression(it) => self.visit_ts_non_null_expression(it),
+            ArrowFunctionBody::UnaryExpression(it) => {
+                self.visit_unary_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::UpdateExpression(it) => {
+                self.visit_update_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::YieldExpression(it) => {
+                self.visit_yield_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::PrivateInExpression(it) => {
+                self.visit_private_in_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::JSXElement(it) => {
+                self.visit_jsx_element(self.row_context().read(it))
+            }
+            ArrowFunctionBody::JSXFragment(it) => {
+                self.visit_jsx_fragment(self.row_context().read(it))
+            }
+            ArrowFunctionBody::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::TSSatisfiesExpression(it) => {
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
+            }
+            ArrowFunctionBody::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
+            ArrowFunctionBody::TSNonNullExpression(it) => {
+                self.visit_ts_non_null_expression(self.row_context().read(it))
+            }
             ArrowFunctionBody::TSInstantiationExpression(it) => {
-                self.visit_ts_instantiation_expression(it)
+                self.visit_ts_instantiation_expression(self.row_context().read(it))
             }
-            ArrowFunctionBody::V8IntrinsicExpression(it) => self.visit_v8_intrinsic_expression(it),
+            ArrowFunctionBody::V8IntrinsicExpression(it) => {
+                self.visit_v8_intrinsic_expression(self.row_context().read(it))
+            }
             ArrowFunctionBody::ComputedMemberExpression(it) => {
-                self.visit_computed_member_expression(it)
+                self.visit_computed_member_expression(self.row_context().read(it))
             }
             ArrowFunctionBody::StaticMemberExpression(it) => {
-                self.visit_static_member_expression(it)
+                self.visit_static_member_expression(self.row_context().read(it))
             }
             ArrowFunctionBody::PrivateFieldExpression(it) => {
-                self.visit_private_field_expression(it)
+                self.visit_private_field_expression(self.row_context().read(it))
             }
             _ => {
                 // Remaining variants do not contain scopes:
@@ -1154,7 +1572,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         self.visit_property_key(&it.key);
         {
             let flags = it.kind.scope_flags();
-            self.visit_function(&it.value, flags);
+            self.visit_function(self.row_context().read(&it.value), flags);
         }
     }
 
@@ -1163,7 +1581,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         self.visit_decorators(&it.decorators);
         self.visit_property_key(&it.key);
         if let Some(type_annotation) = &it.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.row_context().read(type_annotation));
         }
         if let Some(value) = &it.value {
             self.visit_expression(value);
@@ -1184,10 +1602,14 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_module_declaration(&mut self, it: &ModuleDeclaration<'a>) {
         match it {
             ModuleDeclaration::ExportDefaultDeclaration(it) => {
-                self.visit_export_default_declaration(it)
+                self.visit_export_default_declaration(self.row_context().read(it))
             }
-            ModuleDeclaration::ExportDeclaration(it) => self.visit_export_declaration(it),
-            ModuleDeclaration::TSExportAssignment(it) => self.visit_ts_export_assignment(it),
+            ModuleDeclaration::ExportDeclaration(it) => {
+                self.visit_export_declaration(self.row_context().read(it))
+            }
+            ModuleDeclaration::TSExportAssignment(it) => {
+                self.visit_ts_export_assignment(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `ImportDeclaration`
@@ -1204,7 +1626,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         self.visit_decorators(&it.decorators);
         self.visit_property_key(&it.key);
         if let Some(type_annotation) = &it.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.row_context().read(type_annotation));
         }
         if let Some(value) = &it.value {
             self.visit_expression(value);
@@ -1293,77 +1715,113 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         match it {
             ExportDefaultDeclarationKind::FunctionDeclaration(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags)
+                self.visit_function(self.row_context().read(it), flags)
             }
-            ExportDefaultDeclarationKind::ClassDeclaration(it) => self.visit_class(it),
+            ExportDefaultDeclarationKind::ClassDeclaration(it) => {
+                self.visit_class(self.row_context().read(it))
+            }
             ExportDefaultDeclarationKind::TSInterfaceDeclaration(it) => {
-                self.visit_ts_interface_declaration(it)
+                self.visit_ts_interface_declaration(self.row_context().read(it))
             }
-            ExportDefaultDeclarationKind::TemplateLiteral(it) => self.visit_template_literal(it),
-            ExportDefaultDeclarationKind::ArrayExpression(it) => self.visit_array_expression(it),
+            ExportDefaultDeclarationKind::TemplateLiteral(it) => {
+                self.visit_template_literal(self.row_context().read(it))
+            }
+            ExportDefaultDeclarationKind::ArrayExpression(it) => {
+                self.visit_array_expression(self.row_context().read(it))
+            }
             ExportDefaultDeclarationKind::ArrowFunctionExpression(it) => {
-                self.visit_arrow_function_expression(it)
+                self.visit_arrow_function_expression(self.row_context().read(it))
             }
             ExportDefaultDeclarationKind::AssignmentExpression(it) => {
-                self.visit_assignment_expression(it)
+                self.visit_assignment_expression(self.row_context().read(it))
             }
-            ExportDefaultDeclarationKind::AwaitExpression(it) => self.visit_await_expression(it),
-            ExportDefaultDeclarationKind::BinaryExpression(it) => self.visit_binary_expression(it),
-            ExportDefaultDeclarationKind::CallExpression(it) => self.visit_call_expression(it),
-            ExportDefaultDeclarationKind::ChainExpression(it) => self.visit_chain_expression(it),
-            ExportDefaultDeclarationKind::ClassExpression(it) => self.visit_class(it),
+            ExportDefaultDeclarationKind::AwaitExpression(it) => {
+                self.visit_await_expression(self.row_context().read(it))
+            }
+            ExportDefaultDeclarationKind::BinaryExpression(it) => {
+                self.visit_binary_expression(self.row_context().read(it))
+            }
+            ExportDefaultDeclarationKind::CallExpression(it) => {
+                self.visit_call_expression(self.row_context().read(it))
+            }
+            ExportDefaultDeclarationKind::ChainExpression(it) => {
+                self.visit_chain_expression(self.row_context().read(it))
+            }
+            ExportDefaultDeclarationKind::ClassExpression(it) => {
+                self.visit_class(self.row_context().read(it))
+            }
             ExportDefaultDeclarationKind::ConditionalExpression(it) => {
-                self.visit_conditional_expression(it)
+                self.visit_conditional_expression(self.row_context().read(it))
             }
             ExportDefaultDeclarationKind::FunctionExpression(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags)
+                self.visit_function(self.row_context().read(it), flags)
             }
-            ExportDefaultDeclarationKind::ImportExpression(it) => self.visit_import_expression(it),
+            ExportDefaultDeclarationKind::ImportExpression(it) => {
+                self.visit_import_expression(self.row_context().read(it))
+            }
             ExportDefaultDeclarationKind::LogicalExpression(it) => {
-                self.visit_logical_expression(it)
+                self.visit_logical_expression(self.row_context().read(it))
             }
-            ExportDefaultDeclarationKind::NewExpression(it) => self.visit_new_expression(it),
-            ExportDefaultDeclarationKind::ObjectExpression(it) => self.visit_object_expression(it),
+            ExportDefaultDeclarationKind::NewExpression(it) => {
+                self.visit_new_expression(self.row_context().read(it))
+            }
+            ExportDefaultDeclarationKind::ObjectExpression(it) => {
+                self.visit_object_expression(self.row_context().read(it))
+            }
             ExportDefaultDeclarationKind::ParenthesizedExpression(it) => {
-                self.visit_parenthesized_expression(it)
+                self.visit_parenthesized_expression(self.row_context().read(it))
             }
             ExportDefaultDeclarationKind::SequenceExpression(it) => {
-                self.visit_sequence_expression(it)
+                self.visit_sequence_expression(self.row_context().read(it))
             }
             ExportDefaultDeclarationKind::TaggedTemplateExpression(it) => {
-                self.visit_tagged_template_expression(it)
+                self.visit_tagged_template_expression(self.row_context().read(it))
             }
-            ExportDefaultDeclarationKind::UnaryExpression(it) => self.visit_unary_expression(it),
-            ExportDefaultDeclarationKind::UpdateExpression(it) => self.visit_update_expression(it),
-            ExportDefaultDeclarationKind::YieldExpression(it) => self.visit_yield_expression(it),
+            ExportDefaultDeclarationKind::UnaryExpression(it) => {
+                self.visit_unary_expression(self.row_context().read(it))
+            }
+            ExportDefaultDeclarationKind::UpdateExpression(it) => {
+                self.visit_update_expression(self.row_context().read(it))
+            }
+            ExportDefaultDeclarationKind::YieldExpression(it) => {
+                self.visit_yield_expression(self.row_context().read(it))
+            }
             ExportDefaultDeclarationKind::PrivateInExpression(it) => {
-                self.visit_private_in_expression(it)
+                self.visit_private_in_expression(self.row_context().read(it))
             }
-            ExportDefaultDeclarationKind::JSXElement(it) => self.visit_jsx_element(it),
-            ExportDefaultDeclarationKind::JSXFragment(it) => self.visit_jsx_fragment(it),
-            ExportDefaultDeclarationKind::TSAsExpression(it) => self.visit_ts_as_expression(it),
+            ExportDefaultDeclarationKind::JSXElement(it) => {
+                self.visit_jsx_element(self.row_context().read(it))
+            }
+            ExportDefaultDeclarationKind::JSXFragment(it) => {
+                self.visit_jsx_fragment(self.row_context().read(it))
+            }
+            ExportDefaultDeclarationKind::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
             ExportDefaultDeclarationKind::TSSatisfiesExpression(it) => {
-                self.visit_ts_satisfies_expression(it)
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
             }
-            ExportDefaultDeclarationKind::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
+            ExportDefaultDeclarationKind::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
             ExportDefaultDeclarationKind::TSNonNullExpression(it) => {
-                self.visit_ts_non_null_expression(it)
+                self.visit_ts_non_null_expression(self.row_context().read(it))
             }
             ExportDefaultDeclarationKind::TSInstantiationExpression(it) => {
-                self.visit_ts_instantiation_expression(it)
+                self.visit_ts_instantiation_expression(self.row_context().read(it))
             }
             ExportDefaultDeclarationKind::V8IntrinsicExpression(it) => {
-                self.visit_v8_intrinsic_expression(it)
+                self.visit_v8_intrinsic_expression(self.row_context().read(it))
             }
             ExportDefaultDeclarationKind::ComputedMemberExpression(it) => {
-                self.visit_computed_member_expression(it)
+                self.visit_computed_member_expression(self.row_context().read(it))
             }
             ExportDefaultDeclarationKind::StaticMemberExpression(it) => {
-                self.visit_static_member_expression(it)
+                self.visit_static_member_expression(self.row_context().read(it))
             }
             ExportDefaultDeclarationKind::PrivateFieldExpression(it) => {
-                self.visit_private_field_expression(it)
+                self.visit_private_field_expression(self.row_context().read(it))
             }
             _ => {
                 // Remaining variants do not contain scopes:
@@ -1424,14 +1882,14 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_jsx_element(&mut self, it: &JSXElement<'a>) {
-        self.visit_jsx_opening_element(&it.opening_element);
+        self.visit_jsx_opening_element(self.row_context().read(&it.opening_element));
         self.visit_jsx_children(&it.children);
     }
 
     #[inline]
     fn visit_jsx_opening_element(&mut self, it: &JSXOpeningElement<'a>) {
         if let Some(type_arguments) = &it.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.row_context().read(type_arguments));
         }
         self.visit_jsx_attribute_items(&it.attributes);
     }
@@ -1483,48 +1941,100 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_jsx_expression(&mut self, it: &JSXExpression<'a>) {
         match it {
-            JSXExpression::TemplateLiteral(it) => self.visit_template_literal(it),
-            JSXExpression::ArrayExpression(it) => self.visit_array_expression(it),
-            JSXExpression::ArrowFunctionExpression(it) => self.visit_arrow_function_expression(it),
-            JSXExpression::AssignmentExpression(it) => self.visit_assignment_expression(it),
-            JSXExpression::AwaitExpression(it) => self.visit_await_expression(it),
-            JSXExpression::BinaryExpression(it) => self.visit_binary_expression(it),
-            JSXExpression::CallExpression(it) => self.visit_call_expression(it),
-            JSXExpression::ChainExpression(it) => self.visit_chain_expression(it),
-            JSXExpression::ClassExpression(it) => self.visit_class(it),
-            JSXExpression::ConditionalExpression(it) => self.visit_conditional_expression(it),
+            JSXExpression::TemplateLiteral(it) => {
+                self.visit_template_literal(self.row_context().read(it))
+            }
+            JSXExpression::ArrayExpression(it) => {
+                self.visit_array_expression(self.row_context().read(it))
+            }
+            JSXExpression::ArrowFunctionExpression(it) => {
+                self.visit_arrow_function_expression(self.row_context().read(it))
+            }
+            JSXExpression::AssignmentExpression(it) => {
+                self.visit_assignment_expression(self.row_context().read(it))
+            }
+            JSXExpression::AwaitExpression(it) => {
+                self.visit_await_expression(self.row_context().read(it))
+            }
+            JSXExpression::BinaryExpression(it) => {
+                self.visit_binary_expression(self.row_context().read(it))
+            }
+            JSXExpression::CallExpression(it) => {
+                self.visit_call_expression(self.row_context().read(it))
+            }
+            JSXExpression::ChainExpression(it) => {
+                self.visit_chain_expression(self.row_context().read(it))
+            }
+            JSXExpression::ClassExpression(it) => self.visit_class(self.row_context().read(it)),
+            JSXExpression::ConditionalExpression(it) => {
+                self.visit_conditional_expression(self.row_context().read(it))
+            }
             JSXExpression::FunctionExpression(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags)
+                self.visit_function(self.row_context().read(it), flags)
             }
-            JSXExpression::ImportExpression(it) => self.visit_import_expression(it),
-            JSXExpression::LogicalExpression(it) => self.visit_logical_expression(it),
-            JSXExpression::NewExpression(it) => self.visit_new_expression(it),
-            JSXExpression::ObjectExpression(it) => self.visit_object_expression(it),
-            JSXExpression::ParenthesizedExpression(it) => self.visit_parenthesized_expression(it),
-            JSXExpression::SequenceExpression(it) => self.visit_sequence_expression(it),
+            JSXExpression::ImportExpression(it) => {
+                self.visit_import_expression(self.row_context().read(it))
+            }
+            JSXExpression::LogicalExpression(it) => {
+                self.visit_logical_expression(self.row_context().read(it))
+            }
+            JSXExpression::NewExpression(it) => {
+                self.visit_new_expression(self.row_context().read(it))
+            }
+            JSXExpression::ObjectExpression(it) => {
+                self.visit_object_expression(self.row_context().read(it))
+            }
+            JSXExpression::ParenthesizedExpression(it) => {
+                self.visit_parenthesized_expression(self.row_context().read(it))
+            }
+            JSXExpression::SequenceExpression(it) => {
+                self.visit_sequence_expression(self.row_context().read(it))
+            }
             JSXExpression::TaggedTemplateExpression(it) => {
-                self.visit_tagged_template_expression(it)
+                self.visit_tagged_template_expression(self.row_context().read(it))
             }
-            JSXExpression::UnaryExpression(it) => self.visit_unary_expression(it),
-            JSXExpression::UpdateExpression(it) => self.visit_update_expression(it),
-            JSXExpression::YieldExpression(it) => self.visit_yield_expression(it),
-            JSXExpression::PrivateInExpression(it) => self.visit_private_in_expression(it),
-            JSXExpression::JSXElement(it) => self.visit_jsx_element(it),
-            JSXExpression::JSXFragment(it) => self.visit_jsx_fragment(it),
-            JSXExpression::TSAsExpression(it) => self.visit_ts_as_expression(it),
-            JSXExpression::TSSatisfiesExpression(it) => self.visit_ts_satisfies_expression(it),
-            JSXExpression::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
-            JSXExpression::TSNonNullExpression(it) => self.visit_ts_non_null_expression(it),
+            JSXExpression::UnaryExpression(it) => {
+                self.visit_unary_expression(self.row_context().read(it))
+            }
+            JSXExpression::UpdateExpression(it) => {
+                self.visit_update_expression(self.row_context().read(it))
+            }
+            JSXExpression::YieldExpression(it) => {
+                self.visit_yield_expression(self.row_context().read(it))
+            }
+            JSXExpression::PrivateInExpression(it) => {
+                self.visit_private_in_expression(self.row_context().read(it))
+            }
+            JSXExpression::JSXElement(it) => self.visit_jsx_element(self.row_context().read(it)),
+            JSXExpression::JSXFragment(it) => self.visit_jsx_fragment(self.row_context().read(it)),
+            JSXExpression::TSAsExpression(it) => {
+                self.visit_ts_as_expression(self.row_context().read(it))
+            }
+            JSXExpression::TSSatisfiesExpression(it) => {
+                self.visit_ts_satisfies_expression(self.row_context().read(it))
+            }
+            JSXExpression::TSTypeAssertion(it) => {
+                self.visit_ts_type_assertion(self.row_context().read(it))
+            }
+            JSXExpression::TSNonNullExpression(it) => {
+                self.visit_ts_non_null_expression(self.row_context().read(it))
+            }
             JSXExpression::TSInstantiationExpression(it) => {
-                self.visit_ts_instantiation_expression(it)
+                self.visit_ts_instantiation_expression(self.row_context().read(it))
             }
-            JSXExpression::V8IntrinsicExpression(it) => self.visit_v8_intrinsic_expression(it),
+            JSXExpression::V8IntrinsicExpression(it) => {
+                self.visit_v8_intrinsic_expression(self.row_context().read(it))
+            }
             JSXExpression::ComputedMemberExpression(it) => {
-                self.visit_computed_member_expression(it)
+                self.visit_computed_member_expression(self.row_context().read(it))
             }
-            JSXExpression::StaticMemberExpression(it) => self.visit_static_member_expression(it),
-            JSXExpression::PrivateFieldExpression(it) => self.visit_private_field_expression(it),
+            JSXExpression::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(self.row_context().read(it))
+            }
+            JSXExpression::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `EmptyExpression`
@@ -1568,9 +2078,11 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_jsx_attribute_value(&mut self, it: &JSXAttributeValue<'a>) {
         match it {
-            JSXAttributeValue::ExpressionContainer(it) => self.visit_jsx_expression_container(it),
-            JSXAttributeValue::Element(it) => self.visit_jsx_element(it),
-            JSXAttributeValue::Fragment(it) => self.visit_jsx_fragment(it),
+            JSXAttributeValue::ExpressionContainer(it) => {
+                self.visit_jsx_expression_container(self.row_context().read(it))
+            }
+            JSXAttributeValue::Element(it) => self.visit_jsx_element(self.row_context().read(it)),
+            JSXAttributeValue::Fragment(it) => self.visit_jsx_fragment(self.row_context().read(it)),
             _ => {
                 // Remaining variants do not contain scopes:
                 // `StringLiteral`
@@ -1586,10 +2098,12 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_jsx_child(&mut self, it: &JSXChild<'a>) {
         match it {
-            JSXChild::Element(it) => self.visit_jsx_element(it),
-            JSXChild::Fragment(it) => self.visit_jsx_fragment(it),
-            JSXChild::ExpressionContainer(it) => self.visit_jsx_expression_container(it),
-            JSXChild::Spread(it) => self.visit_jsx_spread_child(it),
+            JSXChild::Element(it) => self.visit_jsx_element(self.row_context().read(it)),
+            JSXChild::Fragment(it) => self.visit_jsx_fragment(self.row_context().read(it)),
+            JSXChild::ExpressionContainer(it) => {
+                self.visit_jsx_expression_container(self.row_context().read(it))
+            }
+            JSXChild::Spread(it) => self.visit_jsx_spread_child(self.row_context().read(it)),
             _ => {
                 // Remaining variants do not contain scopes:
                 // `Text`
@@ -1610,7 +2124,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_ts_this_parameter(&mut self, it: &TSThisParameter<'a>) {
         if let Some(type_annotation) = &it.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.row_context().read(type_annotation));
         }
     }
 
@@ -1635,7 +2149,9 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_ts_enum_member_name(&mut self, it: &TSEnumMemberName<'a>) {
         match it {
-            TSEnumMemberName::ComputedTemplateString(it) => self.visit_template_literal(it),
+            TSEnumMemberName::ComputedTemplateString(it) => {
+                self.visit_template_literal(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `Identifier`
@@ -1658,8 +2174,12 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_ts_literal(&mut self, it: &TSLiteral<'a>) {
         match it {
-            TSLiteral::TemplateLiteral(it) => self.visit_template_literal(it),
-            TSLiteral::UnaryExpression(it) => self.visit_unary_expression(it),
+            TSLiteral::TemplateLiteral(it) => {
+                self.visit_template_literal(self.row_context().read(it))
+            }
+            TSLiteral::UnaryExpression(it) => {
+                self.visit_unary_expression(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `BooleanLiteral`
@@ -1672,28 +2192,52 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_ts_type(&mut self, it: &TSType<'a>) {
         match it {
-            TSType::TSArrayType(it) => self.visit_ts_array_type(it),
-            TSType::TSConditionalType(it) => self.visit_ts_conditional_type(it),
-            TSType::TSConstructorType(it) => self.visit_ts_constructor_type(it),
-            TSType::TSFunctionType(it) => self.visit_ts_function_type(it),
-            TSType::TSImportType(it) => self.visit_ts_import_type(it),
-            TSType::TSIndexedAccessType(it) => self.visit_ts_indexed_access_type(it),
-            TSType::TSInferType(it) => self.visit_ts_infer_type(it),
-            TSType::TSIntersectionType(it) => self.visit_ts_intersection_type(it),
-            TSType::TSLiteralType(it) => self.visit_ts_literal_type(it),
-            TSType::TSMappedType(it) => self.visit_ts_mapped_type(it),
-            TSType::TSNamedTupleMember(it) => self.visit_ts_named_tuple_member(it),
-            TSType::TSTemplateLiteralType(it) => self.visit_ts_template_literal_type(it),
-            TSType::TSTupleType(it) => self.visit_ts_tuple_type(it),
-            TSType::TSTypeLiteral(it) => self.visit_ts_type_literal(it),
-            TSType::TSTypeOperatorType(it) => self.visit_ts_type_operator(it),
-            TSType::TSTypePredicate(it) => self.visit_ts_type_predicate(it),
-            TSType::TSTypeQuery(it) => self.visit_ts_type_query(it),
-            TSType::TSTypeReference(it) => self.visit_ts_type_reference(it),
-            TSType::TSUnionType(it) => self.visit_ts_union_type(it),
-            TSType::TSParenthesizedType(it) => self.visit_ts_parenthesized_type(it),
-            TSType::JSDocNullableType(it) => self.visit_js_doc_nullable_type(it),
-            TSType::JSDocNonNullableType(it) => self.visit_js_doc_non_nullable_type(it),
+            TSType::TSArrayType(it) => self.visit_ts_array_type(self.row_context().read(it)),
+            TSType::TSConditionalType(it) => {
+                self.visit_ts_conditional_type(self.row_context().read(it))
+            }
+            TSType::TSConstructorType(it) => {
+                self.visit_ts_constructor_type(self.row_context().read(it))
+            }
+            TSType::TSFunctionType(it) => self.visit_ts_function_type(self.row_context().read(it)),
+            TSType::TSImportType(it) => self.visit_ts_import_type(self.row_context().read(it)),
+            TSType::TSIndexedAccessType(it) => {
+                self.visit_ts_indexed_access_type(self.row_context().read(it))
+            }
+            TSType::TSInferType(it) => self.visit_ts_infer_type(self.row_context().read(it)),
+            TSType::TSIntersectionType(it) => {
+                self.visit_ts_intersection_type(self.row_context().read(it))
+            }
+            TSType::TSLiteralType(it) => self.visit_ts_literal_type(self.row_context().read(it)),
+            TSType::TSMappedType(it) => self.visit_ts_mapped_type(self.row_context().read(it)),
+            TSType::TSNamedTupleMember(it) => {
+                self.visit_ts_named_tuple_member(self.row_context().read(it))
+            }
+            TSType::TSTemplateLiteralType(it) => {
+                self.visit_ts_template_literal_type(self.row_context().read(it))
+            }
+            TSType::TSTupleType(it) => self.visit_ts_tuple_type(self.row_context().read(it)),
+            TSType::TSTypeLiteral(it) => self.visit_ts_type_literal(self.row_context().read(it)),
+            TSType::TSTypeOperatorType(it) => {
+                self.visit_ts_type_operator(self.row_context().read(it))
+            }
+            TSType::TSTypePredicate(it) => {
+                self.visit_ts_type_predicate(self.row_context().read(it))
+            }
+            TSType::TSTypeQuery(it) => self.visit_ts_type_query(self.row_context().read(it)),
+            TSType::TSTypeReference(it) => {
+                self.visit_ts_type_reference(self.row_context().read(it))
+            }
+            TSType::TSUnionType(it) => self.visit_ts_union_type(self.row_context().read(it)),
+            TSType::TSParenthesizedType(it) => {
+                self.visit_ts_parenthesized_type(self.row_context().read(it))
+            }
+            TSType::JSDocNullableType(it) => {
+                self.visit_js_doc_nullable_type(self.row_context().read(it))
+            }
+            TSType::JSDocNonNullableType(it) => {
+                self.visit_js_doc_non_nullable_type(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `TSAnyKeyword`
@@ -1775,30 +2319,76 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     fn visit_ts_tuple_element(&mut self, it: &TSTupleElement<'a>) {
         match it {
-            TSTupleElement::TSOptionalType(it) => self.visit_ts_optional_type(it),
-            TSTupleElement::TSRestType(it) => self.visit_ts_rest_type(it),
-            TSTupleElement::TSArrayType(it) => self.visit_ts_array_type(it),
-            TSTupleElement::TSConditionalType(it) => self.visit_ts_conditional_type(it),
-            TSTupleElement::TSConstructorType(it) => self.visit_ts_constructor_type(it),
-            TSTupleElement::TSFunctionType(it) => self.visit_ts_function_type(it),
-            TSTupleElement::TSImportType(it) => self.visit_ts_import_type(it),
-            TSTupleElement::TSIndexedAccessType(it) => self.visit_ts_indexed_access_type(it),
-            TSTupleElement::TSInferType(it) => self.visit_ts_infer_type(it),
-            TSTupleElement::TSIntersectionType(it) => self.visit_ts_intersection_type(it),
-            TSTupleElement::TSLiteralType(it) => self.visit_ts_literal_type(it),
-            TSTupleElement::TSMappedType(it) => self.visit_ts_mapped_type(it),
-            TSTupleElement::TSNamedTupleMember(it) => self.visit_ts_named_tuple_member(it),
-            TSTupleElement::TSTemplateLiteralType(it) => self.visit_ts_template_literal_type(it),
-            TSTupleElement::TSTupleType(it) => self.visit_ts_tuple_type(it),
-            TSTupleElement::TSTypeLiteral(it) => self.visit_ts_type_literal(it),
-            TSTupleElement::TSTypeOperatorType(it) => self.visit_ts_type_operator(it),
-            TSTupleElement::TSTypePredicate(it) => self.visit_ts_type_predicate(it),
-            TSTupleElement::TSTypeQuery(it) => self.visit_ts_type_query(it),
-            TSTupleElement::TSTypeReference(it) => self.visit_ts_type_reference(it),
-            TSTupleElement::TSUnionType(it) => self.visit_ts_union_type(it),
-            TSTupleElement::TSParenthesizedType(it) => self.visit_ts_parenthesized_type(it),
-            TSTupleElement::JSDocNullableType(it) => self.visit_js_doc_nullable_type(it),
-            TSTupleElement::JSDocNonNullableType(it) => self.visit_js_doc_non_nullable_type(it),
+            TSTupleElement::TSOptionalType(it) => {
+                self.visit_ts_optional_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSRestType(it) => self.visit_ts_rest_type(self.row_context().read(it)),
+            TSTupleElement::TSArrayType(it) => {
+                self.visit_ts_array_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSConditionalType(it) => {
+                self.visit_ts_conditional_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSConstructorType(it) => {
+                self.visit_ts_constructor_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSFunctionType(it) => {
+                self.visit_ts_function_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSImportType(it) => {
+                self.visit_ts_import_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSIndexedAccessType(it) => {
+                self.visit_ts_indexed_access_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSInferType(it) => {
+                self.visit_ts_infer_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSIntersectionType(it) => {
+                self.visit_ts_intersection_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSLiteralType(it) => {
+                self.visit_ts_literal_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSMappedType(it) => {
+                self.visit_ts_mapped_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSNamedTupleMember(it) => {
+                self.visit_ts_named_tuple_member(self.row_context().read(it))
+            }
+            TSTupleElement::TSTemplateLiteralType(it) => {
+                self.visit_ts_template_literal_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSTupleType(it) => {
+                self.visit_ts_tuple_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSTypeLiteral(it) => {
+                self.visit_ts_type_literal(self.row_context().read(it))
+            }
+            TSTupleElement::TSTypeOperatorType(it) => {
+                self.visit_ts_type_operator(self.row_context().read(it))
+            }
+            TSTupleElement::TSTypePredicate(it) => {
+                self.visit_ts_type_predicate(self.row_context().read(it))
+            }
+            TSTupleElement::TSTypeQuery(it) => {
+                self.visit_ts_type_query(self.row_context().read(it))
+            }
+            TSTupleElement::TSTypeReference(it) => {
+                self.visit_ts_type_reference(self.row_context().read(it))
+            }
+            TSTupleElement::TSUnionType(it) => {
+                self.visit_ts_union_type(self.row_context().read(it))
+            }
+            TSTupleElement::TSParenthesizedType(it) => {
+                self.visit_ts_parenthesized_type(self.row_context().read(it))
+            }
+            TSTupleElement::JSDocNullableType(it) => {
+                self.visit_js_doc_nullable_type(self.row_context().read(it))
+            }
+            TSTupleElement::JSDocNonNullableType(it) => {
+                self.visit_js_doc_non_nullable_type(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `TSAnyKeyword`
@@ -1893,7 +2483,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_ts_type_reference(&mut self, it: &TSTypeReference<'a>) {
         if let Some(type_arguments) = &it.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.row_context().read(type_arguments));
         }
     }
 
@@ -1935,7 +2525,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_ts_class_implements(&mut self, it: &TSClassImplements<'a>) {
         if let Some(type_arguments) = &it.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.row_context().read(type_arguments));
         }
     }
 
@@ -1953,14 +2543,14 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_ts_property_signature(&mut self, it: &TSPropertySignature<'a>) {
         self.visit_property_key(&it.key);
         if let Some(type_annotation) = &it.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.row_context().read(type_annotation));
         }
     }
 
     #[inline]
     fn visit_ts_index_signature(&mut self, it: &TSIndexSignature<'a>) {
         self.visit_ts_index_signature_name(&it.parameter);
-        self.visit_ts_type_annotation(&it.type_annotation);
+        self.visit_ts_type_annotation(self.row_context().read(&it.type_annotation));
     }
 
     #[inline]
@@ -1984,20 +2574,20 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_ts_index_signature_name(&mut self, it: &TSIndexSignatureName<'a>) {
-        self.visit_ts_type_annotation(&it.type_annotation);
+        self.visit_ts_type_annotation(self.row_context().read(&it.type_annotation));
     }
 
     #[inline]
     fn visit_ts_interface_heritage(&mut self, it: &TSInterfaceHeritage<'a>) {
         if let Some(type_arguments) = &it.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.row_context().read(type_arguments));
         }
     }
 
     #[inline]
     fn visit_ts_type_predicate(&mut self, it: &TSTypePredicate<'a>) {
         if let Some(type_annotation) = &it.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.row_context().read(type_annotation));
         }
     }
 
@@ -2033,21 +2623,23 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_ts_infer_type(&mut self, it: &TSInferType<'a>) {
-        self.visit_ts_type_parameter(&it.type_parameter);
+        self.visit_ts_type_parameter(self.row_context().read(&it.type_parameter));
     }
 
     #[inline]
     fn visit_ts_type_query(&mut self, it: &TSTypeQuery<'a>) {
         self.visit_ts_type_query_expr_name(&it.expr_name);
         if let Some(type_arguments) = &it.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.row_context().read(type_arguments));
         }
     }
 
     #[inline]
     fn visit_ts_type_query_expr_name(&mut self, it: &TSTypeQueryExprName<'a>) {
         match it {
-            TSTypeQueryExprName::TSImportType(it) => self.visit_ts_import_type(it),
+            TSTypeQueryExprName::TSImportType(it) => {
+                self.visit_ts_import_type(self.row_context().read(it))
+            }
             _ => {
                 // Remaining variants do not contain scopes:
                 // `IdentifierReference`
@@ -2060,10 +2652,10 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_ts_import_type(&mut self, it: &TSImportType<'a>) {
         if let Some(options) = &it.options {
-            self.visit_object_expression(options);
+            self.visit_object_expression(self.row_context().read(options));
         }
         if let Some(type_arguments) = &it.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.row_context().read(type_arguments));
         }
     }
 
@@ -2153,7 +2745,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_ts_instantiation_expression(&mut self, it: &TSInstantiationExpression<'a>) {
         self.visit_expression(&it.expression);
-        self.visit_ts_type_parameter_instantiation(&it.type_arguments);
+        self.visit_ts_type_parameter_instantiation(self.row_context().read(&it.type_arguments));
     }
 
     #[inline]

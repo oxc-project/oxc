@@ -503,7 +503,22 @@ fn generate_builder_methods_for_enum(
     node_id_counter_type_id: TypeId,
     schema: &Schema,
 ) -> TokenStream {
-    enum_def
+    let context = if matches!(enum_def.name(), "Statement" | "Expression") {
+        let arms = enum_def.all_variants(schema).map(|variant| {
+            let ident = variant.ident();
+            assert!(variant.field_type(schema).unwrap().is_row());
+            quote!(Self::#ident(row) => ArenaRow::context(row),)
+        });
+        quote! {
+            /// Borrow the storage context of this subtree's root.
+            pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+                match self { #(#arms)* }
+            }
+        }
+    } else {
+        quote!()
+    };
+    let methods: TokenStream = enum_def
         .all_variants(schema)
         .map(|variant| {
             generate_builder_method_for_enum_variant(
@@ -514,7 +529,8 @@ fn generate_builder_methods_for_enum(
                 schema,
             )
         })
-        .collect()
+        .collect();
+    quote!(#context #methods)
 }
 
 /// Generate builder method for an enum variant.

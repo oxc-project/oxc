@@ -87,113 +87,125 @@ unsafe fn walk_expression<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_expression(&mut *node, ctx);
     match &mut *node {
         Expression::BooleanLiteral(node) => {
-            walk_boolean_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_boolean_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        Expression::NullLiteral(node) => walk_null_literal(traverser, (&mut **node) as *mut _, ctx),
+        Expression::NullLiteral(node) => {
+            walk_null_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         Expression::NumericLiteral(node) => {
-            walk_numeric_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_numeric_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::BigIntLiteral(node) => {
-            walk_big_int_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_big_int_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::RegExpLiteral(node) => {
-            walk_reg_exp_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_reg_exp_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::StringLiteral(node) => {
-            walk_string_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_string_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::TemplateLiteral(node) => {
-            walk_template_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_template_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::Identifier(node) => {
-            walk_identifier_reference(traverser, (&mut **node) as *mut _, ctx)
+            walk_identifier_reference(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        Expression::Super(node) => walk_super(traverser, (&mut **node) as *mut _, ctx),
+        Expression::Super(node) => walk_super(traverser, ctx.rows.write(node) as *mut _, ctx),
         Expression::ArrayExpression(node) => {
-            walk_array_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_array_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::ArrowFunctionExpression(node) => {
-            walk_arrow_function_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_arrow_function_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::AssignmentExpression(node) => {
-            walk_assignment_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_assignment_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::AwaitExpression(node) => {
-            walk_await_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_await_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::BinaryExpression(node) => {
-            walk_binary_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_binary_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::CallExpression(node) => {
-            walk_call_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_call_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::ChainExpression(node) => {
-            walk_chain_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_chain_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        Expression::ClassExpression(node) => walk_class(traverser, (&mut **node) as *mut _, ctx),
+        Expression::ClassExpression(node) => {
+            walk_class(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         Expression::ConditionalExpression(node) => {
-            walk_conditional_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_conditional_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::FunctionExpression(node) => {
-            walk_function(traverser, (&mut **node) as *mut _, ctx)
+            walk_function(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::ImportExpression(node) => {
-            walk_import_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_import_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::LogicalExpression(node) => {
-            walk_logical_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_logical_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::NewExpression(node) => {
-            walk_new_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_new_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::ObjectExpression(node) => {
-            walk_object_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_object_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::ParenthesizedExpression(node) => {
-            walk_parenthesized_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_parenthesized_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::SequenceExpression(node) => {
-            walk_sequence_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_sequence_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::TaggedTemplateExpression(node) => {
-            walk_tagged_template_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_tagged_template_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::ThisExpression(node) => {
-            walk_this_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_this_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::UnaryExpression(node) => {
-            walk_unary_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_unary_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::UpdateExpression(node) => {
-            walk_update_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_update_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::YieldExpression(node) => {
-            walk_yield_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_yield_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::PrivateInExpression(node) => {
-            walk_private_in_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_private_in_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        Expression::ImportMeta(node) => walk_import_meta(traverser, (&mut **node) as *mut _, ctx),
-        Expression::NewTarget(node) => walk_new_target(traverser, (&mut **node) as *mut _, ctx),
-        Expression::JSXElement(node) => walk_jsx_element(traverser, (&mut **node) as *mut _, ctx),
-        Expression::JSXFragment(node) => walk_jsx_fragment(traverser, (&mut **node) as *mut _, ctx),
+        Expression::ImportMeta(node) => {
+            walk_import_meta(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
+        Expression::NewTarget(node) => {
+            walk_new_target(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
+        Expression::JSXElement(node) => {
+            walk_jsx_element(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
+        Expression::JSXFragment(node) => {
+            walk_jsx_fragment(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         Expression::TSAsExpression(node) => {
-            walk_ts_as_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_as_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::TSSatisfiesExpression(node) => {
-            walk_ts_satisfies_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_satisfies_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::TSTypeAssertion(node) => {
-            walk_ts_type_assertion(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_type_assertion(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::TSNonNullExpression(node) => {
-            walk_ts_non_null_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_non_null_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::TSInstantiationExpression(node) => {
-            walk_ts_instantiation_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_instantiation_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::V8IntrinsicExpression(node) => {
-            walk_v8_intrinsic_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_v8_intrinsic_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Expression::ComputedMemberExpression(_)
         | Expression::StaticMemberExpression(_)
@@ -275,10 +287,10 @@ unsafe fn walk_array_expression_element<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_array_expression_element(&mut *node, ctx);
     match &mut *node {
         ArrayExpressionElement::SpreadElement(node) => {
-            walk_spread_element(traverser, (&mut **node) as *mut _, ctx)
+            walk_spread_element(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ArrayExpressionElement::Elision(node) => {
-            walk_elision(traverser, (&mut **node) as *mut _, ctx)
+            walk_elision(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ArrayExpressionElement::BooleanLiteral(_)
         | ArrayExpressionElement::NullLiteral(_)
@@ -365,13 +377,13 @@ unsafe fn walk_object_property_kind<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_object_property_kind(&mut *node, ctx);
     match &mut *node {
         ObjectPropertyKind::ObjectProperty(node) => {
-            walk_object_property(traverser, (&mut **node) as *mut _, ctx)
+            walk_object_property(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ObjectPropertyKind::MethodProperty(node) => {
-            walk_object_method_property(traverser, (&mut **node) as *mut _, ctx)
+            walk_object_method_property(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ObjectPropertyKind::SpreadProperty(node) => {
-            walk_spread_element(traverser, (&mut **node) as *mut _, ctx)
+            walk_spread_element(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_object_property_kind(&mut *node, ctx);
@@ -418,8 +430,10 @@ unsafe fn walk_object_method_property<'a, State, Tr: Traverse<'a, State>>(
     ctx.retag_stack(AncestorType::ObjectMethodPropertyValue);
     walk_function(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_OBJECT_METHOD_PROPERTY_VALUE)
-            as *mut ArenaRow<Function>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_OBJECT_METHOD_PROPERTY_VALUE)
+                as *mut ArenaRow<Function>),
+        ) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -434,19 +448,19 @@ unsafe fn walk_property_key<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_property_key(&mut *node, ctx);
     match &mut *node {
         PropertyKey::StaticIdentifier(node) => {
-            walk_identifier_name(traverser, (&mut **node) as *mut _, ctx)
+            walk_identifier_name(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         PropertyKey::StaticStringLiteral(node) => {
-            walk_string_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_string_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         PropertyKey::StaticNumericLiteral(node) => {
-            walk_numeric_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_numeric_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         PropertyKey::StaticBigIntLiteral(node) => {
-            walk_big_int_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_big_int_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         PropertyKey::PrivateIdentifier(node) => {
-            walk_private_identifier(traverser, (&mut **node) as *mut _, ctx)
+            walk_private_identifier(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         PropertyKey::BooleanLiteral(_)
         | PropertyKey::NullLiteral(_)
@@ -539,7 +553,7 @@ unsafe fn walk_tagged_template_expression<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TaggedTemplateExpressionTypeArguments);
-        walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_instantiation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::TaggedTemplateExpressionQuasi);
     walk_template_literal(
@@ -569,13 +583,13 @@ unsafe fn walk_member_expression<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_member_expression(&mut *node, ctx);
     match &mut *node {
         MemberExpression::ComputedMemberExpression(node) => {
-            walk_computed_member_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_computed_member_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         MemberExpression::StaticMemberExpression(node) => {
-            walk_static_member_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_static_member_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         MemberExpression::PrivateFieldExpression(node) => {
-            walk_private_field_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_private_field_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_member_expression(&mut *node, ctx);
@@ -676,7 +690,7 @@ unsafe fn walk_call_expression<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::CallExpressionTypeArguments);
-        walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_instantiation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::CallExpressionArguments);
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_CALL_EXPRESSION_ARGUMENTS)
@@ -707,7 +721,7 @@ unsafe fn walk_new_expression<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::NewExpressionTypeArguments);
-        walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_instantiation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::NewExpressionArguments);
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_NEW_EXPRESSION_ARGUMENTS)
@@ -763,7 +777,7 @@ unsafe fn walk_argument<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_argument(&mut *node, ctx);
     match &mut *node {
         Argument::SpreadElement(node) => {
-            walk_spread_element(traverser, (&mut **node) as *mut _, ctx)
+            walk_spread_element(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Argument::BooleanLiteral(_)
         | Argument::NullLiteral(_)
@@ -1011,19 +1025,19 @@ unsafe fn walk_simple_assignment_target<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_simple_assignment_target(&mut *node, ctx);
     match &mut *node {
         SimpleAssignmentTarget::AssignmentTargetIdentifier(node) => {
-            walk_identifier_reference(traverser, (&mut **node) as *mut _, ctx)
+            walk_identifier_reference(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         SimpleAssignmentTarget::TSAsExpression(node) => {
-            walk_ts_as_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_as_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         SimpleAssignmentTarget::TSSatisfiesExpression(node) => {
-            walk_ts_satisfies_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_satisfies_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         SimpleAssignmentTarget::TSNonNullExpression(node) => {
-            walk_ts_non_null_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_non_null_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         SimpleAssignmentTarget::TSTypeAssertion(node) => {
-            walk_ts_type_assertion(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_type_assertion(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         SimpleAssignmentTarget::ComputedMemberExpression(_)
         | SimpleAssignmentTarget::StaticMemberExpression(_)
@@ -1042,10 +1056,10 @@ unsafe fn walk_assignment_target_pattern<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_assignment_target_pattern(&mut *node, ctx);
     match &mut *node {
         AssignmentTargetPattern::ArrayAssignmentTarget(node) => {
-            walk_array_assignment_target(traverser, (&mut **node) as *mut _, ctx)
+            walk_array_assignment_target(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         AssignmentTargetPattern::ObjectAssignmentTarget(node) => {
-            walk_object_assignment_target(traverser, (&mut **node) as *mut _, ctx)
+            walk_object_assignment_target(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_assignment_target_pattern(&mut *node, ctx);
@@ -1069,7 +1083,7 @@ unsafe fn walk_array_assignment_target<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<AssignmentTargetRest>>)
     {
         ctx.retag_stack(AncestorType::ArrayAssignmentTargetRest);
-        walk_assignment_target_rest(traverser, (&mut **field) as *mut _, ctx);
+        walk_assignment_target_rest(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_array_assignment_target(&mut *node, ctx);
@@ -1094,7 +1108,7 @@ unsafe fn walk_object_assignment_target<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<AssignmentTargetRest>>)
     {
         ctx.retag_stack(AncestorType::ObjectAssignmentTargetRest);
-        walk_assignment_target_rest(traverser, (&mut **field) as *mut _, ctx);
+        walk_assignment_target_rest(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_object_assignment_target(&mut *node, ctx);
@@ -1127,7 +1141,7 @@ unsafe fn walk_array_assignment_target_element<'a, State, Tr: Traverse<'a, State
     traverser.enter_array_assignment_target_element(&mut *node, ctx);
     match &mut *node {
         ArrayAssignmentTargetElement::Elision(node) => {
-            walk_elision(traverser, (&mut **node) as *mut _, ctx)
+            walk_elision(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ArrayAssignmentTargetElement::AssignmentTargetWithDefault(_)
         | ArrayAssignmentTargetElement::AssignmentTargetIdentifier(_)
@@ -1154,7 +1168,7 @@ unsafe fn walk_assignment_target_maybe_default<'a, State, Tr: Traverse<'a, State
     traverser.enter_assignment_target_maybe_default(&mut *node, ctx);
     match &mut *node {
         AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(node) => {
-            walk_assignment_target_with_default(traverser, (&mut **node) as *mut _, ctx)
+            walk_assignment_target_with_default(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(_)
         | AssignmentTargetMaybeDefault::TSAsExpression(_)
@@ -1206,10 +1220,14 @@ unsafe fn walk_assignment_target_property<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_assignment_target_property(&mut *node, ctx);
     match &mut *node {
         AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(node) => {
-            walk_assignment_target_property_identifier(traverser, (&mut **node) as *mut _, ctx)
+            walk_assignment_target_property_identifier(
+                traverser,
+                ctx.rows.write(node) as *mut _,
+                ctx,
+            )
         }
         AssignmentTargetProperty::AssignmentTargetPropertyProperty(node) => {
-            walk_assignment_target_property_property(traverser, (&mut **node) as *mut _, ctx)
+            walk_assignment_target_property_property(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_assignment_target_property(&mut *node, ctx);
@@ -1338,10 +1356,10 @@ unsafe fn walk_chain_element<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_chain_element(&mut *node, ctx);
     match &mut *node {
         ChainElement::CallExpression(node) => {
-            walk_call_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_call_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ChainElement::TSNonNullExpression(node) => {
-            walk_ts_non_null_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_non_null_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ChainElement::ComputedMemberExpression(_)
         | ChainElement::StaticMemberExpression(_)
@@ -1379,56 +1397,58 @@ unsafe fn walk_statement<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_statement(&mut *node, ctx);
     match &mut *node {
         Statement::BlockStatement(node) => {
-            walk_block_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_block_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::BreakStatement(node) => {
-            walk_break_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_break_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::ContinueStatement(node) => {
-            walk_continue_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_continue_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::DebuggerStatement(node) => {
-            walk_debugger_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_debugger_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::DoWhileStatement(node) => {
-            walk_do_while_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_do_while_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::EmptyStatement(node) => {
-            walk_empty_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_empty_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::ExpressionStatement(node) => {
-            walk_expression_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_expression_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::ForInStatement(node) => {
-            walk_for_in_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_for_in_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::ForOfStatement(node) => {
-            walk_for_of_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_for_of_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::ForStatement(node) => {
-            walk_for_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_for_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        Statement::IfStatement(node) => walk_if_statement(traverser, (&mut **node) as *mut _, ctx),
+        Statement::IfStatement(node) => {
+            walk_if_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         Statement::LabeledStatement(node) => {
-            walk_labeled_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_labeled_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::ReturnStatement(node) => {
-            walk_return_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_return_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::SwitchStatement(node) => {
-            walk_switch_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_switch_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::ThrowStatement(node) => {
-            walk_throw_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_throw_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::TryStatement(node) => {
-            walk_try_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_try_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::WhileStatement(node) => {
-            walk_while_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_while_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::WithStatement(node) => {
-            walk_with_statement(traverser, (&mut **node) as *mut _, ctx)
+            walk_with_statement(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Statement::VariableDeclaration(_)
         | Statement::FunctionDeclaration(_)
@@ -1519,32 +1539,34 @@ unsafe fn walk_declaration<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_declaration(&mut *node, ctx);
     match &mut *node {
         Declaration::VariableDeclaration(node) => {
-            walk_variable_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_variable_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Declaration::FunctionDeclaration(node) => {
-            walk_function(traverser, (&mut **node) as *mut _, ctx)
+            walk_function(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        Declaration::ClassDeclaration(node) => walk_class(traverser, (&mut **node) as *mut _, ctx),
+        Declaration::ClassDeclaration(node) => {
+            walk_class(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         Declaration::TSTypeAliasDeclaration(node) => {
-            walk_ts_type_alias_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_type_alias_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Declaration::TSInterfaceDeclaration(node) => {
-            walk_ts_interface_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_interface_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Declaration::TSEnumDeclaration(node) => {
-            walk_ts_enum_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_enum_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Declaration::TSExternalModuleDeclaration(node) => {
-            walk_ts_external_module_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_external_module_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Declaration::TSNamespaceDeclaration(node) => {
-            walk_ts_namespace_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_namespace_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Declaration::TSGlobalDeclaration(node) => {
-            walk_ts_global_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_global_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         Declaration::TSImportEqualsDeclaration(node) => {
-            walk_ts_import_equals_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_import_equals_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_declaration(&mut *node, ctx);
@@ -1587,7 +1609,7 @@ unsafe fn walk_variable_declarator<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::VariableDeclaratorTypeAnnotation);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_VARIABLE_DECLARATOR_INIT)
         as *mut Option<Expression>)
@@ -1755,7 +1777,7 @@ unsafe fn walk_for_statement_init<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_for_statement_init(&mut *node, ctx);
     match &mut *node {
         ForStatementInit::VariableDeclaration(node) => {
-            walk_variable_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_variable_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ForStatementInit::BooleanLiteral(_)
         | ForStatementInit::NullLiteral(_)
@@ -1852,7 +1874,7 @@ unsafe fn walk_for_statement_left<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_for_statement_left(&mut *node, ctx);
     match &mut *node {
         ForStatementLeft::VariableDeclaration(node) => {
-            walk_variable_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_variable_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ForStatementLeft::AssignmentTargetIdentifier(_)
         | ForStatementLeft::TSAsExpression(_)
@@ -2016,7 +2038,7 @@ unsafe fn walk_switch_statement<'a, State, Tr: Traverse<'a, State>>(
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_SWITCH_STATEMENT_CASES)
         as *mut ArenaVec<ArenaRow<SwitchCase>>)
     {
-        walk_switch_case(traverser, &mut **item as *mut _, ctx);
+        walk_switch_case(traverser, ctx.rows.write(item) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     ctx.set_current_scope_id(previous_scope_id);
@@ -2099,21 +2121,23 @@ unsafe fn walk_try_statement<'a, State, Tr: Traverse<'a, State>>(
     ));
     walk_block_statement(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TRY_STATEMENT_BLOCK)
-            as *mut ArenaRow<BlockStatement>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TRY_STATEMENT_BLOCK)
+                as *mut ArenaRow<BlockStatement>),
+        ) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_TRY_STATEMENT_HANDLER)
         as *mut Option<ArenaRow<CatchClause>>)
     {
         ctx.retag_stack(AncestorType::TryStatementHandler);
-        walk_catch_clause(traverser, (&mut **field) as *mut _, ctx);
+        walk_catch_clause(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_TRY_STATEMENT_FINALIZER)
         as *mut Option<ArenaRow<BlockStatement>>)
     {
         ctx.retag_stack(AncestorType::TryStatementFinalizer);
-        walk_block_statement(traverser, (&mut **field) as *mut _, ctx);
+        walk_block_statement(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_try_statement(&mut *node, ctx);
@@ -2143,8 +2167,10 @@ unsafe fn walk_catch_clause<'a, State, Tr: Traverse<'a, State>>(
     ctx.retag_stack(AncestorType::CatchClauseBody);
     walk_block_statement(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_CATCH_CLAUSE_BODY)
-            as *mut ArenaRow<BlockStatement>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_CATCH_CLAUSE_BODY)
+                as *mut ArenaRow<BlockStatement>),
+        ) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -2171,7 +2197,7 @@ unsafe fn walk_catch_parameter<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::CatchParameterTypeAnnotation);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_catch_parameter(&mut *node, ctx);
@@ -2194,16 +2220,16 @@ unsafe fn walk_binding_pattern<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_binding_pattern(&mut *node, ctx);
     match &mut *node {
         BindingPattern::BindingIdentifier(node) => {
-            walk_binding_identifier(traverser, (&mut **node) as *mut _, ctx)
+            walk_binding_identifier(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         BindingPattern::ObjectPattern(node) => {
-            walk_object_pattern(traverser, (&mut **node) as *mut _, ctx)
+            walk_object_pattern(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         BindingPattern::ArrayPattern(node) => {
-            walk_array_pattern(traverser, (&mut **node) as *mut _, ctx)
+            walk_array_pattern(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         BindingPattern::AssignmentPattern(node) => {
-            walk_assignment_pattern(traverser, (&mut **node) as *mut _, ctx)
+            walk_assignment_pattern(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_binding_pattern(&mut *node, ctx);
@@ -2251,7 +2277,7 @@ unsafe fn walk_object_pattern<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<BindingRestElement>>)
     {
         ctx.retag_stack(AncestorType::ObjectPatternRest);
-        walk_binding_rest_element(traverser, (&mut **field) as *mut _, ctx);
+        walk_binding_rest_element(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_object_pattern(&mut *node, ctx);
@@ -2299,7 +2325,7 @@ unsafe fn walk_array_pattern<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<BindingRestElement>>)
     {
         ctx.retag_stack(AncestorType::ArrayPatternRest);
-        walk_binding_rest_element(traverser, (&mut **field) as *mut _, ctx);
+        walk_binding_rest_element(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_array_pattern(&mut *node, ctx);
@@ -2312,7 +2338,9 @@ unsafe fn walk_array_pattern_element<'a, State, Tr: Traverse<'a, State>>(
 ) {
     traverser.enter_array_pattern_element(&mut *node, ctx);
     match &mut *node {
-        ArrayPatternElement::Elision(node) => walk_elision(traverser, (&mut **node) as *mut _, ctx),
+        ArrayPatternElement::Elision(node) => {
+            walk_elision(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         ArrayPatternElement::BindingIdentifier(_)
         | ArrayPatternElement::ObjectPattern(_)
         | ArrayPatternElement::ArrayPattern(_)
@@ -2369,32 +2397,34 @@ unsafe fn walk_function<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         ctx.retag_stack(AncestorType::FunctionTypeParameters);
-        walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_declaration(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FUNCTION_THIS_PARAM)
         as *mut Option<ArenaRow<TSThisParameter>>)
     {
         ctx.retag_stack(AncestorType::FunctionThisParam);
-        walk_ts_this_parameter(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_this_parameter(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::FunctionParams);
     walk_formal_parameters(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_FUNCTION_PARAMS)
-            as *mut ArenaRow<FormalParameters>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_FUNCTION_PARAMS)
+                as *mut ArenaRow<FormalParameters>),
+        ) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FUNCTION_RETURN_TYPE)
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::FunctionReturnType);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FUNCTION_BODY)
         as *mut Option<ArenaRow<FunctionBody>>)
     {
         ctx.retag_stack(AncestorType::FunctionBody);
-        walk_function_body(traverser, (&mut **field) as *mut _, ctx);
+        walk_function_body(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     ctx.set_current_scope_id(previous_scope_id);
@@ -2421,7 +2451,7 @@ unsafe fn walk_formal_parameters<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<FormalParameterRest>>)
     {
         ctx.retag_stack(AncestorType::FormalParametersRest);
-        walk_formal_parameter_rest(traverser, (&mut **field) as *mut _, ctx);
+        walk_formal_parameter_rest(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_formal_parameters(&mut *node, ctx);
@@ -2452,13 +2482,13 @@ unsafe fn walk_formal_parameter<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::FormalParameterTypeAnnotation);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FORMAL_PARAMETER_INITIALIZER)
         as *mut Option<ArenaRow<Expression>>)
     {
         ctx.retag_stack(AncestorType::FormalParameterInitializer);
-        walk_expression(traverser, (&mut **field) as *mut _, ctx);
+        walk_expression(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_formal_parameter(&mut *node, ctx);
@@ -2490,7 +2520,7 @@ unsafe fn walk_formal_parameter_rest<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::FormalParameterRestTypeAnnotation);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_formal_parameter_rest(&mut *node, ctx);
@@ -2529,7 +2559,7 @@ unsafe fn walk_arrow_function_body<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_arrow_function_body(&mut *node, ctx);
     match &mut *node {
         ArrowFunctionBody::FunctionBody(node) => {
-            walk_function_body(traverser, (&mut **node) as *mut _, ctx)
+            walk_function_body(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ArrowFunctionBody::BooleanLiteral(_)
         | ArrowFunctionBody::NullLiteral(_)
@@ -2605,13 +2635,15 @@ unsafe fn walk_arrow_function_expression<'a, State, Tr: Traverse<'a, State>>(
         .add(ancestor::OFFSET_ARROW_FUNCTION_EXPRESSION_TYPE_PARAMETERS)
         as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
-        walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_declaration(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::ArrowFunctionExpressionParams);
     walk_formal_parameters(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_ARROW_FUNCTION_EXPRESSION_PARAMS)
-            as *mut ArenaRow<FormalParameters>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_ARROW_FUNCTION_EXPRESSION_PARAMS)
+                as *mut ArenaRow<FormalParameters>),
+        ) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8)
@@ -2619,7 +2651,7 @@ unsafe fn walk_arrow_function_expression<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::ArrowFunctionExpressionReturnType);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::ArrowFunctionExpressionBody);
     walk_arrow_function_body(
@@ -2682,7 +2714,7 @@ unsafe fn walk_class<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         ctx.retag_stack(AncestorType::ClassTypeParameters);
-        walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_declaration(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) =
         &mut *((node as *mut u8).add(ancestor::OFFSET_CLASS_HERITAGE) as *mut Option<ClassHeritage>)
@@ -2699,8 +2731,9 @@ unsafe fn walk_class<'a, State, Tr: Traverse<'a, State>>(
     ctx.retag_stack(AncestorType::ClassBody);
     walk_class_body(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_CLASS_BODY) as *mut ArenaRow<ClassBody>))
-            as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_CLASS_BODY) as *mut ArenaRow<ClassBody>),
+        ) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -2727,7 +2760,7 @@ unsafe fn walk_class_heritage<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::ClassHeritageTypeArguments);
-        walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_instantiation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_class_heritage(&mut *node, ctx);
@@ -2758,19 +2791,19 @@ unsafe fn walk_class_element<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_class_element(&mut *node, ctx);
     match &mut *node {
         ClassElement::StaticBlock(node) => {
-            walk_static_block(traverser, (&mut **node) as *mut _, ctx)
+            walk_static_block(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ClassElement::MethodDefinition(node) => {
-            walk_method_definition(traverser, (&mut **node) as *mut _, ctx)
+            walk_method_definition(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ClassElement::PropertyDefinition(node) => {
-            walk_property_definition(traverser, (&mut **node) as *mut _, ctx)
+            walk_property_definition(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ClassElement::AccessorProperty(node) => {
-            walk_accessor_property(traverser, (&mut **node) as *mut _, ctx)
+            walk_accessor_property(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ClassElement::TSIndexSignature(node) => {
-            walk_ts_index_signature(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_index_signature(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_class_element(&mut *node, ctx);
@@ -2799,8 +2832,10 @@ unsafe fn walk_method_definition<'a, State, Tr: Traverse<'a, State>>(
     ctx.retag_stack(AncestorType::MethodDefinitionValue);
     walk_function(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_METHOD_DEFINITION_VALUE)
-            as *mut ArenaRow<Function>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_METHOD_DEFINITION_VALUE)
+                as *mut ArenaRow<Function>),
+        ) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -2832,7 +2867,7 @@ unsafe fn walk_property_definition<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::PropertyDefinitionTypeAnnotation);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_PROPERTY_DEFINITION_VALUE)
         as *mut Option<Expression>)
@@ -2891,28 +2926,28 @@ unsafe fn walk_module_declaration<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_module_declaration(&mut *node, ctx);
     match &mut *node {
         ModuleDeclaration::ImportDeclaration(node) => {
-            walk_import_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_import_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ModuleDeclaration::ExportAllDeclaration(node) => {
-            walk_export_all_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_export_all_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ModuleDeclaration::ExportDefaultDeclaration(node) => {
-            walk_export_default_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_export_default_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ModuleDeclaration::ExportDeclaration(node) => {
-            walk_export_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_export_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ModuleDeclaration::ExportNamedDeclaration(node) => {
-            walk_export_named_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_export_named_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ModuleDeclaration::ExportFromDeclaration(node) => {
-            walk_export_from_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_export_from_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ModuleDeclaration::TSExportAssignment(node) => {
-            walk_ts_export_assignment(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_export_assignment(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ModuleDeclaration::TSNamespaceExportDeclaration(node) => {
-            walk_ts_namespace_export_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_namespace_export_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_module_declaration(&mut *node, ctx);
@@ -2943,7 +2978,7 @@ unsafe fn walk_accessor_property<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::AccessorPropertyTypeAnnotation);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_ACCESSOR_PROPERTY_VALUE)
         as *mut Option<Expression>)
@@ -3007,7 +3042,7 @@ unsafe fn walk_import_declaration<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<WithClause>>)
     {
         ctx.retag_stack(AncestorType::ImportDeclarationWithClause);
-        walk_with_clause(traverser, (&mut **field) as *mut _, ctx);
+        walk_with_clause(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_import_declaration(&mut *node, ctx);
@@ -3021,13 +3056,13 @@ unsafe fn walk_import_declaration_specifier<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_import_declaration_specifier(&mut *node, ctx);
     match &mut *node {
         ImportDeclarationSpecifier::ImportSpecifier(node) => {
-            walk_import_specifier(traverser, (&mut **node) as *mut _, ctx)
+            walk_import_specifier(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ImportDeclarationSpecifier::ImportDefaultSpecifier(node) => {
-            walk_import_default_specifier(traverser, (&mut **node) as *mut _, ctx)
+            walk_import_default_specifier(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ImportDeclarationSpecifier::ImportNamespaceSpecifier(node) => {
-            walk_import_namespace_specifier(traverser, (&mut **node) as *mut _, ctx)
+            walk_import_namespace_specifier(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_import_declaration_specifier(&mut *node, ctx);
@@ -3216,7 +3251,7 @@ unsafe fn walk_export_from_declaration<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<WithClause>>)
     {
         ctx.retag_stack(AncestorType::ExportFromDeclarationWithClause);
-        walk_with_clause(traverser, (&mut **field) as *mut _, ctx);
+        walk_with_clause(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_export_from_declaration(&mut *node, ctx);
@@ -3267,7 +3302,7 @@ unsafe fn walk_export_all_declaration<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<WithClause>>)
     {
         ctx.retag_stack(AncestorType::ExportAllDeclarationWithClause);
-        walk_with_clause(traverser, (&mut **field) as *mut _, ctx);
+        walk_with_clause(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_export_all_declaration(&mut *node, ctx);
@@ -3305,13 +3340,13 @@ unsafe fn walk_export_default_declaration_kind<'a, State, Tr: Traverse<'a, State
     traverser.enter_export_default_declaration_kind(&mut *node, ctx);
     match &mut *node {
         ExportDefaultDeclarationKind::FunctionDeclaration(node) => {
-            walk_function(traverser, (&mut **node) as *mut _, ctx)
+            walk_function(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ExportDefaultDeclarationKind::ClassDeclaration(node) => {
-            walk_class(traverser, (&mut **node) as *mut _, ctx)
+            walk_class(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ExportDefaultDeclarationKind::TSInterfaceDeclaration(node) => {
-            walk_ts_interface_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_interface_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         ExportDefaultDeclarationKind::BooleanLiteral(_)
         | ExportDefaultDeclarationKind::NullLiteral(_)
@@ -3472,8 +3507,10 @@ unsafe fn walk_jsx_element<'a, State, Tr: Traverse<'a, State>>(
     ));
     walk_jsx_opening_element(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_JSX_ELEMENT_OPENING_ELEMENT)
-            as *mut ArenaRow<JSXOpeningElement>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_JSX_ELEMENT_OPENING_ELEMENT)
+                as *mut ArenaRow<JSXOpeningElement>),
+        ) as *mut _,
         ctx,
     );
     ctx.retag_stack(AncestorType::JSXElementChildren);
@@ -3486,7 +3523,7 @@ unsafe fn walk_jsx_element<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<JSXClosingElement>>)
     {
         ctx.retag_stack(AncestorType::JSXElementClosingElement);
-        walk_jsx_closing_element(traverser, (&mut **field) as *mut _, ctx);
+        walk_jsx_closing_element(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_jsx_element(&mut *node, ctx);
@@ -3511,7 +3548,7 @@ unsafe fn walk_jsx_opening_element<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::JSXOpeningElementTypeArguments);
-        walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_instantiation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::JSXOpeningElementAttributes);
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_JSX_OPENING_ELEMENT_ATTRIBUTES)
@@ -3599,19 +3636,19 @@ unsafe fn walk_jsx_element_name<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_jsx_element_name(&mut *node, ctx);
     match &mut *node {
         JSXElementName::Identifier(node) => {
-            walk_jsx_identifier(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_identifier(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXElementName::IdentifierReference(node) => {
-            walk_identifier_reference(traverser, (&mut **node) as *mut _, ctx)
+            walk_identifier_reference(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXElementName::NamespacedName(node) => {
-            walk_jsx_namespaced_name(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_namespaced_name(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXElementName::MemberExpression(node) => {
-            walk_jsx_member_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_member_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXElementName::ThisExpression(node) => {
-            walk_this_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_this_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_jsx_element_name(&mut *node, ctx);
@@ -3675,13 +3712,13 @@ unsafe fn walk_jsx_member_expression_object<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_jsx_member_expression_object(&mut *node, ctx);
     match &mut *node {
         JSXMemberExpressionObject::IdentifierReference(node) => {
-            walk_identifier_reference(traverser, (&mut **node) as *mut _, ctx)
+            walk_identifier_reference(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXMemberExpressionObject::MemberExpression(node) => {
-            walk_jsx_member_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_member_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXMemberExpressionObject::ThisExpression(node) => {
-            walk_this_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_this_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_jsx_member_expression_object(&mut *node, ctx);
@@ -3714,7 +3751,7 @@ unsafe fn walk_jsx_expression<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_jsx_expression(&mut *node, ctx);
     match &mut *node {
         JSXExpression::EmptyExpression(node) => {
-            walk_jsx_empty_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_empty_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXExpression::BooleanLiteral(_)
         | JSXExpression::NullLiteral(_)
@@ -3783,10 +3820,10 @@ unsafe fn walk_jsx_attribute_item<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_jsx_attribute_item(&mut *node, ctx);
     match &mut *node {
         JSXAttributeItem::Attribute(node) => {
-            walk_jsx_attribute(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_attribute(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXAttributeItem::SpreadAttribute(node) => {
-            walk_jsx_spread_attribute(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_spread_attribute(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_jsx_attribute_item(&mut *node, ctx);
@@ -3843,10 +3880,10 @@ unsafe fn walk_jsx_attribute_name<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_jsx_attribute_name(&mut *node, ctx);
     match &mut *node {
         JSXAttributeName::Identifier(node) => {
-            walk_jsx_identifier(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_identifier(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXAttributeName::NamespacedName(node) => {
-            walk_jsx_namespaced_name(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_namespaced_name(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_jsx_attribute_name(&mut *node, ctx);
@@ -3860,16 +3897,16 @@ unsafe fn walk_jsx_attribute_value<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_jsx_attribute_value(&mut *node, ctx);
     match &mut *node {
         JSXAttributeValue::StringLiteral(node) => {
-            walk_string_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_string_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXAttributeValue::ExpressionContainer(node) => {
-            walk_jsx_expression_container(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_expression_container(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXAttributeValue::Element(node) => {
-            walk_jsx_element(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_element(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         JSXAttributeValue::Fragment(node) => {
-            walk_jsx_fragment(traverser, (&mut **node) as *mut _, ctx)
+            walk_jsx_fragment(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_jsx_attribute_value(&mut *node, ctx);
@@ -3891,13 +3928,17 @@ unsafe fn walk_jsx_child<'a, State, Tr: Traverse<'a, State>>(
 ) {
     traverser.enter_jsx_child(&mut *node, ctx);
     match &mut *node {
-        JSXChild::Text(node) => walk_jsx_text(traverser, (&mut **node) as *mut _, ctx),
-        JSXChild::Element(node) => walk_jsx_element(traverser, (&mut **node) as *mut _, ctx),
-        JSXChild::Fragment(node) => walk_jsx_fragment(traverser, (&mut **node) as *mut _, ctx),
-        JSXChild::ExpressionContainer(node) => {
-            walk_jsx_expression_container(traverser, (&mut **node) as *mut _, ctx)
+        JSXChild::Text(node) => walk_jsx_text(traverser, ctx.rows.write(node) as *mut _, ctx),
+        JSXChild::Element(node) => walk_jsx_element(traverser, ctx.rows.write(node) as *mut _, ctx),
+        JSXChild::Fragment(node) => {
+            walk_jsx_fragment(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        JSXChild::Spread(node) => walk_jsx_spread_child(traverser, (&mut **node) as *mut _, ctx),
+        JSXChild::ExpressionContainer(node) => {
+            walk_jsx_expression_container(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
+        JSXChild::Spread(node) => {
+            walk_jsx_spread_child(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
     }
     traverser.exit_jsx_child(&mut *node, ctx);
 }
@@ -3942,7 +3983,7 @@ unsafe fn walk_ts_this_parameter<'a, State, Tr: Traverse<'a, State>>(
         .add(ancestor::OFFSET_TS_THIS_PARAMETER_TYPE_ANNOTATION)
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_ts_this_parameter(&mut *node, ctx);
@@ -3990,7 +4031,7 @@ unsafe fn walk_ts_enum_body<'a, State, Tr: Traverse<'a, State>>(
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_TS_ENUM_BODY_MEMBERS)
         as *mut ArenaVec<ArenaRow<TSEnumMember>>)
     {
-        walk_ts_enum_member(traverser, &mut **item as *mut _, ctx);
+        walk_ts_enum_member(traverser, ctx.rows.write(item) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     ctx.set_current_scope_id(previous_scope_id);
@@ -4028,16 +4069,16 @@ unsafe fn walk_ts_enum_member_name<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_ts_enum_member_name(&mut *node, ctx);
     match &mut *node {
         TSEnumMemberName::Identifier(node) => {
-            walk_identifier_name(traverser, (&mut **node) as *mut _, ctx)
+            walk_identifier_name(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSEnumMemberName::String(node) => {
-            walk_string_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_string_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSEnumMemberName::ComputedString(node) => {
-            walk_string_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_string_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSEnumMemberName::ComputedTemplateString(node) => {
-            walk_template_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_template_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_ts_enum_member_name(&mut *node, ctx);
@@ -4087,22 +4128,22 @@ unsafe fn walk_ts_literal<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_ts_literal(&mut *node, ctx);
     match &mut *node {
         TSLiteral::BooleanLiteral(node) => {
-            walk_boolean_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_boolean_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSLiteral::NumericLiteral(node) => {
-            walk_numeric_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_numeric_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSLiteral::BigIntLiteral(node) => {
-            walk_big_int_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_big_int_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSLiteral::StringLiteral(node) => {
-            walk_string_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_string_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSLiteral::TemplateLiteral(node) => {
-            walk_template_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_template_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSLiteral::UnaryExpression(node) => {
-            walk_unary_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_unary_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_ts_literal(&mut *node, ctx);
@@ -4115,98 +4156,116 @@ unsafe fn walk_ts_type<'a, State, Tr: Traverse<'a, State>>(
 ) {
     traverser.enter_ts_type(&mut *node, ctx);
     match &mut *node {
-        TSType::TSAnyKeyword(node) => walk_ts_any_keyword(traverser, (&mut **node) as *mut _, ctx),
+        TSType::TSAnyKeyword(node) => {
+            walk_ts_any_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         TSType::TSBigIntKeyword(node) => {
-            walk_ts_big_int_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_big_int_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSBooleanKeyword(node) => {
-            walk_ts_boolean_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_boolean_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSIntrinsicKeyword(node) => {
-            walk_ts_intrinsic_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_intrinsic_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSNeverKeyword(node) => {
-            walk_ts_never_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_never_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSNullKeyword(node) => {
-            walk_ts_null_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_null_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSNumberKeyword(node) => {
-            walk_ts_number_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_number_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSObjectKeyword(node) => {
-            walk_ts_object_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_object_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSStringKeyword(node) => {
-            walk_ts_string_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_string_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSSymbolKeyword(node) => {
-            walk_ts_symbol_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_symbol_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSUndefinedKeyword(node) => {
-            walk_ts_undefined_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_undefined_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSUnknownKeyword(node) => {
-            walk_ts_unknown_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_unknown_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSVoidKeyword(node) => {
-            walk_ts_void_keyword(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_void_keyword(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        TSType::TSArrayType(node) => walk_ts_array_type(traverser, (&mut **node) as *mut _, ctx),
+        TSType::TSArrayType(node) => {
+            walk_ts_array_type(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         TSType::TSConditionalType(node) => {
-            walk_ts_conditional_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_conditional_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSConstructorType(node) => {
-            walk_ts_constructor_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_constructor_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSFunctionType(node) => {
-            walk_ts_function_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_function_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        TSType::TSImportType(node) => walk_ts_import_type(traverser, (&mut **node) as *mut _, ctx),
+        TSType::TSImportType(node) => {
+            walk_ts_import_type(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         TSType::TSIndexedAccessType(node) => {
-            walk_ts_indexed_access_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_indexed_access_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        TSType::TSInferType(node) => walk_ts_infer_type(traverser, (&mut **node) as *mut _, ctx),
+        TSType::TSInferType(node) => {
+            walk_ts_infer_type(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         TSType::TSIntersectionType(node) => {
-            walk_ts_intersection_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_intersection_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSLiteralType(node) => {
-            walk_ts_literal_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_literal_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        TSType::TSMappedType(node) => walk_ts_mapped_type(traverser, (&mut **node) as *mut _, ctx),
+        TSType::TSMappedType(node) => {
+            walk_ts_mapped_type(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         TSType::TSNamedTupleMember(node) => {
-            walk_ts_named_tuple_member(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_named_tuple_member(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSTemplateLiteralType(node) => {
-            walk_ts_template_literal_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_template_literal_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        TSType::TSThisType(node) => walk_ts_this_type(traverser, (&mut **node) as *mut _, ctx),
-        TSType::TSTupleType(node) => walk_ts_tuple_type(traverser, (&mut **node) as *mut _, ctx),
+        TSType::TSThisType(node) => {
+            walk_ts_this_type(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
+        TSType::TSTupleType(node) => {
+            walk_ts_tuple_type(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         TSType::TSTypeLiteral(node) => {
-            walk_ts_type_literal(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_type_literal(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSTypeOperatorType(node) => {
-            walk_ts_type_operator(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_type_operator(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::TSTypePredicate(node) => {
-            walk_ts_type_predicate(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_type_predicate(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        TSType::TSTypeQuery(node) => walk_ts_type_query(traverser, (&mut **node) as *mut _, ctx),
+        TSType::TSTypeQuery(node) => {
+            walk_ts_type_query(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         TSType::TSTypeReference(node) => {
-            walk_ts_type_reference(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_type_reference(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
-        TSType::TSUnionType(node) => walk_ts_union_type(traverser, (&mut **node) as *mut _, ctx),
+        TSType::TSUnionType(node) => {
+            walk_ts_union_type(traverser, ctx.rows.write(node) as *mut _, ctx)
+        }
         TSType::TSParenthesizedType(node) => {
-            walk_ts_parenthesized_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_parenthesized_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::JSDocNullableType(node) => {
-            walk_js_doc_nullable_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_js_doc_nullable_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::JSDocNonNullableType(node) => {
-            walk_js_doc_non_nullable_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_js_doc_non_nullable_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSType::JSDocUnknownType(node) => {
-            walk_js_doc_unknown_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_js_doc_unknown_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_ts_type(&mut *node, ctx);
@@ -4458,10 +4517,10 @@ unsafe fn walk_ts_tuple_element<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_ts_tuple_element(&mut *node, ctx);
     match &mut *node {
         TSTupleElement::TSOptionalType(node) => {
-            walk_ts_optional_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_optional_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSTupleElement::TSRestType(node) => {
-            walk_ts_rest_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_rest_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSTupleElement::TSAnyKeyword(_)
         | TSTupleElement::TSBigIntKeyword(_)
@@ -4649,7 +4708,7 @@ unsafe fn walk_ts_type_reference<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TSTypeReferenceTypeArguments);
-        walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_instantiation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_ts_type_reference(&mut *node, ctx);
@@ -4663,13 +4722,13 @@ unsafe fn walk_ts_type_name<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_ts_type_name(&mut *node, ctx);
     match &mut *node {
         TSTypeName::IdentifierReference(node) => {
-            walk_identifier_reference(traverser, (&mut **node) as *mut _, ctx)
+            walk_identifier_reference(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSTypeName::QualifiedName(node) => {
-            walk_ts_qualified_name(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_qualified_name(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSTypeName::ThisExpression(node) => {
-            walk_this_expression(traverser, (&mut **node) as *mut _, ctx)
+            walk_this_expression(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_ts_type_name(&mut *node, ctx);
@@ -4793,7 +4852,7 @@ unsafe fn walk_ts_type_alias_declaration<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         ctx.retag_stack(AncestorType::TSTypeAliasDeclarationTypeParameters);
-        walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_declaration(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::TSTypeAliasDeclarationTypeAnnotation);
     walk_ts_type(
@@ -4826,7 +4885,7 @@ unsafe fn walk_ts_class_implements<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TSClassImplementsTypeArguments);
-        walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_instantiation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_ts_class_implements(&mut *node, ctx);
@@ -4859,7 +4918,7 @@ unsafe fn walk_ts_interface_declaration<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         ctx.retag_stack(AncestorType::TSInterfaceDeclarationTypeParameters);
-        walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_declaration(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::TSInterfaceDeclarationExtends);
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_TS_INTERFACE_DECLARATION_EXTENDS)
@@ -4870,8 +4929,10 @@ unsafe fn walk_ts_interface_declaration<'a, State, Tr: Traverse<'a, State>>(
     ctx.retag_stack(AncestorType::TSInterfaceDeclarationBody);
     walk_ts_interface_body(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_INTERFACE_DECLARATION_BODY)
-            as *mut ArenaRow<TSInterfaceBody>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TS_INTERFACE_DECLARATION_BODY)
+                as *mut ArenaRow<TSInterfaceBody>),
+        ) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -4916,7 +4977,7 @@ unsafe fn walk_ts_property_signature<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::TSPropertySignatureTypeAnnotation);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_ts_property_signature(&mut *node, ctx);
@@ -4930,19 +4991,19 @@ unsafe fn walk_ts_signature<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_ts_signature(&mut *node, ctx);
     match &mut *node {
         TSSignature::TSIndexSignature(node) => {
-            walk_ts_index_signature(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_index_signature(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSSignature::TSPropertySignature(node) => {
-            walk_ts_property_signature(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_property_signature(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSSignature::TSCallSignatureDeclaration(node) => {
-            walk_ts_call_signature_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_call_signature_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSSignature::TSConstructSignatureDeclaration(node) => {
-            walk_ts_construct_signature_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_construct_signature_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSSignature::TSMethodSignature(node) => {
-            walk_ts_method_signature(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_method_signature(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_ts_signature(&mut *node, ctx);
@@ -4966,8 +5027,10 @@ unsafe fn walk_ts_index_signature<'a, State, Tr: Traverse<'a, State>>(
     ctx.retag_stack(AncestorType::TSIndexSignatureTypeAnnotation);
     walk_ts_type_annotation(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_INDEX_SIGNATURE_TYPE_ANNOTATION)
-            as *mut ArenaRow<TSTypeAnnotation>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TS_INDEX_SIGNATURE_TYPE_ANNOTATION)
+                as *mut ArenaRow<TSTypeAnnotation>),
+        ) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -4994,20 +5057,22 @@ unsafe fn walk_ts_call_signature_declaration<'a, State, Tr: Traverse<'a, State>>
         .add(ancestor::OFFSET_TS_CALL_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
         as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
-        walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_declaration(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_CALL_SIGNATURE_DECLARATION_THIS_PARAM)
         as *mut Option<ArenaRow<TSThisParameter>>)
     {
         ctx.retag_stack(AncestorType::TSCallSignatureDeclarationThisParam);
-        walk_ts_this_parameter(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_this_parameter(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::TSCallSignatureDeclarationParams);
     walk_formal_parameters(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_CALL_SIGNATURE_DECLARATION_PARAMS)
-            as *mut ArenaRow<FormalParameters>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TS_CALL_SIGNATURE_DECLARATION_PARAMS)
+                as *mut ArenaRow<FormalParameters>),
+        ) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8)
@@ -5015,7 +5080,7 @@ unsafe fn walk_ts_call_signature_declaration<'a, State, Tr: Traverse<'a, State>>
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::TSCallSignatureDeclarationReturnType);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     ctx.set_current_scope_id(previous_scope_id);
@@ -5047,20 +5112,22 @@ unsafe fn walk_ts_method_signature<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         ctx.retag_stack(AncestorType::TSMethodSignatureTypeParameters);
-        walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_declaration(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_METHOD_SIGNATURE_THIS_PARAM)
         as *mut Option<ArenaRow<TSThisParameter>>)
     {
         ctx.retag_stack(AncestorType::TSMethodSignatureThisParam);
-        walk_ts_this_parameter(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_this_parameter(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::TSMethodSignatureParams);
     walk_formal_parameters(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_METHOD_SIGNATURE_PARAMS)
-            as *mut ArenaRow<FormalParameters>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TS_METHOD_SIGNATURE_PARAMS)
+                as *mut ArenaRow<FormalParameters>),
+        ) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8)
@@ -5068,7 +5135,7 @@ unsafe fn walk_ts_method_signature<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::TSMethodSignatureReturnType);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     ctx.set_current_scope_id(previous_scope_id);
@@ -5095,13 +5162,15 @@ unsafe fn walk_ts_construct_signature_declaration<'a, State, Tr: Traverse<'a, St
         .add(ancestor::OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
         as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
-        walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_declaration(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::TSConstructSignatureDeclarationParams);
     walk_formal_parameters(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_PARAMS)
-            as *mut ArenaRow<FormalParameters>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_PARAMS)
+                as *mut ArenaRow<FormalParameters>),
+        ) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8)
@@ -5109,7 +5178,7 @@ unsafe fn walk_ts_construct_signature_declaration<'a, State, Tr: Traverse<'a, St
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::TSConstructSignatureDeclarationReturnType);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     ctx.set_current_scope_id(previous_scope_id);
@@ -5127,8 +5196,10 @@ unsafe fn walk_ts_index_signature_name<'a, State, Tr: Traverse<'a, State>>(
     ));
     walk_ts_type_annotation(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_INDEX_SIGNATURE_NAME_TYPE_ANNOTATION)
-            as *mut ArenaRow<TSTypeAnnotation>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TS_INDEX_SIGNATURE_NAME_TYPE_ANNOTATION)
+                as *mut ArenaRow<TSTypeAnnotation>),
+        ) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -5154,7 +5225,7 @@ unsafe fn walk_ts_interface_heritage<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TSInterfaceHeritageTypeArguments);
-        walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_instantiation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_ts_interface_heritage(&mut *node, ctx);
@@ -5180,7 +5251,7 @@ unsafe fn walk_ts_type_predicate<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::TSTypePredicateTypeAnnotation);
-        walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_annotation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_ts_type_predicate(&mut *node, ctx);
@@ -5194,10 +5265,10 @@ unsafe fn walk_ts_type_predicate_name<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_ts_type_predicate_name(&mut *node, ctx);
     match &mut *node {
         TSTypePredicateName::Identifier(node) => {
-            walk_identifier_name(traverser, (&mut **node) as *mut _, ctx)
+            walk_identifier_name(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSTypePredicateName::This(node) => {
-            walk_ts_this_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_this_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_ts_type_predicate_name(&mut *node, ctx);
@@ -5223,7 +5294,7 @@ unsafe fn walk_ts_external_module_declaration<'a, State, Tr: Traverse<'a, State>
         as *mut Option<ArenaRow<WithClause>>)
     {
         ctx.retag_stack(AncestorType::TSExternalModuleDeclarationAttributes);
-        walk_with_clause(traverser, (&mut **field) as *mut _, ctx);
+        walk_with_clause(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     let previous_scope_id = ctx.current_scope_id();
     let current_scope_id = (*((node as *mut u8)
@@ -5241,7 +5312,7 @@ unsafe fn walk_ts_external_module_declaration<'a, State, Tr: Traverse<'a, State>
         as *mut Option<ArenaRow<TSModuleBlock>>)
     {
         ctx.retag_stack(AncestorType::TSExternalModuleDeclarationBody);
-        walk_ts_module_block(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_module_block(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     ctx.set_current_scope_id(previous_scope_id);
@@ -5298,10 +5369,10 @@ unsafe fn walk_ts_namespace_declaration_body<'a, State, Tr: Traverse<'a, State>>
     traverser.enter_ts_namespace_declaration_body(&mut *node, ctx);
     match &mut *node {
         TSNamespaceDeclarationBody::TSNamespaceDeclaration(node) => {
-            walk_ts_namespace_declaration(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_namespace_declaration(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSNamespaceDeclarationBody::TSModuleBlock(node) => {
-            walk_ts_module_block(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_module_block(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_ts_namespace_declaration_body(&mut *node, ctx);
@@ -5392,8 +5463,10 @@ unsafe fn walk_ts_infer_type<'a, State, Tr: Traverse<'a, State>>(
     ));
     walk_ts_type_parameter(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_INFER_TYPE_TYPE_PARAMETER)
-            as *mut ArenaRow<TSTypeParameter>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TS_INFER_TYPE_TYPE_PARAMETER)
+                as *mut ArenaRow<TSTypeParameter>),
+        ) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -5418,7 +5491,7 @@ unsafe fn walk_ts_type_query<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TSTypeQueryTypeArguments);
-        walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_instantiation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_ts_type_query(&mut *node, ctx);
@@ -5432,7 +5505,7 @@ unsafe fn walk_ts_type_query_expr_name<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_ts_type_query_expr_name(&mut *node, ctx);
     match &mut *node {
         TSTypeQueryExprName::TSImportType(node) => {
-            walk_ts_import_type(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_import_type(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSTypeQueryExprName::IdentifierReference(_)
         | TSTypeQueryExprName::QualifiedName(_)
@@ -5461,7 +5534,7 @@ unsafe fn walk_ts_import_type<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<ObjectExpression>>)
     {
         ctx.retag_stack(AncestorType::TSImportTypeOptions);
-        walk_object_expression(traverser, (&mut **field) as *mut _, ctx);
+        walk_object_expression(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_TS_IMPORT_TYPE_QUALIFIER)
         as *mut Option<TSImportTypeQualifier>)
@@ -5474,7 +5547,7 @@ unsafe fn walk_ts_import_type<'a, State, Tr: Traverse<'a, State>>(
         as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TSImportTypeTypeArguments);
-        walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_instantiation(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_ts_import_type(&mut *node, ctx);
@@ -5488,10 +5561,10 @@ unsafe fn walk_ts_import_type_qualifier<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_ts_import_type_qualifier(&mut *node, ctx);
     match &mut *node {
         TSImportTypeQualifier::Identifier(node) => {
-            walk_identifier_name(traverser, (&mut **node) as *mut _, ctx)
+            walk_identifier_name(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSImportTypeQualifier::QualifiedName(node) => {
-            walk_ts_import_type_qualified_name(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_import_type_qualified_name(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_ts_import_type_qualifier(&mut *node, ctx);
@@ -5542,26 +5615,30 @@ unsafe fn walk_ts_function_type<'a, State, Tr: Traverse<'a, State>>(
         .add(ancestor::OFFSET_TS_FUNCTION_TYPE_TYPE_PARAMETERS)
         as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
-        walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_declaration(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_TS_FUNCTION_TYPE_THIS_PARAM)
         as *mut Option<ArenaRow<TSThisParameter>>)
     {
         ctx.retag_stack(AncestorType::TSFunctionTypeThisParam);
-        walk_ts_this_parameter(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_this_parameter(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::TSFunctionTypeParams);
     walk_formal_parameters(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_FUNCTION_TYPE_PARAMS)
-            as *mut ArenaRow<FormalParameters>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TS_FUNCTION_TYPE_PARAMS)
+                as *mut ArenaRow<FormalParameters>),
+        ) as *mut _,
         ctx,
     );
     ctx.retag_stack(AncestorType::TSFunctionTypeReturnType);
     walk_ts_type_annotation(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_FUNCTION_TYPE_RETURN_TYPE)
-            as *mut ArenaRow<TSTypeAnnotation>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TS_FUNCTION_TYPE_RETURN_TYPE)
+                as *mut ArenaRow<TSTypeAnnotation>),
+        ) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -5588,20 +5665,24 @@ unsafe fn walk_ts_constructor_type<'a, State, Tr: Traverse<'a, State>>(
         .add(ancestor::OFFSET_TS_CONSTRUCTOR_TYPE_TYPE_PARAMETERS)
         as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
-        walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
+        walk_ts_type_parameter_declaration(traverser, ctx.rows.write(field) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::TSConstructorTypeParams);
     walk_formal_parameters(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_CONSTRUCTOR_TYPE_PARAMS)
-            as *mut ArenaRow<FormalParameters>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TS_CONSTRUCTOR_TYPE_PARAMS)
+                as *mut ArenaRow<FormalParameters>),
+        ) as *mut _,
         ctx,
     );
     ctx.retag_stack(AncestorType::TSConstructorTypeReturnType);
     walk_ts_type_annotation(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_CONSTRUCTOR_TYPE_RETURN_TYPE)
-            as *mut ArenaRow<TSTypeAnnotation>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8).add(ancestor::OFFSET_TS_CONSTRUCTOR_TYPE_RETURN_TYPE)
+                as *mut ArenaRow<TSTypeAnnotation>),
+        ) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -5784,13 +5865,13 @@ unsafe fn walk_ts_module_reference<'a, State, Tr: Traverse<'a, State>>(
     traverser.enter_ts_module_reference(&mut *node, ctx);
     match &mut *node {
         TSModuleReference::ExternalModuleReference(node) => {
-            walk_ts_external_module_reference(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_external_module_reference(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSModuleReference::IdentifierReference(node) => {
-            walk_identifier_reference(traverser, (&mut **node) as *mut _, ctx)
+            walk_identifier_reference(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
         TSModuleReference::QualifiedName(node) => {
-            walk_ts_qualified_name(traverser, (&mut **node) as *mut _, ctx)
+            walk_ts_qualified_name(traverser, ctx.rows.write(node) as *mut _, ctx)
         }
     }
     traverser.exit_ts_module_reference(&mut *node, ctx);
@@ -5907,8 +5988,11 @@ unsafe fn walk_ts_instantiation_expression<'a, State, Tr: Traverse<'a, State>>(
     ctx.retag_stack(AncestorType::TSInstantiationExpressionTypeArguments);
     walk_ts_type_parameter_instantiation(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_INSTANTIATION_EXPRESSION_TYPE_ARGUMENTS)
-            as *mut ArenaRow<TSTypeParameterInstantiation>)) as *mut _,
+        ctx.rows.write(
+            &mut *((node as *mut u8)
+                .add(ancestor::OFFSET_TS_INSTANTIATION_EXPRESSION_TYPE_ARGUMENTS)
+                as *mut ArenaRow<TSTypeParameterInstantiation>),
+        ) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);

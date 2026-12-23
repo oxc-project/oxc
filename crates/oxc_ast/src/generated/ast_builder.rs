@@ -103,6 +103,56 @@ impl<'a> Program<'a> {
 }
 
 impl<'a> Expression<'a> {
+    /// Borrow the storage context of this subtree's root.
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        match self {
+            Self::BooleanLiteral(row) => ArenaRow::context(row),
+            Self::NullLiteral(row) => ArenaRow::context(row),
+            Self::NumericLiteral(row) => ArenaRow::context(row),
+            Self::BigIntLiteral(row) => ArenaRow::context(row),
+            Self::RegExpLiteral(row) => ArenaRow::context(row),
+            Self::StringLiteral(row) => ArenaRow::context(row),
+            Self::TemplateLiteral(row) => ArenaRow::context(row),
+            Self::Identifier(row) => ArenaRow::context(row),
+            Self::Super(row) => ArenaRow::context(row),
+            Self::ArrayExpression(row) => ArenaRow::context(row),
+            Self::ArrowFunctionExpression(row) => ArenaRow::context(row),
+            Self::AssignmentExpression(row) => ArenaRow::context(row),
+            Self::AwaitExpression(row) => ArenaRow::context(row),
+            Self::BinaryExpression(row) => ArenaRow::context(row),
+            Self::CallExpression(row) => ArenaRow::context(row),
+            Self::ChainExpression(row) => ArenaRow::context(row),
+            Self::ClassExpression(row) => ArenaRow::context(row),
+            Self::ConditionalExpression(row) => ArenaRow::context(row),
+            Self::FunctionExpression(row) => ArenaRow::context(row),
+            Self::ImportExpression(row) => ArenaRow::context(row),
+            Self::LogicalExpression(row) => ArenaRow::context(row),
+            Self::NewExpression(row) => ArenaRow::context(row),
+            Self::ObjectExpression(row) => ArenaRow::context(row),
+            Self::ParenthesizedExpression(row) => ArenaRow::context(row),
+            Self::SequenceExpression(row) => ArenaRow::context(row),
+            Self::TaggedTemplateExpression(row) => ArenaRow::context(row),
+            Self::ThisExpression(row) => ArenaRow::context(row),
+            Self::UnaryExpression(row) => ArenaRow::context(row),
+            Self::UpdateExpression(row) => ArenaRow::context(row),
+            Self::YieldExpression(row) => ArenaRow::context(row),
+            Self::PrivateInExpression(row) => ArenaRow::context(row),
+            Self::ImportMeta(row) => ArenaRow::context(row),
+            Self::NewTarget(row) => ArenaRow::context(row),
+            Self::JSXElement(row) => ArenaRow::context(row),
+            Self::JSXFragment(row) => ArenaRow::context(row),
+            Self::TSAsExpression(row) => ArenaRow::context(row),
+            Self::TSSatisfiesExpression(row) => ArenaRow::context(row),
+            Self::TSTypeAssertion(row) => ArenaRow::context(row),
+            Self::TSNonNullExpression(row) => ArenaRow::context(row),
+            Self::TSInstantiationExpression(row) => ArenaRow::context(row),
+            Self::V8IntrinsicExpression(row) => ArenaRow::context(row),
+            Self::ComputedMemberExpression(row) => ArenaRow::context(row),
+            Self::StaticMemberExpression(row) => ArenaRow::context(row),
+            Self::PrivateFieldExpression(row) => ArenaRow::context(row),
+        }
+    }
+
     /// Build an [`Expression::BooleanLiteral`].
     ///
     /// This node contains a [`BooleanLiteral`] that will be stored in the memory arena.
@@ -8198,6 +8248,48 @@ impl<'a> ParenthesizedExpression<'a> {
 }
 
 impl<'a> Statement<'a> {
+    /// Borrow the storage context of this subtree's root.
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        match self {
+            Self::BlockStatement(row) => ArenaRow::context(row),
+            Self::BreakStatement(row) => ArenaRow::context(row),
+            Self::ContinueStatement(row) => ArenaRow::context(row),
+            Self::DebuggerStatement(row) => ArenaRow::context(row),
+            Self::DoWhileStatement(row) => ArenaRow::context(row),
+            Self::EmptyStatement(row) => ArenaRow::context(row),
+            Self::ExpressionStatement(row) => ArenaRow::context(row),
+            Self::ForInStatement(row) => ArenaRow::context(row),
+            Self::ForOfStatement(row) => ArenaRow::context(row),
+            Self::ForStatement(row) => ArenaRow::context(row),
+            Self::IfStatement(row) => ArenaRow::context(row),
+            Self::LabeledStatement(row) => ArenaRow::context(row),
+            Self::ReturnStatement(row) => ArenaRow::context(row),
+            Self::SwitchStatement(row) => ArenaRow::context(row),
+            Self::ThrowStatement(row) => ArenaRow::context(row),
+            Self::TryStatement(row) => ArenaRow::context(row),
+            Self::WhileStatement(row) => ArenaRow::context(row),
+            Self::WithStatement(row) => ArenaRow::context(row),
+            Self::VariableDeclaration(row) => ArenaRow::context(row),
+            Self::FunctionDeclaration(row) => ArenaRow::context(row),
+            Self::ClassDeclaration(row) => ArenaRow::context(row),
+            Self::TSTypeAliasDeclaration(row) => ArenaRow::context(row),
+            Self::TSInterfaceDeclaration(row) => ArenaRow::context(row),
+            Self::TSEnumDeclaration(row) => ArenaRow::context(row),
+            Self::TSExternalModuleDeclaration(row) => ArenaRow::context(row),
+            Self::TSNamespaceDeclaration(row) => ArenaRow::context(row),
+            Self::TSGlobalDeclaration(row) => ArenaRow::context(row),
+            Self::TSImportEqualsDeclaration(row) => ArenaRow::context(row),
+            Self::ImportDeclaration(row) => ArenaRow::context(row),
+            Self::ExportAllDeclaration(row) => ArenaRow::context(row),
+            Self::ExportDefaultDeclaration(row) => ArenaRow::context(row),
+            Self::ExportDeclaration(row) => ArenaRow::context(row),
+            Self::ExportNamedDeclaration(row) => ArenaRow::context(row),
+            Self::ExportFromDeclaration(row) => ArenaRow::context(row),
+            Self::TSExportAssignment(row) => ArenaRow::context(row),
+            Self::TSNamespaceExportDeclaration(row) => ArenaRow::context(row),
+        }
+    }
+
     /// Build a [`Statement::BlockStatement`].
     ///
     /// This node contains a [`BlockStatement`] that will be stored in the memory arena.

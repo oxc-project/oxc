@@ -9,7 +9,14 @@ use oxc_syntax::{
 
 use crate::{StaticPropertyName, ast::*};
 
-impl Program<'_> {
+impl<'a> Program<'a> {
+    /// Borrow a directory once at the start of a traversal. A program
+    /// assembled from multiple arenas can still contain foreign edges.
+    #[inline]
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.body.first().map_or_else(oxc_allocator::RowContext::default, Statement::row_context)
+    }
+
     /// Returns `true` if this program has no statements or directives.
     pub fn is_empty(&self) -> bool {
         self.body.is_empty() && self.directives.is_empty()

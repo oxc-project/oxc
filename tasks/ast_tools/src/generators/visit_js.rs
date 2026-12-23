@@ -254,6 +254,12 @@ fn generate_outputs(schema: &Schema) -> (TokenStream, TokenStream) {
         ///
         /// [`Visit`]: crate::Visit
         pub trait VisitJs<'a>: Sized {
+            /// Resolve children with the program's borrowed storage context.
+            #[inline]
+            fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+                oxc_allocator::RowContext::default()
+            }
+
             #[inline]
             fn enter_node(&mut self, kind: AstKind<'a>) {}
             #[inline]
@@ -343,6 +349,12 @@ fn generate_outputs(schema: &Schema) -> (TokenStream, TokenStream) {
         ///
         /// [`VisitMut`]: crate::VisitMut
         pub trait VisitJsMut<'a>: Sized {
+            /// Resolve children with the program's borrowed storage context.
+            #[inline]
+            fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+                oxc_allocator::RowContext::default()
+            }
+
             #[inline]
             fn enter_node(&mut self, kind: AstType) {}
             #[inline]
@@ -722,7 +734,15 @@ fn generate_vec_visitor(
         matches!(inner_type, TypeDef::Enum(enum_def) if enum_def.name() == "Argument");
 
     let gen_loop_body = |is_mut| {
-        if is_arguments_vec {
+        if vec_def.inner_type(schema).is_row() {
+            let access = if is_mut { quote!(write) } else { quote!(read) };
+            quote! {
+                let rows = visitor.row_context();
+                for el in it {
+                    visitor.#inner_visit_fn_ident(rows.#access(el));
+                }
+            }
+        } else if is_arguments_vec {
             let to_expression = if is_mut {
                 format_ident!("to_expression_mut")
             } else {

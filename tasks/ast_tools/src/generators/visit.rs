@@ -268,6 +268,12 @@ fn generate_output(
         ///@@line_break
         /// Syntax tree traversal
         pub trait #trait_ident<'a>: Sized {
+            /// Resolve children with the program's borrowed storage context.
+            #[inline]
+            fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+                oxc_allocator::RowContext::default()
+            }
+
             #[inline]
             fn enter_node(&mut self, kind: #ast_kind_or_type_ty) {}
             #[inline]
@@ -689,7 +695,15 @@ impl VisitBuilder<'_> {
             let visit_trait_ident = create_safe_ident(visit_trait_name);
             let is_mut = visit_trait_name == "VisitMut";
 
-            let loop_body = if is_arguments_vec {
+            let loop_body = if vec_def.inner_type(self.schema).is_row() {
+                let access = if is_mut { quote!(write) } else { quote!(read) };
+                quote! {
+                    let rows = visitor.row_context();
+                    for el in it {
+                        visitor.#inner_visit_fn_ident(rows.#access(el));
+                    }
+                }
+            } else if is_arguments_vec {
                 // Optimize for Vec<Argument> by directly dispatching to expression visitor
                 if is_mut {
                     quote! {
@@ -827,10 +841,15 @@ pub fn generate_visit_type<V: VisitorOutputs>(
             generate_visit_option(option_def, target, visit_args, field_ident, visitor, schema)
         }
         TypeDef::Row(row_def) => {
-            // `Box`es can be treated as transparent, as auto-deref handles it
+            let shared = target.generate_ref(false);
+            let exclusive = target.generate_ref(true);
+            let resolved = Target::Resolved(
+                quote!(#visitor.row_context().read(#shared)),
+                quote!(#visitor.row_context().write(#exclusive)),
+            );
             generate_visit_type(
                 row_def.inner_type(schema),
-                target,
+                &resolved,
                 visit_args,
                 field_ident,
                 visitor,
@@ -1071,6 +1090,7 @@ fn generate_visit_vec<V: VisitorOutputs>(
 ///
 /// Also used by generator for `ChildScopeCollector` visitor.
 pub enum Target {
+    Resolved(TokenStream, TokenStream),
     Reference(TokenStream),
     Property(TokenStream),
 }
@@ -1082,6 +1102,13 @@ impl Target {
     /// * Otherwise, return a refs - `&target` or `&mut target`.
     fn generate_ref(&self, is_mut: bool) -> TokenStream {
         match self {
+            Self::Resolved(read, write) => {
+                if is_mut {
+                    write.clone()
+                } else {
+                    read.clone()
+                }
+            }
             Self::Reference(ident) => ident.clone(),
             Self::Property(prop) => {
                 if is_mut {
@@ -1096,6 +1123,7 @@ impl Target {
     /// Get this [`Target`] without prepending `&` / `&mut`.
     fn as_tokens(&self) -> &TokenStream {
         match self {
+            Self::Resolved(read, _) => read,
             Self::Reference(ident) => ident,
             Self::Property(prop) => prop,
         }
