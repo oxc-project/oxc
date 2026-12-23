@@ -64,7 +64,7 @@ impl Lexer {
             events: boxed_array![0; BATCH_SLOTS],
             stage_pos: boxed_array![0; STAGE_CAP],
             stage_kind: boxed_array![0; STAGE_CAP],
-            state: LexState::default(),
+            state: LexState::new(cpu),
             cpu,
         }
     }
