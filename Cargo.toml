@@ -164,7 +164,6 @@ oxc_span = { version = "0.164.0", path = "crates/oxc_span" } # Source positions
 oxc_str = { version = "0.164.0", path = "crates/oxc_str" } # String types
 oxc_syntax = { version = "0.164.0", path = "crates/oxc_syntax" } # Syntax utilities
 oxc_transform_napi = { version = "0.164.0", path = "napi/transform" } # Node.js transformer binding
-oxc_transform_react_napi = { version = "0.164.0", path = "napi/transform-react" } # Node.js React Compiler binding
 oxc_transform_relay_napi = { version = "0.144.0", path = "napi/transform-relay" } # Node.js Relay transform binding
 oxc_transformer = { version = "0.164.0", path = "crates/oxc_transformer" } # Code transformation
 oxc_transformer_plugins = { version = "0.164.0", path = "crates/oxc_transformer_plugins" } # Transformer plugins
@@ -296,13 +295,7 @@ windows-sys = { version = "0.101.0" } # Windows API bindings
 zmij_ecma = "1.0.23" # Fast float formatting
 
 [workspace.metadata.cargo-shear]
-ignored = [
-  "oxc_transform_napi",
-  "oxc_transform_react_napi",
-  "oxc_transform_relay_napi",
-  "oxc_parser_napi",
-  "oxc_minify_napi",
-]
+ignored = ["oxc_transform_napi", "oxc_transform_relay_napi", "oxc_parser_napi", "oxc_minify_napi"]
 
 # `oxc_allocator` is both dogfooded here (workspace path) and published to crates.io.
 # External workspace-dependencies (e.g. `oxc-css-parser`) pull it from the registry,
