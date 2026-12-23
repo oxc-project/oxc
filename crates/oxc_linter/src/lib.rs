@@ -956,6 +956,10 @@ impl Linter {
             Err(LintFileFailure { message: error, timings }) => {
                 self.record_external_timings(rule_timing_store, external_rules, timings);
 
+                // All JS plugin diagnostics for this file are lost, including those from rules which
+                // did not throw, so we can't tell which directives would have suppressed one.
+                ctx_host.disable_directives().mark_all_disable_directives_used();
+
                 let message =
                     format!("Error running JS plugin.\nFile path: {path_string}\n{error}");
                 ctx_host.push_diagnostic(Message::new(
