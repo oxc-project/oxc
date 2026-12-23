@@ -78,7 +78,7 @@ pub use hash_set::{HashSet, HashSet as ArenaHashSet};
 #[cfg(feature = "pool")]
 pub use pool::*;
 pub use replace_with::ReplaceWith;
-pub use rows::{ArenaRow, RowId};
+pub use rows::{ArenaRow, RowId, RowView};
 pub use string_builder::{StringBuilder, StringBuilder as ArenaStringBuilder};
 pub use take_in::{Dummy, TakeIn};
 pub use vec::{Vec, Vec as ArenaVec};

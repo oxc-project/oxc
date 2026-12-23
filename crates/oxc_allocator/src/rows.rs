@@ -9,42 +9,92 @@ use std::{
     cell::Cell,
     fmt,
     marker::PhantomData,
+    num::NonZeroU32,
     ops::{Deref, DerefMut},
     ptr::NonNull,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicPtr, AtomicU32, Ordering},
+    },
 };
 
 use crate::{Allocator, Dummy, FromIn, GetAllocator, ReplaceWith};
 
-/// Typed byte index within a fixed-stride page. Only the owning handle can
-/// resolve it. This index is independent of the program's semantic node IDs.
+// A page key and a six-bit index fit in one word. Page keys are leased
+// to arenas, so handles can move between parents, outlive an allocator
+// move and be borrowed concurrently without any ambient "current arena".
+// The directory owns no AST data. Its leaves stay allocated at high water.
+const LEAF: usize = 1024;
+static DIRECTORY: [OnceLock<Box<[Entry]>>; 16384] = [const { OnceLock::new() }; 16384];
+static FREE: Mutex<Free> = Mutex::new(Free { head: 0, next: 1 });
+
+struct Free {
+    head: u32,
+    next: u32,
+}
+
+#[derive(Default)]
+struct Entry {
+    base: AtomicPtr<u8>,
+    previous: AtomicU32,
+    stride: AtomicU32,
+}
+
+#[inline]
+fn entry(key: u32) -> &'static Entry {
+    let i = key as usize;
+    &DIRECTORY[i / LEAF].get().unwrap()[i % LEAF]
+}
+
+/// Typed storage identity, valid only while its owner is live. Reset or
+/// dropping an arena may recycle page keys. Semantic IDs are independent.
 #[repr(transparent)]
-pub struct RowId<T>(u32, PhantomData<fn() -> T>);
+pub struct RowId<T>(NonZeroU32, PhantomData<fn() -> T>);
 
 impl<T> RowId<T> {
-    /// Offset in bytes from the page base.
+    /// Index of a slot within the borrowed page.
     #[inline]
-    pub const fn offset(self) -> u32 {
-        self.0
+    pub const fn slot(&self) -> u32 {
+        self.0.get() & 63
+    }
+
+    /// Directory key for this page.
+    #[inline]
+    pub const fn page(&self) -> u32 {
+        self.0.get() >> 6
     }
 }
 
-/// Unique owner of a row in an arena page. Moving the handle preserves node
-/// identity. Borrowing it gives access to exactly one row, never its siblings.
-///
-/// Four-byte packing lets the handle fit alongside an enum discriminant in
-/// 16 bytes on 64-bit platforms. The raw transfer readers use this layout.
-#[repr(C, packed(4))]
-pub struct ArenaRow<'a, T> {
+/// Borrowed view of a single initialized slot. The page context is acquired
+/// only during access and is never stored in an edge or a child list.
+pub struct RowView<'r, T> {
     base: NonNull<u8>,
+    index: usize,
+    borrow: PhantomData<&'r T>,
+}
+
+impl<'r, T> RowView<'r, T> {
+    #[inline]
+    fn pointer(self) -> NonNull<T> {
+        // SAFETY: only a live owner can construct a view. Insert initialized
+        // this slot in a page of T-sized strides with sufficient alignment.
+        unsafe { self.base.cast::<T>().add(self.index) }
+    }
+
+    /// Borrow the row for as long as its handle is borrowed.
+    #[inline]
+    pub fn get(self) -> &'r T {
+        // SAFETY: the borrow of the owner prevents mutation or removal.
+        unsafe { self.pointer().as_ref() }
+    }
+}
+
+/// Sole owner of a typed slot. No page or allocator pointer is stored here.
+#[repr(transparent)]
+pub struct ArenaRow<'a, T> {
     index: RowId<T>,
     marker: PhantomData<(&'a (), T)>,
 }
-
-// SAFETY: an owner can only access its own initialized slot. It has no access
-// to the allocator's append cursor or to any other slot on the same page.
-unsafe impl<T: Send> Send for ArenaRow<'_, T> {}
-// SAFETY: sharing a handle grants only shared access to its own T.
-unsafe impl<T: Sync> Sync for ArenaRow<'_, T> {}
 
 impl<'a, T> ArenaRow<'a, T> {
     /// Append a node to its layout class.
@@ -52,21 +102,27 @@ impl<'a, T> ArenaRow<'a, T> {
     pub fn new_in(value: T, allocator: &impl GetAllocator<'a>) -> Self {
         const { assert!(!std::mem::needs_drop::<T>(), "Cannot allocate Drop type in arena") };
         let allocator = allocator.allocator();
-        let (base, offset) = allocator.rows.insert(allocator, value);
-        Self { base: base.cast(), index: RowId(offset, PhantomData), marker: PhantomData }
+        let index = allocator.rows.insert(allocator, value);
+        Self { index, marker: PhantomData }
     }
 
-    /// Obtain a page-local index. Offsets may repeat across pages.
+    /// Inspect the ID without duplicating ownership.
     #[inline]
-    pub fn row_id(row: &Self) -> RowId<T> {
-        RowId(row.index.0, PhantomData)
+    pub fn row_id<'r>(row: &'r Self) -> &'r RowId<T> {
+        &row.index
+    }
+
+    /// Resolve an ID for the duration of a borrow.
+    #[inline]
+    pub fn view<'r>(row: &'r Self) -> RowView<'r, T> {
+        let page = entry(row.index.page());
+        let base = NonNull::new(page.base.load(Ordering::Acquire)).unwrap();
+        RowView { base, index: row.index.slot() as usize, borrow: PhantomData }
     }
 
     #[inline]
     pub(crate) fn resolve(&self) -> NonNull<T> {
-        // SAFETY: only insert constructs these pairs. A page cannot be
-        // released or reused for the lifetime of the owning handle.
-        unsafe { self.base.add(self.index.0 as usize).cast() }
+        Self::view(self).pointer()
     }
 
     /// Move the node out, consuming the sole handle to its slot.
@@ -81,8 +137,7 @@ impl<T> Deref for ArenaRow<'_, T> {
     type Target = T;
     #[inline]
     fn deref(&self) -> &T {
-        // SAFETY: this row was initialized before the handle was returned.
-        unsafe { self.resolve().as_ref() }
+        Self::view(self).get()
     }
 }
 
@@ -164,6 +219,7 @@ const CLASSES: usize = 32;
 #[derive(Clone, Copy)]
 struct Page {
     base: NonNull<u8>,
+    key: u32,
     next: u32,
     end: u32,
 }
@@ -175,12 +231,76 @@ unsafe impl Send for Page {}
 
 #[derive(Default)]
 pub struct Rows {
+    head: Cell<u32>,
+    count: Cell<usize>,
     extra: Cell<Option<Page>>,
     pages: [Cell<Option<Page>>; CLASSES],
 }
 
+impl Drop for Rows {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
+
 impl Rows {
+    fn register(&self, base: NonNull<u8>, stride: usize) -> u32 {
+        let mut free = FREE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let key = if free.head == 0 {
+            let key = free.next;
+            let leaf = &DIRECTORY[key as usize / LEAF];
+            leaf.get_or_init(|| (0..LEAF).map(|_| Entry::default()).collect());
+            free.next += 1;
+            key
+        } else {
+            let key = free.head;
+            free.head = entry(key).previous.load(Ordering::Relaxed);
+            key
+        };
+        drop(free);
+        let page = entry(key);
+        page.previous.store(self.head.replace(key), Ordering::Relaxed);
+        page.stride.store(u32::try_from(stride).unwrap_or(0), Ordering::Relaxed);
+        page.base.store(base.as_ptr(), Ordering::Release);
+        self.count.set(self.count.get() + 1);
+        key
+    }
+
+    // Export the directory alone. Rows and list entries retain their Rust IDs.
+    #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
+    pub(crate) fn export(&self, allocator: &Allocator) -> u32 {
+        let len = self.count.get();
+        let ptr = allocator.alloc_layout(Layout::array::<u32>(1 + len * 3).unwrap()).cast::<u32>();
+        let mut key = self.head.get();
+        // SAFETY: the allocation holds a length and exactly three words for
+        // each page. No row allocation or reset occurs during this loop.
+        unsafe {
+            ptr.write(u32::try_from(len).unwrap());
+            for i in 0..len {
+                let page = entry(key);
+                let record = ptr.add(1 + i * 3);
+                record.write(key);
+                record.add(1).write(page.base.load(Ordering::Acquire) as u32);
+                record.add(2).write(page.stride.load(Ordering::Relaxed));
+                key = page.previous.load(Ordering::Relaxed);
+            }
+        }
+        ptr.as_ptr() as u32
+    }
+
     pub(crate) fn clear(&self) {
+        let mut key = self.head.replace(0);
+        if key != 0 {
+            let mut free = FREE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            while key != 0 {
+                let page = entry(key);
+                page.base.store(std::ptr::null_mut(), Ordering::Release);
+                let previous = page.previous.swap(free.head, Ordering::Relaxed);
+                free.head = key;
+                key = previous;
+            }
+            self.count.set(0);
+        }
         self.extra.set(None);
         for page in &self.pages {
             page.set(None);
@@ -199,7 +319,7 @@ impl Rows {
                 let end = previous.map_or(256, |page| (page.end * 2).min(4096)).max(size);
                 let base =
                     allocator.alloc_layout(Layout::from_size_align(end as usize, 8).unwrap());
-                Page { base, next: 0, end }
+                Page { base, key: 0, next: 0, end }
             }
         };
         let start = page.next;
@@ -213,18 +333,19 @@ impl Rows {
     #[inline]
     pub(crate) const fn uses_page(layout: Layout) -> bool {
         let stride = layout.size();
-        stride > 0 && stride <= CLASSES * 8 && stride.is_multiple_of(8) && layout.align() <= 8
+        stride > 0 && stride <= CLASSES * 4 && stride.is_multiple_of(4) && layout.align() <= 8
     }
 
     #[inline]
-    pub(crate) fn insert<T>(&self, allocator: &Allocator, value: T) -> (NonNull<T>, u32) {
+    pub(crate) fn insert<T>(&self, allocator: &Allocator, value: T) -> RowId<T> {
         let stride = size_of::<T>();
-        // Eight-byte classes cover the common AST layouts. Values whose
+        // Four-byte classes cover the common AST layouts. Values whose
         // alignment cannot be served by this class get a single-row page.
         if !Self::uses_page(Layout::new::<T>()) {
-            return (NonNull::from(allocator.alloc(value)), 0);
+            let key = self.register(NonNull::from(allocator.alloc(value)).cast(), stride);
+            return RowId(NonZeroU32::new(key << 6).unwrap(), PhantomData);
         }
-        let cursor = &self.pages[stride / 8 - 1];
+        let cursor = &self.pages[stride / 4 - 1];
         let mut page = match cursor.get() {
             Some(page) if page.next < page.end => page,
             previous => Self::grow(allocator, stride, previous),
@@ -232,11 +353,15 @@ impl Rows {
         let offset = page.next;
         page.next += u32::try_from(stride).unwrap();
         cursor.set(Some(page));
-        // SAFETY: the page is aligned to 8, every stride is a multiple of
-        // 8, and next advances by exactly one stride within this allocation.
+        // SAFETY: the page is aligned to 8, a stride is a multiple of T’s
+        // alignment, and next advances by exactly one stride within this allocation.
         // No earlier handle can reach this uninitialized slot.
         unsafe { page.base.add(offset as usize).cast::<T>().write(value) };
-        (page.base.cast(), offset)
+        RowId(
+            NonZeroU32::new((page.key << 6) | u32::try_from(offset as usize / stride).unwrap())
+                .unwrap(),
+            PhantomData,
+        )
     }
 
     #[cold]
@@ -245,7 +370,12 @@ impl Rows {
         let count = previous.map_or(2, |page| (page.end as usize / stride * 2).min(64));
         let bytes = count * stride;
         let base = allocator.alloc_layout(Layout::from_size_align(bytes, 8).unwrap());
-        Page { base, next: 0, end: u32::try_from(bytes).unwrap() }
+        Page {
+            base,
+            key: allocator.rows.register(base, stride),
+            next: 0,
+            end: u32::try_from(bytes).unwrap(),
+        }
     }
 }
 
@@ -273,13 +403,15 @@ mod tests {
     #[test]
     fn handles_survive_growth_moves_and_reset() {
         assert_eq!(size_of::<RowId<u64>>(), 4);
+        assert_eq!(size_of::<ArenaRow<u64>>(), 4);
+        assert_eq!(size_of::<Option<ArenaRow<u64>>>(), 4);
         let mut allocator = Allocator::default();
         for _ in 0..2 {
             allocator.reset();
             let mut first = ArenaRow::new_in(11_u64, &&allocator);
             let mut second = ArenaRow::new_in(22_u64, &&allocator);
-            assert_eq!(ArenaRow::row_id(&first).offset(), 0);
-            assert_eq!(ArenaRow::row_id(&second).offset(), 8);
+            assert_eq!(ArenaRow::row_id(&first).slot(), 0);
+            assert_eq!(ArenaRow::row_id(&second).slot(), 1);
             assert_ne!(first.address(), second.address());
             let address = first.address();
             let borrowed = first.as_mut();

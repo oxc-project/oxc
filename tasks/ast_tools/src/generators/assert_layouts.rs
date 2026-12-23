@@ -469,11 +469,11 @@ impl LayoutCalculator<'_> {
     /// Calculate layout for an `ArenaRow`.
     ///
     /// All row handles have the same layout, regardless of the inner type.
-    /// A packed page base followed by a 32-bit row offset. The base has one niche.
+    /// A nonzero typed ID leaves zero available for optional children.
     fn calculate_row() -> Layout {
         Layout {
-            layout_64: PlatformLayout::from_size_align_niche(12, 4, Niche::new_pointer(0, 8)),
-            layout_32: PlatformLayout::from_size_align_niche(8, 4, Niche::new_pointer(0, 4)),
+            layout_64: PlatformLayout::from_size_align_niche(4, 4, Niche::new(0, 4, 1, 0)),
+            layout_32: PlatformLayout::from_size_align_niche(4, 4, Niche::new(0, 4, 1, 0)),
         }
     }
 
