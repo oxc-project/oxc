@@ -32,7 +32,8 @@ impl<'a> Openers<'a> {
         let here = self.openers.block(block, cpu) & (!0u64 << (i & 63));
         let later = self.some & (!1u64 << (block & 63));
         if (here | later) == 0 {
-            return self.next_chunk(cpu);
+            let is_last_chunk = (self.chunk + 1) << 6 >= self.openers.len();
+            return if is_last_chunk { usize::MAX } else { self.next_chunk(cpu) };
         }
         // Whether the opener is in this block or a later one is hard to predict too.
         let later_block = (self.chunk << 6) + (later.trailing_zeros() & 63) as usize;

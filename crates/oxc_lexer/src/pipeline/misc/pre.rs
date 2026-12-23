@@ -13,6 +13,7 @@ use crate::pipeline::{
     bytes::is_id_start,
     chunk::{mm64, movemask64},
     kinds::Kinds,
+    lanes::Lanes,
     lex::{Lex, LexState},
     scan::scan_ident_esc,
     source::Source,
@@ -20,15 +21,15 @@ use crate::pipeline::{
 
 #[cpu_multiversion]
 #[inline(never)]
-pub fn misc_pre(lex: Lex, state: &mut LexState, cpu: impl Cpu) -> usize {
+pub fn misc_pre(lex: Lex, state: &mut LexState, lanes: &mut Lanes, cpu: impl Cpu) -> usize {
     if !lex.bitmaps.misc.any(lex.src.block_count(), cpu) {
         return 0;
     }
 
     if lex.options.validate_utf8 {
-        misc_pre_impl::<true>(lex, state, cpu)
+        misc_pre_impl::<true>(lex, state, lanes, cpu)
     } else {
-        misc_pre_impl::<false>(lex, state, cpu)
+        misc_pre_impl::<false>(lex, state, lanes, cpu)
     }
 }
 
@@ -42,11 +43,12 @@ pub fn misc_pre(lex: Lex, state: &mut LexState, cpu: impl Cpu) -> usize {
 fn misc_pre_impl<const VALIDATE_UTF8: bool>(
     lex: Lex,
     state: &mut LexState,
+    lanes: &mut Lanes,
     cpu: impl Cpu,
 ) -> usize {
     let Lex { src, bitmaps, kinds, .. } = lex;
     let Bitmaps { token_start, word, misc, .. } = *bitmaps;
-    let LexState { lanes, unicode_leads, .. } = state;
+    let LexState { unicode_leads, .. } = state;
     let mut escaped_ident_count = 0usize;
     let block_count = src.block_count();
     // VALIDATE_UTF8 only: continuation bits spilling into the next word, and the

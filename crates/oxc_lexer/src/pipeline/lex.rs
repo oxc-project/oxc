@@ -1,5 +1,3 @@
-use std::mem;
-
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
 use oxc_span::Span;
 
@@ -26,8 +24,6 @@ pub(super) struct Lex<'a> {
 
 /// What the stages keep across a lex besides the per-block buffers.
 pub(super) struct LexState {
-    /// The lanes of the Tokens being filled, lent for the lex.
-    pub lanes: Lanes,
     /// What the disambiguation questions learn across the lex.
     pub disambiguate: DisambiguateState,
     /// Non-ASCII lead bytes, checked as identifier chars once the tokens are known.
@@ -45,7 +41,6 @@ impl LexState {
     #[cpu_version(Generic)]
     pub fn new(cpu: DynCpu) -> Self {
         Self {
-            lanes: Lanes::default(),
             disambiguate: DisambiguateState::new(cpu),
             unicode_leads: Vec::new(),
             diag_suppress: Vec::new(),
@@ -55,31 +50,28 @@ impl LexState {
         }
     }
 
-    /// Start a lex of n bytes that fills the lanes lent by Tokens.
+    /// Start a lex of n bytes.
     #[cpu_multiversion]
-    pub fn begin(&mut self, lanes: Lanes, n: usize, options: &LexOptions, cpu: impl Cpu) {
-        self.lanes = lanes;
-        self.lanes.clear(cpu);
+    pub fn begin(&mut self, n: usize, options: &LexOptions, html_comments: bool, cpu: impl Cpu) {
         self.disambiguate.begin(n, options.ts, options.source_type_module, cpu);
         self.unicode_leads.clear();
         self.diag_suppress.clear();
-        self.html_comments = false;
+        self.html_comments = html_comments;
     }
 
-    /// Resolve the unicode leads, drop diagnostics in suppressed ranges, and return the lanes.
+    /// Resolve the unicode leads, and drop diagnostics in suppressed ranges.
     #[cpu_version(Generic)]
-    pub fn finish(&mut self, src: &[u8], kinds: &[TokenKind], spans: &[Span]) -> Lanes {
+    pub fn finish(&mut self, src: &[u8], kinds: &[TokenKind], spans: &[Span], lanes: &mut Lanes) {
         if !self.unicode_leads.is_empty() && !kinds.is_empty() {
-            resolve_unicode_leads(&mut self.unicode_leads, &mut self.lanes, src, kinds, spans);
+            resolve_unicode_leads(&mut self.unicode_leads, lanes, src, kinds, spans);
         }
         if !self.diag_suppress.is_empty() {
             // InvalidUtf8 survives a dropped range, or invalid UTF-8 could lex with no diagnostic.
             let ranges = &self.diag_suppress;
-            self.lanes.diags.retain(|d| {
+            lanes.diags.retain(|d| {
                 d.code == DiagCode::InvalidUtf8
                     || !ranges.iter().any(|&(a, b)| d.off >= a && d.off < b)
             });
         }
-        mem::take(&mut self.lanes)
     }
 }

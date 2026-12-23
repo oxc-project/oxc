@@ -2,25 +2,34 @@ use std::hint::select_unpredictable;
 
 use oxc_simd::{Cpu, cpu_multiversion};
 
-/// The most masks a [`MaskList`] is made from.
+/// The most masks a [`MaskList`] is made from: a power of 2, so an index needs no bounds check.
 pub(super) const LIST_MASKS: usize = 64;
 
-/// The slots of a list: a power of 2, so an index needs no bounds check.
-const SLOTS: usize = LIST_MASKS * 2;
+/// Memory for what a stage finds. The lexer keeps it, as clearing it costs short sources.
+pub(super) struct Batch {
+    pub masks: [[u64; LIST_MASKS]; 3],
+    pub lists: [MaskList; 2],
+}
+
+impl Batch {
+    pub(super) const fn new() -> Self {
+        Self { masks: [[0; LIST_MASKS]; 3], lists: [const { MaskList::new() }; 2] }
+    }
+}
 
 /// The positions of the set bits of many masks, to go through without a branch between masks.
 pub(super) struct MaskList {
     /// The masks that have a set bit.
-    masks: [u64; SLOTS],
+    masks: [u64; LIST_MASKS],
     /// The position of the first bit of each of these.
-    bases: [u32; SLOTS],
+    bases: [u32; LIST_MASKS],
     /// The number of set bits.
     count: usize,
 }
 
 impl MaskList {
-    pub(super) fn new() -> Self {
-        Self { masks: [0; SLOTS], bases: [0; SLOTS], count: 0 }
+    pub(super) const fn new() -> Self {
+        Self { masks: [0; LIST_MASKS], bases: [0; LIST_MASKS], count: 0 }
     }
 
     /// Replace the list by the set bits of masks, the first of which is for first * 64 on.
@@ -32,8 +41,8 @@ impl MaskList {
         let mut base = (first * 64) as u32;
         self.count = 0;
         for &mask in masks {
-            self.masks[len % SLOTS] = mask;
-            self.bases[len % SLOTS] = base;
+            self.masks[len % LIST_MASKS] = mask;
+            self.bases[len % LIST_MASKS] = base;
             len += usize::from(mask != 0);
             self.count += mask.count_ones() as usize;
             base += 64;
@@ -71,7 +80,9 @@ impl Iterator for Positions<'_> {
         let position = (self.base + self.mask.trailing_zeros()) as usize;
         let rest = self.mask & self.mask.wrapping_sub(1);
         let next = self.at + 1;
-        let (next_mask, next_base) = (self.list.masks[next % SLOTS], self.list.bases[next % SLOTS]);
+        // After the last mask this is any other one, which isn't used.
+        let slot = next % LIST_MASKS;
+        let (next_mask, next_base) = (self.list.masks[slot], self.list.bases[slot]);
         self.at = select_unpredictable(rest == 0, next, self.at);
         self.mask = select_unpredictable(rest == 0, next_mask, rest);
         self.base = select_unpredictable(rest == 0, next_base, self.base);

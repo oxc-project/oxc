@@ -2,8 +2,10 @@ use std::cell::Cell;
 
 use oxc_simd::{Cpu, cpu_multiversion};
 
+use crate::pipeline::coalesce::VECTOR_BLOCKS;
+
 /// Spare blocks of each bitmap, the first one cleared, for `coalesce` to look past the source.
-pub(super) const SPARE_BLOCKS: usize = 16;
+pub(super) const SPARE_BLOCKS: usize = VECTOR_BLOCKS;
 
 /// One bit per source byte, a u64 per 64-byte block, shared by the stages that refine it.
 #[derive(Clone, Copy)]
@@ -41,12 +43,6 @@ impl<'a> Bitmap<'a> {
     #[inline(always)]
     pub(super) fn blocks(self, first: usize, count: usize) -> &'a [Cell<u64>] {
         &self.0[first..first + count]
-    }
-
-    /// The N blocks from first on.
-    #[inline(always)]
-    pub(super) fn some_blocks<const N: usize>(self, first: usize) -> &'a [Cell<u64>; N] {
-        self.0[first..].first_chunk().unwrap()
     }
 
     #[cpu_multiversion]
