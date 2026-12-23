@@ -18,7 +18,7 @@ use oxc_str::static_ident;
 use crate::{
     AstNode,
     ast_util::{
-        get_new_expr_ident_name, is_method_call, is_new_expression, outermost_paren_parent,
+        get_new_expr_ident_name, is_method_call_in, is_new_expression, outermost_paren_parent,
     },
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
@@ -417,14 +417,16 @@ fn check_useless_iterable_to_array<'a>(
             true
         }
         AstKind::CallExpression(call_expr) => {
-            if !((is_method_call(
+            if !((is_method_call_in(
+                ctx.row_context(),
                 call_expr,
                 Some(&["Promise"]),
                 Some(&["all", "allSettled", "any", "race"]),
                 Some(1),
                 Some(1),
             ) || is_array_from(call_expr)
-                || is_method_call(
+                || is_method_call_in(
+                    ctx.row_context(),
                     call_expr,
                     Some(&["Object"]),
                     Some(&["fromEntries"]),

@@ -8,7 +8,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
-    ast_util::{get_declaration_of_variable, is_method_call, variable_declaration_kind},
+    ast_util::{get_declaration_of_variable, is_method_call_in, variable_declaration_kind},
     context::LintContext,
     rule::Rule,
     utils::is_regexp_callee,
@@ -61,7 +61,7 @@ impl Rule for NoArrayFillWithReferenceType {
             return;
         };
 
-        if !is_method_call(call_expr, None, Some(&["fill"]), Some(1), None) {
+        if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["fill"]), Some(1), None) {
             return;
         }
 

@@ -10,7 +10,8 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule, utils::is_same_expression,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule,
+    utils::is_same_expression,
 };
 
 fn no_unnecessary_array_splice_count_diagnostic(span: Span, arg_str: &str) -> OxcDiagnostic {
@@ -66,7 +67,14 @@ impl Rule for NoUnnecessaryArraySpliceCount {
         };
 
         if call_expr.optional
-            || !is_method_call(call_expr, None, Some(&["splice", "toSpliced"]), Some(2), Some(2))
+            || !is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["splice", "toSpliced"]),
+                Some(2),
+                Some(2),
+            )
         {
             return;
         }

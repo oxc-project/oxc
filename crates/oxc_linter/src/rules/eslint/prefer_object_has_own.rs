@@ -7,7 +7,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_str::static_ident;
 
-use crate::{AstNode, ast_util::is_method_call, context::LintContext, rule::Rule};
+use crate::{AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule};
 
 fn prefer_object_has_own_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn(
@@ -81,7 +81,7 @@ impl Rule for PreferObjectHasOwn {
         let is_global_scope =
             ctx.scoping().find_binding(node.scope_id(), static_ident!("Object")).is_none();
 
-        if is_method_call(call_expr, None, Some(&["call"]), Some(2), Some(2))
+        if is_method_call_in(ctx.row_context(), call_expr, None, Some(&["call"]), Some(2), Some(2))
             && object_property_name.is_some_and(|name| name == "hasOwnProperty")
             && is_object
             && is_global_scope

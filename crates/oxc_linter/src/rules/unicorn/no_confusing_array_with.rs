@@ -7,7 +7,8 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule, utils::is_same_expression,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule,
+    utils::is_same_expression,
 };
 
 fn negative_index_diagnostic(span: Span) -> OxcDiagnostic {
@@ -71,7 +72,16 @@ impl Rule for NoConfusingArrayWith {
             return;
         };
 
-        if call_expr.optional || !is_method_call(call_expr, None, Some(&["with"]), Some(1), None) {
+        if call_expr.optional
+            || !is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["with"]),
+                Some(1),
+                None,
+            )
+        {
             return;
         }
 

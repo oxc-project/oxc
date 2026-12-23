@@ -8,7 +8,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
-    ast_util::{could_be_asi_hazard, is_method_call, is_new_expression},
+    ast_util::{could_be_asi_hazard, is_method_call_in, is_new_expression},
     context::LintContext,
     rule::Rule,
 };
@@ -76,7 +76,14 @@ impl Rule for PreferResponseStaticJson {
             return;
         };
 
-        if !is_method_call(call_expr, Some(&["JSON"]), Some(&["stringify"]), Some(1), Some(1)) {
+        if !is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            Some(&["JSON"]),
+            Some(&["stringify"]),
+            Some(1),
+            Some(1),
+        ) {
             return;
         }
 

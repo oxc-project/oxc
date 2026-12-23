@@ -72,7 +72,7 @@ impl Rule for NoChildrenProp {
                 let AstKind::CallExpression(call_expr) = ctx.nodes().parent_kind(node.id()) else {
                     return;
                 };
-                if is_create_element_call(call_expr)
+                if is_create_element_call(call_expr, ctx.row_context())
                     && call_expr.arguments.get(1).is_some_and(|arg| arg.span() == *obj_expr.span)
                     && let Some(prop) = obj_expr.find_property("children")
                 {

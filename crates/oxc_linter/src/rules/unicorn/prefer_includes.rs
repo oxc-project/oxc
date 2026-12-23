@@ -15,7 +15,7 @@ use oxc_syntax::operator::{BinaryOperator, UnaryOperator};
 
 use crate::{
     AstNode,
-    ast_util::{call_expr_method_callee_info, is_method_call},
+    ast_util::{call_expr_method_callee_info, is_method_call_in},
     context::LintContext,
     rule::Rule,
     utils::is_known_non_indexed_receiver,
@@ -91,8 +91,14 @@ impl Rule for PreferIncludes {
                 _ => None,
             },
             _ => None,
-        }) && is_method_call(left_call_expr, None, Some(&["indexOf"]), None, Some(2))
-        {
+        }) && is_method_call_in(
+            ctx.row_context(),
+            left_call_expr,
+            None,
+            Some(&["indexOf"]),
+            None,
+            Some(2),
+        ) {
             let comparison_kind = match bin_expr.operator {
                 BinaryOperator::StrictInequality | BinaryOperator::Inequality
                     if is_negative_one(bin_expr.right.without_parentheses()) =>

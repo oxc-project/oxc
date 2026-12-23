@@ -3,7 +3,7 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 
-use crate::{AstNode, ast_util::is_method_call, context::LintContext, rule::Rule};
+use crate::{AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule};
 
 fn no_process_exit_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Don't use `process.exit()`")
@@ -58,7 +58,14 @@ declare_oxc_lint!(
 impl Rule for NoProcessExit {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::CallExpression(expr) = node.kind()
-            && is_method_call(expr, Some(&["process"]), Some(&["exit"]), None, None)
+            && is_method_call_in(
+                ctx.row_context(),
+                expr,
+                Some(&["process"]),
+                Some(&["exit"]),
+                None,
+                None,
+            )
         {
             if has_hashbang(ctx)
                 || is_inside_process_event_handler(ctx, node)
@@ -79,7 +86,14 @@ fn has_hashbang(ctx: &LintContext) -> bool {
 fn is_inside_process_event_handler(ctx: &LintContext, node: &AstNode) -> bool {
     for parent in ctx.nodes().ancestors(node.id()) {
         if let AstKind::CallExpression(expr) = parent.kind()
-            && is_method_call(expr, Some(&["process"]), Some(&["on", "once"]), Some(1), None)
+            && is_method_call_in(
+                ctx.row_context(),
+                expr,
+                Some(&["process"]),
+                Some(&["on", "once"]),
+                Some(1),
+                None,
+            )
         {
             return true;
         }

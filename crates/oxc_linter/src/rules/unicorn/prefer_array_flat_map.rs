@@ -9,7 +9,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, fixer::Fix, rule::Rule,
+    AstNode, ast_util::is_method_call_in, context::LintContext, fixer::Fix, rule::Rule,
     utils::is_known_non_indexed_receiver,
 };
 
@@ -73,7 +73,8 @@ impl Rule for PreferArrayFlatMap {
             return;
         }
 
-        if !is_method_call(flat_call_expr, None, Some(&["flat"]), None, None) {
+        if !is_method_call_in(ctx.row_context(), flat_call_expr, None, Some(&["flat"]), None, None)
+        {
             return;
         }
         let Some(member_expr) = flat_call_expr.callee.as_member_expression() else {
@@ -93,7 +94,7 @@ impl Rule for PreferArrayFlatMap {
             return;
         }
 
-        if !is_method_call(call_expr, None, Some(&["map"]), None, None) {
+        if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["map"]), None, None) {
             return;
         }
 

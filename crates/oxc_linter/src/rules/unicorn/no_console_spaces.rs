@@ -5,7 +5,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
-    ast_util::{call_expr_method_callee_info, is_method_call},
+    ast_util::{call_expr_method_callee_info, is_method_call_in},
     context::LintContext,
     rule::Rule,
 };
@@ -61,7 +61,8 @@ impl Rule for NoConsoleSpaces {
             return;
         };
 
-        if !is_method_call(
+        if !is_method_call_in(
+            ctx.row_context(),
             call_expr,
             Some(&["console"]),
             Some(&["log", "debug", "info", "warn", "error"]),
@@ -97,7 +98,7 @@ impl Rule for NoConsoleSpaces {
                 if i != 0 && has_leading_space {
                     report_diagnostic(
                         "leading",
-                        // SAFETY: `is_method_call` ensures that `call_expr`'s `callee` is a `MemberExpression` with a `MemberExpression` as its `object`.
+                        // SAFETY: `is_method_call_in` ensures that `call_expr`'s `callee` is a `MemberExpression` with a `MemberExpression` as its `object`.
                         call_expr_method_callee_info(call_expr).unwrap().1,
                         expression_arg.span(),
                         is_template_lit,
@@ -108,7 +109,7 @@ impl Rule for NoConsoleSpaces {
                 if i != call_expr_arg_len - 1 && has_trailing_space {
                     report_diagnostic(
                         "trailing",
-                        // SAFETY: `is_method_call` ensures that `call_expr`'s `callee` is a `MemberExpression` with a `MemberExpression` as its `object`.
+                        // SAFETY: `is_method_call_in` ensures that `call_expr`'s `callee` is a `MemberExpression` with a `MemberExpression` as its `object`.
                         call_expr_method_callee_info(call_expr).unwrap().1,
                         expression_arg.span(),
                         is_template_lit,

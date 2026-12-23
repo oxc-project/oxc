@@ -14,7 +14,8 @@ use oxc_syntax::precedence::Precedence;
 use crate::{
     AstNode,
     ast_util::{
-        could_be_asi_hazard, get_symbol_id_of_variable, is_method_call, variable_declaration_kind,
+        could_be_asi_hazard, get_symbol_id_of_variable, is_method_call_in,
+        variable_declaration_kind,
     },
     context::LintContext,
     rule::Rule,
@@ -88,7 +89,8 @@ impl Rule for PreferArrayFlat {
 
 // `array.flatMap(x => x)`
 fn check_array_flat_map_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) {
-    if !is_method_call(call_expr, None, Some(&["flatMap"]), Some(1), Some(1)) {
+    if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["flatMap"]), Some(1), Some(1))
+    {
         return;
     }
 
@@ -214,7 +216,7 @@ fn is_definitely_non_array_expression(expr: &Expression) -> bool {
 // `array.reduce((a, b) => a.concat(b), [])`
 // `array.reduce((a, b) => [...a, ...b], [])`
 fn check_array_reduce_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) {
-    if !is_method_call(call_expr, None, Some(&["reduce"]), Some(2), Some(2)) {
+    if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["reduce"]), Some(2), Some(2)) {
         return;
     }
     let Argument::ArrowFunctionExpression(first_argument) = &call_expr.arguments[0] else {
@@ -252,7 +254,14 @@ fn check_array_reduce_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext
 
     // `array.reduce((a, b) => a.concat(b), [])`
     if let Expression::CallExpression(concat_call_expr) = expression
-        && is_method_call(concat_call_expr, None, Some(&["concat"]), Some(1), Some(1))
+        && is_method_call_in(
+            ctx.row_context(),
+            concat_call_expr,
+            None,
+            Some(&["concat"]),
+            Some(1),
+            Some(1),
+        )
         && let Argument::Identifier(first_argument_ident) = &concat_call_expr.arguments[0]
     {
         if first_argument_ident.name != second_parameter {
@@ -334,7 +343,16 @@ fn check_array_reduce_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext
 
 // `[].concat(...array)`
 fn check_array_concat_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) {
-    if call_expr.optional || !is_method_call(call_expr, None, Some(&["concat"]), Some(1), Some(1)) {
+    if call_expr.optional
+        || !is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            None,
+            Some(&["concat"]),
+            Some(1),
+            Some(1),
+        )
+    {
         return;
     }
 
@@ -373,8 +391,22 @@ fn check_array_prototype_concat_case<'a>(call_expr: &CallExpression<'a>, ctx: &L
     }
 
     if let Some(member_expr_obj) = member_expr.object().as_member_expression() {
-        let is_call_call = is_method_call(call_expr, None, Some(&["call"]), Some(2), Some(2));
-        let is_apply_call = is_method_call(call_expr, None, Some(&["apply"]), Some(2), Some(2));
+        let is_call_call = is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            None,
+            Some(&["call"]),
+            Some(2),
+            Some(2),
+        );
+        let is_apply_call = is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            None,
+            Some(&["apply"]),
+            Some(2),
+            Some(2),
+        );
 
         // `call` only consumes an array of concat arguments when the second argument is spread,
         // while `apply` passes the array as-is, so a spread there is not flattening.
@@ -430,9 +462,14 @@ fn is_known_non_array(expr: &Expression, ctx: &LintContext) -> bool {
                     Some(ConstInitKind::NonArray)
                 )
         }
-        Expression::CallExpression(call_expr) => {
-            is_method_call(call_expr, Some(TYPED_ARRAY_NAMES), Some(&["from", "of"]), None, None)
-        }
+        Expression::CallExpression(call_expr) => is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            Some(TYPED_ARRAY_NAMES),
+            Some(&["from", "of"]),
+            None,
+            None,
+        ),
         Expression::UnaryExpression(_) => true,
         expr => is_definitely_non_array_expression(expr),
     }

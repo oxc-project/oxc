@@ -8,7 +8,7 @@ use oxc_semantic::{IsGlobalReference, SymbolId};
 use oxc_span::Span;
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule, utils::BUILT_IN_ERRORS,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule, utils::BUILT_IN_ERRORS,
 };
 
 fn no_useless_error_capture_stack_trace_diagnostic(span: Span) -> OxcDiagnostic {
@@ -71,7 +71,14 @@ impl Rule for NoUselessErrorCaptureStackTrace {
             return;
         };
 
-        if !is_method_call(call_expr, Some(&["Error"]), Some(&["captureStackTrace"]), None, None) {
+        if !is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            Some(&["Error"]),
+            Some(&["captureStackTrace"]),
+            None,
+            None,
+        ) {
             return;
         }
 

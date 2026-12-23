@@ -11,7 +11,7 @@ use oxc_span::Span;
 
 use crate::{
     AstNode,
-    ast_util::is_method_call,
+    ast_util::is_method_call_in,
     context::LintContext,
     rule::Rule,
     utils::{get_prop_value, has_jsx_prop_ignore_case, is_create_element_call},
@@ -118,7 +118,9 @@ impl Rule for IframeMissingSandbox {
                     },
                 );
             }
-            AstKind::CallExpression(call_expr) if is_create_element_call(call_expr) => {
+            AstKind::CallExpression(call_expr)
+                if is_create_element_call(call_expr, ctx.row_context()) =>
+            {
                 let Some(Argument::StringLiteral(str)) = call_expr.arguments.first() else {
                     return;
                 };
@@ -130,7 +132,8 @@ impl Rule for IframeMissingSandbox {
                 // ignore document.createElement, since sandbox attributes
                 // cannot be set here.
                 // NOTE: should come after cheaper checks
-                if is_method_call(
+                if is_method_call_in(
+                    ctx.row_context(),
                     call_expr,
                     Some(&["document"]),
                     Some(&["createElement"]),

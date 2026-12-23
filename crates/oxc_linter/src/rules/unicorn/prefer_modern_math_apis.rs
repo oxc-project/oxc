@@ -9,7 +9,8 @@ use oxc_str::JSStr;
 use oxc_syntax::operator::BinaryOperator;
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule, utils::is_same_expression,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule,
+    utils::is_same_expression,
 };
 
 fn prefer_math_abs(span: Span) -> OxcDiagnostic {
@@ -86,7 +87,14 @@ impl Rule for PreferModernMathApis {
             }
 
             AstKind::CallExpression(call_expr) => {
-                if !is_method_call(call_expr, None, Some(&["sqrt"]), Some(1), Some(1)) {
+                if !is_method_call_in(
+                    ctx.row_context(),
+                    call_expr,
+                    None,
+                    Some(&["sqrt"]),
+                    Some(1),
+                    Some(1),
+                ) {
                     return;
                 }
 
@@ -129,7 +137,14 @@ fn check_prefer_log<'a>(expr: &BinaryExpression<'a>, ctx: &LintContext<'a>) {
                 return;
             };
 
-            if !is_method_call(call_expr, None, Some(&["log"]), Some(1), Some(1)) {
+            if !is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["log"]),
+                Some(1),
+                Some(1),
+            ) {
                 return;
             }
 
@@ -187,7 +202,7 @@ fn check_multiplication<'a, 'b>(
         return;
     };
 
-    if !is_method_call(call_expr, None, Some(&["log"]), Some(1), Some(1)) {
+    if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["log"]), Some(1), Some(1)) {
         return;
     }
 

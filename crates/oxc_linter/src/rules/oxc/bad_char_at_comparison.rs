@@ -8,7 +8,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
-    ast_util::{is_method_call, variable_declaration_kind},
+    ast_util::{is_method_call_in, variable_declaration_kind},
     context::LintContext,
     rule::Rule,
 };
@@ -117,12 +117,25 @@ fn invalid_comparison_string(expr: &Expression) -> Option<(Span, usize)> {
 fn is_single_character_access(expr: &Expression, ctx: &LintContext) -> bool {
     match expr {
         Expression::CallExpression(call_expr) => {
-            is_method_call(call_expr, None, Some(&["charAt"]), Some(1), Some(1))
-                || (!call_expr.optional
-                    && is_method_call(call_expr, None, Some(&["at"]), Some(1), Some(1))
-                    && call_expr.callee.get_member_expr().is_some_and(|member_expr| {
-                        !member_expr.optional() && is_definitely_string(member_expr.object(), ctx)
-                    }))
+            is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["charAt"]),
+                Some(1),
+                Some(1),
+            ) || (!call_expr.optional
+                && is_method_call_in(
+                    ctx.row_context(),
+                    call_expr,
+                    None,
+                    Some(&["at"]),
+                    Some(1),
+                    Some(1),
+                )
+                && call_expr.callee.get_member_expr().is_some_and(|member_expr| {
+                    !member_expr.optional() && is_definitely_string(member_expr.object(), ctx)
+                }))
         }
         Expression::ComputedMemberExpression(member_expr) if !member_expr.optional => {
             is_static_string_index(&member_expr.expression)

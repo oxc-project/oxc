@@ -1,6 +1,6 @@
 use std::fmt::{self, Display};
 
-use oxc_allocator::ArenaRow;
+use oxc_allocator::{ArenaRow, RowContext};
 use oxc_span::{GetSpan, Span};
 use oxc_str::{Ident, JSStr, format_compact_str};
 use oxc_syntax::{
@@ -187,10 +187,16 @@ impl<'a> Expression<'a> {
     where
         Ident<'a>: PartialEq<N>,
     {
-        match self.get_inner_expression() {
-            Expression::Identifier(ident) => ident.name == name,
-            _ => false,
-        }
+        self.is_specific_id_in(name, RowContext::default())
+    }
+
+    /// Match a name through a borrowed directory.
+    #[expect(clippy::needless_pass_by_value)]
+    pub fn is_specific_id_in<N>(&self, name: N, rows: RowContext<'_>) -> bool
+    where
+        Ident<'a>: PartialEq<N>,
+    {
+        self.get_identifier_reference_in(rows).is_some_and(|ident| ident.name == name)
     }
 
     /// Returns `true` if this [`Expression`] is a [`MemberExpression`] with the specified `object`
@@ -244,15 +250,20 @@ impl<'a> Expression<'a> {
     /// For taking ownership of the expression inside, use [`Expression::into_inner_expression`].
     /// For getting a mutable reference to the expression inside, use [`Expression::get_inner_expression_mut`].
     pub fn get_inner_expression(&self) -> &Expression<'a> {
+        self.get_inner_expression_in(RowContext::default())
+    }
+
+    /// Strip parentheses and TypeScript wrappers using a borrowed directory.
+    pub fn get_inner_expression_in(&self, rows: RowContext<'_>) -> &Expression<'a> {
         let mut expr = self;
         loop {
             expr = match expr {
-                Expression::ParenthesizedExpression(e) => &e.expression,
-                Expression::TSAsExpression(e) => &e.expression,
-                Expression::TSSatisfiesExpression(e) => &e.expression,
-                Expression::TSInstantiationExpression(e) => &e.expression,
-                Expression::TSNonNullExpression(e) => &e.expression,
-                Expression::TSTypeAssertion(e) => &e.expression,
+                Expression::ParenthesizedExpression(e) => &rows.read(e).expression,
+                Expression::TSAsExpression(e) => &rows.read(e).expression,
+                Expression::TSSatisfiesExpression(e) => &rows.read(e).expression,
+                Expression::TSInstantiationExpression(e) => &rows.read(e).expression,
+                Expression::TSNonNullExpression(e) => &rows.read(e).expression,
+                Expression::TSTypeAssertion(e) => &rows.read(e).expression,
                 _ => break,
             };
         }
@@ -320,13 +331,21 @@ impl<'a> Expression<'a> {
         matches!(self, Expression::Identifier(_))
     }
 
+    /// Get the identifier after stripping wrappers, using the caller's directory.
+    pub fn get_identifier_reference_in(
+        &self,
+        rows: RowContext<'_>,
+    ) -> Option<&IdentifierReference<'a>> {
+        match self.get_inner_expression_in(rows) {
+            Expression::Identifier(ident) => Some(rows.read(ident)),
+            _ => None,
+        }
+    }
+
     /// Returns the [`IdentifierReference`] if this expression is an [`Expression::Identifier`],
     /// or contains an [`Expression::Identifier`] and reruns `None` otherwise.
     pub fn get_identifier_reference(&self) -> Option<&IdentifierReference<'a>> {
-        match self.get_inner_expression() {
-            Expression::Identifier(ident) => Some(ident),
-            _ => None,
-        }
+        self.get_identifier_reference_in(RowContext::default())
     }
 
     /// Returns `true` if this [`Expression`] is a function
@@ -378,8 +397,15 @@ impl<'a> Expression<'a> {
     /// [`MemberExpression`], or is or part of a [`ChainExpression`] (such as `a?.b`),
     /// and returns `None` otherwise if this is not a member expression.
     pub fn get_member_expr(&self) -> Option<&MemberExpression<'a>> {
-        match self.get_inner_expression() {
-            Expression::ChainExpression(chain_expr) => chain_expr.expression.as_member_expression(),
+        self.get_member_expr_in(RowContext::default())
+    }
+
+    /// Get the member after stripping wrappers and optional chaining.
+    pub fn get_member_expr_in(&self, rows: RowContext<'_>) -> Option<&MemberExpression<'a>> {
+        match self.get_inner_expression_in(rows) {
+            Expression::ChainExpression(chain_expr) => {
+                rows.read(chain_expr).expression.as_member_expression()
+            }
             expr => expr.as_member_expression(),
         }
     }
@@ -697,6 +723,17 @@ impl<'a> TemplateLiteral<'a> {
 }
 
 impl<'a> MemberExpression<'a> {
+    /// Resolve the member once when several properties of the same row are needed.
+    #[inline]
+    pub fn view_in(&self, rows: RowContext<'_>) -> crate::MemberExpressionKind<'_> {
+        use crate::MemberExpressionKind;
+        match self {
+            Self::StaticMemberExpression(row) => MemberExpressionKind::Static(rows.read(row)),
+            Self::ComputedMemberExpression(row) => MemberExpressionKind::Computed(rows.read(row)),
+            Self::PrivateFieldExpression(row) => MemberExpressionKind::PrivateField(rows.read(row)),
+        }
+    }
+
     /// Returns `true` if this member expression is a [`MemberExpression::ComputedMemberExpression`]. For example, `a[b]`
     /// in `let a = { b: 1 }; a[b]` is a computed member expression.
     pub fn is_computed(&self) -> bool {

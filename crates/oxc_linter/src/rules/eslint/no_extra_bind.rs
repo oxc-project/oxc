@@ -7,7 +7,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule,
     utils::function_body_contains_this,
 };
 
@@ -67,7 +67,8 @@ impl Rule for NoExtraBind {
         let AstKind::CallExpression(call_expr) = node.kind() else {
             return;
         };
-        if !is_method_call(call_expr, None, Some(&["bind"]), Some(1), Some(1)) {
+        if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["bind"]), Some(1), Some(1))
+        {
             return;
         }
         if matches!(call_expr.arguments.first(), Some(Argument::SpreadElement(_))) {

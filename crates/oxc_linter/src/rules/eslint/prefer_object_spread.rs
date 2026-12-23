@@ -12,7 +12,7 @@ use oxc_syntax::{identifier::is_white_space, line_terminator::is_line_terminator
 
 use crate::{
     AstNode,
-    ast_util::{could_be_asi_hazard, is_method_call},
+    ast_util::{could_be_asi_hazard, is_method_call_in},
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::Rule,
@@ -90,7 +90,8 @@ impl Rule for PreferObjectSpread {
             return;
         };
 
-        if !is_method_call(call_expr, None, Some(&["assign"]), Some(1), None) {
+        if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["assign"]), Some(1), None)
+        {
             return;
         }
 

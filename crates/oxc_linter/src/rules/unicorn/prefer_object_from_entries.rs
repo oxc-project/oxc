@@ -12,7 +12,7 @@ use oxc_str::CompactStr;
 
 use crate::{
     AstNode,
-    ast_util::is_method_call,
+    ast_util::{is_method_call, is_method_call_in},
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
     utils::{call_expr_member_expr_property_span, does_expr_match_any_path},
@@ -106,7 +106,14 @@ impl Rule for PreferObjectFromEntries {
             return;
         }
 
-        if !is_method_call(call_expr, None, Some(&["reduce"]), Some(2), Some(2)) {
+        if !is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            None,
+            Some(&["reduce"]),
+            Some(2),
+            Some(2),
+        ) {
             return;
         }
 
@@ -159,7 +166,14 @@ impl Rule for PreferObjectFromEntries {
 
         // `() => Object.assign(object, {key})`
         if let Expression::CallExpression(call_expr) = &stmt {
-            if !is_method_call(call_expr, Some(&["Object"]), Some(&["assign"]), Some(2), Some(2)) {
+            if !is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                Some(&["Object"]),
+                Some(&["assign"]),
+                Some(2),
+                Some(2),
+            ) {
                 return;
             }
 

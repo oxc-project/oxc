@@ -11,7 +11,7 @@ use oxc_span::Span;
 
 use crate::{
     AstNode,
-    ast_util::is_method_call,
+    ast_util::is_method_call_in,
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
     utils::is_prototype_property,
@@ -83,8 +83,14 @@ impl Rule for NoArrayReduce {
             return;
         };
 
-        if is_method_call(call_expr, None, Some(&["reduce", "reduceRight"]), Some(1), Some(2))
-            && !matches!(call_expr.arguments.first(), Some(Argument::SpreadElement(_)))
+        if is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            None,
+            Some(&["reduce", "reduceRight"]),
+            Some(1),
+            Some(2),
+        ) && !matches!(call_expr.arguments.first(), Some(Argument::SpreadElement(_)))
             && !call_expr.optional
             && !member_expr.is_computed()
         {
@@ -95,7 +101,14 @@ impl Rule for NoArrayReduce {
         }
 
         if let Some(member_expr_obj) = member_expr.object().as_member_expression()
-            && is_method_call(call_expr, None, Some(&["call", "apply"]), None, None)
+            && is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["call", "apply"]),
+                None,
+                None,
+            )
             && !member_expr.optional()
             && !member_expr.is_computed()
             && !call_expr.optional

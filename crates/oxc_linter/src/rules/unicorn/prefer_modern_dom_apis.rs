@@ -14,7 +14,7 @@ use oxc_syntax::precedence::Precedence;
 
 use crate::{
     AstNode,
-    ast_util::is_method_call,
+    ast_util::is_method_call_in,
     context::LintContext,
     rule::Rule,
     utils::{get_precedence, is_same_expression},
@@ -171,7 +171,8 @@ impl PreferModernDomApis {
         };
         let method = member_expr.property.name.as_str();
 
-        if is_method_call(
+        if is_method_call_in(
+            ctx.row_context(),
             call_expr,
             None,
             Some(&["replaceChild", "insertBefore"]),
@@ -208,7 +209,8 @@ impl PreferModernDomApis {
             return;
         }
 
-        if is_method_call(
+        if is_method_call_in(
+            ctx.row_context(),
             call_expr,
             None,
             Some(&["insertAdjacentText", "insertAdjacentElement"]),

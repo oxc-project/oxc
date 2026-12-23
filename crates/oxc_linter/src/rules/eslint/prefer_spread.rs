@@ -6,7 +6,7 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{ContentEq, Span};
 
-use crate::{AstNode, ast_util::is_method_call, context::LintContext, rule::Rule};
+use crate::{AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule};
 
 fn eslint_prefer_spread_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Use spread operators instead of `.apply()`.")
@@ -80,7 +80,7 @@ impl Rule for PreferSpread {
 }
 
 fn check_eslint_prefer_spread(call_expr: &CallExpression, ctx: &LintContext) {
-    if !is_method_call(call_expr, None, Some(&["apply"]), Some(2), Some(2)) {
+    if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["apply"]), Some(2), Some(2)) {
         return;
     }
 

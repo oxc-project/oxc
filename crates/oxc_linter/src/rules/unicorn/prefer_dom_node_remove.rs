@@ -5,7 +5,7 @@ use oxc_span::Span;
 
 use crate::{
     AstNode,
-    ast_util::{call_expr_method_callee_info, is_method_call},
+    ast_util::{call_expr_method_callee_info, is_method_call_in},
     context::LintContext,
     rule::Rule,
 };
@@ -69,7 +69,14 @@ impl Rule for PreferDomNodeRemove {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::CallExpression(call_expr) = node.kind()
             && !call_expr.optional
-            && is_method_call(call_expr, None, Some(&["removeChild"]), Some(1), Some(1))
+            && is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["removeChild"]),
+                Some(1),
+                Some(1),
+            )
         {
             // Check if the callee object (the thing `.removeChild()` is called on) is a non-DOM type
             if let Some(member_expr) = call_expr.callee.get_member_expr()

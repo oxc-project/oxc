@@ -8,7 +8,7 @@ use oxc_span::Span;
 
 use crate::{
     AstNode,
-    ast_util::{is_method_call, leftmost_identifier_reference},
+    ast_util::{is_method_call_in, leftmost_identifier_reference},
     context::LintContext,
     rule::Rule,
     utils::is_import_symbol,
@@ -89,7 +89,7 @@ impl Rule for NoArrayForEach {
             return;
         };
 
-        if is_method_call(call_expr, None, Some(&["forEach"]), None, None)
+        if is_method_call_in(ctx.row_context(), call_expr, None, Some(&["forEach"]), None, None)
             && !member_expr.is_computed()
         {
             if leftmost_identifier_reference(member_expr.object())

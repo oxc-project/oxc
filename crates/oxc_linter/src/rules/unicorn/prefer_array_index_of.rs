@@ -7,7 +7,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_syntax::operator::BinaryOperator;
 
-use crate::{AstNode, ast_util::is_method_call, context::LintContext, rule::Rule};
+use crate::{AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule};
 
 fn prefer_array_index_of_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Prefer `indexOf` over `findIndex` for simple equality checks")
@@ -58,8 +58,14 @@ impl Rule for PreferArrayIndexOf {
             return;
         };
 
-        if !is_method_call(call_expr, None, Some(&["findIndex", "findLastIndex"]), Some(1), Some(1))
-        {
+        if !is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            None,
+            Some(&["findIndex", "findLastIndex"]),
+            Some(1),
+            Some(1),
+        ) {
             return;
         }
 

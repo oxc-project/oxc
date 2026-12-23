@@ -8,7 +8,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
-    ast_util::{is_method_call, variable_declaration_kind},
+    ast_util::{is_method_call_in, variable_declaration_kind},
     context::LintContext,
     rule::Rule,
 };
@@ -122,7 +122,8 @@ impl Rule for PreferTopLevelAwait {
 
         if let AstKind::ArrayExpression(_) = parent.kind()
             && let AstKind::CallExpression(grand_call_expr) = grand_parent.kind()
-            && is_method_call(
+            && is_method_call_in(
+                ctx.row_context(),
                 grand_call_expr,
                 Some(&["Promise"]),
                 Some(&["all", "allSettled", "any", "race"]),

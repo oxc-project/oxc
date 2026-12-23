@@ -13,7 +13,7 @@ use oxc_span::Span;
 
 use crate::{
     AstNode,
-    ast_util::is_method_call,
+    ast_util::is_method_call_in,
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::{DefaultRuleConfig, Rule},
@@ -99,7 +99,14 @@ impl Rule for PreferStructuredClone {
             return;
         }
 
-        if is_method_call(call_expr, Some(&["JSON"]), Some(&["parse"]), Some(1), Some(1)) {
+        if is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            Some(&["JSON"]),
+            Some(&["parse"]),
+            Some(1),
+            Some(1),
+        ) {
             let Some(first_argument) = call_expr.arguments[0].as_expression() else {
                 return;
             };
@@ -113,7 +120,8 @@ impl Rule for PreferStructuredClone {
                 return;
             }
 
-            if !is_method_call(
+            if !is_method_call_in(
+                ctx.row_context(),
                 inner_call_expr,
                 Some(&["JSON"]),
                 Some(&["stringify"]),
@@ -134,15 +142,34 @@ impl Rule for PreferStructuredClone {
         } else if let Some(first_argument) = call_expr.arguments[0].as_expression() {
             for function in &self.functions {
                 if let Some((object, method)) = function.split_once('.') {
-                    if is_method_call(call_expr, Some(&[object]), Some(&[method]), None, None) {
+                    if is_method_call_in(
+                        ctx.row_context(),
+                        call_expr,
+                        Some(&[object]),
+                        Some(&[method]),
+                        None,
+                        None,
+                    ) {
                         ctx.diagnostic_with_suggestion(
                             prefer_structured_clone_diagnostic(call_expr.span),
                             |fixer| replace_with_structured_clone(fixer, call_expr, first_argument),
                         );
                     }
-                } else if is_method_call(call_expr, None, Some(&[function]), None, None)
-                    || is_method_call(call_expr, Some(&[function]), None, None, None)
-                    || call_expr.callee.is_specific_id(function.as_str())
+                } else if is_method_call_in(
+                    ctx.row_context(),
+                    call_expr,
+                    None,
+                    Some(&[function]),
+                    None,
+                    None,
+                ) || is_method_call_in(
+                    ctx.row_context(),
+                    call_expr,
+                    Some(&[function]),
+                    None,
+                    None,
+                    None,
+                ) || call_expr.callee.is_specific_id(function.as_str())
                 {
                     ctx.diagnostic_with_suggestion(
                         prefer_structured_clone_diagnostic(call_expr.span),

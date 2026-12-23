@@ -13,7 +13,7 @@ use oxc_syntax::{
 
 use crate::{
     AstNode,
-    ast_util::{could_be_asi_hazard, is_method_call},
+    ast_util::{could_be_asi_hazard, is_method_call_in},
     context::LintContext,
     globals::GLOBAL_OBJECT_NAMES,
     rule::Rule,
@@ -65,7 +65,8 @@ impl Rule for PreferExponentiationOperator {
             return;
         };
 
-        if !is_method_call(call_expr, None, Some(&["pow"]), Some(2), Some(2)) {
+        if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["pow"]), Some(2), Some(2))
+        {
             return;
         }
 

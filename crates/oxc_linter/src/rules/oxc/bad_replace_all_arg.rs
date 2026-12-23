@@ -5,7 +5,7 @@ use oxc_span::Span;
 
 use crate::{
     AstNode,
-    ast_util::{is_method_call, resolve_regex_flags},
+    ast_util::{is_method_call_in, resolve_regex_flags},
     context::{ContextHost, LintContext},
     rule::Rule,
 };
@@ -59,7 +59,14 @@ impl Rule for BadReplaceAllArg {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::CallExpression(call_expr) = node.kind()
-            && is_method_call(call_expr, None, Some(&["replaceAll"]), Some(1), None)
+            && is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["replaceAll"]),
+                Some(1),
+                None,
+            )
             && let Some(regexp_argument) = call_expr.arguments[0].as_expression()
             && let Some((flags, regex_span)) = resolve_regex_flags(regexp_argument, ctx)
             && !flags.contains(RegExpFlags::G)

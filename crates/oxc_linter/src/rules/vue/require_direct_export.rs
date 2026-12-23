@@ -17,7 +17,7 @@ use oxc_span::Span;
 
 use crate::{
     AstNode,
-    ast_util::is_method_call,
+    ast_util::is_method_call_in,
     context::{ContextHost, LintContext},
     frameworks::FrameworkOptions,
     rule::{DefaultRuleConfig, Rule},
@@ -171,7 +171,14 @@ fn check_call_expression<'a>(call_expr: &CallExpression<'a>, span: Span, ctx: &L
         return;
     }
 
-    if is_method_call(call_expr, Some(&["Vue"]), Some(&["extend"]), None, None) {
+    if is_method_call_in(
+        ctx.row_context(),
+        call_expr,
+        Some(&["Vue"]),
+        Some(&["extend"]),
+        None,
+        None,
+    ) {
         if !has_object_expression_argument(call_expr) {
             ctx.diagnostic(require_direct_export_diagnostic(span));
         }

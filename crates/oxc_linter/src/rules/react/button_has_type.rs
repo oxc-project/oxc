@@ -114,7 +114,9 @@ impl Rule for ButtonHasType {
                     },
                 );
             }
-            AstKind::CallExpression(call_expr) if is_create_element_call(call_expr) => {
+            AstKind::CallExpression(call_expr)
+                if is_create_element_call(call_expr, ctx.row_context()) =>
+            {
                 let Some(Argument::StringLiteral(str)) = call_expr.arguments.first() else {
                     return;
                 };

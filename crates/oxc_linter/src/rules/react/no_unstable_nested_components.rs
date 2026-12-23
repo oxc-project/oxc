@@ -300,7 +300,7 @@ fn arrow_body_returns_jsx<'a>(body: &ArrowFunctionBody<'a>, ctx: &LintContext<'a
 fn is_jsx_value(expr: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
     match expr.without_parentheses() {
         Expression::JSXElement(_) | Expression::JSXFragment(_) => true,
-        Expression::CallExpression(call) => is_create_element_call(call),
+        Expression::CallExpression(call) => is_create_element_call(call, ctx.row_context()),
         Expression::ConditionalExpression(cond) => {
             is_jsx_value(&cond.consequent, ctx) || is_jsx_value(&cond.alternate, ctx)
         }
@@ -544,7 +544,7 @@ fn is_inside_create_element_props_object(node: &AstNode<'_>, ctx: &LintContext<'
             let AstKind::CallExpression(call) = parent.kind() else {
                 continue;
             };
-            if !is_create_element_call(call) {
+            if !is_create_element_call(call, ctx.row_context()) {
                 continue;
             }
             return call

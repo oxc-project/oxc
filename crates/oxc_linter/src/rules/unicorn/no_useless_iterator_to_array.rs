@@ -11,7 +11,7 @@ use oxc_str::JSStr;
 
 use crate::{
     AstNode,
-    ast_util::{is_method_call, is_new_expression},
+    ast_util::{is_method_call, is_method_call_in, is_new_expression},
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::Rule,
@@ -255,7 +255,14 @@ fn check_new_expr(new_expr: &NewExpression, ctx: &LintContext) {
 fn check_call_expr(call_expr: &CallExpression, ctx: &LintContext) {
     // Case 2a: `Array.from(iterator.toArray())`, `TypedArray.from(…)`, `Object.fromEntries(…)`
     if is_array_or_typed_array_from_call(call_expr)
-        || is_method_call(call_expr, Some(&["Object"]), Some(&["fromEntries"]), Some(1), None)
+        || is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            Some(&["Object"]),
+            Some(&["fromEntries"]),
+            Some(1),
+            None,
+        )
     {
         let Some(callee_member_expr) = call_expr.callee.get_member_expr() else {
             return;
@@ -295,7 +302,8 @@ fn check_call_expr(call_expr: &CallExpression, ctx: &LintContext) {
     }
 
     // Case 2b: `Promise.all(iterator.toArray())`, etc.
-    if is_method_call(
+    if is_method_call_in(
+        ctx.row_context(),
         call_expr,
         Some(&["Promise"]),
         Some(&["all", "allSettled", "any", "race"]),
@@ -340,9 +348,21 @@ fn check_call_expr(call_expr: &CallExpression, ctx: &LintContext) {
     }
 
     // Case 2c: `iterator.toArray().every(fn)`, `.find(fn)`, `.forEach(fn)`, `.some(fn)`, `.reduce(fn, init)`
-    if is_method_call(call_expr, None, Some(&["every", "find", "forEach", "some"]), None, Some(1))
-        || is_method_call(call_expr, None, Some(&["reduce"]), Some(2), Some(2))
-    {
+    if is_method_call_in(
+        ctx.row_context(),
+        call_expr,
+        None,
+        Some(&["every", "find", "forEach", "some"]),
+        None,
+        Some(1),
+    ) || is_method_call_in(
+        ctx.row_context(),
+        call_expr,
+        None,
+        Some(&["reduce"]),
+        Some(2),
+        Some(2),
+    ) {
         let Some(callee_member_expr) = call_expr.callee.get_member_expr() else {
             return;
         };

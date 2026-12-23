@@ -405,6 +405,24 @@ pub fn is_method_call<'a>(
     min_arg_count: Option<usize>,
     max_arg_count: Option<usize>,
 ) -> bool {
+    is_method_call_in(
+        oxc_allocator::RowContext::default(),
+        call_expr,
+        objects,
+        methods,
+        min_arg_count,
+        max_arg_count,
+    )
+}
+
+pub fn is_method_call_in<'a>(
+    rows: oxc_allocator::RowContext<'_>,
+    call_expr: &CallExpression<'a>,
+    objects: Option<&[&'a str]>,
+    methods: Option<&[&'a str]>,
+    min_arg_count: Option<usize>,
+    max_arg_count: Option<usize>,
+) -> bool {
     if let Some(min_arg_count) = min_arg_count
         && call_expr.arguments.len() < min_arg_count
     {
@@ -417,15 +435,17 @@ pub fn is_method_call<'a>(
         return false;
     }
 
-    let Some(member_expr) = call_expr.callee.get_member_expr() else {
+    let Some(member_expr) = call_expr.callee.get_member_expr_in(rows) else {
         return false;
     };
 
+    let member_expr = member_expr.view_in(rows);
     if let Some(objects) = objects {
-        let Expression::Identifier(ident) = member_expr.object().get_inner_expression() else {
+        let Expression::Identifier(ident) = member_expr.object().get_inner_expression_in(rows)
+        else {
             return false;
         };
-        if !objects.contains(&ident.name.as_str()) {
+        if !objects.contains(&rows.read(ident).name.as_str()) {
             return false;
         }
     }

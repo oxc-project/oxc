@@ -9,7 +9,7 @@ use oxc_syntax::operator::BinaryOperator;
 
 use crate::{
     AstNode,
-    ast_util::{call_expr_method_callee_info, is_method_call, outermost_paren_parent},
+    ast_util::{call_expr_method_callee_info, is_method_call_in, outermost_paren_parent},
     context::LintContext,
     rule::Rule,
     utils::is_boolean_node,
@@ -77,7 +77,14 @@ impl Rule for PreferArraySome {
             // `.find(…)`
             // `.findLast(…)`
             AstKind::CallExpression(call_expr) => {
-                if !is_method_call(call_expr, None, Some(&["find", "findLast"]), Some(1), Some(2)) {
+                if !is_method_call_in(
+                    ctx.row_context(),
+                    call_expr,
+                    None,
+                    Some(&["find", "findLast"]),
+                    Some(1),
+                    Some(2),
+                ) {
                     return;
                 }
 
@@ -89,7 +96,7 @@ impl Rule for PreferArraySome {
 
                 ctx.diagnostic_with_suggestion(
                     over_method(
-                        // SAFETY: `call_expr_method_callee_info` returns `Some` if `is_method_call` returns `true`.
+                        // SAFETY: `call_expr_method_callee_info` returns `Some` if `is_method_call_in` returns `true`.
                         call_expr_method_callee_info(call_expr).unwrap().0,
                     ),
                     |fixer| {
@@ -170,7 +177,8 @@ impl Rule for PreferArraySome {
                         return;
                     }
 
-                    if is_method_call(
+                    if is_method_call_in(
+                        ctx.row_context(),
                         left_call_expr,
                         None,
                         Some(&["findIndex", "findLastIndex"]),
@@ -195,7 +203,8 @@ impl Rule for PreferArraySome {
                         return;
                     };
 
-                    if is_method_call(
+                    if is_method_call_in(
+                        ctx.row_context(),
                         left_call_expr,
                         None,
                         Some(&["findIndex", "findLastIndex"]),
@@ -242,7 +251,14 @@ impl Rule for PreferArraySome {
                     return;
                 };
 
-                if !is_method_call(left_call_expr, None, Some(&["filter"]), None, None) {
+                if !is_method_call_in(
+                    ctx.row_context(),
+                    left_call_expr,
+                    None,
+                    Some(&["filter"]),
+                    None,
+                    None,
+                ) {
                     return;
                 }
 
@@ -258,7 +274,7 @@ impl Rule for PreferArraySome {
 
                 ctx.diagnostic_with_suggestion(
                     non_zero_filter(
-                        // SAFETY: `call_expr_method_callee_info` returns `Some` if `is_method_call` returns `true`.
+                        // SAFETY: `call_expr_method_callee_info` returns `Some` if `is_method_call_in` returns `true`.
                         call_expr_method_callee_info(left_call_expr).unwrap().0,
                     ),
                     |fixer| {

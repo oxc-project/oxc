@@ -30,32 +30,18 @@ use crate::{
     utils::{is_import_from_module, is_import_symbol},
 };
 
-pub fn is_create_element_call(call_expr: &CallExpression) -> bool {
+pub fn is_create_element_call(
+    call_expr: &CallExpression,
+    rows: oxc_allocator::RowContext<'_>,
+) -> bool {
     match &call_expr.callee {
-        Expression::StaticMemberExpression(member_expr) => {
-            if member_expr
-                .object
-                .get_identifier_reference()
-                .is_some_and(|object_caller| object_caller.name == "document")
-            {
-                return false;
-            }
-
-            member_expr.property.name == "createElement"
+        Expression::Identifier(ident) => rows.read(ident).name == "createElement",
+        callee => {
+            let Some(member) = callee.as_member_expression() else { return false };
+            let member = member.view_in(rows);
+            member.static_property_name().is_some_and(|name| name == "createElement")
+                && !member.object().is_specific_id_in("document", rows)
         }
-        Expression::ComputedMemberExpression(member_expr) => {
-            if member_expr
-                .object
-                .get_identifier_reference()
-                .is_some_and(|object_caller| object_caller.name == "document")
-            {
-                return false;
-            }
-
-            member_expr.static_property_name().is_some_and(|name| name == "createElement")
-        }
-        Expression::Identifier(ident) => ident.name == "createElement",
-        _ => false,
     }
 }
 
@@ -1093,7 +1079,11 @@ impl FunctionReturns {
     ) {
         match expression.get_inner_expression() {
             Expression::JSXElement(_) | Expression::JSXFragment(_) => self.jsx = true,
-            Expression::CallExpression(call) if is_create_element_call(call) => self.jsx = true,
+            Expression::CallExpression(call)
+                if is_create_element_call(ctx.row_context().read(call), ctx.row_context()) =>
+            {
+                self.jsx = true
+            }
             Expression::NullLiteral(_) => self.null = true,
             Expression::ConditionalExpression(expression) => {
                 self.add_expression(&expression.consequent, ctx, visited);
@@ -1276,7 +1266,7 @@ impl<'a> VisitJs<'a> for JsxFinder<'a> {
     }
 
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
-        if crate::utils::is_create_element_call(call) {
+        if crate::utils::is_create_element_call(call, self.rows) {
             self.found = true;
         }
         if !self.found {

@@ -7,7 +7,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule,
     utils::is_import_from_module,
 };
 
@@ -64,7 +64,8 @@ impl Rule for NoArrayCallbackReference {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let AstKind::CallExpression(call_expr) = node.kind() else { return };
 
-        let is_relevant_method = is_method_call(
+        let is_relevant_method = is_method_call_in(
+            ctx.row_context(),
             call_expr,
             None,
             Some(&[
@@ -81,7 +82,8 @@ impl Rule for NoArrayCallbackReference {
             ]),
             Some(1),
             Some(2),
-        ) || is_method_call(
+        ) || is_method_call_in(
+            ctx.row_context(),
             call_expr,
             None,
             Some(&["reduce", "reduceRight"]),
