@@ -315,9 +315,15 @@ impl<'a, T> FromIn<'a, Option<T>> for Option<ArenaRow<'a, T>> {
 const CLASSES: usize = 32;
 
 #[derive(Clone, Copy)]
-struct Page {
+struct RowCursor {
+    ptr: NonNull<u8>,
+    id: u32,
+    remaining: u32,
+}
+
+#[derive(Clone, Copy)]
+struct ListPage {
     base: NonNull<u8>,
-    key: u32,
     next: u32,
     end: u32,
 }
@@ -325,16 +331,18 @@ struct Page {
 // Only the allocator can append. A page cursor gives no access to initialized
 // elements. Moving the allocator transfers ownership of the backing chunks.
 // SAFETY: the pointer only addresses the allocator's own uninitialized storage.
-unsafe impl Send for Page {}
+unsafe impl Send for RowCursor {}
+// SAFETY: like a row cursor, a list page moves only with its allocator.
+unsafe impl Send for ListPage {}
 
 #[derive(Default)]
 pub struct Rows {
     first: OnceCell<Box<Segment>>,
     head: Cell<u32>,
     count: Cell<usize>,
-    extra: Cell<Option<Page>>,
-    ranges: Cell<Option<Page>>,
-    pages: [Cell<Option<Page>>; CLASSES],
+    extra: Cell<Option<ListPage>>,
+    ranges: Cell<Option<RowCursor>>,
+    pages: [Cell<Option<RowCursor>>; CLASSES],
 }
 
 impl Drop for Rows {
@@ -438,7 +446,7 @@ impl Rows {
                 let end = previous.map_or(256, |page| (page.end * 2).min(4096)).max(size);
                 let base =
                     allocator.alloc_layout(Layout::from_size_align(end as usize, 8).unwrap());
-                Page { base, key: 0, next: 0, end }
+                ListPage { base, next: 0, end }
             }
         };
         let start = page.next;
@@ -472,34 +480,38 @@ impl Rows {
             &self.pages[stride / 4 - 1]
         };
         let mut page = match cursor.get() {
-            Some(page) if page.next < page.end => page,
+            Some(page) if page.remaining != 0 => page,
             previous => Self::grow(allocator, stride, previous),
         };
-        let offset = page.next;
-        page.next += u32::try_from(stride).unwrap();
+        let base = page.ptr;
+        let id = page.id;
+        // SAFETY: grow reserves an aligned allocation for the whole page. Every
+        // successful advance consumes one previously uninitialized slot and
+        // moves the cursor at most one past the last byte of the allocation.
+        page.ptr = unsafe { base.add(stride) };
+        page.id = id.wrapping_add(1);
+        page.remaining -= 1;
         cursor.set(Some(page));
-        // SAFETY: the page is aligned to 8, a stride is a multiple of T’s
-        // alignment, and next advances by exactly one stride within this allocation.
-        // No earlier handle can reach this uninitialized slot.
-        unsafe { page.base.add(offset as usize).cast::<T>().write(value) };
-        RowId(
-            NonZeroU32::new((page.key << 6) | u32::try_from(offset as usize / stride).unwrap())
-                .unwrap(),
-            PhantomData,
-        )
+        // SAFETY: the reserved slot is unique and its page has a nonzero key.
+        unsafe { base.cast::<T>().write(value) };
+        RowId(NonZeroU32::new(id).unwrap(), PhantomData)
     }
 
     #[cold]
-    fn grow(allocator: &Allocator, stride: usize, previous: Option<Page>) -> Page {
+    fn grow(allocator: &Allocator, stride: usize, previous: Option<RowCursor>) -> RowCursor {
         // Avoid reserving a full page for a rarely encountered layout.
-        let count = previous.map_or(2, |page| (page.end as usize / stride * 2).min(64));
+        // Only exhausted cursors arrive here. The last ID's low six bits
+        // give the last slot even when advancing past u32::MAX wrapped.
+        let count = previous.map_or(2, |page| {
+            let last_slot = page.id.wrapping_sub(1) as usize % 64;
+            ((last_slot + 1) * 2).min(64)
+        });
         let bytes = count * stride;
         let base = allocator.alloc_layout(Layout::from_size_align(bytes, 8).unwrap());
-        Page {
-            base,
-            key: allocator.rows.register(base, stride),
-            next: 0,
-            end: u32::try_from(bytes).unwrap(),
+        RowCursor {
+            ptr: base,
+            id: allocator.rows.register(base, stride) << 6,
+            remaining: u32::try_from(count).unwrap(),
         }
     }
 }
@@ -571,6 +583,25 @@ mod tests {
             left.extend(4..1024);
             assert!(left.iter().copied().eq(0..1024));
             assert_eq!(right.as_slice(), &[4, 5, 6, 7]);
+        }
+    }
+
+    #[test]
+    fn packed_ids_follow_non_power_of_two_strides() {
+        let mut allocator = Allocator::default();
+        for _ in 0..2 {
+            allocator.reset();
+            let mut rows = std::vec::Vec::new();
+            for count in [2, 4, 8, 16, 32, 64, 64] {
+                for slot in 0..count {
+                    let row = ArenaRow::new_in([slot; 3], &&allocator);
+                    assert_eq!(ArenaRow::row_id(&row).slot(), slot);
+                    rows.push(row);
+                }
+            }
+            for row in rows {
+                assert_eq!(*row, [ArenaRow::row_id(&row).slot(); 3]);
+            }
         }
     }
 
