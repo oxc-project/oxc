@@ -1,4 +1,4 @@
-use std::{hint::select_unpredictable, io::Write, str};
+use std::{io::Write, str};
 
 use oxc_simd::{BASELINE, Cpu, cpu_multiversion, cpu_version};
 use oxc_syntax::identifier::is_identifier_start;
@@ -37,20 +37,27 @@ impl Lanes {
     }
 
     #[cpu_multiversion]
-    #[inline]
+    #[inline(always)]
     pub(crate) fn push_number(&mut self, src: &[u8], s: usize, e: usize, cpu: impl Cpu) {
         let value = match short_decimal(src, s, e, cpu) {
             Some(value) => value,
-            None => {
-                // Only the numbers which the fast path can't parse reach the validation walk.
-                let code = validate_number(src, s, e, cpu);
-                if code != DiagCode::Ok {
-                    self.push_diag(s as u32, (e - s) as u32, code);
-                }
-                parse_number(src, s, e, cpu)
-            }
+            None => self.other_number(src, s, e, cpu),
         };
         self.numbers.push(value);
+    }
+
+    /// The value of a number which [`short_decimal`] can't parse. Flags it if it's invalid.
+    #[cpu_multiversion]
+    #[inline(never)]
+    fn other_number(&mut self, src: &[u8], s: usize, e: usize, cpu: impl Cpu) -> f64 {
+        if let Some(value) = short_exponent(src, s, e, cpu) {
+            return value;
+        }
+        let code = validate_number(src, s, e, cpu);
+        if code != DiagCode::Ok {
+            self.push_diag(s as u32, (e - s) as u32, code);
+        }
+        parse_number(src, s, e, cpu)
     }
 
     /// BigInt value as decimal digits in the cooked bytes, without separators or the `n`.
@@ -93,43 +100,54 @@ impl Lanes {
 #[inline(always)]
 fn short_decimal(src: &[u8], s: usize, e: usize, _cpu: impl Cpu) -> Option<f64> {
     const ONES: u64 = 0x0101_0101_0101_0101;
-    const TOP_BITS: u64 = ONES * 0x80;
-    const ZEROS: u64 = ONES * b'0' as u64;
     let len = e - s;
     if !(1..=8).contains(&len) {
         return None;
     }
     let raw = u64::from_le_bytes(src[s..s + 8].try_into().unwrap());
+    // The value of each digit, and more than 9 for other chars. The first char is the lowest byte.
+    let chars = raw ^ (ONES * u64::from(b'0'));
     // A zero with a digit after it.
-    if len > 1 && raw & 0xF0FF == 0x3030 {
+    if len > 1 + 8 * (chars & 0xF0FF) as usize {
         return None;
     }
-    // Pad the number to 8 chars with zeros before it. The first char is the lowest byte.
-    let text = (raw << (64 - len * 8)) | ((ZEROS >> (len * 8 - 8)) >> 8);
-    // The top bit of the byte with the dot: the one which is zero here.
-    let other = text ^ (ONES * b'.' as u64);
-    let dot = !(((other & !TOP_BITS) + !TOP_BITS) | other) & TOP_BITS;
-    // Without the dot, which the chars before it move up to.
-    let before = (dot >> 7).wrapping_sub(1);
-    let after = !(dot << 1).wrapping_sub(1);
-    let joined = (text & after) | ((text & before) << 8) | u64::from(b'0');
-    let digits = select_unpredictable(dot != 0, joined, text) ^ ZEROS;
-    let decimals = select_unpredictable(dot != 0, dot.leading_zeros() as usize / 8, 0);
-    if (digits | digits.wrapping_add(ONES * (0x80 - 10))) & TOP_BITS != 0 {
-        return None; // not only digits
+    // Pad the number to 8 digits with zeros before it.
+    let chars = chars << (64 - len * 8);
+    // The lowest bit of each char that isn't a digit, so of the dot if there is one.
+    let dot = ((chars | chars.wrapping_add(ONES * (0x80 - 10))) >> 7) & ONES;
+    // All bits of the chars before the dot, or of all chars without one.
+    let before = dot.wrapping_sub(1);
+    // These bits are zero if it is a dot.
+    let digits = chars ^ dot.wrapping_mul(u64::from(b'.' ^ b'0'));
+    if (digits & dot.wrapping_mul(0xFF)) | (dot & before) != 0 {
+        return None; // another char, or a second dot
     }
-    // Pairs of digits, then all four pairs at once.
-    let pairs = digits * 10 + (digits >> 8);
-    let mask = 0x0000_00FF_0000_00FF;
-    let first_and_third = (pairs & mask).wrapping_mul(100 + (1_000_000 << 32));
-    let second_and_fourth = ((pairs >> 16) & mask).wrapping_mul(1 + (10_000 << 32));
-    let value = first_and_third.wrapping_add(second_and_fourth) >> 32;
+    // The chars after the dot move over it, which leaves a zero at the end.
+    let digits = (digits & before) | ((digits >> 8) & !before);
+    // Join the digits to pairs, those to groups of 4, and those to the whole number.
+    let pairs = digits.wrapping_mul(1 + (10 << 8)) >> 8;
+    let fours = (pairs & 0x00FF_00FF_00FF_00FF).wrapping_mul(1 + (100 << 16)) >> 16;
+    let value = (fours & 0x0000_FFFF_0000_FFFF).wrapping_mul(1 + (10_000 << 32)) >> 32;
     // Both operands are exact, so the division rounds to the double nearest to the number.
-    Some(value as f64 / POWERS_OF_TEN[decimals & 7])
+    Some(value as f64 / DIVISORS[dot.leading_zeros() as usize / 8])
 }
 
-/// By the number of decimals that 8 chars can have with the dot.
-static POWERS_OF_TEN: [f64; 8] = [1.0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7];
+/// The value of src[s..e] if it's at most 8 digits, an `e` and a digit, like a minified `1e3`.
+#[cpu_multiversion]
+#[inline(always)]
+fn short_exponent(src: &[u8], s: usize, e: usize, cpu: impl Cpu) -> Option<f64> {
+    const POWERS: [f64; 10] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9];
+    let [digits @ .., b'e', exponent] = &src[s..e] else { return None };
+    let power = POWERS.get(usize::from(exponent.wrapping_sub(b'0')))?;
+    if digits.contains(&b'.') {
+        return None; // the value of the digits may not be exact
+    }
+    // Both operands are exact, so the product rounds to the double nearest to the number.
+    Some(short_decimal(src, s, e - 2, cpu)? * power)
+}
+
+/// By the number of chars after the dot, where 8 means no dot. The zero counts as a decimal.
+static DIVISORS: [f64; 9] = [1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1.0];
 
 /// End of the run of identifier start chars from i, where a digit ends the run.
 #[cpu_version(Generic)]
