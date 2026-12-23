@@ -89,7 +89,7 @@ impl Stats {
     ///
     /// [`Semantic::stats`]: super::Semantic::stats
     pub fn count(program: &Program) -> Self {
-        let mut counter = Counter::default();
+        let mut counter = Counter { rows: program.row_context(), stats: Stats::default() };
         counter.visit_program(program);
         counter.stats
     }
@@ -134,12 +134,18 @@ impl Stats {
 }
 
 #[derive(Default)]
-struct Counter {
+struct Counter<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     stats: Stats,
 }
 
 /// Visitor to count nodes, scopes, symbols and references in AST
-impl<'a> Visit<'a> for Counter {
+impl<'a> Visit<'a> for Counter<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     #[inline]
     fn enter_node(&mut self, _: AstKind<'a>) {
         self.stats.nodes += 1;

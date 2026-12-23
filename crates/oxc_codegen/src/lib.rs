@@ -119,6 +119,7 @@ pub struct CodegenReturn<'a> {
 /// assert_eq!(js.code, "const a = 1 + 2;\n");
 /// ```
 pub struct Codegen<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     pub(crate) options: CodegenOptions,
 
     /// Original source code of the AST
@@ -243,6 +244,7 @@ impl<'a> Codegen<'a> {
     pub fn new() -> Self {
         let options = CodegenOptions::default();
         Self {
+            rows: oxc_allocator::RowContext::default(),
             options,
             source_text: None,
             scoping: None,
@@ -326,6 +328,7 @@ impl<'a> Codegen<'a> {
     /// A source map will be generated if [`CodegenOptions::source_map_path`] is set.
     #[must_use]
     pub fn build(mut self, program: &Program<'a>) -> CodegenReturn<'a> {
+        self.rows = program.row_context();
         self.quote = if self.options.single_quote { Quote::Single } else { Quote::Double };
         self.source_text = Some(program.source_text);
         self.indent = self.options.initial_indent;

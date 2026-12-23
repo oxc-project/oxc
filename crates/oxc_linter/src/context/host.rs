@@ -150,6 +150,7 @@ pub struct ContextHost<'a> {
     pub(super) sub_hosts: Vec<ContextSubHost<'a>>,
     /// Allocator that owns the parsed AST and related semantic data.
     pub(super) allocator: &'a Allocator,
+    pub(super) rows: oxc_allocator::RowContext<'a>,
     /// The current index which will be linted.
     current_sub_host_index: Cell<usize>,
     /// Diagnostics reported by the linter.
@@ -213,6 +214,7 @@ impl<'a> ContextHost<'a> {
 
         Self {
             sub_hosts,
+            rows: allocator.row_context(),
             allocator,
             current_sub_host_index: Cell::new(0),
             diagnostics: RefCell::new(Vec::with_capacity(DIAGNOSTICS_INITIAL_CAPACITY)),

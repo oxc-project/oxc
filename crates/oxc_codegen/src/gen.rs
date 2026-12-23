@@ -122,16 +122,18 @@ impl Gen for Statement<'_> {
         }
         match self {
             // Most common statements first (based on parser order and frequency)
-            Self::BlockStatement(stmt) => stmt.print(p, ctx),
-            Self::ExpressionStatement(stmt) => stmt.print(p, ctx),
+            Self::BlockStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::ExpressionStatement(stmt) => p.rows.read(stmt).print(p, ctx),
             Self::VariableDeclaration(decl) => {
+                let decl = p.rows.read(decl);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_semicolon_after_statement();
             }
-            Self::IfStatement(stmt) => stmt.print(p, ctx),
-            Self::ReturnStatement(stmt) => stmt.print(p, ctx),
+            Self::IfStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::ReturnStatement(stmt) => p.rows.read(stmt).print(p, ctx),
             Self::FunctionDeclaration(decl) => {
+                let decl = p.rows.read(decl);
                 if decl.pure && p.options.print_annotation_comment() {
                     p.print_indent();
                     p.print_annotation_comment(decl.node_id(), AnnotationKind::NoSideEffects, true);
@@ -140,65 +142,73 @@ impl Gen for Statement<'_> {
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
-            Self::ForStatement(stmt) => stmt.print(p, ctx),
-            Self::WhileStatement(stmt) => stmt.print(p, ctx),
-            Self::DoWhileStatement(stmt) => stmt.print(p, ctx),
-            Self::SwitchStatement(stmt) => stmt.print(p, ctx),
-            Self::BreakStatement(stmt) => stmt.print(p, ctx),
-            Self::ContinueStatement(stmt) => stmt.print(p, ctx),
-            Self::TryStatement(stmt) => stmt.print(p, ctx),
-            Self::ThrowStatement(stmt) => stmt.print(p, ctx),
-            Self::ForInStatement(stmt) => stmt.print(p, ctx),
-            Self::ForOfStatement(stmt) => stmt.print(p, ctx),
+            Self::ForStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::WhileStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::DoWhileStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::SwitchStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::BreakStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::ContinueStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::TryStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::ThrowStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::ForInStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::ForOfStatement(stmt) => p.rows.read(stmt).print(p, ctx),
             Self::ClassDeclaration(decl) => {
+                let decl = p.rows.read(decl);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
-            Self::LabeledStatement(stmt) => stmt.print(p, ctx),
-            Self::EmptyStatement(stmt) => stmt.print(p, ctx),
-            Self::ImportDeclaration(decl) => decl.print(p, ctx),
-            Self::ExportDeclaration(decl) => decl.print(p, ctx),
-            Self::ExportNamedDeclaration(decl) => decl.print(p, ctx),
-            Self::ExportFromDeclaration(decl) => decl.print(p, ctx),
-            Self::ExportDefaultDeclaration(decl) => decl.print(p, ctx),
-            Self::ExportAllDeclaration(decl) => decl.print(p, ctx),
-            Self::WithStatement(stmt) => stmt.print(p, ctx),
-            Self::DebuggerStatement(stmt) => stmt.print(p, ctx),
+            Self::LabeledStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::EmptyStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::ImportDeclaration(decl) => p.rows.read(decl).print(p, ctx),
+            Self::ExportDeclaration(decl) => p.rows.read(decl).print(p, ctx),
+            Self::ExportNamedDeclaration(decl) => p.rows.read(decl).print(p, ctx),
+            Self::ExportFromDeclaration(decl) => p.rows.read(decl).print(p, ctx),
+            Self::ExportDefaultDeclaration(decl) => p.rows.read(decl).print(p, ctx),
+            Self::ExportAllDeclaration(decl) => p.rows.read(decl).print(p, ctx),
+            Self::WithStatement(stmt) => p.rows.read(stmt).print(p, ctx),
+            Self::DebuggerStatement(stmt) => p.rows.read(stmt).print(p, ctx),
             // TypeScript-specific (less common)
             Self::TSExternalModuleDeclaration(decl) => {
+                let decl = p.rows.read(decl);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
             Self::TSNamespaceDeclaration(decl) => {
+                let decl = p.rows.read(decl);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
             Self::TSGlobalDeclaration(decl) => {
+                let decl = p.rows.read(decl);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
             Self::TSTypeAliasDeclaration(decl) => {
+                let decl = p.rows.read(decl);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_semicolon_after_statement();
             }
             Self::TSInterfaceDeclaration(decl) => {
+                let decl = p.rows.read(decl);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
             Self::TSEnumDeclaration(decl) => {
+                let decl = p.rows.read(decl);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_soft_newline();
             }
-            Self::TSExportAssignment(decl) => decl.print(p, ctx),
-            Self::TSNamespaceExportDeclaration(decl) => decl.print(p, ctx),
+            Self::TSExportAssignment(decl) => p.rows.read(decl).print(p, ctx),
+            Self::TSNamespaceExportDeclaration(decl) => p.rows.read(decl).print(p, ctx),
             Self::TSImportEqualsDeclaration(decl) => {
+                let decl = p.rows.read(decl);
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_semicolon_after_statement();
@@ -1425,30 +1435,31 @@ impl GenExpr for Expression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         match self {
             // Most common expressions first (identifiers, member access, calls)
-            Self::Identifier(ident) => ident.print(p, ctx),
-            Self::StaticMemberExpression(expr) => expr.gen_expr(p, precedence, ctx),
-            Self::ComputedMemberExpression(expr) => expr.gen_expr(p, precedence, ctx),
-            Self::CallExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::Identifier(ident) => p.rows.read(ident).print(p, ctx),
+            Self::StaticMemberExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
+            Self::ComputedMemberExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
+            Self::CallExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
             // Literals (very common)
-            Self::NumericLiteral(lit) => lit.gen_expr(p, precedence, ctx),
-            Self::StringLiteral(lit) => lit.print(p, ctx),
-            Self::BooleanLiteral(lit) => lit.print(p, ctx),
-            Self::NullLiteral(lit) => lit.print(p, ctx),
+            Self::NumericLiteral(lit) => p.rows.read(lit).gen_expr(p, precedence, ctx),
+            Self::StringLiteral(lit) => p.rows.read(lit).print(p, ctx),
+            Self::BooleanLiteral(lit) => p.rows.read(lit).print(p, ctx),
+            Self::NullLiteral(lit) => p.rows.read(lit).print(p, ctx),
             // Binary and logical operations (common)
-            Self::BinaryExpression(expr) => expr.gen_expr(p, precedence, ctx),
-            Self::LogicalExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::BinaryExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
+            Self::LogicalExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
             // Object and array literals (common)
-            Self::ObjectExpression(expr) => expr.gen_expr(p, precedence, ctx),
-            Self::ArrayExpression(expr) => expr.print(p, ctx),
+            Self::ObjectExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
+            Self::ArrayExpression(expr) => p.rows.read(expr).print(p, ctx),
             // Assignment and update (common)
-            Self::AssignmentExpression(expr) => expr.gen_expr(p, precedence, ctx),
-            Self::UpdateExpression(expr) => expr.gen_expr(p, precedence, ctx),
-            Self::UnaryExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::AssignmentExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
+            Self::UpdateExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
+            Self::UnaryExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
             // Conditional and sequence
-            Self::ConditionalExpression(expr) => expr.gen_expr(p, precedence, ctx),
-            Self::SequenceExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::ConditionalExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
+            Self::SequenceExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
             // Function expressions
             Self::ArrowFunctionExpression(func) => {
+                let func = p.rows.read(func);
                 if func.pure && p.options.print_annotation_comment() {
                     p.print_annotation_comment(
                         func.node_id(),
@@ -1459,6 +1470,7 @@ impl GenExpr for Expression<'_> {
                 func.gen_expr(p, precedence, ctx);
             }
             Self::FunctionExpression(func) => {
+                let func = p.rows.read(func);
                 if func.pure && p.options.print_annotation_comment() {
                     p.print_annotation_comment(
                         func.node_id(),
@@ -1469,44 +1481,44 @@ impl GenExpr for Expression<'_> {
                 func.print(p, ctx);
             }
             // This and super
-            Self::ThisExpression(expr) => expr.print(p, ctx),
-            Self::Super(sup) => sup.print(p, ctx),
+            Self::ThisExpression(expr) => p.rows.read(expr).print(p, ctx),
+            Self::Super(sup) => p.rows.read(sup).print(p, ctx),
             // New expression
-            Self::NewExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::NewExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
             // Template literals
-            Self::TemplateLiteral(literal) => literal.print(p, ctx),
-            Self::TaggedTemplateExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::TemplateLiteral(literal) => p.rows.read(literal).print(p, ctx),
+            Self::TaggedTemplateExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
             // Other literals
-            Self::RegExpLiteral(lit) => lit.print(p, ctx),
-            Self::BigIntLiteral(lit) => lit.gen_expr(p, precedence, ctx),
+            Self::RegExpLiteral(lit) => p.rows.read(lit).print(p, ctx),
+            Self::BigIntLiteral(lit) => p.rows.read(lit).gen_expr(p, precedence, ctx),
             // Class expression
-            Self::ClassExpression(expr) => expr.print(p, ctx),
+            Self::ClassExpression(expr) => p.rows.read(expr).print(p, ctx),
             // Async/await and yield
-            Self::AwaitExpression(expr) => expr.gen_expr(p, precedence, ctx),
-            Self::YieldExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::AwaitExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
+            Self::YieldExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
             // Import expression
-            Self::ImportExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::ImportExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
             // Meta property
-            Self::ImportMeta(expr) => expr.print(p, ctx),
-            Self::NewTarget(expr) => expr.print(p, ctx),
+            Self::ImportMeta(expr) => p.rows.read(expr).print(p, ctx),
+            Self::NewTarget(expr) => p.rows.read(expr).print(p, ctx),
             // Chain expression
-            Self::ChainExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::ChainExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
             // Private field
-            Self::PrivateFieldExpression(expr) => expr.gen_expr(p, precedence, ctx),
-            Self::PrivateInExpression(expr) => expr.gen_expr(p, precedence, ctx),
+            Self::PrivateFieldExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
+            Self::PrivateInExpression(expr) => p.rows.read(expr).gen_expr(p, precedence, ctx),
             // Parenthesized
-            Self::ParenthesizedExpression(e) => e.gen_expr(p, precedence, ctx),
+            Self::ParenthesizedExpression(e) => p.rows.read(e).gen_expr(p, precedence, ctx),
             // JSX (less common in typical JS code)
-            Self::JSXElement(el) => print_jsx_expression(el.as_ref(), p, precedence, ctx),
-            Self::JSXFragment(frag) => print_jsx_expression(frag.as_ref(), p, precedence, ctx),
+            Self::JSXElement(el) => print_jsx_expression(p.rows.read(el), p, precedence, ctx),
+            Self::JSXFragment(frag) => print_jsx_expression(p.rows.read(frag), p, precedence, ctx),
             // TypeScript (less common in runtime)
-            Self::TSAsExpression(e) => e.gen_expr(p, precedence, ctx),
-            Self::TSSatisfiesExpression(e) => e.gen_expr(p, precedence, ctx),
-            Self::TSTypeAssertion(e) => e.gen_expr(p, precedence, ctx),
-            Self::TSNonNullExpression(e) => e.gen_expr(p, precedence, ctx),
-            Self::TSInstantiationExpression(e) => e.gen_expr(p, precedence, ctx),
+            Self::TSAsExpression(e) => p.rows.read(e).gen_expr(p, precedence, ctx),
+            Self::TSSatisfiesExpression(e) => p.rows.read(e).gen_expr(p, precedence, ctx),
+            Self::TSTypeAssertion(e) => p.rows.read(e).gen_expr(p, precedence, ctx),
+            Self::TSNonNullExpression(e) => p.rows.read(e).gen_expr(p, precedence, ctx),
+            Self::TSInstantiationExpression(e) => p.rows.read(e).gen_expr(p, precedence, ctx),
             // V8 intrinsics (rare)
-            Self::V8IntrinsicExpression(e) => e.gen_expr(p, precedence, ctx),
+            Self::V8IntrinsicExpression(e) => p.rows.read(e).gen_expr(p, precedence, ctx),
         }
     }
 }
@@ -1734,9 +1746,11 @@ impl Gen for ThisExpression {
 impl GenExpr for MemberExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         match self {
-            Self::ComputedMemberExpression(expr) => expr.print_expr(p, precedence, ctx),
-            Self::StaticMemberExpression(expr) => expr.print_expr(p, precedence, ctx),
-            Self::PrivateFieldExpression(expr) => expr.print_expr(p, precedence, ctx),
+            Self::ComputedMemberExpression(expr) => {
+                p.rows.read(expr).print_expr(p, precedence, ctx)
+            }
+            Self::StaticMemberExpression(expr) => p.rows.read(expr).print_expr(p, precedence, ctx),
+            Self::PrivateFieldExpression(expr) => p.rows.read(expr).print_expr(p, precedence, ctx),
         }
     }
 }

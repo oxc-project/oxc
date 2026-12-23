@@ -70,6 +70,7 @@ macro_rules! control_flow {
 ///
 /// [`build`]: SemanticBuilder::build
 pub struct SemanticBuilder<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     /// source code of the parsed program
     pub(crate) source_text: &'a str,
 
@@ -154,6 +155,7 @@ impl<'a> SemanticBuilder<'a> {
         let current_scope_id = scoping.root_scope_id();
 
         Self {
+            rows: oxc_allocator::RowContext::default(),
             source_text: "",
             source_type: SourceType::default(),
             errors: RefCell::new(Diagnostics::new()),
@@ -330,6 +332,7 @@ impl<'a> SemanticBuilder<'a> {
     ///
     /// # Panics
     pub fn build(mut self, program: &'a Program<'a>) -> SemanticBuilderReturn<'a> {
+        self.rows = program.row_context();
         self.source_text = program.source_text;
         self.source_type = program.source_type;
         #[cfg(feature = "jsdoc")]
@@ -973,6 +976,11 @@ impl<'a> SemanticBuilder<'a> {
 }
 
 impl<'a> Visit<'a> for SemanticBuilder<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     // NB: Not called for `Program`
     fn enter_scope(&mut self, flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
         let parent_scope_id = self.current_scope_id;

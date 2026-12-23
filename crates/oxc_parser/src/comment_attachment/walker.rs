@@ -43,6 +43,7 @@ impl CommentAttacher {
         range: Range<usize>,
         source_text: &str,
         allow_paren_before_comma: bool,
+        rows: oxc_allocator::RowContext<'a>,
         visit: impl FnOnce(&mut Walker<'_, 'a>),
     ) -> u32 {
         let mut pending = BufferedVec::<&mut Vec<u32>, INLINE_PENDING>::new(&mut self.pending);
@@ -56,8 +57,14 @@ impl CommentAttacher {
             return 0;
         }
         let assigned = pending.len() as u32;
-        let mut walker =
-            Walker::new(comments, pending, &mut self.frames, source_text, allow_paren_before_comma);
+        let mut walker = Walker::new(
+            rows,
+            comments,
+            pending,
+            &mut self.frames,
+            source_text,
+            allow_paren_before_comma,
+        );
         visit(&mut walker);
         walker.finish();
         assigned
@@ -83,6 +90,7 @@ struct Frame {
 }
 
 pub struct Walker<'w, 'a> {
+    rows: oxc_allocator::RowContext<'a>,
     pending_this_param: Option<&'a TSThisParameter<'a>>,
     comments: &'w mut [Comment],
     pending: &'w [u32],
@@ -96,9 +104,10 @@ pub struct Walker<'w, 'a> {
     depth: u32,
 }
 
-impl<'w> Walker<'w, '_> {
+impl<'w, 'a> Walker<'w, 'a> {
     #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32 offsets")]
     fn new(
+        rows: oxc_allocator::RowContext<'a>,
         comments: &'w mut [Comment],
         pending: &'w [u32],
         frames_overflow: &'w mut Vec<Frame>,
@@ -118,6 +127,7 @@ impl<'w> Walker<'w, '_> {
             preceding_end: 0,
         };
         Self {
+            rows,
             comments,
             pending,
             frame: root,
@@ -549,6 +559,9 @@ macro_rules! prune_list {
 }
 
 impl<'a> Visit<'a> for Walker<'_, 'a> {
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
     fn enter_node(&mut self, kind: AstKind<'a>) {
         self.depth += 1;
         if self.depth == self.frame.depth + 1 && self.frame.cursor < self.frame.end {

@@ -102,6 +102,7 @@ impl Rule for NoDuplicateEnumValues {
         let mut seen_number_values: Vec<(f64, Span)> = vec![];
         let mut seen_string_values: FxHashMap<JSStr, Span> = FxHashMap::default();
         for enum_member in &enum_body.members {
+            let enum_member = ctx.row_context().read(enum_member);
             let Some(initializer) = &enum_member.initializer else {
                 continue;
             };

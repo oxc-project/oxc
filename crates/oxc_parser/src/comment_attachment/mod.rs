@@ -314,6 +314,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             range,
             self.source_text,
             !self.options.preserve_parens,
+            oxc_allocator::GetAllocator::allocator(&self.ast).row_context(),
             visit,
         );
         trivia.unassigned_comments -= assigned;

@@ -103,7 +103,7 @@ impl Rule for NoDuplicateCase {
         let Some(ss) = node.kind().as_switch_statement() else { return };
         let mut previous_tests: SmallVec<[&Expression<'_>; 8]> = SmallVec::new();
         let mut seen = FxHashMap::default();
-        for test in ss.cases.iter().filter_map(|c| c.test.as_ref()) {
+        for test in ss.cases.iter().filter_map(|c| ctx.row_context().read(c).test.as_ref()) {
             let test = test.without_parentheses();
             // Keep small switches entirely on the stack.
             if ss.cases.len() > previous_tests.inline_size() {
