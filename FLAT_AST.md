@@ -34,15 +34,28 @@ its original layout for non-AST clients.
   The low six bits select the slot. The rest identify its page. A handle
   owns exactly one slot. Moving a handle preserves the resolved address.
   Cloning creates independent slots in the destination allocator.
-- RowView carries the page base only for the duration of a borrow. Mutable
-  access requires an exclusive borrow of the owner. This also permits a
-  detached row to move between parents without relying on a current arena.
-- The process-wide directory leases keys to individual arenas. Registration
-  and recycling take a mutex. Readers load a published base atomically.
-  The directory has a limit of 16,777,215 simultaneous pages. Its leaves
-  persist at the high-water mark. This cost is outside the parser arena.
-  Reset, fixed-block rewind and drop release the keys. A raw numeric ID
-  cannot be used by itself to borrow a stale or foreign slot.
+- The upper 16 bits identify an allocator-owned directory segment.
+  The next ten identify a page. Each segment has 1,024 base addresses
+  and strides, about 12 KiB on 64-bit systems. These metadata allocations
+  are retained by the allocator across resets and released on drop.
+  Payloads and lists still use the bump arena. Arena byte counts exclude
+  directory storage, which is included in process memory measurements.
+- RowContext borrows a segment once. Its read and write methods require a
+  live typed owner and return a reference scoped to that edge borrow.
+  The local path checks the segment number and indexes the base array.
+  Concurrent reads are valid because each entry is written only before
+  its first handle is issued and is immutable for that lease.
+- A global registry leases up to 65,535 simultaneous segments. A mutex
+  protects leasing and recycling. Detached handles, implicit dereferences,
+  foreign children and oversized trees crossing segment boundaries still
+  use an atomic lookup. Reset, fixed-block rewind and drop return leases.
+- The generator emits context accessors on Expression and Statement and
+  uses explicit reads and writes in Visit, VisitMut, VisitJs, VisitJsMut
+  and both mutable traversal engines. Semantic counting and construction,
+  parser comment attachment, statement and expression printing, transforms,
+  minification and selected lint checks supply the context. Visitors without
+  an override and direct field access in other rules and the formatter
+  still use detached resolution. Program construction needs no finalization.
 - Pages use strides divisible by four up to 128 bytes with alignment at most
   eight and grow from 2 to 64 slots. Other layouts use standalone pages.
 - Lists of statements, expressions, arguments and other tagged children
@@ -70,8 +83,10 @@ its original layout for non-AST clients.
 
 ## Remaining work
 
-1. Compare an explicit per-program context in generated views against the
-   shared lookup. Quantify contention during parallel parse and reclamation.
+1. Carry contexts through remaining handwritten APIs and eliminate the
+   fallback for multi-segment files. Verify ownership across nested visits,
+   detached replacements and cross-arena moves. Measure the directory cost
+   for small inputs and parallel workers before selecting a segment size.
 2. Move remaining inline nested nodes and homogeneous lists to typed IDs.
    Evaluate replacing mutable vector headers with start and length ranges.
 3. Continue splitting spans where smaller hot rows offset the extra lookup.

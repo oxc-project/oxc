@@ -256,3 +256,38 @@ fn homogeneous_child_lists_move_only_ids() {
     assert_eq!(stmt.cases[0].address(), address);
     collect(&parsed.program);
 }
+
+#[test]
+fn generated_walkers_resolve_moved_children_with_their_original_owner() {
+    use oxc_allocator::{CloneIn, RowContext};
+    use oxc_ast::ast::{IdentifierReference, Statement};
+    use oxc_ast_visit::VisitMut;
+
+    struct Rename<'a>(RowContext<'a>);
+    impl<'a> VisitMut<'a> for Rename<'a> {
+        fn row_context(&self) -> RowContext<'a> {
+            self.0
+        }
+
+        fn visit_identifier_reference(&mut self, it: &mut IdentifierReference<'a>) {
+            it.name = "updated".into();
+        }
+    }
+
+    let first = Allocator::default();
+    let second = Allocator::default();
+    let destination = Allocator::default();
+    let mut program = Source::from_str("one;", SourceType::mjs(), &first).parse().program;
+    let mut foreign = Source::from_str("two;", SourceType::mjs(), &second).parse().program;
+    program.body.push(foreign.body.pop().unwrap());
+    let cloned = program.clone_in(&destination);
+    Rename(program.row_context()).visit_program(&mut program);
+    let name = |stmt: &Statement<'_>| {
+        let Statement::ExpressionStatement(expr) = stmt else { panic!() };
+        let oxc_ast::ast::Expression::Identifier(id) = &expr.expression else { panic!() };
+        id.name.to_string()
+    };
+    assert_eq!(name(&program.body[0]), "updated");
+    assert_eq!(name(&program.body[1]), "updated");
+    assert_eq!(name(&cloned.body[1]), "two");
+}
