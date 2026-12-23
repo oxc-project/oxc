@@ -305,7 +305,7 @@ impl<'a> LegacyDecoratorMetadata<'a> {
     }
 
     /// Infer the type of an enum based on its members
-    fn infer_enum_type(members: &[TSEnumMember<'a>]) -> EnumType {
+    fn infer_enum_type(members: &[ArenaRow<'a, TSEnumMember<'a>>]) -> EnumType {
         let mut enum_type = EnumType::Empty;
 
         for member in members {

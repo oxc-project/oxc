@@ -6571,10 +6571,10 @@ impl<'a, 't> SwitchStatementWithoutDiscriminant<'a, 't> {
     }
 
     #[inline]
-    pub fn cases(self) -> &'t ArenaVec<'a, SwitchCase<'a>> {
+    pub fn cases(self) -> &'t ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_SWITCH_STATEMENT_CASES)
-                as *const ArenaVec<'a, SwitchCase<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>)
         }
     }
 

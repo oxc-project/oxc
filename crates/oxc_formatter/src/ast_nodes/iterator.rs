@@ -4,7 +4,7 @@
 //! The span getter returns `None` for elements the formatter never prints (dropped empty statements),
 //! which are skipped when computing `following_span_start`.
 
-use oxc_allocator::ArenaVec;
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
@@ -58,8 +58,14 @@ macro_rules! impl_ast_node_vec {
         impl_ast_node_vec!($type, true, |n: &$type| Some(n.span().start));
     };
     ($type:ty, $has_following_span_in_the_last_item:tt, $get_span:expr) => {
-        impl<'parent, 'a> AstNode<'parent, 'a, ArenaVec<'a, $type>> {
-            pub fn iter(&self) -> AstNodeIterator<'parent, 'a, $type> {
+        impl_ast_node_vec!($type, $type, $has_following_span_in_the_last_item, $get_span);
+    };
+    (row $type:ty) => {
+        impl_ast_node_vec!($type, ArenaRow<'a, $type>, false, |n| Some(n.span().start));
+    };
+    ($type:ty, $stored:ty, $has_following_span_in_the_last_item:tt, $get_span:expr) => {
+        impl<'parent, 'a> AstNode<'parent, 'a, ArenaVec<'a, $stored>> {
+            pub fn iter(&self) -> AstNodeIterator<'parent, 'a, $stored> {
                 AstNodeIterator {
                     inner: self.inner.iter(),
                     parent: self.parent,
@@ -82,7 +88,7 @@ macro_rules! impl_ast_node_vec {
                 } else {
                     0
                 };
-                self.inner.last().map(|inner| AstNode {
+                self.inner.last().map(|inner| AstNode::<$type> {
                     inner,
                     parent: self.parent,
                     following_span_start: following,
@@ -90,7 +96,7 @@ macro_rules! impl_ast_node_vec {
             }
         }
 
-        impl<'parent, 'a> Iterator for AstNodeIterator<'parent, 'a, $type> {
+        impl<'parent, 'a> Iterator for AstNodeIterator<'parent, 'a, $stored> {
             type Item = AstNode<'parent, 'a, $type>;
             fn next(&mut self) -> Option<Self::Item> {
                 let inner = self.inner.next()?;
@@ -103,9 +109,9 @@ macro_rules! impl_ast_node_vec {
             }
         }
 
-        impl<'parent, 'a> IntoIterator for &AstNode<'parent, 'a, ArenaVec<'a, $type>> {
+        impl<'parent, 'a> IntoIterator for &AstNode<'parent, 'a, ArenaVec<'a, $stored>> {
             type Item = AstNode<'parent, 'a, $type>;
-            type IntoIter = AstNodeIterator<'parent, 'a, $type>;
+            type IntoIter = AstNodeIterator<'parent, 'a, $stored>;
             fn into_iter(self) -> Self::IntoIter {
                 self.iter()
             }
@@ -119,14 +125,14 @@ impl_ast_node_vec!(ObjectPropertyKind<'a>);
 impl_ast_node_vec!(TemplateElement<'a>);
 impl_ast_node_vec!(Argument<'a>);
 impl_ast_node_vec!(VariableDeclarator<'a>);
-impl_ast_node_vec!(SwitchCase<'a>);
+impl_ast_node_vec!(row SwitchCase<'a>);
 impl_ast_node_vec!(ClassElement<'a>);
 impl_ast_node_vec!(ImportDeclarationSpecifier<'a>);
 impl_ast_node_vec!(ImportAttribute<'a>);
 impl_ast_node_vec!(ExportSpecifier<'a>);
 impl_ast_node_vec!(JSXAttributeItem<'a>);
 impl_ast_node_vec!(JSXChild<'a>);
-impl_ast_node_vec!(TSEnumMember<'a>);
+impl_ast_node_vec!(row TSEnumMember<'a>);
 impl_ast_node_vec!(TSType<'a>);
 impl_ast_node_vec!(TSTupleElement<'a>);
 impl_ast_node_vec!(TSTypeParameter<'a>);

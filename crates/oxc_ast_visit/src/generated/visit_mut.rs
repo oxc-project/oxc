@@ -12,7 +12,7 @@
 
 use std::cell::Cell;
 
-use oxc_allocator::ArenaVec;
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_syntax::scope::{ScopeFlags, ScopeId};
 
 use oxc_ast::ast::*;
@@ -1296,7 +1296,7 @@ pub trait VisitMut<'a>: Sized {
     }
 
     #[inline]
-    fn visit_switch_cases(&mut self, it: &mut ArenaVec<'a, SwitchCase<'a>>) {
+    fn visit_switch_cases(&mut self, it: &mut ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>) {
         walk_switch_cases(self, it);
     }
 
@@ -1359,7 +1359,7 @@ pub trait VisitMut<'a>: Sized {
     }
 
     #[inline]
-    fn visit_ts_enum_members(&mut self, it: &mut ArenaVec<'a, TSEnumMember<'a>>) {
+    fn visit_ts_enum_members(&mut self, it: &mut ArenaVec<'a, ArenaRow<'a, TSEnumMember<'a>>>) {
         walk_ts_enum_members(self, it);
     }
 
@@ -4733,7 +4733,7 @@ pub mod walk_mut {
     #[inline]
     pub fn walk_switch_cases<'a, V: VisitMut<'a>>(
         visitor: &mut V,
-        it: &mut ArenaVec<'a, SwitchCase<'a>>,
+        it: &mut ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>,
     ) {
         for el in it {
             visitor.visit_switch_case(el);
@@ -4853,7 +4853,7 @@ pub mod walk_mut {
     #[inline]
     pub fn walk_ts_enum_members<'a, V: VisitMut<'a>>(
         visitor: &mut V,
-        it: &mut ArenaVec<'a, TSEnumMember<'a>>,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TSEnumMember<'a>>>,
     ) {
         for el in it {
             visitor.visit_ts_enum_member(el);

@@ -69,7 +69,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         TSEnumBody::new(self.end_span(start), members, self)
     }
 
-    pub(crate) fn parse_ts_enum_member(&mut self) -> TSEnumMember<'a> {
+    pub(crate) fn parse_ts_enum_member(&mut self) -> ArenaRow<'a, TSEnumMember<'a>> {
         let start = self.cur_start();
         let id = self.parse_ts_enum_member_name();
         let name = match &id {
@@ -92,7 +92,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else {
             None
         };
-        TSEnumMember::new(self.end_span(start), id, initializer, self)
+        TSEnumMember::boxed(self.end_span(start), id, initializer, self)
     }
 
     fn parse_ts_enum_member_name(&mut self) -> TSEnumMemberName<'a> {

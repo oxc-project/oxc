@@ -1688,8 +1688,10 @@ fn ox_codegen_terminal<'a: 'ir, 'ir>(
         }
         ReactiveTerminal::Switch { test, cases, .. } => {
             let test_expr = ox_codegen_place_to_expression(cx, test)?;
-            let mut switch_cases: oxc_allocator::Vec<'a, oxc::SwitchCase<'a>> =
-                oxc_allocator::ArenaVec::new_in(&cx.ast);
+            let mut switch_cases: oxc_allocator::ArenaVec<
+                'a,
+                oxc_allocator::ArenaRow<'a, oxc::SwitchCase<'a>>,
+            > = oxc_allocator::ArenaVec::new_in(&cx.ast);
             for case in cases {
                 let case_test = case
                     .test
@@ -1713,7 +1715,7 @@ fn ox_codegen_terminal<'a: 'ir, 'ir>(
                     ),
                     None => oxc_allocator::ArenaVec::new_in(&cx.ast),
                 };
-                switch_cases.push(oxc_ast::ast::SwitchCase::new(
+                switch_cases.push(oxc_ast::ast::SwitchCase::boxed(
                     case.span.unwrap_or_default(),
                     case_test,
                     consequent,

@@ -226,7 +226,7 @@ fn generate_outputs(schema: &Schema) -> (TokenStream, TokenStream) {
         use std::cell::Cell;
 
         ///@@line_break
-        use oxc_allocator::ArenaVec;
+        use oxc_allocator::{ArenaRow, ArenaVec};
         use oxc_syntax::scope::{ScopeFlags, ScopeId};
 
         ///@@line_break
@@ -315,7 +315,7 @@ fn generate_outputs(schema: &Schema) -> (TokenStream, TokenStream) {
         use std::cell::Cell;
 
         ///@@line_break
-        use oxc_allocator::ArenaVec;
+        use oxc_allocator::{ArenaRow, ArenaVec};
         use oxc_syntax::scope::{ScopeFlags, ScopeId};
 
         ///@@line_break
@@ -689,6 +689,7 @@ fn generate_vec_visitor(
     // Exit if this `Vec` does not have its own visitor, or its element type is not visited by `VisitJs`
     let Some(visitor_names) = &vec_def.visit.visitor_names else { return };
     let inner_type = vec_def.inner_type(schema);
+    let inner_type = inner_type.as_row().map_or(inner_type, |row| row.inner_type(schema));
     if !type_is_visited(inner_type, schema) {
         return;
     }

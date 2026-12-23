@@ -534,9 +534,9 @@ macro_rules! prune {
 }
 
 macro_rules! prune_list {
-    ($($visit:ident, $visit_item:ident, $ty:ident;)*) => {
+    ($($visit:ident, $visit_item:ident, $ty:ty;)*) => {
         $(
-            fn $visit(&mut self, items: &ArenaVec<'a, $ty<'a>>) {
+            fn $visit(&mut self, items: &ArenaVec<'a, $ty>) {
                 for item in items {
                     if self.frame_exhausted() {
                         break;
@@ -693,14 +693,14 @@ impl<'a> Visit<'a> for Walker<'_, 'a> {
     }
 
     prune_list! {
-        visit_statements, visit_statement, Statement;
-        visit_object_property_kinds, visit_object_property_kind, ObjectPropertyKind;
-        visit_array_expression_elements, visit_array_expression_element, ArrayExpressionElement;
-        visit_class_elements, visit_class_element, ClassElement;
-        visit_switch_cases, visit_switch_case, SwitchCase;
-        visit_expressions, visit_expression, Expression;
-        visit_variable_declarators, visit_variable_declarator, VariableDeclarator;
-        visit_jsx_children, visit_jsx_child, JSXChild;
+        visit_statements, visit_statement, Statement<'a>;
+        visit_object_property_kinds, visit_object_property_kind, ObjectPropertyKind<'a>;
+        visit_array_expression_elements, visit_array_expression_element, ArrayExpressionElement<'a>;
+        visit_class_elements, visit_class_element, ClassElement<'a>;
+        visit_switch_cases, visit_switch_case, oxc_allocator::ArenaRow<'a, SwitchCase<'a>>;
+        visit_expressions, visit_expression, Expression<'a>;
+        visit_variable_declarators, visit_variable_declarator, VariableDeclarator<'a>;
+        visit_jsx_children, visit_jsx_child, JSXChild<'a>;
     }
 
     prune! {

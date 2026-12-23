@@ -57,6 +57,7 @@ impl Generator for VisitGenerator {
             let Some(vec_def) = schema.types[type_id].as_vec() else { continue };
 
             let inner_type = vec_def.inner_type(schema);
+            let inner_type = inner_type.as_row().map_or(inner_type, |row| row.inner_type(schema));
             let plural_snake_name = match inner_type {
                 TypeDef::Struct(struct_def) => {
                     if !struct_def.visit.has_visitor() {
@@ -254,7 +255,7 @@ fn generate_output(
         use std::cell::Cell;
 
         ///@@line_break
-        use oxc_allocator::ArenaVec;
+        use oxc_allocator::{ArenaRow, ArenaVec};
         use oxc_syntax::scope::{ScopeFlags, ScopeId};
 
         ///@@line_break
@@ -667,6 +668,7 @@ impl VisitBuilder<'_> {
 
         // Generate walk functions
         let inner_type = vec_def.inner_type(self.schema);
+        let inner_type = inner_type.as_row().map_or(inner_type, |row| row.inner_type(self.schema));
         let inner_visit_fn_ident = match inner_type {
             TypeDef::Struct(struct_def) => struct_def.visit.visitor_ident().unwrap(),
             TypeDef::Enum(enum_def) => enum_def.visit.visitor_ident().unwrap(),

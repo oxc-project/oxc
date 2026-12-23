@@ -1,7 +1,7 @@
 use super::{FindVarOrTaggedTemplate, PeepholeOptimizations, minimize_statements::FindNestedJump};
 use crate::keep_var::KeepVar;
 use crate::{TraverseCtx, is_terminated::IsTerminated};
-use oxc_allocator::{ArenaVec, TakeIn};
+use oxc_allocator::{ArenaRow, ArenaVec, TakeIn};
 use oxc_ast::ast::{BinaryOperator, Expression, Statement, SwitchCase, SwitchStatement};
 use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{constant_evaluation::ConstantEvaluation, side_effects::MayHaveSideEffects};
@@ -88,8 +88,8 @@ impl<'a> PeepholeOptimizations {
             let Statement::SwitchStatement(switch_stmt) = stmt else { unreachable!() };
             let scope_id = switch_stmt.scope_id();
             let SwitchStatement { span, discriminant, mut cases, .. } = switch_stmt.unbox();
-            let mut second = cases.pop().unwrap();
-            let mut first = cases.pop().unwrap();
+            let mut second = cases.pop().unwrap().unbox();
+            let mut first = cases.pop().unwrap().unbox();
             for case in [&mut first, &mut second] {
                 if matches!(
                     case.consequent.last(),
@@ -138,14 +138,14 @@ impl<'a> PeepholeOptimizations {
     /// A group of labels ending in just `break` behaves like a miss if nothing falls
     /// into it and no later test can match the same value or have side effects.
     fn drop_break_only_switch_cases(
-        cases: &mut ArenaVec<'a, SwitchCase<'a>>,
+        cases: &mut ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if cases.iter().any(SwitchCase::is_default_case) {
+        if cases.iter().any(|case| case.is_default_case()) {
             return;
         }
 
-        let is_break_only = |case: &SwitchCase<'_>| {
+        let is_break_only = |case: &ArenaRow<'_, SwitchCase<'_>>| {
             matches!(
                 case.consequent.as_slice(),
                 [Statement::BreakStatement(b)] if b.label.is_none()

@@ -829,7 +829,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Statement::new_switch_statement(self.end_span(start), discriminant, cases, self)
     }
 
-    pub(crate) fn parse_switch_case(&mut self) -> SwitchCase<'a> {
+    pub(crate) fn parse_switch_case(&mut self) -> ArenaRow<'a, SwitchCase<'a>> {
         let start = self.cur_start();
         let test = match self.cur_kind() {
             Kind::Default => {
@@ -874,7 +874,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             Some(stmt)
         });
-        SwitchCase::new(self.end_span(start), test, consequent, self)
+        SwitchCase::boxed(self.end_span(start), test, consequent, self)
     }
 
     /// Section 14.14 Throw Statement

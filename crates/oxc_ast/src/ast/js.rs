@@ -1496,7 +1496,7 @@ pub struct SwitchStatement<'a> {
     pub span: Span,
     pub discriminant: Expression<'a>,
     #[scope(enter_before)]
-    pub cases: Vec<'a, SwitchCase<'a>>,
+    pub cases: Vec<'a, ArenaRow<'a, SwitchCase<'a>>>,
     pub scope_id: Cell<Option<ScopeId>>,
 }
 

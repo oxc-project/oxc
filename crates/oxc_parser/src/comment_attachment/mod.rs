@@ -762,7 +762,7 @@ impl<'a> ListElement<'a> for ClassElement<'a> {
     }
 }
 
-impl<'a> ListElement<'a> for SwitchCase<'a> {
+impl<'a> ListElement<'a> for oxc_allocator::ArenaRow<'a, SwitchCase<'a>> {
     fn visit(&self, walker: &mut Walker<'_, 'a>) {
         walker.visit_switch_case(self);
     }

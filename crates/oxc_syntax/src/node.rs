@@ -171,6 +171,13 @@ pub trait GetNodeId {
     fn node_id(&self) -> NodeId;
 }
 
+impl<T: GetNodeId> GetNodeId for oxc_allocator::ArenaRow<'_, T> {
+    #[inline]
+    fn node_id(&self) -> NodeId {
+        (**self).node_id()
+    }
+}
+
 bitflags! {
     /// Contains additional information about an AST node.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

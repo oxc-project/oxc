@@ -117,7 +117,7 @@ pub struct TSEnumDeclaration<'a> {
 pub struct TSEnumBody<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub members: Vec<'a, TSEnumMember<'a>>,
+    pub members: Vec<'a, ArenaRow<'a, TSEnumMember<'a>>>,
     pub scope_id: Cell<Option<ScopeId>>,
 }
 

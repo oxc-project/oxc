@@ -225,3 +225,34 @@ fn compact_children_keep_identity_when_reordered_and_cloned() {
     assert_ne!(cloned.address(), address);
     collect(&parsed.program);
 }
+
+#[test]
+fn homogeneous_child_lists_move_only_ids() {
+    use oxc_allocator::GetAddress;
+    use oxc_ast::ast::Statement;
+
+    let arena = Allocator::default();
+    let mut parsed = Source::from_str(
+        "enum E { A, B = 2 } switch (x) { case E.A: break; default: x++; }",
+        SourceType::ts(),
+        &arena,
+    )
+    .parse();
+    assert!(parsed.diagnostics.is_empty());
+    let Statement::TSEnumDeclaration(decl) = &mut parsed.program.body[0] else { panic!() };
+    let members = &mut decl.body.members;
+    assert_eq!(size_of_val(&members[0]), 4);
+    let address = members[0].address();
+    members.reserve(512);
+    members.swap(0, 1);
+    assert_eq!(members[1].address(), address);
+
+    let Statement::SwitchStatement(stmt) = &mut parsed.program.body[1] else { panic!() };
+    assert_eq!(size_of_val(&stmt.cases[0]), 4);
+    let default = stmt.cases.pop().unwrap();
+    let address = default.address();
+    stmt.cases.insert(0, default);
+    assert!(stmt.cases[0].is_default_case());
+    assert_eq!(stmt.cases[0].address(), address);
+    collect(&parsed.program);
+}

@@ -415,6 +415,12 @@ fn generate_field_walk_inner(
                         #walk_fn(traverser, item as *mut _, ctx);
                     }
                 }
+            } else if matches!(inner_type, TypeDef::Row(_)) {
+                quote! {
+                    for item in &mut *((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name) {
+                        #walk_fn(traverser, &mut **item as *mut _, ctx);
+                    }
+                }
             } else {
                 quote! {
                     for item in &mut *((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name) {

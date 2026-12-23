@@ -2014,9 +2014,9 @@ unsafe fn walk_switch_statement<'a, State, Tr: Traverse<'a, State>>(
     ctx.set_current_scope_id(current_scope_id);
     ctx.retag_stack(AncestorType::SwitchStatementCases);
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_SWITCH_STATEMENT_CASES)
-        as *mut ArenaVec<SwitchCase>)
+        as *mut ArenaVec<ArenaRow<SwitchCase>>)
     {
-        walk_switch_case(traverser, item as *mut _, ctx);
+        walk_switch_case(traverser, &mut **item as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     ctx.set_current_scope_id(previous_scope_id);
@@ -3988,9 +3988,9 @@ unsafe fn walk_ts_enum_body<'a, State, Tr: Traverse<'a, State>>(
         ancestor::TSEnumBodyWithoutMembers(node, PhantomData),
     ));
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_TS_ENUM_BODY_MEMBERS)
-        as *mut ArenaVec<TSEnumMember>)
+        as *mut ArenaVec<ArenaRow<TSEnumMember>>)
     {
-        walk_ts_enum_member(traverser, item as *mut _, ctx);
+        walk_ts_enum_member(traverser, &mut **item as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     ctx.set_current_scope_id(previous_scope_id);

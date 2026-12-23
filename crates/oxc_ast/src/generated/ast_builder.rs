@@ -8555,7 +8555,7 @@ impl<'a> Statement<'a> {
     pub fn new_switch_statement(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::SwitchStatement(SwitchStatement::boxed(span, discriminant, cases, builder.builder()))
@@ -8574,7 +8574,7 @@ impl<'a> Statement<'a> {
     pub fn new_switch_statement_with_scope_id(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -12505,7 +12505,7 @@ impl<'a> SwitchStatement<'a> {
     pub fn new(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -12531,7 +12531,7 @@ impl<'a> SwitchStatement<'a> {
     pub fn boxed(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -12552,7 +12552,7 @@ impl<'a> SwitchStatement<'a> {
     pub fn new_with_scope_id(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -12580,7 +12580,7 @@ impl<'a> SwitchStatement<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -12594,6 +12594,9 @@ impl<'a> SwitchStatement<'a> {
 
 impl<'a> SwitchCase<'a> {
     /// Build a [`SwitchCase`].
+    ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`SwitchCase::boxed`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
@@ -12613,6 +12616,26 @@ impl<'a> SwitchCase<'a> {
             test,
             consequent: consequent.into_in(builder.allocator()),
         }
+    }
+
+    /// Build a [`SwitchCase`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`SwitchCase::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `test`
+    /// * `consequent`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        test: Option<Expression<'a>>,
+        consequent: impl IntoIn<'a, ArenaVec<'a, Statement<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, test, consequent, builder), &builder.allocator())
     }
 }
 
@@ -20948,7 +20971,7 @@ impl<'a> TSEnumBody<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        members: impl IntoIn<'a, ArenaVec<'a, TSEnumMember<'a>>>,
+        members: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSEnumMember<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -20969,7 +20992,7 @@ impl<'a> TSEnumBody<'a> {
     #[inline]
     pub fn new_with_scope_id(
         span: Span,
-        members: impl IntoIn<'a, ArenaVec<'a, TSEnumMember<'a>>>,
+        members: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSEnumMember<'a>>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -20986,6 +21009,9 @@ impl<'a> TSEnumBody<'a> {
 impl<'a> TSEnumMember<'a> {
     /// Build a [`TSEnumMember`].
     ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`TSEnumMember::boxed`] instead.
+    ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `id`
@@ -20999,6 +21025,26 @@ impl<'a> TSEnumMember<'a> {
     ) -> Self {
         let builder = builder.builder();
         TSEnumMember { node_id: Cell::new(builder.node_id()), span, id, initializer }
+    }
+
+    /// Build a [`TSEnumMember`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`TSEnumMember::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `id`
+    /// * `initializer`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        id: TSEnumMemberName<'a>,
+        initializer: Option<Expression<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, id, initializer, builder), &builder.allocator())
     }
 }
 

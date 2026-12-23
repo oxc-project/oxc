@@ -363,7 +363,7 @@ impl<'a> PeepholeOptimizations {
             // 2. default exists and is non-removable and last: check only cases before that default.
             // 3. default exists, is non-removable, and is not last: skip this optimization (`end = 0`).
             // 4. no default case: check the full switch and allow a trailing unlabeled `break`.
-            let default_pos = switch_stmt.cases.iter().rposition(SwitchCase::is_default_case);
+            let default_pos = switch_stmt.cases.iter().rposition(|case| case.is_default_case());
             let (end, allow_break) = if let Some(default_pos) = default_pos {
                 if Self::is_switch_case_removable(&switch_stmt.cases[default_pos], true) {
                     (case_count, true)

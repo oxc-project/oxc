@@ -52,7 +52,7 @@ pub use union_type::{
 
 use cow_utils::CowUtils;
 
-use oxc_allocator::ArenaVec;
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_formatter_core::{Format, arena_cow_str};
 use oxc_span::{GetSpan, Span};
@@ -1372,7 +1372,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumBody<'a>> {
     }
 }
 
-impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, TSEnumMember<'a>>> {
+impl<'a> Format<'a, JsFormatContext<'a>>
+    for AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, TSEnumMember<'a>>>>
+{
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         if f.options().quote_properties.is_consistent() {
             let quote_needed = self

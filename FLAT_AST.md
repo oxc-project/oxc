@@ -47,7 +47,8 @@ its original layout for non-AST clients.
   eight and grow from 2 to 64 slots. Other layouts use standalone pages.
 - Lists of statements, expressions, arguments and other tagged children
   are dense arrays of eight-byte tag/ID pairs. The owning list has a mutable
-  vector header. Homogeneous lists of structs can still contain inline data.
+  vector header. Switch cases and TypeScript enum members use four-byte
+  IDs in their lists. Other homogeneous lists still contain inline data.
 - Small arena vector buffers of 16 to 512 bytes and alignment at most eight
   share disjoint intervals of a word page. This also affects non-AST vectors.
   Each vector retains its pointer and capacity. Growing a shared buffer copies

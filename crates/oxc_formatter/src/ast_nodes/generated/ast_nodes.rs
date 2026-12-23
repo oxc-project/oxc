@@ -3,7 +3,7 @@
 
 #![expect(clippy::match_same_arms, clippy::elidable_lifetime_names)]
 
-use oxc_allocator::ArenaVec;
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_formatter_core::Format;
 use oxc_span::GetSpan;
@@ -4186,7 +4186,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, SwitchStatement<'a>> {
     }
 
     #[inline]
-    pub fn cases(&self) -> AstNode<'_, 'a, ArenaVec<'a, SwitchCase<'a>>> {
+    pub fn cases(&self) -> AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>> {
         let following_span_start = 0;
         AstNode {
             inner: &self.inner.cases,
@@ -7287,7 +7287,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSEnumBody<'a>> {
     }
 
     #[inline]
-    pub fn members(&self) -> AstNode<'_, 'a, ArenaVec<'a, TSEnumMember<'a>>> {
+    pub fn members(&self) -> AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, TSEnumMember<'a>>>> {
         let following_span_start = self.following_span_start;
         AstNode {
             inner: &self.inner.members,

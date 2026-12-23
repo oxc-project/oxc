@@ -109,7 +109,7 @@ impl Generator for FormatterAstNodesGenerator {
         let output = quote! {
             #![expect(clippy::match_same_arms, clippy::elidable_lifetime_names)]
             ///@@line_break
-            use oxc_allocator::ArenaVec;
+            use oxc_allocator::{ArenaRow, ArenaVec};
             use oxc_ast::ast::*;
             use oxc_formatter_core::Format;
             use oxc_span::GetSpan;

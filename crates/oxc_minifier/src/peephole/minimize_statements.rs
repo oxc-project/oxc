@@ -892,7 +892,7 @@ impl<'a> PeepholeOptimizations {
             ctx.notice_change();
             let switch_scope_id = switch_stmt.scope_id();
             let SwitchStatement { span: switch_span, discriminant, .. } = switch_stmt.unbox();
-            let SwitchCase { span: case_span, test, mut consequent, .. } = case;
+            let SwitchCase { span: case_span, test, mut consequent, .. } = case.unbox();
 
             let block_stmt =
                 if consequent.len() == 1 && matches!(consequent[0], Statement::BlockStatement(_)) {

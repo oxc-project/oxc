@@ -604,10 +604,24 @@ pub trait GetSpan {
     fn span(&self) -> Span;
 }
 
+impl<T: GetSpan> GetSpan for oxc_allocator::ArenaRow<'_, T> {
+    #[inline]
+    fn span(&self) -> Span {
+        (**self).span()
+    }
+}
+
 /// Get mutable ref to span for an AST node.
 pub trait GetSpanMut {
     /// Get a mutable reference to an AST node's [`Span`].
     fn span_mut(&mut self) -> &mut Span;
+}
+
+impl<T: GetSpanMut> GetSpanMut for oxc_allocator::ArenaRow<'_, T> {
+    #[inline]
+    fn span_mut(&mut self) -> &mut Span {
+        (**self).span_mut()
+    }
 }
 
 impl GetSpan for Span {
