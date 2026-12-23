@@ -1,4 +1,7 @@
-use std::mem::MaybeUninit;
+use std::{
+    mem::{MaybeUninit, offset_of},
+    ptr,
+};
 
 use oxc_simd::{Cpu, CpuSimd, DynCpu, Vec128, Vec256, VecData128, VecData256, cpu_multiversion};
 use oxc_span::Span;
@@ -11,7 +14,10 @@ use crate::pipeline::{
     kinds::{Kinds, NOT_OUTPUT},
 };
 
-use super::{pair_luts::get_pair_luts, write_token};
+use super::{
+    pair_luts::{PairLuts, get_pair_luts},
+    write_token,
+};
 
 /// How many blocks are staged at a time.
 const STAGE_BLOCKS: usize = 32;
@@ -20,6 +26,7 @@ const STAGE_BLOCKS: usize = 32;
 const STAGE_SLOTS: usize = STAGE_BLOCKS * 64 + 64;
 
 /// The tokens which start in up to [`STAGE_BLOCKS`] blocks, including trivia.
+#[repr(C)]
 pub struct Stage {
     /// Where the tokens start, relative to the first of the blocks.
     starts: [u16; STAGE_SLOTS],
@@ -116,43 +123,58 @@ fn stage_tokens(
     // Each block needs 64 kinds and 64 slots.
     assert!(first <= end && end <= kinds.len() / 64 && end - first <= STAGE_BLOCKS);
     // SAFETY: the kinds of the blocks from first on were checked.
-    let kinds = unsafe { kinds.as_ptr().add(first * 64) };
-    let (starts, stage_kinds) = (stage.starts.as_mut_ptr(), stage.kinds.as_mut_ptr());
-    let luts = get_pair_luts();
+    let mut kinds = unsafe { kinds.as_ptr().add(first * 64) };
+    // One pointer for both tables, and one for both arrays, so that the loop needs no stack slots.
+    let luts = ptr::from_ref(get_pair_luts()).cast::<u8>();
+    let stage = ptr::from_mut(stage).cast::<u8>();
 
     let mut staged = 0;
     // The position of the next 16 bytes.
     let mut base = Vec256::zero(cpu);
-    for (block, mask) in token_start.blocks(first, end - first).iter().enumerate() {
+    for mask in token_start.blocks(first, end - first) {
         let mask = mask.get();
+        let block_kinds = kinds;
+        // SAFETY: this block's kinds were checked, so it's at most the end of the last one's.
+        kinds = unsafe { kinds.add(64) };
         if mask == 0 {
             base = base.add_u16(64);
             continue;
         }
         let (before, byte_counts) = count_tokens(mask, cpu);
+        let slots = [staged, staged + before[1], staged + before[2], staged + before[3]];
+        // Where in each quarter its tokens start
+        let mut offsets = [Vec128::zero(cpu); 4];
         for quarter in 0..4 {
-            let low = (mask >> (16 * quarter)) as usize & 0xff;
-            let high = (mask >> (16 * quarter + 8)) as usize & 0xff;
+            let bits = mask >> (16 * quarter);
+            let low = (bits & 0xff) as usize;
             let low_count = match DynCpu::from(cpu) {
                 DynCpu::Avx2(_) => low.count_ones() as usize,
                 _ => (byte_counts >> (16 * quarter)) as usize & 0xff,
             };
-            let slot = staged + before[quarter];
-            // SAFETY: low_count is at most 8, so the 16 bytes from 8 - low_count on lie in the 32-byte
-            // row. The block's kinds were checked. No more tokens are staged than there are bytes before
-            // the quarter, which leaves it 16 slots.
-            unsafe {
-                let row = luts.lutpad[high].as_ptr().add(8 - low_count);
-                // Where in the quarter its tokens start
-                let offsets = Vec128::read_low_unaligned(&luts.lut0z[low], cpu)
-                    | Vec128::load_unaligned(row, cpu);
-                let quarter_kinds =
-                    Vec128::load_unaligned(kinds.add(block * 64 + quarter * 16), cpu);
-                quarter_kinds.shuffle_u8s(offsets).store_unaligned(stage_kinds.add(slot));
-                let quarter_starts = Vec256::widen_u8_to_u16(offsets).add_u16(base);
-                quarter_starts.store_unaligned(starts.add(slot).cast::<u8>());
-            }
+            // The high byte's row of 32 bytes in lutpad, from 8 - low_count on.
+            let row = (32 * ((bits >> 8) & 0xff) as usize).wrapping_sub(low_count);
+            // SAFETY: low_count is at most 8, so these 16 bytes lie in the row.
+            offsets[quarter] = unsafe {
+                let low = luts.add(8 * low).cast::<[u8; 8]>();
+                let high = luts.wrapping_add(row).wrapping_add(offset_of!(PairLuts, lutpad) + 8);
+                Vec128::read_low_unaligned(&*low, cpu) | Vec128::load_unaligned(high, cpu)
+            };
+        }
+        // All stores to one array follow each other, which lets the CPU merge them.
+        for quarter in 0..4 {
+            let quarter_starts = Vec256::widen_u8_to_u16(offsets[quarter]).add_u16(base);
+            // SAFETY: no more tokens are staged than there are bytes before the quarter, which leaves it
+            // 16 slots.
+            unsafe { quarter_starts.store_unaligned(stage.add(2 * slots[quarter])) };
             base = base.add_u16(16);
+        }
+        for quarter in 0..4 {
+            // SAFETY: the block's kinds were checked, and the quarter has 16 slots.
+            unsafe {
+                let quarter_kinds = Vec128::load_unaligned(block_kinds.add(quarter * 16), cpu);
+                let to = stage.add(offset_of!(Stage, kinds) + slots[quarter]);
+                quarter_kinds.shuffle_u8s(offsets[quarter]).store_unaligned(to);
+            }
         }
         staged += before[4];
     }
