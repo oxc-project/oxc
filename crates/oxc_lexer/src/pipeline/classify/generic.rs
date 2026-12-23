@@ -10,68 +10,62 @@ use crate::pipeline::{
 
 use super::{Planes, mask_tail, punct::PUNCT_CHARS};
 
-const FL_WORD: u32 = 0;
-const FL_WS: u32 = 1;
-const FL_DIGIT: u32 = 2;
-const FL_DOT: u32 = 3;
-const FL_OPCH: u32 = 4;
-const FL_KWINIT: u32 = 5;
-const FL_MISC: u32 = 6;
+/// For each byte, the bitmaps it has a bit in, as one byte per bitmap that is 1 or 0.
+static BITMAPS_JS: [u64; 256] = bitmaps_of(false);
+static BITMAPS_TS: [u64; 256] = bitmaps_of(true);
 
-static CLS_JS: [u16; 256] = cls_table(false);
-static CLS_TS: [u16; 256] = cls_table(true);
+/// Kind of a token that starts with the byte.
+static KINDS: [u8; 256] = kinds();
 
 /// Only called at compile time.
-const fn cls_table(ts: bool) -> [u16; 256] {
-    let mut punct_kinds = [tk!(Invalid); 256];
+const fn bitmaps_of(ts: bool) -> [u64; 256] {
+    let mut out = [0; 256];
     let mut i = 0;
-    while i < PUNCT_CHARS.len() {
-        punct_kinds[PUNCT_CHARS[i].byte as usize] = PUNCT_CHARS[i].kind as u8;
+    while i < 256 {
+        let b = i as u8;
+        let keyword_initial = if ts { is_kw_init_ts(b) } else { is_kw_init(b) };
+        out[i] = u64::from_le_bytes([
+            is_word(b, Const) as u8,
+            is_ws(b, Const) as u8,
+            keyword_initial as u8,
+            is_op_char(b, Const) as u8,
+            is_digit(b, Const) as u8,
+            (b == b'.') as u8,
+            (b == b'#' || b == b'\\' || b >= 0x80 || b == 0x0b || b == 0x0c) as u8,
+            0,
+        ]);
         i += 1;
     }
-    let mut t = [0u16; 256];
-    let mut c = 0usize;
-    while c < 256 {
-        let b = c as u8;
-        let mut f = 0u16;
-        if is_word(b, Const) {
-            f |= 1 << FL_WORD;
-        }
-        if is_ws(b, Const) {
-            f |= 1 << FL_WS;
-        }
-        if is_digit(b, Const) {
-            f |= 1 << FL_DIGIT;
-        }
-        if b == b'.' {
-            f |= 1 << FL_DOT;
-        }
-        if is_op_char(b, Const) {
-            f |= 1 << FL_OPCH;
-        }
-        if (ts && is_kw_init_ts(b)) || (!ts && is_kw_init(b)) {
-            f |= 1 << FL_KWINIT;
-        }
-        if b == b'#' || b == b'\\' || b >= 0x80 || b == 0x0b || b == 0x0c {
-            f |= 1 << FL_MISC;
-        }
-        let kd = if is_ws(b, Const) {
-            tk!(Whitespace)
-        } else if is_word(b, Const) {
-            if is_digit(b, Const) { tk!(Number) } else { tk!(Ident) }
-        } else {
-            punct_kinds[c]
-        };
-        t[c] = (f << 8) | kd as u16;
-        c += 1;
+    out
+}
+
+/// Only called at compile time.
+const fn kinds() -> [u8; 256] {
+    let mut out = [tk!(Invalid); 256];
+    let mut i = 0;
+    while i < PUNCT_CHARS.len() {
+        out[PUNCT_CHARS[i].byte as usize] = PUNCT_CHARS[i].kind as u8;
+        i += 1;
     }
-    t
+    let mut i = 0;
+    while i < 256 {
+        let b = i as u8;
+        if is_ws(b, Const) {
+            out[i] = tk!(Whitespace);
+        } else if is_digit(b, Const) {
+            out[i] = tk!(Number);
+        } else if is_word(b, Const) {
+            out[i] = tk!(Ident);
+        }
+        i += 1;
+    }
+    out
 }
 
 #[cpu_version(Generic)]
 #[inline(never)]
 pub(super) fn classify_generic(ts: bool, src: &[[u8; 64]], n: usize, out: Planes) {
-    let t16: &[u16; 256] = if ts { &CLS_TS } else { &CLS_JS };
+    let bitmaps_of = if ts { &BITMAPS_TS } else { &BITMAPS_JS };
     let nb_ceil = n.div_ceil(64);
     let (src, out) = (&src[..nb_ceil], out.first(nb_ceil));
     let Planes {
@@ -87,31 +81,16 @@ pub(super) fn classify_generic(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
     let mut cw: u64 = 0;
     let mut cs: u64 = 0;
     for b in 0..nb_ceil {
-        let (mut mw, mut ms, mut mdg, mut mdt, mut mop, mut mkw, mut mmi) =
-            (0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
-        let mut g = 0usize;
-        while g < 8 {
-            let p = g * 8;
-            let mut fw = 0u64;
-            let mut kw = 0u64;
-            let mut j = 0usize;
-            while j < 8 {
-                let v = t16[src[b][p + j] as usize] as u64;
-                fw |= (v >> 8) << (j * 8);
-                kw |= (v & 0xff) << (j * 8);
-                j += 1;
+        // Bit j of byte p of rows[g] is for byte g * 8 + j of the block in bitmap p.
+        let mut rows = [0u64; 8];
+        for g in 0..8 {
+            for j in 0..8 {
+                let c = src[b][g * 8 + j] as usize;
+                rows[g] |= bitmaps_of[c] << j;
+                kind[b][g * 8 + j] = KINDS[c];
             }
-            kind[b][p..p + 8].copy_from_slice(&kw.to_le_bytes());
-            let sh = (g * 8) as u32;
-            mw |= pk(fw, FL_WORD) << sh;
-            ms |= pk(fw, FL_WS) << sh;
-            mdg |= pk(fw, FL_DIGIT) << sh;
-            mdt |= pk(fw, FL_DOT) << sh;
-            mop |= pk(fw, FL_OPCH) << sh;
-            mkw |= pk(fw, FL_KWINIT) << sh;
-            mmi |= pk(fw, FL_MISC) << sh;
-            g += 1;
         }
+        let [mw, ms, mkw, mop, mdg, mdt, mmi, _] = transpose(rows);
         let wprev = (mw << 1) | cw;
         let sprev = (ms << 1) | cs;
         // A byte starts a token unless it continues a whitespace or word run
@@ -129,8 +108,24 @@ pub(super) fn classify_generic(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
     mask_tail([st, word, kwinit, opch, digit, dot, misc], n);
 }
 
+/// Transpose the 8x8 bytes of rows, so that byte p of row g becomes byte g of row p.
 #[cpu_version(Generic)]
 #[inline(always)]
-fn pk(fw: u64, bit: u32) -> u64 {
-    (((fw >> bit) & 0x0101_0101_0101_0101).wrapping_mul(0x0102_0408_1020_4080)) >> 56
+fn transpose(mut rows: [u64; 8]) -> [u64; 8] {
+    let mut swap = |upper: usize, lower: usize, shift: u32, mask: u64| {
+        let swapped = ((rows[upper] >> shift) ^ rows[lower]) & mask;
+        rows[upper] ^= swapped << shift;
+        rows[lower] ^= swapped;
+    };
+    // Transpose: swap the off-diagonal squares of 4x4 bytes, then of 2x2, then of 1x1.
+    for i in [0, 1, 2, 3] {
+        swap(i, i + 4, 32, 0x0000_0000_ffff_ffff);
+    }
+    for i in [0, 1, 4, 5] {
+        swap(i, i + 2, 16, 0x0000_ffff_0000_ffff);
+    }
+    for i in [0, 2, 4, 6] {
+        swap(i, i + 1, 8, 0x00ff_00ff_00ff_00ff);
+    }
+    rows
 }
