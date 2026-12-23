@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 902/999 | 90.29% | 1 | 12 | 21 | 1 |  | 62 |
+| javascript | 901/999 | 90.19% | 1 | 12 | 23 | 1 |  | 61 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 554/608 | 91.12% |  | 4 | 9 |  | 1 | 40 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -211,6 +211,10 @@
   - crates/oxc_formatter/DIVERGENCES.md#computed-member-object-paren-break
 - externals/prettier/js/unary-expression/comments.js (💥, 95.76%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
+- externals/prettier/jsx/comments/in-attributes.js (💥, 60.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#opener-own-line-comment
+- externals/prettier/jsx/comments/in-opening-tag-name.js (💥, 66.67%)
+  - crates/oxc_formatter/DIVERGENCES.md#opener-own-line-comment
 - externals/prettier/jsx/ignore/spread.js (💥, 90.48%)
   - crates/oxc_formatter/DIVERGENCES.md#jsx-spread-suppression
 - externals/prettier/misc/embedded-language-formatting/in-javascript/test.js (💥✨, 96.00%)

@@ -204,67 +204,6 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ContentBefore {
-    /// An opening delimiter, a JSX attribute's `=` or the `semi: false` guard's `;`:
-    /// what follows is glued to it, with no place for a line of its own
-    Opener,
-    /// An operator, a keyword, a `...`
-    Other,
-}
-
-/// What is written last on the current line, `None` at its start.
-fn content_before(elements: &[FormatElement<'_>]) -> Option<ContentBefore> {
-    let last = elements
-        .iter()
-        .rev()
-        .find(|element| !matches!(element, FormatElement::Tag(_) | FormatElement::ExpandParent))?;
-    let text = match last {
-        FormatElement::Space => return Some(ContentBefore::Other),
-        FormatElement::Token { text } | FormatElement::Text { text, .. } => text.as_str(),
-        _ => return None,
-    };
-    Some(if text.ends_with(['(', '[', '<', '{', '=', ';']) {
-        ContentBefore::Opener
-    } else {
-        ContentBefore::Other
-    })
-}
-
-/// The last printed comment, if it is a line comment at the end of the current line: written there, or waiting for the line's end.
-pub fn pending_line_comment<'a>(f: &JsFormatter<'_, 'a>) -> Option<&'a Comment> {
-    let comment = f.context().comments().printed_comments().last()?;
-    if !comment.is_line() {
-        return None;
-    }
-    let text = f.source_text().text_for(&comment.span).trim_end();
-    (ends_with_line_comment(f.elements(), text) == Some(true)).then_some(comment)
-}
-
-/// [`pending_line_comment`] for one after `pos`, the cheap check first.
-pub fn has_pending_line_comment_after(pos: u32, f: &JsFormatter<'_, '_>) -> bool {
-    f.comments().printed_line_comment_after(pos).is_some() && pending_line_comment(f).is_some()
-}
-
-/// Whether a line comment waits for the end of the line `elements` end on, or the one of `text` was just written there.
-/// `false` behind a soft line too, only the printer knows if it breaks. `None` with nothing to tell.
-fn ends_with_line_comment(elements: &[FormatElement<'_>], comment: &str) -> Option<bool> {
-    for element in elements.iter().rev() {
-        match element {
-            FormatElement::Tag(Tag::EndLineSuffix) => return Some(true),
-            FormatElement::Text { text, .. } if text.as_str() == comment => return Some(true),
-            FormatElement::Line(_) | FormatElement::LineSuffixBoundary => return Some(false),
-            FormatElement::Interned(interned) => {
-                if let Some(ends) = ends_with_line_comment(interned, comment) {
-                    return Some(ends);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
 /// Leading comments of the node at `span`, hoisted above a leading operator
 /// (binary-like chains and intersection types under `operatorPosition: start`).
 /// Union `|` chains apply the same rule with trailing-style rendering instead:
@@ -323,16 +262,13 @@ pub enum FormatTrailingComments<'a> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        fn format_trailing_comments_impl<'a>(
-            comments: impl IntoIterator<Item = &'a Comment>,
-            f: &mut JsFormatter<'_, 'a>,
-        ) {
-            // Another pass may have left a line comment at the end of this line, nothing joins or passes it:
+        fn format_trailing_comments_impl<'a>(comments: &'a [Comment], f: &mut JsFormatter<'_, 'a>) {
+            // One another pass wrote may wait for the end of this line, nothing joins or passes it:
             // `x = (b // c` + break + `); // d` -> `x = b; // c` + break + `// d`
-            let mut previous_comment: Option<&Comment> = pending_line_comment(f);
+            let may_wait = f.comments().comment_may_wait();
+            let mut previous_comment: Option<&Comment> = None;
             // Once one is deferred, so are the ones after it
-            let mut deferred = previous_comment.is_some();
-
+            let mut deferred = false;
             for comment in comments {
                 f.context_mut().comments_mut().increment_printed_count(comment);
 
@@ -385,38 +321,35 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
                         write!(f, [maybe_space(!should_nestle), format_comment_text(comment)]);
                     });
 
+                    let is_first = previous_comment.is_none();
                     if comment.is_line() {
-                        write!(f, [line_suffix(&content), expand_parent()]);
+                        write_line_comment_suffix(&content, is_first, f);
+                        write!(f, expand_parent());
+                    } else if is_first {
+                        write_behind_waiting_comment(&content, f);
+                    } else if may_wait {
+                        write!(f, line_suffix(&content).in_place());
                     } else {
                         write!(f, [content]);
                     }
                 }
 
+                if comment.is_line() || deferred {
+                    f.context_mut().comments_mut().set_comment_may_wait(true);
+                }
                 previous_comment = Some(comment);
             }
         }
 
-        match self {
-            Self::Node((enclosing_span, preceding_span, following_span_start)) => {
-                let comments = f.context().comments().get_trailing_comments(
-                    *enclosing_span,
-                    *preceding_span,
-                    *following_span_start,
-                );
-
-                if comments.is_empty() {
-                    return;
-                }
-
-                format_trailing_comments_impl(comments, f);
-            }
-            Self::Comments(comments) => {
-                if comments.is_empty() {
-                    return;
-                }
-
-                format_trailing_comments_impl(*comments, f);
-            }
+        let comments = match self {
+            Self::Node((enclosing_span, preceding_span, following_span_start)) => f
+                .context()
+                .comments()
+                .get_trailing_comments(*enclosing_span, *preceding_span, *following_span_start),
+            Self::Comments(comments) => comments,
+        };
+        if !comments.is_empty() {
+            format_trailing_comments_impl(comments, f);
         }
     }
 }
@@ -683,6 +616,37 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatCommentBeforeContent<'_> {
             write!(f, hard_line_break());
         }
     }
+}
+
+/// Writes comments ending with a block one, on a line of their own if a line comment another pass wrote waits.
+pub fn write_behind_waiting_comment<'a>(
+    comments: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    if f.comments().comment_may_wait() {
+        write!(f, line_suffix(comments).apart().in_place());
+    } else {
+        write!(f, comments);
+    }
+}
+
+/// Ends the line where a line comment another pass wrote waits for its end; nothing where none does.
+pub fn end_line_of_waiting_comment(f: &mut JsFormatter<'_, '_>) {
+    if f.comments().comment_may_wait() {
+        write!(f, line_suffix_boundary().ends_line());
+        f.context_mut().comments_mut().set_comment_may_wait(false);
+    }
+}
+
+/// Writes a line comment for the end of the line. `is_first`: of its run, not joining one another pass wrote.
+pub fn write_line_comment_suffix<'a>(
+    comment: &impl Format<'a, JsFormatContext<'a>>,
+    is_first: bool,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let suffix = line_suffix(comment);
+    write!(f, if is_first { suffix.apart() } else { suffix });
+    f.context_mut().comments_mut().set_comment_may_wait(true);
 }
 
 /// Returns `true` if `comment` is a multi line block comment where each line

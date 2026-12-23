@@ -126,6 +126,7 @@ pub struct CommentSnapshot {
     last_handled_type_cast_comment: usize,
     type_cast_node_span: Span,
     operator_suppressed_start: Option<u32>,
+    comment_may_wait: bool,
     view_limit: Option<usize>,
 }
 
@@ -148,6 +149,8 @@ pub struct Comments<'a> {
     type_cast_node_span: Span,
     /// See [`Self::carry_suppression`].
     operator_suppressed_start: Option<u32>,
+    /// See [`Self::comment_may_wait`].
+    comment_may_wait: bool,
     /// Optional limit for the unprinted_comments view.
     ///
     /// When set, [`Self::unprinted_comments()`] will only return comments up to this index,
@@ -165,6 +168,7 @@ impl<'a> Comments<'a> {
             last_handled_type_cast_comment: 0,
             type_cast_node_span: Span::default(),
             operator_suppressed_start: None,
+            comment_may_wait: false,
             view_limit: None,
         }
     }
@@ -261,8 +265,26 @@ impl<'a> Comments<'a> {
             last_handled_type_cast_comment: self.last_handled_type_cast_comment,
             type_cast_node_span: self.type_cast_node_span,
             operator_suppressed_start: self.operator_suppressed_start,
+            comment_may_wait: self.comment_may_wait,
             view_limit: self.view_limit,
         }
+    }
+
+    /// Whether a comment of this statement or member was written as a `line_suffix` and may still wait for the end of the line:
+    /// what prints a comment or a line's end then leaves it to the printer, which knows (`line_suffix_boundary`, `LineSuffix::apart`).
+    pub fn comment_may_wait(&self) -> bool {
+        self.comment_may_wait
+    }
+
+    /// [`Self::comment_may_wait`] for a line comment printed by the node starting at `start`, the last one printed:
+    /// one from further left ends the line of what is there, not this node's.
+    pub fn line_comment_of_may_wait(&self, start: u32) -> bool {
+        self.comment_may_wait && self.printed_line_comment_after(start).is_some()
+    }
+
+    /// Set by whoever writes one. Unset where a line certainly ends and it matters: a stale `true` is fine, the printer decides.
+    pub fn set_comment_may_wait(&mut self, may_wait: bool) {
+        self.comment_may_wait = may_wait;
     }
 
     /// Restores comment processing state from a previous snapshot.
@@ -274,6 +296,7 @@ impl<'a> Comments<'a> {
         self.last_handled_type_cast_comment = snapshot.last_handled_type_cast_comment;
         self.type_cast_node_span = snapshot.type_cast_node_span;
         self.operator_suppressed_start = snapshot.operator_suppressed_start;
+        self.comment_may_wait = snapshot.comment_may_wait;
         self.view_limit = snapshot.view_limit;
     }
 }

@@ -223,6 +223,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, Direct
         }
 
         write!(f, if need_extra_empty_line { empty_line() } else { hard_line_break() });
+        f.context_mut().comments_mut().set_comment_may_wait(false);
     }
 }
 

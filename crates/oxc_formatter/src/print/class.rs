@@ -41,6 +41,7 @@ use crate::{
         object::{format_property_key, should_preserve_quote},
         statement_body::{FormatBeforeOpener, write_head_body_separator},
         suppressed::write_suppressed_content,
+        typecast::BindingComment,
     },
     write,
 };
@@ -267,6 +268,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ClassHeritage<'a>> {
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Class<'a>> {
+    fn binding_comment(&self) -> BindingComment {
+        // No call starts inside its own parens
+        BindingComment::InsideUnlessPure
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if self.r#type == ClassType::ClassExpression
             && (!self.decorators.is_empty() && self.needs_parentheses(f))

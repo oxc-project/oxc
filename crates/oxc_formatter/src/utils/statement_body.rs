@@ -4,15 +4,16 @@ use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
-    format_args,
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _,
         prelude::{
-            empty_line, format_once, hard_line_break, line_suffix, soft_line_indent_or_space, space,
+            empty_line, format_once, format_with, group, hard_line_break, indent,
+            indent_if_group_breaks, line_suffix_boundary, soft_line_break_or_space,
+            soft_line_indent_or_space, space,
         },
         trivia::{
             FormatCommentBeforeContent, FormatLeadingComments, FormatTrailingComments,
-            format_comment_text,
+            format_comment_text, write_line_comment_suffix,
         },
     },
     print::semicolon::{
@@ -55,6 +56,24 @@ pub fn write_head_body_separator(body_start: u32, f: &mut JsFormatter<'_, '_>) {
         write!(f, space());
     }
     FormatLeadingComments::Comments(comments).fmt(f);
+}
+
+/// Writes `right` behind an operator already written, on a line of its own where it does not fit
+/// or a line comment waits for the end of the operator's line.
+pub fn write_fluid_right<'a>(
+    right: &impl Format<'a, JsFormatContext<'a>>,
+    group_name: &'static str,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let group_id = f.group_id(group_name);
+    write!(
+        f,
+        [
+            group(&indent(&soft_line_break_or_space())).with_group_id(Some(group_id)),
+            line_suffix_boundary(),
+            indent_if_group_breaks(right, group_id)
+        ]
+    );
 }
 
 /// Prints `node` with its generic trailing pass suppressed, then its trailing
@@ -309,7 +328,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatStatementBody<'a, '_> {
             format_content_without_comments_after(&content, content_end, f);
             write!(f, FormatTrailingComments::Comments(comments));
             f.context_mut().comments_mut().increment_printed_count(line_comment);
-            write!(f, line_suffix(&format_args!(space(), format_comment_text(line_comment))));
+            let line_comment = format_with(|f| {
+                write!(f, [space(), format_comment_text(line_comment)]);
+            });
+            write_line_comment_suffix(&line_comment, comments.is_empty(), f);
         } else {
             write!(
                 f,

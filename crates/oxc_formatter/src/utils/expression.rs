@@ -6,9 +6,16 @@ use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::{AstNode, AstNodes},
-    formatter::{JsFormatter, JsFormatterExt as _},
+    formatter::{
+        JsFormatContext, JsFormatter, JsFormatterExt as _,
+        prelude::{Format, block_indent, format_with},
+    },
     parentheses::{NeedsParentheses, is_parenthesized_in_source},
-    utils::typecast::{CastCommentGap, classify_cast_comment_gap, is_inline_block},
+    utils::{
+        format_node_without_trailing_comments::format_content_without_comments_after,
+        typecast::{CastCommentGap, classify_cast_comment_gap, is_inline_block},
+    },
+    write,
 };
 
 #[derive(Debug, Clone, Copy)]

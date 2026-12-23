@@ -67,8 +67,8 @@ use crate::{
         separated::FormatSeparatedIter,
         token::number::{format_number_token, format_trimmed_number, is_simple_number},
         trivia::{
-            FormatLeadingComments, FormatTrailingComments, format_leading_comments,
-            format_trailing_comments, pending_line_comment,
+            FormatCommentBeforeContent, FormatLeadingComments, FormatTrailingComments,
+            format_leading_comments, format_trailing_comments,
         },
     },
     options::{FormatTrailingCommas, Semicolons, TrailingSeparator},
@@ -80,7 +80,7 @@ use crate::{
         conditional::ConditionalLike,
         expression::{
             ExpressionLeftSide, expression_comments_start, left_edge_comments_start,
-            outer_comments_end,
+            left_edge_leaf_start, outer_comments_end, write_delimited,
         },
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
@@ -92,13 +92,13 @@ use crate::{
             should_preserve_quote_for_enum_member,
         },
         statement_body::{
-            FormatStatementBody, write_comments_between_blocks, write_head_body_separator,
-            write_node_with_terminator, write_node_with_trailing_comments_before,
-            write_trailing_comments_before,
+            FormatStatementBody, write_comments_between_blocks, write_fluid_right,
+            write_head_body_separator, write_node_with_terminator,
+            write_node_with_trailing_comments_before, write_trailing_comments_before,
         },
         string::{FormatLiteralStringToken, StringLiteralParentKind},
         tailwindcss::{tailwind_context_for_class_list, write_tailwind_string_literal},
-        typecast::is_cast_target,
+        typecast::{BindingComment, is_cast_target},
     },
     write,
 };
@@ -120,6 +120,13 @@ use self::{
 
 pub trait FormatWrite<'ast> {
     fn write(&self, f: &mut JsFormatter<'_, 'ast>);
+
+    /// Where a comment binding to what follows it prints when the node gets formatter-added parentheses,
+    /// unless the node starts with a child expression, which prints it ([`BindingComment::LeftToChild`]).
+    /// Only asked for an expression.
+    fn binding_comment(&self) -> BindingComment {
+        BindingComment::Inside
+    }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, IdentifierName<'a>> {
@@ -183,6 +190,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Elision> {
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ObjectExpression<'a>> {
+    fn binding_comment(&self) -> BindingComment {
+        // No call starts inside its own parens
+        BindingComment::InsideUnlessPure
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if f.options().quote_properties.is_consistent() {
             let quote_needed = self
@@ -463,6 +475,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Super> {
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AwaitExpression<'a>> {
+    fn binding_comment(&self) -> BindingComment {
+        // `write` prints it
+        BindingComment::LeftToChild
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         // The comments staying inside its parens are left to it, for the block they may indent
         let format_inner = format_with(|f| {
@@ -1282,8 +1299,12 @@ fn write_with_default_value<'a>(
     if !line_run.is_empty() {
         write_operator_line_run(line_run, Some(right.span().start), f);
     }
-    if rest.iter().any(Comment::preceded_by_newline) || pending_line_comment(f).is_some() {
+    if !line_run.is_empty() || rest.iter().any(Comment::preceded_by_newline) {
         write!(f, indent(&format_args!(hard_line_break(), right)));
+    } else if f.comments().comment_may_wait() {
+        // A line comment of the left side ends the line if it still waits
+        f.context_mut().comments_mut().set_comment_may_wait(false);
+        write_fluid_right(&right, "default_value", f);
     } else {
         write!(f, [space(), right]);
     }
@@ -1481,16 +1502,19 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, TSEnum
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumMember<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         let id = self.id();
-        let is_computed = matches!(id.as_ref(), TSEnumMemberName::ComputedTemplateString(_));
-
         let name = format_with(|f| {
-            if is_computed {
-                write!(f, "[");
-            }
-
             // Enum member names behave like object property keys for `quoteProps`;
             // intercept them here (like `ImportAttribute`) so the generic `StringLiteral` writer stays context-free.
-            if let (
+            if matches!(id.as_ref(), TSEnumMemberName::ComputedTemplateString(_)) {
+                write_delimited(
+                    "[",
+                    |f| left_edge_leaf_start(&id.as_kind().as_ast_nodes(), f),
+                    id.span().end,
+                    &id,
+                    "]",
+                    f,
+                );
+            } else if let (
                 // NOTE: `ComputedString` (`['baz']`, rejected by TSC but parsed by Oxc) is included
                 TSEnumMemberName::String(_) | TSEnumMemberName::ComputedString(_),
                 AstNodeKind::StringLiteral(string),
@@ -1508,10 +1532,6 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumMember<'a>> {
                 string.format_trailing_comments(f);
             } else {
                 write!(f, [id]);
-            }
-
-            if is_computed {
-                write!(f, "]");
             }
         });
 

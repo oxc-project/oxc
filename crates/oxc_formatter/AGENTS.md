@@ -269,6 +269,10 @@ except a verbatim empty-statement body (`with (1) ;`, that `;` IS the body, i.e.
 
 - A line comment rides a `line_suffix` and takes no width;
   an inline block comment takes width like any token, so it can change what fits
+- Whether a line comment still waits for the end of its line is the printer's to know: a soft line in between may have broken.
+  Never decide it by reading back the written IR (`interned` and `best_fitting` content hides from a flat scan) or from the source:
+  - Whoever writes one as a `line_suffix` leaves a mark (`Comments::set_comment_may_wait`), where a line certainly ends clears it
+  - What prints behind the mark states what to do if one waits: `LineSuffix::apart`, `LineSuffix::in_place`, `line_suffix_boundary().ends_line()`
 - Where Prettier lets a comment switch the rule and we follow it, the sites are a compat table (FORMATTER_POLICY "Comment placement")
 
 Hugging (content glued to its opener, a union printed inline) is such a table.

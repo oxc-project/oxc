@@ -9,7 +9,7 @@ use crate::{
     formatter::{
         JsFormatter,
         prelude::*,
-        trivia::{FormatLeadingComments, has_pending_line_comment_after},
+        trivia::{FormatLeadingComments, end_line_of_waiting_comment},
     },
     utils::{
         expression::as_call_expression_without_chain_wrappers,
@@ -58,19 +58,20 @@ fn write_non_computed_member<'b, 'a, P: GetSpan>(
         f.elements()[start..].has_label(LabelId::of(JsLabels::MemberChain))
     };
     let property_start = property.span().start;
-    // The object printed a line comment before the `.` (not one waiting from further left): what follows starts a line, as in the source
-    let has_line_comment = has_pending_line_comment_after(object.span().start, f);
+    // One waiting before the `.` ends its line: what follows starts one, as in the source
+    let ends_line = f.comments().line_comment_of_may_wait(object.span().start);
+    let line_end = ends_line.then_some(format_with(end_line_of_waiting_comment));
     // The member expression itself
     let member = property.parent();
 
-    let layout = if has_line_comment {
-        StaticMemberLayout::BreakAfterObject
-    } else {
-        layout(&object, property_start, member, is_member_chain, object_is_cast_target, f)
-    };
-    match layout {
+    match layout(&object, property_start, member, is_member_chain, object_is_cast_target, f) {
         StaticMemberLayout::NoBreak => {
-            let format_no_break = format_with(|f| write!(f, [operator_token(optional), property]));
+            let format_no_break = format_with(|f| {
+                if let Some(line_end) = &line_end {
+                    write!(f, indent(line_end));
+                }
+                write!(f, [operator_token(optional), property]);
+            });
 
             if is_member_chain {
                 write!(f, [labelled(LabelId::of(JsLabels::MemberChain), &format_no_break)]);
@@ -82,7 +83,8 @@ fn write_non_computed_member<'b, 'a, P: GetSpan>(
             write!(
                 f,
                 [group(&indent(&format_args!(
-                    if has_line_comment { hard_line_break() } else { soft_line_break() },
+                    line_end,
+                    soft_line_break(),
                     &format_with(|f| {
                         if f.comments().has_leading_own_line_comment(property_start) {
                             let comments = f.context().comments().comments_before(property_start);

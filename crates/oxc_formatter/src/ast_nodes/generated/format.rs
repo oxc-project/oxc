@@ -18,10 +18,10 @@ use crate::{
         semicolon::{write_comments_inside_source_parens, write_suppressed_statement},
     },
     utils::{
-        expression::{LeftSide, left_edge_comments_start},
         suppressed::{FormatSuppressedNode, write_suppressed_expression},
         typecast::{
-            BindingComment, TypeCast, classify_type_cast, format_leading_comments_and_open_paren,
+            BindingComment, TypeCast, classify_type_cast,
+            format_node_leading_comments_and_open_paren,
             format_outer_leading_comments_and_open_paren, format_type_cast_comment_node,
         },
     },
@@ -701,18 +701,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, IdentifierReference
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::IdentifierReference(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::IdentifierReference(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::IdentifierReference(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -805,16 +797,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ThisExpression> {
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::ThisExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::ThisExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::ThisExpression(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -863,17 +849,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayExpression<'a>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::ArrayExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::ArrayExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::ArrayExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -978,17 +957,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectExpression<'a
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::ObjectExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::ObjectExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::ObjectExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::InsideUnlessPure
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1172,17 +1144,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TemplateLiteral<'a>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::TemplateLiteral(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TemplateLiteral(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::TemplateLiteral(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1231,18 +1196,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TaggedTemplateExpre
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::TaggedTemplateExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TaggedTemplateExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::TaggedTemplateExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1337,18 +1294,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ComputedMemberExpre
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::ComputedMemberExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::ComputedMemberExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::ComputedMemberExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1397,18 +1346,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, StaticMemberExpress
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::StaticMemberExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::StaticMemberExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::StaticMemberExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1457,18 +1398,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PrivateFieldExpress
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::PrivateFieldExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::PrivateFieldExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::PrivateFieldExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1517,16 +1450,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, CallExpression<'a>>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::CallExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::CallExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::CallExpression(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1575,16 +1502,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NewExpression<'a>> 
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::NewExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::NewExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::NewExpression(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1633,16 +1554,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportMeta> {
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::ImportMeta(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::ImportMeta(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::ImportMeta(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1691,16 +1606,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NewTarget> {
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::NewTarget(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::NewTarget(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::NewTarget(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1797,17 +1706,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, UpdateExpression<'a
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::UpdateExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::UpdateExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::UpdateExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1856,17 +1758,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, UnaryExpression<'a>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::UnaryExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::UnaryExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::UnaryExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1915,17 +1810,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BinaryExpression<'a
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::BinaryExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::BinaryExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::BinaryExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -1974,18 +1862,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PrivateInExpression
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::PrivateInExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::PrivateInExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::PrivateInExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -2034,18 +1914,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, LogicalExpression<'
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::LogicalExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::LogicalExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::LogicalExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -2094,18 +1966,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ConditionalExpressi
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::ConditionalExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::ConditionalExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::ConditionalExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -2154,18 +2018,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentExpressio
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::AssignmentExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::AssignmentExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::AssignmentExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -2535,18 +2391,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SequenceExpression<
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::SequenceExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::SequenceExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::SequenceExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -2595,16 +2443,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Super> {
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::Super(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::Super(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::Super(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -2653,12 +2495,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AwaitExpression<'a>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::AwaitExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::AwaitExpression(self),
             needs_parentheses,
-            if needs_parentheses { BindingComment::LeftToChild } else { BindingComment::Inside },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -2707,17 +2547,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ChainExpression<'a>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::ChainExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::ChainExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::ChainExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -2800,18 +2633,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ParenthesizedExpres
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::ParenthesizedExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::ParenthesizedExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::ParenthesizedExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -3877,16 +3702,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Function<'a>> {
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::Function(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::Function(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::Function(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::InsideUnlessPure
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -4031,18 +3850,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrowFunctionExpres
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::ArrowFunctionExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::ArrowFunctionExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::ArrowFunctionExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::InsideUnlessPure
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -4091,17 +3902,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, YieldExpression<'a>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::YieldExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::YieldExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::YieldExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -4150,16 +3954,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Class<'a>> {
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::Class(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::Class(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::Class(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::InsideUnlessPure
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -4475,17 +4273,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportExpression<'a
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::ImportExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::ImportExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::ImportExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -4877,18 +4668,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, V8IntrinsicExpressi
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::V8IntrinsicExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::V8IntrinsicExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::V8IntrinsicExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -4937,16 +4720,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BooleanLiteral> {
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::BooleanLiteral(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::BooleanLiteral(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::BooleanLiteral(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -4995,16 +4772,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NullLiteral> {
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::NullLiteral(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::NullLiteral(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::NullLiteral(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -5053,16 +4824,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, NumericLiteral<'a>>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::NumericLiteral(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::NumericLiteral(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::NumericLiteral(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -5111,16 +4876,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, StringLiteral<'a>> 
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::StringLiteral(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::StringLiteral(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::StringLiteral(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -5169,16 +4928,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BigIntLiteral<'a>> 
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::BigIntLiteral(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::BigIntLiteral(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::BigIntLiteral(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -5227,16 +4980,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, RegExpLiteral<'a>> 
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::RegExpLiteral(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::RegExpLiteral(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::RegExpLiteral(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -6386,12 +6133,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSConditionalType<'
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            self.span().start,
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSConditionalType(self),
             needs_parentheses,
             BindingComment::Outside,
-            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -6467,12 +6212,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSIntersectionType<
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            self.span().start,
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSIntersectionType(self),
             needs_parentheses,
             BindingComment::Outside,
-            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -6543,12 +6286,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeOperator<'a>>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            self.span().start,
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSTypeOperator(self),
             needs_parentheses,
             BindingComment::Outside,
-            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -7687,12 +7428,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSInferType<'a>> {
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            self.span().start,
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSInferType(self),
             needs_parentheses,
             BindingComment::Outside,
-            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -7741,12 +7480,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeQuery<'a>> {
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            self.span().start,
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSTypeQuery(self),
             needs_parentheses,
             BindingComment::Outside,
-            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -7890,12 +7627,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSFunctionType<'a>>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            self.span().start,
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSFunctionType(self),
             needs_parentheses,
             BindingComment::Outside,
-            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -7944,12 +7679,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSConstructorType<'
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            self.span().start,
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSConstructorType(self),
             needs_parentheses,
             BindingComment::Outside,
-            Some(self.parent()),
             f,
         );
         self.write(f);
@@ -8042,16 +7775,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSAsExpression<'a>>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::TSAsExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSAsExpression(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::TSAsExpression(self), false).is_some() {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -8100,18 +7827,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSSatisfiesExpressi
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::TSSatisfiesExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSSatisfiesExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::TSSatisfiesExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -8160,17 +7879,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeAssertion<'a>
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::TSTypeAssertion(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSTypeAssertion(self),
             needs_parentheses,
-            if needs_parentheses && LeftSide::of(&AstNodes::TSTypeAssertion(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -8296,18 +8008,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNonNullExpression
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::TSNonNullExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSNonNullExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::TSNonNullExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);
@@ -8422,18 +8126,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSInstantiationExpr
             return;
         }
         let needs_parentheses = self.needs_parentheses(f);
-        format_leading_comments_and_open_paren(
-            self.span(),
-            left_edge_comments_start(&AstNodes::TSInstantiationExpression(self), f),
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::TSInstantiationExpression(self),
             needs_parentheses,
-            if needs_parentheses
-                && LeftSide::of(&AstNodes::TSInstantiationExpression(self), false).is_some()
-            {
-                BindingComment::LeftToChild
-            } else {
-                BindingComment::Inside
-            },
-            Some(self.parent()),
+            self.binding_comment(),
             f,
         );
         self.write(f);

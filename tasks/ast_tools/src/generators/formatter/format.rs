@@ -4,7 +4,8 @@
 //!
 //! - The node lists here decide which fragments of the `fmt` skeleton are EMITTED (comment-printing ownership, parentheses frames)
 //!   - they change the shape of the generated code, nothing else
-//! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`)
+//! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`, `binding_comment`)
+//!   - defaults cover the common case, overrides sit next to the node's `write` and need no regeneration
 //! - A suppressed node prints its whole span verbatim here (an expression-shaped one through `write_suppressed_expression`);
 //!   a node owning its terminator is decided before its own `fmt`, by its container
 //!   (`Statement`'s fmt, the class element and directive lists), so its `;` follows `semi`
@@ -106,7 +107,7 @@ impl Generator for FormatterFormatGenerator {
                 formatter::{JsFormatContext, JsFormatter, JsFormatterExt as _, trivia::{format_leading_comments, format_trailing_comments}},
                 parentheses::NeedsParentheses,
                 ast_nodes::{AstNode, AstNodes},
-                utils::{expression::{LeftSide, left_edge_comments_start}, suppressed::{FormatSuppressedNode, write_suppressed_expression}, typecast::{BindingComment, TypeCast, classify_type_cast, format_type_cast_comment_node, format_leading_comments_and_open_paren, format_outer_leading_comments_and_open_paren}},
+                utils::{suppressed::{FormatSuppressedNode, write_suppressed_expression}, typecast::{BindingComment, TypeCast, classify_type_cast, format_type_cast_comment_node, format_node_leading_comments_and_open_paren, format_outer_leading_comments_and_open_paren}},
                 print::{FormatWrite, semicolon::{write_comments_inside_source_parens, write_suppressed_statement}},
             };
 
@@ -148,40 +149,14 @@ fn generate_struct_implementation(
         }
     });
 
-    // An expression claims the comments in the dropped parens at its left edge,
-    // and keeps one binding to what follows it inside the added parens; a type does neither
-    let (leading_comments_start, binding_comment, suppressed_binding_comment) =
+    let node_ident = struct_def.ident();
+    // A comment binding to what follows it stays inside the parens added to an expression, not to a type
+    let (binding_comment, suppressed_binding_comment) =
         if AST_NODE_NEEDS_PARENTHESES.contains(&struct_name) {
             let outside = quote! { BindingComment::Outside };
-            (quote! { self.span().start }, outside.clone(), outside)
+            (outside.clone(), outside)
         } else {
-            let node_ident = struct_def.ident();
-            // No call starts inside their own parens
-            let inside = if matches!(
-                struct_name,
-                "Function" | "Class" | "ArrowFunctionExpression" | "ObjectExpression"
-            ) {
-                quote! { BindingComment::InsideUnlessPure }
-            } else {
-                quote! { BindingComment::Inside }
-            };
-            // An `await` prints them itself
-            let left_to_child = if struct_name == "AwaitExpression" {
-                quote! { needs_parentheses }
-            } else {
-                quote! { needs_parentheses && LeftSide::of(&AstNodes::#node_ident(self), false).is_some() }
-            };
-            (
-                quote! { left_edge_comments_start(&AstNodes::#node_ident(self), f) },
-                quote! {
-                    if #left_to_child {
-                        BindingComment::LeftToChild
-                    } else {
-                        #inside
-                    }
-                },
-                quote! { BindingComment::Inside },
-            )
+            (quote! { self.binding_comment() }, quote! { BindingComment::Inside })
         };
 
     let bare_open_paren = quote! {
@@ -209,7 +184,7 @@ fn generate_struct_implementation(
             // or the cast would rebind to them.
             quote! {
                 let needs_parentheses = self.needs_parentheses(f);
-                format_leading_comments_and_open_paren(self.span(), #leading_comments_start, needs_parentheses, #binding_comment, Some(self.parent()), f);
+                format_node_leading_comments_and_open_paren(&AstNodes::#node_ident(self), needs_parentheses, #binding_comment, f);
             }
         }
     } else {
@@ -325,7 +300,7 @@ fn generate_struct_implementation(
         // Only nodes that may get parentheses can be a cast target
         let quiet = (suppressed_check.is_some() && !do_not_print_leading_comment).then(|| {
             let open_paren = needs_parentheses.then_some(&bare_open_paren);
-            // The type cast handling it skips (`format_type_cast_comment_node`, `format_leading_comments_and_open_paren`)
+            // The type cast handling it skips (`format_type_cast_comment_node`, `format_node_leading_comments_and_open_paren`)
             let no_type_cast = needs_parentheses.then(|| {
                 quote! {
                     debug_assert!(

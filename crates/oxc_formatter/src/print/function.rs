@@ -13,11 +13,17 @@ use crate::{
     utils::{
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         statement_body::{FormatBeforeOpener, write_head_body_separator},
+        typecast::BindingComment,
     },
     write,
 };
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Function<'a>> {
+    fn binding_comment(&self) -> BindingComment {
+        // No call starts inside its own parens
+        BindingComment::InsideUnlessPure
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         FormatFunction::new(self).fmt(f);
     }

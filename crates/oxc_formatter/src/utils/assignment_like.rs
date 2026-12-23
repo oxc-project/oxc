@@ -10,7 +10,7 @@ use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
         JsFormatter,
-        prelude::{FormatElements, format_once, line_suffix_boundary, *},
+        prelude::{FormatElements, format_once, *},
         trivia::{FormatTrailingComments, is_alignable_block_comment},
     },
     print::{
@@ -22,6 +22,7 @@ use crate::{
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
         object::{format_property_key, write_member_name},
+        statement_body::write_fluid_right,
         tailwindcss::{collapsed_class_list_width, tailwind_context_for_callee},
         typecast::is_cast_target,
     },
@@ -1051,16 +1052,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
                 #[expect(clippy::match_same_arms)]
                 match layout {
                     AssignmentLikeLayout::Fluid => {
-                        let group_id = f.group_id("assignment_like");
-                        write!(
-                            f,
-                            [
-                                group(&indent(&soft_line_break_or_space()))
-                                    .with_group_id(Some(group_id)),
-                                line_suffix_boundary(),
-                                indent_if_group_breaks(&right, group_id)
-                            ]
-                        );
+                        write_fluid_right(&right, "assignment_like", f);
                     }
                     AssignmentLikeLayout::BreakAfterOperator => {
                         // NOTE: Prettier instead lets the comment flush past a fitting right-hand side (prettier#14617 family).

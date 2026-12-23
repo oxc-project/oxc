@@ -7,7 +7,10 @@ use crate::{
     format_args,
     formatter::{
         prelude::*,
-        trivia::{DanglingIndentMode, FormatDanglingComments, FormatTrailingComments},
+        trivia::{
+            DanglingIndentMode, FormatDanglingComments, FormatTrailingComments,
+            write_behind_waiting_comment, write_line_comment_suffix,
+        },
     },
     parentheses::NeedsParentheses,
     print::semicolon::{
@@ -183,17 +186,20 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ReturnAndThrowStatement<'a, '_> {
             write!(f, if_group_fits_on_line(&comments).with_group_id(Some(group_id)));
         }
 
-        if !dangling_comments.is_empty() {
-            write!(
-                f,
-                [
-                    space(),
-                    FormatDanglingComments::Comments {
-                        comments: dangling_comments,
-                        indent: DanglingIndentMode::None
-                    }
-                ]
-            );
+        if let Some(last) = dangling_comments.last() {
+            let comments = format_with(|f| {
+                let comments = FormatDanglingComments::Comments {
+                    comments: dangling_comments,
+                    indent: DanglingIndentMode::None,
+                };
+                write!(f, [space(), comments]);
+            });
+            // A line comment ends the line: the ones another pass prints go behind it
+            if last.is_line() {
+                write_line_comment_suffix(&comments, true, f);
+            } else {
+                write_behind_waiting_comment(&comments, f);
+            }
         }
     }
 }

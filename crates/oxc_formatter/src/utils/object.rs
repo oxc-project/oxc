@@ -9,6 +9,7 @@ use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{JsFormatContext, JsFormatter, JsFormatterExt as _, TailwindContextEntry},
     utils::{
+        expression::{left_edge_leaf_start, write_delimited},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         statement_body::{FormatBeforeOpener, write_comments_before_opener},
         string::{FormatLiteralStringToken, StringLiteralParentKind},
@@ -53,7 +54,14 @@ fn write_property_key<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     if key.is_computed() {
-        write!(f, ["[", name, "]"]);
+        write_delimited(
+            "[",
+            |f| left_edge_leaf_start(&key.as_kind().as_ast_nodes(), f),
+            key.span().end,
+            name,
+            "]",
+            f,
+        );
         return;
     }
 

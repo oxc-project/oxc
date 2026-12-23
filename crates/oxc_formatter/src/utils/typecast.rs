@@ -41,7 +41,7 @@ use crate::{
     parentheses::NeedsParentheses,
     print::write_comments_before_closing_paren,
     utils::{
-        expression::own_kept_paren_comment_start,
+        expression::{LeftSide, left_edge_comments_start, own_kept_paren_comment_start},
         format_node_without_trailing_comments::format_content_without_comments_after,
         suppressed::FormatSuppressedNode,
     },
@@ -331,6 +331,33 @@ pub enum BindingComment {
     InsideUnlessPure,
     /// By the child expression the node starts with (see `LeftSide`) or the node's `write`, in the block the node may indent.
     LeftToChild,
+}
+
+/// [`format_leading_comments_and_open_paren`] for a node's generated `fmt`.
+///
+/// Unlike a type (`BindingComment::Outside`), an expression claims the comments in the dropped parens at its left edge,
+/// and leaves a binding one to the child expression it starts with.
+pub fn format_node_leading_comments_and_open_paren<'a>(
+    node: &AstNodes<'_, 'a>,
+    needs_parentheses: bool,
+    binding_comment: BindingComment,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let (leading_comments_start, binding_comment) = if binding_comment == BindingComment::Outside {
+        (node.span().start, binding_comment)
+    } else if needs_parentheses && LeftSide::of(node, false).is_some() {
+        (left_edge_comments_start(node, f), BindingComment::LeftToChild)
+    } else {
+        (left_edge_comments_start(node, f), binding_comment)
+    };
+    format_leading_comments_and_open_paren(
+        node.span(),
+        leading_comments_start,
+        needs_parentheses,
+        binding_comment,
+        Some(node.parent()),
+        f,
+    );
 }
 
 /// Prints a node's leading comments and the formatter-added `(` in the correct order.
