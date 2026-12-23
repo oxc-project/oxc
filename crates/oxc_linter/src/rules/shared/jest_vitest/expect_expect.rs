@@ -448,6 +448,11 @@ impl<'a, 'b> AssertionVisitor<'a, 'b> {
 }
 
 impl<'a> VisitJs<'a> for AssertionVisitor<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_call_expression(&mut self, call_expr: &CallExpression<'a>) {
         let name = get_node_name(&call_expr.callee);
         if self.assert_function_matchers.iter().any(|matcher| matcher.is_match(&name))

@@ -239,6 +239,7 @@ impl Rule for MaxStatements {
 
     fn run_once(&self, ctx: &LintContext<'_>) {
         let mut visitor = StatementCounter {
+            rows: ctx.row_context(),
             max: self.max,
             ignore_top_level_functions: self.ignore_top_level_functions,
             function_stack: Vec::new(),
@@ -262,6 +263,7 @@ impl Rule for MaxStatements {
 }
 
 struct StatementCounter<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     max: u32,
     ignore_top_level_functions: bool,
     /// Stack of statement counts for each function we're currently inside
@@ -299,6 +301,11 @@ impl<'a> StatementCounter<'a> {
 }
 
 impl<'a> VisitJs<'a> for StatementCounter<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     fn visit_function(&mut self, func: &Function<'a>, flags: ScopeFlags) {
         self.start_function();
         walk_function(self, func, flags);

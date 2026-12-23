@@ -466,6 +466,11 @@ impl<'rule, 'ctx, 'a> JsxNoLiteralsVisitor<'rule, 'ctx, 'a> {
 }
 
 impl<'a> Visit<'a> for JsxNoLiteralsVisitor<'_, '_, 'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_jsx_element(&mut self, jsx_el: &JSXElement<'a>) {
         let own_opts = self.rule.get_element_override_opts(jsx_el, self.ctx);
         let element_opts = own_opts.or(self.inherited_opts);

@@ -105,7 +105,7 @@ impl RequireAwait {
             return;
         }
         let Some(expression) = func.get_expression() else { return };
-        let mut finder = AwaitFinder { found: false };
+        let mut finder = AwaitFinder { rows: ctx.row_context(), found: false };
         finder.visit_expression(expression);
         if !finder.found {
             let need_delete_span = get_delete_span(ctx, func.span.start, func.span.end);
@@ -128,7 +128,7 @@ impl RequireAwait {
 
         match parent.kind() {
             AstKind::Function(func) if func.r#async && !func.generator => {
-                let mut finder = AwaitFinder { found: false };
+                let mut finder = AwaitFinder { rows: ctx.row_context(), found: false };
                 finder.visit_function_body(body);
                 if !finder.found {
                     if matches!(func.r#type, FunctionType::FunctionDeclaration) {
@@ -182,7 +182,7 @@ impl RequireAwait {
                 }
             }
             AstKind::ArrowFunctionExpression(func) if func.r#async => {
-                let mut finder = AwaitFinder { found: false };
+                let mut finder = AwaitFinder { rows: ctx.row_context(), found: false };
                 finder.visit_function_body(body);
                 if !finder.found {
                     let need_delete_span = get_delete_span(ctx, func.span.start, func.span.end);
@@ -244,11 +244,17 @@ fn arrow_needs_semicolon(
         && could_be_asi_hazard(node, ctx)
 }
 
-struct AwaitFinder {
+struct AwaitFinder<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     found: bool,
 }
 
-impl<'a> VisitJs<'a> for AwaitFinder {
+impl<'a> VisitJs<'a> for AwaitFinder<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     fn visit_await_expression(&mut self, _expr: &AwaitExpression) {
         if self.found {
             return;
@@ -256,7 +262,7 @@ impl<'a> VisitJs<'a> for AwaitFinder {
         self.found = true;
     }
 
-    fn visit_for_of_statement(&mut self, stmt: &ForOfStatement) {
+    fn visit_for_of_statement(&mut self, stmt: &ForOfStatement<'a>) {
         if stmt.r#await {
             self.found = true;
         } else {

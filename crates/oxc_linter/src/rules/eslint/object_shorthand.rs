@@ -514,6 +514,11 @@ impl<'a, 'c> ArrowFunctionLexicalIdentifierVisitor<'a, 'c> {
 }
 
 impl<'a> Visit<'a> for ArrowFunctionLexicalIdentifierVisitor<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_function(&mut self, _it: &Function<'a>, _flags: oxc_semantic::ScopeFlags) {}
 
     fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {

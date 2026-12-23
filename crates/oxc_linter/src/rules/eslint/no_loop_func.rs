@@ -82,7 +82,7 @@ impl Rule for NoLoopFunc {
 
 impl NoLoopFunc {
     fn check_loop_body<'a>(loop_node: &AstNode<'a>, body: &Statement<'a>, ctx: &LintContext<'a>) {
-        let mut collector = LoopFunctionCollector::default();
+        let mut collector = LoopFunctionCollector { rows: ctx.row_context(), ..Default::default() };
         collector.visit_statement(body);
 
         for function_node_id in collector.function_node_ids {
@@ -508,11 +508,17 @@ impl NoLoopFunc {
 /// Collects functions in the current loop body. Nested loop bodies are skipped because
 /// nested loops get their own rule invocation, but their headers still belong to this loop body.
 #[derive(Default)]
-struct LoopFunctionCollector {
+struct LoopFunctionCollector<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     function_node_ids: Vec<NodeId>,
 }
 
-impl<'a> VisitJs<'a> for LoopFunctionCollector {
+impl<'a> VisitJs<'a> for LoopFunctionCollector<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     fn visit_function(&mut self, function: &Function<'a>, _flags: ScopeFlags) {
         if function.is_expression() || function.is_declaration() {
             self.function_node_ids.push(function.node_id());
@@ -591,6 +597,11 @@ impl<'a, 'ctx> NestedFunctionFinder<'a, 'ctx> {
 }
 
 impl<'a> VisitJs<'a> for NestedFunctionFinder<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_function(&mut self, function: &Function<'a>, flags: ScopeFlags) {
         if self.should_walk_function(function.node_id(), function.r#async || function.generator) {
             walk_js::walk_function(self, function, flags);
@@ -621,6 +632,11 @@ impl<'a, 'ctx> UnsafeReferenceFinder<'a, 'ctx> {
 }
 
 impl<'a> VisitJs<'a> for UnsafeReferenceFinder<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_identifier_reference(&mut self, identifier: &IdentifierReference<'a>) {
         if self.found {
             return;

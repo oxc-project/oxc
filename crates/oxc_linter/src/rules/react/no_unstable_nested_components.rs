@@ -338,6 +338,11 @@ struct ReturnsJsx<'a, 'ctx> {
 }
 
 impl<'a> VisitJs<'a> for ReturnsJsx<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_return_statement(&mut self, stmt: &ReturnStatement<'a>) {
         if stmt.argument.as_ref().is_some_and(|expr| is_jsx_value(expr, self.ctx)) {
             self.found = true;

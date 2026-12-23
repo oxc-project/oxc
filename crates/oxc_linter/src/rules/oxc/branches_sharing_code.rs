@@ -258,6 +258,11 @@ struct BranchLocalReferenceFinder<'c, 'a> {
 }
 
 impl<'a> Visit<'a> for BranchLocalReferenceFinder<'_, 'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
         if self.found {
             return;

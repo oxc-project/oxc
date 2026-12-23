@@ -260,6 +260,11 @@ struct ReturnWrapFinder<'a, 'b> {
 }
 
 impl<'a> VisitJs<'a> for ReturnWrapFinder<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_return_statement(&mut self, it: &ReturnStatement<'a>) {
         if let Some(Expression::CallExpression(call_expr)) = &it.argument {
             check_for_resolve_reject(self.ctx, self.allow_reject, call_expr);

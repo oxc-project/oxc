@@ -487,6 +487,11 @@ impl MultilineTokenVisitor<'_, '_> {
 }
 
 impl<'a> Visit<'a> for MultilineTokenVisitor<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_statement(&mut self, it: &Statement<'a>) {
         if self.found {
             return;

@@ -351,6 +351,11 @@ impl<'a, 'ctx> ConditionSymbolsCollector<'a, 'ctx> {
 }
 
 impl<'a> VisitJs<'a> for ConditionSymbolsCollector<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_expression(&mut self, expression: &Expression<'a>) {
         let is_checked_conditional_expression = self.check_conditional_expressions
             && matches!(expression, Expression::ConditionalExpression(_));

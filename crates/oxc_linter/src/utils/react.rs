@@ -1249,17 +1249,23 @@ pub fn find_innermost_function_with_jsx<'a>(
 
 /// Visitor that searches for JSX elements within a function body.
 /// Stops at nested function boundaries to avoid detecting JSX from child components.
-struct JsxFinder {
+struct JsxFinder<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     found: bool,
 }
 
-impl JsxFinder {
-    fn new() -> Self {
-        Self { found: false }
+impl<'a> JsxFinder<'a> {
+    fn new(rows: oxc_allocator::RowContext<'a>) -> Self {
+        Self { rows, found: false }
     }
 }
 
-impl<'a> VisitJs<'a> for JsxFinder {
+impl<'a> VisitJs<'a> for JsxFinder<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     fn visit_jsx_element(&mut self, _elem: &JSXElement<'a>) {
         self.found = true;
         // Don't walk children - we found what we need
@@ -1295,14 +1301,14 @@ pub fn function_contains_jsx(func: &Function) -> bool {
 
 /// Checks if a function body contains JSX anywhere.
 pub fn function_body_contains_jsx(body: &FunctionBody) -> bool {
-    let mut finder = JsxFinder::new();
+    let mut finder = JsxFinder::new(body.row_context());
     finder.visit_function_body(body);
     finder.found
 }
 
 /// Checks if an arrow function body contains JSX anywhere.
 pub fn arrow_function_body_contains_jsx(body: &ArrowFunctionBody) -> bool {
-    let mut finder = JsxFinder::new();
+    let mut finder = JsxFinder::new(body.row_context());
     finder.visit_arrow_function_body(body);
     finder.found
 }

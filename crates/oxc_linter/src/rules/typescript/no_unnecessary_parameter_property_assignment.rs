@@ -115,6 +115,11 @@ struct AssignmentVisitor<'a, 'b> {
 }
 
 impl<'a> VisitJs<'a> for AssignmentVisitor<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_function(&mut self, _it: &Function<'a>, _flags: ScopeFlags) {
         // don't continue walking into functions as they have a different scoped "this"
     }

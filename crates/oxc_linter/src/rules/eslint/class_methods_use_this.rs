@@ -270,7 +270,7 @@ impl Rule for ClassMethodsUseThis {
         {
             return;
         }
-        let mut finder = ThisFinder::new();
+        let mut finder = ThisFinder::new(ctx.row_context());
         finder.visit_formal_parameters(params);
         match function_body {
             FunctionLikeBody::Function(body) => finder.visit_function_body(body),
@@ -312,17 +312,23 @@ impl ClassMethodsUseThis {
     }
 }
 
-struct ThisFinder {
+struct ThisFinder<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     has_this: bool,
 }
 
-impl ThisFinder {
-    fn new() -> Self {
-        Self { has_this: false }
+impl<'a> ThisFinder<'a> {
+    fn new(rows: oxc_allocator::RowContext<'a>) -> Self {
+        Self { rows, has_this: false }
     }
 }
 
-impl Visit<'_> for ThisFinder {
+impl<'a> Visit<'a> for ThisFinder<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     fn visit_this_expression(&mut self, _it: &ThisExpression) {
         self.has_this = true;
     }
@@ -331,15 +337,15 @@ impl Visit<'_> for ThisFinder {
         self.has_this = true;
     }
 
-    fn visit_function(&mut self, _it: &Function<'_>, _flags: oxc_semantic::ScopeFlags) {}
+    fn visit_function(&mut self, _it: &Function<'a>, _flags: oxc_semantic::ScopeFlags) {}
 
-    fn visit_static_block(&mut self, _it: &StaticBlock<'_>) {}
+    fn visit_static_block(&mut self, _it: &StaticBlock<'a>) {}
 
-    fn visit_property_definition(&mut self, it: &PropertyDefinition<'_>) {
+    fn visit_property_definition(&mut self, it: &PropertyDefinition<'a>) {
         self.visit_property_key(&it.key);
     }
 
-    fn visit_accessor_property(&mut self, _it: &AccessorProperty<'_>) {}
+    fn visit_accessor_property(&mut self, _it: &AccessorProperty<'a>) {}
 }
 
 #[test]

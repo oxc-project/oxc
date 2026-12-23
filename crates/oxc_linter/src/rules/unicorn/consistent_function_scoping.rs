@@ -297,7 +297,7 @@ impl ConsistentFunctionScoping {
 
         // Collect parameter defaults as well as body references: either can capture the parent.
         let (function_var_references, private_references, has_lexical_capture) = {
-            let mut rf = ReferencesFinder::default();
+            let mut rf = ReferencesFinder { rows: ctx.row_context(), ..Default::default() };
             rf.visit_formal_parameters(function_params);
             match function_body {
                 FunctionLikeBody::Function(body) => rf.visit_function_body(body),
@@ -469,14 +469,20 @@ fn private_reference_scopes(ctx: &LintContext) -> FxHashMap<NodeId, ScopeId> {
 }
 
 #[derive(Default)]
-struct ReferencesFinder {
+struct ReferencesFinder<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     has_lexical_capture: bool,
     references: Vec<ReferenceId>,
     private_references: Vec<NodeId>,
     lexical_scope_depth: usize,
 }
 
-impl<'a> Visit<'a> for ReferencesFinder {
+impl<'a> Visit<'a> for ReferencesFinder<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
         self.references.push(it.reference_id());
     }

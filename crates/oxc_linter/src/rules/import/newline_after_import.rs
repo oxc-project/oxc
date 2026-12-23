@@ -410,6 +410,11 @@ impl<'a, 'ctx> RequireCallScanner<'a, 'ctx> {
 }
 
 impl<'a> VisitJs<'a> for RequireCallScanner<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_call_expression(&mut self, call_expr: &CallExpression<'a>) {
         if self.found {
             return;

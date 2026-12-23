@@ -1696,7 +1696,14 @@ impl FormalParameters<'_> {
     }
 }
 
-impl FunctionBody<'_> {
+impl<'a> FunctionBody<'a> {
+    /// Borrow the first statement's directory for a standalone body walk.
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.statements
+            .first()
+            .map_or_else(oxc_allocator::RowContext::default, Statement::row_context)
+    }
+
     /// `true` if this function body contains no statements or directives.
     pub fn is_empty(&self) -> bool {
         self.directives.is_empty() && self.statements.is_empty()
@@ -1709,6 +1716,14 @@ impl FunctionBody<'_> {
 }
 
 impl<'a> ArrowFunctionBody<'a> {
+    /// Borrow the directory of either a block or a concise expression body.
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        match self {
+            Self::FunctionBody(body) => ArenaRow::context(body),
+            _ => self.to_expression().row_context(),
+        }
+    }
+
     /// Returns `true` if this arrow function has a block body.
     pub fn is_function_body(&self) -> bool {
         matches!(self, Self::FunctionBody(_))

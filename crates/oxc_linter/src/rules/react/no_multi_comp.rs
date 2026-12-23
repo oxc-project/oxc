@@ -141,6 +141,11 @@ impl<'a, 'ctx> ComponentFinder<'a, 'ctx> {
 }
 
 impl<'a> VisitJs<'a> for ComponentFinder<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_class(&mut self, class: &Class<'a>) {
         if is_es6_component_class(class) {
             let name = class

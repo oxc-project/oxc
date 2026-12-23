@@ -59,6 +59,11 @@ struct ThrowFinder<'a, 'ctx> {
 }
 
 impl<'a> VisitJs<'a> for ThrowFinder<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_throw_statement(&mut self, throw_stmt: &ThrowStatement<'a>) {
         let (callee, type_arguments, args) = match &throw_stmt.argument {
             Expression::NewExpression(new_expr) => {
