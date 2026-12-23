@@ -2,11 +2,9 @@
 
 This branch is a draft. The earlier define-only experiment has been removed.
 The target is the existing JS, JSX and TypeScript grammar and all its consumers.
-The initial representation is segmented so mutable references can survive arena
-growth. A page has a fixed stride. A typed offset selects a row inside that page.
-Keeping page context on handles permits multiple programs, mixed source and
-synthesized nodes, detached nodes and cross-arena clones without global state.
-Offsets are storage locations. Semantic NodeId remains independent.
+Storage is segmented so mutable references can survive arena growth.
+Each stored edge is a nonzero 32-bit ID. A borrow resolves the page and
+selects one slot. Semantic NodeId remains independent.
 
 | Area                    | Work to verify                                                        |
 | ----------------------- | --------------------------------------------------------------------- |
@@ -23,12 +21,6 @@ Offsets are storage locations. Semantic NodeId remains independent.
 | Bindings                | ESTree, eager and lazy raw transfer, NAPI, WASM                       |
 | Validation              | Workspace tests, generation, Clippy, CI and comparative measurements  |
 
-A 32-bit offset alone cannot resolve a row outside its store. The first step
-keeps a page reference per handle. This costs more than a context-free index
-and is not a prediction of a speedup. The intended follow-up is to amortize
-context across lists and borrowed views. A changing Rust layout must always be
-reflected in the raw transfer generators and their tests.
-
 ## Current storage contract
 
 The JS, TS, JSX and regular expression schemas use `ArenaRow<'a, T>` for
@@ -37,15 +29,25 @@ visitors, traversal and raw transfer. The full parser constructs these edges
 during parsing. There is no conversion pass. General-purpose `Box` retains
 its original layout for non-AST clients.
 
-- A handle is 12 bytes on 64-bit and 8 bytes on 32-bit. Its non-null base
-  and typed 32-bit byte offset identify an initialized slot. The offset
-  by itself cannot identify a node. The row owns the slot exclusively.
-  A dereference borrows just that slot. Moves preserve the resolved address.
+- A handle and its optional form each occupy four bytes. An enum such as
+  Expression or Statement occupies eight bytes including the discriminant.
+  The low six bits select the slot. The rest identify its page. A handle
+  owns exactly one slot. Moving a handle preserves the resolved address.
   Cloning creates independent slots in the destination allocator.
-- Pages group equal strides, including different node types with the same
-  stride. Strides divisible by eight up to 256 bytes with alignment at most
-  eight use 2 to 64 slots per page. Other layouts get standalone storage.
-  Allocator reset and fixed-block rewind invalidate append cursors.
+- RowView carries the page base only for the duration of a borrow. Mutable
+  access requires an exclusive borrow of the owner. This also permits a
+  detached row to move between parents without relying on a current arena.
+- The process-wide directory leases keys to individual arenas. Registration
+  and recycling take a mutex. Readers load a published base atomically.
+  The directory has a limit of 16,777,215 simultaneous pages. Its leaves
+  persist at the high-water mark. This cost is outside the parser arena.
+  Reset, fixed-block rewind and drop release the keys. A raw numeric ID
+  cannot be used by itself to borrow a stale or foreign slot.
+- Pages use strides divisible by four up to 128 bytes with alignment at most
+  eight and grow from 2 to 64 slots. Other layouts use standalone pages.
+- Lists of statements, expressions, arguments and other tagged children
+  are dense arrays of eight-byte tag/ID pairs. The owning list has a mutable
+  vector header. Homogeneous lists of structs can still contain inline data.
 - Small arena vector buffers of 16 to 512 bytes and alignment at most eight
   share disjoint intervals of a word page. This also affects non-AST vectors.
   Each vector retains its pointer and capacity. Growing a shared buffer copies
@@ -54,22 +56,19 @@ its original layout for non-AST clients.
   and printer reach the same rows through typed borrows. Most consumers still
   see the original field API. Transforms can replace an entire edge or mutate
   its target in place. There is no compact read-only tree frozen after parsing.
-- Raw transfer reconstructs addresses from the page base and byte offset.
-  Ordinary ESTree serialization and the lazy visitor use the same AST.
-  The optional handle's null niche is checked before reading an index.
+- Raw transfer publishes a directory of key, base offset and stride triples.
+  Readers use the IDs already in the buffer. The directory stays with the JS
+  buffer, so lazy reads can outlive Rust's lease and page keys can be reused.
+  There is no node conversion or second tree.
 
-## Work still needed for a fully flat AST
+## Remaining work
 
-1. Move page context out of each edge. Thread a store through the generated
-   read and write views, detached builders, traversal ancestors and replacement
-   operations. Handle moves across stores explicitly. Keep semantic IDs
-   independent of physical row indices.
-2. Replace the remaining inline nested nodes and handle-valued list entries
-   with typed indices. Give a list a store-relative start and length. Specify
-   how splicing, taking a child and editing during iteration affect live views.
-3. Split spans into a parallel column. Direct field writes, mutable span
-   visitors and UTF-8 to UTF-16 conversion must update that column. Source
-   maps and comment attachment still need exact original ranges.
+1. Compare an explicit per-program context in generated views against the
+   shared lookup. Quantify contention during parallel parse and reclamation.
+2. Move remaining inline nested nodes and homogeneous lists to typed IDs.
+   Evaluate replacing mutable vector headers with start and length ranges.
+3. Continue splitting spans where smaller hot rows offset the extra lookup.
+   Preserve mutable access, source maps, comments and UTF-16 conversion.
 4. Move long names and synthesized text into compact shared storage, keeping
    borrowed source text and lone surrogate handling. Today strings retain
    their existing Oxc representations.
