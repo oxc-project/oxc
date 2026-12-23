@@ -6,7 +6,7 @@ use crate::pipeline::{
     bitmap::{Bitmap, Bitmaps},
     bytes::{is_id_start, is_word, line_break_in},
     disambiguate::DisambiguateState,
-    find::find,
+    find::find_set,
     lanes::Lanes,
     lex::Lex,
     source::Source,
@@ -61,9 +61,9 @@ pub(super) fn lex_type_arguments(lex: Lex, s: usize, lanes: &mut Lanes, cpu: imp
     while p < src.len() && depth != 0 {
         // Braces only matter inside a template substitution.
         let q = if subs.is_empty() {
-            find(src, p, OPENER_BYTES, cpu)
+            find_set(src, p, &OPENER_BYTES, [], cpu)
         } else {
-            find(src, p, OPENER8_BYTES, cpu)
+            find_set(src, p, &OPENER8_BYTES, [], cpu)
         };
         if q >= src.len() {
             return src.len();

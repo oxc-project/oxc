@@ -4,7 +4,7 @@ use oxc_simd::{Cpu, cpu_multiversion};
 
 use crate::pipeline::{
     bitmap::Bitmaps,
-    find::find,
+    find::find_set,
     lex::{Lex, LexState},
 };
 
@@ -31,10 +31,10 @@ pub(super) fn carve_js(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
     loop {
         // HTML close comments only exist in scripts, so modules needn't stop at closing brackets
         let s = match (subs.is_empty(), module) {
-            (true, false) => find(src, i, OPENER_BYTES, cpu),
-            (true, true) => find(src, i, OPENER_MODULE_BYTES, cpu),
-            (false, false) => find(src, i, OPENER8_BYTES, cpu),
-            (false, true) => find(src, i, OPENER8_MODULE_BYTES, cpu),
+            (true, false) => find_set(src, i, &OPENER_BYTES, [], cpu),
+            (true, true) => find_set(src, i, &OPENER_MODULE_BYTES, [], cpu),
+            (false, false) => find_set(src, i, &OPENER8_BYTES, [], cpu),
+            (false, true) => find_set(src, i, &OPENER8_MODULE_BYTES, [], cpu),
         };
         if s >= src.len() {
             break;
