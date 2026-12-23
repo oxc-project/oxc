@@ -34,9 +34,8 @@ fn comment_scans_match_generic(cpu: DynCpu) {
         let src = Source::new(&src, n);
 
         // The license flags only have to be set if there is a license
-        let (end, saw_nl, license) = scan_block_comment(src, i, cpu);
-        let expected = scan_block_comment_generic(src, i);
-        assert_eq!((end, saw_nl), (expected.0, expected.1), "block comment, case {case}");
+        let (end, license) = scan_block_comment(src, i, cpu);
+        assert_eq!(end, scan_block_comment_generic(src, i).0, "block comment, case {case}");
         assert!(license || !has_license(&src[i..end]), "block comment, case {case}");
 
         let (end, license) = scan_line_comment(src, i, cpu);

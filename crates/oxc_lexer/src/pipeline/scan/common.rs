@@ -1,4 +1,4 @@
-use oxc_simd::{Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{Cpu, cpu_multiversion};
 
 use crate::pipeline::{
     bytes::{hex_digit, is_digit, is_ls_ps_tail, is_word},
@@ -17,6 +17,9 @@ const REGEX_MORE_BYTES: [u8; 2] = [b'\r', 0xE2];
 
 /// Template-text scan. A `$` ends the text only if `{` follows.
 const TEMPLATE_BYTES: ByteSet<3> = ByteSet::new([b'`', b'\\', b'$']);
+
+/// The bytes 3 after the `@` of `@license` and `@preserve`. Few other tags have one of them there.
+pub const LICENSE_MARKS: ByteSet<2> = ByteSet::new([b'c', b'e']);
 
 #[cpu_multiversion]
 #[inline]
@@ -269,35 +272,4 @@ fn scan_fraction_exponent(src: Source, mut i: usize, cpu: impl Cpu) -> (usize, b
         }
     }
     (i, is_float)
-}
-
-#[cpu_multiversion]
-#[inline(always)]
-pub(super) fn is_license_at(src: Source, q: usize, _cpu: impl Cpu) -> bool {
-    let c1 = src[q + 1];
-    (c1 == b'l' && src[q + 2..q + 8] == *b"icense")
-        || (c1 == b'p' && src[q + 2..q + 9] == *b"reserve")
-}
-
-/// Whether an `@` in `am`, where bit `i` is for byte `base + i`, starts `@license` or `@preserve`.
-#[cpu_multiversion]
-#[inline(always)]
-pub(super) fn any_license(src: Source, base: usize, mut am: u32, cpu: impl Cpu) -> bool {
-    while am != 0 {
-        if is_license_at(src, base + am.trailing_zeros() as usize, cpu) {
-            return true;
-        }
-        am &= am - 1;
-    }
-    false
-}
-
-/// The bytes 3 after the `@` of `@license` and `@preserve`. Few other tags have one of them there.
-pub(super) const LICENSE_MARKS: ByteSet<2> = ByteSet::new([b'c', b'e']);
-
-/// Bits for the first k bytes of a 32-byte window.
-#[cpu_version(Generic)]
-#[inline(always)]
-pub(super) fn window_bits(k: usize) -> u32 {
-    if k >= 32 { u32::MAX } else { (1u32 << k) - 1 }
 }

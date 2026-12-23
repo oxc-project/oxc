@@ -1,44 +1,36 @@
 use oxc_simd::{Simd128, Vec256, cpu_version};
 
-use crate::pipeline::{bytes::is_ls_ps_tail, source::Source};
+use crate::pipeline::{bytes::is_ls_ps_tail, find::in_set_simd128, source::Source};
 
-use super::common::{any_license, window_bits};
+use super::common::LICENSE_MARKS;
 
 #[cpu_version(Simd128)]
-pub fn scan_block_comment_simd128(src: Source, mut i: usize, cpu: Simd128) -> (usize, bool, bool) {
-    let n = src.len();
-    let mut saw_nl = false;
-    let mut license = false;
-    while i < n {
-        let v = Vec256::read_unaligned(src.window(i), cpu);
-        let vn = Vec256::read_unaligned(src.window(i + 1), cpu);
-        let term = (v.eq_u8(b'*') & vn.eq_u8(b'/')).movemask();
-        let nl = if saw_nl { 0 } else { (v.eq_u8(b'\n') | v.eq_u8(b'\r')).movemask() };
-        let at = if !license { v.eq_u8(b'@').movemask() } else { 0 };
-        if term != 0 {
-            let j = term.trailing_zeros() as usize;
-            // A star at or past n is in the padding, so no comment ends in this window.
-            if i + j < n {
-                let bodymask: u32 = if j > 0 { (1u32 << j) - 1 } else { 0 };
-                saw_nl |= (nl & bodymask) != 0;
-                license |= any_license(src, i, at & bodymask, cpu);
-                return (i + j + 1, saw_nl, license);
+pub fn scan_block_comment_simd128(src: Source, mut i: usize, cpu: Simd128) -> (usize, bool) {
+    let mut marks = Vec256::zero(cpu);
+    while i < src.len() {
+        // One window for all reads, as each would have a bounds check of its own.
+        let window = src.window::<35>(i);
+        let read = |at: usize| Vec256::read_unaligned(window[at..].first_chunk().unwrap(), cpu);
+        let v = read(0);
+        marks |= v.eq_u8(b'@') & in_set_simd128(read(3), &LICENSE_MARKS);
+        let ends = (v.eq_u8(b'*') & read(1).eq_u8(b'/')).movemask();
+        if ends != 0 {
+            let star = i + ends.trailing_zeros() as usize;
+            // A star past the end of the source is in the padding, so no comment ends here.
+            if star < src.len() {
+                return (star + 1, !marks.is_zero());
             }
         }
-        if nl != 0 {
-            saw_nl |= (nl & window_bits(n - i)) != 0;
-        }
-        license |= any_license(src, i, at & window_bits(n - i), cpu);
         i += 32;
     }
-    (n, saw_nl, license)
+    (src.len(), !marks.is_zero())
 }
 
 /// The AVX2 line comment scan: a 0xE2 which doesn't start LS or PS is skipped, not a terminator.
 #[cpu_version(Simd128)]
 pub fn scan_line_comment_simd128(src: Source, mut i: usize, cpu: Simd128) -> (usize, bool) {
     let n = src.len();
-    let mut license = false;
+    let mut has_at = false;
     while i < n {
         let v = Vec256::read_unaligned(src.window(i), cpu);
         let mut term = (v.eq_u8(b'\n') | v.eq_u8(b'\r') | v.eq_u8(0xE2)).movemask();
@@ -54,11 +46,10 @@ pub fn scan_line_comment_simd128(src: Source, mut i: usize, cpu: Simd128) -> (us
                 term &= term - 1; // not LS/PS: clear and keep scanning
                 continue;
             }
-            license |= at & ((1 << t) - 1) != 0;
-            return (i + t, license);
+            return (i + t, has_at || at & ((1 << t) - 1) != 0);
         }
-        license |= at != 0;
+        has_at |= at != 0;
         i += 32;
     }
-    (n, license)
+    (n, has_at)
 }
