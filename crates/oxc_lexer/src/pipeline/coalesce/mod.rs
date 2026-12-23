@@ -263,9 +263,14 @@ fn glue_number_at(
     let digits = digit.get64(p, cpu) & (!0 >> 8);
     let whole = digits.trailing_ones() as usize;
     let dot = p + whole;
+    // Past 56 digits, this finds another digit where the dot or the end would have to be.
+    if src[dot] != b'.' {
+        // Only digits, some of them in the next block, so classify got it right.
+        return if is_word(src[dot], cpu) { glue_number(lex, p, whole, lanes, cpu) } else { dot };
+    }
     let end = dot + 1 + ((digits >> whole) >> 1).trailing_ones() as usize;
-    // A leading zero makes it a legacy octal, without a fraction. Past 56 digits this finds a digit.
-    if src[dot] == b'.' && !is_word(src[end], cpu) && (whole < 2 || src[p] != b'0') {
+    // A leading zero makes it a legacy octal number, which has no fraction.
+    if !is_word(src[end], cpu) && (whole < 2 || src[p] != b'0') {
         kinds.set(p, TokenKind::Number);
         token_start.clear_short(p + 1, end - 1, cpu);
         op_char.clear(dot, cpu);
@@ -275,7 +280,7 @@ fn glue_number_at(
         }
         return end;
     }
-    glue_number(lex, p, lanes, cpu)
+    glue_number(lex, p, whole, lanes, cpu)
 }
 
 /// Does the dot at p, after a dot and before a digit, start a number? Not in `...5`.
@@ -388,22 +393,22 @@ fn fuse_triple(kinds: Kinds, token_start: Bitmap, p: usize, q: u32, cpu: impl Cp
     p + 2 + c2 as usize
 }
 
-/// Make a token of the number at p and of each glued to its end (`0b12`). Returns the last end.
+/// Make tokens of the number at p and those glued to it. `whole` digits start it, 56 means more.
 #[cpu_multiversion]
 #[inline(never)]
-fn glue_number(lex: Lex, mut p: usize, lanes: &mut Lanes, cpu: impl Cpu) -> usize {
+fn glue_number(lex: Lex, mut p: usize, whole: usize, lanes: &mut Lanes, cpu: impl Cpu) -> usize {
     let Lex { src, bitmaps, kinds, options } = lex;
     let Bitmaps { token_start, word, op_char, digit, .. } = *bitmaps;
     let is_ts = options.ts;
-    let digits_end = digit.next0(p, src.len(), cpu);
-    let next_block_end = ((p >> 6) + 2) << 6;
-    if digits_end > p
-        && digits_end < next_block_end
-        && src[digits_end] != b'.'
-        && !is_word(src[digits_end], cpu)
-    {
-        // Only digits, which classify got right. A longer number's end gets its token start below.
-        return digits_end;
+    if whole >= 56 {
+        // This may be a number of only digits too, but it's too long for glue_number_at to tell.
+        let digits_end = digit.next0(p, src.len(), cpu);
+        let next_block_end = ((p >> 6) + 2) << 6;
+        if digits_end < next_block_end && src[digits_end] != b'.' && !is_word(src[digits_end], cpu)
+        {
+            // An even longer number's end gets its token start below, as it may be a hyphen.
+            return digits_end;
+        }
     }
     loop {
         let number_end = scan_number(src, p, cpu);
