@@ -19,19 +19,6 @@ use serde::{Serialize, Serializer as SerdeSerializer};
 
 use crate::GetAllocator;
 
-/// Page-local byte index. It can only be resolved by the owning handle.
-/// The type parameter prevents mixing offsets for different node types.
-#[repr(transparent)]
-pub struct RowId<T: ?Sized>(u32, PhantomData<fn() -> T>);
-
-impl<T: ?Sized> RowId<T> {
-    /// Offset in bytes from the page base. This is not a semantic node ID.
-    #[inline]
-    pub const fn offset(self) -> u32 {
-        self.0
-    }
-}
-
 /// A `Box` without [`Drop`], which stores its data in the arena allocator.
 ///
 /// # No `Drop`s
@@ -44,12 +31,8 @@ impl<T: ?Sized> RowId<T> {
 ///
 /// Static checks make this impossible to do. [`Box::new_in`] will refuse to compile if called
 /// with a [`Drop`] type.
-///
-/// The base is shared by rows in a page. The owning handle grants access to
-/// exactly one row. Four-byte alignment lets a handle fit alongside an enum
-/// discriminant in 16 bytes on 64-bit platforms. Never borrow the packed base.
-#[repr(C, packed(4))]
-pub struct Box<'alloc, T: ?Sized>(NonNull<T>, RowId<T>, PhantomData<(&'alloc (), T)>);
+#[repr(transparent)]
+pub struct Box<'alloc, T: ?Sized>(NonNull<T>, PhantomData<(&'alloc (), T)>);
 
 /// SAFETY: A [`Box`] has exclusive access to the `T` it points to, and grants access to nothing else,
 /// so it gets the same auto traits as the `&'alloc mut T` it stands in for.
@@ -115,9 +98,7 @@ impl<'alloc, T> Box<'alloc, T> {
     pub fn new_in(value: T, allocator: &impl GetAllocator<'alloc>) -> Self {
         const { Self::ASSERT_T_IS_NOT_DROP };
 
-        let allocator = allocator.allocator();
-        let (base, offset) = allocator.rows.insert(allocator, value);
-        Self(base, RowId(offset, PhantomData), PhantomData)
+        Self(NonNull::from(allocator.allocator().alloc(value)), PhantomData)
     }
 
     /// Take ownership of the value stored in this [`Box`], consuming the box in
@@ -139,18 +120,17 @@ impl<'alloc, T> Box<'alloc, T> {
     /// ```
     #[inline]
     pub fn unbox(self) -> T {
-        // SAFETY: consuming the unique owner prevents a second read.
-        unsafe { ptr::read(Self::as_non_null(&self).as_ptr()) }
+        // SAFETY:
+        // This pointer read is safe because the reference `self.0` is
+        // guaranteed to be unique - not just now, but we're guaranteed it's not
+        // borrowed from some other reference. This in turn is because we never
+        // construct a `Box` with a borrowed reference, only with a fresh
+        // one just allocated from an `Arena`.
+        unsafe { ptr::read(self.0.as_ptr()) }
     }
 }
 
 impl<T: ?Sized> Box<'_, T> {
-    /// Return the typed index within this handle's page.
-    #[inline]
-    pub fn row_id(row: &Self) -> RowId<T> {
-        RowId(row.1.0, PhantomData)
-    }
-
     /// Get a [`NonNull`] pointer pointing to the [`Box`]'s contents.
     ///
     /// The pointer is not valid for writes.
@@ -173,9 +153,7 @@ impl<T: ?Sized> Box<'_, T> {
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub fn as_non_null(boxed: &Self) -> NonNull<T> {
-        // SAFETY: insert reserves the complete row within the page.
-        // Handles imported from raw pointers and slices have offset zero.
-        unsafe { boxed.0.byte_add(boxed.1.0 as usize) }
+        boxed.0
     }
 
     /// Consume a [`Box`] and return a [`NonNull`] pointer to its contents.
@@ -184,7 +162,7 @@ impl<T: ?Sized> Box<'_, T> {
     #[expect(clippy::inline_always, clippy::needless_pass_by_value)]
     #[inline(always)]
     pub fn into_non_null(boxed: Self) -> NonNull<T> {
-        Self::as_non_null(&boxed)
+        boxed.0
     }
 
     /// Create a [`Box`] from a [`NonNull`] pointer.
@@ -197,7 +175,7 @@ impl<T: ?Sized> Box<'_, T> {
     pub const unsafe fn from_non_null(ptr: NonNull<T>) -> Self {
         const { Self::ASSERT_T_IS_NOT_DROP };
 
-        Self(ptr, RowId(0, PhantomData), PhantomData)
+        Self(ptr, PhantomData)
     }
 }
 
@@ -218,7 +196,7 @@ impl<T> Box<'static, [T]> {
         let ptr = NonNull::dangling();
         let slice_ptr = NonNull::slice_from_raw_parts(ptr, 0);
 
-        Self(slice_ptr, RowId(0, PhantomData), PhantomData)
+        Self(slice_ptr, PhantomData)
     }
 }
 
@@ -227,6 +205,7 @@ impl<'alloc, T> Box<'alloc, [T]> {
     ///
     /// The returned slice has the same lifetime as the allocator.
     //
+    // `#[inline(always)]` because this is a no-op. `Box<[T]>` and `&[T]` have the same layout.
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub fn into_arena_slice(self) -> &'alloc [T] {
@@ -242,6 +221,7 @@ impl<'alloc, T> Box<'alloc, [T]> {
     ///
     /// The returned slice has the same lifetime as the allocator.
     //
+    // `#[inline(always)]` because this is a no-op. `Box<[T]>` and `&mut [T]` have the same layout.
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub fn into_arena_slice_mut(mut self) -> &'alloc mut [T] {
@@ -259,18 +239,18 @@ impl<T: ?Sized> Deref for Box<'_, T> {
 
     #[inline]
     fn deref(&self) -> &T {
-        // SAFETY: `the selected row is uniquely owned by this handle,
+        // SAFETY: `self.0` is always a unique reference allocated from an `Arena` in `Box::new_in`,
         // or an empty slice allocated from `Box::new_empty_boxed_slice`
-        unsafe { Self::as_non_null(self).as_ref() }
+        unsafe { self.0.as_ref() }
     }
 }
 
 impl<T: ?Sized> DerefMut for Box<'_, T> {
     #[inline]
     fn deref_mut(&mut self) -> &mut T {
-        // SAFETY: `the selected row is uniquely owned by this handle,
+        // SAFETY: `self.0` is always a unique reference allocated from an `Arena` in `Box::new_in`,
         // or an empty slice allocated from `Box::new_empty_boxed_slice`
-        unsafe { Self::as_non_null(self).as_mut() }
+        unsafe { self.0.as_mut() }
     }
 }
 

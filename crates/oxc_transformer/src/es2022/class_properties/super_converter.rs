@@ -1,7 +1,7 @@
 //! ES2022: Class Properties
 //! Transform of `super` expressions.
 
-use oxc_allocator::{ArenaBox, ArenaVec, ReplaceWith, TakeIn};
+use oxc_allocator::{ArenaRow, ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_span::SPAN;
 use oxc_traverse::ast_operations::get_var_name_from_node;
@@ -498,7 +498,7 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
     fn transform_super_update_expression_impl(
         &mut self,
         temp_var_name_base: &str,
-        mut update_expr: ArenaBox<'a, UpdateExpression<'a>>,
+        mut update_expr: ArenaRow<'a, UpdateExpression<'a>>,
         property: Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {

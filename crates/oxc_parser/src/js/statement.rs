@@ -1,6 +1,6 @@
 use std::num::NonZeroU32;
 
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 use oxc_str::Str;
@@ -617,7 +617,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         parenthesis_opening_span: Span,
-        init_declaration: ArenaBox<'a, VariableDeclaration<'a>>,
+        init_declaration: ArenaRow<'a, VariableDeclaration<'a>>,
         r#await: bool,
     ) -> Statement<'a> {
         let kind = self.cur_kind();
@@ -916,7 +916,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Statement::new_try_statement(self.end_span(start), block, handler, finalizer, self)
     }
 
-    fn parse_catch_clause(&mut self) -> ArenaBox<'a, CatchClause<'a>> {
+    fn parse_catch_clause(&mut self) -> ArenaRow<'a, CatchClause<'a>> {
         let start = self.cur_start();
         self.bump_any(); // advance `catch`
         let pattern = if self.eat(Kind::LParen) {

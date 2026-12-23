@@ -1,4 +1,4 @@
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator};
+use oxc_allocator::{Allocator, ArenaRow, ArenaVec, GetAllocator};
 use oxc_ast::{
     ast::{Expression, IdentifierReference, Statement},
     builder::{AstBuilder, GetAstBuilder},
@@ -124,12 +124,12 @@ pub struct TraverseCtx<'a, State> {
 impl<'a, State> TraverseCtx<'a, State> {
     /// Allocate a node in the arena.
     ///
-    /// Returns a [`Box<'a, T>`](ArenaBox).
+    /// Returns a [`Box<'a, T>`](ArenaRow).
     ///
     /// Shortcut for `ctx.ast.alloc`.
     #[inline]
-    pub fn alloc<T>(&self, node: T) -> ArenaBox<'a, T> {
-        ArenaBox::new_in(node, self)
+    pub fn alloc<T>(&self, node: T) -> ArenaRow<'a, T> {
+        ArenaRow::new_in(node, self)
     }
 
     /// Get parent of current node.
@@ -566,7 +566,7 @@ impl<'a, State> TraverseCtx<'a, State> {
         flags: ReferenceFlags,
     ) -> Expression<'a> {
         let ident = self.create_bound_ident_reference(span, name, symbol_id, flags);
-        Expression::Identifier(ArenaBox::new_in(ident, self))
+        Expression::Identifier(ArenaRow::new_in(ident, self))
     }
 
     /// Create an unbound reference.
@@ -600,7 +600,7 @@ impl<'a, State> TraverseCtx<'a, State> {
         flags: ReferenceFlags,
     ) -> Expression<'a> {
         let ident = self.create_unbound_ident_reference(span, name, flags);
-        Expression::Identifier(ArenaBox::new_in(ident, self))
+        Expression::Identifier(ArenaRow::new_in(ident, self))
     }
 
     /// Create a reference optionally bound to a `SymbolId`.

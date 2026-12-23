@@ -411,6 +411,30 @@ where
     }
 }
 
+impl<'new_alloc, T, C> CloneIn<'new_alloc> for crate::ArenaRow<'_, T>
+where
+    T: CloneIn<'new_alloc, Cloned = C>,
+{
+    type Cloned = crate::ArenaRow<'new_alloc, C>;
+
+    #[inline]
+    fn clone_in_impl(
+        &self,
+        options: &CloneInOptions<'new_alloc, '_>,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        crate::ArenaRow::new_in(self.as_ref().clone_in_impl(options, allocator), &allocator)
+    }
+
+    #[inline]
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        // In a fresh allocator pages grow 2, 4, 8, ... up to 64 slots.
+        // For each stride the total reserved capacity is at most twice the
+        // number of appended rows, including the last partial page.
+        2 * clone_in_alloc_size(Layout::new::<C>()) + self.as_ref().clone_in_size(options)
+    }
+}
+
 impl<'new_alloc, T, C> CloneIn<'new_alloc> for Box<'_, [T]>
 where
     T: CloneIn<'new_alloc, Cloned = C>,

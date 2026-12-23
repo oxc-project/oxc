@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::{ast::*, builder::GetAstBuilder};
 use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::BoundNames;
@@ -55,7 +55,7 @@ impl<'a> KeepVar<'a> {
     pub fn get_variable_declaration(
         self,
         ctx: &mut crate::TraverseCtx<'a>,
-    ) -> Option<ArenaBox<'a, VariableDeclaration<'a>>> {
+    ) -> Option<ArenaRow<'a, VariableDeclaration<'a>>> {
         let scope_id = ctx.current_scope_id();
         self.get_variable_declaration_in(scope_id, ctx)
     }
@@ -65,7 +65,7 @@ impl<'a> KeepVar<'a> {
         mut self,
         scope_id: ScopeId,
         ctx: &mut crate::TraverseCtx<'a>,
-    ) -> Option<ArenaBox<'a, VariableDeclaration<'a>>> {
+    ) -> Option<ArenaRow<'a, VariableDeclaration<'a>>> {
         if self.vars.is_empty() {
             return None;
         }

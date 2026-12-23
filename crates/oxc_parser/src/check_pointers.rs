@@ -12,7 +12,7 @@
 
 use std::{cell::Cell, cmp::min, ops::Range, ptr};
 
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec};
+use oxc_allocator::{Allocator, ArenaRow, ArenaVec};
 use oxc_ast::ast::Expression;
 use oxc_str::{Ident, JSStr, Str};
 use oxc_syntax::module_record::ModuleRecord;
@@ -140,7 +140,7 @@ impl PointerChecker {
     }
 
     #[track_caller]
-    fn check_box<T>(&self, value: &ArenaBox<'_, T>) {
+    fn check_box<T>(&self, value: &ArenaRow<'_, T>) {
         self.check_ptr(ptr::from_ref(value.as_ref()).cast::<u8>(), "Box");
     }
 
@@ -271,7 +271,7 @@ impl<T: CheckPointers> CheckPointers for Option<T> {
     }
 }
 
-impl<T: CheckPointers> CheckPointers for ArenaBox<'_, T> {
+impl<T: CheckPointers> CheckPointers for ArenaRow<'_, T> {
     #[track_caller]
     fn check_pointers(&self, checker: &PointerChecker) {
         checker.check_box(self);

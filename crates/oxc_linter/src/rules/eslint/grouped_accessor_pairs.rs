@@ -3,7 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use oxc_allocator::ArenaBox;
+use oxc_allocator::ArenaRow;
 use oxc_ast::{
     AstKind, StaticPropertyName,
     ast::{
@@ -195,7 +195,7 @@ impl Rule for GroupedAccessorPairs {
             AstKind::ObjectExpression(obj_expr) => {
                 let mut prop_map = FxHashMap::<
                     (StaticPropertyName<'a>, bool),
-                    Vec<(usize, &ArenaBox<'_, ObjectMethodProperty<'_>>)>,
+                    Vec<(usize, &ArenaRow<'_, ObjectMethodProperty<'_>>)>,
                 >::default();
                 let properties = &obj_expr.properties;
 
@@ -254,7 +254,7 @@ impl Rule for GroupedAccessorPairs {
                 let method_defines = &class_body.body;
                 let mut prop_map = FxHashMap::<
                     (StaticPropertyName<'a>, bool, bool, bool),
-                    Vec<(usize, &ArenaBox<'_, MethodDefinition<'_>>)>,
+                    Vec<(usize, &ArenaRow<'_, MethodDefinition<'_>>)>,
                 >::default();
 
                 for (idx, v) in method_defines.iter().enumerate() {
@@ -345,7 +345,7 @@ impl GroupedAccessorPairs {
     fn check_ts_signatures<'a>(&self, signatures: &[TSSignature<'a>], ctx: &LintContext<'a>) {
         let mut prop_map = FxHashMap::<
             (StaticPropertyName<'a>, bool),
-            Vec<(usize, &ArenaBox<'_, TSMethodSignature<'_>>)>,
+            Vec<(usize, &ArenaRow<'_, TSMethodSignature<'_>>)>,
         >::default();
 
         for (idx, signature) in signatures.iter().enumerate() {

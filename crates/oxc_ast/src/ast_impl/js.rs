@@ -1,6 +1,6 @@
 use std::fmt::{self, Display};
 
-use oxc_allocator::Box as ArenaBox;
+use oxc_allocator::ArenaRow;
 use oxc_span::{GetSpan, Span};
 use oxc_str::{Ident, JSStr, format_compact_str};
 use oxc_syntax::{
@@ -1724,7 +1724,7 @@ impl<'a> ArrowFunctionBody<'a> {
     }
 
     /// Converts this arrow function body into a block body, if it has one.
-    pub fn into_function_body(self) -> Option<ArenaBox<'a, FunctionBody<'a>>> {
+    pub fn into_function_body(self) -> Option<ArenaRow<'a, FunctionBody<'a>>> {
         match self {
             Self::FunctionBody(body) => Some(body),
             _ => None,

@@ -1,6 +1,6 @@
 //! Auto-accessor lowering shared by standard and legacy decorators.
 
-use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaVec, CloneIn, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::VisitJs;
 use oxc_span::{GetSpan, SPAN};
@@ -48,9 +48,9 @@ pub enum AccessorKeys {
 /// Elements generated for one auto-accessor, passed to the caller's `record` callback before
 /// traversal visits them.
 pub(super) struct GeneratedAccessor<'r, 'a> {
-    pub storage: &'r mut ArenaBox<'a, PropertyDefinition<'a>>,
-    pub getter: &'r ArenaBox<'a, MethodDefinition<'a>>,
-    pub setter: &'r ArenaBox<'a, MethodDefinition<'a>>,
+    pub storage: &'r mut ArenaRow<'a, PropertyDefinition<'a>>,
+    pub getter: &'r ArenaRow<'a, MethodDefinition<'a>>,
+    pub setter: &'r ArenaRow<'a, MethodDefinition<'a>>,
 }
 
 /// Replace each runtime auto-accessor in place with storage and a getter/setter pair.

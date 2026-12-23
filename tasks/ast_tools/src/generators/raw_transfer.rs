@@ -8,7 +8,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use rustc_hash::FxHashSet;
 
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
+use oxc_allocator::{Allocator, ArenaRow, ArenaVec, GetAllocator, ReplaceWith};
 use oxc_ast::{
     ast::{
         Argument, ArrowFunctionBody, ArrowFunctionExpression, AssignmentOperator, AssignmentTarget,
@@ -2507,7 +2507,7 @@ impl<'a> LocFieldAdder<'a> {
         }
     }
 
-    fn define_key(key: PropertyKey<'a>) -> ArenaBox<'a, IdentifierName<'a>> {
+    fn define_key(key: PropertyKey<'a>) -> ArenaRow<'a, IdentifierName<'a>> {
         let PropertyKey::StaticIdentifier(key) = key else {
             panic!("Unsupported property in object literal");
         };

@@ -4,6 +4,12 @@ use crate::{Allocator, Box, GetAllocator, Vec};
 
 /// A trait to replace an existing AST node with a dummy.
 pub trait TakeIn<'a>: Dummy<'a> {
+    /// Replace a node with a dummy and move the original into a new row.
+    #[must_use]
+    fn take_in_row(&mut self, allocator: &impl GetAllocator<'a>) -> crate::ArenaRow<'a, Self> {
+        crate::ArenaRow::new_in(self.take_in(allocator), allocator)
+    }
+
     /// Replace node with a dummy, and return the original.
     ///
     /// If you're taking the node out to build a new node from it and store the result back

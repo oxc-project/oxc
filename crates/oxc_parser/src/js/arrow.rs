@@ -5,7 +5,7 @@
 
 use std::{mem, num::NonZeroU32};
 
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_span::{FileExtension, Span};
 use oxc_str::Ident;
@@ -21,9 +21,9 @@ use crate::{
 };
 
 struct ArrowFunctionHead<'a> {
-    type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-    params: ArenaBox<'a, FormalParameters<'a>>,
-    return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+    type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+    params: ArenaRow<'a, FormalParameters<'a>>,
+    return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     r#async: bool,
     start: u32,
 }
@@ -526,7 +526,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_cover_parameters_arrow_function(
         &mut self,
         cover: Cover,
-        params: ArenaBox<'a, FormalParameters<'a>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
         allow_return_type_in_arrow_function: bool,
     ) -> Expression<'a> {
         self.state.cover_parenthesized.truncate(cover.parenthesized_base);
@@ -545,7 +545,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_cover_return_type(
         &mut self,
         is_async: bool,
-    ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         let ctx = self.ctx;
         self.ctx = ctx.union_await_if(is_async);
         let return_type = self.parse_ts_return_type_annotation();
@@ -910,8 +910,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         r#async: bool,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         allow_return_type_in_arrow_function: bool,
     ) -> Expression<'a> {
         self.expect_arrow();

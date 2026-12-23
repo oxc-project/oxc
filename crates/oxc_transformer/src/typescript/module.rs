@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, TakeIn};
+use oxc_allocator::{ArenaRow, TakeIn};
 use oxc_ast::ast::*;
 use oxc_semantic::{Reference, SymbolFlags};
 use oxc_span::SPAN;
@@ -116,7 +116,7 @@ impl<'a> TypeScriptModule {
             return None;
         }
 
-        let binding = BindingPattern::BindingIdentifier(ArenaBox::new_in(decl.id.clone(), ctx));
+        let binding = BindingPattern::BindingIdentifier(ArenaRow::new_in(decl.id.clone(), ctx));
         let decl_span = decl.span;
 
         let flags = ctx.scoping_mut().symbol_flags_mut(decl.id.symbol_id());

@@ -833,7 +833,7 @@ impl<'a> LegacyDecorator<'a> {
         let binding_span = ctx.scoping().symbol_span(binding.symbol_id);
         class.r#type = ClassType::ClassExpression;
         let initializer = Self::get_class_initializer(
-            Expression::ClassExpression(class.take_in_box(ctx)),
+            Expression::ClassExpression(class.take_in_row(ctx)),
             alias_binding,
             ctx,
         );

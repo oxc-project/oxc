@@ -15,7 +15,7 @@
 use cow_utils::CowUtils;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, GetAddress, GetAllocator};
+use oxc_allocator::{Allocator, ArenaRow, ArenaVec, CloneIn, GetAddress, GetAllocator};
 use oxc_ast::{AstKind, ast::*, builder::AstBuilder};
 use oxc_diagnostics::Diagnostics;
 use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic, SemanticBuilder};
@@ -2761,7 +2761,7 @@ fn ox_build_function<'a>(
     ast: &AstBuilder<'a>,
     codegen: CodegenFunction<'a>,
     fn_type: FunctionType,
-) -> ArenaBox<'a, Function<'a>> {
+) -> ArenaRow<'a, Function<'a>> {
     Function::boxed(
         codegen.span.unwrap_or_default(),
         fn_type,
@@ -3181,7 +3181,7 @@ impl<'a> oxc_ast_visit::VisitMut<'a> for OxcVisitor<'a, '_> {
             OxcVisitMode::ReplaceWithGated { .. } | OxcVisitMode::InsertBefore { .. } => {}
             OxcVisitMode::FindOriginalFn { scope_id, found } => {
                 if arrow.scope_id.get() == Some(*scope_id) {
-                    *found = Some(Expression::ArrowFunctionExpression(ArenaBox::new_in(
+                    *found = Some(Expression::ArrowFunctionExpression(ArenaRow::new_in(
                         arrow.clone_in_with_semantic_ids(ast.allocator()),
                         ast,
                     )));

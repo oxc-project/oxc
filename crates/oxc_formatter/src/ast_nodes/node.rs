@@ -205,7 +205,7 @@ impl<'a> AstNode<'_, 'a, ImportExpression<'a>> {
         // so Expression and Argument have identical memory layout for shared variants.
         // Both are discriminated unions where each Expression variant (e.g., Expression::Identifier)
         // has a corresponding Argument variant (e.g., Argument::Identifier) with the same discriminant
-        // and the same inner type (ArenaBox<'a, T>). Transmuting Expression to Argument via `transmute_copy`
+        // and the same inner type (ArenaRow<'a, T>). Transmuting Expression to Argument via `transmute_copy`
         // is safe because we're just copying the bits (discriminant + pointer).
         //
         // TODO(unsound): The logic in comment above is flawed - this is unsound.

@@ -1,7 +1,7 @@
 //! Cover grammars for destructuring: an expression that covers an assignment target or a
 //! binding pattern.
 
-use oxc_allocator::{ArenaBox, ArenaVec, Dummy, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaVec, Dummy, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 
@@ -580,9 +580,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// `literal_start` to the rest element of a pattern.
     fn cover_spread_to_binding_rest(
         &mut self,
-        spread: ArenaBox<'a, SpreadElement<'a>>,
+        spread: ArenaRow<'a, SpreadElement<'a>>,
         literal_start: u32,
-    ) -> ArenaBox<'a, BindingRestElement<'a>> {
+    ) -> ArenaRow<'a, BindingRestElement<'a>> {
         let SpreadElement { span, argument, .. } = spread.unbox();
         let argument = self.cover_expression_to_binding_element(argument);
         if let BindingPattern::AssignmentPattern(pattern) = &argument {
@@ -685,8 +685,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn cover_assignment_target_rest_to_binding_rest(
         &mut self,
-        rest: ArenaBox<'a, AssignmentTargetRest<'a>>,
-    ) -> ArenaBox<'a, BindingRestElement<'a>> {
+        rest: ArenaRow<'a, AssignmentTargetRest<'a>>,
+    ) -> ArenaRow<'a, BindingRestElement<'a>> {
         let AssignmentTargetRest { span, target, .. } = rest.unbox();
         let argument = self.cover_assignment_target_to_binding_pattern(target);
         BindingRestElement::boxed(span, argument, self)

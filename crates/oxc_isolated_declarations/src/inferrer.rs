@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, CloneIn, GetAllocator};
+use oxc_allocator::{ArenaRow, CloneIn, GetAllocator};
 use oxc_ast::{
     ast::{
         ArrowFunctionBody, ArrowFunctionExpression, Expression, FormalParameter, Function, TSType,
@@ -93,7 +93,7 @@ impl<'a> IsolatedDeclarations<'a> {
     pub(crate) fn infer_function_return_type(
         &self,
         function: &Function<'a>,
-    ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         if function.return_type.is_some() {
             return function.return_type.clone_in_with_semantic_ids(self.allocator());
         }
@@ -111,7 +111,7 @@ impl<'a> IsolatedDeclarations<'a> {
     pub(crate) fn infer_arrow_function_return_type(
         &self,
         function: &ArrowFunctionExpression<'a>,
-    ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         if function.return_type.is_some() {
             return function.return_type.clone_in_with_semantic_ids(self.allocator());
         }

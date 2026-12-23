@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
 use cow_utils::CowUtils;
-use oxc_allocator::{Address, ArenaBox, ArenaVec, GetAddress, GetAllocator};
+use oxc_allocator::{Address, ArenaRow, ArenaVec, GetAddress, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
 #[cfg(feature = "regular_expression")]
@@ -54,7 +54,7 @@ fn is_unparenthesized_instantiation(expr: &Expression<'_>, start: u32) -> bool {
 pub(super) fn split_unparenthesized_instantiation(
     expr: Expression<'_>,
     start: u32,
-) -> (Expression<'_>, Option<ArenaBox<'_, TSTypeParameterInstantiation<'_>>>) {
+) -> (Expression<'_>, Option<ArenaRow<'_, TSTypeParameterInstantiation<'_>>>) {
     if is_unparenthesized_instantiation(&expr, start)
         && let Expression::TSInstantiationExpression(instantiation) = expr
     {
@@ -480,7 +480,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    pub(crate) fn parse_literal_boolean(&mut self) -> ArenaBox<'a, BooleanLiteral> {
+    pub(crate) fn parse_literal_boolean(&mut self) -> ArenaRow<'a, BooleanLiteral> {
         let start = self.cur_start();
         let kind = self.cur_kind();
         debug_assert!(matches!(kind, Kind::True | Kind::False));
@@ -489,13 +489,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         BooleanLiteral::boxed(self.end_span(start), value, self)
     }
 
-    pub(crate) fn parse_literal_null(&mut self) -> ArenaBox<'a, NullLiteral> {
+    pub(crate) fn parse_literal_null(&mut self) -> ArenaRow<'a, NullLiteral> {
         let span = self.cur_token().span();
         self.bump_any(); // bump `null`
         NullLiteral::boxed(span, self)
     }
 
-    pub(crate) fn parse_literal_number(&mut self) -> ArenaBox<'a, NumericLiteral<'a>> {
+    pub(crate) fn parse_literal_number(&mut self) -> ArenaRow<'a, NumericLiteral<'a>> {
         let token = self.cur_token();
         let span = token.span();
         let kind = token.kind();
@@ -518,7 +518,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         NumericLiteral::boxed(span, value, Some(Str::from(src)), self)
     }
 
-    pub(crate) fn parse_literal_bigint(&mut self) -> ArenaBox<'a, BigIntLiteral<'a>> {
+    pub(crate) fn parse_literal_bigint(&mut self) -> ArenaRow<'a, BigIntLiteral<'a>> {
         let token = self.cur_token();
         let kind = token.kind();
         let has_separator = token.has_separator();
@@ -531,7 +531,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         BigIntLiteral::boxed(span, value, Some(Str::from(raw)), self)
     }
 
-    pub(crate) fn parse_literal_regexp(&mut self) -> ArenaBox<'a, RegExpLiteral<'a>> {
+    pub(crate) fn parse_literal_regexp(&mut self) -> ArenaRow<'a, RegExpLiteral<'a>> {
         let (pattern_end, flags) = self.read_regex();
         if !self.lexer.errors.is_empty() {
             return self.unexpected();
@@ -573,7 +573,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         pattern: &'a str,
         flags_span_offset: u32,
         flags: &'a str,
-    ) -> Option<ArenaBox<'a, Pattern<'a>>> {
+    ) -> Option<ArenaRow<'a, Pattern<'a>>> {
         use oxc_regular_expression::{LiteralParser, Options};
         match LiteralParser::new(
             self.allocator(),
@@ -723,7 +723,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         lhs: Expression<'a>,
         in_optional_chain: bool,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
     ) -> Expression<'a> {
         let quasi = self.parse_template_literal(true);
         let span = self.end_span(start);
@@ -988,7 +988,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         lhs: Expression<'a>,
         in_optional_chain: &mut bool,
         allow_calls: bool,
-    ) -> (Expression<'a>, Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>) {
+    ) -> (Expression<'a>, Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>) {
         let mut lhs = lhs;
         loop {
             if self.fatal_error.is_some() {
@@ -1244,7 +1244,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         lhs_start: u32,
         lhs: Expression<'a>,
         optional: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
     ) -> Expression<'a> {
         // ArgumentList[Yield, Await] :
         //   AssignmentExpression[+In, ?Yield, ?Await]

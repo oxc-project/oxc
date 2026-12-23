@@ -1,6 +1,6 @@
 use std::cell::Cell;
 
-use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaVec, CloneIn, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{Visit, VisitMut, walk_mut::walk_ts_signatures};
 use oxc_ecmascript::BoundNames;
@@ -21,7 +21,7 @@ impl<'a> IsolatedDeclarations<'a> {
         &self,
         decl: &VariableDeclaration<'a>,
         check_binding: bool,
-    ) -> Option<ArenaBox<'a, VariableDeclaration<'a>>> {
+    ) -> Option<ArenaRow<'a, VariableDeclaration<'a>>> {
         if decl.declare {
             None
         } else {
@@ -39,7 +39,7 @@ impl<'a> IsolatedDeclarations<'a> {
         &self,
         decl: &VariableDeclaration<'a>,
         declarations: ArenaVec<'a, VariableDeclarator<'a>>,
-    ) -> ArenaBox<'a, VariableDeclaration<'a>> {
+    ) -> ArenaRow<'a, VariableDeclaration<'a>> {
         let declaration =
             VariableDeclaration::boxed(decl.span, decl.kind, declarations, self.is_declare(), self);
         declaration.set_node_id(decl.node_id());
@@ -104,8 +104,8 @@ impl<'a> IsolatedDeclarations<'a> {
 
     fn transform_ts_module_block(
         &mut self,
-        block: &ArenaBox<'a, TSModuleBlock<'a>>,
-    ) -> ArenaBox<'a, TSModuleBlock<'a>> {
+        block: &ArenaRow<'a, TSModuleBlock<'a>>,
+    ) -> ArenaRow<'a, TSModuleBlock<'a>> {
         // We need to enter a new scope for the module block, avoid add binding to the parent scope
         // TODO: doesn't have a scope_id!
         self.scope.enter_scope(ScopeFlags::TsModuleBlock, &Cell::default());
@@ -118,8 +118,8 @@ impl<'a> IsolatedDeclarations<'a> {
 
     pub(crate) fn transform_ts_external_module_declaration(
         &mut self,
-        decl: &ArenaBox<'a, TSExternalModuleDeclaration<'a>>,
-    ) -> ArenaBox<'a, TSExternalModuleDeclaration<'a>> {
+        decl: &ArenaRow<'a, TSExternalModuleDeclaration<'a>>,
+    ) -> ArenaRow<'a, TSExternalModuleDeclaration<'a>> {
         if decl.declare {
             return decl.clone_in_with_semantic_ids(self.allocator());
         }
@@ -139,8 +139,8 @@ impl<'a> IsolatedDeclarations<'a> {
 
     pub(crate) fn transform_ts_namespace_declaration(
         &mut self,
-        decl: &ArenaBox<'a, TSNamespaceDeclaration<'a>>,
-    ) -> ArenaBox<'a, TSNamespaceDeclaration<'a>> {
+        decl: &ArenaRow<'a, TSNamespaceDeclaration<'a>>,
+    ) -> ArenaRow<'a, TSNamespaceDeclaration<'a>> {
         if decl.declare {
             return decl.clone_in_with_semantic_ids(self.allocator());
         }

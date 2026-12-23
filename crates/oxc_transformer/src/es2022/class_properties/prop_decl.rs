@@ -1,7 +1,7 @@
 //! ES2022: Class Properties
 //! Transform of class property declarations (instance or static properties).
 
-use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator, TakeIn};
+use oxc_allocator::{ArenaRow, ArenaVec, CloneIn, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_span::{SPAN, Span};
 use oxc_str::static_ident;
@@ -212,7 +212,7 @@ impl<'a> ClassProperties<'a> {
         // `_prop = {_: value}`
         let property = ObjectPropertyKind::new_object_property(
             SPAN,
-            PropertyKey::StaticIdentifier(ArenaBox::new_in(create_underscore_ident_name(ctx), ctx)),
+            PropertyKey::StaticIdentifier(ArenaRow::new_in(create_underscore_ident_name(ctx), ctx)),
             value,
             false,
             ctx,

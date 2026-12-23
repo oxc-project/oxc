@@ -13,7 +13,7 @@
 
 use std::{cell::Cell, marker::PhantomData};
 
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_syntax::scope::ScopeId;
 
@@ -419,7 +419,7 @@ unsafe fn walk_object_method_property<'a, State, Tr: Traverse<'a, State>>(
     walk_function(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_OBJECT_METHOD_PROPERTY_VALUE)
-            as *mut ArenaBox<Function>)) as *mut _,
+            as *mut ArenaRow<Function>)) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -536,7 +536,7 @@ unsafe fn walk_tagged_template_expression<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TAGGED_TEMPLATE_EXPRESSION_TYPE_ARGUMENTS)
-        as *mut Option<ArenaBox<TSTypeParameterInstantiation>>)
+        as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TaggedTemplateExpressionTypeArguments);
         walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
@@ -673,7 +673,7 @@ unsafe fn walk_call_expression<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_CALL_EXPRESSION_TYPE_ARGUMENTS)
-        as *mut Option<ArenaBox<TSTypeParameterInstantiation>>)
+        as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::CallExpressionTypeArguments);
         walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
@@ -704,7 +704,7 @@ unsafe fn walk_new_expression<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_NEW_EXPRESSION_TYPE_ARGUMENTS)
-        as *mut Option<ArenaBox<TSTypeParameterInstantiation>>)
+        as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::NewExpressionTypeArguments);
         walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
@@ -1066,7 +1066,7 @@ unsafe fn walk_array_assignment_target<'a, State, Tr: Traverse<'a, State>>(
         walk_array_assignment_target_element(traverser, item as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_ARRAY_ASSIGNMENT_TARGET_REST)
-        as *mut Option<ArenaBox<AssignmentTargetRest>>)
+        as *mut Option<ArenaRow<AssignmentTargetRest>>)
     {
         ctx.retag_stack(AncestorType::ArrayAssignmentTargetRest);
         walk_assignment_target_rest(traverser, (&mut **field) as *mut _, ctx);
@@ -1091,7 +1091,7 @@ unsafe fn walk_object_assignment_target<'a, State, Tr: Traverse<'a, State>>(
     }
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_OBJECT_ASSIGNMENT_TARGET_REST)
-        as *mut Option<ArenaBox<AssignmentTargetRest>>)
+        as *mut Option<ArenaRow<AssignmentTargetRest>>)
     {
         ctx.retag_stack(AncestorType::ObjectAssignmentTargetRest);
         walk_assignment_target_rest(traverser, (&mut **field) as *mut _, ctx);
@@ -1584,7 +1584,7 @@ unsafe fn walk_variable_declarator<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_VARIABLE_DECLARATOR_TYPE_ANNOTATION)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::VariableDeclaratorTypeAnnotation);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
@@ -2100,17 +2100,17 @@ unsafe fn walk_try_statement<'a, State, Tr: Traverse<'a, State>>(
     walk_block_statement(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TRY_STATEMENT_BLOCK)
-            as *mut ArenaBox<BlockStatement>)) as *mut _,
+            as *mut ArenaRow<BlockStatement>)) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_TRY_STATEMENT_HANDLER)
-        as *mut Option<ArenaBox<CatchClause>>)
+        as *mut Option<ArenaRow<CatchClause>>)
     {
         ctx.retag_stack(AncestorType::TryStatementHandler);
         walk_catch_clause(traverser, (&mut **field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_TRY_STATEMENT_FINALIZER)
-        as *mut Option<ArenaBox<BlockStatement>>)
+        as *mut Option<ArenaRow<BlockStatement>>)
     {
         ctx.retag_stack(AncestorType::TryStatementFinalizer);
         walk_block_statement(traverser, (&mut **field) as *mut _, ctx);
@@ -2144,7 +2144,7 @@ unsafe fn walk_catch_clause<'a, State, Tr: Traverse<'a, State>>(
     walk_block_statement(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_CATCH_CLAUSE_BODY)
-            as *mut ArenaBox<BlockStatement>)) as *mut _,
+            as *mut ArenaRow<BlockStatement>)) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -2168,7 +2168,7 @@ unsafe fn walk_catch_parameter<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_CATCH_PARAMETER_TYPE_ANNOTATION)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::CatchParameterTypeAnnotation);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
@@ -2248,7 +2248,7 @@ unsafe fn walk_object_pattern<'a, State, Tr: Traverse<'a, State>>(
         walk_binding_property(traverser, item as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_OBJECT_PATTERN_REST)
-        as *mut Option<ArenaBox<BindingRestElement>>)
+        as *mut Option<ArenaRow<BindingRestElement>>)
     {
         ctx.retag_stack(AncestorType::ObjectPatternRest);
         walk_binding_rest_element(traverser, (&mut **field) as *mut _, ctx);
@@ -2296,7 +2296,7 @@ unsafe fn walk_array_pattern<'a, State, Tr: Traverse<'a, State>>(
         walk_array_pattern_element(traverser, item as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_ARRAY_PATTERN_REST)
-        as *mut Option<ArenaBox<BindingRestElement>>)
+        as *mut Option<ArenaRow<BindingRestElement>>)
     {
         ctx.retag_stack(AncestorType::ArrayPatternRest);
         walk_binding_rest_element(traverser, (&mut **field) as *mut _, ctx);
@@ -2366,13 +2366,13 @@ unsafe fn walk_function<'a, State, Tr: Traverse<'a, State>>(
         walk_binding_identifier(traverser, field as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FUNCTION_TYPE_PARAMETERS)
-        as *mut Option<ArenaBox<TSTypeParameterDeclaration>>)
+        as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         ctx.retag_stack(AncestorType::FunctionTypeParameters);
         walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FUNCTION_THIS_PARAM)
-        as *mut Option<ArenaBox<TSThisParameter>>)
+        as *mut Option<ArenaRow<TSThisParameter>>)
     {
         ctx.retag_stack(AncestorType::FunctionThisParam);
         walk_ts_this_parameter(traverser, (&mut **field) as *mut _, ctx);
@@ -2381,17 +2381,17 @@ unsafe fn walk_function<'a, State, Tr: Traverse<'a, State>>(
     walk_formal_parameters(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_FUNCTION_PARAMS)
-            as *mut ArenaBox<FormalParameters>)) as *mut _,
+            as *mut ArenaRow<FormalParameters>)) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FUNCTION_RETURN_TYPE)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::FunctionReturnType);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FUNCTION_BODY)
-        as *mut Option<ArenaBox<FunctionBody>>)
+        as *mut Option<ArenaRow<FunctionBody>>)
     {
         ctx.retag_stack(AncestorType::FunctionBody);
         walk_function_body(traverser, (&mut **field) as *mut _, ctx);
@@ -2418,7 +2418,7 @@ unsafe fn walk_formal_parameters<'a, State, Tr: Traverse<'a, State>>(
         walk_formal_parameter(traverser, item as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FORMAL_PARAMETERS_REST)
-        as *mut Option<ArenaBox<FormalParameterRest>>)
+        as *mut Option<ArenaRow<FormalParameterRest>>)
     {
         ctx.retag_stack(AncestorType::FormalParametersRest);
         walk_formal_parameter_rest(traverser, (&mut **field) as *mut _, ctx);
@@ -2449,13 +2449,13 @@ unsafe fn walk_formal_parameter<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_FORMAL_PARAMETER_TYPE_ANNOTATION)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::FormalParameterTypeAnnotation);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_FORMAL_PARAMETER_INITIALIZER)
-        as *mut Option<ArenaBox<Expression>>)
+        as *mut Option<ArenaRow<Expression>>)
     {
         ctx.retag_stack(AncestorType::FormalParameterInitializer);
         walk_expression(traverser, (&mut **field) as *mut _, ctx);
@@ -2487,7 +2487,7 @@ unsafe fn walk_formal_parameter_rest<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_FORMAL_PARAMETER_REST_TYPE_ANNOTATION)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::FormalParameterRestTypeAnnotation);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
@@ -2603,7 +2603,7 @@ unsafe fn walk_arrow_function_expression<'a, State, Tr: Traverse<'a, State>>(
     ));
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_ARROW_FUNCTION_EXPRESSION_TYPE_PARAMETERS)
-        as *mut Option<ArenaBox<TSTypeParameterDeclaration>>)
+        as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
     }
@@ -2611,12 +2611,12 @@ unsafe fn walk_arrow_function_expression<'a, State, Tr: Traverse<'a, State>>(
     walk_formal_parameters(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_ARROW_FUNCTION_EXPRESSION_PARAMS)
-            as *mut ArenaBox<FormalParameters>)) as *mut _,
+            as *mut ArenaRow<FormalParameters>)) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_ARROW_FUNCTION_EXPRESSION_RETURN_TYPE)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::ArrowFunctionExpressionReturnType);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
@@ -2679,7 +2679,7 @@ unsafe fn walk_class<'a, State, Tr: Traverse<'a, State>>(
         .unwrap();
     ctx.set_current_scope_id(current_scope_id);
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_CLASS_TYPE_PARAMETERS)
-        as *mut Option<ArenaBox<TSTypeParameterDeclaration>>)
+        as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         ctx.retag_stack(AncestorType::ClassTypeParameters);
         walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
@@ -2699,7 +2699,7 @@ unsafe fn walk_class<'a, State, Tr: Traverse<'a, State>>(
     ctx.retag_stack(AncestorType::ClassBody);
     walk_class_body(
         traverser,
-        (&mut **((node as *mut u8).add(ancestor::OFFSET_CLASS_BODY) as *mut ArenaBox<ClassBody>))
+        (&mut **((node as *mut u8).add(ancestor::OFFSET_CLASS_BODY) as *mut ArenaRow<ClassBody>))
             as *mut _,
         ctx,
     );
@@ -2724,7 +2724,7 @@ unsafe fn walk_class_heritage<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_CLASS_HERITAGE_TYPE_ARGUMENTS)
-        as *mut Option<ArenaBox<TSTypeParameterInstantiation>>)
+        as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::ClassHeritageTypeArguments);
         walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
@@ -2800,7 +2800,7 @@ unsafe fn walk_method_definition<'a, State, Tr: Traverse<'a, State>>(
     walk_function(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_METHOD_DEFINITION_VALUE)
-            as *mut ArenaBox<Function>)) as *mut _,
+            as *mut ArenaRow<Function>)) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -2829,7 +2829,7 @@ unsafe fn walk_property_definition<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_PROPERTY_DEFINITION_TYPE_ANNOTATION)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::PropertyDefinitionTypeAnnotation);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
@@ -2940,7 +2940,7 @@ unsafe fn walk_accessor_property<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_ACCESSOR_PROPERTY_TYPE_ANNOTATION)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::AccessorPropertyTypeAnnotation);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
@@ -3004,7 +3004,7 @@ unsafe fn walk_import_declaration<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_IMPORT_DECLARATION_WITH_CLAUSE)
-        as *mut Option<ArenaBox<WithClause>>)
+        as *mut Option<ArenaRow<WithClause>>)
     {
         ctx.retag_stack(AncestorType::ImportDeclarationWithClause);
         walk_with_clause(traverser, (&mut **field) as *mut _, ctx);
@@ -3213,7 +3213,7 @@ unsafe fn walk_export_from_declaration<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_EXPORT_FROM_DECLARATION_WITH_CLAUSE)
-        as *mut Option<ArenaBox<WithClause>>)
+        as *mut Option<ArenaRow<WithClause>>)
     {
         ctx.retag_stack(AncestorType::ExportFromDeclarationWithClause);
         walk_with_clause(traverser, (&mut **field) as *mut _, ctx);
@@ -3264,7 +3264,7 @@ unsafe fn walk_export_all_declaration<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_EXPORT_ALL_DECLARATION_WITH_CLAUSE)
-        as *mut Option<ArenaBox<WithClause>>)
+        as *mut Option<ArenaRow<WithClause>>)
     {
         ctx.retag_stack(AncestorType::ExportAllDeclarationWithClause);
         walk_with_clause(traverser, (&mut **field) as *mut _, ctx);
@@ -3473,7 +3473,7 @@ unsafe fn walk_jsx_element<'a, State, Tr: Traverse<'a, State>>(
     walk_jsx_opening_element(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_JSX_ELEMENT_OPENING_ELEMENT)
-            as *mut ArenaBox<JSXOpeningElement>)) as *mut _,
+            as *mut ArenaRow<JSXOpeningElement>)) as *mut _,
         ctx,
     );
     ctx.retag_stack(AncestorType::JSXElementChildren);
@@ -3483,7 +3483,7 @@ unsafe fn walk_jsx_element<'a, State, Tr: Traverse<'a, State>>(
         walk_jsx_child(traverser, item as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_JSX_ELEMENT_CLOSING_ELEMENT)
-        as *mut Option<ArenaBox<JSXClosingElement>>)
+        as *mut Option<ArenaRow<JSXClosingElement>>)
     {
         ctx.retag_stack(AncestorType::JSXElementClosingElement);
         walk_jsx_closing_element(traverser, (&mut **field) as *mut _, ctx);
@@ -3508,7 +3508,7 @@ unsafe fn walk_jsx_opening_element<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_JSX_OPENING_ELEMENT_TYPE_ARGUMENTS)
-        as *mut Option<ArenaBox<TSTypeParameterInstantiation>>)
+        as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::JSXOpeningElementTypeArguments);
         walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
@@ -3940,7 +3940,7 @@ unsafe fn walk_ts_this_parameter<'a, State, Tr: Traverse<'a, State>>(
     ));
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_THIS_PARAMETER_TYPE_ANNOTATION)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
     }
@@ -4646,7 +4646,7 @@ unsafe fn walk_ts_type_reference<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_TYPE_REFERENCE_TYPE_ARGUMENTS)
-        as *mut Option<ArenaBox<TSTypeParameterInstantiation>>)
+        as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TSTypeReferenceTypeArguments);
         walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
@@ -4790,7 +4790,7 @@ unsafe fn walk_ts_type_alias_declaration<'a, State, Tr: Traverse<'a, State>>(
     ctx.set_current_scope_id(current_scope_id);
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_TYPE_ALIAS_DECLARATION_TYPE_PARAMETERS)
-        as *mut Option<ArenaBox<TSTypeParameterDeclaration>>)
+        as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         ctx.retag_stack(AncestorType::TSTypeAliasDeclarationTypeParameters);
         walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
@@ -4823,7 +4823,7 @@ unsafe fn walk_ts_class_implements<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_CLASS_IMPLEMENTS_TYPE_ARGUMENTS)
-        as *mut Option<ArenaBox<TSTypeParameterInstantiation>>)
+        as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TSClassImplementsTypeArguments);
         walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
@@ -4856,7 +4856,7 @@ unsafe fn walk_ts_interface_declaration<'a, State, Tr: Traverse<'a, State>>(
     ctx.set_current_scope_id(current_scope_id);
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_INTERFACE_DECLARATION_TYPE_PARAMETERS)
-        as *mut Option<ArenaBox<TSTypeParameterDeclaration>>)
+        as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         ctx.retag_stack(AncestorType::TSInterfaceDeclarationTypeParameters);
         walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
@@ -4871,7 +4871,7 @@ unsafe fn walk_ts_interface_declaration<'a, State, Tr: Traverse<'a, State>>(
     walk_ts_interface_body(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_INTERFACE_DECLARATION_BODY)
-            as *mut ArenaBox<TSInterfaceBody>)) as *mut _,
+            as *mut ArenaRow<TSInterfaceBody>)) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -4913,7 +4913,7 @@ unsafe fn walk_ts_property_signature<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_PROPERTY_SIGNATURE_TYPE_ANNOTATION)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::TSPropertySignatureTypeAnnotation);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
@@ -4967,7 +4967,7 @@ unsafe fn walk_ts_index_signature<'a, State, Tr: Traverse<'a, State>>(
     walk_ts_type_annotation(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_INDEX_SIGNATURE_TYPE_ANNOTATION)
-            as *mut ArenaBox<TSTypeAnnotation>)) as *mut _,
+            as *mut ArenaRow<TSTypeAnnotation>)) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -4992,13 +4992,13 @@ unsafe fn walk_ts_call_signature_declaration<'a, State, Tr: Traverse<'a, State>>
     ));
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_CALL_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-        as *mut Option<ArenaBox<TSTypeParameterDeclaration>>)
+        as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_CALL_SIGNATURE_DECLARATION_THIS_PARAM)
-        as *mut Option<ArenaBox<TSThisParameter>>)
+        as *mut Option<ArenaRow<TSThisParameter>>)
     {
         ctx.retag_stack(AncestorType::TSCallSignatureDeclarationThisParam);
         walk_ts_this_parameter(traverser, (&mut **field) as *mut _, ctx);
@@ -5007,12 +5007,12 @@ unsafe fn walk_ts_call_signature_declaration<'a, State, Tr: Traverse<'a, State>>
     walk_formal_parameters(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_CALL_SIGNATURE_DECLARATION_PARAMS)
-            as *mut ArenaBox<FormalParameters>)) as *mut _,
+            as *mut ArenaRow<FormalParameters>)) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_CALL_SIGNATURE_DECLARATION_RETURN_TYPE)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::TSCallSignatureDeclarationReturnType);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
@@ -5044,14 +5044,14 @@ unsafe fn walk_ts_method_signature<'a, State, Tr: Traverse<'a, State>>(
     ctx.set_current_scope_id(current_scope_id);
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_METHOD_SIGNATURE_TYPE_PARAMETERS)
-        as *mut Option<ArenaBox<TSTypeParameterDeclaration>>)
+        as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         ctx.retag_stack(AncestorType::TSMethodSignatureTypeParameters);
         walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_METHOD_SIGNATURE_THIS_PARAM)
-        as *mut Option<ArenaBox<TSThisParameter>>)
+        as *mut Option<ArenaRow<TSThisParameter>>)
     {
         ctx.retag_stack(AncestorType::TSMethodSignatureThisParam);
         walk_ts_this_parameter(traverser, (&mut **field) as *mut _, ctx);
@@ -5060,12 +5060,12 @@ unsafe fn walk_ts_method_signature<'a, State, Tr: Traverse<'a, State>>(
     walk_formal_parameters(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_METHOD_SIGNATURE_PARAMS)
-            as *mut ArenaBox<FormalParameters>)) as *mut _,
+            as *mut ArenaRow<FormalParameters>)) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_METHOD_SIGNATURE_RETURN_TYPE)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::TSMethodSignatureReturnType);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
@@ -5093,7 +5093,7 @@ unsafe fn walk_ts_construct_signature_declaration<'a, State, Tr: Traverse<'a, St
     ));
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-        as *mut Option<ArenaBox<TSTypeParameterDeclaration>>)
+        as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
     }
@@ -5101,12 +5101,12 @@ unsafe fn walk_ts_construct_signature_declaration<'a, State, Tr: Traverse<'a, St
     walk_formal_parameters(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_PARAMS)
-            as *mut ArenaBox<FormalParameters>)) as *mut _,
+            as *mut ArenaRow<FormalParameters>)) as *mut _,
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_RETURN_TYPE)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::TSConstructSignatureDeclarationReturnType);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
@@ -5128,7 +5128,7 @@ unsafe fn walk_ts_index_signature_name<'a, State, Tr: Traverse<'a, State>>(
     walk_ts_type_annotation(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_INDEX_SIGNATURE_NAME_TYPE_ANNOTATION)
-            as *mut ArenaBox<TSTypeAnnotation>)) as *mut _,
+            as *mut ArenaRow<TSTypeAnnotation>)) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -5151,7 +5151,7 @@ unsafe fn walk_ts_interface_heritage<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_INTERFACE_HERITAGE_TYPE_ARGUMENTS)
-        as *mut Option<ArenaBox<TSTypeParameterInstantiation>>)
+        as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TSInterfaceHeritageTypeArguments);
         walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
@@ -5177,7 +5177,7 @@ unsafe fn walk_ts_type_predicate<'a, State, Tr: Traverse<'a, State>>(
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_TYPE_PREDICATE_TYPE_ANNOTATION)
-        as *mut Option<ArenaBox<TSTypeAnnotation>>)
+        as *mut Option<ArenaRow<TSTypeAnnotation>>)
     {
         ctx.retag_stack(AncestorType::TSTypePredicateTypeAnnotation);
         walk_ts_type_annotation(traverser, (&mut **field) as *mut _, ctx);
@@ -5220,7 +5220,7 @@ unsafe fn walk_ts_external_module_declaration<'a, State, Tr: Traverse<'a, State>
     );
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_EXTERNAL_MODULE_DECLARATION_ATTRIBUTES)
-        as *mut Option<ArenaBox<WithClause>>)
+        as *mut Option<ArenaRow<WithClause>>)
     {
         ctx.retag_stack(AncestorType::TSExternalModuleDeclarationAttributes);
         walk_with_clause(traverser, (&mut **field) as *mut _, ctx);
@@ -5238,7 +5238,7 @@ unsafe fn walk_ts_external_module_declaration<'a, State, Tr: Traverse<'a, State>
     ctx.set_current_block_scope_id(current_scope_id);
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_EXTERNAL_MODULE_DECLARATION_BODY)
-        as *mut Option<ArenaBox<TSModuleBlock>>)
+        as *mut Option<ArenaRow<TSModuleBlock>>)
     {
         ctx.retag_stack(AncestorType::TSExternalModuleDeclarationBody);
         walk_ts_module_block(traverser, (&mut **field) as *mut _, ctx);
@@ -5393,7 +5393,7 @@ unsafe fn walk_ts_infer_type<'a, State, Tr: Traverse<'a, State>>(
     walk_ts_type_parameter(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_INFER_TYPE_TYPE_PARAMETER)
-            as *mut ArenaBox<TSTypeParameter>)) as *mut _,
+            as *mut ArenaRow<TSTypeParameter>)) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -5415,7 +5415,7 @@ unsafe fn walk_ts_type_query<'a, State, Tr: Traverse<'a, State>>(
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_TS_TYPE_QUERY_TYPE_ARGUMENTS)
-        as *mut Option<ArenaBox<TSTypeParameterInstantiation>>)
+        as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TSTypeQueryTypeArguments);
         walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
@@ -5458,7 +5458,7 @@ unsafe fn walk_ts_import_type<'a, State, Tr: Traverse<'a, State>>(
         ctx,
     );
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_TS_IMPORT_TYPE_OPTIONS)
-        as *mut Option<ArenaBox<ObjectExpression>>)
+        as *mut Option<ArenaRow<ObjectExpression>>)
     {
         ctx.retag_stack(AncestorType::TSImportTypeOptions);
         walk_object_expression(traverser, (&mut **field) as *mut _, ctx);
@@ -5471,7 +5471,7 @@ unsafe fn walk_ts_import_type<'a, State, Tr: Traverse<'a, State>>(
     }
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_IMPORT_TYPE_TYPE_ARGUMENTS)
-        as *mut Option<ArenaBox<TSTypeParameterInstantiation>>)
+        as *mut Option<ArenaRow<TSTypeParameterInstantiation>>)
     {
         ctx.retag_stack(AncestorType::TSImportTypeTypeArguments);
         walk_ts_type_parameter_instantiation(traverser, (&mut **field) as *mut _, ctx);
@@ -5540,12 +5540,12 @@ unsafe fn walk_ts_function_type<'a, State, Tr: Traverse<'a, State>>(
     ));
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_FUNCTION_TYPE_TYPE_PARAMETERS)
-        as *mut Option<ArenaBox<TSTypeParameterDeclaration>>)
+        as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_TS_FUNCTION_TYPE_THIS_PARAM)
-        as *mut Option<ArenaBox<TSThisParameter>>)
+        as *mut Option<ArenaRow<TSThisParameter>>)
     {
         ctx.retag_stack(AncestorType::TSFunctionTypeThisParam);
         walk_ts_this_parameter(traverser, (&mut **field) as *mut _, ctx);
@@ -5554,14 +5554,14 @@ unsafe fn walk_ts_function_type<'a, State, Tr: Traverse<'a, State>>(
     walk_formal_parameters(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_FUNCTION_TYPE_PARAMS)
-            as *mut ArenaBox<FormalParameters>)) as *mut _,
+            as *mut ArenaRow<FormalParameters>)) as *mut _,
         ctx,
     );
     ctx.retag_stack(AncestorType::TSFunctionTypeReturnType);
     walk_ts_type_annotation(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_FUNCTION_TYPE_RETURN_TYPE)
-            as *mut ArenaBox<TSTypeAnnotation>)) as *mut _,
+            as *mut ArenaRow<TSTypeAnnotation>)) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -5586,7 +5586,7 @@ unsafe fn walk_ts_constructor_type<'a, State, Tr: Traverse<'a, State>>(
     ));
     if let Some(field) = &mut *((node as *mut u8)
         .add(ancestor::OFFSET_TS_CONSTRUCTOR_TYPE_TYPE_PARAMETERS)
-        as *mut Option<ArenaBox<TSTypeParameterDeclaration>>)
+        as *mut Option<ArenaRow<TSTypeParameterDeclaration>>)
     {
         walk_ts_type_parameter_declaration(traverser, (&mut **field) as *mut _, ctx);
     }
@@ -5594,14 +5594,14 @@ unsafe fn walk_ts_constructor_type<'a, State, Tr: Traverse<'a, State>>(
     walk_formal_parameters(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_CONSTRUCTOR_TYPE_PARAMS)
-            as *mut ArenaBox<FormalParameters>)) as *mut _,
+            as *mut ArenaRow<FormalParameters>)) as *mut _,
         ctx,
     );
     ctx.retag_stack(AncestorType::TSConstructorTypeReturnType);
     walk_ts_type_annotation(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_CONSTRUCTOR_TYPE_RETURN_TYPE)
-            as *mut ArenaBox<TSTypeAnnotation>)) as *mut _,
+            as *mut ArenaRow<TSTypeAnnotation>)) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);
@@ -5908,7 +5908,7 @@ unsafe fn walk_ts_instantiation_expression<'a, State, Tr: Traverse<'a, State>>(
     walk_ts_type_parameter_instantiation(
         traverser,
         (&mut **((node as *mut u8).add(ancestor::OFFSET_TS_INSTANTIATION_EXPRESSION_TYPE_ARGUMENTS)
-            as *mut ArenaBox<TSTypeParameterInstantiation>)) as *mut _,
+            as *mut ArenaRow<TSTypeParameterInstantiation>)) as *mut _,
         ctx,
     );
     ctx.pop_stack(pop_token);

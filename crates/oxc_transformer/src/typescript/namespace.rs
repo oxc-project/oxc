@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec, ReplaceWith, TakeIn};
+use oxc_allocator::{ArenaRow, ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::BoundNames;
@@ -125,7 +125,7 @@ impl<'a> TypeScriptNamespace<'a> {
 
     fn handle_nested(
         &mut self,
-        decl: ArenaBox<'a, TSNamespaceDeclaration<'a>>,
+        decl: ArenaRow<'a, TSNamespaceDeclaration<'a>>,
         is_export: bool,
         parent_stmts: &mut ArenaVec<'a, Statement<'a>>,
         parent_binding: Option<&BoundIdentifier<'a>>,
@@ -332,7 +332,7 @@ impl<'a> TypeScriptNamespace<'a> {
         param_binding: &BoundIdentifier<'a>,
         binding: &BoundIdentifier<'a>,
         parent_binding: Option<&BoundIdentifier<'a>>,
-        func_body: ArenaBox<'a, FunctionBody<'a>>,
+        func_body: ArenaRow<'a, FunctionBody<'a>>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Statement<'a> {
@@ -470,7 +470,7 @@ impl<'a> TypeScriptNamespace<'a> {
 
     /// Convert `export const foo = 1` to `Namespace.foo = 1`;
     fn handle_variable_declaration(
-        mut var_decl: ArenaBox<'a, VariableDeclaration<'a>>,
+        mut var_decl: ArenaRow<'a, VariableDeclaration<'a>>,
         binding: &BoundIdentifier<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> ArenaVec<'a, Statement<'a>> {

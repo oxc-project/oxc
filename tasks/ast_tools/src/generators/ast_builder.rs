@@ -99,7 +99,7 @@ impl Generator for AstBuilderGenerator {
             use std::cell::Cell;
 
             ///@@line_break
-            use oxc_allocator::{ArenaBox, ArenaRow, ArenaVec, GetAllocator, IntoIn};
+            use oxc_allocator::{ArenaRow, ArenaVec, GetAllocator, IntoIn};
             use oxc_str::{Ident, JSStr, Str};
             use oxc_syntax::{
                 label::LabelId, node::NodeId, reference::ReferenceId, scope::ScopeId,

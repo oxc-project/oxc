@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaVec, CloneIn, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_span::{SPAN, Span};
 
@@ -16,7 +16,7 @@ impl<'a> IsolatedDeclarations<'a> {
         &self,
         func: &Function<'a>,
         declare: Option<bool>,
-    ) -> ArenaBox<'a, Function<'a>> {
+    ) -> ArenaRow<'a, Function<'a>> {
         let return_type = self.infer_function_return_type(func);
         if return_type.is_none() {
             self.error(function_must_have_explicit_return_type(get_function_span(func)));
@@ -161,9 +161,9 @@ impl<'a> IsolatedDeclarations<'a> {
 
     pub(crate) fn transform_formal_parameters(
         &self,
-        params: &ArenaBox<'a, FormalParameters<'a>>,
+        params: &ArenaRow<'a, FormalParameters<'a>>,
         in_private_constructor: bool,
-    ) -> ArenaBox<'a, FormalParameters<'a>> {
+    ) -> ArenaRow<'a, FormalParameters<'a>> {
         if params.kind.is_signature() || (params.rest.is_none() && params.items.is_empty()) {
             return params.clone_in_with_semantic_ids(self.allocator());
         }

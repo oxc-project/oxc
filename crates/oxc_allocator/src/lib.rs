@@ -70,7 +70,7 @@ pub use address::{Address, GetAddress, UnstableAddress};
 pub use allocator::Allocator;
 #[cfg(feature = "bitset")]
 pub use bitset::BitSet;
-pub use boxed::{Box, Box as ArenaBox, Box as ArenaRow, RowId};
+pub use boxed::{Box, Box as ArenaBox};
 pub use clone_in::{CloneIn, CloneInOptions, CloneInSemanticIds};
 pub use convert::{FromIn, IntoIn};
 pub use hash_map::{HashMap, HashMap as ArenaHashMap};
@@ -78,6 +78,7 @@ pub use hash_set::{HashSet, HashSet as ArenaHashSet};
 #[cfg(feature = "pool")]
 pub use pool::*;
 pub use replace_with::ReplaceWith;
+pub use rows::{ArenaRow, RowId};
 pub use string_builder::{StringBuilder, StringBuilder as ArenaStringBuilder};
 pub use take_in::{Dummy, TakeIn};
 pub use vec::{Vec, Vec as ArenaVec};

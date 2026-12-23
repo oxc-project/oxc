@@ -54,8 +54,8 @@ pub enum FunctionCompile<'a> {
 pub struct CodegenFunction<'a> {
     pub span: Option<Span>,
     pub id: Option<oxc_ast::ast::BindingIdentifier<'a>>,
-    pub params: oxc_allocator::Box<'a, oxc_ast::ast::FormalParameters<'a>>,
-    pub body: oxc_allocator::Box<'a, oxc_ast::ast::FunctionBody<'a>>,
+    pub params: oxc_allocator::ArenaRow<'a, oxc_ast::ast::FormalParameters<'a>>,
+    pub body: oxc_allocator::ArenaRow<'a, oxc_ast::ast::FunctionBody<'a>>,
     pub generator: bool,
     pub is_async: bool,
     pub memo_slots_used: u32,

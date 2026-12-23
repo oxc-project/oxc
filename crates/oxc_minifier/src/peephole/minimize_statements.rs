@@ -1,6 +1,6 @@
 use std::{iter, ops::ControlFlow};
 
-use oxc_allocator::{ArenaBox, ArenaVec, BitSet, GetAllocator, TakeIn};
+use oxc_allocator::{ArenaRow, ArenaVec, BitSet, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::{
@@ -482,7 +482,7 @@ impl<'a> PeepholeOptimizations {
 
     /// `export const a = 1; export const b = 2` => `export const a = 1, b = 2`
     fn handle_export_declaration(
-        mut export: ArenaBox<'a, ExportDeclaration<'a>>,
+        mut export: ArenaRow<'a, ExportDeclaration<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
@@ -566,7 +566,7 @@ impl<'a> PeepholeOptimizations {
     /// * remove the variable declarator if it is unused
     /// * keep the initializer if it has side effects
     fn handle_variable_declaration(
-        mut var_decl: ArenaBox<'a, VariableDeclaration<'a>>,
+        mut var_decl: ArenaRow<'a, VariableDeclaration<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
@@ -656,7 +656,7 @@ impl<'a> PeepholeOptimizations {
     }
 
     fn handle_expression_statement(
-        mut expr_stmt: ArenaBox<'a, ExpressionStatement<'a>>,
+        mut expr_stmt: ArenaRow<'a, ExpressionStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
         ctx: &mut TraverseCtx<'a>,
@@ -877,7 +877,7 @@ impl<'a> PeepholeOptimizations {
     }
 
     fn handle_switch_statement(
-        mut switch_stmt: ArenaBox<'a, SwitchStatement<'a>>,
+        mut switch_stmt: ArenaRow<'a, SwitchStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
         ctx: &mut TraverseCtx<'a>,
@@ -936,7 +936,7 @@ impl<'a> PeepholeOptimizations {
 
     fn handle_if_statement(
         stmts: &mut StatementIter<'a>,
-        mut if_stmt: ArenaBox<'a, IfStatement<'a>>,
+        mut if_stmt: ArenaRow<'a, IfStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
         ctx: &mut TraverseCtx<'a>,
@@ -1064,7 +1064,7 @@ impl<'a> PeepholeOptimizations {
     }
 
     fn handle_return_statement(
-        mut ret_stmt: ArenaBox<'a, ReturnStatement<'a>>,
+        mut ret_stmt: ArenaRow<'a, ReturnStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
         ctx: &mut TraverseCtx<'a>,
@@ -1286,7 +1286,7 @@ impl<'a> PeepholeOptimizations {
     }
 
     fn handle_throw_statement(
-        mut throw_stmt: ArenaBox<'a, ThrowStatement<'a>>,
+        mut throw_stmt: ArenaRow<'a, ThrowStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
         ctx: &mut TraverseCtx<'a>,
@@ -1328,7 +1328,7 @@ impl<'a> PeepholeOptimizations {
     }
 
     fn handle_for_statement(
-        mut for_stmt: ArenaBox<'a, ForStatement<'a>>,
+        mut for_stmt: ArenaRow<'a, ForStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
         ctx: &mut TraverseCtx<'a>,
@@ -1438,7 +1438,7 @@ impl<'a> PeepholeOptimizations {
     }
 
     fn handle_for_in_statement(
-        mut for_in_stmt: ArenaBox<'a, ForInStatement<'a>>,
+        mut for_in_stmt: ArenaRow<'a, ForInStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
         ctx: &mut TraverseCtx<'a>,
@@ -1514,7 +1514,7 @@ impl<'a> PeepholeOptimizations {
     }
 
     fn handle_for_of_statement(
-        mut for_of_stmt: ArenaBox<'a, ForOfStatement<'a>>,
+        mut for_of_stmt: ArenaRow<'a, ForOfStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
@@ -1567,7 +1567,7 @@ impl<'a> PeepholeOptimizations {
     /// `appendIfOrLabelBodyPreservingScope`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_parser/js_parser.go#L9839>
     fn handle_block(
         result: &mut ArenaVec<'a, Statement<'a>>,
-        block_stmt: ArenaBox<'a, BlockStatement<'a>>,
+        block_stmt: ArenaRow<'a, BlockStatement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let keep_block = block_stmt.body.iter().any(Self::statement_cares_about_scope);

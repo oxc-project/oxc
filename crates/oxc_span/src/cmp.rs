@@ -104,6 +104,13 @@ impl<T: ContentEq> ContentEq for ArenaBox<'_, T> {
     }
 }
 
+impl<T: ContentEq> ContentEq for oxc_allocator::ArenaRow<'_, T> {
+    #[inline]
+    fn content_eq(&self, other: &Self) -> bool {
+        self.as_ref().content_eq(other.as_ref())
+    }
+}
+
 /// Blanket implementation for [`Vec`](ArenaVec) types.
 ///
 /// # Warning

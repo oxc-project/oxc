@@ -1,6 +1,6 @@
 use std::{borrow::Cow, fmt::Write, mem};
 
-use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, StringBuilder, TakeIn};
+use oxc_allocator::{ArenaRow, ArenaVec, GetAllocator, StringBuilder, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
@@ -774,7 +774,7 @@ impl<'a> PeepholeOptimizations {
             Expression::RegExpLiteral(regex) if name == "source" => {
                 if regex.regex.pattern.pattern.is_none() {
                     let pattern = regex.parse_pattern(ctx.allocator()).ok()?;
-                    regex.regex.pattern.pattern = Some(ArenaBox::new_in(pattern, ctx));
+                    regex.regex.pattern.pattern = Some(ArenaRow::new_in(pattern, ctx));
                 }
                 let pattern = regex.regex.pattern.pattern.as_ref()?;
                 is_regexp_syntax_supported(

@@ -1,6 +1,6 @@
 use rustc_hash::FxHashSet;
 
-use oxc_allocator::ArenaBox;
+use oxc_allocator::ArenaRow;
 use oxc_ast::{
     AstKind, StaticPropertyName,
     ast::{
@@ -114,7 +114,7 @@ fn global_this_destructured_property<'a>(
 }
 
 fn resolve_global_binding<'a>(
-    ident: &'a ArenaBox<'a, IdentifierReference<'a>>,
+    ident: &'a ArenaRow<'a, IdentifierReference<'a>>,
     ctx: &LintContext<'a>,
 ) -> Option<&'a str> {
     let symbols = ctx.scoping();

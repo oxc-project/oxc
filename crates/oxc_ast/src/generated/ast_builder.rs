@@ -15,7 +15,7 @@
 
 use std::cell::Cell;
 
-use oxc_allocator::{ArenaBox, ArenaRow, ArenaVec, GetAllocator, IntoIn};
+use oxc_allocator::{ArenaRow, ArenaVec, GetAllocator, IntoIn};
 use oxc_str::{Ident, JSStr, Str};
 use oxc_syntax::{
     label::LabelId, node::NodeId, reference::ReferenceId, scope::ScopeId, symbol::SymbolId,
@@ -297,9 +297,9 @@ impl<'a> Expression<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -332,9 +332,9 @@ impl<'a> Expression<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -439,7 +439,7 @@ impl<'a> Expression<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -469,7 +469,7 @@ impl<'a> Expression<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -523,10 +523,10 @@ impl<'a> Expression<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -568,10 +568,10 @@ impl<'a> Expression<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -643,11 +643,11 @@ impl<'a> Expression<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -693,11 +693,11 @@ impl<'a> Expression<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -787,7 +787,7 @@ impl<'a> Expression<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -814,7 +814,7 @@ impl<'a> Expression<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -894,7 +894,7 @@ impl<'a> Expression<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -1032,9 +1032,9 @@ impl<'a> Expression<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -1169,7 +1169,7 @@ impl<'a> Expression<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -1822,9 +1822,9 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -1857,9 +1857,9 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -1964,7 +1964,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -1994,7 +1994,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -2048,10 +2048,10 @@ impl<'a> ArrayExpressionElement<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -2093,10 +2093,10 @@ impl<'a> ArrayExpressionElement<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -2168,11 +2168,11 @@ impl<'a> ArrayExpressionElement<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -2218,11 +2218,11 @@ impl<'a> ArrayExpressionElement<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -2312,7 +2312,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -2339,7 +2339,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -2419,7 +2419,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -2557,9 +2557,9 @@ impl<'a> ArrayExpressionElement<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -2694,7 +2694,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -2912,7 +2912,7 @@ impl<'a> ObjectPropertyKind<'a> {
         span: Span,
         kind: ObjectMethodKind,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::MethodProperty(ObjectMethodProperty::boxed(span, kind, key, value, builder.builder()))
@@ -2997,7 +2997,7 @@ impl<'a> ObjectMethodProperty<'a> {
         span: Span,
         kind: ObjectMethodKind,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -3019,7 +3019,7 @@ impl<'a> ObjectMethodProperty<'a> {
         span: Span,
         kind: ObjectMethodKind,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -3308,9 +3308,9 @@ impl<'a> PropertyKey<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -3343,9 +3343,9 @@ impl<'a> PropertyKey<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -3450,7 +3450,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -3480,7 +3480,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -3534,10 +3534,10 @@ impl<'a> PropertyKey<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -3579,10 +3579,10 @@ impl<'a> PropertyKey<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -3654,11 +3654,11 @@ impl<'a> PropertyKey<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -3704,11 +3704,11 @@ impl<'a> PropertyKey<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -3798,7 +3798,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -3825,7 +3825,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -3905,7 +3905,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -4043,9 +4043,9 @@ impl<'a> PropertyKey<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -4180,7 +4180,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -4355,7 +4355,7 @@ impl<'a> TaggedTemplateExpression<'a> {
     pub fn new(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -4383,7 +4383,7 @@ impl<'a> TaggedTemplateExpression<'a> {
     pub fn boxed(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -4666,7 +4666,7 @@ impl<'a> CallExpression<'a> {
     pub fn new(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -4698,7 +4698,7 @@ impl<'a> CallExpression<'a> {
     pub fn boxed(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -4726,7 +4726,7 @@ impl<'a> CallExpression<'a> {
     pub fn new_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -4760,7 +4760,7 @@ impl<'a> CallExpression<'a> {
     pub fn boxed_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -4789,7 +4789,7 @@ impl<'a> NewExpression<'a> {
     pub fn new(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -4818,7 +4818,7 @@ impl<'a> NewExpression<'a> {
     pub fn boxed(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -4844,7 +4844,7 @@ impl<'a> NewExpression<'a> {
     pub fn new_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -4875,7 +4875,7 @@ impl<'a> NewExpression<'a> {
     pub fn boxed_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -5189,9 +5189,9 @@ impl<'a> Argument<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -5224,9 +5224,9 @@ impl<'a> Argument<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -5331,7 +5331,7 @@ impl<'a> Argument<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -5361,7 +5361,7 @@ impl<'a> Argument<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -5415,10 +5415,10 @@ impl<'a> Argument<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -5460,10 +5460,10 @@ impl<'a> Argument<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -5535,11 +5535,11 @@ impl<'a> Argument<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -5585,11 +5585,11 @@ impl<'a> Argument<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -5679,7 +5679,7 @@ impl<'a> Argument<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -5706,7 +5706,7 @@ impl<'a> Argument<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -5786,7 +5786,7 @@ impl<'a> Argument<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -5924,9 +5924,9 @@ impl<'a> Argument<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -6061,7 +6061,7 @@ impl<'a> Argument<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -6712,7 +6712,7 @@ impl<'a> AssignmentTarget<'a> {
     pub fn new_array_assignment_target(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
@@ -6735,7 +6735,7 @@ impl<'a> AssignmentTarget<'a> {
     pub fn new_object_assignment_target(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
@@ -6964,7 +6964,7 @@ impl<'a> AssignmentTargetPattern<'a> {
     pub fn new_array_assignment_target(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
@@ -6987,7 +6987,7 @@ impl<'a> AssignmentTargetPattern<'a> {
     pub fn new_object_assignment_target(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
@@ -7013,7 +7013,7 @@ impl<'a> ArrayAssignmentTarget<'a> {
     pub fn new(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -7038,7 +7038,7 @@ impl<'a> ArrayAssignmentTarget<'a> {
     pub fn boxed(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -7060,7 +7060,7 @@ impl<'a> ObjectAssignmentTarget<'a> {
     pub fn new(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -7085,7 +7085,7 @@ impl<'a> ObjectAssignmentTarget<'a> {
     pub fn boxed(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -7376,7 +7376,7 @@ impl<'a> ArrayAssignmentTargetElement<'a> {
     pub fn new_array_assignment_target(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
@@ -7399,7 +7399,7 @@ impl<'a> ArrayAssignmentTargetElement<'a> {
     pub fn new_object_assignment_target(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
@@ -7649,7 +7649,7 @@ impl<'a> AssignmentTargetMaybeDefault<'a> {
     pub fn new_array_assignment_target(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
@@ -7672,7 +7672,7 @@ impl<'a> AssignmentTargetMaybeDefault<'a> {
     pub fn new_object_assignment_target(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
@@ -8021,7 +8021,7 @@ impl<'a> ChainElement<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -8051,7 +8051,7 @@ impl<'a> ChainElement<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -8615,9 +8615,9 @@ impl<'a> Statement<'a> {
     #[inline]
     pub fn new_try_statement(
         span: Span,
-        block: ArenaBox<'a, BlockStatement<'a>>,
-        handler: Option<ArenaBox<'a, CatchClause<'a>>>,
-        finalizer: Option<ArenaBox<'a, BlockStatement<'a>>>,
+        block: ArenaRow<'a, BlockStatement<'a>>,
+        handler: Option<ArenaRow<'a, CatchClause<'a>>>,
+        finalizer: Option<ArenaRow<'a, BlockStatement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TryStatement(TryStatement::boxed(span, block, handler, finalizer, builder.builder()))
@@ -8735,11 +8735,11 @@ impl<'a> Statement<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionDeclaration(Function::boxed(
@@ -8785,11 +8785,11 @@ impl<'a> Statement<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -8835,10 +8835,10 @@ impl<'a> Statement<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -8880,10 +8880,10 @@ impl<'a> Statement<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -8919,7 +8919,7 @@ impl<'a> Statement<'a> {
     pub fn new_ts_type_alias_declaration(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -8949,7 +8949,7 @@ impl<'a> Statement<'a> {
     pub fn new_ts_type_alias_declaration_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         scope_id: ScopeId,
@@ -8981,9 +8981,9 @@ impl<'a> Statement<'a> {
     pub fn new_ts_interface_declaration(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -9014,9 +9014,9 @@ impl<'a> Statement<'a> {
     pub fn new_ts_interface_declaration_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -9076,8 +9076,8 @@ impl<'a> Statement<'a> {
     pub fn new_ts_external_module_declaration(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -9106,8 +9106,8 @@ impl<'a> Statement<'a> {
     pub fn new_ts_external_module_declaration_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -9282,7 +9282,7 @@ impl<'a> Statement<'a> {
         specifiers: Option<ArenaVec<'a, ImportDeclarationSpecifier<'a>>>,
         source: StringLiteral<'a>,
         phase: Option<ImportPhase>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         import_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -9312,7 +9312,7 @@ impl<'a> Statement<'a> {
         span: Span,
         exported: Option<ModuleExportName<'a>>,
         source: StringLiteral<'a>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         export_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -9401,7 +9401,7 @@ impl<'a> Statement<'a> {
         specifiers: impl IntoIn<'a, ArenaVec<'a, ExportSpecifier<'a>>>,
         source: StringLiteral<'a>,
         export_kind: ImportOrExportKind,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ExportFromDeclaration(ExportFromDeclaration::boxed(
@@ -9630,11 +9630,11 @@ impl<'a> Declaration<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionDeclaration(Function::boxed(
@@ -9680,11 +9680,11 @@ impl<'a> Declaration<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -9730,10 +9730,10 @@ impl<'a> Declaration<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -9775,10 +9775,10 @@ impl<'a> Declaration<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -9814,7 +9814,7 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_type_alias_declaration(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -9844,7 +9844,7 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_type_alias_declaration_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         scope_id: ScopeId,
@@ -9876,9 +9876,9 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_interface_declaration(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -9909,9 +9909,9 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_interface_declaration_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -9971,8 +9971,8 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_external_module_declaration(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -10001,8 +10001,8 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_external_module_declaration_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -10229,7 +10229,7 @@ impl<'a> VariableDeclarator<'a> {
     pub fn new(
         span: Span,
         id: BindingPattern<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         init: Option<Expression<'a>>,
         definite: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -10783,9 +10783,9 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -10818,9 +10818,9 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -10925,7 +10925,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -10955,7 +10955,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -11009,10 +11009,10 @@ impl<'a> ForStatementInit<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -11054,10 +11054,10 @@ impl<'a> ForStatementInit<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -11129,11 +11129,11 @@ impl<'a> ForStatementInit<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -11179,11 +11179,11 @@ impl<'a> ForStatementInit<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -11273,7 +11273,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -11300,7 +11300,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -11380,7 +11380,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -11518,9 +11518,9 @@ impl<'a> ForStatementInit<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -11655,7 +11655,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -12120,7 +12120,7 @@ impl<'a> ForStatementLeft<'a> {
     pub fn new_array_assignment_target(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
@@ -12143,7 +12143,7 @@ impl<'a> ForStatementLeft<'a> {
     pub fn new_object_assignment_target(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
@@ -12706,9 +12706,9 @@ impl<'a> TryStatement<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        block: ArenaBox<'a, BlockStatement<'a>>,
-        handler: Option<ArenaBox<'a, CatchClause<'a>>>,
-        finalizer: Option<ArenaBox<'a, BlockStatement<'a>>>,
+        block: ArenaRow<'a, BlockStatement<'a>>,
+        handler: Option<ArenaRow<'a, CatchClause<'a>>>,
+        finalizer: Option<ArenaRow<'a, BlockStatement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -12728,9 +12728,9 @@ impl<'a> TryStatement<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        block: ArenaBox<'a, BlockStatement<'a>>,
-        handler: Option<ArenaBox<'a, CatchClause<'a>>>,
-        finalizer: Option<ArenaBox<'a, BlockStatement<'a>>>,
+        block: ArenaRow<'a, BlockStatement<'a>>,
+        handler: Option<ArenaRow<'a, CatchClause<'a>>>,
+        finalizer: Option<ArenaRow<'a, BlockStatement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -12752,7 +12752,7 @@ impl<'a> CatchClause<'a> {
     pub fn new(
         span: Span,
         param: Option<CatchParameter<'a>>,
-        body: ArenaBox<'a, BlockStatement<'a>>,
+        body: ArenaRow<'a, BlockStatement<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -12778,7 +12778,7 @@ impl<'a> CatchClause<'a> {
     pub fn boxed(
         span: Span,
         param: Option<CatchParameter<'a>>,
-        body: ArenaBox<'a, BlockStatement<'a>>,
+        body: ArenaRow<'a, BlockStatement<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -12799,7 +12799,7 @@ impl<'a> CatchClause<'a> {
     pub fn new_with_scope_id(
         span: Span,
         param: Option<CatchParameter<'a>>,
-        body: ArenaBox<'a, BlockStatement<'a>>,
+        body: ArenaRow<'a, BlockStatement<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -12827,7 +12827,7 @@ impl<'a> CatchClause<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         param: Option<CatchParameter<'a>>,
-        body: ArenaBox<'a, BlockStatement<'a>>,
+        body: ArenaRow<'a, BlockStatement<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -12850,7 +12850,7 @@ impl<'a> CatchParameter<'a> {
     pub fn new(
         span: Span,
         pattern: BindingPattern<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -12938,7 +12938,7 @@ impl<'a> BindingPattern<'a> {
     pub fn new_object_pattern(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, BindingProperty<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectPattern(ObjectPattern::boxed(span, properties, rest, builder.builder()))
@@ -12956,7 +12956,7 @@ impl<'a> BindingPattern<'a> {
     pub fn new_array_pattern(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayPattern(ArrayPattern::boxed(span, elements, rest, builder.builder()))
@@ -13037,7 +13037,7 @@ impl<'a> ObjectPattern<'a> {
     pub fn new(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, BindingProperty<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -13062,7 +13062,7 @@ impl<'a> ObjectPattern<'a> {
     pub fn boxed(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, BindingProperty<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -13105,7 +13105,7 @@ impl<'a> ArrayPattern<'a> {
     pub fn new(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -13130,7 +13130,7 @@ impl<'a> ArrayPattern<'a> {
     pub fn boxed(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -13201,7 +13201,7 @@ impl<'a> ArrayPatternElement<'a> {
     pub fn new_object_pattern(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, BindingProperty<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectPattern(ObjectPattern::boxed(span, properties, rest, builder.builder()))
@@ -13219,7 +13219,7 @@ impl<'a> ArrayPatternElement<'a> {
     pub fn new_array_pattern(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayPattern(ArrayPattern::boxed(span, elements, rest, builder.builder()))
@@ -13304,11 +13304,11 @@ impl<'a> Function<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -13356,11 +13356,11 @@ impl<'a> Function<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -13411,11 +13411,11 @@ impl<'a> Function<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -13469,11 +13469,11 @@ impl<'a> Function<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -13519,7 +13519,7 @@ impl<'a> FormalParameters<'a> {
         span: Span,
         kind: FormalParameterKind,
         items: impl IntoIn<'a, ArenaVec<'a, FormalParameter<'a>>>,
-        rest: Option<ArenaBox<'a, FormalParameterRest<'a>>>,
+        rest: Option<ArenaRow<'a, FormalParameterRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -13547,7 +13547,7 @@ impl<'a> FormalParameters<'a> {
         span: Span,
         kind: FormalParameterKind,
         items: impl IntoIn<'a, ArenaVec<'a, FormalParameter<'a>>>,
-        rest: Option<ArenaBox<'a, FormalParameterRest<'a>>>,
+        rest: Option<ArenaRow<'a, FormalParameterRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -13573,8 +13573,8 @@ impl<'a> FormalParameter<'a> {
         span: Span,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         pattern: BindingPattern<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        initializer: Option<ArenaBox<'a, Expression<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        initializer: Option<ArenaRow<'a, Expression<'a>>>,
         optional: bool,
         accessibility: Option<TSAccessibility>,
         readonly: bool,
@@ -13613,7 +13613,7 @@ impl<'a> FormalParameterRest<'a> {
         span: Span,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         rest: BindingRestElement<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -13641,7 +13641,7 @@ impl<'a> FormalParameterRest<'a> {
         span: Span,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         rest: BindingRestElement<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -13912,9 +13912,9 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -13947,9 +13947,9 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -14054,7 +14054,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -14084,7 +14084,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -14138,10 +14138,10 @@ impl<'a> ArrowFunctionBody<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -14183,10 +14183,10 @@ impl<'a> ArrowFunctionBody<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -14258,11 +14258,11 @@ impl<'a> ArrowFunctionBody<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -14308,11 +14308,11 @@ impl<'a> ArrowFunctionBody<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -14402,7 +14402,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -14429,7 +14429,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -14509,7 +14509,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -14647,9 +14647,9 @@ impl<'a> ArrowFunctionBody<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -14784,7 +14784,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -14914,9 +14914,9 @@ impl<'a> ArrowFunctionExpression<'a> {
     pub fn new(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -14951,9 +14951,9 @@ impl<'a> ArrowFunctionExpression<'a> {
     pub fn boxed(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -14983,9 +14983,9 @@ impl<'a> ArrowFunctionExpression<'a> {
     pub fn new_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -15026,9 +15026,9 @@ impl<'a> ArrowFunctionExpression<'a> {
     pub fn boxed_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -15119,10 +15119,10 @@ impl<'a> Class<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -15166,10 +15166,10 @@ impl<'a> Class<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -15216,10 +15216,10 @@ impl<'a> Class<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -15265,10 +15265,10 @@ impl<'a> Class<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -15305,7 +15305,7 @@ impl<'a> ClassHeritage<'a> {
     #[inline]
     pub fn new(
         expression: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -15411,7 +15411,7 @@ impl<'a> ClassElement<'a> {
         r#type: MethodDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         kind: MethodDefinitionKind,
         r#static: bool,
         r#override: bool,
@@ -15458,7 +15458,7 @@ impl<'a> ClassElement<'a> {
         r#type: PropertyDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         declare: bool,
@@ -15508,7 +15508,7 @@ impl<'a> ClassElement<'a> {
         r#type: AccessorPropertyType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         r#override: bool,
@@ -15545,7 +15545,7 @@ impl<'a> ClassElement<'a> {
     pub fn new_ts_index_signature(
         span: Span,
         parameter: TSIndexSignatureName<'a>,
-        type_annotation: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
         readonly: bool,
         r#static: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -15584,7 +15584,7 @@ impl<'a> MethodDefinition<'a> {
         r#type: MethodDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         kind: MethodDefinitionKind,
         r#static: bool,
         r#override: bool,
@@ -15630,7 +15630,7 @@ impl<'a> MethodDefinition<'a> {
         r#type: MethodDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         kind: MethodDefinitionKind,
         r#static: bool,
         r#override: bool,
@@ -15684,7 +15684,7 @@ impl<'a> PropertyDefinition<'a> {
         r#type: PropertyDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         declare: bool,
@@ -15739,7 +15739,7 @@ impl<'a> PropertyDefinition<'a> {
         r#type: PropertyDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         declare: bool,
@@ -15916,7 +15916,7 @@ impl<'a> ModuleDeclaration<'a> {
         specifiers: Option<ArenaVec<'a, ImportDeclarationSpecifier<'a>>>,
         source: StringLiteral<'a>,
         phase: Option<ImportPhase>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         import_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -15946,7 +15946,7 @@ impl<'a> ModuleDeclaration<'a> {
         span: Span,
         exported: Option<ModuleExportName<'a>>,
         source: StringLiteral<'a>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         export_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -16035,7 +16035,7 @@ impl<'a> ModuleDeclaration<'a> {
         specifiers: impl IntoIn<'a, ArenaVec<'a, ExportSpecifier<'a>>>,
         source: StringLiteral<'a>,
         export_kind: ImportOrExportKind,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ExportFromDeclaration(ExportFromDeclaration::boxed(
@@ -16108,7 +16108,7 @@ impl<'a> AccessorProperty<'a> {
         r#type: AccessorPropertyType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         r#override: bool,
@@ -16154,7 +16154,7 @@ impl<'a> AccessorProperty<'a> {
         r#type: AccessorPropertyType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         r#override: bool,
@@ -16247,7 +16247,7 @@ impl<'a> ImportDeclaration<'a> {
         specifiers: Option<ArenaVec<'a, ImportDeclarationSpecifier<'a>>>,
         source: StringLiteral<'a>,
         phase: Option<ImportPhase>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         import_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -16281,7 +16281,7 @@ impl<'a> ImportDeclaration<'a> {
         specifiers: Option<ArenaVec<'a, ImportDeclarationSpecifier<'a>>>,
         source: StringLiteral<'a>,
         phase: Option<ImportPhase>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         import_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -16677,7 +16677,7 @@ impl<'a> ExportFromDeclaration<'a> {
         specifiers: impl IntoIn<'a, ArenaVec<'a, ExportSpecifier<'a>>>,
         source: StringLiteral<'a>,
         export_kind: ImportOrExportKind,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -16708,7 +16708,7 @@ impl<'a> ExportFromDeclaration<'a> {
         specifiers: impl IntoIn<'a, ArenaVec<'a, ExportSpecifier<'a>>>,
         source: StringLiteral<'a>,
         export_kind: ImportOrExportKind,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -16774,7 +16774,7 @@ impl<'a> ExportAllDeclaration<'a> {
         span: Span,
         exported: Option<ModuleExportName<'a>>,
         source: StringLiteral<'a>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         export_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -16805,7 +16805,7 @@ impl<'a> ExportAllDeclaration<'a> {
         span: Span,
         exported: Option<ModuleExportName<'a>>,
         source: StringLiteral<'a>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         export_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -16869,11 +16869,11 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionDeclaration(Function::boxed(
@@ -16919,11 +16919,11 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -16969,10 +16969,10 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -17014,10 +17014,10 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -17054,9 +17054,9 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_ts_interface_declaration(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -17087,9 +17087,9 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_ts_interface_declaration_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -17300,9 +17300,9 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -17335,9 +17335,9 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -17442,7 +17442,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -17472,7 +17472,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -17526,10 +17526,10 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -17571,10 +17571,10 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -17646,11 +17646,11 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -17696,11 +17696,11 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -17790,7 +17790,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -17817,7 +17817,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -17897,7 +17897,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -18035,9 +18035,9 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -18172,7 +18172,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -18643,9 +18643,9 @@ impl<'a> JSXElement<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -18671,9 +18671,9 @@ impl<'a> JSXElement<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -18699,7 +18699,7 @@ impl<'a> JSXOpeningElement<'a> {
     pub fn new(
         span: Span,
         name: JSXElementName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         attributes: impl IntoIn<'a, ArenaVec<'a, JSXAttributeItem<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -18727,7 +18727,7 @@ impl<'a> JSXOpeningElement<'a> {
     pub fn boxed(
         span: Span,
         name: JSXElementName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         attributes: impl IntoIn<'a, ArenaVec<'a, JSXAttributeItem<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -19364,9 +19364,9 @@ impl<'a> JSXExpression<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -19399,9 +19399,9 @@ impl<'a> JSXExpression<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -19506,7 +19506,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -19536,7 +19536,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -19590,10 +19590,10 @@ impl<'a> JSXExpression<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -19635,10 +19635,10 @@ impl<'a> JSXExpression<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
         implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -19710,11 +19710,11 @@ impl<'a> JSXExpression<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -19760,11 +19760,11 @@ impl<'a> JSXExpression<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -19854,7 +19854,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -19881,7 +19881,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -19961,7 +19961,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -20099,9 +20099,9 @@ impl<'a> JSXExpression<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -20236,7 +20236,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -20576,9 +20576,9 @@ impl<'a> JSXAttributeValue<'a> {
     #[inline]
     pub fn new_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::Element(JSXElement::boxed(
@@ -20682,9 +20682,9 @@ impl<'a> JSXChild<'a> {
     #[inline]
     pub fn new_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::Element(JSXElement::boxed(
@@ -20849,7 +20849,7 @@ impl<'a> TSThisParameter<'a> {
     pub fn new(
         span: Span,
         this_span: Span,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -20869,7 +20869,7 @@ impl<'a> TSThisParameter<'a> {
     pub fn boxed(
         span: Span,
         this_span: Span,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -21481,9 +21481,9 @@ impl<'a> TSType<'a> {
     pub fn new_ts_constructor_type(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSConstructorType(TSConstructorType::boxed(
@@ -21511,9 +21511,9 @@ impl<'a> TSType<'a> {
     pub fn new_ts_constructor_type_with_scope_id(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -21541,10 +21541,10 @@ impl<'a> TSType<'a> {
     #[inline]
     pub fn new_ts_function_type(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSFunctionType(TSFunctionType::boxed(
@@ -21571,10 +21571,10 @@ impl<'a> TSType<'a> {
     #[inline]
     pub fn new_ts_function_type_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -21603,9 +21603,9 @@ impl<'a> TSType<'a> {
     pub fn new_ts_import_type(
         span: Span,
         source: StringLiteral<'a>,
-        options: Option<ArenaBox<'a, ObjectExpression<'a>>>,
+        options: Option<ArenaRow<'a, ObjectExpression<'a>>>,
         qualifier: Option<TSImportTypeQualifier<'a>>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSImportType(TSImportType::boxed(
@@ -21651,7 +21651,7 @@ impl<'a> TSType<'a> {
     #[inline]
     pub fn new_ts_infer_type(
         span: Span,
-        type_parameter: ArenaBox<'a, TSTypeParameter<'a>>,
+        type_parameter: ArenaRow<'a, TSTypeParameter<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInferType(TSInferType::boxed(span, type_parameter, builder.builder()))
@@ -21891,7 +21891,7 @@ impl<'a> TSType<'a> {
         span: Span,
         parameter_name: TSTypePredicateName<'a>,
         asserts: bool,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypePredicate(TSTypePredicate::boxed(
@@ -21915,7 +21915,7 @@ impl<'a> TSType<'a> {
     pub fn new_ts_type_query(
         span: Span,
         expr_name: TSTypeQueryExprName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypeQuery(TSTypeQuery::boxed(span, expr_name, type_arguments, builder.builder()))
@@ -21933,7 +21933,7 @@ impl<'a> TSType<'a> {
     pub fn new_ts_type_reference(
         span: Span,
         type_name: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypeReference(TSTypeReference::boxed(
@@ -22838,9 +22838,9 @@ impl<'a> TSTupleElement<'a> {
     pub fn new_ts_constructor_type(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSConstructorType(TSConstructorType::boxed(
@@ -22868,9 +22868,9 @@ impl<'a> TSTupleElement<'a> {
     pub fn new_ts_constructor_type_with_scope_id(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -22898,10 +22898,10 @@ impl<'a> TSTupleElement<'a> {
     #[inline]
     pub fn new_ts_function_type(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSFunctionType(TSFunctionType::boxed(
@@ -22928,10 +22928,10 @@ impl<'a> TSTupleElement<'a> {
     #[inline]
     pub fn new_ts_function_type_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -22960,9 +22960,9 @@ impl<'a> TSTupleElement<'a> {
     pub fn new_ts_import_type(
         span: Span,
         source: StringLiteral<'a>,
-        options: Option<ArenaBox<'a, ObjectExpression<'a>>>,
+        options: Option<ArenaRow<'a, ObjectExpression<'a>>>,
         qualifier: Option<TSImportTypeQualifier<'a>>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSImportType(TSImportType::boxed(
@@ -23008,7 +23008,7 @@ impl<'a> TSTupleElement<'a> {
     #[inline]
     pub fn new_ts_infer_type(
         span: Span,
-        type_parameter: ArenaBox<'a, TSTypeParameter<'a>>,
+        type_parameter: ArenaRow<'a, TSTypeParameter<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInferType(TSInferType::boxed(span, type_parameter, builder.builder()))
@@ -23248,7 +23248,7 @@ impl<'a> TSTupleElement<'a> {
         span: Span,
         parameter_name: TSTypePredicateName<'a>,
         asserts: bool,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypePredicate(TSTypePredicate::boxed(
@@ -23272,7 +23272,7 @@ impl<'a> TSTupleElement<'a> {
     pub fn new_ts_type_query(
         span: Span,
         expr_name: TSTypeQueryExprName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypeQuery(TSTypeQuery::boxed(span, expr_name, type_arguments, builder.builder()))
@@ -23290,7 +23290,7 @@ impl<'a> TSTupleElement<'a> {
     pub fn new_ts_type_reference(
         span: Span,
         type_name: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypeReference(TSTypeReference::boxed(
@@ -23801,7 +23801,7 @@ impl<'a> TSTypeReference<'a> {
     pub fn new(
         span: Span,
         type_name: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -23821,7 +23821,7 @@ impl<'a> TSTypeReference<'a> {
     pub fn boxed(
         span: Span,
         type_name: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -24111,7 +24111,7 @@ impl<'a> TSTypeAliasDeclaration<'a> {
     pub fn new(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -24143,7 +24143,7 @@ impl<'a> TSTypeAliasDeclaration<'a> {
     pub fn boxed(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -24171,7 +24171,7 @@ impl<'a> TSTypeAliasDeclaration<'a> {
     pub fn new_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         scope_id: ScopeId,
@@ -24205,7 +24205,7 @@ impl<'a> TSTypeAliasDeclaration<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         scope_id: ScopeId,
@@ -24238,7 +24238,7 @@ impl<'a> TSClassImplements<'a> {
     pub fn new(
         span: Span,
         expression: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -24268,9 +24268,9 @@ impl<'a> TSInterfaceDeclaration<'a> {
     pub fn new(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -24303,9 +24303,9 @@ impl<'a> TSInterfaceDeclaration<'a> {
     pub fn boxed(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -24333,9 +24333,9 @@ impl<'a> TSInterfaceDeclaration<'a> {
     pub fn new_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -24370,9 +24370,9 @@ impl<'a> TSInterfaceDeclaration<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -24454,7 +24454,7 @@ impl<'a> TSPropertySignature<'a> {
         optional: bool,
         readonly: bool,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -24485,7 +24485,7 @@ impl<'a> TSPropertySignature<'a> {
         optional: bool,
         readonly: bool,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -24511,7 +24511,7 @@ impl<'a> TSSignature<'a> {
     pub fn new_ts_index_signature(
         span: Span,
         parameter: TSIndexSignatureName<'a>,
-        type_annotation: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
         readonly: bool,
         r#static: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -24542,7 +24542,7 @@ impl<'a> TSSignature<'a> {
         optional: bool,
         readonly: bool,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSPropertySignature(TSPropertySignature::boxed(
@@ -24568,10 +24568,10 @@ impl<'a> TSSignature<'a> {
     #[inline]
     pub fn new_ts_call_signature_declaration(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSCallSignatureDeclaration(TSCallSignatureDeclaration::boxed(
@@ -24598,10 +24598,10 @@ impl<'a> TSSignature<'a> {
     #[inline]
     pub fn new_ts_call_signature_declaration_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -24628,9 +24628,9 @@ impl<'a> TSSignature<'a> {
     #[inline]
     pub fn new_ts_construct_signature_declaration(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSConstructSignatureDeclaration(TSConstructSignatureDeclaration::boxed(
@@ -24655,9 +24655,9 @@ impl<'a> TSSignature<'a> {
     #[inline]
     pub fn new_ts_construct_signature_declaration_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -24690,10 +24690,10 @@ impl<'a> TSSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSMethodSignature(TSMethodSignature::boxed(
@@ -24729,10 +24729,10 @@ impl<'a> TSSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -24767,7 +24767,7 @@ impl<'a> TSIndexSignature<'a> {
     pub fn new(
         span: Span,
         parameter: TSIndexSignatureName<'a>,
-        type_annotation: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
         readonly: bool,
         r#static: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -24798,7 +24798,7 @@ impl<'a> TSIndexSignature<'a> {
     pub fn boxed(
         span: Span,
         parameter: TSIndexSignatureName<'a>,
-        type_annotation: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
         readonly: bool,
         r#static: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -24826,10 +24826,10 @@ impl<'a> TSCallSignatureDeclaration<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -24858,10 +24858,10 @@ impl<'a> TSCallSignatureDeclaration<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -24886,10 +24886,10 @@ impl<'a> TSCallSignatureDeclaration<'a> {
     #[inline]
     pub fn new_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -24920,10 +24920,10 @@ impl<'a> TSCallSignatureDeclaration<'a> {
     #[inline]
     pub fn boxed_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -24964,10 +24964,10 @@ impl<'a> TSMethodSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25005,10 +25005,10 @@ impl<'a> TSMethodSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -25049,10 +25049,10 @@ impl<'a> TSMethodSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -25092,10 +25092,10 @@ impl<'a> TSMethodSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -25132,9 +25132,9 @@ impl<'a> TSConstructSignatureDeclaration<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25161,9 +25161,9 @@ impl<'a> TSConstructSignatureDeclaration<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -25187,9 +25187,9 @@ impl<'a> TSConstructSignatureDeclaration<'a> {
     #[inline]
     pub fn new_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -25218,9 +25218,9 @@ impl<'a> TSConstructSignatureDeclaration<'a> {
     #[inline]
     pub fn boxed_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -25243,7 +25243,7 @@ impl<'a> TSIndexSignatureName<'a> {
     pub fn new(
         span: Span,
         name: impl Into<Ident<'a>>,
-        type_annotation: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25267,7 +25267,7 @@ impl<'a> TSInterfaceHeritage<'a> {
     pub fn new(
         span: Span,
         type_name: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25296,7 +25296,7 @@ impl<'a> TSTypePredicate<'a> {
         span: Span,
         parameter_name: TSTypePredicateName<'a>,
         asserts: bool,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25324,7 +25324,7 @@ impl<'a> TSTypePredicate<'a> {
         span: Span,
         parameter_name: TSTypePredicateName<'a>,
         asserts: bool,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -25380,8 +25380,8 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn new(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -25412,8 +25412,8 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn boxed(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -25440,8 +25440,8 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn new_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -25474,8 +25474,8 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -25902,7 +25902,7 @@ impl<'a> TSInferType<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        type_parameter: ArenaBox<'a, TSTypeParameter<'a>>,
+        type_parameter: ArenaRow<'a, TSTypeParameter<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25920,7 +25920,7 @@ impl<'a> TSInferType<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        type_parameter: ArenaBox<'a, TSTypeParameter<'a>>,
+        type_parameter: ArenaRow<'a, TSTypeParameter<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -25942,7 +25942,7 @@ impl<'a> TSTypeQuery<'a> {
     pub fn new(
         span: Span,
         expr_name: TSTypeQueryExprName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25962,7 +25962,7 @@ impl<'a> TSTypeQuery<'a> {
     pub fn boxed(
         span: Span,
         expr_name: TSTypeQueryExprName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -25985,9 +25985,9 @@ impl<'a> TSTypeQueryExprName<'a> {
     pub fn new_ts_import_type(
         span: Span,
         source: StringLiteral<'a>,
-        options: Option<ArenaBox<'a, ObjectExpression<'a>>>,
+        options: Option<ArenaRow<'a, ObjectExpression<'a>>>,
         qualifier: Option<TSImportTypeQualifier<'a>>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSImportType(TSImportType::boxed(
@@ -26085,9 +26085,9 @@ impl<'a> TSImportType<'a> {
     pub fn new(
         span: Span,
         source: StringLiteral<'a>,
-        options: Option<ArenaBox<'a, ObjectExpression<'a>>>,
+        options: Option<ArenaRow<'a, ObjectExpression<'a>>>,
         qualifier: Option<TSImportTypeQualifier<'a>>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -26116,9 +26116,9 @@ impl<'a> TSImportType<'a> {
     pub fn boxed(
         span: Span,
         source: StringLiteral<'a>,
-        options: Option<ArenaBox<'a, ObjectExpression<'a>>>,
+        options: Option<ArenaRow<'a, ObjectExpression<'a>>>,
         qualifier: Option<TSImportTypeQualifier<'a>>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -26222,10 +26222,10 @@ impl<'a> TSFunctionType<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -26254,10 +26254,10 @@ impl<'a> TSFunctionType<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -26282,10 +26282,10 @@ impl<'a> TSFunctionType<'a> {
     #[inline]
     pub fn new_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -26316,10 +26316,10 @@ impl<'a> TSFunctionType<'a> {
     #[inline]
     pub fn boxed_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -26355,9 +26355,9 @@ impl<'a> TSConstructorType<'a> {
     pub fn new(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -26387,9 +26387,9 @@ impl<'a> TSConstructorType<'a> {
     pub fn boxed(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -26415,9 +26415,9 @@ impl<'a> TSConstructorType<'a> {
     pub fn new_with_scope_id(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -26449,9 +26449,9 @@ impl<'a> TSConstructorType<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -27122,7 +27122,7 @@ impl<'a> TSInstantiationExpression<'a> {
     pub fn new(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -27147,7 +27147,7 @@ impl<'a> TSInstantiationExpression<'a> {
     pub fn boxed(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();

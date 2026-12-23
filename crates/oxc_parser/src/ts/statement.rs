@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
 use oxc_ecmascript::StringToNumber;
@@ -38,7 +38,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         modifiers: &Modifiers,
         r#const: bool,
-    ) -> ArenaBox<'a, TSEnumDeclaration<'a>> {
+    ) -> ArenaRow<'a, TSEnumDeclaration<'a>> {
         self.bump_any(); // bump `enum`
         let id = self.parse_ts_type_binding_identifier("Enum");
         let body = self.parse_ts_enum_body();
@@ -138,7 +138,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     pub(crate) fn parse_ts_type_annotation(
         &mut self,
-    ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         if !self.is_ts {
             return None;
         }
@@ -172,7 +172,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         modifiers: &Modifiers,
-    ) -> ArenaBox<'a, TSTypeAliasDeclaration<'a>> {
+    ) -> ArenaRow<'a, TSTypeAliasDeclaration<'a>> {
         let id = self.parse_ts_type_binding_identifier("Type alias");
         let params = self.parse_ts_type_parameters_with_variance();
         // A `const` modifier is only valid on a type parameter of a function, method, or class
@@ -281,7 +281,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         modifiers: &Modifiers,
-    ) -> ArenaBox<'a, TSInterfaceDeclaration<'a>> {
+    ) -> ArenaRow<'a, TSInterfaceDeclaration<'a>> {
         let saved_ctx = self.ctx;
         if self.ctx.has_top_level() {
             self.ctx = self.ctx.and_await(false);
@@ -405,7 +405,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         TSTypeName::new_this_expression(SPAN, self)
     }
 
-    fn parse_ts_interface_body(&mut self) -> ArenaBox<'a, TSInterfaceBody<'a>> {
+    fn parse_ts_interface_body(&mut self) -> ArenaRow<'a, TSInterfaceBody<'a>> {
         let start = self.cur_start();
         let body_list =
             self.parse_normal_list(Kind::LCurly, Kind::RCurly, Self::parse_ts_type_signature);
@@ -531,7 +531,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         modifiers: &Modifiers,
-    ) -> ArenaBox<'a, TSExternalModuleDeclaration<'a>> {
+    ) -> ArenaRow<'a, TSExternalModuleDeclaration<'a>> {
         let id = self.parse_known_literal_string();
         if !self.ctx.has_ambient() {
             self.error(diagnostics::quoted_module_name_only_allowed_in_ambient_module(id.span()));
@@ -562,7 +562,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         )
     }
 
-    fn parse_ts_module_declaration_attributes(&mut self) -> ArenaBox<'a, WithClause<'a>> {
+    fn parse_ts_module_declaration_attributes(&mut self) -> ArenaRow<'a, WithClause<'a>> {
         let start = self.cur_start();
         let attributes = self.parse_normal_list(
             Kind::LCurly,
@@ -677,7 +677,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         kind: TSNamespaceDeclarationKind,
         modifiers: &Modifiers,
         id: BindingIdentifier<'a>,
-    ) -> ArenaBox<'a, TSNamespaceDeclaration<'a>> {
+    ) -> ArenaRow<'a, TSNamespaceDeclaration<'a>> {
         let body = if self.eat(Kind::Dot) {
             let start = self.cur_start();
             let id = if self.cur_kind().is_identifier_name() {
@@ -715,7 +715,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         modifiers: &Modifiers,
-    ) -> ArenaBox<'a, TSGlobalDeclaration<'a>> {
+    ) -> ArenaRow<'a, TSGlobalDeclaration<'a>> {
         let keyword_start = self.cur_start();
         self.expect(Kind::Global);
         let keyword_span = self.end_span(keyword_start);
@@ -895,7 +895,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         modifiers: &Modifiers,
-    ) -> ArenaBox<'a, Function<'a>> {
+    ) -> ArenaRow<'a, Function<'a>> {
         let r#async = modifiers.contains(ModifierKind::Async);
         self.expect(Kind::Function);
         let generator = self.eat(Kind::Star).then_some(self.prev_token_end - 1);
@@ -1015,7 +1015,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    pub(crate) fn parse_ts_this_parameter(&mut self) -> ArenaBox<'a, TSThisParameter<'a>> {
+    pub(crate) fn parse_ts_this_parameter(&mut self) -> ArenaRow<'a, TSThisParameter<'a>> {
         let start = self.cur_start();
         self.bump_any();
         let this_span = self.end_span(start);

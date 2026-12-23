@@ -37,7 +37,7 @@ use std::mem;
 
 use rustc_hash::FxHashMap;
 
-use oxc_allocator::{Address, ArenaBox, ArenaVec, GetAddress, ReplaceWith, TakeIn};
+use oxc_allocator::{Address, ArenaRow, ArenaVec, GetAddress, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ecmascript::BoundNames;
 use oxc_semantic::{NodeId, ScopeFlags, ScopeId, SymbolFlags, SymbolId};
@@ -580,7 +580,7 @@ impl<'a> ExplicitResourceManagement<'a> {
     /// Wrap a try, catch, or finally block containing `using` declarations in a disposal try.
     fn transform_try_block(
         &mut self,
-        block: &mut ArenaBox<'a, BlockStatement<'a>>,
+        block: &mut ArenaRow<'a, BlockStatement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let scope_id = block.scope_id();
@@ -996,7 +996,7 @@ impl<'a> ExplicitResourceManagement<'a> {
     }
 
     fn create_try_stmt(
-        body: ArenaBox<'a, BlockStatement<'a>>,
+        body: ArenaRow<'a, BlockStatement<'a>>,
         using_ctx: &BoundIdentifier<'a>,
         parent_scope_id: ScopeId,
         needs_await: bool,
@@ -1013,7 +1013,7 @@ impl<'a> ExplicitResourceManagement<'a> {
         using_ctx: &BoundIdentifier<'a>,
         parent_scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, CatchClause<'a>> {
+    ) -> ArenaRow<'a, CatchClause<'a>> {
         // catch (_) { _usingCtx.e = _; }
         //        ^                       catch_parameter
         //       ^^^^^^^^^^^^^^^^^^^^^^^^ catch_scope_id
@@ -1066,7 +1066,7 @@ impl<'a> ExplicitResourceManagement<'a> {
         parent_scope_id: ScopeId,
         needs_await: bool,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, BlockStatement<'a>> {
+    ) -> ArenaRow<'a, BlockStatement<'a>> {
         let finally_scope_id = ctx.create_child_scope(parent_scope_id, ScopeFlags::empty());
 
         // `_usingCtx.d()`
@@ -1098,7 +1098,7 @@ impl<'a> ExplicitResourceManagement<'a> {
 
     /// `class C {}` -> `var C = class C {};`
     fn transform_class_decl(
-        mut class_decl: ArenaBox<'a, Class<'a>>,
+        mut class_decl: ArenaRow<'a, Class<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Statement<'a> {
         let (binding, original_span) = Self::preserve_class_expression_name(&class_decl, ctx);

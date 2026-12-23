@@ -1,4 +1,4 @@
-use oxc_allocator::ArenaBox;
+use oxc_allocator::ArenaRow;
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
@@ -16,7 +16,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     pub(super) fn parse_binding_pattern_with_type_annotation(
         &mut self,
-    ) -> (BindingPattern<'a>, Option<ArenaBox<'a, TSTypeAnnotation<'a>>>) {
+    ) -> (BindingPattern<'a>, Option<ArenaRow<'a, TSTypeAnnotation<'a>>>) {
         let pattern = self.parse_binding_pattern();
         let type_annotation = self.parse_ts_type_annotation();
         (pattern, type_annotation)
@@ -89,7 +89,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     /// Section 14.3.3 Binding Rest Property
-    pub(crate) fn parse_rest_element(&mut self) -> ArenaBox<'a, BindingRestElement<'a>> {
+    pub(crate) fn parse_rest_element(&mut self) -> ArenaRow<'a, BindingRestElement<'a>> {
         let rest = self.parse_rest_element_impl(/* is_formal_parameter */ false);
         self.alloc(rest)
     }

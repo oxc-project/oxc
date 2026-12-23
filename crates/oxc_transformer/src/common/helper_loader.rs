@@ -70,7 +70,7 @@ use std::borrow::Cow;
 use rustc_hash::FxHashMap;
 use serde::Deserialize;
 
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::{Argument, CallExpression, Expression, IdentifierName};
 use oxc_semantic::{ReferenceFlags, SymbolFlags};
 use oxc_span::SPAN;
@@ -245,7 +245,7 @@ pub fn helper_call<'a>(
     helper: Helper,
     arguments: ArenaVec<'a, Argument<'a>>,
     ctx: &mut TraverseCtx<'a>,
-) -> ArenaBox<'a, CallExpression<'a>> {
+) -> ArenaRow<'a, CallExpression<'a>> {
     let callee = helper_load(helper, ctx);
     let pure = helper.pure();
     CallExpression::boxed_with_pure(SPAN, callee, None, arguments, false, pure, ctx)

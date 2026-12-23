@@ -1,6 +1,6 @@
 use std::cmp::max;
 
-use oxc_allocator::ArenaBox;
+use oxc_allocator::ArenaRow;
 use oxc_ast::{
     AstKind,
     ast::{CallExpression, Expression, ObjectExpression, ObjectPropertyKind},
@@ -367,7 +367,7 @@ fn get_char_span_after(expr: &Expression, ctx: &LintContext) -> Option<Span> {
 }
 
 fn get_delete_span_of_left(
-    obj_expr: &ArenaBox<'_, ObjectExpression<'_>>,
+    obj_expr: &ArenaRow<'_, ObjectExpression<'_>>,
     ctx: &LintContext,
 ) -> Span {
     let mut span_end = obj_expr.span.start;
@@ -384,7 +384,7 @@ fn get_delete_span_of_left(
 }
 
 fn get_delete_span_start_of_right(
-    obj_expr: &ArenaBox<'_, ObjectExpression<'_>>,
+    obj_expr: &ArenaRow<'_, ObjectExpression<'_>>,
     ctx: &LintContext,
 ) -> u32 {
     let obj_expr_last_char_span = Span::new(obj_expr.span.end - 1, obj_expr.span.end);

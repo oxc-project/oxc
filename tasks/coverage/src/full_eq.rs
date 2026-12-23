@@ -9,7 +9,7 @@
 
 use std::cell::Cell;
 
-use oxc::allocator::{ArenaBox, ArenaVec};
+use oxc::allocator::{ArenaRow, ArenaVec};
 
 /// Compare every field of an AST node except `node_id`, recursively.
 ///
@@ -36,7 +36,7 @@ impl<T: FullEq> FullEq for Option<T> {
     }
 }
 
-impl<T: FullEq> FullEq for ArenaBox<'_, T> {
+impl<T: FullEq> FullEq for ArenaRow<'_, T> {
     /// Compare the boxed values.
     #[inline]
     fn full_eq(&self, other: &Self) -> bool {

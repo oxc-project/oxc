@@ -1,6 +1,6 @@
 //! Integration of standard decorators with class bindings and private-element lowering.
 
-use oxc_allocator::{ArenaBox, GetAddress, TakeIn, UnstableAddress};
+use oxc_allocator::{ArenaRow, GetAddress, TakeIn, UnstableAddress};
 use oxc_ast::ast::*;
 use oxc_span::SPAN;
 use oxc_str::Ident;
@@ -211,7 +211,7 @@ impl<'a> ClassProperties<'a> {
     /// Entry phase: wrap a decorated field's initializer and move it into the constructor.
     pub(super) fn on_instance_field_entry(
         &mut self,
-        prop: &mut ArenaBox<'a, PropertyDefinition<'a>>,
+        prop: &mut ArenaRow<'a, PropertyDefinition<'a>>,
         instance_inits: &mut Vec<Expression<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
@@ -228,7 +228,7 @@ impl<'a> ClassProperties<'a> {
     /// Exit phase: collect the field's decorators and computed key.
     pub(super) fn on_instance_field_exit(
         &mut self,
-        prop: &mut ArenaBox<'a, PropertyDefinition<'a>>,
+        prop: &mut ArenaRow<'a, PropertyDefinition<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let address = prop.address();
@@ -267,7 +267,7 @@ impl<'a> ClassProperties<'a> {
     /// Evaluate decorators before the key, lower the field, then append its extra initializers.
     pub(super) fn on_static_field(
         &mut self,
-        prop: &mut ArenaBox<'a, PropertyDefinition<'a>>,
+        prop: &mut ArenaRow<'a, PropertyDefinition<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let index = self
@@ -324,7 +324,7 @@ impl<'a> ClassProperties<'a> {
     /// Collect decorators before moving a method's key or lowering its private implementation.
     pub(super) fn on_method(
         &mut self,
-        method: &mut ArenaBox<'a, MethodDefinition<'a>>,
+        method: &mut ArenaRow<'a, MethodDefinition<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
         let decorators =

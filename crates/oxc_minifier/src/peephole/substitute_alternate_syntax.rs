@@ -862,7 +862,7 @@ impl<'a> PeepholeOptimizations {
                 SPAN,
                 [ArrayExpressionElement::new_spread_element(
                     SPAN,
-                    Expression::Identifier(arguments_id.take_in_box(ctx)),
+                    Expression::Identifier(arguments_id.take_in_row(ctx)),
                     ctx,
                 )],
                 ctx,
@@ -1531,7 +1531,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let mut seq_expr = seq_expr.take_in_box(ctx);
+        let mut seq_expr = seq_expr.take_in_row(ctx);
         *argument = seq_expr.expressions.pop().unwrap();
         seq_expr.expressions.push(expr.take_in(ctx));
         let new_value = Expression::SequenceExpression(seq_expr);

@@ -42,7 +42,7 @@
 
 use itoa::Buffer as ItoaBuffer;
 
-use oxc_allocator::{Address, ArenaBox, ArenaVec, GetAddress, TakeIn, UnstableAddress};
+use oxc_allocator::{Address, ArenaRow, ArenaVec, GetAddress, TakeIn, UnstableAddress};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{Visit, walk};
 use oxc_span::SPAN;
@@ -505,7 +505,7 @@ impl<'a> ClassStaticBlock<'a> {
     fn class_declaration_initializer(
         mut class: Class<'a>,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, VariableDeclaration<'a>> {
+    ) -> ArenaRow<'a, VariableDeclaration<'a>> {
         let id = class.id.take().expect("named declaration");
         let outer_symbol = id.symbol_id();
         let inner =

@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaHashMap, ArenaVec, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaHashMap, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_ecmascript::{BoundNames, IsSimpleParameterList};
@@ -586,7 +586,7 @@ impl<'a> DeclarationInliner<'a, '_> {
         &mut self,
         index: usize,
         result: Option<CallResultBinding<'a, '_>>,
-    ) -> Option<ArenaBox<'a, Function<'a>>> {
+    ) -> Option<ArenaRow<'a, Function<'a>>> {
         let candidate = &self.candidates[index];
         let candidate_stmt_idx = candidate.stmt_idx;
         if let CandidateKind::FunctionInitializer(declarator_idx) = candidate.kind {

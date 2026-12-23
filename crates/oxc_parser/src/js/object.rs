@@ -1,4 +1,4 @@
-use oxc_allocator::ArenaBox;
+use oxc_allocator::ArenaRow;
 use oxc_ast::ast::*;
 
 use crate::{
@@ -16,7 +16,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ///     { }
     ///     { `PropertyDefinitionList`[?Yield, ?Await] }
     ///     { `PropertyDefinitionList`[?Yield, ?Await] , }
-    pub(crate) fn parse_object_expression(&mut self) -> ArenaBox<'a, ObjectExpression<'a>> {
+    pub(crate) fn parse_object_expression(&mut self) -> ArenaRow<'a, ObjectExpression<'a>> {
         debug_assert!(self.at(Kind::LCurly));
         let start = self.cur_start();
         let opening_span = self.cur_token().span();
@@ -173,7 +173,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// `PropertyDefinition`[Yield, Await] :
     ///   ... `AssignmentExpression`[+In, ?Yield, ?Await]
-    pub(crate) fn parse_spread_element(&mut self) -> ArenaBox<'a, SpreadElement<'a>> {
+    pub(crate) fn parse_spread_element(&mut self) -> ArenaRow<'a, SpreadElement<'a>> {
         let start = self.cur_start();
         self.bump_any(); // advance `...`
         let argument = self.parse_assignment_expression_or_higher();

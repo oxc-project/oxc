@@ -32,7 +32,7 @@ use std::{iter, mem};
 use rustc_hash::FxHashMap;
 use serde::Deserialize;
 
-use oxc_allocator::{Address, ArenaBox, ArenaVec, GetAddress, GetAllocator, ReplaceWith, TakeIn};
+use oxc_allocator::{Address, ArenaRow, ArenaVec, GetAddress, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitMut};
 use oxc_diagnostics::OxcDiagnostic;
@@ -560,7 +560,7 @@ impl<'a> ObjectRestSpread<'a> {
         }
 
         let span = obj_expr.span;
-        let mut call_expr: Option<ArenaBox<'a, CallExpression<'a>>> = None;
+        let mut call_expr: Option<ArenaRow<'a, CallExpression<'a>>> = None;
         let mut props = ArenaVec::with_capacity_in(obj_expr.properties.len(), ctx);
 
         for prop in obj_expr.properties.drain(..) {
@@ -582,11 +582,11 @@ impl<'a> ObjectRestSpread<'a> {
     }
 
     fn make_object_spread(
-        expr: Option<ArenaBox<'a, CallExpression<'a>>>,
+        expr: Option<ArenaRow<'a, CallExpression<'a>>>,
         props: &mut ArenaVec<'a, ObjectPropertyKind<'a>>,
         spread: Option<Expression<'a>>,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, CallExpression<'a>> {
+    ) -> ArenaRow<'a, CallExpression<'a>> {
         let has_proto = expr.is_some()
             && props.iter().any(|prop| {
                 matches!(prop, ObjectPropertyKind::ObjectProperty(_))
@@ -943,7 +943,7 @@ impl<'a> ObjectRestSpread<'a> {
         kind: VariableDeclarationKind,
         binding_kind: VariableDeclarationKind,
         pat: &mut BindingPattern<'a>,
-        default: Option<ArenaBox<'a, Expression<'a>>>,
+        default: Option<ArenaRow<'a, Expression<'a>>>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Statement<'a> {

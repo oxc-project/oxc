@@ -1,6 +1,6 @@
 use rustc_hash::FxHashSet;
 
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, BitSet};
+use oxc_allocator::{Allocator, ArenaRow, ArenaVec, BitSet};
 use oxc_ast::ast::{Comment, Program, VariableDeclaration};
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
@@ -113,7 +113,7 @@ pub struct BodyFrame<'a> {
     pub this_initialized_at: Option<u32>,
 
     pub annex_b_functions: IdentHashSet<'a>,
-    pub iife_vars: Option<ArenaBox<'a, VariableDeclaration<'a>>>,
+    pub iife_vars: Option<ArenaRow<'a, VariableDeclaration<'a>>>,
 }
 
 impl BodyFrame<'_> {

@@ -79,7 +79,7 @@ impl<'a> StandardDecoratorState<'a> {
         *ctx.scoping_mut().symbol_flags_mut(outer.symbol_id) = SymbolFlags::BlockScopedVariable;
 
         class.r#type = ClassType::ClassExpression;
-        let class_expr = Expression::ClassExpression(class.take_in_box(ctx));
+        let class_expr = Expression::ClassExpression(class.take_in_row(ctx));
         let new_stmt = create_let_declaration(&inner, class_expr, SPAN, ctx);
         let outer_stmt =
             create_let_declaration(&outer, inner.create_read_expression(ctx), SPAN, ctx);

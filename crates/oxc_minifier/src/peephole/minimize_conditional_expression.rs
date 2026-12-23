@@ -154,7 +154,7 @@ impl<'a> PeepholeOptimizations {
             _ => None,
         };
         if let Some((inner, operator)) = logical {
-            let mut logical = inner.take_in_box(ctx);
+            let mut logical = inner.take_in_row(ctx);
             logical.span = expr.span;
             let test = expr.test.take_in(ctx);
             ctx.replace_expression_with(&mut logical.left, |left, ctx| {

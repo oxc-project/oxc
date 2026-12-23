@@ -2,7 +2,7 @@
 
 use std::ops::ControlFlow;
 
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::BindingRestElement;
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::node::GetNodeId;
@@ -230,13 +230,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         parse_element: E,
         parse_rest: R,
         rest_last_diagnostic: D,
-    ) -> (ArenaVec<'a, A>, Option<ArenaBox<'a, BindingRestElement<'a>>>)
+    ) -> (ArenaVec<'a, A>, Option<ArenaRow<'a, BindingRestElement<'a>>>)
     where
         E: Fn(&mut Self) -> A,
-        R: Fn(&mut Self) -> ArenaBox<'a, BindingRestElement<'a>>,
+        R: Fn(&mut Self) -> ArenaRow<'a, BindingRestElement<'a>>,
         D: Fn(Span) -> ParserDiagnostic<'a>,
     {
-        let mut rest: Option<ArenaBox<'a, BindingRestElement<'a>>> = None;
+        let mut rest: Option<ArenaRow<'a, BindingRestElement<'a>>> = None;
         let mut first = true;
         let list = self.collect_list(|p| {
             loop {

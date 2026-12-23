@@ -89,7 +89,7 @@ pub(super) fn generate_walk(schema: &Schema, config: &WalkConfig) -> TokenStream
         use std::{cell::Cell, marker::PhantomData};
 
         ///@@line_break
-        use oxc_allocator::{ArenaBox, ArenaVec};
+        use oxc_allocator::{ArenaRow, ArenaVec};
         use oxc_ast::ast::*;
         use oxc_syntax::scope::ScopeId;
 
@@ -626,9 +626,9 @@ fn collect_inherited_patterns(
 /// Generate a type signature without lifetimes.
 ///
 /// Matches the JS behavior: `rawTypeName.replace(/<'a>/g, "").replace(/<'a, ?/g, "<")`
-/// e.g. `ArenaBox<'a, TSTypeAnnotation<'a>>` -> `ArenaBox<TSTypeAnnotation>`
+/// e.g. `ArenaRow<'a, TSTypeAnnotation<'a>>` -> `ArenaRow<TSTypeAnnotation>`
 /// e.g. `ArenaVec<'a, Statement<'a>>` -> `ArenaVec<Statement>`
-/// e.g. `Option<ArenaBox<'a, FunctionBody<'a>>>` -> `Option<ArenaBox<FunctionBody>>`
+/// e.g. `Option<ArenaRow<'a, FunctionBody<'a>>>` -> `Option<ArenaRow<FunctionBody>>`
 fn ty_no_lifetime(type_def: &TypeDef, schema: &Schema) -> TokenStream {
     match type_def {
         TypeDef::Struct(s) => {
@@ -645,7 +645,7 @@ fn ty_no_lifetime(type_def: &TypeDef, schema: &Schema) -> TokenStream {
         }
         TypeDef::Box(b) => {
             let inner = ty_no_lifetime(b.inner_type(schema), schema);
-            quote!(ArenaBox<#inner>)
+            quote!(ArenaRow<#inner>)
         }
         TypeDef::Vec(v) => {
             let inner = ty_no_lifetime(v.inner_type(schema), schema);
