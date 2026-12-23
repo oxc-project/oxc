@@ -331,13 +331,11 @@ function convertRule(rule: Rule, afterHooksState: AfterHooksState) {
     }
     debugAssertIsNonNull(visitor);
 
-    const eslintFileContext = Object.getPrototypeOf(eslintContext);
-
     // If this rule has an `after` hook, check if `sourceCode` has changed.
     // If it has, this is first rule with an `after` hook to run on this file.
     // If any `after` hooks were not run at end of last file, run them now.
     if (setupAfterHook !== null) {
-      const { sourceCode } = eslintFileContext;
+      const { sourceCode } = eslintContext;
       if (afterHooksState.sourceCode !== sourceCode) {
         afterHooksState.sourceCode = sourceCode;
 
@@ -348,15 +346,21 @@ function convertRule(rule: Rule, afterHooksState: AfterHooksState) {
       }
     }
 
-    // Copy properties from ESLint's context object to `context`.
-    // ESLint's context object is an object of form `{ id, options, report }`, with all other properties
-    // and methods on another object which is its prototype.
+    // Copy `id`, `options` and `report` from ESLint's context object to `context`, and chain
+    // the host's context object into the prototype chain of `context`.
+    // ESLint's context object has own `id`, `options` and `report` properties, with all other
+    // properties and methods on another object which is its prototype. But that layout is an
+    // implementation detail of ESLint - other host linters (e.g. Rslint) pass a plain object
+    // with all properties as own properties. Using the received context itself as the prototype
+    // for `context` works with either layout, since the own `id`, `options` and `report`
+    // properties defined below shadow the same-named properties of the host's context,
+    // and all other properties are inherited from it.
     Object.defineProperties(context, {
       id: { value: eslintContext.id },
       options: { value: eslintContext.options },
       report: { value: eslintContext.report },
     });
-    Object.setPrototypeOf(context, eslintFileContext);
+    Object.setPrototypeOf(context, eslintContext);
 
     // If `before` hook returns `false`, skip traversal by returning an empty object as visitor
     if (beforeHook !== null) {
@@ -367,7 +371,7 @@ function convertRule(rule: Rule, afterHooksState: AfterHooksState) {
     // If there's an `after` hook, call `setupAfterHook` with the `Program` node of the current file.
     // Schedule a microtask to run `after` hooks functions, if one hasn't already been scheduled.
     if (setupAfterHook !== null) {
-      setupAfterHook(eslintFileContext.sourceCode.ast);
+      setupAfterHook(eslintContext.sourceCode.ast);
       if (afterHooksState.resetIsScheduled === false) afterHooksState.scheduleReset();
     }
 
@@ -377,7 +381,7 @@ function convertRule(rule: Rule, afterHooksState: AfterHooksState) {
 }
 
 // File context object. Used as prototype for `Context` objects for each rule during `createOnce` call.
-// When running the rules, ESLint's `context` object's prototype is switched in as prototype for `Context` objects.
+// When running the rules, the host linter's rule context object is switched in as prototype for `Context` objects.
 //
 // Only `extends` method is available in `createOnce`, so only that is implemented here.
 // All other getters/methods throw, same as they do in main implementation.
