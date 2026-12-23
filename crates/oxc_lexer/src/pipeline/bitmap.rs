@@ -190,15 +190,6 @@ impl<'a> Bitmap<'a> {
         }
         out
     }
-
-    #[cpu_multiversion]
-    #[inline(always)]
-    pub(super) fn any(self, block_count: usize, _cpu: impl Cpu) -> bool {
-        // One test per 16 blocks keeps the scan cheap when no block has a misc byte.
-        let (runs, rest) = self.0[..block_count].as_chunks::<16>();
-        runs.iter().any(|run| run.iter().fold(0, |acc, block| acc | block.get()) != 0)
-            || rest.iter().any(|block| block.get() != 0)
-    }
 }
 
 /// The 64 bits from i on, given the block of bit i and the one after it.
