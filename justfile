@@ -153,7 +153,7 @@ ast:
 
 # `oxc_lexer` has 3 implementations:
 #
-# - AVX2, on x86_64 with `avx2` + `bmi2` + `popcnt`
+# - AVX2, on x86_64 with `avx2` + `bmi1` + `bmi2` + `lzcnt` + `popcnt`
 # - Neon, on aarch64 (every aarch64 target with `std` enables `neon`)
 # - Generic, everywhere else
 #

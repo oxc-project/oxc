@@ -81,10 +81,11 @@ impl<'a> ClassProperties<'a> {
         replacer.visit_statements(stmts);
 
         let scope_flags = outer_scope_strict_flag | ScopeFlags::Function | ScopeFlags::Arrow;
-        *ctx.scoping_mut().scope_flags_mut(scope_id) = scope_flags;
+        let flags = ctx.scoping_mut().scope_flags_mut(scope_id);
+        *flags = scope_flags | (*flags & ScopeFlags::DirectEval);
 
         let outer_scope_id = ctx.current_scope_id();
-        ctx.scoping_mut().change_scope_parent_id(scope_id, Some(outer_scope_id));
+        ctx.scoping.move_scope(scope_id, outer_scope_id);
 
         wrap_statements_in_arrow_function_iife(stmts.take_in(ctx), scope_id, block.span, ctx)
     }

@@ -1,6 +1,6 @@
 //! Types representing CPU feature sets, used to choose between SIMD and generic implementations.
 //!
-//! - [`Avx2`]: x86_64 with AVX2, BMI2 and POPCNT.
+//! - [`Avx2`]: x86_64 with AVX2, BMI1, BMI2, LZCNT and POPCNT.
 //! - [`Neon`]: Little-endian aarch64 with Neon.
 //! - [`Simd128`]: wasm32 with SIMD128.
 //! - [`Generic`]: No SIMD.
@@ -198,14 +198,20 @@ enum Dispatch {
 ///
 /// [`detect`]: Self::detect
 //
-// x86_64 without all of AVX2, BMI2 and POPCNT features enabled at compile time is
-// the only circumstance in which runtime feature detection is necessary,
+// x86_64 without all of AVX2, BMI1, BMI2, LZCNT and POPCNT features enabled at compile time
+// is the only circumstance in which runtime feature detection is necessary,
 // and the only case where `DynCpu` has more than 1 inhabited variant, so isn't a ZST.
 // `Neon` and `Simd128` are uninhabited, so `Generic` (0) and `Avx2` (1) are the only
 // usable variants, making this type equivalent to a `bool`.
 #[cfg(all(
     target_arch = "x86_64",
-    not(all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"))
+    not(all(
+        target_feature = "avx2",
+        target_feature = "bmi1",
+        target_feature = "bmi2",
+        target_feature = "lzcnt",
+        target_feature = "popcnt"
+    ))
 ))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)] // So `detect` can transmute it to/from `AtomicI8`
@@ -218,7 +224,13 @@ pub enum DynCpu {
 
 #[cfg(all(
     target_arch = "x86_64",
-    not(all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"))
+    not(all(
+        target_feature = "avx2",
+        target_feature = "bmi1",
+        target_feature = "bmi2",
+        target_feature = "lzcnt",
+        target_feature = "popcnt"
+    ))
 ))]
 const _: () = assert!(size_of::<DynCpu>() == 1);
 
@@ -232,14 +244,20 @@ const _: () = assert!(size_of::<DynCpu>() == 1);
 /// [`detect`]: Self::detect
 //
 // Runtime feature detection is not required for either:
-// - x86_64 with AVX2, BMI2 and POPCNT all enabled at compile time
+// - x86_64 with AVX2, BMI1, BMI2, LZCNT and POPCNT all enabled at compile time
 // - any architecture other than x86_64
 //
 // Only one variant of `DynCpu` is inhabited, so we use standard Rust repr (no `#[repr(u8)]`)
 // so that `DynCpu` is a ZST.
 #[cfg(not(all(
     target_arch = "x86_64",
-    not(all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"))
+    not(all(
+        target_feature = "avx2",
+        target_feature = "bmi1",
+        target_feature = "bmi2",
+        target_feature = "lzcnt",
+        target_feature = "popcnt"
+    ))
 )))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum DynCpu {
@@ -251,7 +269,13 @@ pub enum DynCpu {
 
 #[cfg(not(all(
     target_arch = "x86_64",
-    not(all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"))
+    not(all(
+        target_feature = "avx2",
+        target_feature = "bmi1",
+        target_feature = "bmi2",
+        target_feature = "lzcnt",
+        target_feature = "popcnt"
+    ))
 )))]
 const _: () = assert!(size_of::<DynCpu>() == 0);
 
@@ -461,7 +485,8 @@ impl Debug for Simd128 {
 /// - Little-endian aarch64 with Neon enabled.
 ///   Every aarch64 target with `std` enables Neon by default,
 ///   so in practice this applies to all little-endian aarch64 builds.
-/// - x86_64 with AVX2, BMI2 and POPCNT all enabled, e.g. with `-C target-cpu=x86-64-v3`.
+/// - x86_64 with AVX2, BMI1, BMI2, LZCNT and POPCNT all enabled,
+///   e.g. with `-C target-cpu=x86-64-v3`.
 /// - wasm32 with SIMD128 enabled, with `-C target-feature=+simd128`.
 ///
 /// The SIMD feature set is always available there, so the generic code would never run.
@@ -476,7 +501,13 @@ pub struct Generic(
         not(any(
             all(
                 target_arch = "x86_64",
-                all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt")
+                all(
+                    target_feature = "avx2",
+                    target_feature = "bmi1",
+                    target_feature = "bmi2",
+                    target_feature = "lzcnt",
+                    target_feature = "popcnt"
+                )
             ),
             all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
             all(target_arch = "wasm32", target_feature = "simd128")
@@ -494,7 +525,13 @@ unsafe impl CpuPrivate for Generic {
         not(any(
             all(
                 target_arch = "x86_64",
-                all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt")
+                all(
+                    target_feature = "avx2",
+                    target_feature = "bmi1",
+                    target_feature = "bmi2",
+                    target_feature = "lzcnt",
+                    target_feature = "popcnt"
+                )
             ),
             all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
             all(target_arch = "wasm32", target_feature = "simd128")
@@ -514,10 +551,17 @@ impl Debug for Generic {
 
 /// Feature set to use without detecting the CPU's features.
 ///
-/// AVX2, BMI2 and POPCNT are enabled at compile time, which guarantees that they're available.
+/// AVX2, BMI1, BMI2, LZCNT and POPCNT are enabled at compile time, which guarantees
+/// that they're available.
 #[cfg(all(
     target_arch = "x86_64",
-    all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt")
+    all(
+        target_feature = "avx2",
+        target_feature = "bmi1",
+        target_feature = "bmi2",
+        target_feature = "lzcnt",
+        target_feature = "popcnt"
+    )
 ))]
 pub const BASELINE: Avx2 = Avx2(());
 
@@ -539,7 +583,13 @@ pub const BASELINE: Simd128 = Simd128(());
 #[cfg(not(any(
     all(
         target_arch = "x86_64",
-        all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt")
+        all(
+            target_feature = "avx2",
+            target_feature = "bmi1",
+            target_feature = "bmi2",
+            target_feature = "lzcnt",
+            target_feature = "popcnt"
+        )
     ),
     all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
     all(target_arch = "wasm32", target_feature = "simd128")

@@ -18,7 +18,7 @@ use oxc_allocator::ArenaVec;
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_data_structures::stack::SparseStack;
 use oxc_span::SPAN;
-use oxc_syntax::scope::ScopeId;
+use oxc_syntax::{scope::ScopeId, symbol::SymbolFlags};
 use oxc_traverse::{Ancestor, BoundIdentifier, ast_operations::GatherNodeParts};
 
 use crate::context::TraverseCtx;
@@ -58,20 +58,24 @@ impl<'a> VarDeclarationsStore<'a> {
     }
 
     /// Scope of a lexical declaration inserted into the current statement list.
-    pub(crate) fn block_scope_id(&self, ctx: &TraverseCtx<'a>) -> ScopeId {
-        if self.parameter_depth == 0 {
-            ctx.current_block_scope_id()
-        } else {
-            Self::enclosing_body_scope_id(ctx, true)
-        }
+    pub(crate) fn block_scope_id(ctx: &TraverseCtx<'a>) -> ScopeId {
+        Self::enclosing_body_scope_id(ctx, true)
     }
 
     // Parameters enter the function scope before its body can receive declarations.
     // Find the nearest enclosing body, skipping any nested parameter lists.
     fn enclosing_body_scope_id(ctx: &TraverseCtx<'a>, lexical: bool) -> ScopeId {
+        let mut in_switch_consequent = false;
         ctx.ancestors()
             .find_map(|ancestor| match ancestor {
                 Ancestor::BlockStatementBody(block) if lexical => block.scope_id().get(),
+                Ancestor::SwitchCaseConsequent(_) if lexical => {
+                    in_switch_consequent = true;
+                    None
+                }
+                Ancestor::SwitchStatementCases(switch) if in_switch_consequent => {
+                    switch.scope_id().get()
+                }
                 Ancestor::FunctionBody(function) => function.scope_id().get(),
                 Ancestor::ArrowFunctionExpressionBody(arrow) => arrow.scope_id().get(),
                 Ancestor::StaticBlockBody(block) => block.scope_id().get(),
@@ -111,6 +115,13 @@ impl<'a> VarDeclarationsStore<'a> {
         self.insert_var_binding_pattern(pattern, Some(init), ast);
     }
 
+    /// Create a new UID based on `name`, bound in the scope of a `var` inserted into
+    /// the current statement list.
+    fn generate_uid_var(name: &str, ctx: &mut TraverseCtx<'a>) -> BoundIdentifier<'a> {
+        let scope_id = ctx.state.var_declarations.var_scope_id(ctx);
+        ctx.generate_uid(name, scope_id, SymbolFlags::FunctionScopedVariable)
+    }
+
     /// Create a new UID based on `name`, add a `var` declaration to be inserted at the top of
     /// the current enclosing statement block, and return the [`BoundIdentifier`].
     ///
@@ -118,7 +129,7 @@ impl<'a> VarDeclarationsStore<'a> {
     /// `ctx.state.var_declarations` while also passing `ctx`.
     #[inline]
     pub fn create_uid_var(name: &str, ctx: &mut TraverseCtx<'a>) -> BoundIdentifier<'a> {
-        let binding = ctx.generate_uid_in_current_hoist_scope(name);
+        let binding = Self::generate_uid_var(name, ctx);
         ctx.state.var_declarations.insert_var(&binding, &ctx.ast);
         binding
     }
@@ -135,7 +146,7 @@ impl<'a> VarDeclarationsStore<'a> {
         expression: Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> BoundIdentifier<'a> {
-        let binding = ctx.generate_uid_in_current_hoist_scope(name);
+        let binding = Self::generate_uid_var(name, ctx);
         ctx.state.var_declarations.insert_var_with_init(&binding, expression, &ctx.ast);
         binding
     }
@@ -150,7 +161,9 @@ impl<'a> VarDeclarationsStore<'a> {
         node: &N,
         ctx: &mut TraverseCtx<'a>,
     ) -> BoundIdentifier<'a> {
-        let binding = ctx.generate_uid_in_current_hoist_scope_based_on_node(node);
+        let scope_id = ctx.state.var_declarations.var_scope_id(ctx);
+        let binding =
+            ctx.generate_uid_based_on_node(node, scope_id, SymbolFlags::FunctionScopedVariable);
         ctx.state.var_declarations.insert_var(&binding, &ctx.ast);
         binding
     }

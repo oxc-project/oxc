@@ -15,7 +15,10 @@ use crate::{
     common::helper_loader::{Helper, helper_call_expr},
     context::TraverseCtx,
     decorator::standard::StandardDecoratorState,
-    utils::ast_builder::{create_assignment, create_new_weakset, create_variable_declaration},
+    utils::{
+        ast_builder::{create_assignment, create_new_weakset, create_variable_declaration},
+        class_binding::rebind_references_moved_out_of_class,
+    },
 };
 
 use super::{
@@ -764,6 +767,11 @@ impl<'a> ClassProperties<'a> {
         // Insert computed key initializers.
         // They move out of the class, into the scope containing the class expression.
         ctx.move_scopes_of_expressions(&self.insert_before, ctx.current_scope_id());
+        if let Some(class_name) = &class_details.bindings.name {
+            for expr in &self.insert_before {
+                rebind_references_moved_out_of_class(expr, class_name, ctx);
+            }
+        }
         exprs.extend(self.insert_before.drain(..));
 
         // Insert class + static property assignments + static blocks

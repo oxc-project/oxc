@@ -28,6 +28,8 @@
 //! * Babel plugin implementation: <https://github.com/babel/babel/tree/v7.26.2/packages/babel-plugin-transform-nullish-coalescing-operator>
 //! * Nullish coalescing TC39 proposal: <https://github.com/tc39-transfer/proposal-nullish-coalescing>
 
+use std::slice;
+
 use oxc_allocator::{ArenaBox, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_semantic::{ScopeFlags, SymbolFlags};
@@ -113,7 +115,13 @@ impl<'a> NullishCoalescingOperator {
             matches!(ctx.ancestor(0), Ancestor::FormalParameterInitializer(_));
 
         let current_scope_id = if is_parent_formal_parameter {
-            ctx.create_child_scope_of_current(ScopeFlags::Arrow | ScopeFlags::Function)
+            // Both operands are moved into the arrow function
+            let scope_id = ctx.insert_scope_below_expression(
+                &logical_expr.left,
+                ScopeFlags::Arrow | ScopeFlags::Function,
+            );
+            ctx.move_scopes_of_expressions(slice::from_ref(&logical_expr.right), scope_id);
+            scope_id
         } else {
             ctx.state.var_declarations.var_scope_id(ctx)
         };

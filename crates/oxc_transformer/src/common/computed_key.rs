@@ -4,7 +4,10 @@ use oxc_ast::ast::Expression;
 use oxc_semantic::SymbolFlags;
 use oxc_span::SPAN;
 
-use crate::{context::TraverseCtx, utils::ast_builder::create_assignment};
+use crate::{
+    common::var_declarations::VarDeclarationsStore, context::TraverseCtx,
+    utils::ast_builder::create_assignment,
+};
 
 /// Check if temp var is required for `key`.
 ///
@@ -61,7 +64,7 @@ pub fn create_computed_key_temp_var<'a>(
     key: Expression<'a>,
     ctx: &mut TraverseCtx<'a>,
 ) -> (/* assignment */ Expression<'a>, /* identifier */ Expression<'a>) {
-    let outer_scope_id = ctx.state.var_declarations.block_scope_id(ctx);
+    let outer_scope_id = VarDeclarationsStore::block_scope_id(ctx);
     let binding =
         ctx.generate_uid_based_on_node(&key, outer_scope_id, SymbolFlags::BlockScopedVariable);
 

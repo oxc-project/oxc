@@ -1,6 +1,13 @@
 use oxc_simd::{Simd128, Vec128, Vec256, cpu_version};
 
-use crate::{pipeline::chunk::movemask64, token::tk};
+use crate::{
+    options::LexOptions,
+    pipeline::{
+        chunk::movemask64,
+        find::{JSX_OPENERS, OPENERS},
+    },
+    token::tk,
+};
 
 use super::{
     Planes,
@@ -17,6 +24,7 @@ struct Luts {
     punct_lo: Vec128<Simd128>,
     punct_hi: Vec128<Simd128>,
     punct_kinds: Vec256<Simd128>,
+    openers: Vec128<Simd128>,
     nibble: Vec128<Simd128>,
     word_mask: Vec128<Simd128>,
     ws_mask: Vec128<Simd128>,
@@ -34,14 +42,22 @@ struct Classified {
     not_kwinit: Vec128<Simd128>,
     opch: Vec128<Simd128>,
     misc: Vec128<Simd128>,
+    opener: Vec128<Simd128>,
     kind: Vec128<Simd128>,
 }
 
 /// The Neon kernel with movemasks, and its tables: swizzle zeroes an index of 16 or more like TBL.
 #[cpu_version(Simd128)]
 #[inline(never)]
-pub(super) fn classify_simd128(ts: bool, src: &[[u8; 64]], n: usize, out: Planes, cpu: Simd128) {
-    let mrg_lo = if ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
+pub(super) fn classify_simd128(
+    options: &LexOptions,
+    src: &[[u8; 64]],
+    n: usize,
+    out: Planes,
+    cpu: Simd128,
+) {
+    let mrg_lo = if options.ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
+    let openers = if options.jsx { JSX_OPENERS.lut } else { OPENERS.lut };
     let l = Luts {
         wb_lo: WORD_LUTS.lo.read(cpu),
         wb_hi: WORD_HI_SIMD128.read(cpu),
@@ -50,6 +66,7 @@ pub(super) fn classify_simd128(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
         punct_lo: PUNCT_HASH_LO.read(cpu),
         punct_hi: PUNCT_HASH_HI_NEON.read(cpu),
         punct_kinds: PUNCT_HASH_KINDS_NEON.read(cpu),
+        openers: openers.read(cpu),
         nibble: Vec128::splat(0x0f, cpu),
         word_mask: Vec128::splat(WORD_MASK, cpu),
         ws_mask: Vec128::splat(WS_MASK, cpu),
@@ -72,6 +89,7 @@ pub(super) fn classify_simd128(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
         digit,
         dot,
         misc,
+        opener,
         kinds: kind,
     } = out;
     for b in 0..nb_ceil {
@@ -96,6 +114,7 @@ pub(super) fn classify_simd128(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
         kwinit[b] = !movemask64(c0.not_kwinit, c1.not_kwinit, c2.not_kwinit, c3.not_kwinit);
         opch[b] = movemask64(c0.opch, c1.opch, c2.opch, c3.opch);
         misc[b] = movemask64(c0.misc, c1.misc, c2.misc, c3.misc);
+        opener[b] = movemask64(c0.opener, c1.opener, c2.opener, c3.opener);
 
         let wprev = (wordm << 1) | cw;
         let sprev = (wsm << 1) | cs;
@@ -105,7 +124,7 @@ pub(super) fn classify_simd128(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
         st[b] = !((wsm & sprev) | (wordm & wprev));
     }
     // Zero PAD bytes classify as a token start, which would mint spurious tokens past n.
-    mask_tail([st, word, kwinit, opch, digit, dot, misc], n);
+    mask_tail([st, word, kwinit, opch, digit, dot, misc, opener], n);
 }
 
 #[cpu_version(Simd128)]
@@ -137,6 +156,7 @@ fn chunk(v: Vec128<Simd128>, l: &Luts) -> Classified {
         opch: t.saturating_add_u8(0x7c),
         // The top bits of v and tb are non-ASCII and VT/FF
         misc: v.eq_u8(b'#') | v.eq_u8(b'\\') | v | tb,
+        opener: l.openers.shuffle_u8s(lo).eq_u8(v),
         kind,
     }
 }

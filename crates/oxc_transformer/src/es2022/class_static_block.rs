@@ -50,7 +50,7 @@ use oxc_str::{JSStr, Str};
 use oxc_syntax::{
     operator::{BinaryOperator, LogicalOperator},
     scope::{ScopeFlags, ScopeId},
-    symbol::{SymbolFlags, SymbolId},
+    symbol::SymbolFlags,
 };
 use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
 use rustc_hash::FxHashMap;
@@ -58,6 +58,7 @@ use rustc_hash::FxHashMap;
 use crate::{
     common::class_lowering::ClassLowering,
     common::helper_loader::{Helper, helper_call_expr},
+    common::var_declarations::VarDeclarationsStore,
     context::TraverseCtx,
     state::TransformState,
     utils::{
@@ -65,6 +66,7 @@ use crate::{
             create_assignment, take_literal_property_key, wrap_expression_in_arrow_function_iife,
             wrap_statements_in_arrow_function_iife,
         },
+        class_binding::rebind_class_references,
         class_name::contextual_class_name,
     },
 };
@@ -508,8 +510,7 @@ impl<'a> ClassStaticBlock<'a> {
         let outer_symbol = id.symbol_id();
         let inner =
             ctx.generate_spanned_binding(id.name, id.span, class.scope_id(), SymbolFlags::Class);
-        ClassBindingRebinder { outer_symbol, inner_symbol: inner.symbol_id, ctx }
-            .visit_class(&class);
+        rebind_class_references(&class, outer_symbol, inner.symbol_id, ctx);
         *ctx.scoping_mut().symbol_flags_mut(outer_symbol) = SymbolFlags::BlockScopedVariable;
         class.id = Some(inner.create_spanned_binding_identifier(id.span, ctx));
         class.r#type = ClassType::ClassExpression;
@@ -752,28 +753,6 @@ impl<'a> ClassStaticBlock<'a> {
             .is_some_and(|value| value.get_inner_expression().is_anonymous_function_definition())
     }
 
-    /// Scope of the statement list into which the declarations store inserts temporaries.
-    fn declaration_scope_id(ctx: &TraverseCtx<'a>) -> ScopeId {
-        let mut in_switch_consequent = false;
-        ctx.ancestors()
-            .find_map(|ancestor| match ancestor {
-                Ancestor::ProgramBody(program) => program.scope_id().get(),
-                Ancestor::BlockStatementBody(block) => block.scope_id().get(),
-                Ancestor::StaticBlockBody(block) => block.scope_id().get(),
-                Ancestor::SwitchCaseConsequent(_) => {
-                    in_switch_consequent = true;
-                    None
-                }
-                Ancestor::SwitchStatementCases(switch) if in_switch_consequent => {
-                    switch.scope_id().get()
-                }
-                Ancestor::FunctionBody(function) => function.scope_id().get(),
-                Ancestor::ArrowFunctionExpressionBody(arrow) => arrow.scope_id().get(),
-                _ => None,
-            })
-            .expect("an enclosing statement list")
-    }
-
     fn property_name(key: &mut PropertyKey<'a>, ctx: &mut TraverseCtx<'a>) -> InferredName<'a> {
         let name = match key {
             PropertyKey::PrivateIdentifier(ident) => {
@@ -799,10 +778,11 @@ impl<'a> ClassStaticBlock<'a> {
             ArenaVec::from_value_in(Argument::from(value), ctx),
             ctx,
         );
-        // Parameter patterns have no statement list. Their declarations are emitted into
-        // the surrounding body, so the symbol must belong to that same scope.
-        let scope_id = Self::declaration_scope_id(ctx);
-        let binding = ctx.generate_uid("key", scope_id, SymbolFlags::BlockScopedVariable);
+        let binding = ctx.generate_uid(
+            "key",
+            VarDeclarationsStore::block_scope_id(ctx),
+            SymbolFlags::BlockScopedVariable,
+        );
         ctx.state.var_declarations.insert_let(&binding, None, &ctx.ast);
         *key = PropertyKey::from(create_assignment(&binding, value, SPAN, ctx));
         InferredName::Computed(binding)
@@ -915,15 +895,7 @@ impl<'a> ClassStaticBlock<'a> {
         returns_class: bool,
         ctx: &mut TraverseCtx<'a>,
     ) -> (BoundIdentifier<'a>, Expression<'a>) {
-        let declaration_scope = Self::declaration_scope_id(ctx);
-        let hoist_scope = ctx
-            .scoping()
-            .scope_ancestors(declaration_scope)
-            .find(|scope_id| ctx.scoping().scope_flags(*scope_id).is_var())
-            .expect("an enclosing hoist scope");
-        let binding =
-            ctx.generate_uid("staticBlock", hoist_scope, SymbolFlags::FunctionScopedVariable);
-        ctx.state.var_declarations.insert_var(&binding, &ctx.ast);
+        let binding = VarDeclarationsStore::create_uid_var("staticBlock", ctx);
         if returns_class {
             expressions.push(Expression::new_this_expression(SPAN, ctx));
         }
@@ -1000,8 +972,11 @@ impl<'a> ClassStaticBlock<'a> {
 
         // Re-use the static block's scope for the arrow function.
         // Always strict mode since we're in a class.
-        *ctx.scoping_mut().scope_flags_mut(scope_id) =
-            ScopeFlags::Function | ScopeFlags::Arrow | ScopeFlags::StrictMode;
+        let flags = ctx.scoping_mut().scope_flags_mut(scope_id);
+        *flags = ScopeFlags::Function
+            | ScopeFlags::Arrow
+            | ScopeFlags::StrictMode
+            | (*flags & ScopeFlags::DirectEval);
         wrap_statements_in_arrow_function_iife(stmts.take_in(ctx), scope_id, block.span, ctx)
     }
 
@@ -1020,12 +995,6 @@ impl<'a> ClassStaticBlock<'a> {
 
         expr
     }
-}
-
-struct ClassBindingRebinder<'a, 'ctx> {
-    outer_symbol: SymbolId,
-    inner_symbol: SymbolId,
-    ctx: &'ctx mut TraverseCtx<'a>,
 }
 
 #[derive(Default)]
@@ -1075,15 +1044,6 @@ impl<'a> Visit<'a> for ContainsSuspension {
     }
     fn visit_function(&mut self, _function: &Function<'a>, _flags: ScopeFlags) {}
     fn visit_arrow_function_expression(&mut self, _arrow: &ArrowFunctionExpression<'a>) {}
-}
-
-impl<'a> Visit<'a> for ClassBindingRebinder<'a, '_> {
-    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
-        let reference_id = ident.reference_id();
-        if self.ctx.scoping().get_reference(reference_id).symbol_id() == Some(self.outer_symbol) {
-            self.ctx.rebind_reference(reference_id, ident.name, self.inner_symbol);
-        }
-    }
 }
 
 /// Store of private identifier keys matching `#_` or `#_[1-9]...`.
