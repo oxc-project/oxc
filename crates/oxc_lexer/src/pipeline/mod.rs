@@ -16,6 +16,7 @@ mod kinds;
 mod lanes;
 mod lex;
 mod lexer;
+mod masks;
 mod misc;
 mod operators;
 mod planes;

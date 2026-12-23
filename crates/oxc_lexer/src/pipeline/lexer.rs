@@ -15,7 +15,7 @@ use crate::pipeline::{
     bitmap::SPARE_BLOCKS,
     carve::carve,
     classify::classify,
-    coalesce::{BATCH_SLOTS, coalesce},
+    coalesce::coalesce,
     compress::{STAGE_CAP, compress, lanes_post},
     kinds::Kinds,
     lex::{Lex, LexState},
@@ -26,8 +26,6 @@ use crate::pipeline::{
 
 pub struct Lexer {
     planes: OwnedPlanes,
-    kw_candidates: Box<[u32; BATCH_SLOTS]>,
-    events: Box<[u32; BATCH_SLOTS]>,
     stage_pos: Box<[u32; STAGE_CAP]>,
     stage_kind: Box<[u8; STAGE_CAP]>,
     pub(super) state: LexState,
@@ -61,8 +59,6 @@ impl Lexer {
     pub(crate) fn new_with_cpu(cpu: DynCpu) -> Lexer {
         Lexer {
             planes: OwnedPlanes::default(),
-            kw_candidates: boxed_array![0; BATCH_SLOTS],
-            events: boxed_array![0; BATCH_SLOTS],
             stage_pos: boxed_array![0; STAGE_CAP],
             stage_kind: boxed_array![0; STAGE_CAP],
             state: LexState::new(cpu),
@@ -129,7 +125,7 @@ impl Lexer {
         }
         let escaped_ident_count = misc_pre(lex, &mut self.state, cpu);
         carve(lex, &mut self.state, cpu);
-        coalesce(lex, &mut self.kw_candidates, &mut self.events, &mut self.state, cpu);
+        coalesce(lex, &mut self.state, cpu);
         if self.state.disambiguate.html_comment_met && !self.state.html_comments && !options.jsx {
             return None;
         }
