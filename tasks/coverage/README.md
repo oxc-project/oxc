@@ -1,17 +1,53 @@
 # Coverage tests
 
-Tools are tested against [test262], [babel] and [TypeScript] for conformance.
+Run these commands from the repository root.
 
-Clone the test repositories beforehand:
+## External suites
+
+Before running `just submodules` or unfiltered coverage, save any local changes
+in the ignored checkouts under `tasks/coverage/`. If a required suite is missing
+or empty, the [coverage loader](src/load.rs) can run `just submodules` automatically.
+The [setup script](../../.github/scripts/clone-parallel.mts) runs `git reset --hard`
+and `git clean -f` in **all five checkouts**, even when only one is missing.
+
+Run this command to fetch the pinned revisions and refresh the Babel transform fixtures.
 
 ```bash
 just submodules
 ```
 
+| Checkout under `tasks/coverage/` | Contents                                                                         |
+| -------------------------------- | -------------------------------------------------------------------------------- |
+| `test262/`                       | [ECMAScript conformance tests][test262]                                          |
+| `babel/`                         | [Babel][babel] parser and transform fixtures                                     |
+| `typescript/`                    | [TypeScript] cases and reference baselines                                       |
+| `estree-conformance/`            | [ESTree conformance fixtures](https://github.com/oxc-project/estree-conformance) |
+| `node-compat-table/`             | [Node.js compatibility data](https://github.com/compat-table/node-compat-table)  |
+
+Use `rg --no-ignore` to search the ignored suites for existing fixtures.
+This example lists Test262 cases for optional chaining.
+
+```bash
+rg --no-ignore --files tasks/coverage/test262/test | rg 'optional-chaining'
+```
+
+## Filtered runs
+
+After setup, select fixtures by path substring. A filtered parser run skips
+automatic setup but still reads the TypeScript reference baselines.
+
+```bash
+just conformance parser --filter oxc-10159.js
+```
+
+Check that `parser_misc` reports one passing [positive](misc/pass/oxc-10159.js)
+and one passing [negative](misc/fail/oxc-10159.js) case. A filter can match zero
+cases without an error. Filtered parser runs leave coverage reports unchanged.
+
 ## Development
 
 ```bash
-# full run
+# Default suites (just conformance). Use cargo coverage all to include runtime tests.
 cargo coverage
 
 # run a single tool against its supported conformance suites
@@ -19,16 +55,13 @@ cargo coverage parser
 cargo coverage transformer
 cargo coverage minifier
 
-# run in watch
-cargo watch -x 'coverage minifier'
-
-# filter for a file path
-cargo watch -x 'coverage minifier --filter filter-file-path'
+# Watch a filtered run
+just watch -- 'cargo coverage parser --filter oxc-10159.js'
 
 # find crash scene by turning off rayon and print out the test cases in serial
 cargo coverage --debug
 
-# Run after submodules are updated
+# Only when intentionally updating pinned suite revisions
 UPDATE_SNAPSHOT=1 just c
 ```
 

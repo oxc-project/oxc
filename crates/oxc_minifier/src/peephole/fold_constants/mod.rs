@@ -195,13 +195,9 @@ impl<'a> PeepholeOptimizations {
                         for prop in o.properties.drain(..) {
                             match &prop {
                                 ObjectPropertyKind::ObjectProperty(p)
-                                    if p.key.is_specific_literal_name("__proto__") =>
+                                    if Self::is_proto_setter(p) =>
                                 {
-                                    // Non-computed `__proto__` is being elided
-                                    // because it would set the prototype rather
-                                    // than become a regular property. The key is
-                                    // a static name with no refs, but the value
-                                    // subtree must be walked to drop its refs.
+                                    // Spread ignores the prototype. Only the value can contain refs.
                                     ctx.drop_expression(&p.value);
                                 }
                                 _ => {
@@ -229,15 +225,19 @@ impl<'a> PeepholeOptimizations {
         ctx.notice_change();
     }
 
+    // `{ __proto__: value }` sets the prototype. Shorthand `{ __proto__ }` creates an own property.
+    fn is_proto_setter(p: &ObjectProperty<'a>) -> bool {
+        !p.shorthand && p.key.is_specific_literal_name("__proto__")
+    }
+
     fn is_spread_inlineable_object_literal(
         e: &ObjectExpression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> bool {
         e.properties.iter().all(|p| match p {
             ObjectPropertyKind::SpreadProperty(_) => true,
-            // non-computed __proto__ property sets the prototype of the object instead
             ObjectPropertyKind::ObjectProperty(p) => {
-                !p.key.is_specific_literal_name("__proto__") || !p.value.may_have_side_effects(ctx)
+                !Self::is_proto_setter(p) || !p.value.may_have_side_effects(ctx)
             }
             // getters are evaluated when spreading
             // A method's `super` is bound to the object literal it was defined in, so moving a

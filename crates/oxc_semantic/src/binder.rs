@@ -174,6 +174,8 @@ impl<'a> Binder<'a> for Function<'a> {
             let mut includes = SymbolFlags::Function;
             if self.declare {
                 includes |= SymbolFlags::Ambient;
+            } else if self.body.is_none() {
+                includes |= SymbolFlags::FunctionOverloadSignature;
             }
             // A named function expression, so `check_redeclaration` can recognise its name binding
             // (e.g. `(function n(n) {})` - the parameter `n` is not a redeclaration of the name).
@@ -372,7 +374,7 @@ impl<'a> Binder<'a> for ImportNamespaceSpecifier<'a> {
 
 impl<'a> Binder<'a> for TSImportEqualsDeclaration<'a> {
     fn bind(&self, builder: &mut SemanticBuilder<'a>) {
-        declare_symbol_for_import_specifier(&self.id, false, builder);
+        declare_symbol_for_import_specifier(&self.id, self.import_kind.is_type(), builder);
     }
 }
 

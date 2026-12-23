@@ -205,11 +205,14 @@ impl<'a> IsolatedDeclarations<'a> {
     /// const a = 1;
     /// function b() {}
     /// ```
-    pub(crate) fn strip_export_keyword(stmts: &mut ArenaVec<'a, Statement<'a>>) {
+    pub(crate) fn strip_export_keyword(&self, stmts: &mut ArenaVec<'a, Statement<'a>>) {
         stmts.iter_mut().for_each(|stmt| {
             if let Statement::ExportDeclaration(_) = stmt {
                 stmt.replace_with(|stmt| {
                     let Statement::ExportDeclaration(decl) = stmt else { unreachable!() };
+                    self.extra_jsdoc_owners
+                        .borrow_mut()
+                        .insert(decl.node_id(), decl.declaration.node_id());
                     Statement::from(decl.unbox().declaration)
                 });
             }

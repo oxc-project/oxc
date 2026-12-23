@@ -131,7 +131,7 @@ How a Vue / Angular `{{ }}`, an Astro `{}` and a Svelte `{}` among children lay 
     (apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js).
   - C, the `>` a hug lends to what is glued after it: while the hug is flat, any element's separator; once it breaks, a line break goes there only where what follows,
     with what is glued to it, cannot start on the line (DIVERGENCES.md#hug-lent-closing-end). A hug that is a last child lends it to its parent's end tag, as any last child does.
-- Prettier `main` hugs a `{{ }}` with glued text too (`<span>{{ x }}:</span>`, prettier/prettier#20521): followed once released.
+- Prettier `main` hugs a `{{ }}` with glued text too (`<span>{{ x }}:</span>`, `<span>({{ x }})</span>`, prettier/prettier#20521, prettier/prettier#20710): followed once released.
 
 ## What Vue reads
 

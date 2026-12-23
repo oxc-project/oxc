@@ -5,6 +5,15 @@ use oxc_span::SourceType;
 use crate::{default_options, test, test_options_source_type, test_same};
 
 #[test]
+fn preserve_comments_on_rewritten_statements() {
+    test("// flags\nif (mask & 1) flags += 'a';", "// flags\nmask & 1 && (flags += 'a');");
+    test(
+        "let first = foo();\n// second\nlet second = bar();",
+        "let first = foo(),\n// second\nsecond = bar();",
+    );
+}
+
+#[test]
 fn test_for_variable_declaration() {
     test(
         "function _() { var x; for (var i = 0; i < 10; i++) console.log(i) }",
@@ -45,6 +54,17 @@ fn test_for_break_preserves_block_function_scope_in_module() {
     test(
         "for (;;) { if (x) break; let y = foo(); bar(y); bar(y); }",
         "for (; !x;) { let y = foo(); bar(y), bar(y); }",
+    );
+}
+
+#[test]
+fn test_for_break_preserves_loop_body_bindings() {
+    test_same("for (let i = 0; i < 2; i++) { if (saved.push(() => x) > 2) break; let x = i }");
+    test_same("for (let i = 0; i < 2; i++) { if (save(class { field = x })) break; let x = i }");
+    test_same("for (;;) { if (save(() => eval('x'))) run(); else break; let x = foo() }");
+    test(
+        "for (;;) { if (save(x => x)) break; let x = foo(); bar(x, x) }",
+        "for (; !save(x => x);) { let x = foo(); bar(x, x) }",
     );
 }
 
@@ -351,7 +371,7 @@ fn test_handle_switch_statement() {
         "foo();",
     );
     test("let x = 1; switch ('x') { case 'x': let x = 2; break;}", "let x = 1; { let x = 2; }");
-    test("switch (1) { case 2: var x=0;}", "if (0) var x;");
+    test("switch (1) { case 2: var x=0;}", "var x;");
     test(
         "switch (b) { case 2: switch (a) { case 2: a();break;case 3: foo();break;}}",
         "if (b === 2) switch (a) { case 2: a();break;case 3: foo();}",

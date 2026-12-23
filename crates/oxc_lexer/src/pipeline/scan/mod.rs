@@ -10,7 +10,8 @@ mod simd128;
 mod tests;
 
 pub(super) use common::{
-    TemplateEnd, scan_ident_esc, scan_number, scan_quoted, scan_regex, scan_tmpl_text,
+    LICENSE_MARKS, STRING_BYTES, TemplateEnd, scan_ident_esc, scan_number, scan_quoted, scan_regex,
+    scan_tmpl_text,
 };
 
 use avx2::{scan_block_comment_avx2, scan_line_comment_avx2};
@@ -20,13 +21,10 @@ use simd128::{scan_block_comment_simd128, scan_line_comment_simd128};
 
 use crate::pipeline::source::Source;
 
+/// Returns the closing slash or src.len(), and whether there may be a license.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn scan_block_comment(
-    src: Source,
-    i: usize,
-    cpu: impl Cpu,
-) -> (usize, bool, Option<u32>) {
+pub(super) fn scan_block_comment(src: Source, i: usize, cpu: impl Cpu) -> (usize, bool) {
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => scan_block_comment_avx2(src, i, cpu),
         DynCpu::Neon(cpu) => scan_block_comment_neon(src, i, cpu),
@@ -35,11 +33,10 @@ pub(super) fn scan_block_comment(
     }
 }
 
-/// Scan a `//` line comment to its LineTerminator (LF, CR, or LS/PS),
-/// tracking the first `@license` / `@preserve` position for comment metadata.
+/// Returns the LineTerminator or src.len(), and whether there may be a license.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn scan_line_comment(src: Source, i: usize, cpu: impl Cpu) -> (usize, Option<u32>) {
+pub(super) fn scan_line_comment(src: Source, i: usize, cpu: impl Cpu) -> (usize, bool) {
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => scan_line_comment_avx2(src, i, cpu),
         DynCpu::Neon(cpu) => scan_line_comment_neon(src, i, cpu),

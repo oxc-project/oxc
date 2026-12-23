@@ -65,7 +65,8 @@ mod version;
 /// so there are none there.
 ///
 /// - `Generic` is uninhabited where a SIMD feature set is enabled at compile time
-///   (Neon on little-endian aarch64, SIMD128 on wasm32, or AVX2, BMI2 and POPCNT on x86_64),
+///   (Neon on little-endian aarch64, SIMD128 on wasm32,
+///   or AVX2, BMI1, BMI2, LZCNT and POPCNT on x86_64),
 ///   so the same applies to `__generic` there.
 /// - `Neon` is uninhabited on big-endian aarch64, and on aarch64 with Neon disabled at compile
 ///   time, so the same applies to `__neon` there, except that it keeps Neon's target feature.
@@ -224,7 +225,7 @@ mod version;
 ///         // ...
 ///     }
 ///
-///     #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]
+///     #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt"))]
 ///     #[allow(unreachable_code)]
 ///     #[inline(never)]
 ///     unsafe fn __avx2(src: &[u8], n: usize, cpu: Avx2) -> usize {
@@ -267,7 +268,8 @@ mod version;
 ///         #[cfg(any(
 ///             all(
 ///                 target_arch = "x86_64",
-///                 target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"
+///                 target_feature = "avx2", target_feature = "bmi1", target_feature = "bmi2",
+///                 target_feature = "lzcnt", target_feature = "popcnt"
 ///             ),
 ///             all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
 ///             all(target_arch = "wasm32", target_feature = "simd128")
@@ -326,7 +328,7 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 ///   The type must be written with its `<Avx2>`, because the macro only sees the type's name.
 ///
 ///   The function is wrapped in another one (see below). Its body goes in `__impl`, which gets
-///   `#[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]`,
+///   `#[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt"))]`,
 ///   unless it's `#[inline(always)]`, which can't be combined with `#[target_feature]`.
 ///   An `#[inline(always)]` function is compiled as part of its callers, with their features.
 ///
@@ -388,7 +390,7 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 /// ```ignore
 /// #[inline(always)]
 /// fn foo<const N: usize>(arr: [u64; N], cpu: Avx2) -> bool {
-///     #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]
+///     #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt"))]
 ///     #[inline(never)]
 ///     fn __impl<const N: usize>(mut arr: [u64; N], cpu: Avx2) -> bool {
 ///         // ...

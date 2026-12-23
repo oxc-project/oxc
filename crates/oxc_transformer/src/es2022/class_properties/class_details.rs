@@ -5,6 +5,7 @@ use oxc_traverse::BoundIdentifier;
 use oxc_syntax::{scope::ScopeId, symbol::SymbolFlags};
 
 use crate::{
+    common::var_declarations::VarDeclarationsStore,
     context::TraverseCtx,
     decorator::standard::ClassDecoratorState,
     utils::ast_builder::{create_let_declaration, create_variable_declaration},
@@ -29,9 +30,9 @@ pub(super) enum ClassTemps {
 impl ClassTemps {
     pub fn new(per_evaluation: bool, ctx: &TraverseCtx<'_>) -> Self {
         if per_evaluation {
-            Self::Block(ctx.current_block_scope_id())
+            Self::Block(VarDeclarationsStore::block_scope_id(ctx))
         } else {
-            Self::Hoisted(ctx.current_hoist_scope_id())
+            Self::Hoisted(ctx.state.var_declarations.var_scope_id(ctx))
         }
     }
 
@@ -67,7 +68,9 @@ impl ClassTemps {
         ctx: &TraverseCtx<'_>,
     ) -> (ScopeId, SymbolFlags) {
         match self {
-            _ if !in_class_sequence => (ctx.current_block_scope_id(), SymbolFlags::Function),
+            _ if !in_class_sequence => {
+                (VarDeclarationsStore::block_scope_id(ctx), SymbolFlags::Function)
+            }
             Self::Hoisted(scope_id) => (scope_id, SymbolFlags::FunctionScopedVariable),
             Self::Block(scope_id) => (scope_id, SymbolFlags::BlockScopedVariable),
         }

@@ -8,7 +8,10 @@ use oxc_span::{SourceType, Span};
 use oxc_str::{Ident, IdentHashSet};
 use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
 
-use crate::{CompressOptions, peephole::PlacementBindings, symbol_state::SymbolState};
+use crate::{
+    CompressOptions, comment_owners::PreservedComments, peephole::PlacementBindings,
+    symbol_state::SymbolState,
+};
 
 /// Compression pipeline selected for this run.
 #[derive(Clone, Copy)]
@@ -131,6 +134,7 @@ pub struct MinifierState<'a> {
     config: CompressionConfig,
 
     comment_moves: Option<Vec<(NodeId, NodeId)>>,
+    pub(crate) preserved_comments: PreservedComments,
 
     /// Dense per-pass values, persistent metadata, and optional
     /// reachability data indexed by semantic symbols.
@@ -188,6 +192,7 @@ impl<'a> MinifierState<'a> {
         Self {
             config: CompressionConfig { source_type, options, mode, no_inline },
             comment_moves: (!program.comments.is_empty()).then(Vec::new),
+            preserved_comments: PreservedComments::new(&program.comments),
             symbols,
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
@@ -241,7 +246,13 @@ impl<'a> MinifierState<'a> {
         moves.sort_unstable_by_key(|&(from, _)| from);
         debug_assert!(moves.windows(2).all(|pair| pair[0].0 != pair[1].0));
         for comment in comments {
-            if comment.is_annotation() {
+            // Bundler directives follow the import argument. Other annotations
+            // can change the meaning of a different call if moved.
+            if comment.is_annotation()
+                && !comment.is_vite()
+                && !comment.is_webpack()
+                && !comment.is_turbopack()
+            {
                 continue;
             }
             let Some(mut owner) = comment.node_id.get() else { continue };

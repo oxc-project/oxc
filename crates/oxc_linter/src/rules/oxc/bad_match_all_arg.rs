@@ -6,7 +6,7 @@ use oxc_span::Span;
 use crate::{
     AstNode,
     ast_util::{is_method_call, resolve_regex_flags},
-    context::LintContext,
+    context::{ContextHost, LintContext},
     rule::Rule,
 };
 
@@ -56,6 +56,10 @@ declare_oxc_lint!(
 );
 
 impl Rule for BadMatchAllArg {
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        crate::utils::has_regex_nodes(ctx)
+    }
+
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::CallExpression(call_expr) = node.kind()
             && is_method_call(call_expr, None, Some(&["matchAll"]), Some(1), None)

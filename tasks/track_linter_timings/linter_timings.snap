@@ -98,7 +98,7 @@ eslint/no-new-func                                      |  64027
 eslint/no-new-native-nonconstructor                     |   1421
 eslint/no-new-wrappers                                  |   1421
 eslint/no-nonoctal-decimal-escape                       |  62460
-eslint/no-obj-calls                                     |  64027
+eslint/no-obj-calls                                     |  62969
 eslint/no-object-constructor                            |  64027
 eslint/no-param-reassign                                |  24902
 eslint/no-plusplus                                      |    769
@@ -340,10 +340,10 @@ oxc/bad-array-method-on-arguments                       |      7
 oxc/bad-bitwise-operator                                |  33609
 oxc/bad-char-at-comparison                              |  20604
 oxc/bad-comparison-sequence                             |  20604
-oxc/bad-match-all-arg                                   |  62606
+oxc/bad-match-all-arg                                   |  61552
 oxc/bad-min-max-func                                    |  62606
 oxc/bad-object-literal-comparison                       |  20604
-oxc/bad-replace-all-arg                                 |  62606
+oxc/bad-replace-all-arg                                 |  61552
 oxc/branches-sharing-code                               |  13190
 oxc/const-comparisons                                   |  32723
 oxc/double-comparisons                                  |  12119
@@ -610,7 +610,7 @@ unicorn/prefer-event-target                             |   1721
 unicorn/prefer-export-from                              |    103
 unicorn/prefer-global-this                              | 209565
 unicorn/prefer-import-meta-properties                   |      3
-unicorn/prefer-includes                                 |  20604
+unicorn/prefer-includes                                 |  83210
 unicorn/prefer-keyboard-event-key                       |  77225
 unicorn/prefer-logical-operator-over-ternary            |   4722
 unicorn/prefer-math-min-max                             |   4722

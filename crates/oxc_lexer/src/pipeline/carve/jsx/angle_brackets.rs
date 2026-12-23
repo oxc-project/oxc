@@ -6,7 +6,7 @@ use crate::pipeline::{
     bitmap::{Bitmap, Bitmaps},
     bytes::{is_id_start, is_word, line_break_in},
     disambiguate::DisambiguateState,
-    find::find,
+    find::find_set,
     lanes::Lanes,
     lex::Lex,
     source::Source,
@@ -61,9 +61,9 @@ pub(super) fn lex_type_arguments(lex: Lex, s: usize, lanes: &mut Lanes, cpu: imp
     while p < src.len() && depth != 0 {
         // Braces only matter inside a template substitution.
         let q = if subs.is_empty() {
-            find(src, p, OPENER_BYTES, cpu)
+            find_set(src, p, &OPENER_BYTES, [], cpu)
         } else {
-            find(src, p, OPENER8_BYTES, cpu)
+            find_set(src, p, &OPENER8_BYTES, [], cpu)
         };
         if q >= src.len() {
             return src.len();
@@ -126,9 +126,7 @@ fn ts_angle_verdict(src: Source, t: usize, word: Bitmap, cpu: impl Cpu) -> Angle
             p = qq; // `const` was a modifier; advance to the real param
         }
     }
-    while p < src.len() && word.get(p, cpu) {
-        p += 1; // first type-parameter identifier
-    }
+    p = word.next0(p, src.len(), cpu); // first type-parameter identifier
     // The signal may sit behind whitespace (Unicode too) or a comment: `<T /*c*/ extends U>`.
     p = jsx_skip_trivia_fast(src, p, cpu);
     if p >= src.len() {

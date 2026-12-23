@@ -89,6 +89,10 @@ bitflags! {
         /// An `async` and/or generator function.
         const AsyncOrGeneratorFunction = 1 << 18;
 
+        /// A bodyless TypeScript function signature without an explicit `declare`.
+        /// A merged symbol can carry this flag even when it has an implementation.
+        const FunctionOverloadSignature = 1 << 19;
+
         const Enum = Self::ConstEnum.bits() | Self::RegularEnum.bits();
         const Variable = Self::FunctionScopedVariable.bits() | Self::BlockScopedVariable.bits();
 
@@ -145,6 +149,14 @@ impl SymbolFlags {
     #[inline]
     pub fn is_value(self) -> bool {
         self.intersects(Self::Value | Self::Import)
+    }
+
+    /// Whether a single declaration contributes a runtime binding.
+    /// For merged symbols, use `Scoping::has_runtime_declaration`.
+    #[inline]
+    pub fn is_runtime_declaration(self) -> bool {
+        self.is_value()
+            && !self.intersects(Self::Ambient | Self::FunctionOverloadSignature | Self::EnumMember)
     }
 
     #[inline]

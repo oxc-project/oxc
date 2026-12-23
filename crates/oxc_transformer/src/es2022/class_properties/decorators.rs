@@ -458,6 +458,11 @@ impl<'a> ClassProperties<'a> {
                 }
             }
         }
+
+        // Static initializers, static blocks, computed keys, and private methods have been removed
+        // from class
+        ctx.scoping.update_direct_eval_of_class(class);
+
         inferred_name
     }
 

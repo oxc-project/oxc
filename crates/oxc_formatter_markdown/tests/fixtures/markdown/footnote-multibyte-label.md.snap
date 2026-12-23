@@ -1,0 +1,36 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!-- The content column is counted in characters: not bytes (é, è), not display width (漢) -->
+
+[^é]: 1. x
+
+[^è]:1. x
+
+[^漢]: 1. x
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<!-- The content column is counted in characters: not bytes (é, è), not display width (漢) -->
+
+[^é]: 1. x
+
+[^è]: 1.  x
+
+[^漢]: 1. x
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<!-- The content column is counted in characters: not bytes (é, è), not display width (漢) -->
+
+[^é]: 1. x
+
+[^è]: 1.  x
+
+[^漢]: 1. x
+
+===================== End =====================

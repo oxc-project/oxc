@@ -245,7 +245,8 @@ impl<'a> PeepholeOptimizations {
             {
                 // "a == null ? undefined : a.b.c[d](e)" => "a?.b.c[d](e)"
                 // "(a = foo) == null ? undefined : a.b.c[d](e)" => "(a = foo)?.b.c[d](e)"
-                return Some(expr.alternate.take_in(ctx));
+                let chain = expr.alternate.take_in(ctx);
+                return Some(Self::preserve_indirect_access_if_needed(expr.span, chain, ctx));
             }
         }
 
@@ -522,17 +523,9 @@ impl<'a> PeepholeOptimizations {
         let is_safe = if consequent.operator == AssignmentOperator::Assign {
             match &consequent.left {
                 AssignmentTarget::AssignmentTargetIdentifier(_) => true,
-                // For member expression targets, this transform moves the evaluation of the
-                // object (and the computed key) before `x`. That reordering is unobservable
-                // only when neither side can affect the other:
-                // - the object/key evaluation must be side-effect-free (`a` may mutate `x`)
-                //   and must not hit a TDZ that `x`'s evaluation would have resolved
-                //   (e.g. `(await p) ? a.b = 0 : a.b = 1` where a closed-over `let a`
-                //   is initialized during the suspension)
-                // - `x` must not be able to change the object/key values
-                //   (e.g. `f() ? a.b = 0 : a.b = 1` where `f` reassigns `a`)
-                // All hold when the object/key are `this`, literals, or identifiers that
-                // are never reassigned and cannot be read in their TDZ.
+                // Merging moves the object and computed key before the condition.
+                // Both reads must be side-effect-free and stable across the condition,
+                // including any initialization that can run during `await` or `yield`.
                 match_member_expression!(AssignmentTarget) => {
                     let member = consequent.left.to_member_expression();
                     !Self::member_part_blocks_reorder(member.object(), ctx)

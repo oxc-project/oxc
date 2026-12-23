@@ -33,7 +33,10 @@ use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
 use oxc_ecmascript::side_effects::MayHaveSideEffectsContext;
 use oxc_span::GetSpan;
 
-use crate::{Traverse, TraverseCtx, state::BodyFrame};
+use crate::{
+    Traverse, TraverseCtx, generated::ancestor::Ancestor, state::BodyFrame,
+    symbol_value::ValueOrigin,
+};
 
 pub use self::inline_function::PlacementBindings;
 pub use self::inline_object::ObjectReads;
@@ -249,22 +252,46 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    /// Whether the current read closes over a block-scoped binding.
-    ///
-    /// This is a structural test, not proof that the binding is currently in its
-    /// Temporal Dead Zone. Moving such a read before an `await`/`yield` can expose
-    /// the TDZ while outer code is still initializing the binding. A same-function
-    /// binding cannot be initialized mid-suspension, so it stays inlinable.
-    ///
-    /// <https://github.com/rolldown/rolldown/issues/9959>
-    fn is_closed_over_block_scoped_read(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    /// A closure can resume after the outer code initializes a captured binding.
+    /// Reading it before `await` or `yield` can then see `undefined` or hit the TDZ.
+    fn captured_read_may_change(symbol: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
-        if !scoping.symbol_flags(symbol_id).is_block_scoped() {
+        let scope = scoping.symbol_scope_id(symbol);
+        if !Self::read_crosses_function_boundary(ctx.current_scope_id(), scope, ctx) {
+            return false;
+        }
+        let flags = scoping.symbol_flags(symbol);
+        if !flags.is_function_scoped_declaration() {
+            return flags.is_block_scoped();
+        }
+
+        let mut functions = ctx.ancestors().filter_map(|ancestor| match ancestor {
+            Ancestor::FunctionBody(f) => Some((*f.r#async() || *f.generator(), f.params())),
+            Ancestor::ArrowFunctionExpressionBody(f) => Some((*f.r#async(), f.params())),
+            _ => None,
+        });
+        // Only the innermost function can suspend this read.
+        if !functions.next().is_some_and(|(can_suspend, _)| can_suspend) {
+            return false;
+        }
+        if !scoping.symbol_redeclarations(symbol).is_empty() {
+            return true;
+        }
+
+        // Parameters share the `var` flag but are initialized on entry.
+        if scoping.scope_flags(scope).is_function()
+            && functions
+                .flat_map(|(_, params)| params.iter_bindings())
+                .any(|p| p.any_binding_identifiers(&mut |id| id.symbol_id() == symbol))
+        {
             return false;
         }
 
-        let binding_scope = scoping.symbol_scope_id(symbol_id);
-        Self::read_crosses_function_boundary(ctx.current_scope_id(), binding_scope, ctx)
+        // A hoisted function can run before a textually earlier `var` initializer.
+        let origin = ctx.state.symbols.value(symbol).map(|v| v.origin);
+        let owner = ctx.state.body_frames.iter().find(|frame| frame.scope_id == scope);
+        !matches!(origin, Some(ValueOrigin::InitializedLocal))
+            || owner.is_none_or(|frame| frame.hoisted_var_inlining_unsafe)
     }
 
     /// Whether moving this identifier read earlier could observe a different
@@ -273,7 +300,7 @@ impl<'a> PeepholeOptimizations {
         let symbol_id = ctx.scoping().get_reference(id.reference_id()).symbol_id();
         symbol_id.is_none_or(|symbol_id| {
             Self::symbol_value_may_change(symbol_id, ctx)
-                || Self::is_closed_over_block_scoped_read(symbol_id, ctx)
+                || Self::captured_read_may_change(symbol_id, ctx)
         })
     }
 
@@ -356,6 +383,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             hoisted_var_inlining_unsafe: module_has_loaders,
             ..BodyFrame::new(ctx.scoping().root_scope_id())
         };
+        if ctx.source_type().is_commonjs() && !ctx.current_scope_flags().is_strict_mode() {
+            ctx.state.body_frames.last_mut().annex_b_functions =
+                inline_function::collect_nested_annex_b_functions(&program.body);
+        }
         // `PassChanges` is managed by pass completion, not reset per
         // traversal.
     }
@@ -446,6 +477,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
         Self::inline_single_use_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
+        ctx.state.preserved_comments.update_list(ctx.ancestry.parent(), stmts);
         ctx.state.reprocessing_statements = was_reprocessing;
     }
 
@@ -541,10 +573,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 _ => {}
             }
             Self::try_fold_expression_stmt(stmt, ctx);
-            if let Statement::ExpressionStatement(expression) = stmt
-                && let Expression::CallExpression(call) = &mut expression.expression
-                && let Some(block) = Self::take_iife_block(call, ctx.current_scope_id(), ctx)
-            {
+            if let Some(block) = Self::take_iife_block(stmt, ctx.current_scope_id(), ctx) {
                 ctx.replace_statement(stmt, block);
             }
         }

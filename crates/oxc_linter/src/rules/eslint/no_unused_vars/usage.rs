@@ -98,6 +98,7 @@ impl<'a> Symbol<'_, 'a> {
         // Use symbol flags to skip the usage checks we are certain don't need
         // to be run.
         let do_reassignment_checks = self.is_possibly_reassignable();
+        let mut has_writes = None;
         let do_type_self_usage_checks = self.could_have_type_reference_within_own_decl();
         let do_self_call_check = self.is_maybe_callable();
         let do_discarded_read_checks = self.is_definitely_reassignable_variable();
@@ -163,6 +164,21 @@ impl<'a> Symbol<'_, 'a> {
             }
 
             // ======================= Read usage checks =======================
+
+            // A read outside a variable's only declaration cannot be part of a
+            // self-assignment or recursive initializer unless the binding is written.
+            if do_reassignment_checks
+                && !self.flags().is_function()
+                && !self.flags().is_class()
+                && !self.declaration().span().contains_inclusive(self.get_ref_span(reference))
+                && self.scoping().symbol_redeclarations(self.id()).is_empty()
+                && !*has_writes.get_or_insert_with(|| self.references().any(Reference::is_write))
+            {
+                if do_discarded_read_checks && self.is_discarded_read(reference) {
+                    continue;
+                }
+                return true;
+            }
 
             // e.g. `let a = 0; a = a + 1`
             if do_reassignment_checks && self.is_self_reassignment(reference) {

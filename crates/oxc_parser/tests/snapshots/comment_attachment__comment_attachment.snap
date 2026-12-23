@@ -85,6 +85,14 @@ x = (/* a */ y /* b */); z = (/* c */ y, w /* d */);
 /* c */ -> Leading SequenceExpression `y, w`
 /* d */ -> Trailing SequenceExpression `y, w`
 
+=== js ===
+(/* a */ (x) /* b */) /* c */ += /* d */ (y);
+---
+/* a */ -> Leading IdentifierReference `x`
+/* b */ -> Trailing IdentifierReference `x`
+/* c */ -> Trailing IdentifierReference `x`
+/* d */ -> Leading ParenthesizedExpression `(y)`
+
 === ts (unambiguous) ===
 f(a, b /* b */); @dec(c /* c */) class C {}
 ---

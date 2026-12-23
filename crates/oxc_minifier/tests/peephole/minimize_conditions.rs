@@ -935,7 +935,10 @@ fn test_coercion_substitution_unknown_type() {
 
 #[test]
 fn test_coercion_substitution_all_type() {
-    test_same("export var x = /** @type {*} */ ({});\nif (x != null) throw 'a';\n");
+    test(
+        "export var x = /** @type {*} */ ({});\nif (x != null) throw 'a';\n",
+        "export var x = (/** @type {*} */ {});\nif (x != null) throw 'a';",
+    );
     test_same("export var x = /** @type {*} */ (1);\nif (x != 0) throw 'a';\n");
 }
 
@@ -1142,6 +1145,22 @@ fn test_compress_conditional_expression_inside() {
     );
     // logs `x, g`, but `g, x` if merged
     test_same("let a = []; x() ? a[g()] = 1 : a[g()] = 2, console.log(a)");
+    // A captured `var` can change from `undefined` to its initial value during the await.
+    test_same("export async function f() { await p ? o.x = 1 : o.x = 2 } var o = {}");
+    test_same("export const f = async o => await p ? o[k] = 1 : o[k] = 2; var k = 'x'");
+    // A hoisted function can run before the initializer even when declared after it.
+    test_same("f(); export var o = {}; export async function f() { await 1 ? o.x = 1 : o.x = 2 }");
+    test_same(
+        "var o = {}; export async function f() { await 1 ? o.x = 1 : o.x = 2 } f(); var o = {}",
+    );
+    test(
+        "export function f(p) { p ? o.x = 1 : o.x = 2 } var o = {}",
+        "export function f(p) { o.x = p ? 1 : 2 } var o = {}",
+    );
+    test(
+        "export function f(o) { return async p => await p ? o.x = 1 : o.x = 2 }",
+        "export function f(o) { return async p => o.x = await p ? 1 : 2 }",
+    );
     // outputs `1`, but throws a TDZ ReferenceError if merged
     // (merging reads `a` before the `await` suspension during which `let a` is initialized)
     test(

@@ -137,10 +137,10 @@ impl<'a> SourcemapBuilder<'a> {
     }
 
     pub fn add_source_mapping_for_name(&mut self, output: &[u8], span: Span, name: &str) {
-        let original_name = self.original_name(span, name);
-        // The token name should be original name.
-        // If it hasn't changed, name should be `None` to reduce `SourceMap` size.
-        let token_name = if original_name == Some(name) { None } else { original_name };
+        // Unchanged identifiers usually borrow their spelling from the source.
+        let token_name = self
+            .original_name(span, name)
+            .filter(|&original| !std::ptr::eq(original, name) && original != name);
         self.add_source_mapping(output, span.start, token_name);
     }
 
@@ -420,36 +420,28 @@ impl<'a> SourcemapBuilder<'a> {
             "the line a scan starts on should have the last token"
         );
 
+        // Short runs between mappings often contain only ASCII. Read the last
+        // word and discard bytes already accounted for by the previous mapping.
+        let delta = len - start_index;
+        if delta == 0 {
+            return;
+        }
+        if delta <= STRIDE
+            && let Some(bytes) = output.last_chunk::<STRIDE>()
+            && special_bytes(u64::from_le_bytes(*bytes) >> (8 * (STRIDE - delta))) == 0
+        {
+            self.generated_column += delta as u32;
+            self.last_generated_update = len;
+            return;
+        }
+
         // Find last line break
         let mut line_start_index = start_index;
         let mut idx = start_index;
         let mut last_line_is_ascii = true;
 
         while idx < len {
-            // Fast-forward over runs of "boring" bytes `STRIDE` at a time. The vast
-            // majority of output is ASCII that is neither a line break nor part of a
-            // Unicode char; such bytes don't change the line count or the last-line
-            // ASCII flag, so a run of them can be skipped in bulk instead of matched
-            // byte-by-byte. `special_bytes` detects, branchlessly, whether any byte of an
-            // 8-byte word is `\n`, `\r`, or non-ASCII; if none are, the whole word is skipped.
-            // Only whether the mask is zero matters here, so native byte order is fine.
-            while idx + STRIDE <= len {
-                let word = u64::from_ne_bytes(output[idx..idx + STRIDE].try_into().unwrap());
-                if special_bytes(word) != 0 {
-                    break;
-                }
-                idx += STRIDE;
-            }
-
-            // The word scan stops at a special byte within the next word, or at
-            // a tail shorter than STRIDE. Skip common ASCII bytes (space and above)
-            // without repeating the word scan for every byte.
-            while idx < len {
-                if !(b' '..=0x7f).contains(&output[idx]) {
-                    break;
-                }
-                idx += 1;
-            }
+            idx += Self::find_ascii_line_end(&output[idx..]);
             if idx >= len {
                 break;
             }
@@ -462,10 +454,6 @@ impl<'a> SourcemapBuilder<'a> {
                     if output.get(idx + 1) == Some(&b'\n') {
                         idx += 1;
                     }
-                }
-                _ if byte.is_ascii() => {
-                    idx += 1;
-                    continue;
                 }
                 LS_OR_PS_FIRST_BYTE => {
                     let next_two_bytes = output.get(idx + 1..idx + 3);
@@ -945,6 +933,8 @@ mod test {
         for prefix_len in 0..=24 {
             for (suffix, expected_line, expected_column) in [
                 ("", 0, prefix_len),
+                ("1234567\n", 1, 0),
+                ("12345678", 0, prefix_len + 8),
                 ("\txyz", 0, prefix_len + 4),
                 ("é😀", 0, prefix_len + 3),
                 ("\nxyz", 1, 3),
@@ -954,38 +944,34 @@ mod test {
                 ("\u{2029}xyz", 1, 3),
             ] {
                 let output = format!("{}{suffix}", "a".repeat(prefix_len as usize));
-                let mut builder = SourcemapBuilder::new(Path::new("x.js"), "");
-                builder.update_generated_line_and_column(output.as_bytes());
-                assert_eq!(
-                    (builder.generated_line, builder.generated_column),
-                    (expected_line, expected_column),
-                    "prefix length {prefix_len}, suffix {suffix:?}"
-                );
-                assert_eq!(builder.last_generated_update, output.len());
+                // Scan the whole output and then just the suffix after an earlier mapping.
+                for split in [0, prefix_len as usize] {
+                    let mut builder = SourcemapBuilder::new(Path::new("x.js"), "");
+                    builder.update_generated_line_and_column(&output.as_bytes()[..split]);
+                    builder.update_generated_line_and_column(output.as_bytes());
+                    assert_eq!(
+                        (builder.generated_line, builder.generated_column),
+                        (expected_line, expected_column),
+                        "prefix length {prefix_len}, suffix {suffix:?}, split {split}"
+                    );
+                    assert_eq!(builder.last_generated_update, output.len());
+                }
             }
         }
     }
 
     #[test]
     fn add_source_mapping_for_name() {
-        let mut builder = SourcemapBuilder::new(Path::new("x.js"), "ab");
-        builder.add_source_mapping_for_name(b"", Span::new(0, 1), "a");
+        let source = "abcde";
+        let mut builder = SourcemapBuilder::new(Path::new("x.js"), source);
+        builder.add_source_mapping_for_name(b"", Span::new(0, 1), &source[..1]);
         builder.add_source_mapping_for_name(b"a", Span::new(1, 2), "c");
+        let copied = source[2..3].to_owned();
+        builder.add_source_mapping_for_name(b"ac", Span::new(2, 3), &copied);
+        builder.add_source_mapping_for_name(b"acc", Span::new(3, 5), &source[3..4]);
         let sm = builder.into_sourcemap();
-        // The name `a` not change.
-        assert_eq!(
-            sm.get_source_view_token(0_u32)
-                .as_ref()
-                .and_then(oxc_sourcemap::SourceViewToken::get_name),
-            None
-        );
-        // The name `b` -> `c`, save `b` to token.
-        assert_eq!(
-            sm.get_source_view_token(1_u32)
-                .as_ref()
-                .and_then(oxc_sourcemap::SourceViewToken::get_name),
-            Some("b")
-        );
+        let names = sm.get_source_view_tokens().map(|token| token.get_name()).collect::<Vec<_>>();
+        assert_eq!(names, [None, Some("b"), None, Some("de")]);
     }
 
     #[test]
