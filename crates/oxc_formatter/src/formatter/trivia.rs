@@ -653,7 +653,7 @@ pub fn write_line_comment_suffix<'a>(
 }
 
 /// Writes the comments that stay behind the `,` just written, the one of a list's element ending at `element_end`
-/// ([`Comments::comments_behind_comma`]), whether the list breaks or not:
+/// ([`Comments::comments_behind_comma`]), `is_last` or not, whether the list breaks or not:
 /// ```js
 /// x = {
 ///   a: 1, /* about a */
@@ -661,13 +661,13 @@ pub fn write_line_comment_suffix<'a>(
 /// };
 /// ```
 #[inline]
-pub fn write_comments_behind_comma(element_end: u32, f: &mut JsFormatter<'_, '_>) {
+pub fn write_comments_behind_comma(element_end: u32, is_last: bool, f: &mut JsFormatter<'_, '_>) {
     // Runs for every element: search only if the next comment can be one
     if let Some(first) = f.comments().unprinted_comments().first()
         && first.is_block()
         && !first.preceded_by_newline()
     {
-        let comments = f.context().comments().comments_behind_comma(element_end);
+        let comments = f.context().comments().comments_behind_comma(element_end, is_last);
         if comments.first().is_some_and(|comment| comment.span == first.span) {
             write!(f, FormatTrailingComments::Comments(comments));
         }

@@ -54,7 +54,7 @@ declare function g // c
 const { a }
 // c
 : A = b;
-const { a: c }// c
+const { a: c } // c
 : A = b;
 function f<T> // c
 (a) {
@@ -100,7 +100,7 @@ declare function g // c
 const { a }
 // c
 : A = b;
-const { a: c }// c
+const { a: c } // c
 : A = b;
 function f<T> // c
 (a) {

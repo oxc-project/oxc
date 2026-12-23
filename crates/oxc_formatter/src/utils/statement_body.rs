@@ -148,8 +148,7 @@ pub fn write_break_before_own_line_comment(start: u32, f: &mut JsFormatter<'_, '
     is_own_line
 }
 
-/// [`write_break_before_own_line_comment`], or a space before any other comment:
-/// the gap before the type annotation of a parameter or a function.
+/// [`write_break_before_own_line_comment`], or a space for any other comment before a type annotation's `:`.
 pub fn write_gap_before_annotation(start: u32, f: &mut JsFormatter<'_, '_>) {
     if !write_break_before_own_line_comment(start, f) && f.comments().has_comment_before(start) {
         write!(f, space());

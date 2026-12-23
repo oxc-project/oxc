@@ -95,8 +95,9 @@ use crate::{
             should_preserve_quote_for_enum_member,
         },
         statement_body::{
-            FormatStatementBody, has_line_ending_comment_before_type, write_behind_operator,
-            write_break_before_own_line_comment, write_comments_between_blocks, write_fluid_right,
+            FormatBeforeOpener, FormatStatementBody, has_line_ending_comment_before_type,
+            write_behind_operator, write_break_before_own_line_comment,
+            write_comments_between_blocks, write_fluid_right, write_gap_before_annotation,
             write_head_body_separator, write_node_with_terminator,
             write_node_with_trailing_comments_before, write_trailing_comments_before,
         },
@@ -342,7 +343,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UpdateExpression<'a>> {
             write!(f, self.operator().as_str());
             let argument = self.argument();
             let span = argument.span();
-            // Behind a comment ending its line the operand is in parens, as a `yield*`'s
+            // Behind a comment ending its line the operand is in parens where it breaks, as a `yield*`'s
             let start = if is_cast_target_expression(&argument) {
                 own_kept_paren_comment_start(span, argument.parent(), f).unwrap_or(span.start)
             } else {
@@ -355,7 +356,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UpdateExpression<'a>> {
             {
                 write!(
                     f,
-                    [group(&format_args!(token("("), soft_block_indent(&argument), token(")")))]
+                    [group(&format_args!(
+                        if_group_breaks(&token("(")),
+                        soft_block_indent(&argument),
+                        if_group_breaks(&token(")"))
+                    ))]
                 );
                 return;
             }
@@ -1213,7 +1218,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, IfStatement<'a>> {
         );
         if let Some(alternate) = alternate {
             // Lexical scan for the keyword's first byte: the gap holds only trivia and `else`.
-            let comments = f.context().comments().comments_before_character(consequent_end, b'e');
+            // From the cursor on: the consequent leaves the own-line ones before its `;`
+            let keyword_start = f.comments().position_after_character(consequent_end, b'e') - 1;
+            let comments = f.context().comments().comments_before(keyword_start);
             if write_comments_between_blocks(comments, f) {
                 // A block's suppression comment ends its line
                 if is_block && !is_suppressed {
@@ -1626,7 +1633,16 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumMember<'a>> {
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAnnotation<'a>> {
     fn write_before_leading_comments(&self, f: &mut JsFormatter<'_, 'a>) {
         // One alone on its line before the `:` stays there (`let a` + break + `// c` + break + `: B`)
-        write_break_before_own_line_comment(self.span.start, f);
+        if matches!(
+            self.parent(),
+            AstNodes::TSFunctionType(_)
+                | AstNodes::TSConstructorType(_)
+                | AstNodes::TSTypePredicate(_)
+        ) {
+            write_break_before_own_line_comment(self.span.start, f);
+        } else {
+            write_gap_before_annotation(self.span.start, f);
+        }
     }
 
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
@@ -1638,6 +1654,20 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAnnotation<'a>> {
                 write!(f, [self.type_annotation()]);
             }
             _ => {
+                // The name printed one ending its line: `a /* c */` + break + `: B` -> `a /* c */ : B`, as with no break.
+                // Not where a token printed behind it is in between (`[k: string] /* c */`, `a? /* c */`)
+                let source = f.source_text();
+                if source.previous_non_whitespace_byte(self.span.start) == Some(b'/')
+                    && !matches!(self.parent(), AstNodes::TSIndexSignature(_))
+                    && f.comments().printed_comments().last().is_some_and(|comment| {
+                        comment.is_block()
+                            && comment.followed_by_newline()
+                            && !comment.preceded_by_newline()
+                            && source.previous_non_whitespace_byte(comment.span.start) != Some(b'?')
+                    })
+                {
+                    write!(f, space());
+                }
                 // Line comment after the `:` drops the type to column 0 (`let v: // c` + `Foo`, Prettier too);
                 // a break + indent as after `=` would keep it under the name.
                 // See AGENTS.md "Known issues".
@@ -1925,7 +1955,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSInterfaceDeclaration<'a>> {
             if type_parameters.is_none() {
                 FormatNodeWithoutTrailingComments(&id).fmt(f);
             } else {
-                write!(f, [id]);
+                write!(f, FormatBeforeOpener(&id, b'<'));
             }
 
             if let Some(type_parameters) = type_parameters {
@@ -2301,7 +2331,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSImportType<'a>> {
         let format_argument = self.source().memoized();
         let format_comma = format_with(|f| {
             write!(f, ",");
-            write_comments_behind_comma(self.source.span.end, f);
+            write_comments_behind_comma(self.source.span.end, false, f);
         })
         .memoized();
         let format_options = self.options().memoized();

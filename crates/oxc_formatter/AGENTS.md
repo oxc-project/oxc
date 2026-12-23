@@ -179,7 +179,8 @@ A comment ending its line around a token glued to what follows it:
 A block comment ending its line behind other tokens:
 
 - Behind a `,`: stays behind it, whether the list breaks or not (DIVERGENCES.md#comma-comment-side).
-  Whoever writes the `,` of a list writes it (`write_comments_behind_comma`), the element's trailing pass leaves it
+  Whoever writes the `,` of a list writes it (`write_comments_behind_comma`), the element's trailing pass leaves it.
+  A suppression too, though it targets the element before it ("Suppression")
 - Behind a binary operator, `|`, `&`, `?` or `:` of a conditional: goes before the operator, as in Prettier
 
 ### Token classes
@@ -376,7 +377,8 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   `riding_line_comment` excludes a do-while's own body, not one nested in it
 - A second comment behind the `;` of a do-while's body (`do b // c` + break + `; // d` + break + `while (e)`) is indented as the body on the first pass only, not a fixpoint
 - Two comments around a member's `.` or `[` at an uncommon place, not a fixpoint: `return (a || b // c` + break + `) // d` + break + `.c;`,
-  `a // c` + break + `?.b?./* d */[c](e);`, an own-line one before `[` in an optional chain, one around the `.` of `import.meta`
+  `a // c` + break + `?.b?./* d */[c](e);`, an own-line one before `[` in an optional chain, one around the `.` of `import.meta`,
+  one before and one behind the `.` of `import("x").A`, or the `,` of a sequence (`for (a // c` + break + `, /* d */` + break + `b;;) {}`), which only changes its indent
 - A comment kept right behind the `(` of an arrow chain called at once (`(/* c */ (a) => (b) => c)()`) ends that line where the chain breaks,
   so a second pass prints it before the `(`, not a fixpoint: the chain indents itself inside the parens, behind the comment
 - A block comment before the `)` of an expression kept in parens in a `for (;;)` slot or a `case` prints outside them (`for (;(x = y /* c */);)`)
@@ -387,6 +389,11 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   neither its source side nor Prettier's place (`{ a /* c */ }`)
 - A line comment right behind the `(` of a cast (`/** @type {T} */ (// c` + break + `a.b)()`) drops the cast's parens at some places
   (a callee or a member chain's head, a logical's right operand, an arrow's body), and one before that `(` everywhere: the cast is lost
+- A suppression comment behind a `,` that ended its line targets the next element once the list fits on one line, not a fixpoint:
+  `f(a  + 1, /* prettier-ignore */` + break + `b)` -> `f(a  + 1, /* prettier-ignore */ b)`
+- The parens limiting a pure annotation (DIVERGENCES.md#pure-annotation-parens) are dropped where more parens are between it and its target
+  (`(/* @__PURE__ */ (a())).b()`), and around what is no call, member or name (`(/* @__PURE__ */ import("x")).then()`)
+- A line comment around a JSX attribute's `=` (`<a b= // c` + break + `"d" />`) moves behind the element, and past the parens added for it on a second pass, not a fixpoint
 - A suppression comment ending the line of a JSX chain's `:` (`a ? <b /> : // prettier-ignore` + break + `<d   />`) targets the consequent
 - A suppression line comment does not reach the right side of a `for` head (`for (a of // prettier-ignore` + break + `b(1,2)) {}`)
 - A line comment in an arrow's assignment body parens (`x = () => (a = b // c` + break + `);`) prints outside the kept parens and breaks after `=>` on the first pass only, not a fixpoint (Prettier is stable there):

@@ -1475,6 +1475,29 @@ A comment ending its line behind a `,` stays behind it, whatever it says and whe
 Prettier moves a block comment before the `,`: an annotation leaves its target.
 The comment does not break the list, as any other inline block comment.
 
+## annotation-comment-space
+
+- Why: uniform-rule (same construct, same output: a parameter's and a variable's type annotation)
+- Pin: `tests/fixtures/ts/comments/before-annotation.ts`
+- Conformance:
+  - `externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts`
+
+```ts
+// input
+let a /* c */: B;
+type T = { a /* c */: B };
+
+// ours
+let a /* c */ : B;
+type T = { a /* c */ : B };
+
+// prettier
+let a /* c */ : B;
+type T = { a /* c */: B };
+```
+
+A block comment before a type annotation's `:` has a space on both sides, whatever the annotation is for.
+
 ## argument-blank-line-before-comma
 
 - Why: uniform-rule (same construct, same output: array elements, import specifiers, type arguments)
@@ -1572,10 +1595,11 @@ while a last-argument arrow prints the same under both.
 ## callee-arguments-gap-comment
 
 - Why: invariant
-- Pin: `tests/fixtures/js/calls/callee-opener-comment.js`, `tests/fixtures/js/comments/line-comment-before-opener.js`, `tests/fixtures/js/comments/comment-in-every-gap.js`, `tests/fixtures/ts/comments/method-name-comment.ts`, `tests/fixtures/js/comments/parameters-own-line-comment.js`, `tests/fixtures/ts/calls/callee-opener-comment.ts`, `tests/fixtures/ts/comments/class-heritage-type-arguments.ts`
+- Pin: `tests/fixtures/js/calls/callee-opener-comment.js`, `tests/fixtures/js/comments/line-comment-before-opener.js`, `tests/fixtures/js/comments/comment-in-every-gap.js`, `tests/fixtures/ts/comments/method-name-comment.ts`, `tests/fixtures/js/comments/parameters-own-line-comment.js`, `tests/fixtures/ts/calls/callee-opener-comment.ts`, `tests/fixtures/ts/comments/class-heritage-type-arguments.ts`, `tests/fixtures/ts/comments/before-annotation.ts`
 - Conformance:
   - `externals/prettier/js/last-argument-expansion/edge_case.js`
   - `externals/prettier/typescript/call/callee-comments.ts`
+  - `externals/prettier/typescript/class-comment/generic.ts`
 
 A call's `(` and `<` are delimiters (see AGENTS.md "Head-body and operator gaps (class 3)"), so a comment between the callee and the opener stays on the callee side (except the callee cases AGENTS.md "Head-body and operator gaps (class 3)" lists).
 
@@ -1615,6 +1639,7 @@ Before `<`, Prettier glues an own-line comment back onto the callee's line (`foo
 Before an optional call's `?.`, Prettier moves an own-line comment into the arguments as well; we keep it own-line.
 A suppression before the `<` keeps the type arguments as written.
 The type arguments of a superclass, an `implements` class and an `extends` interface follow the same rule (`class A extends B /* c */<C> {}`); Prettier moves a line-ending comment there behind them (`B<C> /* c */`).
+So does the type parameter list of a class or an interface, as a function's (`class A // c` + break + `<T> {}`); Prettier moves the comment behind it (`class A<T> // c`).
 
 ## instantiation-expression-parens
 

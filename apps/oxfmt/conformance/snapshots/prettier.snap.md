@@ -4,7 +4,7 @@
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | javascript | 897/999 | 89.79% | 2 | 12 | 26 | 1 |  | 61 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
-| typescript | 554/608 | 91.12% |  | 4 | 9 |  | 1 | 40 |
+| typescript | 553/608 | 90.95% |  | 5 | 10 |  | 1 | 39 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
 | json | 169/169 | 100.00% |  |  |  |  |  |  |
 | json5 | 172/172 | 100.00% |  |  |  |  |  |  |
@@ -297,8 +297,6 @@
   - ❓unclassified
 - externals/prettier/typescript/prettier-ignore/mapped-types.ts (💥, 89.39%)
   - ❓unclassified
-- externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts (💥, 89.36%)
-  - ❓unclassified
 - externals/prettier/typescript/property-signature/consistent-with-flow/union.ts (💥, 80.00%)
   - ❓unclassified
 - externals/prettier/typescript/template-literals/member-expression.ts (💥, 79.17%)
@@ -321,6 +319,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
 - externals/prettier/typescript/call/callee-comments.ts (💥, 60.00%)
   - crates/oxc_formatter/DIVERGENCES.md#callee-arguments-gap-comment
+- externals/prettier/typescript/class-comment/generic.ts (💥, 88.46%)
+  - crates/oxc_formatter/DIVERGENCES.md#callee-arguments-gap-comment
 - externals/prettier/typescript/comments/type-literals.ts (💥, 89.66%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/typescript/conditional-types/comments.ts (💥, 81.42%)
@@ -333,6 +333,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
 - externals/prettier/typescript/prettier-ignore/issue-14238.ts (💥, 0.00%)
   - crates/oxc_formatter/DIVERGENCES.md#left-edge-paren-comment
+- externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts (💥, 85.11%)
+  - crates/oxc_formatter/DIVERGENCES.md#annotation-comment-space
 - externals/prettier/typescript/satisfies-operators/export-default-as.ts (💥💥, 0.00%)
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
 - externals/prettier/typescript/union/comments/18379.ts (💥, 92.31%)
@@ -350,7 +352,6 @@
 ### Not idempotent
 
 - externals/prettier/typescript/method-chain/object/issue-17239.ts
-- externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts
 
 ### Error
 

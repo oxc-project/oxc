@@ -72,3 +72,11 @@ f(() => { x; }, b, /* c */
 , b];
 type V = import("x", /* c */
 { with: { "resolution-mode": "import" } }).A;
+// Behind an element in parens or ending in a list of its own
+f(g(a), /* @__PURE__ */
+b());
+f(g(a), /* c */
+() => { x; });
+[(a.b), /* c */
+new C(b)];
+f(a, b, /* a comment that is long enough to break the list of arguments it is in */);

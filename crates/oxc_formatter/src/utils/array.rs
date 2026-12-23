@@ -45,6 +45,7 @@ pub fn write_array_node<'b, 'a, T>(
         let span = element.span();
         let next_start = array_iter.peek().map(|next| next.span().start);
         // The next hole prints the comments before its `,`
+        let is_last = next_start.is_none() && !has_rest;
         let is_before_hole = array_iter.peek().is_some_and(|next| is_elision(next));
 
         // Use fake span to avoid add any empty line between elision and expression element
@@ -58,7 +59,7 @@ pub fn write_array_node<'b, 'a, T>(
                     write_unclaimed_comments(span.start, f);
                     write!(f, ",");
                     if !is_before_hole {
-                        write_comments_behind_comma(span.start, f);
+                        write_comments_behind_comma(span.start, is_last, f);
                     }
                     // After the last hole: see the unclaimed comments below
                     if let Some(next_start) = next_start {
@@ -66,13 +67,13 @@ pub fn write_array_node<'b, 'a, T>(
                     }
                 } else {
                     write!(f, group(&element));
-                    if next_start.is_none() && !has_rest {
+                    if is_last {
                         write!(f, FormatTrailingCommas::ES5);
                     } else {
                         ",".fmt(f);
                     }
                     if !is_before_hole {
-                        write_comments_behind_comma(span.end, f);
+                        write_comments_behind_comma(span.end, is_last, f);
                     }
                 }
             }),

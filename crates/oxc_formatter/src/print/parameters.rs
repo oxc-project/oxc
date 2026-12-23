@@ -14,7 +14,7 @@ use crate::{
     utils::{
         call_expression::{is_angular_test_wrapper, is_test_call_expression},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
-        statement_body::{write_comments_between_blocks, write_gap_before_annotation},
+        statement_body::write_comments_between_blocks,
     },
     write,
 };
@@ -153,7 +153,6 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameter<'a>> {
                 }
 
                 if let Some(type_ann) = self.type_annotation() {
-                    write_gap_before_annotation(type_ann.span().start, f);
                     write!(f, type_ann);
                 }
             });

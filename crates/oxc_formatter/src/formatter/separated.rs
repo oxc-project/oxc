@@ -57,7 +57,7 @@ impl<'a, E: Format<'a, JsFormatContext<'a>> + GetSpan> Format<'a, JsFormatContex
         } else {
             self.separator.fmt(f);
         }
-        write_comments_behind_comma(self.element.span().end, f);
+        write_comments_behind_comma(self.element.span().end, self.is_last, f);
     }
 }
 

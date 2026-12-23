@@ -334,7 +334,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                     // leave it for the head-body separator or the split below.
                     FormatNodeWithoutTrailingComments(&id).fmt(f);
                 } else {
-                    write!(f, id);
+                    write!(f, FormatBeforeOpener(&id, b'<'));
                 }
             }
 
@@ -512,6 +512,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
 /// 5. There are trailing line comments after type parameters
 fn should_group<'a>(class: &AstNode<'_, 'a, Class<'a>>, f: &JsFormatter<'_, 'a>) -> bool {
     let heritage = class.heritage.as_ref();
+    if heritage.is_none() && class.implements.is_empty() {
+        return false;
+    }
 
     if usize::from(heritage.is_some()) + class.implements.len() > 1 {
         return true;

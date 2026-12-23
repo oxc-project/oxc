@@ -283,12 +283,13 @@ fn write_comma<'a>(
     index: usize,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    if index + 1 < arguments.len() {
+    let is_last = index + 1 == arguments.len();
+    if !is_last {
         write!(f, ",");
     } else if !matches!(arguments.parent(), AstNodes::ImportExpression(_)) {
         write!(f, FormatTrailingCommas::All);
     }
-    write_comments_behind_comma(arguments[index].span().end, f);
+    write_comments_behind_comma(arguments[index].span().end, is_last, f);
 }
 
 fn format_all_args_broken_out<'a>(
@@ -390,7 +391,7 @@ fn should_group_first_argument(
             .comments_in_range(first_span.end, second.span().start)
             .iter()
             .any(Comment::followed_by_newline)
-        || !f.comments().comments_behind_comma(second.span().end).is_empty()
+        || !f.comments().comments_behind_comma(second.span().end, true).is_empty()
     {
         return false;
     }

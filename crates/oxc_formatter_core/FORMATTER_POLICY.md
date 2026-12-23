@@ -109,15 +109,16 @@ Comments are the user's: what they mean to machines is a MUST, the line breaks a
 
 MUST (a violation is a bug even where Prettier disagrees: fixed once found, or listed in "Known issues" while deferred, see "Fixing"):
 
-- Lossless and idempotent (reason (2)): every comment printed exactly once, its text as written, never added, dropped, or merged into another, the same on a second pass
+- Lossless and idempotent (reason (2)): every comment printed exactly once, in the source order, its text as written, never added, dropped, or merged into another, the same on a second pass
 - A comment keeps what a compiler or a tool binds it to:
   - Semantics: neither moving a comment nor keeping its place changes the code's meaning (e.g. a JS cast `/** @type {T} */ (x)` binds to the parens after it; a break after `return` changes what it returns)
-  - The next node: a suppression comment and a pure annotation (`/*#__PURE__*/`) wherever they bind,
+  - The next node: a suppression comment and a bundler annotation (`/*#__PURE__*/`, `/*#__NO_SIDE_EFFECTS__*/`) wherever they bind,
     any other tool's (`istanbul ignore next`, ...) right before its node, on the node's line or alone on the line above; elsewhere its side is best effort
   - The next line: the code that started the line after an own-line comment still starts it, nothing is glued after the comment on its line (`eslint-disable-next-line`, `@ts-expect-error`, ...);
-    moving the comment to the end of the previous line keeps that, and so does an operator an option moves to the line start (`experimentalOperatorPosition: "start"`);
+    moving the comment to the end of the previous line keeps that, and so does an operator an option moves to the line start (`experimentalOperatorPosition: "start"`)
+    or a token glued to that code (JS's `.` or `...`, the crate's AGENTS.md lists them);
     a line starting inside a unit binds nothing (the unit rule below).
-    A reader takes such a comment to be about that line too, so the check is strict: `.b` moved into `a.b` fails it although a tool would still match
+    A reader takes such a comment to be about that line too, so the check is strict: `.b` pulled up into `a.b` fails it although a tool would still match
   - Best effort instead: a directive bound to its own line (`-line`, `NOLINT`, ...; a `-next-line` variant covers it),
     and any binding this list does not name (range directives, file pragmas, ...) unless a crate's AGENTS.md names it
 - A suppression comment (`prettier-ignore` / `oxfmt-ignore`) targets what follows it, which prints as written
