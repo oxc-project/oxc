@@ -1082,7 +1082,7 @@ impl FunctionReturns {
             Expression::CallExpression(call)
                 if is_create_element_call(ctx.row_context().read(call), ctx.row_context()) =>
             {
-                self.jsx = true
+                self.jsx = true;
             }
             Expression::NullLiteral(_) => self.null = true,
             Expression::ConditionalExpression(expression) => {

@@ -92,9 +92,9 @@ macro_rules! impl_ast_node_vec {
                 } else {
                     0
                 };
-                self.inner.last().map(|inner| AstNode::<$type> {
+                self.inner.last().map(|item| AstNode::<$type> {
                     rows: self.rows,
-                    inner: impl_ast_node_vec!(@borrow self.rows, inner $(, $row)?),
+                    inner: impl_ast_node_vec!(@borrow self.rows, item $(, $row)?),
                     parent: self.parent,
                     following_span_start: following,
                 })
@@ -104,13 +104,13 @@ macro_rules! impl_ast_node_vec {
         impl<'parent, 'a> Iterator for AstNodeIterator<'parent, 'a, $stored> {
             type Item = AstNode<'parent, 'a, $type>;
             fn next(&mut self) -> Option<Self::Item> {
-                let inner = self.inner.next()?;
+                let item = self.inner.next()?;
                 let following_span_start = self
                     .inner
                     .clone()
                     .find_map(|n| (self.get_following_span_start)(n, self.rows))
                     .unwrap_or(self.following_span_start);
-                Some(AstNode { rows: self.rows, inner: impl_ast_node_vec!(@borrow self.rows, inner $(, $row)?), parent: self.parent, following_span_start })
+                Some(AstNode { rows: self.rows, inner: impl_ast_node_vec!(@borrow self.rows, item $(, $row)?), parent: self.parent, following_span_start })
             }
         }
 
