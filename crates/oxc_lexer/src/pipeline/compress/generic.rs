@@ -3,11 +3,9 @@ use std::mem::MaybeUninit;
 use oxc_simd::{BASELINE, cpu_version};
 use oxc_span::Span;
 
-use crate::token::{is_trivia_byte, matches_tk, tk};
+use crate::token::{is_trivia_byte, tk};
 
-use crate::pipeline::{bitmap::Bitmap, chunk::eqm, kinds::Kinds, lanes::Lanes};
-
-use super::common::{emit_value, invalid_diags};
+use crate::pipeline::{bitmap::Bitmap, kinds::Kinds};
 
 #[cpu_version(Generic)]
 pub(super) fn compress_blocks_generic(
@@ -52,45 +50,4 @@ pub(super) fn build_spans_generic(
         w += usize::from(!is_trivia_byte(k, cpu) || k == tk!(Hashbang));
     }
     w
-}
-
-#[cpu_version(Generic)]
-pub(super) fn lanes_post_generic(
-    src: &[u8],
-    kinds: &[u8],
-    spans: &[Span],
-    src_len: u32,
-    lanes: &mut Lanes,
-) {
-    let cpu = BASELINE;
-
-    let m = kinds.len();
-    let spans = &spans[..m];
-    let mut inv = 0u64;
-    let mut i = 0usize;
-    while i + 8 <= m {
-        let x = u64::from_le_bytes(kinds[i..i + 8].try_into().unwrap());
-        let mut hits = eqm(x, tk!(Number))
-            | eqm(x, tk!(BigInt))
-            | eqm(x, tk!(IdentEscaped))
-            | eqm(x, tk!(PrivateIdentEscaped));
-        inv |= eqm(x, tk!(Invalid));
-        while hits != 0 {
-            emit_value(src, kinds, spans, i + (hits.trailing_zeros() >> 3) as usize, lanes, cpu);
-            hits &= hits - 1;
-        }
-        i += 8;
-    }
-    let mut inv_dirty = inv != 0;
-    while i < m {
-        let k = kinds[i];
-        if matches_tk!(k, Number | BigInt | IdentEscaped | PrivateIdentEscaped) {
-            emit_value(src, kinds, spans, i, lanes, cpu);
-        }
-        inv_dirty |= k == tk!(Invalid);
-        i += 1;
-    }
-    if inv_dirty {
-        invalid_diags(src, kinds, spans, src_len, lanes);
-    }
 }

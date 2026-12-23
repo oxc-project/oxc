@@ -890,7 +890,7 @@ fn radix_values_above_u64_max(cpu: DynCpu) {
 }
 
 #[test_cpus]
-fn long_decimal_values(cpu: DynCpu) {
+fn decimal_values(cpu: DynCpu) {
     let long = format!("x = 1{}e-500;", "0".repeat(519));
     let long_separated = format!("x = 1{}e-500;", "_000".repeat(173));
     // 1 + 2^-53 is halfway between two doubles: zeros after it keep the tie, a 1 rounds it up.
@@ -898,6 +898,21 @@ fn long_decimal_values(cpu: DynCpu) {
     let tie_kept = format!("x = {tie}0;");
     let tie_broken = format!("x = {tie}1;");
     for (code, want) in [
+        // Numbers of up to 8 chars have a fast path.
+        ("x = 7;", 7.0),
+        ("x = 0;", 0.0),
+        ("x = 5.;", 5.0),
+        ("x = .5;", 0.5),
+        ("x = 0.1;", 0.1),
+        ("x = 1.005;", 1.005),
+        ("x = 12345678;", 12_345_678.0),
+        ("x = .1234567;", 0.123_456_7),
+        ("x = 123.4567;", 123.456_7),
+        ("x = 1234567.;", 1_234_567.0),
+        ("x = 0.000001;", 0.000_001),
+        ("x = 123456789;", 123_456_789.0),
+        ("x = 1234.56789;", 1_234.567_89),
+        ("x = 1e3;", 1000.0),
         ("x = 1_000.5e-1_0;", 1000.5e-10),
         // The exponent is past byte 511.
         (long.as_str(), 1e19),
