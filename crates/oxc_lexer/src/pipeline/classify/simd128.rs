@@ -148,8 +148,8 @@ fn chunk(v: Vec128<Simd128>, l: &Luts) -> Classified {
         not_kwinit: (t & l.kwinit_mask).eq_u8(l.zero),
         // The top bit is set when t > KWINIT_MASK, as an operator char or `.` sets a higher bit
         opch: t.saturating_add_u8(0x7c),
-        // The top bits of v and tb are non-ASCII and VT/FF
-        misc: v.eq_u8(b'#') | v.eq_u8(b'\\') | v | tb,
+        // The top bit of v is non-ASCII, and shifting tb moves the VT and FF bit to the top
+        misc: v.eq_u8(b'#') | v.eq_u8(b'\\') | v | tb.shl_u8::<3>(),
         opener: l.openers.shuffle_u8s(lo).eq_u8(v),
         kind,
     }
