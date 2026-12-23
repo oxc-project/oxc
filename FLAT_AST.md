@@ -49,19 +49,31 @@ its original layout for non-AST clients.
   protects leasing and recycling. Detached handles, implicit dereferences,
   foreign children and oversized trees crossing segment boundaries still
   use an atomic lookup. Reset, fixed-block rewind and drop return leases.
-- The generator emits context accessors on Expression and Statement and
-  uses explicit reads and writes in Visit, VisitMut, VisitJs, VisitJsMut
-  and both mutable traversal engines. Semantic counting and construction,
-  parser comment attachment, statement and expression printing, transforms,
-  minification and selected lint checks supply the context. Visitors without
-  an override and direct field access in other rules and the formatter
-  still use detached resolution. Program construction needs no finalization.
+- Expression, Statement and both assignment target enums expose the owning
+  directory and a storage key. The parser uses the key to track the primary
+  expression for pure comments. The key cannot be used to retrieve a node.
+  Program construction needs no finalization.
+- Visit, VisitMut, VisitJs, VisitJsMut and both mutable traversal engines
+  accept a context. Generated span reads and writes and semantic ID reads
+  can use the same context. The parser's comment pass, semantic counting
+  and construction, transforms, minifier, codegen and rule visitors pass it
+  through. Handwritten field access and visitors without an override can
+  still fall back to detached resolution.
+- Formatter AstNode views propagate the borrowed directory through variant
+  dispatch, parentheses checks, child fields and list iterators. This makes
+  each view larger, including links allocated during long chain formatting.
+  Some handwritten utilities still access the underlying AST directly.
+- The linter reuses a resolved MemberExpressionKind for method checks,
+  React, regular expressions and promise checks. Sibling searches in three
+  Unicorn rules now use the source order of parsed statement lists. That
+  search assumption does not apply to transformed or reordered trees.
 - Pages use strides divisible by four up to 128 bytes with alignment at most
   eight and grow from 2 to 64 slots. Other layouts use standalone pages.
 - Lists of statements, expressions, arguments and other tagged children
   are dense arrays of eight-byte tag/ID pairs. The owning list has a mutable
-  vector header. Switch cases and TypeScript enum members use four-byte
-  IDs in their lists. Other homogeneous lists still contain inline data.
+  vector header. Switch cases, TypeScript enum members, interface heritage
+  and class implements lists use four-byte IDs. Other homogeneous lists,
+  including function parameters and variable declarators, remain inline.
 - Small arena vector buffers of 16 to 512 bytes and alignment at most eight
   share disjoint intervals of a word page. This also affects non-AST vectors.
   Each vector retains its pointer and capacity. Growing a shared buffer copies
