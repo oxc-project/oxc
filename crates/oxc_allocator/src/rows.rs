@@ -135,7 +135,8 @@ impl<'a, T> FromIn<'a, T> for ArenaRow<'a, T> {
 
 impl<'a, T> FromIn<'a, Option<T>> for Option<ArenaRow<'a, T>> {
     fn from_in(value: Option<T>, allocator: &'a Allocator) -> Self {
-        value.map(|value| ArenaRow::new_in(value, &allocator))
+        let value = value?;
+        Some(ArenaRow::new_in(value, &allocator))
     }
 }
 
@@ -154,15 +155,40 @@ struct Page {
 unsafe impl Send for Page {}
 
 #[derive(Default)]
-pub(crate) struct Rows {
+pub struct Rows {
+    extra: Cell<Option<Page>>,
     pages: [Cell<Option<Page>>; CLASSES],
 }
 
 impl Rows {
     pub(crate) fn clear(&self) {
+        self.extra.set(None);
         for page in &self.pages {
             page.set(None);
         }
+    }
+
+    // Small lists share a word buffer. Each list owns a disjoint interval.
+    // Keep the resolved pointer in RawVec so slices and mutable iterators
+    // never have to borrow the allocator while traversing a list.
+    pub(crate) fn list(&self, allocator: &Allocator, layout: Layout) -> NonNull<u8> {
+        assert!(layout.align() <= 8 && (16..=512).contains(&layout.size()));
+        let size = u32::try_from(layout.size()).unwrap().next_multiple_of(8);
+        let mut page = match self.extra.get() {
+            Some(page) if page.end - page.next >= size => page,
+            previous => {
+                let end = previous.map_or(256, |page| (page.end * 2).min(4096)).max(size);
+                let base =
+                    allocator.alloc_layout(Layout::from_size_align(end as usize, 8).unwrap());
+                Page { base, next: 0, end }
+            }
+        };
+        let start = page.next;
+        page.next += size;
+        self.extra.set(Some(page));
+        // SAFETY: start is eight-byte aligned and the entire interval is
+        // reserved in the page. The cursor advances before the caller writes.
+        unsafe { page.base.add(start as usize) }
     }
 
     #[inline]
@@ -202,6 +228,22 @@ impl Rows {
 mod tests {
     use super::{Allocator, ArenaRow, RowId};
     use crate::{CloneIn, GetAddress};
+
+    #[test]
+    fn lists_share_pages_and_grow_independently() {
+        let mut allocator = Allocator::default();
+        for _ in 0..2 {
+            allocator.reset();
+            let mut left = crate::Vec::with_capacity_in(4, &&allocator);
+            let mut right = crate::Vec::with_capacity_in(4, &&allocator);
+            left.extend(0..4_u32);
+            right.extend(4..8_u32);
+            assert_eq!(right.as_ptr().addr(), left.as_ptr().addr() + 16);
+            left.extend(4..1024);
+            assert!(left.iter().copied().eq(0..1024));
+            assert_eq!(right.as_slice(), &[4, 5, 6, 7]);
+        }
+    }
 
     #[test]
     fn handles_survive_growth_moves_and_reset() {

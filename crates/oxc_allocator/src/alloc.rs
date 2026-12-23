@@ -178,3 +178,49 @@ impl Alloc for Arena {
         }
     }
 }
+
+// Small list buffers live in shared pages. A page interval cannot be
+// deallocated or grown by the underlying bump allocator independently.
+fn shared_list(layout: Layout) -> bool {
+    (16..=512).contains(&layout.size()) && layout.align() <= 8
+}
+
+impl Alloc for crate::Allocator {
+    #[inline]
+    fn alloc(&self, layout: Layout) -> NonNull<u8> {
+        if shared_list(layout) { self.rows.list(self, layout) } else { self.alloc_layout(layout) }
+    }
+
+    #[inline]
+    unsafe fn dealloc(&self, ptr: NonNull<u8>, layout: Layout) {
+        if !shared_list(layout) {
+            // SAFETY: non-shared buffers are allocated directly by the arena.
+            unsafe { self.arena().dealloc(ptr, layout) };
+        }
+    }
+
+    #[inline]
+    unsafe fn grow(&self, ptr: NonNull<u8>, old: Layout, new: Layout) -> NonNull<u8> {
+        if !shared_list(old) {
+            // SAFETY: a buffer with this layout is a standalone allocation.
+            return unsafe { self.arena().grow(ptr, old, new) };
+        }
+        let dst = Alloc::alloc(self, new);
+        // SAFETY: the caller owns old.size() bytes and the fresh disjoint
+        // interval has at least that capacity. Spare capacity may be uninitialized.
+        unsafe { dst.copy_from_nonoverlapping(ptr, old.size()) };
+        dst
+    }
+
+    #[inline]
+    unsafe fn shrink(&self, ptr: NonNull<u8>, old: Layout, new: Layout) -> NonNull<u8> {
+        if !shared_list(old) {
+            // SAFETY: same preconditions as the caller guarantees.
+            return unsafe { self.arena().shrink(ptr, old, new) };
+        }
+        let dst = Alloc::alloc(self, new);
+        // SAFETY: the destination is disjoint, and new.size() <= old.size().
+        unsafe { dst.copy_from_nonoverlapping(ptr, new.size()) };
+        dst
+    }
+}

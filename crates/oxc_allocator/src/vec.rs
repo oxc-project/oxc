@@ -22,9 +22,9 @@ use oxc_data_structures::buffered_vec::BufferedVecBacking;
 #[cfg(feature = "serialize")]
 use oxc_estree::{ConcatElement, ESTree, SequenceSerializer, Serializer as ESTreeSerializer};
 
-use crate::{Box, GetAllocator, arena::Arena, vec2::Vec as InnerVecGeneric};
+use crate::{Allocator, Box, GetAllocator, vec2::Vec as InnerVecGeneric};
 
-type InnerVec<'a, T> = InnerVecGeneric<'a, T, Arena>;
+type InnerVec<'a, T> = InnerVecGeneric<'a, T, Allocator>;
 
 /// A `Vec` without [`Drop`], which stores its data in the arena allocator.
 ///
@@ -42,18 +42,18 @@ type InnerVec<'a, T> = InnerVecGeneric<'a, T, Arena>;
 #[repr(transparent)]
 pub struct Vec<'alloc, T>(InnerVec<'alloc, T>);
 
-/// SAFETY: Even though `Arena` is not `Sync`, we can make `Vec<T>` `Sync` if `T` is `Sync` because:
+/// SAFETY: Even though `Allocator` is not `Sync`, we can make `Vec<T>` `Sync` if `T` is `Sync` because:
 ///
-/// 1. No public methods allow access to the `&Arena` that `Vec` contains (in `RawVec`),
-///    so user cannot illegally obtain 2 `&Arena`s on different threads via `Vec`.
+/// 1. No public methods allow access to the `&Allocator` that `Vec` contains (in `RawVec`),
+///    so user cannot illegally obtain 2 `&Allocator`s on different threads via `Vec`.
 ///
-/// 2. All internal methods which access the `&Arena` take a `&mut self`.
+/// 2. All internal methods which access the `&Allocator` take a `&mut self`.
 ///    `&mut Vec` cannot be transferred across threads, and nor can an owned `Vec` (`Vec` is not `Send`).
 ///    Therefore these methods taking `&mut self` can be sure they're not operating on a `Vec`
 ///    which has been moved across threads.
 ///
 /// Note: `Vec` CANNOT be `Send`, even if `T` is `Send`, because that would allow 2 `Vec`s on different
-/// threads to both allocate into same arena simultaneously. `Arena` is not thread-safe, and this would
+/// threads to both allocate into same arena simultaneously. `Allocator` is not thread-safe, and this would
 /// be undefined behavior.
 unsafe impl<T: Sync> Sync for Vec<'_, T> {}
 
@@ -140,7 +140,7 @@ impl<'alloc, T> Vec<'alloc, T> {
     pub fn new_in(allocator: &impl GetAllocator<'alloc>) -> Self {
         const { Self::ASSERT_T_IS_NOT_DROP };
 
-        Self(InnerVec::new_in(allocator.allocator().arena()))
+        Self(InnerVec::new_in(allocator.allocator()))
     }
 
     /// Constructs a new, empty `Vec<T>` with at least the specified capacity
@@ -194,7 +194,7 @@ impl<'alloc, T> Vec<'alloc, T> {
     pub fn with_capacity_in(capacity: usize, allocator: &impl GetAllocator<'alloc>) -> Self {
         const { Self::ASSERT_T_IS_NOT_DROP };
 
-        Self(InnerVec::with_capacity_in(capacity, allocator.allocator().arena()))
+        Self(InnerVec::with_capacity_in(capacity, allocator.allocator()))
     }
 
     /// Create a new [`Vec`] whose elements are taken from an iterator and
@@ -211,7 +211,7 @@ impl<'alloc, T> Vec<'alloc, T> {
         let iter = iter.into_iter();
         let hint = iter.size_hint();
         let capacity = hint.1.unwrap_or(hint.0);
-        let mut vec = InnerVec::with_capacity_in(capacity, allocator.allocator().arena());
+        let mut vec = InnerVec::with_capacity_in(capacity, allocator.allocator());
         vec.extend(iter);
         Self(vec)
     }
@@ -339,7 +339,7 @@ impl<'alloc, T> Vec<'alloc, T> {
     ) -> Self {
         const { Self::ASSERT_T_IS_NOT_DROP };
 
-        let arena = allocator.allocator().arena();
+        let arena = allocator.allocator();
 
         // SAFETY: Caller guarantees `from_raw_parts_in`'s requirements
         let vec = unsafe { InnerVec::from_raw_parts_in(ptr, length, capacity, arena) };
