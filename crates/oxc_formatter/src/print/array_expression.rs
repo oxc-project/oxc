@@ -26,7 +26,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatArrayExpression<'a, '_> {
         write!(f, "[");
 
         if self.array.elements().is_empty() {
-            write!(f, format_dangling_comments(self.array.span).with_soft_block_indent());
+            write!(f, format_dangling_comments(*self.array.span).with_soft_block_indent());
         } else {
             let group_id = f.group_id("array");
             // A line comment after the last element (e.g. after a trailing hole)

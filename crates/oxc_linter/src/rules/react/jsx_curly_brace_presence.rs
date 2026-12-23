@@ -389,7 +389,7 @@ impl JsxCurlyBracePresence {
                         && !contains_only_html_entities(text_value)
                         && !is_whitespace(text_value)
                     {
-                        report_missing_curly_for_text_node(ctx, text.span, text_value);
+                        report_missing_curly_for_text_node(ctx, *text.span, text_value);
                     }
                 }
                 _ => {}

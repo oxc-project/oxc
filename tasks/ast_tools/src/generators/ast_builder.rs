@@ -348,7 +348,11 @@ fn get_struct_params<'s>(
         .iter()
         .map(|field| {
             let type_def = field.type_def(schema);
-            let ty = type_def.ty(schema);
+            let ty = if field.name() == "span" && type_def.is_row() {
+                quote!(Span)
+            } else {
+                type_def.ty(schema)
+            };
 
             // A field is default if the field is marked `#[builder(default)]`,
             // or its innermost type is marked `#[builder(default)]`
@@ -471,6 +475,9 @@ fn get_struct_fn_params_and_fields(
             Some(GenericType::Into) => quote!( #param_ident: #param_ident.into() ),
             Some(GenericType::IntoIn) => {
                 quote!( #param_ident: #param_ident.into_in(builder.allocator()) )
+            }
+            None if param.field.name() == "span" && param.field.type_def(schema).is_row() => {
+                quote!(span: ArenaRow::new_in(span, &builder.allocator()))
             }
             None => quote!( #param_ident ),
         };

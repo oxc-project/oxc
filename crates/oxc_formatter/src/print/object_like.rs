@@ -27,7 +27,7 @@ pub enum ObjectLike<'a, 'b> {
 impl<'a> ObjectLike<'a, '_> {
     fn span(&self) -> Span {
         match self {
-            ObjectLike::ObjectExpression(o) => o.span,
+            ObjectLike::ObjectExpression(o) => *o.span,
             ObjectLike::WithClause(o) => o.span,
             ObjectLike::TSTypeLiteral(o) => o.span,
         }

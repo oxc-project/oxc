@@ -167,7 +167,7 @@ impl Rule for NoIrregularWhitespace {
                 }
             }
             AstKind::JSXText(text) if !self.skip_jsx_text => {
-                report_irregular_whitespace_in_span(ctx, ctx.semantic().source_text(), text.span);
+                report_irregular_whitespace_in_span(ctx, ctx.semantic().source_text(), *text.span);
             }
             _ => {}
         }

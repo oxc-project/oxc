@@ -41,8 +41,8 @@ impl<'a> IsolatedDeclarations<'a> {
                 Some(self.transform_object_expression_to_ts_type(expr, false))
             }
             Expression::ArrayExpression(expr) => {
-                self.error(array_inferred(expr.span));
-                Some(TSType::new_ts_unknown_keyword(expr.span, self))
+                self.error(array_inferred(*expr.span));
+                Some(TSType::new_ts_unknown_keyword(*expr.span, self))
             }
             Expression::TSAsExpression(expr) => {
                 if expr.type_annotation.is_const_type_reference() {

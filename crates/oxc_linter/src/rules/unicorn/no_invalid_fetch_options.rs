@@ -77,7 +77,7 @@ impl Rule for NoInvalidFetchOptions {
             }
             _ => return,
         };
-        if arguments.get(1).is_none_or(|argument| argument.span() != expr.span) {
+        if arguments.get(1).is_none_or(|argument| argument.span() != *expr.span) {
             return;
         }
         if let Some((method_name, body_span)) = is_invalid_fetch_options(expr, ctx) {

@@ -449,9 +449,9 @@ fn check_consistency<'a>(
 
         if shorthand_properties_count != properties_count {
             if shorthand_properties_count > 0 {
-                ctx.diagnostic(unexpected_mix(obj_expr.span));
+                ctx.diagnostic(unexpected_mix(*obj_expr.span));
             } else if check_redundancy && properties.clone().all(|p| is_redundant_property(p)) {
-                ctx.diagnostic(expected_all_properties_shorthanded(obj_expr.span));
+                ctx.diagnostic(expected_all_properties_shorthanded(*obj_expr.span));
             }
         }
     }

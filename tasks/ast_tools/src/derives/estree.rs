@@ -441,9 +441,12 @@ impl<'s> StructSerializerGenerator<'s> {
         }
 
         if field.name() == "span" {
-            self.stmts.extend(quote! {
-                state.serialize_span(#self_path.span);
-            });
+            let span = if field.type_def(self.schema).is_row() {
+                quote!(*#self_path.span)
+            } else {
+                quote!(#self_path.span)
+            };
+            self.stmts.extend(quote! { state.serialize_span(#span); });
             return;
         }
 

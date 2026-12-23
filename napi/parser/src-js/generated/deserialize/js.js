@@ -228,10 +228,10 @@ const rowPos = (id) => {
     let node = {
       type: "ArrayExpression",
       elements: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
+      start: int32[rowPos(int32[(pos >> 2) + 1]) >> 2],
+      end: int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1],
     };
-    node.elements = deserializeVecArrayExpressionElement(pos + 16);
+    node.elements = deserializeVecArrayExpressionElement(pos + 8);
     return node;
   },
   deserializeArrayExpressionElement = (pos) => {
@@ -338,10 +338,10 @@ const rowPos = (id) => {
     let node = {
       type: "ObjectExpression",
       properties: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
+      start: int32[rowPos(int32[(pos >> 2) + 1]) >> 2],
+      end: int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1],
     };
-    node.properties = deserializeVecObjectPropertyKind(pos + 16);
+    node.properties = deserializeVecObjectPropertyKind(pos + 8);
     return node;
   },
   deserializeObjectPropertyKind = (pos) => {
@@ -1092,10 +1092,10 @@ const rowPos = (id) => {
     let node = {
       type: "SequenceExpression",
       expressions: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
+      start: int32[rowPos(int32[(pos >> 2) + 1]) >> 2],
+      end: int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1],
     };
-    node.expressions = deserializeVecExpression(pos + 16);
+    node.expressions = deserializeVecExpression(pos + 8);
     return node;
   },
   deserializeSuper = (pos) => ({
@@ -2923,17 +2923,17 @@ const rowPos = (id) => {
     return node;
   },
   deserializeJSXText = (pos) => {
-    let start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
-      valueStrPos = int32[(pos >> 2) + 4],
-      valueStrLen = int32[(pos >> 2) + 6];
+    let start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2],
+      end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1],
+      valueStrPos = int32[(pos >> 2) + 2],
+      valueStrLen = int32[(pos >> 2) + 4];
     return {
       type: "JSXText",
       value:
         valueStrPos >= lastNonAsciiCharEndPos
           ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
           : deserializeStrSlow(valueStrPos, valueStrLen),
-      raw: int32[(pos >> 2) + 8] === 0 ? null : sourceText.slice(start, end),
+      raw: int32[(pos >> 2) + 6] === 0 ? null : sourceText.slice(start, end),
       start,
       end,
     };

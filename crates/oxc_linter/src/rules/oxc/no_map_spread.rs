@@ -527,7 +527,7 @@ fn fix_spread_to_object_assign<'a>(
     // TODO: expand replaced span to outer paren parent to replace wrapped
     // parenthesis in implicit arrow returns. Blocked by AST node IDs not yet in
     // each node.
-    fixer.replace(obj.span, codegen.into_source_text())
+    fixer.replace(*obj.span, codegen.into_source_text())
 }
 
 enum Spread<'a, 'b> {

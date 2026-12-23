@@ -694,7 +694,9 @@ fn generate_struct(
         let field_name = get_struct_field_name(field);
 
         // TODO: Don't hard-code this
-        if field.type_id == span_struct_def.id && field_name == "span" {
+        if field.type_def(schema).innermost_type(schema).id() == span_struct_def.id
+            && field_name == "span"
+        {
             for span_field in &span_struct_def.fields {
                 if span_field.name() == "_align" {
                     continue;
@@ -703,7 +705,15 @@ fn generate_struct(
                 let span_field_name = get_struct_field_name(span_field);
                 // `Span`'s `start` and `end` can be loaded as `i32`s
                 let value_construct_fn_name = i32_primitive_def.constructor_name(schema);
-                let pos = internal_pos_offset(field.offset_64() + span_field.offset_64());
+                let pos = if field.type_def(schema).is_row() {
+                    let index = internal_pos_offset(field.offset_64());
+                    format!(
+                        "internal.ast.rowPos(internal.ast.buffer.int32[({index}) >> 2]) + {}",
+                        span_field.offset_64()
+                    )
+                } else {
+                    internal_pos_offset(field.offset_64() + span_field.offset_64()).to_string()
+                };
 
                 #[rustfmt::skip]
                 write_it!(getters, "

@@ -766,13 +766,13 @@ impl Rule for ExhaustiveDeps {
                     ctx.diagnostic(unnecessary_dependency_diagnostic(
                         hook_name,
                         &a.to_string(),
-                        dependencies_node.span,
+                        *dependencies_node.span,
                     ));
                 } else if b.contains(a) {
                     ctx.diagnostic(unnecessary_dependency_diagnostic(
                         hook_name,
                         &b.to_string(),
-                        dependencies_node.span,
+                        *dependencies_node.span,
                     ));
                 }
             });
@@ -793,7 +793,7 @@ impl Rule for ExhaustiveDeps {
                 ctx.diagnostic(unnecessary_dependency_diagnostic(
                     hook_name,
                     &dep.to_string(),
-                    dependencies_node.span,
+                    *dependencies_node.span,
                 ));
             }
         }
@@ -1655,7 +1655,7 @@ mod fix {
         }
 
         codegen.print_expression(&Expression::new_array_expression(SPAN, vec, &ast_builder));
-        fixer.replace(deps.span, codegen.into_source_text())
+        fixer.replace(*deps.span, codegen.into_source_text())
     }
 
     /// Dependencies must be ordered by their position in the source.

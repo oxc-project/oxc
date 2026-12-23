@@ -191,3 +191,37 @@ fn each_parse_starts_a_new_id_sequence() {
     assert_eq!(collect(&first), collect(&second));
     assert_eq!(first.next_node_id.get(), second.next_node_id.get());
 }
+
+#[test]
+fn compact_children_keep_identity_when_reordered_and_cloned() {
+    use oxc_allocator::{ArenaRow, CloneIn, GetAddress};
+    use oxc_ast::ast::{Expression, Statement};
+    use oxc_span::GetSpanMut;
+
+    let arena = Allocator::default();
+    let source = Source::from_str("[a, b], [c, d];", SourceType::mjs(), &arena);
+    let mut parsed = source.parse();
+    assert!(parsed.diagnostics.is_empty());
+    let Statement::ExpressionStatement(stmt) = &mut parsed.program.body[0] else { panic!() };
+    let Expression::SequenceExpression(seq) = &mut stmt.expression else { panic!() };
+    let Expression::ArrayExpression(first) = &seq.expressions[0] else { panic!() };
+    let address = first.address();
+    let id = first.node_id.get();
+    let original_range = *first.span;
+    assert_ne!(ArenaRow::row_id(first).page(), ArenaRow::row_id(&first.span).page());
+
+    seq.expressions.reserve(512);
+    seq.expressions.swap(0, 1);
+    let Expression::ArrayExpression(moved) = &mut seq.expressions[1] else { panic!() };
+    assert_eq!(moved.address(), address);
+    assert_eq!(moved.node_id.get(), id);
+    assert_eq!(moved.span(), original_range);
+
+    let other = Allocator::default();
+    let mut cloned = moved.clone_in(&other);
+    *cloned.span_mut() = Span::new(1, 2);
+    assert_eq!(cloned.span(), Span::new(1, 2));
+    assert_eq!(moved.span(), original_range);
+    assert_ne!(cloned.address(), address);
+    collect(&parsed.program);
+}

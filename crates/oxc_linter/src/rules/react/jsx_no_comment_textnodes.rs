@@ -63,7 +63,7 @@ impl Rule for JsxNoCommentTextnodes {
         };
 
         if has_comment_pattern(&jsx_text.value) {
-            ctx.diagnostic(jsx_no_comment_textnodes_diagnostic(jsx_text.span));
+            ctx.diagnostic(jsx_no_comment_textnodes_diagnostic(*jsx_text.span));
         }
     }
 

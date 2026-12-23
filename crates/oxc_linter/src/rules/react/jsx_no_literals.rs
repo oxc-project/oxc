@@ -265,7 +265,7 @@ impl JsxNoLiterals {
                     }
 
                     if !value.trim().is_empty() {
-                        ctx.diagnostic(literal_text_diagnostic(text.span));
+                        ctx.diagnostic(literal_text_diagnostic(*text.span));
                     }
                 }
                 JSXChild::ExpressionContainer(container) if options.no_strings => {

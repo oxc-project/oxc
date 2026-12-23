@@ -337,12 +337,12 @@ const rowPos = (id) => {
       node = (parent =
         ((node$0 = new AstNode("ArrayExpression")),
         (node$0.elements = null),
-        (node$0.start = start = int32[pos >> 2]),
-        (node$0.end = end = int32[(pos >> 2) + 1]),
+        (node$0.start = start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        (node$0.end = end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0));
-    node.elements = deserializeVecArrayExpressionElement(pos + 16);
+    node.elements = deserializeVecArrayExpressionElement(pos + 8);
     parent = previousParent;
     return node;
   },
@@ -454,12 +454,12 @@ const rowPos = (id) => {
       node = (parent =
         ((node$0 = new AstNode("ObjectExpression")),
         (node$0.properties = null),
-        (node$0.start = start = int32[pos >> 2]),
-        (node$0.end = end = int32[(pos >> 2) + 1]),
+        (node$0.start = start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        (node$0.end = end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0));
-    node.properties = deserializeVecObjectPropertyKind(pos + 16);
+    node.properties = deserializeVecObjectPropertyKind(pos + 8);
     parent = previousParent;
     return node;
   },
@@ -1457,12 +1457,12 @@ const rowPos = (id) => {
       node = (parent =
         ((node$0 = new AstNode("SequenceExpression")),
         (node$0.expressions = null),
-        (node$0.start = start = int32[pos >> 2]),
-        (node$0.end = end = int32[(pos >> 2) + 1]),
+        (node$0.start = start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        (node$0.end = end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0));
-    node.expressions = deserializeVecExpression(pos + 16);
+    node.expressions = deserializeVecExpression(pos + 8);
     parent = previousParent;
     return node;
   },
@@ -4017,17 +4017,17 @@ const rowPos = (id) => {
   },
   deserializeJSXText = (pos) => {
     let node$0,
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
-      valueStrPos = int32[(pos >> 2) + 4],
-      valueStrLen = int32[(pos >> 2) + 6];
+      start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2],
+      end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1],
+      valueStrPos = int32[(pos >> 2) + 2],
+      valueStrLen = int32[(pos >> 2) + 4];
     return (
       (node$0 = new AstNode("JSXText")),
       (node$0.value =
         valueStrPos >= lastNonAsciiCharEndPos
           ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
           : deserializeStrSlow(valueStrPos, valueStrLen)),
-      (node$0.raw = int32[(pos >> 2) + 8] === 0 ? null : sourceText.slice(start, end)),
+      (node$0.raw = int32[(pos >> 2) + 6] === 0 ? null : sourceText.slice(start, end)),
       (node$0.start = start),
       (node$0.end = end),
       (node$0.range = [start, end]),

@@ -253,14 +253,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         ("Modifier", StructDetails { field_order: None, is_node: false, is_transparent: true }),
-        (
-            "JSXText",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
-                is_node: true,
-                is_transparent: false,
-            },
-        ),
+        ("JSXText", StructDetails { field_order: None, is_node: true, is_transparent: false }),
         (
             "CallExpression",
             StructDetails {
@@ -827,7 +820,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         ),
         (
             "ArrayExpression",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
+            StructDetails { field_order: None, is_node: true, is_transparent: false },
         ),
         (
             "NumericLiteral",
@@ -1099,7 +1092,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         ),
         (
             "ObjectExpression",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
+            StructDetails { field_order: None, is_node: true, is_transparent: false },
         ),
         (
             "ParenthesizedExpression",
@@ -1454,7 +1447,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         ),
         (
             "SequenceExpression",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
+            StructDetails { field_order: None, is_node: true, is_transparent: false },
         ),
         (
             "EcmaScriptModule",

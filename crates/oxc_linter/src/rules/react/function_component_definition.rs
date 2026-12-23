@@ -235,7 +235,7 @@ fn component_parent_kind<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> Optio
             if !is_last {
                 return None;
             }
-            inner_span = sequence.span;
+            inner_span = *sequence.span;
         } else {
             return Some(parent);
         }

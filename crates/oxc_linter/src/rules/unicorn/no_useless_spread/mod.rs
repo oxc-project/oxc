@@ -178,13 +178,13 @@ impl Rule for NoUselessSpread {
                     return;
                 }
 
-                check_useless_clone(array_expr.span, true, spread_elem, ctx);
+                check_useless_clone(*array_expr.span, true, spread_elem, ctx);
             }
             SpreadLiteral::Object(obj_expr) => {
                 let Some(spread_elem) = as_single_obj_spread(obj_expr) else {
                     return;
                 };
-                check_useless_clone(obj_expr.span, false, spread_elem, ctx);
+                check_useless_clone(*obj_expr.span, false, spread_elem, ctx);
             }
         }
     }
@@ -231,7 +231,7 @@ fn check_useless_spread_in_list<'a>(
                 diagnose_array_in_array_spread(
                     ctx,
                     diagnostic,
-                    outer_array.span,
+                    *outer_array.span,
                     first,
                     rest,
                     array_expr,
@@ -245,7 +245,7 @@ fn check_useless_spread_in_list<'a>(
                 if let Some(call_expr_args_span) = arguments.first().map(|first| {
                     let last = arguments.last().unwrap();
                     Span::new(first.span().start, last.span().end)
-                }) && call_expr_args_span.contains_inclusive(array_expr.span)
+                }) && call_expr_args_span.contains_inclusive(*array_expr.span)
                 {
                     // compute replacer before the closure so we don't capture `ctx` by reference inside the fixer closure
                     let replacer = spread_arguments_text(array_expr, node.scope_id(), ctx);
@@ -388,7 +388,7 @@ fn check_useless_iterable_to_array<'a>(
 
     match parent.kind() {
         AstKind::ForOfStatement(for_of_stmt) => {
-            if for_of_stmt.right.without_parentheses().span() == array_expr.span {
+            if for_of_stmt.right.without_parentheses().span() == *array_expr.span {
                 ctx.diagnostic(iterable_to_array_in_for_of(span));
                 return true;
             }
@@ -396,7 +396,7 @@ fn check_useless_iterable_to_array<'a>(
         }
         AstKind::YieldExpression(yield_expr) => {
             if yield_expr.delegate
-                && yield_expr.argument.as_ref().is_some_and(|arg| arg.span() == array_expr.span)
+                && yield_expr.argument.as_ref().is_some_and(|arg| arg.span() == *array_expr.span)
             {
                 ctx.diagnostic(iterable_to_array_in_yield_star(span));
                 return true;
@@ -406,7 +406,7 @@ fn check_useless_iterable_to_array<'a>(
 
         AstKind::NewExpression(new_expr) => {
             if !((is_new_map_or_set_with_iterable(new_expr) || is_new_typed_array(new_expr))
-                && new_expr.arguments[0].span().contains_inclusive(array_expr.span))
+                && new_expr.arguments[0].span().contains_inclusive(*array_expr.span))
             {
                 return false;
             }
@@ -431,7 +431,7 @@ fn check_useless_iterable_to_array<'a>(
                     Some(1),
                     Some(1),
                 ))
-                && call_expr.arguments[0].span().contains_inclusive(array_expr.span))
+                && call_expr.arguments[0].span().contains_inclusive(*array_expr.span))
             {
                 return false;
             }
@@ -550,7 +550,7 @@ fn fix_by_removing_object_spread<'a>(
     let new_obj = Expression::new_object_expression(SPAN, new_properties, &ast);
     let mut codegen = fixer.codegen();
     codegen.print_expression(&new_obj);
-    fixer.replace(outer_obj.span, codegen.into_source_text())
+    fixer.replace(*outer_obj.span, codegen.into_source_text())
 }
 
 /// Checks if `node` is `[...(expr)]`

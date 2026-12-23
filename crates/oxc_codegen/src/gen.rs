@@ -1945,7 +1945,7 @@ impl Gen for SpreadElement<'_> {
 
 impl Gen for ArrayExpression<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.add_source_mapping(self.span);
+        p.add_source_mapping(*self.span);
         p.print_ascii_byte(b'[');
 
         if let Some(last) = self.elements.last() {
@@ -1967,7 +1967,7 @@ impl Gen for ArrayExpression<'_> {
             }
         }
 
-        p.add_source_mapping_end(self.span);
+        p.add_source_mapping_end(*self.span);
         if self.elements.is_empty() {
             p.print_dangling_comments(self.node_id());
         }
@@ -1989,7 +1989,7 @@ impl GenExpr for ObjectExpression<'_> {
                 p.print_leading_comments(self.node_id());
                 p.print_indent();
             }
-            p.add_source_mapping(self.span);
+            p.add_source_mapping(*self.span);
             p.print_ascii_byte(b'{');
             if is_multi_line {
                 p.indent();
@@ -2024,7 +2024,7 @@ impl GenExpr for ObjectExpression<'_> {
             } else if len > 0 {
                 p.print_soft_space_after_comments();
             }
-            p.add_source_mapping_end(self.span);
+            p.add_source_mapping_end(*self.span);
             if self.properties.is_empty() {
                 p.print_dangling_comments(self.node_id());
             }
@@ -3320,7 +3320,7 @@ impl Gen for JSXClosingFragment {
 
 impl Gen for JSXText<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.add_source_mapping(self.span);
+        p.add_source_mapping(*self.span);
         p.print_str(self.value.as_str());
     }
 }

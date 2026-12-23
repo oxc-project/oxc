@@ -68,11 +68,11 @@ impl Rule for NoObjectAsDefaultParameter {
         }
 
         if let BindingPattern::BindingIdentifier(binding_id) = &formal_param.pattern {
-            ctx.diagnostic(identifier(object_expr.span, &binding_id.name));
+            ctx.diagnostic(identifier(*object_expr.span, &binding_id.name));
             return;
         }
 
-        ctx.diagnostic(non_identifier(object_expr.span));
+        ctx.diagnostic(non_identifier(*object_expr.span));
     }
 }
 

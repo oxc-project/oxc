@@ -73,7 +73,7 @@ impl<'a> PeepholeOptimizations {
         if let Expression::SequenceExpression(mut sequence_expr) = a {
             // `(a, b); c`
             sequence_expr.expressions.push(b);
-            sequence_expr.span = span;
+            *sequence_expr.span = span;
             return Expression::SequenceExpression(sequence_expr);
         }
         let exprs = if let Expression::SequenceExpression(sequence_expr) = b {

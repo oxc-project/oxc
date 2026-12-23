@@ -163,6 +163,12 @@ fn derive_struct(
     let result_expr = if let Some(field_index) = struct_def.span.span_field_index {
         let field_ident = struct_def.fields[field_index].ident();
         &quote!( #trait_ident::#method_ident(#reference self.#field_ident) )
+    } else if struct_def
+        .fields
+        .iter()
+        .any(|field| field.name() == "span" && field.type_def(schema).is_row())
+    {
+        &quote!( #trait_ident::#method_ident(#reference *self.span) )
     } else {
         result_expr
     };

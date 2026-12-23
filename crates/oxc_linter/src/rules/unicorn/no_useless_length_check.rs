@@ -510,7 +510,7 @@ impl<'a> Visit<'a> for MultilineTokenVisitor<'a, '_> {
     }
 
     fn visit_jsx_text(&mut self, it: &JSXText<'a>) {
-        self.check(it.span);
+        self.check(*it.span);
     }
 }
 

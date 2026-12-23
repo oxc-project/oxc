@@ -237,6 +237,7 @@ pub struct Rows {
     head: Cell<u32>,
     count: Cell<usize>,
     extra: Cell<Option<Page>>,
+    ranges: Cell<Option<Page>>,
     pages: [Cell<Option<Page>>; CLASSES],
 }
 
@@ -305,6 +306,7 @@ impl Rows {
             self.count.set(0);
         }
         self.extra.set(None);
+        self.ranges.set(None);
         for page in &self.pages {
             page.set(None);
         }
@@ -348,7 +350,13 @@ impl Rows {
             let key = self.register(NonNull::from(allocator.alloc(value)).cast(), stride);
             return RowId(NonZeroU32::new(key << 6).unwrap(), PhantomData);
         }
-        let cursor = &self.pages[stride / 4 - 1];
+        // Keep eight-aligned range pairs apart from equally sized,
+        // four-aligned tagged child IDs, including during cross-arena clones.
+        let cursor = if stride == 8 && align_of::<T>() == 8 {
+            &self.ranges
+        } else {
+            &self.pages[stride / 4 - 1]
+        };
         let mut page = match cursor.get() {
             Some(page) if page.next < page.end => page,
             previous => Self::grow(allocator, stride, previous),

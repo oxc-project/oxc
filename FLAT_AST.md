@@ -52,6 +52,12 @@ its original layout for non-AST clients.
   share disjoint intervals of a word page. This also affects non-AST vectors.
   Each vector retains its pointer and capacity. Growing a shared buffer copies
   its contents. Bulk clones and larger buffers can use standalone storage.
+- Array, object and sequence expressions plus JSX text use out-of-line
+  spans. Builders still take a Span and append it during construction.
+  Eight-byte, eight-aligned range pairs use a separate append cursor from
+  four-aligned tagged IDs. Like-layout values can share those pages.
+  The hot rows shrink by eight bytes. The range data still costs eight
+  bytes per node, plus any unused page capacity.
 - Rust visitors, semantic analysis, lints, the formatter, transforms, minifier
   and printer reach the same rows through typed borrows. Most consumers still
   see the original field API. Transforms can replace an entire edge or mutate

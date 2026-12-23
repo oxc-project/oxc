@@ -143,7 +143,7 @@ impl Rule for IframeMissingSandbox {
                 if let Some(Argument::ObjectExpression(obj_expr)) = call_expr.arguments.get(1) {
                     obj_expr.find_property("sandbox").map_or_else(
                         || {
-                            ctx.diagnostic(missing_sandbox_prop(obj_expr.span));
+                            ctx.diagnostic(missing_sandbox_prop(*obj_expr.span));
                         },
                         |sandbox_prop| {
                             validate_sandbox_property(sandbox_prop, ctx);

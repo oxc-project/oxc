@@ -322,15 +322,15 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, ObjectExpression<'_>> {
             return true;
         }
 
-        is_class_extends(self.span, parent)
+        is_class_extends(*self.span, parent)
             || is_first_in_statement(
-                self.span,
+                *self.span,
                 parent,
                 FirstInStatementMode::ExpressionStatementOrArrow,
                 f,
             )
             // An embedded expression's rule: its host ends the code at the first `}}` (`ExpressionRoot::ends_at_double_brace`)
-            || object_prints_double_brace(self.span, parent, f)
+            || object_prints_double_brace(*self.span, parent, f)
     }
 }
 

@@ -719,6 +719,30 @@ impl<'s> StructDeserializerGenerator<'s> {
         let field_offset = struct_offset + field.offset_64();
 
         if should_flatten_field(field, self.schema) {
+            if field_type.is_row()
+                && field_type.innermost_type(self.schema).id() == self.span_type_id
+            {
+                let word = pos_offset_shift(field_offset, 2);
+                for (name, delta) in [("start", 0), ("end", 1)] {
+                    let value = format!("int32[(rowPos(int32[{word}]) >> 2) + {delta}]");
+                    self.fields.insert(
+                        name.to_string(),
+                        StructFieldValue { value, deser_type, inline: true },
+                    );
+                    if !self.dependent_field_names.contains(name) {
+                        self.inline_assignment_field_names.insert(name.to_string());
+                    }
+                }
+                self.fields.insert(
+                    "range".to_string(),
+                    StructFieldValue {
+                        value: "...(RANGE && { range: [start, end] })".to_string(),
+                        deser_type,
+                        inline: true,
+                    },
+                );
+                return;
+            }
             let TypeDef::Struct(field_struct_def) = field_type else {
                 panic!(
                     "Cannot flatten a field which is not a struct: `{}::{}`",
@@ -845,7 +869,8 @@ impl<'s> StructDeserializerGenerator<'s> {
             // Check that struct has a `span: Span` field, and that it is flattened, so `start` and `end` are available
             assert!(
                 struct_def.fields.iter().any(|field| {
-                    field.type_id == self.span_type_id
+                    field.type_def(self.schema).innermost_type(self.schema).id()
+                        == self.span_type_id
                         && field.name() == "span"
                         && should_flatten_field(field, self.schema)
                 }),

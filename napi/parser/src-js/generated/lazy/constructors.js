@@ -413,12 +413,18 @@ export class ArrayExpression {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get elements() {
@@ -426,7 +432,7 @@ export class ArrayExpression {
       cached = internal.$elements;
     if (cached !== void 0) return cached;
     return (internal.$elements = constructVecArrayExpressionElement(
-      internal.pos + 16,
+      internal.pos + 8,
       internal.ast,
     ));
   }
@@ -603,19 +609,25 @@ export class ObjectExpression {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get properties() {
     const internal = this.#internal,
       cached = internal.$properties;
     if (cached !== void 0) return cached;
-    return (internal.$properties = constructVecObjectPropertyKind(internal.pos + 16, internal.ast));
+    return (internal.$properties = constructVecObjectPropertyKind(internal.pos + 8, internal.ast));
   }
 
   toJSON() {
@@ -2500,19 +2512,25 @@ export class SequenceExpression {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get expressions() {
     const internal = this.#internal,
       cached = internal.$expressions;
     if (cached !== void 0) return cached;
-    return (internal.$expressions = constructVecExpression(internal.pos + 16, internal.ast));
+    return (internal.$expressions = constructVecExpression(internal.pos + 8, internal.ast));
   }
 
   toJSON() {
@@ -7922,26 +7940,32 @@ export class JSXText {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get value() {
     const internal = this.#internal,
       cached = internal.$value;
     if (cached !== void 0) return cached;
-    return (internal.$value = constructStr(internal.pos + 16, internal.ast));
+    return (internal.$value = constructStr(internal.pos + 8, internal.ast));
   }
 
   get raw() {
     const internal = this.#internal,
       cached = internal.$raw;
     if (cached !== void 0) return cached;
-    return (internal.$raw = constructOptionStr(internal.pos + 32, internal.ast));
+    return (internal.$raw = constructOptionStr(internal.pos + 24, internal.ast));
   }
 
   toJSON() {
@@ -13304,6 +13328,10 @@ function constructBoxTSInstantiationExpression(pos, ast) {
 
 function constructBoxV8IntrinsicExpression(pos, ast) {
   return new V8IntrinsicExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
+}
+
+function constructBoxSpan(pos, ast) {
+  return new Span(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructVecArrayExpressionElement(pos, ast) {

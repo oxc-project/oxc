@@ -116,8 +116,8 @@ impl Rule for ErrorMessage {
         };
 
         let diagnostic = match arg {
-            Argument::ArrayExpression(array_expr) => not_string(array_expr.span),
-            Argument::ObjectExpression(object_expr) => not_string(object_expr.span),
+            Argument::ArrayExpression(array_expr) => not_string(*array_expr.span),
+            Argument::ObjectExpression(object_expr) => not_string(*object_expr.span),
             Argument::StringLiteral(lit) if lit.value.is_empty() => empty_message(lit.span),
             Argument::TemplateLiteral(template_lit)
                 if template_lit.span.source_text(ctx.source_text()).len() == 2 =>

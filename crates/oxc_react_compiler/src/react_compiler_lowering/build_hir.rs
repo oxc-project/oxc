@@ -3839,7 +3839,7 @@ fn lower_expression<'a>(
             Ok(InstructionValue::LoadLocal { place, span: place.span })
         }
         oxc::Expression::SequenceExpression(seq) => {
-            let span = Some(seq.span);
+            let span = Some(*seq.span);
 
             if seq.expressions.is_empty() {
                 builder.record_error(
@@ -4231,7 +4231,7 @@ fn lower_expression<'a>(
             )
         }
         oxc::Expression::ObjectExpression(obj) => {
-            let span = Some(obj.span);
+            let span = Some(*obj.span);
             let alloc = builder.environment().allocator;
             let mut properties = ArenaVec::new_in(&alloc);
             for prop in &obj.properties {
@@ -4266,7 +4266,7 @@ fn lower_expression<'a>(
             Ok(InstructionValue::ObjectExpression { properties, span })
         }
         oxc::Expression::ArrayExpression(arr) => {
-            let span = Some(arr.span);
+            let span = Some(*arr.span);
             let alloc = builder.environment().allocator;
             let mut elements = ArenaVec::new_in(&alloc);
             for element in &arr.elements {
@@ -5190,7 +5190,7 @@ fn lower_jsx_element<'a>(
             match value {
                 None => Ok(None),
                 Some((value, start)) => {
-                    let mut span = text.span;
+                    let mut span = *text.span;
                     span.start +=
                         source_offset_for_decoded_jsx_text(text.value.as_str(), start) as u32;
                     let place = lower_value_to_temporary(

@@ -559,7 +559,7 @@ impl<'a> ObjectRestSpread<'a> {
             return;
         }
 
-        let span = obj_expr.span;
+        let span = *obj_expr.span;
         let mut call_expr: Option<ArenaRow<'a, CallExpression<'a>>> = None;
         let mut props = ArenaVec::with_capacity_in(obj_expr.properties.len(), ctx);
 

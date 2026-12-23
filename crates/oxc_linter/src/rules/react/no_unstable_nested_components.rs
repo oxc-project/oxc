@@ -545,7 +545,7 @@ fn is_inside_create_element_props_object(node: &AstNode<'_>, ctx: &LintContext<'
             return call
                 .arguments
                 .get(1)
-                .is_some_and(|arg| matches!(arg, Argument::ObjectExpression(arg_obj) if arg_obj.span == obj.span));
+                .is_some_and(|arg| matches!(arg, Argument::ObjectExpression(arg_obj) if *arg_obj.span == *obj.span));
         }
     }
     false

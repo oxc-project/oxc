@@ -73,7 +73,7 @@ impl Rule for NoChildrenProp {
                     return;
                 };
                 if is_create_element_call(call_expr)
-                    && call_expr.arguments.get(1).is_some_and(|arg| arg.span() == obj_expr.span)
+                    && call_expr.arguments.get(1).is_some_and(|arg| arg.span() == *obj_expr.span)
                     && let Some(prop) = obj_expr.find_property("children")
                 {
                     ctx.diagnostic(no_children_prop_diagnostic(

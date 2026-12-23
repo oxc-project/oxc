@@ -30,6 +30,14 @@ it("resolves optional row offsets in typed parameters and JSX", async () => {
   expect((await parse("test.tsx", source, options)).program).toEqual(expected);
 });
 
+it("reads separate UTF-16 ranges for lists and JSX text", () => {
+  const source = "const π = <div>👋 こんにちは{([1, 2], { key: 3 })}</div>";
+  const standard = parseSync("test.tsx", source, { range: true });
+  const raw = parseSync("test.tsx", source, { rawTransfer: true, range: true });
+  expect(raw.program).toEqual(standard.program);
+  expect(raw.errors).toEqual([]);
+});
+
 describe("parse", () => {
   const code = "/* comment */ foo";
 

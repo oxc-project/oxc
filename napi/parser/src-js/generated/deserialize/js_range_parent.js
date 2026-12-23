@@ -256,12 +256,12 @@ const rowPos = (id) => {
       node = (parent = {
         type: "ArrayExpression",
         elements: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        end: (end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         range: [start, end],
         parent,
       });
-    node.elements = deserializeVecArrayExpressionElement(pos + 16);
+    node.elements = deserializeVecArrayExpressionElement(pos + 8);
     parent = previousParent;
     return node;
   },
@@ -372,12 +372,12 @@ const rowPos = (id) => {
       node = (parent = {
         type: "ObjectExpression",
         properties: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        end: (end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         range: [start, end],
         parent,
       });
-    node.properties = deserializeVecObjectPropertyKind(pos + 16);
+    node.properties = deserializeVecObjectPropertyKind(pos + 8);
     parent = previousParent;
     return node;
   },
@@ -1305,12 +1305,12 @@ const rowPos = (id) => {
       node = (parent = {
         type: "SequenceExpression",
         expressions: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        end: (end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         range: [start, end],
         parent,
       });
-    node.expressions = deserializeVecExpression(pos + 16);
+    node.expressions = deserializeVecExpression(pos + 8);
     parent = previousParent;
     return node;
   },
@@ -3590,17 +3590,17 @@ const rowPos = (id) => {
     return node;
   },
   deserializeJSXText = (pos) => {
-    let start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
-      valueStrPos = int32[(pos >> 2) + 4],
-      valueStrLen = int32[(pos >> 2) + 6];
+    let start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2],
+      end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1],
+      valueStrPos = int32[(pos >> 2) + 2],
+      valueStrLen = int32[(pos >> 2) + 4];
     return {
       type: "JSXText",
       value:
         valueStrPos >= lastNonAsciiCharEndPos
           ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
           : deserializeStrSlow(valueStrPos, valueStrLen),
-      raw: int32[(pos >> 2) + 8] === 0 ? null : sourceText.slice(start, end),
+      raw: int32[(pos >> 2) + 6] === 0 ? null : sourceText.slice(start, end),
       start,
       end,
       range: [start, end],

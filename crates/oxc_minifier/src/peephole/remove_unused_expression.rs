@@ -290,7 +290,7 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
 
-        let span = array_expr.span;
+        let span = *array_expr.span;
         let expressions = ArenaVec::from_iter_in(
             array_expr.elements.drain(..).map(ArrayExpressionElement::into_expression),
             ctx,
@@ -491,7 +491,7 @@ impl<'a> PeepholeOptimizations {
                 .any(|property| property.may_have_side_effects(ctx));
         }
 
-        let span = object_expr.span;
+        let span = *object_expr.span;
         let mut out = ArenaVec::new_in(ctx);
         let mut spreads = ArenaVec::new_in(ctx);
         for prop in object_expr.properties.drain(..) {

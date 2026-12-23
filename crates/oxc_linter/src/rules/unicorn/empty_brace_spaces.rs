@@ -79,7 +79,7 @@ impl Rule for EmptyBraceSpaces {
 
                 return;
             }
-            AstKind::ObjectExpression(obj) => (obj.properties.is_empty(), obj.span),
+            AstKind::ObjectExpression(obj) => (obj.properties.is_empty(), *obj.span),
             AstKind::FunctionBody(fb) => (fb.is_empty(), fb.span),
             AstKind::Class(class) => (class.body.body.is_empty(), class.body.span),
             AstKind::BlockStatement(block_stmt) => (block_stmt.body.is_empty(), block_stmt.span),

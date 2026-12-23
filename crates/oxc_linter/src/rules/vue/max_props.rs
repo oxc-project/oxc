@@ -182,7 +182,7 @@ impl MaxProps {
 
         if props_obj_expr.properties.len() as u32 > self.max_props {
             ctx.diagnostic(max_props_diagnostic(
-                props_obj_expr.span,
+                *props_obj_expr.span,
                 props_obj_expr.properties.len() as u32,
                 self.max_props,
             ));

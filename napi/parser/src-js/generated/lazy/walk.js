@@ -388,7 +388,7 @@ function walkArrayExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecArrayExpressionElement(pos + 16, ast, visitors);
+  walkVecArrayExpressionElement(pos + 8, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -554,7 +554,7 @@ function walkObjectExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecObjectPropertyKind(pos + 16, ast, visitors);
+  walkVecObjectPropertyKind(pos + 8, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -1456,7 +1456,7 @@ function walkSequenceExpression(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecExpression(pos + 16, ast, visitors);
+  walkVecExpression(pos + 8, ast, visitors);
 
   if (exit !== null) exit(node);
 }

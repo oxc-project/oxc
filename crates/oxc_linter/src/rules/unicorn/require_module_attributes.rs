@@ -79,7 +79,7 @@ impl Rule for RequireModuleAttributes {
 
                 if obj_expr.properties.is_empty() {
                     ctx.diagnostic_with_suggestion(
-                        require_module_attributes_diagnostic(obj_expr.span, "import expression"),
+                        require_module_attributes_diagnostic(*obj_expr.span, "import expression"),
                         |fixer| {
                             fixer.delete_range(Span::new(
                                 import_expr.source.span().end,

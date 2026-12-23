@@ -733,7 +733,7 @@ fn ox_apply_span_to_value(value: &mut OxValue<'_>, span: Option<Span>) {
     let Some(span) = span else { return };
     match value {
         OxValue::Expression(expr) => *expr.span_mut() = span,
-        OxValue::JsxText(text) => text.span = span,
+        OxValue::JsxText(text) => *text.span = span,
     }
 }
 
@@ -2167,7 +2167,7 @@ fn ox_convert_value_to_expression<'a>(
     match value {
         OxValue::Expression(e) => e,
         OxValue::JsxText(text) => {
-            oxc_ast::ast::Expression::new_string_literal(text.span, text.value.as_str(), None, ast)
+            oxc_ast::ast::Expression::new_string_literal(*text.span, text.value.as_str(), None, ast)
         }
     }
 }
@@ -4275,7 +4275,7 @@ fn ox_codegen_jsx_element<'a>(
     let value = ox_codegen_place(cx, place)?;
     match value {
         OxValue::JsxText(text) => {
-            let span = text.span;
+            let span = *text.span;
             let raw = text.value.as_str();
             if raw.contains(JSX_TEXT_CHILD_REQUIRES_EXPR_CONTAINER_PATTERN) {
                 let lit =
@@ -4329,7 +4329,7 @@ fn ox_codegen_jsx_fbt_child_element<'a>(
     let value = ox_codegen_place(cx, place)?;
     match value {
         OxValue::JsxText(text) => {
-            let span = text.span;
+            let span = *text.span;
             let value = match ox_encode_jsx_text(text.value.as_str()) {
                 Cow::Borrowed(_) => text.value,
                 Cow::Owned(encoded) => ox_str(&cx.ast, &encoded).into(),

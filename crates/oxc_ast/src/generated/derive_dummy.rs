@@ -108,7 +108,7 @@ impl<'a> Dummy<'a> for ThisExpression {
 impl<'a> Dummy<'a> for ArrayExpression<'a> {
     /// Create a dummy [`ArrayExpression`].
     ///
-    /// Does not allocate any data into arena.
+    /// Has cost of making 1 allocation (8 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -139,7 +139,7 @@ impl<'a> Dummy<'a> for Elision {
 impl<'a> Dummy<'a> for ObjectExpression<'a> {
     /// Create a dummy [`ObjectExpression`].
     ///
-    /// Does not allocate any data into arena.
+    /// Has cost of making 1 allocation (8 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -629,7 +629,7 @@ impl<'a> Dummy<'a> for AssignmentTargetPropertyProperty<'a> {
 impl<'a> Dummy<'a> for SequenceExpression<'a> {
     /// Create a dummy [`SequenceExpression`].
     ///
-    /// Does not allocate any data into arena.
+    /// Has cost of making 1 allocation (8 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -2146,7 +2146,7 @@ impl<'a> Dummy<'a> for JSXSpreadChild<'a> {
 impl<'a> Dummy<'a> for JSXText<'a> {
     /// Create a dummy [`JSXText`].
     ///
-    /// Does not allocate any data into arena.
+    /// Has cost of making 1 allocation (8 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),

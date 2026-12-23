@@ -128,7 +128,7 @@ fn get_set_node<'a>(expression: &'a Expression<'a>) -> Option<(Span, &'a Express
         && array_expr.elements.len() == 1
         && let ArrayExpressionElement::SpreadElement(spread_element) = &array_expr.elements[0]
     {
-        return Some((array_expr.span, &spread_element.argument));
+        return Some((*array_expr.span, &spread_element.argument));
     }
 
     // `Array.from(set).length`

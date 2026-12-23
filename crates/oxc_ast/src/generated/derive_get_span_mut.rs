@@ -106,7 +106,7 @@ impl GetSpanMut for ThisExpression {
 impl GetSpanMut for ArrayExpression<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {
-        &mut self.span
+        GetSpanMut::span_mut(&mut *self.span)
     }
 }
 
@@ -173,7 +173,7 @@ impl GetSpanMut for Elision {
 impl GetSpanMut for ObjectExpression<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {
-        &mut self.span
+        GetSpanMut::span_mut(&mut *self.span)
     }
 }
 
@@ -577,7 +577,7 @@ impl GetSpanMut for AssignmentTargetPropertyProperty<'_> {
 impl GetSpanMut for SequenceExpression<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {
-        &mut self.span
+        GetSpanMut::span_mut(&mut *self.span)
     }
 }
 
@@ -1600,7 +1600,7 @@ impl GetSpanMut for JSXSpreadChild<'_> {
 impl GetSpanMut for JSXText<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {
-        &mut self.span
+        GetSpanMut::span_mut(&mut *self.span)
     }
 }
 

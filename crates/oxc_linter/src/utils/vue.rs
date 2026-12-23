@@ -255,17 +255,17 @@ pub fn vue_component_options_kind(
             if ctx.frameworks_options() == FrameworkOptions::VueSetup {
                 return None;
             }
-            (export_default_decl.declaration.span() == object_expr.span)
+            (export_default_decl.declaration.span() == *object_expr.span)
                 .then_some(VueComponentObjectKind::Export)
         }
-        AstKind::CallExpression(call_expr) => (is_last_argument_span(call_expr, object_expr.span)
+        AstKind::CallExpression(call_expr) => (is_last_argument_span(call_expr, *object_expr.span)
             && is_vue_component_options_call(call_expr))
         .then_some(VueComponentObjectKind::Definition),
         AstKind::NewExpression(new_expr) => (new_expr
             .arguments
             .first()
             .and_then(|arg| arg.as_expression())
-            .is_some_and(|expr| expr.span() == object_expr.span)
+            .is_some_and(|expr| expr.span() == *object_expr.span)
             && new_expr.callee.get_identifier_reference().is_some_and(|ident| ident.name == "Vue"))
         .then_some(VueComponentObjectKind::Instance),
         _ => None,

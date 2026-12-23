@@ -107,7 +107,7 @@ impl GetSpan for ThisExpression {
 impl GetSpan for ArrayExpression<'_> {
     #[inline]
     fn span(&self) -> Span {
-        self.span
+        GetSpan::span(&*self.span)
     }
 }
 
@@ -174,7 +174,7 @@ impl GetSpan for Elision {
 impl GetSpan for ObjectExpression<'_> {
     #[inline]
     fn span(&self) -> Span {
-        self.span
+        GetSpan::span(&*self.span)
     }
 }
 
@@ -578,7 +578,7 @@ impl GetSpan for AssignmentTargetPropertyProperty<'_> {
 impl GetSpan for SequenceExpression<'_> {
     #[inline]
     fn span(&self) -> Span {
-        self.span
+        GetSpan::span(&*self.span)
     }
 }
 
@@ -1601,7 +1601,7 @@ impl GetSpan for JSXSpreadChild<'_> {
 impl GetSpan for JSXText<'_> {
     #[inline]
     fn span(&self) -> Span {
-        self.span
+        GetSpan::span(&*self.span)
     }
 }
 

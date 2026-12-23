@@ -371,7 +371,7 @@ fn get_delete_span_of_left(
     ctx: &LintContext,
 ) -> Span {
     let mut span_end = obj_expr.span.start;
-    for (i, c) in ctx.source_range(obj_expr.span).char_indices() {
+    for (i, c) in ctx.source_range(*obj_expr.span).char_indices() {
         if i != 0 && !is_js_whitespace(c) {
             break;
         }
@@ -405,7 +405,7 @@ fn get_delete_span_start_of_right(
     }
 
     let mut span_start: u32 = obj_expr.span.end;
-    for (i, c) in ctx.source_range(obj_expr.span).chars().rev().enumerate() {
+    for (i, c) in ctx.source_range(*obj_expr.span).chars().rev().enumerate() {
         if i != 0 && !is_js_whitespace(c) {
             break;
         }

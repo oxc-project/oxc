@@ -2856,8 +2856,10 @@ impl<'a, 't> ArrayExpressionWithoutElements<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_ARRAY_EXPRESSION_SPAN) as *const Span) }
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_ARRAY_EXPRESSION_SPAN) as *const ArenaRow<'a, Span>)
+        }
     }
 }
 
@@ -2889,8 +2891,11 @@ impl<'a, 't> ObjectExpressionWithoutProperties<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_OBJECT_EXPRESSION_SPAN) as *const Span) }
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_OBJECT_EXPRESSION_SPAN)
+                as *const ArenaRow<'a, Span>)
+        }
     }
 }
 
@@ -5067,8 +5072,11 @@ impl<'a, 't> SequenceExpressionWithoutExpressions<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_SEQUENCE_EXPRESSION_SPAN) as *const Span) }
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_SEQUENCE_EXPRESSION_SPAN)
+                as *const ArenaRow<'a, Span>)
+        }
     }
 }
 

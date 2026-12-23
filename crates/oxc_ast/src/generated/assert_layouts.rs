@@ -63,12 +63,12 @@ const _: () = {
     assert!(offset_of!(ThisExpression, span) == 0);
     assert!(offset_of!(ThisExpression, node_id) == 8);
 
-    // Padding: 4 bytes
-    assert!(size_of::<ArrayExpression>() == 40);
+    // Padding: 0 bytes
+    assert!(size_of::<ArrayExpression>() == 32);
     assert!(align_of::<ArrayExpression>() == 8);
-    assert!(offset_of!(ArrayExpression, span) == 0);
-    assert!(offset_of!(ArrayExpression, node_id) == 8);
-    assert!(offset_of!(ArrayExpression, elements) == 16);
+    assert!(offset_of!(ArrayExpression, node_id) == 0);
+    assert!(offset_of!(ArrayExpression, span) == 4);
+    assert!(offset_of!(ArrayExpression, elements) == 8);
 
     assert!(size_of::<ArrayExpressionElement>() == 8);
     assert!(align_of::<ArrayExpressionElement>() == 4);
@@ -79,12 +79,12 @@ const _: () = {
     assert!(offset_of!(Elision, span) == 0);
     assert!(offset_of!(Elision, node_id) == 8);
 
-    // Padding: 4 bytes
-    assert!(size_of::<ObjectExpression>() == 40);
+    // Padding: 0 bytes
+    assert!(size_of::<ObjectExpression>() == 32);
     assert!(align_of::<ObjectExpression>() == 8);
-    assert!(offset_of!(ObjectExpression, span) == 0);
-    assert!(offset_of!(ObjectExpression, node_id) == 8);
-    assert!(offset_of!(ObjectExpression, properties) == 16);
+    assert!(offset_of!(ObjectExpression, node_id) == 0);
+    assert!(offset_of!(ObjectExpression, span) == 4);
+    assert!(offset_of!(ObjectExpression, properties) == 8);
 
     assert!(size_of::<ObjectPropertyKind>() == 8);
     assert!(align_of::<ObjectPropertyKind>() == 4);
@@ -343,12 +343,12 @@ const _: () = {
     assert!(offset_of!(AssignmentTargetPropertyProperty, name) == 12);
     assert!(offset_of!(AssignmentTargetPropertyProperty, binding) == 20);
 
-    // Padding: 4 bytes
-    assert!(size_of::<SequenceExpression>() == 40);
+    // Padding: 0 bytes
+    assert!(size_of::<SequenceExpression>() == 32);
     assert!(align_of::<SequenceExpression>() == 8);
-    assert!(offset_of!(SequenceExpression, span) == 0);
-    assert!(offset_of!(SequenceExpression, node_id) == 8);
-    assert!(offset_of!(SequenceExpression, expressions) == 16);
+    assert!(offset_of!(SequenceExpression, node_id) == 0);
+    assert!(offset_of!(SequenceExpression, span) == 4);
+    assert!(offset_of!(SequenceExpression, expressions) == 8);
 
     // Padding: 4 bytes
     assert!(size_of::<Super>() == 16);
@@ -1172,13 +1172,13 @@ const _: () = {
     assert!(offset_of!(JSXSpreadChild, node_id) == 8);
     assert!(offset_of!(JSXSpreadChild, expression) == 12);
 
-    // Padding: 4 bytes
-    assert!(size_of::<JSXText>() == 48);
+    // Padding: 0 bytes
+    assert!(size_of::<JSXText>() == 40);
     assert!(align_of::<JSXText>() == 8);
-    assert!(offset_of!(JSXText, span) == 0);
-    assert!(offset_of!(JSXText, node_id) == 8);
-    assert!(offset_of!(JSXText, value) == 16);
-    assert!(offset_of!(JSXText, raw) == 32);
+    assert!(offset_of!(JSXText, node_id) == 0);
+    assert!(offset_of!(JSXText, span) == 4);
+    assert!(offset_of!(JSXText, value) == 8);
+    assert!(offset_of!(JSXText, raw) == 24);
 
     // Padding: 0 bytes
     assert!(size_of::<TSThisParameter>() == 24);
@@ -1915,11 +1915,11 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(ThisExpression, node_id) == 8);
 
     // Padding: 0 bytes
-    assert!(size_of::<ArrayExpression>() == 28);
+    assert!(size_of::<ArrayExpression>() == 24);
     assert!(align_of::<ArrayExpression>() == 4);
-    assert!(offset_of!(ArrayExpression, span) == 0);
-    assert!(offset_of!(ArrayExpression, node_id) == 8);
-    assert!(offset_of!(ArrayExpression, elements) == 12);
+    assert!(offset_of!(ArrayExpression, node_id) == 0);
+    assert!(offset_of!(ArrayExpression, span) == 4);
+    assert!(offset_of!(ArrayExpression, elements) == 8);
 
     assert!(size_of::<ArrayExpressionElement>() == 8);
     assert!(align_of::<ArrayExpressionElement>() == 4);
@@ -1931,11 +1931,11 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(Elision, node_id) == 8);
 
     // Padding: 0 bytes
-    assert!(size_of::<ObjectExpression>() == 28);
+    assert!(size_of::<ObjectExpression>() == 24);
     assert!(align_of::<ObjectExpression>() == 4);
-    assert!(offset_of!(ObjectExpression, span) == 0);
-    assert!(offset_of!(ObjectExpression, node_id) == 8);
-    assert!(offset_of!(ObjectExpression, properties) == 12);
+    assert!(offset_of!(ObjectExpression, node_id) == 0);
+    assert!(offset_of!(ObjectExpression, span) == 4);
+    assert!(offset_of!(ObjectExpression, properties) == 8);
 
     assert!(size_of::<ObjectPropertyKind>() == 8);
     assert!(align_of::<ObjectPropertyKind>() == 4);
@@ -2195,11 +2195,11 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(AssignmentTargetPropertyProperty, binding) == 20);
 
     // Padding: 0 bytes
-    assert!(size_of::<SequenceExpression>() == 28);
+    assert!(size_of::<SequenceExpression>() == 24);
     assert!(align_of::<SequenceExpression>() == 4);
-    assert!(offset_of!(SequenceExpression, span) == 0);
-    assert!(offset_of!(SequenceExpression, node_id) == 8);
-    assert!(offset_of!(SequenceExpression, expressions) == 12);
+    assert!(offset_of!(SequenceExpression, node_id) == 0);
+    assert!(offset_of!(SequenceExpression, span) == 4);
+    assert!(offset_of!(SequenceExpression, expressions) == 8);
 
     // Padding: 0 bytes
     assert!(size_of::<Super>() == 12);
@@ -3024,12 +3024,12 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(JSXSpreadChild, expression) == 12);
 
     // Padding: 0 bytes
-    assert!(size_of::<JSXText>() == 28);
+    assert!(size_of::<JSXText>() == 24);
     assert!(align_of::<JSXText>() == 4);
-    assert!(offset_of!(JSXText, span) == 0);
-    assert!(offset_of!(JSXText, node_id) == 8);
-    assert!(offset_of!(JSXText, value) == 12);
-    assert!(offset_of!(JSXText, raw) == 20);
+    assert!(offset_of!(JSXText, node_id) == 0);
+    assert!(offset_of!(JSXText, span) == 4);
+    assert!(offset_of!(JSXText, value) == 8);
+    assert!(offset_of!(JSXText, raw) == 16);
 
     // Padding: 0 bytes
     assert!(size_of::<TSThisParameter>() == 24);

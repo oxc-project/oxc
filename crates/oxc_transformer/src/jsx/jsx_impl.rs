@@ -999,7 +999,7 @@ impl<'a> JsxImpl<'a> {
 
     fn transform_jsx_text(text: &JSXText<'a>, ctx: &TraverseCtx<'a>) -> Option<Expression<'a>> {
         Self::fixup_whitespace_and_decode_entities(text.value, ctx)
-            .map(|value| Expression::new_string_literal(text.span, value, None, ctx))
+            .map(|value| Expression::new_string_literal(*text.span, value, None, ctx))
     }
 
     /// JSX trims whitespace at the end and beginning of lines, except that the

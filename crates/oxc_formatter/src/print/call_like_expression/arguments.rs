@@ -441,7 +441,7 @@ fn should_group_last_argument_impl(
                 return false;
             }
 
-            !can_concisely_print_array_list(array.span, &array.elements, f)
+            !can_concisely_print_array_list(*array.span, &array.elements, f)
         }
         _ => true,
     }
@@ -571,11 +571,11 @@ fn can_group_expression_argument(argument: &Expression<'_>, f: &JsFormatter<'_, 
     match argument {
         Expression::ObjectExpression(object_expression) => {
             !object_expression.properties.is_empty()
-                || f.comments().has_comment_in_span(object_expression.span)
+                || f.comments().has_comment_in_span(*object_expression.span)
         }
         Expression::ArrayExpression(array_expression) => {
             !array_expression.elements.is_empty()
-                || f.comments().has_comment_in_span(array_expression.span)
+                || f.comments().has_comment_in_span(*array_expression.span)
         }
         Expression::TSTypeAssertion(assertion_expression) => {
             can_group_expression_argument(&assertion_expression.expression, f)

@@ -439,7 +439,7 @@ impl OnlyExportComponents {
             analysis.add_export(if self.is_compound_component(object) {
                 ExportType::ReactComponent
             } else {
-                ExportType::NonComponent(object.span)
+                ExportType::NonComponent(*object.span)
             });
             return analysis;
         }

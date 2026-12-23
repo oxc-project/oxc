@@ -84,7 +84,7 @@ impl Rule for NoSinglePromiseInPromiseMethods {
         let Some(first_argument) = call_expr.arguments[0].as_expression() else {
             return;
         };
-        if first_argument.get_inner_expression().span() != array_expr.span {
+        if first_argument.get_inner_expression().span() != *array_expr.span {
             return;
         }
 

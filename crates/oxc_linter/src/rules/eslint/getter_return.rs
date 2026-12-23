@@ -249,10 +249,10 @@ fn is_property_descriptor<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool
     let parent = parent_skipping_parens(node, ctx);
     match parent.kind() {
         AstKind::CallExpression(call) => {
-            is_argument_of_global_method_call(call, descriptor.span, 2, &DESCRIPTOR_METHODS, ctx)
+            is_argument_of_global_method_call(call, *descriptor.span, 2, &DESCRIPTOR_METHODS, ctx)
         }
         AstKind::ObjectProperty(prop)
-            if prop.value.without_parentheses().span() == descriptor.span =>
+            if prop.value.without_parentheses().span() == *descriptor.span =>
         {
             let map = ctx.nodes().parent_node(parent.id());
             let AstKind::ObjectExpression(map_expr) = map.kind() else {
@@ -261,7 +261,7 @@ fn is_property_descriptor<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool
             let AstKind::CallExpression(call) = parent_skipping_parens(map, ctx).kind() else {
                 return false;
             };
-            is_argument_of_global_method_call(call, map_expr.span, 1, &DESCRIPTOR_MAP_METHODS, ctx)
+            is_argument_of_global_method_call(call, *map_expr.span, 1, &DESCRIPTOR_MAP_METHODS, ctx)
         }
         _ => false,
     }

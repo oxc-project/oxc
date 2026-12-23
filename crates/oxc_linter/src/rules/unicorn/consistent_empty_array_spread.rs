@@ -97,7 +97,7 @@ impl Rule for ConsistentEmptyArraySpread {
             {
                 ctx.diagnostic_with_suggestion(
                     consistent_empty_array_spread_diagnostic(conditional_expr.span),
-                    |fixer| fixer.replace(right_array_expr.span, "''"),
+                    |fixer| fixer.replace(*right_array_expr.span, "''"),
                 );
             }
             _ => {}

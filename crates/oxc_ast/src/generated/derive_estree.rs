@@ -139,7 +139,7 @@ impl ESTree for ArrayExpression<'_> {
         let mut state = serializer.serialize_struct();
         state.serialize_field("type", &JsonSafeString("ArrayExpression"));
         state.serialize_field("elements", &self.elements);
-        state.serialize_span(self.span);
+        state.serialize_span(*self.span);
         state.end();
     }
 }
@@ -208,7 +208,7 @@ impl ESTree for ObjectExpression<'_> {
         let mut state = serializer.serialize_struct();
         state.serialize_field("type", &JsonSafeString("ObjectExpression"));
         state.serialize_field("properties", &self.properties);
-        state.serialize_span(self.span);
+        state.serialize_span(*self.span);
         state.end();
     }
 }
@@ -790,7 +790,7 @@ impl ESTree for SequenceExpression<'_> {
         let mut state = serializer.serialize_struct();
         state.serialize_field("type", &JsonSafeString("SequenceExpression"));
         state.serialize_field("expressions", &self.expressions);
-        state.serialize_span(self.span);
+        state.serialize_span(*self.span);
         state.end();
     }
 }
@@ -2361,7 +2361,7 @@ impl ESTree for JSXText<'_> {
         state.serialize_field("type", &JsonSafeString("JSXText"));
         state.serialize_field("value", &self.value);
         state.serialize_field("raw", &self.raw);
-        state.serialize_span(self.span);
+        state.serialize_span(*self.span);
         state.end();
     }
 }

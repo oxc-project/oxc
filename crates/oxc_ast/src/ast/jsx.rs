@@ -543,7 +543,9 @@ pub struct JSXText<'a> {
     /// Unique identifier for this AST node.
     pub node_id: Cell<NodeId>,
     /// Node location in source code.
-    pub span: Span,
+    #[content_eq(skip)]
+    #[estree(flatten)]
+    pub span: ArenaRow<'a, Span>,
     /// The text content.
     pub value: Str<'a>,
 

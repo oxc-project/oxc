@@ -191,7 +191,7 @@ fn get_callback_info<'a>(
                 if s.expressions.last().map(GetSpan::span) != Some(current_span) {
                     return info;
                 }
-                current_span = s.span;
+                current_span = *s.span;
                 just_passed_bind = false;
             }
             AstKind::StaticMemberExpression(m) => {

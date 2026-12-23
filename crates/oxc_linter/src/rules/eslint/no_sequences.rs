@@ -108,7 +108,7 @@ impl Rule for NoSequences {
             let second_start = seq_expr.expressions[1].span().start;
             Span::new(first_end, second_start)
         } else {
-            seq_expr.span
+            *seq_expr.span
         };
 
         ctx.diagnostic(no_sequences_diagnostic(span));

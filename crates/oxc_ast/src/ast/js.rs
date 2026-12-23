@@ -304,7 +304,9 @@ pub struct ThisExpression {
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
 pub struct ArrayExpression<'a> {
     pub node_id: Cell<NodeId>,
-    pub span: Span,
+    #[content_eq(skip)]
+    #[estree(flatten)]
+    pub span: ArenaRow<'a, Span>,
     pub elements: Vec<'a, ArrayExpressionElement<'a>>,
 }
 
@@ -353,7 +355,9 @@ pub struct Elision {
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
 pub struct ObjectExpression<'a> {
     pub node_id: Cell<NodeId>,
-    pub span: Span,
+    #[content_eq(skip)]
+    #[estree(flatten)]
+    pub span: ArenaRow<'a, Span>,
     /// Properties declared in the object
     pub properties: Vec<'a, ObjectPropertyKind<'a>>,
 }
@@ -1066,7 +1070,9 @@ pub struct AssignmentTargetPropertyProperty<'a> {
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
 pub struct SequenceExpression<'a> {
     pub node_id: Cell<NodeId>,
-    pub span: Span,
+    #[content_eq(skip)]
+    #[estree(flatten)]
+    pub span: ArenaRow<'a, Span>,
     pub expressions: Vec<'a, Expression<'a>>,
 }
 

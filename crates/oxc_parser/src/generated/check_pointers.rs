@@ -101,6 +101,7 @@ impl CheckPointers for ThisExpression {
 
 impl CheckPointers for ArrayExpression<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.elements.check_pointers(checker);
     }
 }
@@ -164,6 +165,7 @@ impl CheckPointers for Elision {
 
 impl CheckPointers for ObjectExpression<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.properties.check_pointers(checker);
     }
 }
@@ -548,6 +550,7 @@ impl CheckPointers for AssignmentTargetPropertyProperty<'_> {
 
 impl CheckPointers for SequenceExpression<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.expressions.check_pointers(checker);
     }
 }
@@ -1545,6 +1548,7 @@ impl CheckPointers for JSXSpreadChild<'_> {
 
 impl CheckPointers for JSXText<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.value.check_pointers(checker);
         self.raw.check_pointers(checker);
     }

@@ -1576,7 +1576,7 @@ impl<'a> ArrayExpression<'a> {
         let builder = builder.builder();
         ArrayExpression {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             elements: elements.into_in(builder.allocator()),
         }
     }
@@ -2853,7 +2853,7 @@ impl<'a> ObjectExpression<'a> {
         let builder = builder.builder();
         ObjectExpression {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             properties: properties.into_in(builder.allocator()),
         }
     }
@@ -7886,7 +7886,7 @@ impl<'a> SequenceExpression<'a> {
         let builder = builder.builder();
         SequenceExpression {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             expressions: expressions.into_in(builder.allocator()),
         }
     }
@@ -20811,7 +20811,12 @@ impl<'a> JSXText<'a> {
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
-        JSXText { node_id: Cell::new(builder.node_id()), span, value: value.into(), raw }
+        JSXText {
+            node_id: Cell::new(builder.node_id()),
+            span: ArenaRow::new_in(span, &builder.allocator()),
+            value: value.into(),
+            raw,
+        }
     }
 
     /// Build a [`JSXText`], and store it in the memory arena.
