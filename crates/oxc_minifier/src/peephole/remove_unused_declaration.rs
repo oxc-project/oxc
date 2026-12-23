@@ -256,7 +256,9 @@ impl<'a> PeepholeOptimizations {
     ///
     /// Since we don't know if an import has side effects, we convert imports
     /// with all unused specifiers to side-effect-only imports (`import 'x'`)
-    /// rather than removing them entirely.
+    /// rather than removing them entirely. `import source` and `import defer`
+    /// declarations are kept as-is even when unused: their module request is
+    /// observable at link time and the grammar has no specifier-less form.
     ///
     /// ## Example
     ///
@@ -288,6 +290,18 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
+        // Keep `import source` and `import defer` declarations even when
+        // unused: `import source` still fetches and compiles the module at link
+        // time, and `import defer` still eagerly evaluates transitive
+        // top-level `await` dependencies, so neither can be removed or lowered
+        // to `import 'x'`, and the grammar has no specifier-less form for a
+        // phase import (the binding itself stays mangleable). Checked before
+        // the `invalid_import_side_effects` early return so phase imports are
+        // kept regardless of that option.
+        if import_decl.phase.is_some() {
+            return;
+        }
+
         if ctx.options().treeshake.invalid_import_side_effects
             || ctx.options().unused == CompressOptionsUnused::Keep
         {
@@ -299,18 +313,6 @@ impl<'a> PeepholeOptimizations {
         }
 
         debug_assert!(!ctx.source_type().is_script(), "imports are not allowed in script mode");
-
-        if let Some(phase) = import_decl.phase {
-            let (ImportPhase::Defer | ImportPhase::Source) = phase;
-            if ctx.scoping().symbol_is_unused(
-                import_decl.specifiers.as_ref().unwrap().first().unwrap().symbol_id(),
-            ) {
-                let new_stmt = Statement::new_empty_statement(import_decl.span, ctx);
-                ctx.replace_statement(stmt, new_stmt);
-            }
-
-            return;
-        }
 
         let Some(specifiers) = &mut import_decl.specifiers else {
             return;

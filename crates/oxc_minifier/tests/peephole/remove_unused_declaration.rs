@@ -1180,11 +1180,15 @@ fn remove_unused_import_specifiers() {
 }
 
 #[test]
-fn remove_unused_import_source_statement() {
+fn keep_unused_import_source_statement() {
     let options = CompressOptions::smallest();
 
-    test_options("import source a from 'a'", "", &options);
-    test_options("import source a from 'a'; if (false) { console.log(a) }", "", &options);
+    test_same_options("import source a from 'a'", &options);
+    test_options(
+        "import source a from 'a'; if (false) { console.log(a) }",
+        "import source a from 'a'",
+        &options,
+    );
     test_same_options("import source a from 'a'; foo(a);", &options);
     test_same_options(
         "import source a from 'a'",
@@ -1199,11 +1203,15 @@ fn remove_unused_import_source_statement() {
 }
 
 #[test]
-fn remove_unused_import_defer_statements() {
+fn keep_unused_import_defer_statements() {
     let options = CompressOptions::smallest();
 
-    test_options("import defer * as a from 'a'", "", &options);
-    test_options("import defer * as a from 'a'; if (false) { console.log(a.foo) }", "", &options);
+    test_same_options("import defer * as a from 'a'", &options);
+    test_options(
+        "import defer * as a from 'a'; if (false) { console.log(a.foo) }",
+        "import defer * as a from 'a'",
+        &options,
+    );
     test_same_options("import defer * as a from 'a'; foo(a);", &options);
     test_same_options("import defer * as a from 'a'; foo(a.bar);", &options);
     test_same_options(
@@ -1215,5 +1223,42 @@ fn remove_unused_import_defer_statements() {
             },
             ..CompressOptions::smallest()
         },
+    );
+}
+
+// Unused `import source` / `import defer` declarations stay in the output while
+// unused plain imports still collapse to side-effect-only requests.
+#[test]
+fn keep_unused_phase_imports_while_collapsing_plain_imports() {
+    let options = CompressOptions::smallest();
+
+    test_options(
+        "import source a from 'a'; import defer * as b from 'b'; import { c } from 'c';",
+        "import source a from 'a'; import defer * as b from 'b'; import 'c';",
+        &options,
+    );
+    // A plain import of the same specifier as a kept phase import must not be
+    // merged into the phase declaration.
+    test_options(
+        "import source a from 'a'; import { b } from 'a'; foo(b);",
+        "import source a from 'a'; import { b } from 'a'; foo(b);",
+        &options,
+    );
+    // With clauses are preserved on kept phase imports.
+    test_options(
+        "import source a from 'a' with { type: 'json' }; import { b } from 'b';",
+        "import source a from 'a' with { type: 'json' }; import 'b';",
+        &options,
+    );
+    // A binding that only becomes unused after `console` elimination.
+    test_options(
+        "import defer * as a from 'a'; import { b } from 'b'; console.log(a, b);",
+        "import defer * as a from 'a'; import 'b';",
+        &CompressOptions { drop_console: true, ..CompressOptions::smallest() },
+    );
+    // `unused: Keep` keeps everything, including plain imports.
+    test_same_options(
+        "import source a from 'a'; import defer * as b from 'b'; import { c } from 'c';",
+        &CompressOptions { unused: CompressOptionsUnused::Keep, ..CompressOptions::smallest() },
     );
 }
