@@ -8,7 +8,8 @@
 //! A `>` run is settled by the tokens around it ([`run_shortcut`]) when the run closes no `<` on
 //! its level, or when the list it closes opens in every context ([`list_in_any_context`]): after a
 //! plain name TypeScript's speculative parse accepts ([`type_list`]), after a keyword only a type
-//! follows, at a return type, or at `<T extends`. Otherwise the forward context walk counts the
+//! follows, at a return type, at `<T extends`, or anywhere in the list that starts so
+//! ([`in_type_parameters`]). Otherwise the forward context walk counts the
 //! lists open at the run ([`context`]).
 //!
 //! [`lt_run_split`]: super::bytes::lt_run_split
@@ -48,33 +49,62 @@ pub fn gt_run_split(
 
 /// The lists a `>` run of `run` bytes at `pos` closes, when its context cannot matter: the run
 /// closes no list on its level, or the list that would take the whole run opens in every context
-/// ([`list_in_any_context`]). None when the context matters (the walk decides).
+/// ([`list_in_any_context`], [`in_type_parameters`]). None when the context matters (the walk
+/// decides).
 #[cpu_multiversion]
 fn run_shortcut(tokens: &TokensView, pos: usize, run: usize, cpu: impl Cpu) -> Option<usize> {
-    let mut pending = 0i32;
-    let mut found = 0usize;
-    let mut lt = 0usize;
-    let mut bounded = false;
     let mut steps = 0u32;
+    let mut found = 0usize;
+    let mut lt = pos;
+    while found < run {
+        match open_lt_before(tokens, lt, &mut steps, cpu) {
+            OpenLt::At(p) => lt = p,
+            OpenLt::None => break,
+            OpenLt::Unknown => return None,
+        }
+        found += 1;
+    }
+    if found == 0 || list_in_any_context(tokens, lt, cpu) {
+        return Some(found);
+    }
+    // A comma or the `>` of the outer list follows such a run, which is quicker to rule out.
+    let in_list = matches!(tokens.peek(pos + run, cpu).byte, b'>' | b',')
+        && in_type_parameters(tokens, lt, &mut steps, cpu);
+    in_list.then_some(found)
+}
+
+/// What [`open_lt_before`] finds.
+enum OpenLt {
+    /// The position of the `<`.
+    At(usize),
+    /// The brackets around hold none.
+    None,
+    /// The tokens between don't tell.
+    Unknown,
+}
+
+/// The nearest `<` before `pos` that no `>` between them closes.
+#[cpu_multiversion]
+fn open_lt_before(tokens: &TokensView, pos: usize, steps: &mut u32, cpu: impl Cpu) -> OpenLt {
+    let mut pending = 0i32;
     let mut q = tokens.prev_sig(pos, cpu);
     while let Some(p) = q {
-        steps += 1;
-        if steps > RULE_SCAN_CAP {
-            return None;
+        *steps += 1;
+        if *steps > RULE_SCAN_CAP {
+            return OpenLt::Unknown;
         }
         let k = tokens.base_kind(p, cpu);
         if k >= OP_KIND_BASE {
             let c = tokens.src[p];
             match c {
                 b')' | b']' | b'}' => {
-                    let o = tokens.match_delim_back(p, cpu)?;
+                    let Some(o) = tokens.match_delim_back(p, cpu) else {
+                        return OpenLt::Unknown;
+                    };
                     q = tokens.prev_sig(o, cpu);
                     continue;
                 }
-                b'(' | b'[' | b'{' | b';' => {
-                    bounded = true;
-                    break;
-                }
+                b'(' | b'[' | b'{' | b';' => return OpenLt::None,
                 b'>' => {
                     if !(p > 0 && tokens.src[p - 1] == b'=') {
                         pending += tokens.run_len(p, b'>', cpu);
@@ -83,17 +113,12 @@ fn run_shortcut(tokens: &TokensView, pos: usize, run: usize, cpu: impl Cpu) -> O
                 b'<' if tokens.src[p + 1] != b'=' => {
                     let n = tokens.run_len(p, b'<', cpu);
                     if n != 1 {
-                        return None;
+                        return OpenLt::Unknown;
                     }
-                    if pending > 0 {
-                        pending -= 1;
-                    } else {
-                        found += 1;
-                        lt = p;
-                        if found == run {
-                            break;
-                        }
+                    if pending == 0 {
+                        return OpenLt::At(p);
                     }
+                    pending -= 1;
                 }
                 _ => {}
             }
@@ -101,14 +126,11 @@ fn run_shortcut(tokens: &TokensView, pos: usize, run: usize, cpu: impl Cpu) -> O
             k,
             Ident | String | Number | BigInt | PrivateIdent | RegExp | TemplateNoSub
         ) {
-            return None;
+            return OpenLt::Unknown;
         }
         q = tokens.prev_sig(p, cpu);
     }
-    if found == 0 {
-        return if bounded || q.is_none() { Some(0) } else { None };
-    }
-    if list_in_any_context(tokens, lt, cpu) { Some(found) } else { None }
+    OpenLt::None
 }
 
 /// Does the `<` at `lt` open a list whatever the context? Three shapes leave no expression
@@ -123,12 +145,8 @@ fn run_shortcut(tokens: &TokensView, pos: usize, run: usize, cpu: impl Cpu) -> O
 ///   `class`.
 #[cpu_multiversion]
 fn list_in_any_context(tokens: &TokensView, lt: usize, cpu: impl Cpu) -> bool {
-    let t = tokens.peek(lt + 1, cpu);
-    if t.kind == tk!(Ident) {
-        let x = tokens.peek(t.pos + 1, cpu);
-        if x.kind == tk!(Ident) && tokens.ident_kw(x.pos, cpu) == tk!(KwExtends) {
-            return true;
-        }
+    if type_parameters_at(tokens, lt, cpu) {
+        return true;
     }
     match tokens.prev_token(lt, cpu) {
         Prev::Word(k, tk!(KwFunction | KwClass)) => !tokens.property_name(k, cpu),
@@ -139,6 +157,41 @@ fn list_in_any_context(tokens: &TokensView, lt: usize, cpu: impl Cpu) -> bool {
         }
         _ => false,
     }
+}
+
+/// Does the `<` at `lt` start `<T extends`?
+#[cpu_multiversion]
+fn type_parameters_at(tokens: &TokensView, lt: usize, cpu: impl Cpu) -> bool {
+    let t = tokens.peek(lt + 1, cpu);
+    if t.kind != tk!(Ident) {
+        return false;
+    }
+    let x = tokens.peek(t.pos + 1, cpu);
+    x.kind == tk!(Ident) && tokens.ident_kw(x.pos, cpu) == tk!(KwExtends)
+}
+
+/// Is the `<` at `lt` after a type's name in a list that starts `<T extends`, as in
+/// `<T extends X, U = V<W<T>>\n>`? Only types are at that list's level.
+///
+/// The walk can answer differently if the list is invalid, as in `<T extends !A<B<C>>\n>`, where
+/// TypeScript closes both lists too.
+#[cpu_multiversion]
+fn in_type_parameters(tokens: &TokensView, lt: usize, steps: &mut u32, cpu: impl Cpu) -> bool {
+    let Prev::Word(name, 0) = tokens.prev_token(lt, cpu) else {
+        return false;
+    };
+    // A type reference takes no arguments across a line break.
+    if tokens.line_break_between(tokens.next_start(name + 1, cpu), lt, cpu) {
+        return false;
+    }
+    let mut lt = lt;
+    while let OpenLt::At(outer) = open_lt_before(tokens, lt, steps, cpu) {
+        if type_parameters_at(tokens, outer, cpu) {
+            return true;
+        }
+        lt = outer;
+    }
+    false
 }
 
 /// Is the name at `head` (the last part of a dotted name) a type reference by the tokens before
