@@ -54,8 +54,8 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
         declare = DESER[bool](POS_OFFSET.declare);
 
     const previousParent = parent;
-    const withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.attributes);
-    const body = DESER[Option<Box<TSModuleBlock>>](POS_OFFSET.body);
+    const withClause = DESER[Option<ArenaRow<WithClause>>](POS_OFFSET.attributes);
+    const body = DESER[Option<ArenaRow<TSModuleBlock>>](POS_OFFSET.body);
     const node = parent = {
         type: 'TSModuleDeclaration',
         id: null,
@@ -513,8 +513,8 @@ impl ESTree for TSIndexSignatureParameters<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        const params = DESER[Box<FormalParameters>](POS_OFFSET.params);
-        const thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
+        const params = DESER[ArenaRow<FormalParameters>](POS_OFFSET.params);
+        const thisParam = DESER[Option<ArenaRow<TSThisParameter>>](POS_OFFSET.this_param);
         if (thisParam !== null) params.unshift(thisParam);
         params
     "
@@ -535,8 +535,8 @@ impl ESTree for TSCallSignatureDeclarationParams<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        const params = DESER[Box<FormalParameters>](POS_OFFSET.params);
-        const thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
+        const params = DESER[ArenaRow<FormalParameters>](POS_OFFSET.params);
+        const thisParam = DESER[Option<ArenaRow<TSThisParameter>>](POS_OFFSET.this_param);
         if (thisParam !== null) params.unshift(thisParam);
         params
     "
@@ -557,8 +557,8 @@ impl ESTree for TSMethodSignatureParams<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        const params = DESER[Box<FormalParameters>](POS_OFFSET.params);
-        const thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
+        const params = DESER[ArenaRow<FormalParameters>](POS_OFFSET.params);
+        const thisParam = DESER[Option<ArenaRow<TSThisParameter>>](POS_OFFSET.this_param);
         if (thisParam !== null) params.unshift(thisParam);
         params
     "

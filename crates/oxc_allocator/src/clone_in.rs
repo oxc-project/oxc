@@ -431,7 +431,14 @@ where
         // In a fresh allocator pages grow 2, 4, 8, ... up to 64 slots.
         // For each stride the total reserved capacity is at most twice the
         // number of appended rows, including the last partial page.
-        2 * clone_in_alloc_size(Layout::new::<C>()) + self.as_ref().clone_in_size(options)
+        // On 32-bit platforms pages can need padding beyond pointer alignment.
+        let layout = Layout::new::<C>();
+        let reserved = if crate::rows::Rows::uses_page(layout) {
+            2 * clone_in_alloc_size(layout.align_to(8).unwrap())
+        } else {
+            clone_in_alloc_size(layout)
+        };
+        reserved + self.as_ref().clone_in_size(options)
     }
 }
 

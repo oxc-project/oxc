@@ -211,11 +211,17 @@ impl Rows {
     }
 
     #[inline]
+    pub(crate) const fn uses_page(layout: Layout) -> bool {
+        let stride = layout.size();
+        stride > 0 && stride <= CLASSES * 8 && stride.is_multiple_of(8) && layout.align() <= 8
+    }
+
+    #[inline]
     pub(crate) fn insert<T>(&self, allocator: &Allocator, value: T) -> (NonNull<T>, u32) {
         let stride = size_of::<T>();
         // Eight-byte classes cover the common AST layouts. Values whose
         // alignment cannot be served by this class get a single-row page.
-        if stride == 0 || stride > CLASSES * 8 || !stride.is_multiple_of(8) || align_of::<T>() > 8 {
+        if !Self::uses_page(Layout::new::<T>()) {
             return (NonNull::from(allocator.alloc(value)), 0);
         }
         let cursor = &self.pages[stride / 8 - 1];

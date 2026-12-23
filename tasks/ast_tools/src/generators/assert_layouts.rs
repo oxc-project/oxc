@@ -109,7 +109,7 @@ impl LayoutCalculator<'_> {
             }
             TypeDef::Row(row_def) => {
                 if is_not_calculated(&row_def.layout) {
-                    self.schema.row_def_mut(type_id).layout = Self::calculate_box();
+                    self.schema.row_def_mut(type_id).layout = Self::calculate_row();
                 }
                 &self.schema.row_def(type_id).layout
             }
@@ -266,7 +266,7 @@ impl LayoutCalculator<'_> {
     /// structs into as few bytes as possible.
     ///
     /// `#[repr(Rust)]` would move fields with niches (e.g. `Expression`) earlier than fields without
-    /// niches (e.g. `Option<Box<T>>`), but we don't do that. AST is generally visited in source order,
+    /// niches (e.g. `Option<ArenaRow<T>>`), but we don't do that. AST is generally visited in source order,
     /// so keeping fields in original order as much as possible is preferable for CPU caching.
     ///
     /// `span: Span` is always first to make `Expression::get_span` etc branchless, because the `span` field
@@ -279,7 +279,7 @@ impl LayoutCalculator<'_> {
     /// as `u64` fields that come before it on 64-bit systems, and will have same alignment as
     /// `u32`s that come after it on 32-bit systems. So it never results in padding on either platform.
     ///
-    /// Note: "usize" here also includes pointer-aligned types e.g. `Box`, `Vec`, `Str`, `&str`.
+    /// Note: "usize" here also includes pointer-aligned types e.g. `Vec`, `Str`, `&str`.
     /// "u64" includes other 8-byte aligned types e.g. `f64`, `Span`.
     fn calculate_struct(&mut self, type_id: TypeId) -> Layout {
         // Get layout of fields' types and calculate optimal field order
@@ -466,11 +466,11 @@ impl LayoutCalculator<'_> {
         layout
     }
 
-    /// Calculate layout for a `Box`.
+    /// Calculate layout for an `ArenaRow`.
     ///
-    /// All `Box`es have same layout, regardless of the inner type.
+    /// All row handles have the same layout, regardless of the inner type.
     /// A packed page base followed by a 32-bit row offset. The base has one niche.
-    fn calculate_box() -> Layout {
+    fn calculate_row() -> Layout {
         Layout {
             layout_64: PlatformLayout::from_size_align_niche(12, 4, Niche::new_pointer(0, 8)),
             layout_32: PlatformLayout::from_size_align_niche(8, 4, Niche::new_pointer(0, 4)),

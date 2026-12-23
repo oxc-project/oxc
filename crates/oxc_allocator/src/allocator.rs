@@ -628,16 +628,14 @@ impl Allocator {
     ///
     /// let mut vec = Vec::<u64>::with_capacity_in(2, &&allocator);
     ///
-    /// // Allocate something else, so `vec`'s allocation is not the most recent
+    /// // Small list buffers reserve a shared page on first use.
+    /// assert_eq!(allocator.used_bytes(), 256);
     /// allocator.alloc(123u64);
     ///
-    /// // `vec` has to grow beyond it's initial capacity
+    /// // The original 16-byte buffer and the new 32-byte buffer both
+    /// // fit in that page. Only the standalone u64 needs more space.
     /// vec.extend([1, 2, 3, 4]);
-    ///
-    /// // `vec` takes up 32 bytes, and `123u64` takes up 8 bytes = 40 total.
-    /// // But there's an additional 16 bytes consumed for `vec`'s original capacity of 2,
-    /// // which is still using up space
-    /// assert_eq!(allocator.used_bytes(), 56);
+    /// assert_eq!(allocator.used_bytes(), 256 + 8);
     /// ```
     ///
     /// [`capacity`]: Allocator::capacity

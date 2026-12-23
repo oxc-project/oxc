@@ -13,7 +13,7 @@ use crate::ast::*;
 #[estree(
     ts_type = "JSXOpeningElement",
     raw_deser = "
-        const openingElement = DESER[Box<JSXOpeningElement>](POS_OFFSET.opening_element);
+        const openingElement = DESER[ArenaRow<JSXOpeningElement>](POS_OFFSET.opening_element);
         if (THIS.closingElement === null) openingElement.selfClosing = true;
         openingElement
     "
@@ -58,7 +58,7 @@ impl ESTree for JSXOpeningElementSelfClosing<'_, '_> {
 #[estree(
     ts_type = "JSXIdentifier",
     raw_deser = "
-        const ident = DESER[Box<IdentifierReference>](POS);
+        const ident = DESER[ArenaRow<IdentifierReference>](POS);
         { type: 'JSXIdentifier', name: ident.name, start: ident.start, end: ident.end, ...(RANGE && { range: ident.range }), ...(PARENT && { parent }) }
     "
 )]
@@ -82,7 +82,7 @@ impl ESTree for JSXElementIdentifierReference<'_, '_> {
 #[estree(
     ts_type = "JSXIdentifier",
     raw_deser = "
-        const thisExpr = DESER[Box<ThisExpression>](POS);
+        const thisExpr = DESER[ArenaRow<ThisExpression>](POS);
         { type: 'JSXIdentifier', name: 'this', start: thisExpr.start, end: thisExpr.end, ...(RANGE && { range: thisExpr.range }), ...(PARENT && { parent }) }
     "
 )]
