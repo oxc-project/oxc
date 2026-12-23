@@ -806,6 +806,24 @@ fn bare_gt_or_rbrace_in_jsx_text(cpu: DynCpu) {
 }
 
 #[test_cpus]
+fn stray_quotes_in_a_jsx_tag_are_invalid_tokens(cpu: DynCpu) {
+    let opts = LexOptions { jsx: true, ..Default::default() };
+    for code in [
+        "<a `b` />",
+        "<a b=`c` />",
+        "<a b`c${d}`={e} />",
+        "<a></a`b`>",
+        "<a></a \"b\">",
+        "<a></a 'b'",
+        "<a></`/**/'a>",
+    ] {
+        let res = lex_with_cpu(code, opts, cpu);
+        let invalid = res.kinds().iter().filter(|kind| **kind == TokenKind::Invalid).count();
+        assert_eq!(invalid, 2, "{code}");
+    }
+}
+
+#[test_cpus]
 fn jsx_closing_names_compare_across_trivia(cpu: DynCpu) {
     for code in [
         "x = <A.B.C.D>foo</A . B . C.D>;",

@@ -35,7 +35,7 @@ fn misc_post_impl(lex: Lex, cpu: impl Cpu) {
             }
             let Some(tt) = token_start.prev1(p, cpu) else { continue };
             let k = kinds.get(tt);
-            if k == tk!(Ident) || (k >= KW_KIND_BASE && k != tk!(Invalid)) {
+            if k == tk!(Ident) || k >= KW_KIND_BASE {
                 kinds.set(tt, TokenKind::IdentEscaped);
                 token_start.clear(p, cpu);
             }

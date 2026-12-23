@@ -56,6 +56,10 @@ fn classify_matches_generic(cpu: DynCpu) {
             classify(source, &options, simd.planes(), cpu);
             let (padded, _) = source.padded().as_chunks::<64>();
             classify_generic(&options, padded, n, generic.planes());
+            // The kinds of the padding are never read.
+            for output in [&mut simd, &mut generic] {
+                output.kinds.as_flattened_mut()[n..].fill(0);
+            }
             assert_eq!(simd, generic, "case {case}, ts {ts}, jsx {jsx}");
         }
     }

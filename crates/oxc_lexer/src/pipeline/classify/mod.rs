@@ -6,7 +6,6 @@ mod avx2;
 mod generic;
 mod luts;
 mod neon;
-mod punct;
 mod simd128;
 
 #[cfg(test)]

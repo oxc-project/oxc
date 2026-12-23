@@ -101,7 +101,8 @@ impl Lexer {
         classify(src, &options, planes.as_planes(cpu), cpu);
 
         let (bitmaps, kinds) = planes.as_bitmaps_and_kinds(cpu);
-        // SAFETY: zeroed is Eof, and classify and the stages write only declared kinds.
+        // SAFETY: zeroed is Eof, classify writes declared kinds or bytes in NOT_OUTPUT, and the stages
+        // write only declared kinds.
         let kinds = unsafe { Kinds::new(kinds) };
         let lex = Lex { src, bitmaps: &bitmaps, kinds, options: &options };
         if src.len() == 0 {

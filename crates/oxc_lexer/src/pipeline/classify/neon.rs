@@ -1,4 +1,4 @@
-use oxc_simd::{Neon, Vec128, Vec256, cpu_version};
+use oxc_simd::{Neon, Vec128, cpu_version};
 
 use crate::{
     options::LexOptions,
@@ -6,7 +6,7 @@ use crate::{
         chunk::mm64,
         find::{JSX_OPENERS, OPENERS},
     },
-    token::tk,
+    token::{OP_KIND_BASE, tk},
 };
 
 use super::{
@@ -15,7 +15,6 @@ use super::{
         DIGIT_MASK, DOT_MASK, KWINIT_MASK, MERGED_LUTS, VT_FF_MASK, WORD_LUTS, WORD_MASK, WS_MASK,
     },
     mask_tail,
-    punct::{PUNCT_HASH_HI_NEON, PUNCT_HASH_KINDS_NEON, PUNCT_HASH_LO},
 };
 
 struct Luts {
@@ -23,9 +22,6 @@ struct Luts {
     wb_hi: Vec128<Neon>,
     mrg_lo: Vec128<Neon>,
     mrg_hi: Vec128<Neon>,
-    punct_lo: Vec128<Neon>,
-    punct_hi: Vec128<Neon>,
-    punct_kinds: Vec256<Neon>,
     openers: Vec128<Neon>,
 }
 
@@ -58,9 +54,6 @@ pub(super) fn classify_neon(
         wb_hi: WORD_LUTS.hi.read(cpu),
         mrg_lo: mrg_lo.read(cpu),
         mrg_hi: MERGED_LUTS.hi.read(cpu),
-        punct_lo: PUNCT_HASH_LO.read(cpu),
-        punct_hi: PUNCT_HASH_HI_NEON.read(cpu),
-        punct_kinds: PUNCT_HASH_KINDS_NEON.read(cpu),
         openers: openers.read(cpu),
     };
 
@@ -129,7 +122,8 @@ fn chunk(v: Vec128<Neon>, l: &Luts) -> Classified {
     let digit = tb.test_u8(DIGIT_MASK);
     let misc = v.eq_u8(b'#') | v.eq_u8(b'\\') | na | tb.test_u8(VT_FF_MASK);
 
-    let kind = punct_kinds(lo, hn, l)
+    let kind = v
+        .blend(tk!(Invalid), v.lt_u8(OP_KIND_BASE))
         .blend(tk!(Whitespace), ws)
         .blend(tk!(Ident), word)
         .blend(tk!(Number), digit);
@@ -146,14 +140,4 @@ fn chunk(v: Vec128<Neon>, l: &Luts) -> Classified {
         opener: l.openers.shuffle_u8s(lo).eq_u8(v),
         kind,
     }
-}
-
-#[cpu_version(Neon)]
-#[inline(always)]
-fn punct_kinds(lo: Vec128<Neon>, hn: Vec128<Neon>, l: &Luts) -> Vec128<Neon> {
-    // `h` is under 32 except for control chars, whose `h` is 0x80 or more.
-    // `PUNCT_HASH_KINDS_NEON` holds each kind + 1. Indexing the 32-entry `l.punct_kinds`
-    // with 32 or more gives 0, which subtracting 1 wraps round to `Invalid`.
-    let h = l.punct_lo.shuffle_u8s(lo) ^ l.punct_hi.shuffle_u8s(hn);
-    l.punct_kinds.shuffle_u8s(h).sub_u8(1)
 }
