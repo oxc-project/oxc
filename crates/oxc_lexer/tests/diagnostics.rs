@@ -355,6 +355,8 @@ fn valid_input_emits_nothing(cpu: DynCpu) {
 
 #[test_cpus]
 fn invalid_unicode_character(cpu: DynCpu) {
+    // The char in the comment is skipped, but not the one after it in the same 64 bytes.
+    assert_eq!(codes("/* é */ ×", cpu), [DiagCode::UnexpectedCharacter]);
     // Chars that are neither whitespace nor ID_Start/ID_Continue at code
     // level: U+2E2F vertical tilde, U+180E Mongolian vowel separator, emoji.
     let d = diags("var x\u{2E2F} = 1;", cpu);
@@ -937,9 +939,19 @@ fn decimal_values(cpu: DynCpu) {
         (long_separated.as_str(), 1e19),
         (tie_kept.as_str(), 1.0),
         (tie_broken.as_str(), 1.0 + f64::EPSILON),
+        // Not a decimal.
+        ("x = 0xFF;", 255.0),
     ] {
         let res = lex_with_cpu(code, LexOptions::default(), cpu);
         assert_eq!(res.numbers(), [want], "{code:?}");
+        // 4 numbers in a row are parsed together.
+        for i in 0..4 {
+            let (mut numbers, mut values) = (["12", "0.5", "7", "3.25"], [12.0, 0.5, 7.0, 3.25]);
+            (numbers[i], values[i]) = (&code[4..code.len() - 1], want);
+            let code = format!("x = [{}];", numbers.join(","));
+            let res = lex_with_cpu(&code, LexOptions::default(), cpu);
+            assert_eq!(res.numbers(), values, "{code:?}");
+        }
     }
 }
 

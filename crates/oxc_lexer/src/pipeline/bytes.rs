@@ -52,6 +52,9 @@ pub(super) const fn unicode_ws_len(c0: u8, c1: u8, c2: u8, _cpu: impl Cpu) -> us
     }
 }
 
+/// The second bytes of the chars that [`unicode_ws_len`] accepts.
+pub(super) const UNICODE_WS_SECOND_BYTES: [u8; 6] = [0x80, 0x81, 0x85, 0x9A, 0xA0, 0xBB];
+
 /// Byte length (2 or 3) of the multi-byte ECMAScript WhiteSpace / LineTerminator at `p`, or 0.
 ///
 /// The non-ASCII set:
@@ -127,3 +130,23 @@ static HEX_DIGITS: [u8; 256] = {
     }
     table
 };
+
+#[cfg(test)]
+mod tests {
+    use oxc_simd::BASELINE;
+
+    use super::*;
+
+    #[test]
+    fn unicode_ws_second_bytes() {
+        let mut second_bytes = (0x80..=0xFFFF)
+            .filter_map(char::from_u32)
+            .map(|c| c.encode_utf8(&mut [0; 4]).as_bytes().to_vec())
+            .filter(|c| unicode_ws_len(c[0], c[1], c.get(2).copied().unwrap_or(0), BASELINE) != 0)
+            .map(|c| c[1])
+            .collect::<Vec<_>>();
+        second_bytes.sort_unstable();
+        second_bytes.dedup();
+        assert_eq!(second_bytes, UNICODE_WS_SECOND_BYTES);
+    }
+}
