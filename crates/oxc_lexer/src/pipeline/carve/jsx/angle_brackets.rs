@@ -126,9 +126,7 @@ fn ts_angle_verdict(src: Source, t: usize, word: Bitmap, cpu: impl Cpu) -> Angle
             p = qq; // `const` was a modifier; advance to the real param
         }
     }
-    while p < src.len() && word.get(p, cpu) {
-        p += 1; // first type-parameter identifier
-    }
+    p = word.next0(p, src.len(), cpu); // first type-parameter identifier
     // The signal may sit behind whitespace (Unicode too) or a comment: `<T /*c*/ extends U>`.
     p = jsx_skip_trivia_fast(src, p, cpu);
     if p >= src.len() {

@@ -114,16 +114,23 @@ struct JsxCarve<'a> {
 }
 
 impl JsxCarve<'_> {
-    /// Carve from i until the mode changes, and return where to go on; None once the source is done.
+    /// Carve at most one run of each mode, in their usual order, to predict well. None when done.
     #[cpu_multiversion]
     #[inline(always)]
-    fn step(&mut self, stops: &mut Stops, i: usize, cpu: impl Cpu) -> Option<usize> {
-        match self.mode {
-            JsxMode::Js => self.js::<false>(stops, i, cpu),
-            JsxMode::Braced => self.js::<true>(stops, i, cpu),
-            JsxMode::Tag => self.tag(stops, i, cpu),
-            JsxMode::Text => self.text(stops, i, cpu),
+    fn step(&mut self, stops: &mut Stops, mut i: usize, cpu: impl Cpu) -> Option<usize> {
+        if self.mode == JsxMode::Js {
+            i = self.js::<false>(stops, i, cpu)?;
         }
+        if self.mode == JsxMode::Braced {
+            i = self.js::<true>(stops, i, cpu)?;
+        }
+        if self.mode == JsxMode::Tag {
+            i = self.tag(stops, i, cpu)?;
+        }
+        if self.mode == JsxMode::Text {
+            i = self.text(stops, i, cpu)?;
+        }
+        Some(i)
     }
 
     #[cpu_multiversion]
