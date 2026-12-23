@@ -79,7 +79,7 @@
 //! 3. Preserves comment relationships and spacing
 //! 4. Advances cursor for processed comments
 use oxc_ast::{Comment, CommentContent, CommentKind};
-use oxc_formatter_core::{FormatElement, SourceText, normalize_newlines_in};
+use oxc_formatter_core::{SourceText, normalize_newlines_in};
 use oxc_span::Span;
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
 
@@ -154,15 +154,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
             while let Some(comment) = leading_comments_iter.next() {
                 f.context_mut().comments_mut().increment_printed_count(comment);
                 let is_block = comment.is_block();
-                // A block comment on a line of its own, claimed behind content
-                let behind =
-                    if is_block && comment.preceded_by_newline() && comment.followed_by_newline() {
-                        content_before(f.elements())
-                    } else {
-                        None
-                    };
-                // stays on its line behind an operator (DIVERGENCES.md#operator-own-line-comment)
-                if behind == Some(ContentBefore::Other) {
+                // One alone on its line stays so (the printer drops the break on an empty line).
+                // A line comment ends the line of what is before it instead, as in Prettier.
+                if is_block && comment.preceded_by_newline() && comment.followed_by_newline() {
                     write!(f, hard_line_break());
                 }
                 write!(f, format_comment_text(comment));
@@ -184,10 +178,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
                         write!(f, [maybe_space(!should_nestle)]);
                     }
                     1 if is_block => {
-                        // and joins an opener, so the next pass reads it as a comment ending the opener's line
-                        if f.lines_before(comment.span) == 0
-                            || behind == Some(ContentBefore::Opener)
-                        {
+                        if f.lines_before(comment.span) == 0 {
                             write!(f, [soft_line_break_or_space()]);
                         } else {
                             write!(f, [hard_line_break()]);
@@ -211,33 +202,6 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         }
         format_leading_comments_impl(comments, terminator_limit, f);
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ContentBefore {
-    /// An opening delimiter, a JSX attribute's `=` or the `semi: false` guard's `;`:
-    /// what follows is glued to it, with no place for a line of its own
-    Opener,
-    /// An operator, a keyword, a `...`
-    Other,
-}
-
-/// What is written last on the current line, `None` at its start.
-fn content_before(elements: &[FormatElement<'_>]) -> Option<ContentBefore> {
-    let last = elements
-        .iter()
-        .rev()
-        .find(|element| !matches!(element, FormatElement::Tag(_) | FormatElement::ExpandParent))?;
-    let text = match last {
-        FormatElement::Space => return Some(ContentBefore::Other),
-        FormatElement::Token { text } | FormatElement::Text { text, .. } => text.as_str(),
-        _ => return None,
-    };
-    Some(if text.ends_with(['(', '[', '<', '{', '=', ';']) {
-        ContentBefore::Opener
-    } else {
-        ContentBefore::Other
-    })
 }
 
 /// Leading comments of the node at `span`, hoisted above a leading operator

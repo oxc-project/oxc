@@ -49,11 +49,7 @@ call(
 
   b,
 );
-foo(
-  a,
-
-  b,
-);
+foo(a, b);
 foo(
   a,
   // c
@@ -84,11 +80,7 @@ call(
 
   b,
 );
-foo(
-  a,
-
-  b,
-);
+foo(a, b);
 foo(
   a,
   // c

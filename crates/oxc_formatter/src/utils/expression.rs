@@ -6,8 +6,15 @@ use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
-    formatter::{JsFormatter, JsFormatterExt as _},
-    utils::typecast::{CastCommentGap, classify_cast_comment_gap},
+    formatter::{
+        JsFormatContext, JsFormatter, JsFormatterExt as _,
+        prelude::{Format, block_indent, format_with},
+    },
+    utils::{
+        format_node_without_trailing_comments::format_content_without_comments_after,
+        typecast::{CastCommentGap, classify_cast_comment_gap},
+    },
+    write,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -298,6 +305,44 @@ pub fn expression_comments_start(expression: &Expression<'_>, f: &JsFormatter<'_
 fn may_have_left_edge_comment(start: u32, f: &JsFormatter<'_, '_>) -> bool {
     f.source_text().next_byte_skipping(start, |b| b == b'(' || b.is_ascii_whitespace())
         == Some(b'/')
+}
+
+/// Writes `inner` between delimiters that take no line break, except for a comment ending its line right behind `open`:
+/// it gets a line of its own, as in an array (`left`: the node at the left edge of `inner`, which ends at `end`).
+/// ```js
+/// a = {
+///   [
+///     /* c */
+///     b
+///   ]: 1,
+/// };
+/// ```
+pub fn write_delimited<'a>(
+    open: &'static str,
+    left: &AstNodes<'_, 'a>,
+    end: u32,
+    inner: &impl Format<'a, JsFormatContext<'a>>,
+    close: &'static str,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    write!(f, open);
+    if !f.comments().unprinted_comments().is_empty()
+        && f.comments().has_leading_own_line_comment(left_edge_leaf_start(left, f))
+    {
+        // The ones behind `close` stay there
+        let end = f
+            .comments()
+            .comments_before_character(end, close.as_bytes()[0])
+            .last()
+            .map_or(end, |comment| comment.span.end);
+        write!(
+            f,
+            block_indent(&format_with(|f| format_content_without_comments_after(inner, end, f)))
+        );
+    } else {
+        write!(f, inner);
+    }
+    write!(f, close);
 }
 
 /// The start of the leftmost leaf of `node`, reached through source parens and comments only

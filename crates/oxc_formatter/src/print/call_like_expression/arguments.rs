@@ -120,7 +120,7 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
             );
         }
 
-        // Preserve the blank lines between arguments, only the ones printed again:
+        // Preserve the blank lines behind the `,` between arguments, only the ones printed again:
         // a line break in dropped parens is gone on the next pass (`a, /** @type {T} */ (` + break + `b)`).
         // An own-line comment between them needs the expanded layout too.
         let needs_expanded_layout = arguments.windows(2).any(|window| {
@@ -128,7 +128,6 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
             let source = f.source_text();
             line_breaks(source.slice_range(start, next.start)).nth(1).is_some()
                 && (source.get_lines_before(next, None) > 1
-                    || has_blank_line_before_comma(start, next.start, f)
                     || f.comments().all_comments_in_range(start, next.start).any(|comment| {
                         comment.preceded_by_newline()
                             && (comment.followed_by_newline()
@@ -279,15 +278,6 @@ fn format_all_elements_broken_out<'a>(
     );
 }
 
-/// A blank line before the `,` prints after it, unless a comment comes first there:
-/// it would part a `-next-line` one from its target.
-fn has_blank_line_before_comma(end: u32, next_start: u32, f: &JsFormatter<'_, '_>) -> bool {
-    let source = f.source_text();
-    source.next_non_whitespace_byte_is(end, b',')
-        && source.lines_after(end) > 1
-        && !f.comments().has_any_comment_in_range(end, next_start)
-}
-
 fn format_all_args_broken_out<'a>(
     node: &AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>>,
     expand: bool,
@@ -301,16 +291,9 @@ fn format_all_args_broken_out<'a>(
             soft_block_indent(&format_with(move |f| {
                 for (index, argument) in node.iter().enumerate() {
                     if index > 0 {
-                        if f.lines_before(argument.span()) > 1
-                            || has_blank_line_before_comma(
-                                node[index - 1].span().end,
-                                argument.span().start,
-                                f,
-                            )
-                        {
-                            write!(f, [empty_line()]);
-                        } else {
-                            write!(f, [soft_line_break_or_space()]);
+                        match f.lines_before(argument.span()) {
+                            0 | 1 => write!(f, [soft_line_break_or_space()]),
+                            _ => write!(f, [empty_line()]),
                         }
                     }
 

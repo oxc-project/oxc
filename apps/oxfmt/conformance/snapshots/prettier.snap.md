@@ -2,9 +2,9 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 906/999 | 90.69% | 1 | 11 | 17 | 1 |  | 63 |
+| javascript | 905/999 | 90.59% | 1 | 11 | 19 | 1 |  | 62 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
-| typescript | 552/608 | 90.79% |  | 4 | 9 |  | 1 | 42 |
+| typescript | 554/608 | 91.12% |  | 4 | 9 |  | 1 | 40 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
 | json | 169/169 | 100.00% |  |  |  |  |  |  |
 | json5 | 172/172 | 100.00% |  |  |  |  |  |  |
@@ -147,8 +147,6 @@
   - ❓unclassified
 - externals/prettier/js/try-statement/try.js (💥, 44.44%)
   - ❓unclassified
-- externals/prettier/jsx/comments/in-opening-tag-name.js (💥, 42.86%)
-  - ❓unclassified
 - externals/prettier/js/array-exprssion/numbers-with-holes.js (💥, 92.86%)
   - crates/oxc_formatter/DIVERGENCES.md#array-hole-comments
 - externals/prettier/js/array-exprssion/preserve_empty_lines.js (💥, 98.65%)
@@ -207,6 +205,10 @@
   - crates/oxc_formatter/DIVERGENCES.md#computed-member-object-paren-break
 - externals/prettier/js/unary-expression/comments.js (💥, 97.88%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
+- externals/prettier/jsx/comments/in-attributes.js (💥, 60.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#opener-own-line-comment
+- externals/prettier/jsx/comments/in-opening-tag-name.js (💥, 66.67%)
+  - crates/oxc_formatter/DIVERGENCES.md#opener-own-line-comment
 - externals/prettier/misc/embedded-language-formatting/in-javascript/test.js (💥✨, 96.00%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unclosed-at-end
 
@@ -216,7 +218,6 @@
 - externals/prettier/js/for-of-statement/comments-before-keyword.js
 - externals/prettier/js/for-statement/continue-and-break-comment-without-blocks.js
 - externals/prettier/js/ignore/semi/head-ignored.js
-- externals/prettier/jsx/comments/in-attributes.js
 
 ### Input variants differ
 
@@ -288,10 +289,6 @@
 - externals/prettier/typescript/template-literals/member-expression.ts (💥, 65.12%)
   - ❓unclassified
 - externals/prettier/typescript/type-parameters-arguments/18041.ts (💥, 91.43%)
-  - ❓unclassified
-- externals/prettier/typescript/type-parameters-arguments/18604.ts (💥, 60.00%)
-  - ❓unclassified
-- externals/prettier/typescript/type-parameters-arguments/19505.ts (💥, 81.48%)
   - ❓unclassified
 - externals/prettier/typescript/type-parameters-arguments/constraints-and-default.ts (💥, 91.67%)
   - ❓unclassified

@@ -18,7 +18,7 @@ use crate::{
         is_line_ending_trailing_jsdoc_comment, type_alias_left_end,
     },
     utils::{
-        expression::expression_comments_start,
+        expression::{expression_comments_start, write_delimited},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
         object::{format_property_key, write_member_name},
@@ -201,7 +201,15 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
                 // Handle computed properties
                 if property.key.is_computed() {
-                    write!(f, ["[", property.key(), "]"]);
+                    let key = property.key();
+                    write_delimited(
+                        "[",
+                        &key.as_kind().as_ast_nodes(),
+                        key.span().end,
+                        &key,
+                        "]",
+                        f,
+                    );
                     f.source_text().text_for(&property.key).width() + 2 < text_width_for_break
                 } else if property.shorthand {
                     let PropertyKey::StaticIdentifier(ident) = &property.key else {
@@ -231,7 +239,15 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
                 // Handle computed properties
                 if property.key.is_computed() {
-                    write!(f, ["[", property.key(), "]"]);
+                    let key = property.key();
+                    write_delimited(
+                        "[",
+                        &key.as_kind().as_ast_nodes(),
+                        key.span().end,
+                        &key,
+                        "]",
+                        f,
+                    );
                     f.source_text().text_for(&property.key).width() + 2 < text_width_for_break
                 } else {
                     let width = write_member_name(&property.key(), f);
@@ -244,7 +260,15 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     (f.options().indent_width.value() + MIN_OVERLAP_FOR_BREAK) as usize;
 
                 if property.name.is_computed() {
-                    write!(f, ["[", property.name(), "]"]);
+                    let name = property.name();
+                    write_delimited(
+                        "[",
+                        &name.as_kind().as_ast_nodes(),
+                        name.span().end,
+                        &name,
+                        "]",
+                        f,
+                    );
                     f.source_text().text_for(&property.name).width() + 2 < text_width_for_break
                 } else {
                     let width = write_member_name(&property.name(), f);

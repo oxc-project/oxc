@@ -677,7 +677,7 @@ x = [
 x = [.../* c */ a];
 ```
 
-A block comment alone on its line behind an operator or a keyword (`...`, a type annotation's `:`, a conditional's `:`) keeps both breaks, not right after an opening delimiter.
+A block comment alone on its line behind an operator or a keyword (`...`, a type annotation's `:`, a conditional's `:`) keeps both breaks.
 Prettier moves it to the operator's line, then its second pass joins the next line to it: not a fixpoint, and a `-next-line` target is lost.
 
 ## conditional-type-extends-comments
@@ -1144,6 +1144,78 @@ it.concurrent(
 Vitest's test calls (`.concurrent`, `.sequential`, `.fails`, `.shuffle`, `bench`) and `Deno.test` take the same `(name, callback)` arguments as `it.only`, and get its compact test call layout.
 Prettier's callee list covers only the Jest / Jasmine / Playwright names, so the others print like any other call.
 The full callee list is `contains_a_test_pattern` in `src/utils/call_expression.rs`.
+
+## opener-own-line-comment
+
+- Why: uniform-rule (comment line breaks kept)
+- Pin: `tests/fixtures/js/comments/behind-opener.jsx`, `tests/fixtures/ts/enum/computed-name-comment.ts`
+- Conformance:
+  - `externals/prettier/jsx/comments/in-attributes.js`
+  - `externals/prettier/jsx/comments/in-opening-tag-name.js`
+
+```jsx
+// input, ours
+a = {
+  [
+    /* c */
+    b
+  ]: 1,
+};
+for (
+  /* c */
+  const a of b
+) {
+}
+x = (
+  <a
+    b=
+      /* c */
+      "1"
+  />
+);
+
+// prettier
+a = {
+  [/* c */
+  b]: 1,
+};
+for (/* c */
+const a of b) {
+}
+x = (
+  <a b=/* c */
+  "1" />
+);
+```
+
+A computed key, a `for`-`in` / `for`-`of` head, a JSX tag name and an attribute's value take no line break by themselves.
+A comment ending its line right behind their opener makes them a block, as Prettier prints an array, a computed member or an `if` head;
+behind an attribute's `=` only one alone on its line does.
+Joined to the opener, a `-next-line` directive loses its target.
+
+## argument-blank-line-before-comma
+
+- Why: uniform-rule (same construct, same output: array elements, import specifiers, type arguments)
+- Pin: `tests/fixtures/js/arguments/blank-lines.js`
+
+```js
+// input
+f(a
+
+, b);
+
+// ours
+f(a, b);
+
+// prettier
+f(
+  a,
+
+  b,
+);
+```
+
+Only a blank line behind the `,` separates two arguments; Prettier moves the one before it there.
 
 ## first-argument-dangling-comment-hug
 

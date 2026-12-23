@@ -1,6 +1,7 @@
 use unicode_width::UnicodeWidthStr;
 
 use oxc_ast::ast::*;
+use oxc_span::GetSpan;
 use oxc_syntax::identifier::is_identifier_name_patched;
 
 use crate::{
@@ -8,6 +9,7 @@ use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{JsFormatter, JsFormatterExt as _, TailwindContextEntry},
     utils::{
+        expression::write_delimited,
         string::{FormatLiteralStringToken, StringLiteralParentKind},
         tailwindcss::{
             tailwind_context_for_class_list, tailwind_single_class_key,
@@ -22,7 +24,7 @@ pub fn format_property_key<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     if key.is_computed() {
-        write!(f, ["[", key, "]"]);
+        write_delimited("[", &key.as_kind().as_ast_nodes(), key.span().end, key, "]", f);
         return;
     }
 

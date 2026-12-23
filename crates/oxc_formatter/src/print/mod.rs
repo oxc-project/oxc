@@ -66,8 +66,8 @@ use crate::{
         separated::FormatSeparatedIter,
         token::number::{format_number_token, format_trimmed_number, is_simple_number},
         trivia::{
-            FormatLeadingComments, FormatTrailingComments, format_leading_comments,
-            format_trailing_comments,
+            FormatCommentBeforeContent, FormatLeadingComments, FormatTrailingComments,
+            format_leading_comments, format_trailing_comments,
         },
     },
     options::{FormatTrailingCommas, Semicolons, TrailingSeparator},
@@ -77,7 +77,10 @@ use crate::{
         array::write_array_node,
         assignment_like::AssignmentLike,
         conditional::ConditionalLike,
-        expression::{ExpressionLeftSide, expression_comments_start, left_edge_comments_start},
+        expression::{
+            ExpressionLeftSide, expression_comments_start, left_edge_comments_start,
+            write_delimited,
+        },
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, format_content_without_comments_after,
         },
@@ -652,7 +655,15 @@ fn write_leading_comments_with_asi_guard<'a>(
     if needs_semicolon {
         write!(f, ";");
     }
-    write!(f, FormatLeadingComments::CommentsOfNode(&leading_comments[split..], start));
+    // The cast stays on the guard's line, which has to start with the `;`
+    if let Some(cast) = leading_comments.get(split) {
+        write!(f, FormatCommentBeforeContent::new(cast));
+        match f.source_text().lines_after(cast.span.end) {
+            0 => write!(f, space()),
+            1 => write!(f, hard_line_break()),
+            _ => write!(f, empty_line()),
+        }
+    }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExpressionStatement<'a>> {
@@ -957,23 +968,33 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForInStatement<'a>> {
             group(&format_args!(
                 "for",
                 space(),
-                "(",
-                left,
-                space(),
-                "in",
-                space(),
-                // NOTE: The head is deliberately not grouped, unlike if/while/with:
-                // Prettier never breaks a for-in/for-of head at its parens,
-                // and a plain `group` would expand on multiline content (arrow bodies, array literals),
-                // breaking the hugged layout.
-                FormatParenHeadExpression {
-                    expression: &self.right(),
-                    body_start: body.span().start
-                },
-                // Flushes a pending in-paren line comment before the `)`
-                // (this head is ungrouped, so no break would flush it otherwise)
-                line_suffix_boundary(),
-                ")",
+                format_with(|f| write_delimited(
+                    "(",
+                    &left.as_kind().as_ast_nodes(),
+                    self.right.span().end,
+                    &format_with(|f| write!(
+                        f,
+                        [
+                            left,
+                            space(),
+                            "in",
+                            space(),
+                            // NOTE: The head is deliberately not grouped, unlike if/while/with:
+                            // Prettier never breaks a for-in/for-of head at its parens,
+                            // and a plain `group` would expand on multiline content (arrow bodies, array literals),
+                            // breaking the hugged layout.
+                            FormatParenHeadExpression {
+                                expression: &self.right(),
+                                body_start: body.span().start
+                            },
+                            // Flushes a pending in-paren line comment before the `)`
+                            // (this head is ungrouped, so no break would flush it otherwise)
+                            line_suffix_boundary(),
+                        ]
+                    )),
+                    ")",
+                    f
+                )),
                 FormatStatementBody::new(&body)
             ))
         );
@@ -998,15 +1019,28 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForOfStatement<'a>> {
                 f,
                 [
                     space(),
-                    "(",
-                    left,
-                    space(),
-                    "of",
-                    space(),
-                    // NOTE: Not grouped, like the for-in head above.
-                    FormatParenHeadExpression { expression: &right, body_start: body.span().start },
-                    line_suffix_boundary(),
-                    ")",
+                    format_with(|f| write_delimited(
+                        "(",
+                        &left.as_kind().as_ast_nodes(),
+                        self.right.span().end,
+                        &format_with(|f| write!(
+                            f,
+                            [
+                                left,
+                                space(),
+                                "of",
+                                space(),
+                                // NOTE: Not grouped, like the for-in head above.
+                                FormatParenHeadExpression {
+                                    expression: &right,
+                                    body_start: body.span().start
+                                },
+                                line_suffix_boundary(),
+                            ]
+                        )),
+                        ")",
+                        f
+                    )),
                     FormatStatementBody::new(&body)
                 ]
             );
@@ -1398,15 +1432,11 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, TSEnum
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumMember<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         let id = self.id();
-        let is_computed = matches!(id.as_ref(), TSEnumMemberName::ComputedTemplateString(_));
-
-        if is_computed {
-            write!(f, "[");
-        }
-
         // Enum member names behave like object property keys for `quoteProps`;
         // intercept them here (like `ImportAttribute`) so the generic `StringLiteral` writer stays context-free.
-        if let (
+        if matches!(id.as_ref(), TSEnumMemberName::ComputedTemplateString(_)) {
+            write_delimited("[", &id.as_kind().as_ast_nodes(), id.span().end, &id, "]", f);
+        } else if let (
             // NOTE: `ComputedString` (`['baz']`, rejected by TSC but parsed by Oxc) is included
             TSEnumMemberName::String(_) | TSEnumMemberName::ComputedString(_),
             AstNodeKind::StringLiteral(string),
@@ -1424,10 +1454,6 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumMember<'a>> {
             string.format_trailing_comments(f);
         } else {
             write!(f, [id]);
-        }
-
-        if is_computed {
-            write!(f, "]");
         }
 
         if let Some(init) = self.initializer() {

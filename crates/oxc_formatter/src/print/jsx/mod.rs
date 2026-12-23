@@ -304,6 +304,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, JSXAtt
     }
 }
 
+/// Whether a comment alone on its line is behind an attribute's `=`: it stays so, the value below it.
+fn has_comment_line_before_value(value_start: u32, f: &JsFormatter<'_, '_>) -> bool {
+    f.comments()
+        .comments_before_iter(value_start)
+        .next()
+        .is_some_and(|comment| comment.preceded_by_newline() && comment.followed_by_newline())
+}
+
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXAttribute<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         // The host's attribute JSX cannot read (Astro's `@click="a"`, `{a}`)
@@ -324,7 +332,12 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXAttribute<'a>> {
                 f.context_mut().push_tailwind_context(ctx);
             }
 
-            write!(f, ["=", value]);
+            write!(f, "=");
+            if has_comment_line_before_value(value.span().start, f) {
+                write!(f, indent(&format_args!(hard_line_break(), value)));
+            } else {
+                write!(f, value);
+            }
 
             if tailwind_ctx_to_push.is_some() {
                 f.context_mut().pop_tailwind_context();
