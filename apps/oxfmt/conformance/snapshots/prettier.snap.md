@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 900/999 | 90.09% | 2 | 12 | 23 | 1 |  | 61 |
+| javascript | 897/999 | 89.79% | 2 | 12 | 26 | 1 |  | 61 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 554/608 | 91.12% |  | 4 | 9 |  | 1 | 40 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -147,6 +147,8 @@
   - ❓unclassified
 - externals/prettier/js/array-exprssion/numbers-with-holes.js (💥, 92.86%)
   - crates/oxc_formatter/DIVERGENCES.md#array-hole-comments
+- externals/prettier/js/array-exprssion/numbers-with-tricky-comments.js (💥, 88.89%)
+  - crates/oxc_formatter/DIVERGENCES.md#comma-comment-side
 - externals/prettier/js/array-exprssion/preserve_empty_lines.js (💥, 98.65%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/assignment-expression/comments/function.js (💥, 85.96%)
@@ -173,6 +175,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#conditional-operator-own-line-comment
 - externals/prettier/js/conditional-expression/postfix-ternary-regressions.js (💥, 96.13%)
   - crates/oxc_formatter/DIVERGENCES.md#conditional-operator-own-line-comment
+- externals/prettier/js/destructuring-ignore/ignore.js (💥💥✨, 98.41%)
+  - crates/oxc_formatter/DIVERGENCES.md#comma-comment-side
 - externals/prettier/js/embeded/indention/19518.js (💥, 92.31%)
   - apps/oxfmt/DIVERGENCES.md#pre-like-template-expression
 - externals/prettier/js/export-default/class_instance.js (💥, 0.00%)
@@ -205,6 +209,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#callee-arguments-gap-comment
 - externals/prettier/js/multiparser-css/styled-components.js (💥, 98.49%)
   - apps/oxfmt/DIVERGENCES.md#styled-extend-tag
+- externals/prettier/js/object-property-ignore/ignore.js (💥💥✨, 98.55%)
+  - crates/oxc_formatter/DIVERGENCES.md#comma-comment-side
 - externals/prettier/js/sequence-expression/parenthesized-trailing-comment.js (💥, 89.47%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/ternaries/indent-after-paren.js (💥💥💥💥, 99.14%)

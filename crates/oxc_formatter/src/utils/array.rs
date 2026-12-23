@@ -2,7 +2,10 @@ use oxc_span::{GetSpan, SPAN, Span};
 
 use crate::{
     ast_nodes::AstNode,
-    formatter::{prelude::*, trivia::format_trailing_comments},
+    formatter::{
+        prelude::*,
+        trivia::{format_trailing_comments, write_comments_behind_comma},
+    },
     options::FormatTrailingCommas,
     utils::statement_body::write_trailing_comments,
     write,
@@ -41,6 +44,8 @@ pub fn write_array_node<'b, 'a, T>(
         // A hole's span is its `,`
         let span = element.span();
         let next_start = array_iter.peek().map(|next| next.span().start);
+        // The next hole prints the comments before its `,`
+        let is_before_hole = array_iter.peek().is_some_and(|next| is_elision(next));
 
         // Use fake span to avoid add any empty line between elision and expression element
         let entry_span = if has_seen_elision { SPAN } else { span };
@@ -52,6 +57,9 @@ pub fn write_array_node<'b, 'a, T>(
                 if is_hole {
                     write_unclaimed_comments(span.start, f);
                     write!(f, ",");
+                    if !is_before_hole {
+                        write_comments_behind_comma(span.start, f);
+                    }
                     // After the last hole: see the unclaimed comments below
                     if let Some(next_start) = next_start {
                         write!(f, format_trailing_comments(range, span, next_start));
@@ -62,6 +70,9 @@ pub fn write_array_node<'b, 'a, T>(
                         write!(f, FormatTrailingCommas::ES5);
                     } else {
                         ",".fmt(f);
+                    }
+                    if !is_before_hole {
+                        write_comments_behind_comma(span.end, f);
                     }
                 }
             }),

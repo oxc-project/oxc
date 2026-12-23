@@ -417,6 +417,68 @@ impl<'a> Comments<'a> {
         preceding_span: Span,
         following_span_start: u32,
     ) -> &'a [Comment] {
+        let comments =
+            self.trailing_comments_of_node(enclosing_span, preceding_span, following_span_start);
+        if comments.is_empty() {
+            return comments;
+        }
+        // Left for whoever writes the `,`
+        let Some(first) = self.comments_behind_comma(preceding_span.end).first() else {
+            return comments;
+        };
+        let count = comments.iter().take_while(|c| c.span.start < first.span.start).count();
+        &comments[..count]
+    }
+
+    /// The comments behind the `,` of a list's element ending at `pos` that end its line, a block comment first,
+    /// or none (a lexical byte scan, see the module doc).
+    /// Behind the last element, the ones on the next lines too.
+    ///
+    /// They stay behind the `,`: `write_comments_behind_comma` prints them, not the element.
+    /// A line comment coming first does not need it, as a `line_suffix` it never ends up before the `,`.
+    pub fn comments_behind_comma(&self, pos: u32) -> &'a [Comment] {
+        let after = self.all_comments_after(pos);
+        let mut start = pos;
+        let mut has_comma = false;
+        for (index, comment) in after.iter().enumerate() {
+            for byte in self.source_text.bytes_range(start, comment.span.start) {
+                match byte {
+                    b',' if !has_comma => has_comma = true,
+                    b')' if !has_comma => {}
+                    _ if byte.is_ascii_whitespace() => {}
+                    _ => return &[],
+                }
+            }
+            start = comment.span.end;
+            if !has_comma {
+                continue;
+            }
+
+            if comment.is_line() || comment.preceded_by_newline() {
+                return &[];
+            }
+            let run = self.comment_run_after(&after[index..], comment.span.start);
+            let Some(line_end) = run.iter().position(Comment::followed_by_newline) else {
+                return &[];
+            };
+            let is_last_element = run.last().is_some_and(|last| {
+                self.source_text
+                    .next_non_whitespace_byte(last.span.end)
+                    .is_some_and(|b| matches!(b, b')' | b']' | b'}' | b'>'))
+            });
+            let run = if is_last_element { run } else { &run[..=line_end] };
+            // A cast is printed with its parens
+            return if run.iter().any(|c| self.is_type_cast_comment(c)) { &[] } else { run };
+        }
+        &[]
+    }
+
+    fn trailing_comments_of_node(
+        &self,
+        enclosing_span: Span,
+        preceding_span: Span,
+        following_span_start: u32,
+    ) -> &'a [Comment] {
         let comments = self.unprinted_comments();
         if comments.is_empty() {
             return &[];

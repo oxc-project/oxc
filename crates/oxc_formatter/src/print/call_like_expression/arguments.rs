@@ -13,7 +13,7 @@ use crate::{
             FormatElements, best_fitting_variant, empty_line, expand_parent, format_once,
             format_with, group, soft_block_indent, soft_line_break_or_space, space,
         },
-        trivia::format_dangling_comments,
+        trivia::{format_dangling_comments, write_comments_behind_comma},
     },
     print::{
         FormatJsArrowFunctionExpression, FormatJsArrowFunctionExpressionOptions,
@@ -178,14 +178,13 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
                 group(&format_args!(
                     "(",
                     soft_block_indent(&format_with(move |f| {
-                        let separator =
-                            format_with(|f| write!(f, [",", soft_line_break_or_space()]));
-                        f.join_with(&separator).entries(self.iter());
-                        write!(
-                            f,
-                            [(!matches!(self.parent(), AstNodes::ImportExpression(_)))
-                                .then_some(FormatTrailingCommas::All)]
-                        );
+                        for (index, argument) in self.iter().enumerate() {
+                            if index > 0 {
+                                write!(f, soft_line_break_or_space());
+                            }
+                            write!(f, argument);
+                            write_comma(self, index, f);
+                        }
                     })),
                     ")",
                 ))
@@ -278,12 +277,25 @@ fn format_all_elements_broken_out<'a>(
     );
 }
 
+/// Writes the `,` behind the argument at `index`, and the comments that stay behind it.
+fn write_comma<'a>(
+    arguments: &AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>>,
+    index: usize,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    if index + 1 < arguments.len() {
+        write!(f, ",");
+    } else if !matches!(arguments.parent(), AstNodes::ImportExpression(_)) {
+        write!(f, FormatTrailingCommas::All);
+    }
+    write_comments_behind_comma(arguments[index].span().end, f);
+}
+
 fn format_all_args_broken_out<'a>(
     node: &AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>>,
     expand: bool,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    let last_index = node.len() - 1;
     write!(
         f,
         [group(&format_args!(
@@ -297,14 +309,9 @@ fn format_all_args_broken_out<'a>(
                         }
                     }
 
-                    write!(f, [argument, (index != last_index).then_some(",")]);
+                    write!(f, argument);
+                    write_comma(node, index, f);
                 }
-
-                write!(
-                    f,
-                    [(!matches!(node.parent(), AstNodes::ImportExpression(_)))
-                        .then_some(FormatTrailingCommas::All)]
-                );
             })),
             ")",
         ))
@@ -376,13 +383,14 @@ fn should_group_first_argument(
     // Don't group if there are comments around the first argument:
     // - Before the first argument
     // - After the first argument, before the comma (its dropped parens may follow)
-    // - End-of-line comments between the first and second argument
+    // - End-of-line comments between the first and second argument, or behind the second one's comma
     if f.comments().has_comment_before(expression_comments_start(first, f))
         || !f.comments().comments_before_character(first_span.end, b',').is_empty()
         || f.comments()
             .comments_in_range(first_span.end, second.span().start)
             .iter()
             .any(Comment::followed_by_newline)
+        || !f.comments().comments_behind_comma(second.span().end).is_empty()
     {
         return false;
     }
@@ -423,9 +431,9 @@ fn should_group_last_argument_impl(
         let comments = f.comments();
         let between = comments.comments_in_range(penultimate.span().end, last_start);
         between.last().is_some_and(|c| {
-            // Exclude end-of-line comments (treated as previous node's comment)
+            // Exclude line comments (treated as previous node's comment)
             // and comments before the comma (the penultimate argument's, possibly inside its dropped parens)
-            !c.followed_by_newline() && !f.source_text().bytes_contain(c.span.end, last_start, b',')
+            c.is_block() && !f.source_text().bytes_contain(c.span.end, last_start, b',')
         }) || between.iter().any(|c| comments.is_bound_to_following(c, last_start))
     } else {
         f.comments().has_comment_before(last_start)
@@ -659,7 +667,11 @@ fn write_grouped_arguments<'a>(
             // the comments before the argument. After formatting, the comments might marked as printed,
             // which would lead to a wrong line count.
             let lines_before = f.lines_before(argument.span());
-            let comma = (last_index != index).then_some(",");
+            let comma = format_with(|f| {
+                if last_index != index {
+                    write_comma(node, index, f);
+                }
+            });
 
             let interned = f.intern(&format_once(|f| {
                 if is_grouped_argument {

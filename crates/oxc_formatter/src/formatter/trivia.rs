@@ -652,6 +652,28 @@ pub fn write_line_comment_suffix<'a>(
     f.context_mut().comments_mut().set_comment_may_wait(true);
 }
 
+/// Writes the comments that stay behind the `,` just written, the one of a list's element ending at `element_end`
+/// ([`Comments::comments_behind_comma`]), whether the list breaks or not:
+/// ```js
+/// x = {
+///   a: 1, /* about a */
+///   b: 2,
+/// };
+/// ```
+#[inline]
+pub fn write_comments_behind_comma(element_end: u32, f: &mut JsFormatter<'_, '_>) {
+    // Runs for every element: search only if the next comment can be one
+    if let Some(first) = f.comments().unprinted_comments().first()
+        && first.is_block()
+        && !first.preceded_by_newline()
+    {
+        let comments = f.context().comments().comments_behind_comma(element_end);
+        if comments.first().is_some_and(|comment| comment.span == first.span) {
+            write!(f, FormatTrailingComments::Comments(comments));
+        }
+    }
+}
+
 /// Writes the `.right` of a dotted name (a type's, a namespace's, `import.meta`) behind its left side, which ends at `left_end`.
 /// A comment ending its line around the `.` keeps its line before it, as in a member expression:
 /// ```ts

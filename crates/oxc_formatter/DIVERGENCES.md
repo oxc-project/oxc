@@ -1438,6 +1438,43 @@ A pure annotation applies to the outermost call starting behind it.
 The parens limit it to `createStore()`, without them a bundler may drop the subscription too.
 They stay only where a call or a tag follows them: `(/* @__PURE__ */ a()).b` prints as `/* @__PURE__ */ a().b`.
 
+## comma-comment-side
+
+- Why: uniform-rule (comment position kept)
+- Pin: `tests/fixtures/ts/comments/behind-comma.ts`
+- Conformance:
+  - `externals/prettier/js/array-exprssion/numbers-with-tricky-comments.js`
+  - `externals/prettier/js/destructuring-ignore/ignore.js`
+  - `externals/prettier/js/object-property-ignore/ignore.js`
+
+```js
+// input
+x = {
+  a: 1, /* about a */
+  b: 2, /* about b */
+};
+f(a, /* @__PURE__ */
+b());
+
+// ours
+x = {
+  a: 1, /* about a */
+  b: 2, /* about b */
+};
+f(a, /* @__PURE__ */ b());
+
+// prettier
+x = {
+  a: 1 /* about a */,
+  b: 2 /* about b */,
+};
+f(a /* @__PURE__ */, b());
+```
+
+A comment ending its line behind a `,` stays behind it, whatever it says and whether the list breaks or not.
+Prettier moves a block comment before the `,`: an annotation leaves its target.
+The comment does not break the list, as any other inline block comment.
+
 ## argument-blank-line-before-comma
 
 - Why: uniform-rule (same construct, same output: array elements, import specifiers, type arguments)

@@ -69,8 +69,8 @@ use crate::{
         trivia::{
             DanglingIndentMode, FormatCommentBeforeContent, FormatDanglingComments,
             FormatLeadingComments, FormatTrailingComments, format_leading_comments,
-            format_trailing_comments, write_behind_waiting_comment, write_dotted_right,
-            write_spread_token,
+            format_trailing_comments, write_behind_waiting_comment, write_comments_behind_comma,
+            write_dotted_right, write_spread_token,
         },
     },
     options::{FormatTrailingCommas, Semicolons, TrailingSeparator},
@@ -2299,6 +2299,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSImportType<'a>> {
         let has_comment = f.context().comments().has_comment_before(self.source.span().start);
 
         let format_argument = self.source().memoized();
+        let format_comma = format_with(|f| {
+            write!(f, ",");
+            write_comments_behind_comma(self.source.span.end, f);
+        })
+        .memoized();
         let format_options = self.options().memoized();
 
         if has_comment || self.options().is_some() {
@@ -2309,7 +2314,10 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSImportType<'a>> {
                         format_argument,
                         &format_with(|f| {
                             if self.options.is_some() {
-                                write!(f, [",", soft_line_break_or_space(), format_options]);
+                                write!(
+                                    f,
+                                    [format_comma, soft_line_break_or_space(), format_options]
+                                );
                             }
                         }),
                     ]
