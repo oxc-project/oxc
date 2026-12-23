@@ -54,8 +54,8 @@ pub(super) fn classify_avx2(
         let high = classify_half(&src[1], &mut kinds[1], &luts, cpu);
         write_block(&low, &high, b, &mut carry, &mut out, cpu);
     }
-    let Planes { token_start, word, keyword_initial, op_char, digit, dot, misc, opener, .. } = out;
-    mask_tail([token_start, word, keyword_initial, op_char, digit, dot, misc, opener], n);
+    let Planes { token_start, word, keyword_initial, op_char, digit_dot, misc, opener, .. } = out;
+    mask_tail([token_start, word, keyword_initial, op_char, digit_dot, misc, opener], n);
 }
 
 /// Vectors for half a block, of which movemask reads the top bit of each byte.
@@ -113,9 +113,7 @@ fn write_block(
     let word = !(mask64(low.not_word_or_ws, high.not_word_or_ws) | ws);
     let not_op_keyword = mask64(low.not_op_keyword, high.not_op_keyword);
     out.word[b] = word;
-    let not_digit_dot = mask64(low.not_digit_dot, high.not_digit_dot);
-    out.digit[b] = word & !not_digit_dot;
-    out.dot[b] = !(word | not_digit_dot);
+    out.digit_dot[b] = !mask64(low.not_digit_dot, high.not_digit_dot);
     out.keyword_initial[b] = word & !not_op_keyword;
     out.op_char[b] = !(word | not_op_keyword);
     out.misc[b] = mask64(low.misc, high.misc);

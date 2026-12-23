@@ -33,8 +33,7 @@ struct Luts {
 struct Classified {
     not_word: Vec128<Simd128>,
     not_ws: Vec128<Simd128>,
-    not_digit: Vec128<Simd128>,
-    dot: Vec128<Simd128>,
+    not_digit_dot: Vec128<Simd128>,
     not_kwinit: Vec128<Simd128>,
     opch: Vec128<Simd128>,
     misc: Vec128<Simd128>,
@@ -79,8 +78,7 @@ pub(super) fn classify_simd128(
         word,
         keyword_initial: kwinit,
         op_char: opch,
-        digit,
-        dot,
+        digit_dot,
         misc,
         opener,
         kinds: kind,
@@ -102,8 +100,8 @@ pub(super) fn classify_simd128(
         let wordm = !movemask64(c0.not_word, c1.not_word, c2.not_word, c3.not_word);
         let wsm = !movemask64(c0.not_ws, c1.not_ws, c2.not_ws, c3.not_ws);
         word[b] = wordm;
-        digit[b] = !movemask64(c0.not_digit, c1.not_digit, c2.not_digit, c3.not_digit);
-        dot[b] = movemask64(c0.dot, c1.dot, c2.dot, c3.dot);
+        digit_dot[b] =
+            !movemask64(c0.not_digit_dot, c1.not_digit_dot, c2.not_digit_dot, c3.not_digit_dot);
         kwinit[b] = !movemask64(c0.not_kwinit, c1.not_kwinit, c2.not_kwinit, c3.not_kwinit);
         opch[b] = movemask64(c0.opch, c1.opch, c2.opch, c3.opch);
         misc[b] = movemask64(c0.misc, c1.misc, c2.misc, c3.misc);
@@ -117,7 +115,7 @@ pub(super) fn classify_simd128(
         st[b] = !((wsm & sprev) | (wordm & wprev));
     }
     // Zero PAD bytes classify as a token start, which would mint spurious tokens past n.
-    mask_tail([st, word, kwinit, opch, digit, dot, misc, opener], n);
+    mask_tail([st, word, kwinit, opch, digit_dot, misc, opener], n);
 }
 
 #[cpu_version(Simd128)]
@@ -142,9 +140,8 @@ fn chunk(v: Vec128<Simd128>, l: &Luts) -> Classified {
     Classified {
         not_word,
         not_ws,
-        not_digit,
         // DOT_MASK is the top bit
-        dot: t,
+        not_digit_dot: not_digit & !t,
         not_kwinit: (t & l.kwinit_mask).eq_u8(l.zero),
         // The top bit is set when t > KWINIT_MASK, as an operator char or `.` sets a higher bit
         opch: t.saturating_add_u8(0x7c),

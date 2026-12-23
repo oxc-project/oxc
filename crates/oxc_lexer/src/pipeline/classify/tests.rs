@@ -9,7 +9,7 @@ use super::{Planes, classify, generic::classify_generic};
 /// The planes and kinds of one classify call, with a block to spare past the source.
 #[derive(Debug, PartialEq, Eq)]
 struct Output {
-    planes: [Vec<u64>; 8],
+    planes: [Vec<u64>; 7],
     kinds: Vec<[u8; 64]>,
 }
 
@@ -19,15 +19,14 @@ impl Output {
     }
 
     fn planes(&mut self) -> Planes<'_> {
-        let [token_start, word, keyword_initial, op_char, digit, dot, misc, opener] =
+        let [token_start, word, keyword_initial, op_char, digit_dot, misc, opener] =
             &mut self.planes;
         Planes {
             token_start,
             word,
             keyword_initial,
             op_char,
-            digit,
-            dot,
+            digit_dot,
             misc,
             opener,
             kinds: &mut self.kinds,
