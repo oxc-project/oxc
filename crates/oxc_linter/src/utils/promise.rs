@@ -46,11 +46,15 @@ pub fn is_promise_with_context<'a>(
         return Some(prop_name);
     }
 
-    let member_expr =
-        call_expr.callee.get_member_expr_in(ctx.row_context())?.view_in(ctx.row_context());
+    let rows = ctx.row_context();
+    let member_expr = call_expr.callee.get_member_expr_in(rows)?;
     let mut visited = FxHashSet::<SymbolId>::default();
     if matches!(
-        classify_receiver(member_expr.object().get_inner_expression(), ctx, &mut visited),
+        classify_receiver(
+            member_expr.object_in(rows).get_inner_expression_in(rows),
+            ctx,
+            &mut visited
+        ),
         ReceiverKind::NotPromise
     ) {
         return None;

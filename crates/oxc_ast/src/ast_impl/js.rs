@@ -182,7 +182,6 @@ impl<'a> Expression<'a> {
     }
 
     /// Returns `true` if this [`Expression`] is an [`IdentifierReference`] with specified `name`.
-    #[expect(clippy::needless_pass_by_value)]
     pub fn is_specific_id<N>(&self, name: N) -> bool
     where
         Ident<'a>: PartialEq<N>,
@@ -752,10 +751,15 @@ impl<'a> MemberExpression<'a> {
 
     /// Returns a reference to the [`Expression`] that is the object of this member expression.
     pub fn object(&self) -> &Expression<'a> {
+        self.object_in(RowContext::default())
+    }
+
+    /// Borrow the receiver while keeping its AST lifetime independent of the edge borrow.
+    pub fn object_in(&self, rows: RowContext<'_>) -> &Expression<'a> {
         match self {
-            MemberExpression::ComputedMemberExpression(expr) => &expr.object,
-            MemberExpression::StaticMemberExpression(expr) => &expr.object,
-            MemberExpression::PrivateFieldExpression(expr) => &expr.object,
+            MemberExpression::ComputedMemberExpression(expr) => &rows.read(expr).object,
+            MemberExpression::StaticMemberExpression(expr) => &rows.read(expr).object,
+            MemberExpression::PrivateFieldExpression(expr) => &rows.read(expr).object,
         }
     }
 

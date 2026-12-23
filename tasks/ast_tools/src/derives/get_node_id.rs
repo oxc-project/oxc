@@ -33,12 +33,21 @@ impl Derive for DeriveGetNodeId {
         let contextual = if let StructOrEnum::Enum(def) = type_def
             && def.all_variants(schema).any(|variant| variant.field_type(schema).unwrap().is_row())
         {
-            let cases = def.all_variants(schema).map(|variant| {
-                let name = variant.ident();
-                if variant.field_type(schema).unwrap().is_row() {
-                    quote!(Self::#name(row) => rows.read(row).node_id())
+            // Several inherited variants may share a payload (e.g. static
+            // and computed string keys). Emit one arm per payload type.
+            let mut groups = std::collections::BTreeMap::new();
+            for variant in def.all_variants(schema) {
+                let field = variant.field_type(schema).unwrap();
+                groups
+                    .entry((field.id(), field.is_row()))
+                    .or_insert_with(Vec::new)
+                    .push(variant.ident());
+            }
+            let cases = groups.into_iter().map(|((_, is_row), names)| {
+                if is_row {
+                    quote!(#(Self::#names(row))|* => rows.read(row).node_id())
                 } else {
-                    quote!(Self::#name(node) => node.node_id())
+                    quote!(#(Self::#names(node))|* => node.node_id())
                 }
             });
             quote! {
