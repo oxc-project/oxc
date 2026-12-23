@@ -2,7 +2,16 @@
 resolver = "3"
 # NAPI creates hidden staging directories under napi/ while other packages run cargo metadata.
 members = ["apps/*", "crates/*", "napi/[!.]*", "tasks/*"]
-exclude = ["apps/shared", "tasks/lint_rules", "tasks/e2e", "tasks/pgo"]
+# `napi/transform-react` and `tasks/sprout` moved to react/compiler. Older checkouts may still have
+# their ignored `node_modules` or build output, which the globs above would otherwise match.
+exclude = [
+  "apps/shared",
+  "tasks/lint_rules",
+  "tasks/e2e",
+  "tasks/pgo",
+  "napi/transform-react",
+  "tasks/sprout",
+]
 
 [workspace.package]
 authors = ["Boshen <boshenc@gmail.com>", "Oxc contributors"]
