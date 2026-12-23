@@ -68,15 +68,15 @@ union BeforePipe =
 
 union AfterPipe =
   | # a
-  A
+    A
   | # b
-  B
+    B
 
 union OwnLineAfterPipe =
   | # a
-  A
+    A
   | # b
-  B
+    B
 
 union AfterEquals = # a
   | A
@@ -96,7 +96,7 @@ union Both =
   | A # a
   # b
   | # c
-  B
+    B
 
 extend union Ext @d =
   # a
@@ -120,15 +120,15 @@ union BeforePipe =
 
 union AfterPipe =
   | # a
-  A
+    A
   | # b
-  B
+    B
 
 union OwnLineAfterPipe =
   | # a
-  A
+    A
   | # b
-  B
+    B
 
 union AfterEquals = # a
   | A
@@ -148,7 +148,7 @@ union Both =
   | A # a
   # b
   | # c
-  B
+    B
 
 extend union Ext @d =
   # a

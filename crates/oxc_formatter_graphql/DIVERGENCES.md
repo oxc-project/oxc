@@ -176,6 +176,9 @@ Prettier's attachment makes it the name's leading comment, across the `|`, which
 its second pass moves it again, to the end of the previous line (`union U = # a`).
 With another comment after the `|`, it also swaps the two (`# b` + break + `| # c` prints `# c` first).
 
+A comment after the `|` stays there, and the name is aligned with it (`| # a` + break + `    A`).
+Prettier prints the name at the `|`'s column where the comment is on a line of its own, again not a fixpoint (`union U = # a`).
+
 ## type-inner-comment-merge
 
 - Why: invariant

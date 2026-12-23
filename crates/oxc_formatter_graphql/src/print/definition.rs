@@ -2,8 +2,8 @@
 
 use oxc_formatter_core::{
     builders::{
-        block_indent, group, hard_line_break, if_group_breaks, indent, soft_line_break_or_space,
-        space, text,
+        align, block_indent, group, hard_line_break, if_group_breaks, indent,
+        soft_line_break_or_space, space, text,
     },
     write,
 };
@@ -461,7 +461,8 @@ fn write_union_like<'a>(
                         } else {
                             write!(f, "| ");
                         }
-                        common::write_named_type(named, f);
+                        // A comment after the `|` breaks the line: the name stays aligned with it
+                        write!(f, align(2, &format_with(|f| common::write_named_type(named, f))));
                         prev_end = to_span(named.name.span).end;
                     }
                 });
