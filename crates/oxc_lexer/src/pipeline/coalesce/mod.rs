@@ -1,7 +1,7 @@
 // Raw kernels: the unsafe fn boundary is the reviewed surface, not each operation inside.
 #![allow(unsafe_op_in_unsafe_fn, clippy::missing_safety_doc, clippy::undocumented_unsafe_blocks)]
 
-use oxc_simd::{Cpu, cpu_multiversion, prefetch};
+use oxc_simd::{Cpu, cpu_multiversion};
 
 use crate::{error::DiagCode, token::TokenKind};
 
@@ -47,11 +47,6 @@ pub fn coalesce(
     for first in (0..block_count).step_by(KWB) {
         let count = (block_count - first).min(KWB);
         let rounded = count.next_multiple_of(VECTOR_BLOCKS);
-        // The batch is about to read these lines.
-        for block in first..first + count {
-            prefetch(src.as_ptr().wrapping_add(block * 64), cpu);
-            prefetch(kinds.as_ptr().wrapping_add(block * 64) as *const u8, cpu);
-        }
         // Numbers first: they take their dots and signs, and start the word right after one (`3in`).
         find_numbers(bitmaps, first, rounded, numbers, cpu);
         number_end = glue_numbers(lex, lanes, &numbers[..count], first, number_end, cpu);
