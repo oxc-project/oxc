@@ -2,12 +2,16 @@
 
 use std::mem;
 
+use rustc_hash::FxHashSet;
+
 use oxc_allocator::{Allocator, ArenaVec, ReplaceWith};
 use oxc_ast::{ast::*, builder::DummyAstBuilder};
 use oxc_ast_visit::{VisitMut, walk_mut};
 use oxc_span::SPAN;
 use oxc_str::{Ident, IdentHashSet, static_ident};
 use oxc_syntax::scope::ScopeFlags;
+
+use super::parent::PARENT_PARAM_INDEX;
 
 /// Name of function called by `INLINING_BARRIER();` statements
 pub(super) const INLINING_BARRIER: Ident<'static> = static_ident!("INLINING_BARRIER");
@@ -21,10 +25,14 @@ const POS: Ident<'static> = static_ident!("pos");
 /// Name of local var for `pos >> 2`
 const POS32: Ident<'static> = static_ident!("pos32");
 
+/// Name of deserializer functions' `parent` param
+const PARENT: Ident<'static> = static_ident!("parent");
+
 /// Visitor which post-processes code after minification. It:
 ///
 /// 1. Removes `INLINING_BARRIER();` statements.
 /// 2. Moves reads of `STATE` properties into local vars.
+/// 3. Removes `parent` params from deserializer functions, in variants without `PARENT` flag.
 ///
 /// ## `INLINING_BARRIER();`
 ///
@@ -92,21 +100,50 @@ const POS32: Ident<'static> = static_ident!("pos32");
 /// Reads in parameters' default values are not moved, as they're evaluated before function body.
 ///
 /// Works on AST post-minification, so only reads which remain in each variant are counted.
-pub(super) struct PostProcess<'a> {
+///
+/// ## `parent` params
+///
+/// Deserializer functions which need the parent of the value they deserialize are generated
+/// with a `parent` param, and every call to them passes an argument for it.
+///
+/// In variants without `PARENT` flag, nothing uses the parent, but the minifier does not
+/// remove unused params and arguments. For those variants, `parent_fn_names` contains the names
+/// of those functions. The `parent` param is removed from each of them, and the corresponding
+/// argument from each call to them.
+///
+/// ```js
+/// // Before
+/// const deserializeFoo = (pos, parent) => ({ type: "Foo", bar: deserializeBar(pos + 8, parent) });
+/// // After
+/// const deserializeFoo = (pos) => ({ type: "Foo", bar: deserializeBar(pos + 8) });
+/// ```
+///
+/// Panics if `parent` is still referenced in one of those variants, as it would be unbound.
+pub(super) struct PostProcess<'a, 'p> {
     ast: DummyAstBuilder<'a>,
     /// Reads of `STATE` in the function currently being visited
     counter: StateReadCounter<'a>,
+    /// Names of deserializer functions to remove `parent` param from.
+    /// `None` if `PARENT` flag is set, so `parent` params are kept.
+    parent_fn_names: Option<&'p FxHashSet<String>>,
 }
 
-impl<'a> PostProcess<'a> {
-    pub fn transform(program: &mut Program<'a>, allocator: &'a Allocator) {
-        let mut post_process =
-            Self { ast: DummyAstBuilder::new(allocator), counter: StateReadCounter::default() };
+impl<'a, 'p> PostProcess<'a, 'p> {
+    pub fn transform(
+        program: &mut Program<'a>,
+        parent_fn_names: Option<&'p FxHashSet<String>>,
+        allocator: &'a Allocator,
+    ) {
+        let mut post_process = Self {
+            ast: DummyAstBuilder::new(allocator),
+            counter: StateReadCounter::default(),
+            parent_fn_names,
+        };
         post_process.visit_program(program);
     }
 }
 
-impl<'a> VisitMut<'a> for PostProcess<'a> {
+impl<'a> VisitMut<'a> for PostProcess<'a, '_> {
     fn visit_statements(&mut self, stmts: &mut ArenaVec<'a, Statement<'a>>) {
         // Remove `INLINING_BARRIER();` statements, and visit all other statements.
         // If the statements either side of a barrier are both `var` declarations, merge them
@@ -236,10 +273,40 @@ impl<'a> VisitMut<'a> for PostProcess<'a> {
         walk_mut::walk_simple_assignment_target(self, target);
     }
 
+    fn visit_variable_declarator(&mut self, declarator: &mut VariableDeclarator<'a>) {
+        // Remove `parent` param from deserializer functions which take one
+        if let Some(parent_fn_names) = self.parent_fn_names
+            && let BindingPattern::BindingIdentifier(ident) = &declarator.id
+            && parent_fn_names.contains(ident.name.as_str())
+            && let Some(Expression::ArrowFunctionExpression(func)) = &mut declarator.init
+        {
+            func.params.items.remove(PARENT_PARAM_INDEX);
+        }
+
+        walk_mut::walk_variable_declarator(self, declarator);
+    }
+
+    fn visit_call_expression(&mut self, call: &mut CallExpression<'a>) {
+        // Remove `parent` argument from calls to deserializer functions which take a `parent` param
+        if let Some(parent_fn_names) = self.parent_fn_names
+            && let Expression::Identifier(callee) = &call.callee
+            && parent_fn_names.contains(callee.name.as_str())
+        {
+            call.arguments.remove(PARENT_PARAM_INDEX);
+        }
+
+        walk_mut::walk_call_expression(self, call);
+    }
+
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
         assert!(
             ident.name != INLINING_BARRIER,
             "`INLINING_BARRIER` must only be used in `INLINING_BARRIER();` statements"
+        );
+        // After `parent` params are removed, there's no `parent` variable
+        assert!(
+            self.parent_fn_names.is_none() || ident.name != PARENT,
+            "`parent` is referenced in a variant where `PARENT` flag is not set"
         );
         self.counter.names.insert(ident.name);
     }
@@ -253,7 +320,7 @@ impl<'a> VisitMut<'a> for PostProcess<'a> {
     }
 }
 
-impl<'a> PostProcess<'a> {
+impl<'a> PostProcess<'a, '_> {
     /// Check if `stmt` is `INLINING_BARRIER();`.
     fn is_inlining_barrier(stmt: &Statement<'_>) -> bool {
         if let Statement::ExpressionStatement(expr_stmt) = stmt

@@ -14,6 +14,9 @@ use super::{
 };
 
 /// Generate deserialize function for an `Option`.
+///
+/// If the function takes a `parent` param, it passes it on to the deserializer
+/// for the `Option`'s contents.
 pub(super) fn generate_option(option_def: &OptionDef, code: &mut String, ctx: &Context) {
     let inner_type = option_def.inner_type(ctx.schema);
     if should_skip_innermost_type(inner_type, ctx.estree_derive_id, ctx.schema) {
@@ -26,6 +29,7 @@ pub(super) fn generate_option(option_def: &OptionDef, code: &mut String, ctx: &C
     }
 
     let fn_name = option_def.deser_name(ctx.schema);
+    let parent_param = option_def.parent_param(ctx);
 
     // `Option`s of strings have a hand-written deserializer. `None` is a null pointer.
     if let TypeDef::Primitive(primitive_def) = inner_type
@@ -42,12 +46,12 @@ pub(super) fn generate_option(option_def: &OptionDef, code: &mut String, ctx: &C
         assert_option_none_is_null_pointer(option_def, inner_type, &fn_name);
 
         let (inner_deser, preamble, _) =
-            generate_deser_expr(boxed_type, PosExpr::Offset(0), false, ctx);
+            generate_deser_expr(boxed_type, PosExpr::Offset(0), "parent", false, ctx);
         assert!(preamble.is_none(), "`{fn_name}` cannot have a preamble");
 
         #[rustfmt::skip]
         write_it!(code, "
-            const {fn_name} = (pos) => {{
+            const {fn_name} = (pos{parent_param}) => {{
                 pos = STATE.int32[pos >> 2];
                 return pos === 0 ? null : {inner_deser};
             }};
@@ -59,11 +63,11 @@ pub(super) fn generate_option(option_def: &OptionDef, code: &mut String, ctx: &C
     let (none_condition, payload_offset) =
         get_option_none_condition_and_offset(option_def, inner_type, 0);
     let (inner_deser, _, _) =
-        generate_deser_expr(inner_type, PosExpr::Offset(payload_offset), false, ctx);
+        generate_deser_expr(inner_type, PosExpr::Offset(payload_offset), "parent", false, ctx);
 
     #[rustfmt::skip]
     write_it!(code, "
-        const {fn_name} = (pos) => {{
+        const {fn_name} = (pos{parent_param}) => {{
             return ({none_condition}) ? null : {inner_deser};
         }};
     ");

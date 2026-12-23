@@ -27,14 +27,15 @@ use super::{
 ///
 /// - `struct_def`: Struct which the converter is for. `None` if converter is for an enum.
 /// - `offset`: Offset of `POS` from `pos`.
+/// - `parent`: JS variable which holds the parent of the value the converter produces.
 /// - `dependent_field_names`: Set which names of fields referenced with `THIS.field` are added to.
 ///   If `None`, `THIS` is not replaced.
 ///
 /// `SOURCE_TEXT` and `PARENT_NODE` have no replacers:
 ///
 /// - `SOURCE_TEXT` is replaced with `STATE.sourceText`.
-/// - `PARENT_NODE` is replaced with `parent`, the variable which holds the parent of the node
-///   being deserialized. Custom deserializers must not refer to `parent` directly.
+/// - `PARENT_NODE` is replaced with `parent`. Custom deserializers must not refer to
+///   the parent in any other way.
 ///
 /// Returns value (the last line of the code), and preamble (all lines before it, which must run
 /// before calculating value). Preamble is `None` if code is only 1 line, and no `DESER`
@@ -43,6 +44,7 @@ pub(super) fn replace_placeholders(
     raw_deser: &str,
     struct_def: Option<&StructDef>,
     offset: u32,
+    parent: &str,
     dependent_field_names: Option<&mut FxHashSet<String>>,
     ctx: &Context,
 ) -> (String, Option<String>) {
@@ -62,7 +64,7 @@ pub(super) fn replace_placeholders(
     let mut deser_replacer = DeserReplacer::new(ctx);
     let value = deser_replacer.replace(&value);
     let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
-    let value = value.cow_replace("PARENT_NODE", "parent");
+    let value = value.cow_replace("PARENT_NODE", parent);
 
     let value = value.trim();
     let (value, preamble) = match value.rsplit_once('\n') {
@@ -244,13 +246,12 @@ static DESER_POS_ARG_REGEX: Lazy<Regex> =
 /// Arguments are:
 ///
 /// 1. Position of the `Type`.
-/// 2. Parent of nodes which the `Type` contains. Required if `Type`'s deserializer needs
-///    the parent (see `get_parent_types`), and not allowed otherwise.
-///    It's not used yet, and is discarded.
+/// 2. Parent of the value. Required if `Type`'s deserializer function takes a `parent` param
+///    (see `get_parent_types`), and not allowed otherwise.
 /// 3. Array to push elements onto. Optional, and only allowed if `Type` is a `Vec` which is
 ///    a concat target.
 ///
-/// Excluding the parent argument:
+/// Apart from the parent argument:
 ///
 /// - `DESER[Type](POS)` / `DESER[Type](POS_OFFSET.field)` (a single position argument)
 ///   is replaced with an expression which deserializes a `Type` at that position.
@@ -347,14 +348,14 @@ impl<'s> DeserReplacer<'s> {
             if takes_arr { " (and optionally `arr`)" } else { "" },
         );
 
-        // Parent is not passed to deserializers yet. Discard the argument.
-        let mut args = args.to_vec();
-        if takes_parent {
-            args.remove(1);
-        }
+        let mut args = args.iter().copied();
+        let pos = args.next().unwrap();
+        // If deserializer function doesn't take a `parent` param, `parent` is not used
+        let parent = if takes_parent { args.next().unwrap() } else { "" };
+        let arr = args.next();
 
-        if let [arg] = args[..]
-            && let Some(caps) = DESER_POS_ARG_REGEX.captures(arg)
+        if arr.is_none()
+            && let Some(caps) = DESER_POS_ARG_REGEX.captures(pos)
         {
             // Offset is in capture 1 for `pos + N`, or capture 2 for `((pos + N) | 0)`
             let offset = caps
@@ -364,7 +365,7 @@ impl<'s> DeserReplacer<'s> {
             // `DESER` expression may be anywhere in converter's code, and its preamble goes at
             // start of converter's code, so preamble must be only declarations
             let (deser, preamble, _) =
-                generate_deser_expr(type_def, PosExpr::Offset(offset), true, self.ctx);
+                generate_deser_expr(type_def, PosExpr::Offset(offset), parent, true, self.ctx);
             if let Some(preamble) = preamble {
                 // Preambles are only declarations, so repeating a declaration is harmless
                 self.preamble = Some(match self.preamble.take() {
@@ -379,9 +380,9 @@ impl<'s> DeserReplacer<'s> {
                 "Inlined deserializer `DESER[{type_name}]` must be called with a single `POS` or `POS_OFFSET` argument",
             );
             // Arguments may contain `DESER` themselves
-            let args = args.iter().map(|arg| self.replace(arg)).collect::<Vec<_>>();
-            let arr = args.get(1).map(String::as_str);
-            out.push_str(&type_def.deser_call(&args[0], arr, self.ctx));
+            let pos = self.replace(pos);
+            let arr = arr.map(|arr| self.replace(arr));
+            out.push_str(&type_def.deser_call(&pos, parent, arr.as_deref(), self.ctx));
         }
     }
 

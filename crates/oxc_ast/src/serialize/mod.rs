@@ -85,7 +85,7 @@ impl Program<'_> {
     var start = DESER[i32](POS_OFFSET.span.start),
         end = DESER[i32](POS_OFFSET.span.end);
 
-    var program = PARENT_NODE = {
+    var program = {
         type: 'Program',
         body: null,
         sourceType: DESER[ModuleKind](POS_OFFSET.source_type.module_kind),
@@ -112,8 +112,6 @@ impl Program<'_> {
 
     var body = DESER[Vec<Directive>](POS_OFFSET.directives, program);
     program.body = DESER[Vec<Statement>](POS_OFFSET.body, program, body);
-
-    if (PARENT) PARENT_NODE = null;
 
     program
 ")]

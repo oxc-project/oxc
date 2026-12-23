@@ -1,4 +1,8 @@
 //! Calculation of which types' deserializers need the parent of the value they deserialize.
+//!
+//! A deserializer function which needs the parent takes it as a `parent` param.
+
+use rustc_hash::FxHashSet;
 
 use oxc_index::{IndexVec, index_vec};
 
@@ -7,6 +11,12 @@ use crate::{
     derives::estree::{should_flatten_field, should_skip_enum_variant, should_skip_field},
     schema::{Def, EnumDef, Schema, StructDef, TypeDef, TypeId},
 };
+
+use super::{context::Context, deser_name::DeserializeFunctionName};
+
+/// Index of `parent` param in deserializer functions which take one.
+/// `pos` is the 1st param, and `parent` is the 2nd.
+pub(super) const PARENT_PARAM_INDEX: usize = 1;
 
 /// State of calculation for whether a type's deserializer needs the parent.
 ///
@@ -272,7 +282,7 @@ fn converter_uses_parent(converter_name: &str, schema: &Schema) -> bool {
 /// Get whether custom deserializer code uses the parent.
 ///
 /// Custom deserializers can only refer to the parent as `PARENT_NODE`.
-fn raw_deser_uses_parent(code: &str) -> bool {
+pub(super) fn raw_deser_uses_parent(code: &str) -> bool {
     code.contains("PARENT_NODE")
 }
 
@@ -286,4 +296,17 @@ fn raw_deser_uses_parent(code: &str) -> bool {
 /// `#[estree(no_type)]` doesn't have one.
 pub(super) fn is_node_struct(struct_def: &StructDef) -> bool {
     !struct_def.estree.no_type && !struct_def.estree.no_parent
+}
+
+/// Get names of all deserializer functions which take a `parent` param.
+///
+/// The set also contains names for types which have no deserializer function of their own
+/// (e.g. `Box`es). Those names don't match any function, so they have no effect.
+pub(super) fn get_parent_fn_names(ctx: &Context) -> FxHashSet<String> {
+    ctx.schema
+        .types
+        .iter()
+        .filter(|type_def| ctx.parent_types[type_def.id()])
+        .map(|type_def| type_def.deser_name(ctx.schema))
+        .collect()
 }

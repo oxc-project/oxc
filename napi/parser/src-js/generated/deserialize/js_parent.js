@@ -39,10 +39,8 @@ const { ENUM_PAYLOADS, REGEXP_FLAGS, STRING_DECODE_ARRAYS } = tables,
     sourceTextLatin: null,
     sourceStartPos: 0,
     nonAsciiStrsEndPos: 0,
-  };
-var parent = null;
-
-const { fromCharCode } = String,
+  },
+  { fromCharCode } = String,
   { utf8Slice, latin1Slice } = Buffer.prototype;
 
 export const deserialize = (buffer, sourceText, sourceStartPos, sourceByteLen) =>
@@ -80,7 +78,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2,
       start = int32[pos32],
       end = int32[pos32 + 1],
-      program = (parent = {
+      program = {
         type: "Program",
         body: null,
         sourceType: ENUM_PAYLOADS[STATE.uint8[(pos + 145) | 0] + 54],
@@ -88,109 +86,108 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start,
         end,
         parent: null,
-      });
-    program.hashbang = deserializeOptionHashbang((pos + 56) | 0);
-    var body = deserializeVecDirective((pos + 88) | 0);
-    program.body = deserializeVecStatement((pos + 112) | 0, body);
-    parent = null;
+      };
+    program.hashbang = deserializeOptionHashbang((pos + 56) | 0, program);
+    var body = deserializeVecDirective((pos + 88) | 0, program);
+    program.body = deserializeVecStatement((pos + 112) | 0, program, body);
     return program;
   },
-  deserializeExpression = (enumPos) => {
+  deserializeExpression = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(pos, parent);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(pos, parent);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(pos, parent);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(pos, parent);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(pos, parent);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(pos, parent);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(pos, parent);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(pos, parent);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(pos, parent);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(pos, parent);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(pos, parent);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(pos, parent);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(pos, parent);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(pos, parent);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(pos, parent);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(pos, parent);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(pos, parent);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(pos, parent);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(pos, parent);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(pos, parent);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(pos, parent);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(pos, parent);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(pos, parent);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(pos, parent);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(pos, parent);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(pos, parent);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(pos, parent);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(pos, parent);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(pos, parent);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(pos, parent);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(pos, parent);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(pos, parent);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(pos, parent);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(pos, parent);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       default:
         return null;
     }
   },
-  deserializeIdentifierName = (pos) => {
+  deserializeIdentifierName = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       node = {
@@ -207,7 +204,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         : deserializeStrSlow((pos + 16) | 0);
     return node;
   },
-  deserializeIdentifierReference = (pos) => {
+  deserializeIdentifierReference = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       node = {
@@ -224,7 +221,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         : deserializeStrSlow((pos + 16) | 0);
     return node;
   },
-  deserializeBindingIdentifier = (pos) => {
+  deserializeBindingIdentifier = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       node = {
@@ -241,7 +238,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         : deserializeStrSlow((pos + 16) | 0);
     return node;
   },
-  deserializeLabelIdentifier = (pos) => {
+  deserializeLabelIdentifier = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       node = {
@@ -258,7 +255,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         : deserializeStrSlow((pos + 16) | 0);
     return node;
   },
-  deserializeThisExpression = (pos) => {
+  deserializeThisExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -268,114 +265,112 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeArrayExpression = (pos) => {
+  deserializeArrayExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ArrayExpression",
         elements: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.elements = deserializeVecArrayExpressionElement((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.elements = deserializeVecArrayExpressionElement((pos + 16) | 0, node);
     return node;
   },
-  deserializeArrayExpressionElement = (enumPos) => {
+  deserializeArrayExpressionElement = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(pos, parent);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(pos, parent);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(pos, parent);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(pos, parent);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(pos, parent);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(pos, parent);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(pos, parent);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(pos, parent);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(pos, parent);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(pos, parent);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(pos, parent);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(pos, parent);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(pos, parent);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(pos, parent);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(pos, parent);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(pos, parent);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(pos, parent);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(pos, parent);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(pos, parent);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(pos, parent);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(pos, parent);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(pos, parent);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(pos, parent);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(pos, parent);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(pos, parent);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(pos, parent);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(pos, parent);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(pos, parent);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(pos, parent);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(pos, parent);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(pos, parent);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(pos, parent);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(pos, parent);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(pos, parent);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       case 64:
-        return deserializeSpreadElement(pos);
+        return deserializeSpreadElement(pos, parent);
       case 65:
         return deserializeElision(pos);
       default:
@@ -383,39 +378,36 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     }
   },
   deserializeElision = (pos) => null,
-  deserializeObjectExpression = (pos) => {
+  deserializeObjectExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ObjectExpression",
         properties: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.properties = deserializeVecObjectPropertyKind((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.properties = deserializeVecObjectPropertyKind((pos + 16) | 0, node);
     return node;
   },
-  deserializeObjectPropertyKind = (enumPos) => {
+  deserializeObjectPropertyKind = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeObjectProperty(pos);
+        return deserializeObjectProperty(pos, parent);
       case 1:
-        return deserializeObjectMethodProperty(pos);
+        return deserializeObjectMethodProperty(pos, parent);
       case 2:
-        return deserializeSpreadElement(pos);
+        return deserializeSpreadElement(pos, parent);
       default:
         return null;
     }
   },
-  deserializeObjectProperty = (pos) => {
+  deserializeObjectProperty = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "Property",
         kind: "init",
         key: null,
@@ -426,17 +418,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.key = deserializePropertyKey((pos + 16) | 0);
-    node.value = deserializeExpression((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.key = deserializePropertyKey((pos + 16) | 0, node);
+    node.value = deserializeExpression((pos + 32) | 0, node);
     return node;
   },
-  deserializeObjectMethodProperty = (pos) => {
+  deserializeObjectMethodProperty = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "Property",
         kind: ENUM_PAYLOADS[uint8[(pos + 12) | 0]],
         key: null,
@@ -447,152 +437,147 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.key = deserializePropertyKey((pos + 16) | 0);
-    node.value = deserializeFunction(int32[pos32 + 8]);
-    parent = previousParent;
+      };
+    node.key = deserializePropertyKey((pos + 16) | 0, node);
+    node.value = deserializeFunction(int32[pos32 + 8], node);
     return node;
   },
-  deserializePropertyKey = (enumPos) => {
+  deserializePropertyKey = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(pos, parent);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(pos, parent);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(pos, parent);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(pos, parent);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(pos, parent);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(pos, parent);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(pos, parent);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(pos, parent);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(pos, parent);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(pos, parent);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(pos, parent);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(pos, parent);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(pos, parent);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(pos, parent);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(pos, parent);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(pos, parent);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(pos, parent);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(pos, parent);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(pos, parent);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(pos, parent);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(pos, parent);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(pos, parent);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(pos, parent);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(pos, parent);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(pos, parent);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(pos, parent);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(pos, parent);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(pos, parent);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(pos, parent);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(pos, parent);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(pos, parent);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(pos, parent);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(pos, parent);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(pos, parent);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       case 64:
-        return deserializeIdentifierName(pos);
+        return deserializeIdentifierName(pos, parent);
       case 65:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 66:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(pos, parent);
       case 67:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(pos, parent);
       case 68:
-        return deserializePrivateIdentifier(pos);
+        return deserializePrivateIdentifier(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTemplateLiteral = (pos) => {
+  deserializeTemplateLiteral = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TemplateLiteral",
         quasis: null,
         expressions: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.quasis = deserializeVecTemplateElement((pos + 16) | 0);
-    node.expressions = deserializeVecExpression((pos + 40) | 0);
-    parent = previousParent;
+      };
+    node.quasis = deserializeVecTemplateElement((pos + 16) | 0, node);
+    node.expressions = deserializeVecExpression((pos + 40) | 0, node);
     return node;
   },
-  deserializeTaggedTemplateExpression = (pos) => {
+  deserializeTaggedTemplateExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TaggedTemplateExpression",
         tag: null,
         quasi: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.tag = deserializeExpression((pos + 16) | 0);
-    node.quasi = deserializeTemplateLiteral((pos + 40) | 0);
-    parent = previousParent;
+      };
+    node.tag = deserializeExpression((pos + 16) | 0, node);
+    node.quasi = deserializeTemplateLiteral((pos + 40) | 0, node);
     return node;
   },
-  deserializeTemplateElement = (pos) => {
+  deserializeTemplateElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       value = deserializeTemplateElementValue((pos + 16) | 0);
@@ -620,11 +605,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     node.cooked = deserializeOptionJSStr((pos + 16) | 0);
     return node;
   },
-  deserializeComputedMemberExpression = (pos) => {
+  deserializeComputedMemberExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "MemberExpression",
         object: null,
         property: null,
@@ -633,17 +617,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.object = deserializeExpression((pos + 16) | 0);
-    node.property = deserializeExpression((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.object = deserializeExpression((pos + 16) | 0, node);
+    node.property = deserializeExpression((pos + 32) | 0, node);
     return node;
   },
-  deserializeStaticMemberExpression = (pos) => {
+  deserializeStaticMemberExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "MemberExpression",
         object: null,
         property: null,
@@ -652,17 +634,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.object = deserializeExpression((pos + 16) | 0);
-    node.property = deserializeIdentifierName((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.object = deserializeExpression((pos + 16) | 0, node);
+    node.property = deserializeIdentifierName((pos + 32) | 0, node);
     return node;
   },
-  deserializePrivateFieldExpression = (pos) => {
+  deserializePrivateFieldExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "MemberExpression",
         object: null,
         property: null,
@@ -671,17 +651,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.object = deserializeExpression((pos + 16) | 0);
-    node.property = deserializePrivateIdentifier((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.object = deserializeExpression((pos + 16) | 0, node);
+    node.property = deserializePrivateIdentifier((pos + 32) | 0, node);
     return node;
   },
-  deserializeCallExpression = (pos) => {
+  deserializeCallExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "CallExpression",
         callee: null,
         arguments: null,
@@ -689,50 +667,46 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.callee = deserializeExpression((pos + 16) | 0);
-    node.arguments = deserializeVecArgument((pos + 40) | 0);
-    parent = previousParent;
+      };
+    node.callee = deserializeExpression((pos + 16) | 0, node);
+    node.arguments = deserializeVecArgument((pos + 40) | 0, node);
     return node;
   },
-  deserializeNewExpression = (pos) => {
+  deserializeNewExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "NewExpression",
         callee: null,
         arguments: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.callee = deserializeExpression((pos + 16) | 0);
-    node.arguments = deserializeVecArgument((pos + 40) | 0);
-    parent = previousParent;
+      };
+    node.callee = deserializeExpression((pos + 16) | 0, node);
+    node.arguments = deserializeVecArgument((pos + 40) | 0, node);
     return node;
   },
-  deserializeImportMeta = (pos) => {
+  deserializeImportMeta = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       start = int32[pos32],
       end = int32[pos32 + 1],
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "MetaProperty",
         meta: null,
         property: null,
         start,
         end,
         parent,
-      }),
+      },
       importEnd = end === 0 ? 0 : (start + 6) | 0;
     node.meta = {
       type: "Identifier",
       name: "import",
       start,
       end: importEnd,
-      parent,
+      parent: node,
     };
     var metaStart = end === 0 ? 0 : (end - 4) | 0;
     node.property = {
@@ -740,32 +714,30 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       name: "meta",
       start: metaStart,
       end,
-      parent,
+      parent: node,
     };
-    parent = previousParent;
     return node;
   },
-  deserializeNewTarget = (pos) => {
+  deserializeNewTarget = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       start = int32[pos32],
       end = int32[pos32 + 1],
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "MetaProperty",
         meta: null,
         property: null,
         start,
         end,
         parent,
-      }),
+      },
       newEnd = end === 0 ? 0 : (start + 3) | 0;
     node.meta = {
       type: "Identifier",
       name: "new",
       start,
       end: newEnd,
-      parent,
+      parent: node,
     };
     var targetStart = end === 0 ? 0 : (end - 6) | 0;
     node.property = {
@@ -773,128 +745,124 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       name: "target",
       start: targetStart,
       end,
-      parent,
+      parent: node,
     };
-    parent = previousParent;
     return node;
   },
-  deserializeSpreadElement = (pos) => {
+  deserializeSpreadElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "SpreadElement",
         argument: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.argument = deserializeExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.argument = deserializeExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeArgument = (enumPos) => {
+  deserializeArgument = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(pos, parent);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(pos, parent);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(pos, parent);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(pos, parent);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(pos, parent);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(pos, parent);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(pos, parent);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(pos, parent);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(pos, parent);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(pos, parent);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(pos, parent);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(pos, parent);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(pos, parent);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(pos, parent);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(pos, parent);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(pos, parent);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(pos, parent);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(pos, parent);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(pos, parent);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(pos, parent);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(pos, parent);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(pos, parent);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(pos, parent);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(pos, parent);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(pos, parent);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(pos, parent);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(pos, parent);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(pos, parent);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(pos, parent);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(pos, parent);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(pos, parent);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(pos, parent);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(pos, parent);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(pos, parent);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       case 64:
-        return deserializeSpreadElement(pos);
+        return deserializeSpreadElement(pos, parent);
       default:
         return null;
     }
   },
-  deserializeUpdateExpression = (pos) => {
+  deserializeUpdateExpression = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "UpdateExpression",
         operator: ENUM_PAYLOADS[uint8[(pos + 12) | 0] + 106],
         prefix: uint8[(pos + 13) | 0] !== 0,
@@ -902,16 +870,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.argument = deserializeSimpleAssignmentTarget((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.argument = deserializeSimpleAssignmentTarget((pos + 16) | 0, node);
     return node;
   },
-  deserializeUnaryExpression = (pos) => {
+  deserializeUnaryExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "UnaryExpression",
         operator: ENUM_PAYLOADS[STATE.uint8[(pos + 12) | 0] + 99],
         argument: null,
@@ -919,16 +885,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.argument = deserializeExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.argument = deserializeExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeBinaryExpression = (pos) => {
+  deserializeBinaryExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "BinaryExpression",
         left: null,
         operator: ENUM_PAYLOADS[STATE.uint8[(pos + 12) | 0] + 74],
@@ -936,17 +900,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.left = deserializeExpression((pos + 16) | 0);
-    node.right = deserializeExpression((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.left = deserializeExpression((pos + 16) | 0, node);
+    node.right = deserializeExpression((pos + 32) | 0, node);
     return node;
   },
-  deserializePrivateInExpression = (pos) => {
+  deserializePrivateInExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "BinaryExpression",
         left: null,
         operator: "in",
@@ -954,17 +916,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.left = deserializePrivateIdentifier((pos + 16) | 0);
-    node.right = deserializeExpression((pos + 48) | 0);
-    parent = previousParent;
+      };
+    node.left = deserializePrivateIdentifier((pos + 16) | 0, node);
+    node.right = deserializeExpression((pos + 48) | 0, node);
     return node;
   },
-  deserializeLogicalExpression = (pos) => {
+  deserializeLogicalExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "LogicalExpression",
         left: null,
         operator: ENUM_PAYLOADS[STATE.uint8[(pos + 12) | 0] + 96],
@@ -972,17 +932,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.left = deserializeExpression((pos + 16) | 0);
-    node.right = deserializeExpression((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.left = deserializeExpression((pos + 16) | 0, node);
+    node.right = deserializeExpression((pos + 32) | 0, node);
     return node;
   },
-  deserializeConditionalExpression = (pos) => {
+  deserializeConditionalExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ConditionalExpression",
         test: null,
         consequent: null,
@@ -990,18 +948,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.test = deserializeExpression((pos + 16) | 0);
-    node.consequent = deserializeExpression((pos + 32) | 0);
-    node.alternate = deserializeExpression((pos + 48) | 0);
-    parent = previousParent;
+      };
+    node.test = deserializeExpression((pos + 16) | 0, node);
+    node.consequent = deserializeExpression((pos + 32) | 0, node);
+    node.alternate = deserializeExpression((pos + 48) | 0, node);
     return node;
   },
-  deserializeAssignmentExpression = (pos) => {
+  deserializeAssignmentExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "AssignmentExpression",
         operator: ENUM_PAYLOADS[STATE.uint8[(pos + 12) | 0] + 58],
         left: null,
@@ -1009,208 +965,198 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.left = deserializeAssignmentTarget((pos + 16) | 0);
-    node.right = deserializeExpression((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.left = deserializeAssignmentTarget((pos + 16) | 0, node);
+    node.right = deserializeExpression((pos + 32) | 0, node);
     return node;
   },
-  deserializeAssignmentTarget = (enumPos) => {
+  deserializeAssignmentTarget = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 1:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 2:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 3:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 4:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 8:
-        return deserializeArrayAssignmentTarget(pos);
+        return deserializeArrayAssignmentTarget(pos, parent);
       case 9:
-        return deserializeObjectAssignmentTarget(pos);
+        return deserializeObjectAssignmentTarget(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       default:
         return null;
     }
   },
-  deserializeSimpleAssignmentTarget = (enumPos) => {
+  deserializeSimpleAssignmentTarget = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 1:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 2:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 3:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 4:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       default:
         return null;
     }
   },
-  deserializeArrayAssignmentTarget = (pos) => {
+  deserializeArrayAssignmentTarget = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ArrayPattern",
         elements: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      }),
-      elements = deserializeVecArrayAssignmentTargetElement((pos + 16) | 0),
-      rest = deserializeOptionBoxAssignmentTargetRest((pos + 40) | 0);
+      },
+      elements = deserializeVecArrayAssignmentTargetElement((pos + 16) | 0, node),
+      rest = deserializeOptionBoxAssignmentTargetRest((pos + 40) | 0, node);
     rest !== null && elements.push(rest);
     node.elements = elements;
-    parent = previousParent;
     return node;
   },
-  deserializeObjectAssignmentTarget = (pos) => {
+  deserializeObjectAssignmentTarget = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ObjectPattern",
         properties: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      }),
-      properties = deserializeVecAssignmentTargetProperty((pos + 16) | 0),
-      rest = deserializeOptionBoxAssignmentTargetRest((pos + 40) | 0);
+      },
+      properties = deserializeVecAssignmentTargetProperty((pos + 16) | 0, node),
+      rest = deserializeOptionBoxAssignmentTargetRest((pos + 40) | 0, node);
     rest !== null && properties.push(rest);
     node.properties = properties;
-    parent = previousParent;
     return node;
   },
-  deserializeAssignmentTargetRest = (pos) => {
+  deserializeAssignmentTargetRest = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "RestElement",
         argument: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.argument = deserializeAssignmentTarget((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.argument = deserializeAssignmentTarget((pos + 16) | 0, node);
     return node;
   },
-  deserializeArrayAssignmentTargetElement = (enumPos) => {
+  deserializeArrayAssignmentTargetElement = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 1:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 2:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 3:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 4:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 8:
-        return deserializeArrayAssignmentTarget(pos);
+        return deserializeArrayAssignmentTarget(pos, parent);
       case 9:
-        return deserializeObjectAssignmentTarget(pos);
+        return deserializeObjectAssignmentTarget(pos, parent);
       case 16:
-        return deserializeAssignmentTargetWithDefault(pos);
+        return deserializeAssignmentTargetWithDefault(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       case 65:
         return deserializeElision(pos);
       default:
         return null;
     }
   },
-  deserializeAssignmentTargetMaybeDefault = (enumPos) => {
+  deserializeAssignmentTargetMaybeDefault = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 1:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 2:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 3:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 4:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 8:
-        return deserializeArrayAssignmentTarget(pos);
+        return deserializeArrayAssignmentTarget(pos, parent);
       case 9:
-        return deserializeObjectAssignmentTarget(pos);
+        return deserializeObjectAssignmentTarget(pos, parent);
       case 16:
-        return deserializeAssignmentTargetWithDefault(pos);
+        return deserializeAssignmentTargetWithDefault(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       default:
         return null;
     }
   },
-  deserializeAssignmentTargetWithDefault = (pos) => {
+  deserializeAssignmentTargetWithDefault = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "AssignmentPattern",
         left: null,
         right: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.left = deserializeAssignmentTarget((pos + 16) | 0);
-    node.right = deserializeExpression((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.left = deserializeAssignmentTarget((pos + 16) | 0, node);
+    node.right = deserializeExpression((pos + 32) | 0, node);
     return node;
   },
-  deserializeAssignmentTargetProperty = (enumPos) => {
+  deserializeAssignmentTargetProperty = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeAssignmentTargetPropertyIdentifier(pos);
+        return deserializeAssignmentTargetPropertyIdentifier(pos, parent);
       case 1:
-        return deserializeAssignmentTargetPropertyProperty(pos);
+        return deserializeAssignmentTargetPropertyProperty(pos, parent);
       default:
         return null;
     }
   },
-  deserializeAssignmentTargetPropertyIdentifier = (pos) => {
+  deserializeAssignmentTargetPropertyIdentifier = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       start = int32[pos32],
       end = int32[pos32 + 1],
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "Property",
         kind: "init",
         key: null,
@@ -1221,17 +1167,17 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start,
         end,
         parent,
-      }),
-      key = deserializeIdentifierReference((pos + 16) | 0);
+      },
+      key = deserializeIdentifierReference((pos + 16) | 0, node);
     node.key = key; // Clone `key`
     var value = {
         type: "Identifier",
         name: key.name,
         start: key.start,
         end: key.end,
-        parent,
+        parent: node,
       },
-      init = deserializeOptionExpression((pos + 48) | 0);
+      init = deserializeOptionExpression((pos + 48) | 0, node);
     if (init !== null) {
       var left = value;
       value = {
@@ -1240,20 +1186,18 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         right: init,
         start,
         end,
-        parent,
+        parent: node,
       };
       left.parent = value;
       init.parent = value;
     }
     node.value = value;
-    parent = previousParent;
     return node;
   },
-  deserializeAssignmentTargetPropertyProperty = (pos) => {
+  deserializeAssignmentTargetPropertyProperty = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "Property",
         kind: "init",
         key: null,
@@ -1264,28 +1208,25 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.key = deserializePropertyKey((pos + 16) | 0);
-    node.value = deserializeAssignmentTargetMaybeDefault((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.key = deserializePropertyKey((pos + 16) | 0, node);
+    node.value = deserializeAssignmentTargetMaybeDefault((pos + 32) | 0, node);
     return node;
   },
-  deserializeSequenceExpression = (pos) => {
+  deserializeSequenceExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "SequenceExpression",
         expressions: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expressions = deserializeVecExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.expressions = deserializeVecExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeSuper = (pos) => {
+  deserializeSuper = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -1295,169 +1236,161 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeAwaitExpression = (pos) => {
+  deserializeAwaitExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "AwaitExpression",
         argument: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.argument = deserializeExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.argument = deserializeExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeChainExpression = (pos) => {
+  deserializeChainExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ChainExpression",
         expression: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeChainElement((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.expression = deserializeChainElement((pos + 16) | 0, node);
     return node;
   },
-  deserializeChainElement = (enumPos) => {
+  deserializeChainElement = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(pos, parent);
       case 1:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       default:
         return null;
     }
   },
-  deserializeParenthesizedExpression = (pos) => {
+  deserializeParenthesizedExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ParenthesizedExpression",
         expression: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.expression = deserializeExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeStatement = (enumPos) => {
+  deserializeStatement = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBlockStatement(pos);
+        return deserializeBlockStatement(pos, parent);
       case 1:
-        return deserializeBreakStatement(pos);
+        return deserializeBreakStatement(pos, parent);
       case 2:
-        return deserializeContinueStatement(pos);
+        return deserializeContinueStatement(pos, parent);
       case 3:
-        return deserializeDebuggerStatement(pos);
+        return deserializeDebuggerStatement(pos, parent);
       case 4:
-        return deserializeDoWhileStatement(pos);
+        return deserializeDoWhileStatement(pos, parent);
       case 5:
-        return deserializeEmptyStatement(pos);
+        return deserializeEmptyStatement(pos, parent);
       case 6:
-        return deserializeExpressionStatement(pos);
+        return deserializeExpressionStatement(pos, parent);
       case 7:
-        return deserializeForInStatement(pos);
+        return deserializeForInStatement(pos, parent);
       case 8:
-        return deserializeForOfStatement(pos);
+        return deserializeForOfStatement(pos, parent);
       case 9:
-        return deserializeForStatement(pos);
+        return deserializeForStatement(pos, parent);
       case 10:
-        return deserializeIfStatement(pos);
+        return deserializeIfStatement(pos, parent);
       case 11:
-        return deserializeLabeledStatement(pos);
+        return deserializeLabeledStatement(pos, parent);
       case 12:
-        return deserializeReturnStatement(pos);
+        return deserializeReturnStatement(pos, parent);
       case 13:
-        return deserializeSwitchStatement(pos);
+        return deserializeSwitchStatement(pos, parent);
       case 14:
-        return deserializeThrowStatement(pos);
+        return deserializeThrowStatement(pos, parent);
       case 15:
-        return deserializeTryStatement(pos);
+        return deserializeTryStatement(pos, parent);
       case 16:
-        return deserializeWhileStatement(pos);
+        return deserializeWhileStatement(pos, parent);
       case 17:
-        return deserializeWithStatement(pos);
+        return deserializeWithStatement(pos, parent);
       case 32:
-        return deserializeVariableDeclaration(pos);
+        return deserializeVariableDeclaration(pos, parent);
       case 33:
-        return deserializeFunction(pos);
+        return deserializeFunction(pos, parent);
       case 34:
-        return deserializeClass(pos);
+        return deserializeClass(pos, parent);
       case 35:
-        return deserializeTSTypeAliasDeclaration(pos);
+        return deserializeTSTypeAliasDeclaration(pos, parent);
       case 36:
-        return deserializeTSInterfaceDeclaration(pos);
+        return deserializeTSInterfaceDeclaration(pos, parent);
       case 37:
-        return deserializeTSEnumDeclaration(pos);
+        return deserializeTSEnumDeclaration(pos, parent);
       case 38:
-        return deserializeTSExternalModuleDeclaration(pos);
+        return deserializeTSExternalModuleDeclaration(pos, parent);
       case 39:
-        return deserializeTSNamespaceDeclaration(pos);
+        return deserializeTSNamespaceDeclaration(pos, parent);
       case 40:
-        return deserializeTSGlobalDeclaration(pos);
+        return deserializeTSGlobalDeclaration(pos, parent);
       case 41:
-        return deserializeTSImportEqualsDeclaration(pos);
+        return deserializeTSImportEqualsDeclaration(pos, parent);
       case 64:
-        return deserializeImportDeclaration(pos);
+        return deserializeImportDeclaration(pos, parent);
       case 65:
-        return deserializeExportAllDeclaration(pos);
+        return deserializeExportAllDeclaration(pos, parent);
       case 66:
-        return deserializeExportDefaultDeclaration(pos);
+        return deserializeExportDefaultDeclaration(pos, parent);
       case 67:
-        return deserializeExportDeclaration(pos);
+        return deserializeExportDeclaration(pos, parent);
       case 68:
-        return deserializeExportNamedDeclaration(pos);
+        return deserializeExportNamedDeclaration(pos, parent);
       case 69:
-        return deserializeExportFromDeclaration(pos);
+        return deserializeExportFromDeclaration(pos, parent);
       case 70:
-        return deserializeTSExportAssignment(pos);
+        return deserializeTSExportAssignment(pos, parent);
       case 71:
-        return deserializeTSNamespaceExportDeclaration(pos);
+        return deserializeTSNamespaceExportDeclaration(pos, parent);
       default:
         return null;
     }
   },
-  deserializeDirective = (pos) => {
+  deserializeDirective = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ExpressionStatement",
         expression: null,
         directive: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeStringLiteral((pos + 16) | 0);
+      };
+    node.expression = deserializeStringLiteral((pos + 16) | 0, node);
     var strOffset = (int32[pos32 + 16] - STATE.sourceStartPos) | 0;
     node.directive =
       strOffset >= 0
         ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 18])
         : deserializeStrSlow((pos + 64) | 0);
-    parent = previousParent;
     return node;
   },
-  deserializeHashbang = (pos) => {
+  deserializeHashbang = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       node = {
@@ -1474,82 +1407,76 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         : deserializeStrSlow((pos + 16) | 0);
     return node;
   },
-  deserializeBlockStatement = (pos) => {
+  deserializeBlockStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "BlockStatement",
         body: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.body = deserializeVecStatement((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.body = deserializeVecStatement((pos + 16) | 0, node);
     return node;
   },
-  deserializeDeclaration = (enumPos) => {
+  deserializeDeclaration = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 32:
-        return deserializeVariableDeclaration(pos);
+        return deserializeVariableDeclaration(pos, parent);
       case 33:
-        return deserializeFunction(pos);
+        return deserializeFunction(pos, parent);
       case 34:
-        return deserializeClass(pos);
+        return deserializeClass(pos, parent);
       case 35:
-        return deserializeTSTypeAliasDeclaration(pos);
+        return deserializeTSTypeAliasDeclaration(pos, parent);
       case 36:
-        return deserializeTSInterfaceDeclaration(pos);
+        return deserializeTSInterfaceDeclaration(pos, parent);
       case 37:
-        return deserializeTSEnumDeclaration(pos);
+        return deserializeTSEnumDeclaration(pos, parent);
       case 38:
-        return deserializeTSExternalModuleDeclaration(pos);
+        return deserializeTSExternalModuleDeclaration(pos, parent);
       case 39:
-        return deserializeTSNamespaceDeclaration(pos);
+        return deserializeTSNamespaceDeclaration(pos, parent);
       case 40:
-        return deserializeTSGlobalDeclaration(pos);
+        return deserializeTSGlobalDeclaration(pos, parent);
       case 41:
-        return deserializeTSImportEqualsDeclaration(pos);
+        return deserializeTSImportEqualsDeclaration(pos, parent);
       default:
         return null;
     }
   },
-  deserializeVariableDeclaration = (pos) => {
+  deserializeVariableDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "VariableDeclaration",
         kind: ENUM_PAYLOADS[STATE.uint8[(pos + 12) | 0] + 3],
         declarations: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.declarations = deserializeVecVariableDeclarator((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.declarations = deserializeVecVariableDeclarator((pos + 16) | 0, node);
     return node;
   },
-  deserializeVariableDeclarator = (pos) => {
+  deserializeVariableDeclarator = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "VariableDeclarator",
         id: null,
         init: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.id = deserializeBindingPattern((pos + 16) | 0);
-    node.init = deserializeOptionExpression((pos + 40) | 0);
-    parent = previousParent;
+      };
+    node.id = deserializeBindingPattern((pos + 16) | 0, node);
+    node.init = deserializeOptionExpression((pos + 40) | 0, node);
     return node;
   },
-  deserializeEmptyStatement = (pos) => {
+  deserializeEmptyStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -1559,26 +1486,23 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeExpressionStatement = (pos) => {
+  deserializeExpressionStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ExpressionStatement",
         expression: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.expression = deserializeExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeIfStatement = (pos) => {
+  deserializeIfStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "IfStatement",
         test: null,
         consequent: null,
@@ -1586,52 +1510,46 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.test = deserializeExpression((pos + 16) | 0);
-    node.consequent = deserializeStatement((pos + 32) | 0);
-    node.alternate = deserializeOptionStatement((pos + 48) | 0);
-    parent = previousParent;
+      };
+    node.test = deserializeExpression((pos + 16) | 0, node);
+    node.consequent = deserializeStatement((pos + 32) | 0, node);
+    node.alternate = deserializeOptionStatement((pos + 48) | 0, node);
     return node;
   },
-  deserializeDoWhileStatement = (pos) => {
+  deserializeDoWhileStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "DoWhileStatement",
         body: null,
         test: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.body = deserializeStatement((pos + 16) | 0);
-    node.test = deserializeExpression((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.body = deserializeStatement((pos + 16) | 0, node);
+    node.test = deserializeExpression((pos + 32) | 0, node);
     return node;
   },
-  deserializeWhileStatement = (pos) => {
+  deserializeWhileStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "WhileStatement",
         test: null,
         body: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.test = deserializeExpression((pos + 16) | 0);
-    node.body = deserializeStatement((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.test = deserializeExpression((pos + 16) | 0, node);
+    node.body = deserializeStatement((pos + 32) | 0, node);
     return node;
   },
-  deserializeForStatement = (pos) => {
+  deserializeForStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ForStatement",
         init: null,
         test: null,
@@ -1640,116 +1558,114 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.init = deserializeOptionForStatementInit((pos + 16) | 0);
-    node.test = deserializeOptionExpression((pos + 32) | 0);
-    node.update = deserializeOptionExpression((pos + 48) | 0);
-    node.body = deserializeStatement((pos + 64) | 0);
-    parent = previousParent;
+      };
+    node.init = deserializeOptionForStatementInit((pos + 16) | 0, node);
+    node.test = deserializeOptionExpression((pos + 32) | 0, node);
+    node.update = deserializeOptionExpression((pos + 48) | 0, node);
+    node.body = deserializeStatement((pos + 64) | 0, node);
     return node;
   },
-  deserializeForStatementInit = (enumPos) => {
+  deserializeForStatementInit = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(pos, parent);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(pos, parent);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(pos, parent);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(pos, parent);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(pos, parent);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(pos, parent);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(pos, parent);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(pos, parent);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(pos, parent);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(pos, parent);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(pos, parent);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(pos, parent);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(pos, parent);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(pos, parent);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(pos, parent);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(pos, parent);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(pos, parent);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(pos, parent);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(pos, parent);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(pos, parent);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(pos, parent);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(pos, parent);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(pos, parent);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(pos, parent);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(pos, parent);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(pos, parent);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(pos, parent);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(pos, parent);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(pos, parent);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(pos, parent);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(pos, parent);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(pos, parent);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(pos, parent);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(pos, parent);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       case 64:
-        return deserializeVariableDeclaration(pos);
+        return deserializeVariableDeclaration(pos, parent);
       default:
         return null;
     }
   },
-  deserializeForInStatement = (pos) => {
+  deserializeForInStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ForInStatement",
         left: null,
         right: null,
@@ -1757,47 +1673,45 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.left = deserializeForStatementLeft((pos + 16) | 0);
-    node.right = deserializeExpression((pos + 32) | 0);
-    node.body = deserializeStatement((pos + 48) | 0);
-    parent = previousParent;
+      };
+    node.left = deserializeForStatementLeft((pos + 16) | 0, node);
+    node.right = deserializeExpression((pos + 32) | 0, node);
+    node.body = deserializeStatement((pos + 48) | 0, node);
     return node;
   },
-  deserializeForStatementLeft = (enumPos) => {
+  deserializeForStatementLeft = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 1:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 2:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 3:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 4:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 8:
-        return deserializeArrayAssignmentTarget(pos);
+        return deserializeArrayAssignmentTarget(pos, parent);
       case 9:
-        return deserializeObjectAssignmentTarget(pos);
+        return deserializeObjectAssignmentTarget(pos, parent);
       case 16:
-        return deserializeVariableDeclaration(pos);
+        return deserializeVariableDeclaration(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       default:
         return null;
     }
   },
-  deserializeForOfStatement = (pos) => {
+  deserializeForOfStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ForOfStatement",
         await: STATE.uint8[(pos + 64) | 0] !== 0,
         left: null,
@@ -1806,146 +1720,128 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.left = deserializeForStatementLeft((pos + 16) | 0);
-    node.right = deserializeExpression((pos + 32) | 0);
-    node.body = deserializeStatement((pos + 48) | 0);
-    parent = previousParent;
+      };
+    node.left = deserializeForStatementLeft((pos + 16) | 0, node);
+    node.right = deserializeExpression((pos + 32) | 0, node);
+    node.body = deserializeStatement((pos + 48) | 0, node);
     return node;
   },
-  deserializeContinueStatement = (pos) => {
+  deserializeContinueStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ContinueStatement",
         label: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.label = deserializeOptionLabelIdentifier((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.label = deserializeOptionLabelIdentifier((pos + 16) | 0, node);
     return node;
   },
-  deserializeBreakStatement = (pos) => {
+  deserializeBreakStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "BreakStatement",
         label: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.label = deserializeOptionLabelIdentifier((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.label = deserializeOptionLabelIdentifier((pos + 16) | 0, node);
     return node;
   },
-  deserializeReturnStatement = (pos) => {
+  deserializeReturnStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ReturnStatement",
         argument: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.argument = deserializeOptionExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.argument = deserializeOptionExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeWithStatement = (pos) => {
+  deserializeWithStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "WithStatement",
         object: null,
         body: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.object = deserializeExpression((pos + 16) | 0);
-    node.body = deserializeStatement((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.object = deserializeExpression((pos + 16) | 0, node);
+    node.body = deserializeStatement((pos + 32) | 0, node);
     return node;
   },
-  deserializeSwitchStatement = (pos) => {
+  deserializeSwitchStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "SwitchStatement",
         discriminant: null,
         cases: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.discriminant = deserializeExpression((pos + 16) | 0);
-    node.cases = deserializeVecSwitchCase((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.discriminant = deserializeExpression((pos + 16) | 0, node);
+    node.cases = deserializeVecSwitchCase((pos + 32) | 0, node);
     return node;
   },
-  deserializeSwitchCase = (pos) => {
+  deserializeSwitchCase = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "SwitchCase",
         test: null,
         consequent: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.test = deserializeOptionExpression((pos + 16) | 0);
-    node.consequent = deserializeVecStatement((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.test = deserializeOptionExpression((pos + 16) | 0, node);
+    node.consequent = deserializeVecStatement((pos + 32) | 0, node);
     return node;
   },
-  deserializeLabeledStatement = (pos) => {
+  deserializeLabeledStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "LabeledStatement",
         label: null,
         body: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.label = deserializeLabelIdentifier((pos + 16) | 0);
-    node.body = deserializeStatement((pos + 48) | 0);
-    parent = previousParent;
+      };
+    node.label = deserializeLabelIdentifier((pos + 16) | 0, node);
+    node.body = deserializeStatement((pos + 48) | 0, node);
     return node;
   },
-  deserializeThrowStatement = (pos) => {
+  deserializeThrowStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ThrowStatement",
         argument: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.argument = deserializeExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.argument = deserializeExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeTryStatement = (pos) => {
+  deserializeTryStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TryStatement",
         block: null,
         handler: null,
@@ -1953,32 +1849,29 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.block = deserializeBlockStatement(int32[pos32 + 4]);
-    node.handler = deserializeOptionBoxCatchClause((pos + 24) | 0);
-    node.finalizer = deserializeOptionBoxBlockStatement((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.block = deserializeBlockStatement(int32[pos32 + 4], node);
+    node.handler = deserializeOptionBoxCatchClause((pos + 24) | 0, node);
+    node.finalizer = deserializeOptionBoxBlockStatement((pos + 32) | 0, node);
     return node;
   },
-  deserializeCatchClause = (pos) => {
+  deserializeCatchClause = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "CatchClause",
         param: null,
         body: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.param = deserializeOptionCatchParameter((pos + 16) | 0);
-    node.body = deserializeBlockStatement(int32[pos32 + 14]);
-    parent = previousParent;
+      };
+    node.param = deserializeOptionCatchParameter((pos + 16) | 0, node);
+    node.body = deserializeBlockStatement(int32[pos32 + 14], node);
     return node;
   },
-  deserializeCatchParameter = (pos) => deserializeBindingPattern((pos + 16) | 0),
-  deserializeDebuggerStatement = (pos) => {
+  deserializeCatchParameter = (pos, parent) => deserializeBindingPattern((pos + 16) | 0, parent),
+  deserializeDebuggerStatement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -1988,61 +1881,56 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeBindingPattern = (enumPos) => {
+  deserializeBindingPattern = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBindingIdentifier(pos);
+        return deserializeBindingIdentifier(pos, parent);
       case 1:
-        return deserializeObjectPattern(pos);
+        return deserializeObjectPattern(pos, parent);
       case 2:
-        return deserializeArrayPattern(pos);
+        return deserializeArrayPattern(pos, parent);
       case 3:
-        return deserializeAssignmentPattern(pos);
+        return deserializeAssignmentPattern(pos, parent);
       default:
         return null;
     }
   },
-  deserializeAssignmentPattern = (pos) => {
+  deserializeAssignmentPattern = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "AssignmentPattern",
         left: null,
         right: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.left = deserializeBindingPattern((pos + 16) | 0);
-    node.right = deserializeExpression((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.left = deserializeBindingPattern((pos + 16) | 0, node);
+    node.right = deserializeExpression((pos + 32) | 0, node);
     return node;
   },
-  deserializeObjectPattern = (pos) => {
+  deserializeObjectPattern = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ObjectPattern",
         properties: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      }),
-      properties = deserializeVecBindingProperty((pos + 16) | 0),
-      rest = deserializeOptionBoxBindingRestElement((pos + 40) | 0);
+      },
+      properties = deserializeVecBindingProperty((pos + 16) | 0, node),
+      rest = deserializeOptionBoxBindingRestElement((pos + 40) | 0, node);
     rest !== null && properties.push(rest);
     node.properties = properties;
-    parent = previousParent;
     return node;
   },
-  deserializeBindingProperty = (pos) => {
+  deserializeBindingProperty = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "Property",
         kind: "init",
         key: null,
@@ -2053,67 +1941,61 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.key = deserializePropertyKey((pos + 16) | 0);
-    node.value = deserializeBindingPattern((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.key = deserializePropertyKey((pos + 16) | 0, node);
+    node.value = deserializeBindingPattern((pos + 32) | 0, node);
     return node;
   },
-  deserializeArrayPattern = (pos) => {
+  deserializeArrayPattern = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ArrayPattern",
         elements: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      }),
-      elements = deserializeVecArrayPatternElement((pos + 16) | 0),
-      rest = deserializeOptionBoxBindingRestElement((pos + 40) | 0);
+      },
+      elements = deserializeVecArrayPatternElement((pos + 16) | 0, node),
+      rest = deserializeOptionBoxBindingRestElement((pos + 40) | 0, node);
     rest !== null && elements.push(rest);
     node.elements = elements;
-    parent = previousParent;
     return node;
   },
-  deserializeArrayPatternElement = (enumPos) => {
+  deserializeArrayPatternElement = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBindingIdentifier(pos);
+        return deserializeBindingIdentifier(pos, parent);
       case 1:
-        return deserializeObjectPattern(pos);
+        return deserializeObjectPattern(pos, parent);
       case 2:
-        return deserializeArrayPattern(pos);
+        return deserializeArrayPattern(pos, parent);
       case 3:
-        return deserializeAssignmentPattern(pos);
+        return deserializeAssignmentPattern(pos, parent);
       case 65:
         return deserializeElision(pos);
       default:
         return null;
     }
   },
-  deserializeBindingRestElement = (pos) => {
+  deserializeBindingRestElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "RestElement",
         argument: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.argument = deserializeBindingPattern((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.argument = deserializeBindingPattern((pos + 16) | 0, node);
     return node;
   },
-  deserializeFunction = (pos) => {
+  deserializeFunction = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: ENUM_PAYLOADS[uint8[(pos + 88) | 0] + 8],
         id: null,
         generator: uint8[(pos + 89) | 0] !== 0,
@@ -2124,174 +2006,170 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.id = deserializeOptionBindingIdentifier((pos + 16) | 0);
-    node.params = deserializeFormalParameters(int32[pos32 + 16]);
-    node.body = deserializeOptionBoxFunctionBody((pos + 80) | 0);
-    parent = previousParent;
+      };
+    node.id = deserializeOptionBindingIdentifier((pos + 16) | 0, node);
+    node.params = deserializeFormalParameters(int32[pos32 + 16], node);
+    node.body = deserializeOptionBoxFunctionBody((pos + 80) | 0, node);
     return node;
   },
-  deserializeFormalParameters = (pos) => {
+  deserializeFormalParameters = (pos, parent) => {
     var { int32 } = STATE,
-      params = deserializeVecFormalParameter((pos + 16) | 0);
+      params = deserializeVecFormalParameter((pos + 16) | 0, parent);
     pos = int32[(pos >> 2) + 10];
     if (pos !== 0) {
-      var previousParent = parent,
-        rest = (parent = {
-          type: "RestElement",
-          argument: null,
-          start: int32[(pos >> 2) + 10],
-          end: int32[(pos >> 2) + 11],
-          parent: previousParent,
-        });
-      rest.argument = deserializeBindingPattern((pos + 56) | 0);
+      var rest = {
+        type: "RestElement",
+        argument: null,
+        start: int32[(pos >> 2) + 10],
+        end: int32[(pos >> 2) + 11],
+        parent,
+      };
+      rest.argument = deserializeBindingPattern((pos + 56) | 0, rest);
       params.push(rest);
-      parent = previousParent;
     }
     return params;
   },
-  deserializeFormalParameter = (pos) => {
+  deserializeFormalParameter = (pos, parent) => {
     // Variables used only in TS or only in JS AST are declared here, not in the blocks
     // which use them, so the minifier can remove them when it removes those blocks
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      param,
-      previousParent = parent;
+      param;
     if (int32[pos32 + 16] !== 0) {
-      param = parent = {
+      param = {
         type: "AssignmentPattern",
         left: null,
         right: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
-        parent: previousParent,
+        parent,
       };
-      param.left = deserializeBindingPattern((pos + 40) | 0);
-      param.right = deserializeOptionBoxExpression((pos + 64) | 0);
-    } else param = deserializeBindingPattern((pos + 40) | 0);
-    parent = previousParent;
+      param.left = deserializeBindingPattern((pos + 40) | 0, param);
+      param.right = deserializeOptionBoxExpression((pos + 64) | 0, param);
+    } else param = deserializeBindingPattern((pos + 40) | 0, parent);
     return param;
   },
-  deserializeFunctionBody = (pos) => {
+  deserializeFunctionBody = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "BlockStatement",
         body: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
+      };
     node.body =
       int32[pos32 + 6] === 0
-        ? deserializeVecStatement((pos + 40) | 0)
-        : deserializeVecStatement((pos + 40) | 0, deserializeVecDirective((pos + 16) | 0));
-    parent = previousParent;
+        ? deserializeVecStatement((pos + 40) | 0, node)
+        : deserializeVecStatement(
+            (pos + 40) | 0,
+            node,
+            deserializeVecDirective((pos + 16) | 0, node),
+          );
     return node;
   },
-  deserializeArrowFunctionBody = (enumPos) => {
+  deserializeArrowFunctionBody = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(pos, parent);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(pos, parent);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(pos, parent);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(pos, parent);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(pos, parent);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(pos, parent);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(pos, parent);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(pos, parent);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(pos, parent);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(pos, parent);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(pos, parent);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(pos, parent);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(pos, parent);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(pos, parent);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(pos, parent);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(pos, parent);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(pos, parent);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(pos, parent);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(pos, parent);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(pos, parent);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(pos, parent);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(pos, parent);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(pos, parent);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(pos, parent);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(pos, parent);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(pos, parent);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(pos, parent);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(pos, parent);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(pos, parent);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(pos, parent);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(pos, parent);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(pos, parent);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(pos, parent);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(pos, parent);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       case 64:
-        return deserializeFunctionBody(pos);
+        return deserializeFunctionBody(pos, parent);
       default:
         return null;
     }
   },
-  deserializeArrowFunctionExpression = (pos) => {
+  deserializeArrowFunctionExpression = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ArrowFunctionExpression",
         expression: uint8[(pos + 40) | 0] !== 64,
         async: uint8[(pos + 56) | 0] !== 0,
@@ -2302,33 +2180,29 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.params = deserializeFormalParameters(int32[pos32 + 6]);
-    node.body = deserializeArrowFunctionBody((pos + 40) | 0);
-    parent = previousParent;
+      };
+    node.params = deserializeFormalParameters(int32[pos32 + 6], node);
+    node.body = deserializeArrowFunctionBody((pos + 40) | 0, node);
     return node;
   },
-  deserializeYieldExpression = (pos) => {
+  deserializeYieldExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "YieldExpression",
         delegate: STATE.uint8[(pos + 12) | 0] !== 0,
         argument: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.argument = deserializeOptionExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.argument = deserializeOptionExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeClass = (pos) => {
+  deserializeClass = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: ENUM_PAYLOADS[STATE.uint8[(pos + 136) | 0] + 16],
         decorators: null,
         id: null,
@@ -2337,52 +2211,48 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      }),
-      superClass = deserializeOptionExpression((pos + 80) | 0);
-    node.decorators = deserializeVecDecorator((pos + 16) | 0);
-    node.id = deserializeOptionBindingIdentifier((pos + 40) | 0);
+      },
+      superClass = deserializeOptionExpression((pos + 80) | 0, node);
+    node.decorators = deserializeVecDecorator((pos + 16) | 0, node);
+    node.id = deserializeOptionBindingIdentifier((pos + 40) | 0, node);
     node.superClass = superClass;
-    node.body = deserializeClassBody(int32[pos32 + 32]);
-    parent = previousParent;
+    node.body = deserializeClassBody(int32[pos32 + 32], node);
     return node;
   },
-  deserializeClassBody = (pos) => {
+  deserializeClassBody = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ClassBody",
         body: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.body = deserializeVecClassElement((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.body = deserializeVecClassElement((pos + 16) | 0, node);
     return node;
   },
-  deserializeClassElement = (enumPos) => {
+  deserializeClassElement = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeStaticBlock(pos);
+        return deserializeStaticBlock(pos, parent);
       case 1:
-        return deserializeMethodDefinition(pos);
+        return deserializeMethodDefinition(pos, parent);
       case 2:
-        return deserializePropertyDefinition(pos);
+        return deserializePropertyDefinition(pos, parent);
       case 3:
-        return deserializeAccessorProperty(pos);
+        return deserializeAccessorProperty(pos, parent);
       case 4:
-        return deserializeTSIndexSignature(pos);
+        return deserializeTSIndexSignature(pos, parent);
       default:
         return null;
     }
   },
-  deserializeMethodDefinition = (pos) => {
+  deserializeMethodDefinition = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: ENUM_PAYLOADS[uint8[(pos + 12) | 0] + 18],
         decorators: null,
         key: null,
@@ -2393,18 +2263,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.decorators = deserializeVecDecorator((pos + 16) | 0);
-    node.key = deserializePropertyKey((pos + 40) | 0);
-    node.value = deserializeFunction(int32[pos32 + 14]);
-    parent = previousParent;
+      };
+    node.decorators = deserializeVecDecorator((pos + 16) | 0, node);
+    node.key = deserializePropertyKey((pos + 40) | 0, node);
+    node.value = deserializeFunction(int32[pos32 + 14], node);
     return node;
   },
-  deserializePropertyDefinition = (pos) => {
+  deserializePropertyDefinition = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: ENUM_PAYLOADS[uint8[(pos + 12) | 0] + 20],
         decorators: null,
         key: null,
@@ -2414,14 +2282,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.decorators = deserializeVecDecorator((pos + 16) | 0);
-    node.key = deserializePropertyKey((pos + 40) | 0);
-    node.value = deserializeOptionExpression((pos + 64) | 0);
-    parent = previousParent;
+      };
+    node.decorators = deserializeVecDecorator((pos + 16) | 0, node);
+    node.key = deserializePropertyKey((pos + 40) | 0, node);
+    node.value = deserializeOptionExpression((pos + 64) | 0, node);
     return node;
   },
-  deserializePrivateIdentifier = (pos) => {
+  deserializePrivateIdentifier = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       node = {
@@ -2438,26 +2305,23 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         : deserializeStrSlow((pos + 16) | 0);
     return node;
   },
-  deserializeStaticBlock = (pos) => {
+  deserializeStaticBlock = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "StaticBlock",
         body: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.body = deserializeVecStatement((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.body = deserializeVecStatement((pos + 16) | 0, node);
     return node;
   },
-  deserializeAccessorProperty = (pos) => {
+  deserializeAccessorProperty = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: ENUM_PAYLOADS[uint8[(pos + 12) | 0] + 26],
         decorators: null,
         key: null,
@@ -2467,18 +2331,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.decorators = deserializeVecDecorator((pos + 16) | 0);
-    node.key = deserializePropertyKey((pos + 40) | 0);
-    node.value = deserializeOptionExpression((pos + 64) | 0);
-    parent = previousParent;
+      };
+    node.decorators = deserializeVecDecorator((pos + 16) | 0, node);
+    node.key = deserializePropertyKey((pos + 40) | 0, node);
+    node.value = deserializeOptionExpression((pos + 64) | 0, node);
     return node;
   },
-  deserializeImportExpression = (pos) => {
+  deserializeImportExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ImportExpression",
         source: null,
         options: null,
@@ -2486,17 +2348,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.source = deserializeExpression((pos + 16) | 0);
-    node.options = deserializeOptionExpression((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.source = deserializeExpression((pos + 16) | 0, node);
+    node.options = deserializeOptionExpression((pos + 32) | 0, node);
     return node;
   },
-  deserializeImportDeclaration = (pos) => {
+  deserializeImportDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ImportDeclaration",
         specifiers: null,
         source: null,
@@ -2505,109 +2365,99 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
+      };
     // This is an `Option<Vec<ImportDeclarationSpecifier>>`. 0 means `None`.
     node.specifiers =
-      int32[pos32 + 4] === 0 ? [] : deserializeVecImportDeclarationSpecifier((pos + 16) | 0);
-    node.source = deserializeStringLiteral((pos + 40) | 0);
+      int32[pos32 + 4] === 0 ? [] : deserializeVecImportDeclarationSpecifier((pos + 16) | 0, node);
+    node.source = deserializeStringLiteral((pos + 40) | 0, node);
     var withClausePos = int32[pos32 + 22];
     node.attributes =
-      withClausePos === 0 ? [] : deserializeVecImportAttribute((withClausePos + 16) | 0);
-    parent = previousParent;
+      withClausePos === 0 ? [] : deserializeVecImportAttribute((withClausePos + 16) | 0, node);
     return node;
   },
-  deserializeImportDeclarationSpecifier = (enumPos) => {
+  deserializeImportDeclarationSpecifier = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeImportSpecifier(pos);
+        return deserializeImportSpecifier(pos, parent);
       case 1:
-        return deserializeImportDefaultSpecifier(pos);
+        return deserializeImportDefaultSpecifier(pos, parent);
       case 2:
-        return deserializeImportNamespaceSpecifier(pos);
+        return deserializeImportNamespaceSpecifier(pos, parent);
       default:
         return null;
     }
   },
-  deserializeImportSpecifier = (pos) => {
+  deserializeImportSpecifier = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ImportSpecifier",
         imported: null,
         local: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.imported = deserializeModuleExportName((pos + 16) | 0);
-    node.local = deserializeBindingIdentifier((pos + 72) | 0);
-    parent = previousParent;
+      };
+    node.imported = deserializeModuleExportName((pos + 16) | 0, node);
+    node.local = deserializeBindingIdentifier((pos + 72) | 0, node);
     return node;
   },
-  deserializeImportDefaultSpecifier = (pos) => {
+  deserializeImportDefaultSpecifier = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ImportDefaultSpecifier",
         local: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.local = deserializeBindingIdentifier((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.local = deserializeBindingIdentifier((pos + 16) | 0, node);
     return node;
   },
-  deserializeImportNamespaceSpecifier = (pos) => {
+  deserializeImportNamespaceSpecifier = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ImportNamespaceSpecifier",
         local: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.local = deserializeBindingIdentifier((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.local = deserializeBindingIdentifier((pos + 16) | 0, node);
     return node;
   },
-  deserializeImportAttribute = (pos) => {
+  deserializeImportAttribute = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ImportAttribute",
         key: null,
         value: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.key = deserializeImportAttributeKey((pos + 16) | 0);
-    node.value = deserializeStringLiteral((pos + 72) | 0);
-    parent = previousParent;
+      };
+    node.key = deserializeImportAttributeKey((pos + 16) | 0, node);
+    node.value = deserializeStringLiteral((pos + 72) | 0, node);
     return node;
   },
-  deserializeImportAttributeKey = (pos) => {
+  deserializeImportAttributeKey = (pos, parent) => {
     switch (STATE.uint8[pos]) {
       case 0:
-        return deserializeIdentifierName((pos + 8) | 0);
+        return deserializeIdentifierName((pos + 8) | 0, parent);
       case 1:
-        return deserializeStringLiteral((pos + 8) | 0);
+        return deserializeStringLiteral((pos + 8) | 0, parent);
       default:
         return null;
     }
   },
-  deserializeExportDeclaration = (pos) => {
+  deserializeExportDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ExportNamedDeclaration",
         declaration: null,
         specifiers: [],
@@ -2616,16 +2466,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.declaration = deserializeDeclaration((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.declaration = deserializeDeclaration((pos + 16) | 0, node);
     return node;
   },
-  deserializeExportNamedDeclaration = (pos) => {
+  deserializeExportNamedDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ExportNamedDeclaration",
         declaration: null,
         specifiers: null,
@@ -2634,16 +2482,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.specifiers = deserializeVecExportSpecifier((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.specifiers = deserializeVecExportSpecifier((pos + 16) | 0, node);
     return node;
   },
-  deserializeExportFromDeclaration = (pos) => {
+  deserializeExportFromDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ExportNamedDeclaration",
         declaration: null,
         specifiers: null,
@@ -2652,35 +2498,31 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.specifiers = deserializeVecExportSpecifier((pos + 16) | 0);
-    node.source = deserializeStringLiteral((pos + 40) | 0);
+      };
+    node.specifiers = deserializeVecExportSpecifier((pos + 16) | 0, node);
+    node.source = deserializeStringLiteral((pos + 40) | 0, node);
     var withClausePos = int32[pos32 + 22];
     node.attributes =
-      withClausePos === 0 ? [] : deserializeVecImportAttribute((withClausePos + 16) | 0);
-    parent = previousParent;
+      withClausePos === 0 ? [] : deserializeVecImportAttribute((withClausePos + 16) | 0, node);
     return node;
   },
-  deserializeExportDefaultDeclaration = (pos) => {
+  deserializeExportDefaultDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ExportDefaultDeclaration",
         declaration: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.declaration = deserializeExportDefaultDeclarationKind((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.declaration = deserializeExportDefaultDeclarationKind((pos + 16) | 0, node);
     return node;
   },
-  deserializeExportAllDeclaration = (pos) => {
+  deserializeExportAllDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ExportAllDeclaration",
         exported: null,
         source: null,
@@ -2688,163 +2530,158 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.exported = deserializeOptionModuleExportName((pos + 16) | 0);
-    node.source = deserializeStringLiteral((pos + 72) | 0);
+      };
+    node.exported = deserializeOptionModuleExportName((pos + 16) | 0, node);
+    node.source = deserializeStringLiteral((pos + 72) | 0, node);
     var withClausePos = int32[pos32 + 30];
     node.attributes =
-      withClausePos === 0 ? [] : deserializeVecImportAttribute((withClausePos + 16) | 0);
-    parent = previousParent;
+      withClausePos === 0 ? [] : deserializeVecImportAttribute((withClausePos + 16) | 0, node);
     return node;
   },
-  deserializeExportSpecifier = (pos) => {
+  deserializeExportSpecifier = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "ExportSpecifier",
         local: null,
         exported: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.local = deserializeModuleExportName((pos + 16) | 0);
-    node.exported = deserializeModuleExportName((pos + 72) | 0);
-    parent = previousParent;
+      };
+    node.local = deserializeModuleExportName((pos + 16) | 0, node);
+    node.exported = deserializeModuleExportName((pos + 72) | 0, node);
     return node;
   },
-  deserializeExportDefaultDeclarationKind = (enumPos) => {
+  deserializeExportDefaultDeclarationKind = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(pos, parent);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(pos, parent);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(pos, parent);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(pos, parent);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(pos, parent);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(pos, parent);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(pos, parent);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(pos, parent);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(pos, parent);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(pos, parent);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(pos, parent);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(pos, parent);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(pos, parent);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(pos, parent);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(pos, parent);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(pos, parent);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(pos, parent);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(pos, parent);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(pos, parent);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(pos, parent);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(pos, parent);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(pos, parent);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(pos, parent);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(pos, parent);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(pos, parent);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(pos, parent);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(pos, parent);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(pos, parent);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(pos, parent);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(pos, parent);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(pos, parent);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(pos, parent);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(pos, parent);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(pos, parent);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       case 64:
-        return deserializeFunction(pos);
+        return deserializeFunction(pos, parent);
       case 65:
-        return deserializeClass(pos);
+        return deserializeClass(pos, parent);
       case 66:
-        return deserializeTSInterfaceDeclaration(pos);
+        return deserializeTSInterfaceDeclaration(pos, parent);
       default:
         return null;
     }
   },
-  deserializeModuleExportName = (pos) => {
+  deserializeModuleExportName = (pos, parent) => {
     switch (STATE.uint8[pos]) {
       case 0:
-        return deserializeIdentifierName((pos + 8) | 0);
+        return deserializeIdentifierName((pos + 8) | 0, parent);
       case 1:
-        return deserializeIdentifierReference((pos + 8) | 0);
+        return deserializeIdentifierReference((pos + 8) | 0, parent);
       case 2:
-        return deserializeStringLiteral((pos + 8) | 0);
+        return deserializeStringLiteral((pos + 8) | 0, parent);
       default:
         return null;
     }
   },
-  deserializeV8IntrinsicExpression = (pos) => {
+  deserializeV8IntrinsicExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "V8IntrinsicExpression",
         name: null,
         arguments: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.name = deserializeIdentifierName((pos + 16) | 0);
-    node.arguments = deserializeVecArgument((pos + 48) | 0);
-    parent = previousParent;
+      };
+    node.name = deserializeIdentifierName((pos + 16) | 0, node);
+    node.arguments = deserializeVecArgument((pos + 48) | 0, node);
     return node;
   },
-  deserializeBooleanLiteral = (pos) => {
+  deserializeBooleanLiteral = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       value = STATE.uint8[(pos + 12) | 0] !== 0,
@@ -2860,7 +2697,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeNullLiteral = (pos) => {
+  deserializeNullLiteral = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       start = int32[pos32],
@@ -2875,7 +2712,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeNumericLiteral = (pos) => {
+  deserializeNumericLiteral = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       start = int32[pos32],
@@ -2891,7 +2728,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     node.raw = int32[pos32 + 4] === 0 ? null : STATE.sourceText.slice(start, end);
     return node;
   },
-  deserializeStringLiteral = (pos) => {
+  deserializeStringLiteral = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       start = int32[pos32],
@@ -2912,7 +2749,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     node.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end);
     return node;
   },
-  deserializeBigIntLiteral = (pos) => {
+  deserializeBigIntLiteral = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       start = int32[pos32],
@@ -2935,7 +2772,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     node.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end);
     return node;
   },
-  deserializeRegExpLiteral = (pos) => {
+  deserializeRegExpLiteral = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       regex = deserializeRegExp((pos + 16) | 0),
@@ -2973,11 +2810,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return node;
   },
   deserializeRegExpFlags = (pos) => REGEXP_FLAGS[STATE.uint8[pos]],
-  deserializeJSXElement = (pos) => {
+  deserializeJSXElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "JSXElement",
         openingElement: null,
         children: null,
@@ -2985,21 +2821,19 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      }),
-      closingElement = deserializeOptionBoxJSXClosingElement((pos + 48) | 0),
-      openingElement = deserializeJSXOpeningElement(int32[pos32 + 4]);
+      },
+      closingElement = deserializeOptionBoxJSXClosingElement((pos + 48) | 0, node),
+      openingElement = deserializeJSXOpeningElement(int32[pos32 + 4], node);
     closingElement === null && (openingElement.selfClosing = true);
     node.openingElement = openingElement;
-    node.children = deserializeVecJSXChild((pos + 24) | 0);
+    node.children = deserializeVecJSXChild((pos + 24) | 0, node);
     node.closingElement = closingElement;
-    parent = previousParent;
     return node;
   },
-  deserializeJSXOpeningElement = (pos) => {
+  deserializeJSXOpeningElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "JSXOpeningElement",
         name: null,
         attributes: null,
@@ -3007,32 +2841,28 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.name = deserializeJSXElementName((pos + 16) | 0);
-    node.attributes = deserializeVecJSXAttributeItem((pos + 40) | 0);
-    parent = previousParent;
+      };
+    node.name = deserializeJSXElementName((pos + 16) | 0, node);
+    node.attributes = deserializeVecJSXAttributeItem((pos + 40) | 0, node);
     return node;
   },
-  deserializeJSXClosingElement = (pos) => {
+  deserializeJSXClosingElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "JSXClosingElement",
         name: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.name = deserializeJSXElementName((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.name = deserializeJSXElementName((pos + 16) | 0, node);
     return node;
   },
-  deserializeJSXFragment = (pos) => {
+  deserializeJSXFragment = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "JSXFragment",
         openingFragment: null,
         children: null,
@@ -3040,14 +2870,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.openingFragment = deserializeJSXOpeningFragment((pos + 16) | 0);
-    node.children = deserializeVecJSXChild((pos + 32) | 0);
-    node.closingFragment = deserializeJSXClosingFragment((pos + 56) | 0);
-    parent = previousParent;
+      };
+    node.openingFragment = deserializeJSXOpeningFragment((pos + 16) | 0, node);
+    node.children = deserializeVecJSXChild((pos + 32) | 0, node);
+    node.closingFragment = deserializeJSXClosingFragment((pos + 56) | 0, node);
     return node;
   },
-  deserializeJSXOpeningFragment = (pos) => {
+  deserializeJSXOpeningFragment = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3059,7 +2888,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeJSXClosingFragment = (pos) => {
+  deserializeJSXClosingFragment = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3069,12 +2898,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeJSXElementName = (enumPos) => {
+  deserializeJSXElementName = (enumPos, parent) => {
     var { int32 } = STATE,
       pos = int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeJSXIdentifier(pos);
+        return deserializeJSXIdentifier(pos, parent);
       case 1:
         var strOffset,
           ident = {
@@ -3090,9 +2919,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             : deserializeStrSlow((pos + 16) | 0);
         return ident;
       case 2:
-        return deserializeJSXNamespacedName(pos);
+        return deserializeJSXNamespacedName(pos, parent);
       case 3:
-        return deserializeJSXMemberExpression(pos);
+        return deserializeJSXMemberExpression(pos, parent);
       case 4:
         return {
           type: "JSXIdentifier",
@@ -3105,41 +2934,37 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         return null;
     }
   },
-  deserializeJSXNamespacedName = (pos) => {
+  deserializeJSXNamespacedName = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "JSXNamespacedName",
         namespace: null,
         name: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.namespace = deserializeJSXIdentifier((pos + 16) | 0);
-    node.name = deserializeJSXIdentifier((pos + 48) | 0);
-    parent = previousParent;
+      };
+    node.namespace = deserializeJSXIdentifier((pos + 16) | 0, node);
+    node.name = deserializeJSXIdentifier((pos + 48) | 0, node);
     return node;
   },
-  deserializeJSXMemberExpression = (pos) => {
+  deserializeJSXMemberExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "JSXMemberExpression",
         object: null,
         property: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.object = deserializeJSXMemberExpressionObject((pos + 16) | 0);
-    node.property = deserializeJSXIdentifier((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.object = deserializeJSXMemberExpressionObject((pos + 16) | 0, node);
+    node.property = deserializeJSXIdentifier((pos + 32) | 0, node);
     return node;
   },
-  deserializeJSXMemberExpressionObject = (enumPos) => {
+  deserializeJSXMemberExpressionObject = (enumPos, parent) => {
     var { int32 } = STATE,
       pos = int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
@@ -3158,7 +2983,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             : deserializeStrSlow((pos + 16) | 0);
         return ident;
       case 1:
-        return deserializeJSXMemberExpression(pos);
+        return deserializeJSXMemberExpression(pos, parent);
       case 2:
         return {
           type: "JSXIdentifier",
@@ -3171,119 +2996,117 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         return null;
     }
   },
-  deserializeJSXExpressionContainer = (pos) => {
+  deserializeJSXExpressionContainer = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "JSXExpressionContainer",
         expression: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeJSXExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.expression = deserializeJSXExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeJSXExpression = (enumPos) => {
+  deserializeJSXExpression = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(pos, parent);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(pos, parent);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(pos, parent);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(pos, parent);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(pos, parent);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(pos, parent);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(pos, parent);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(pos, parent);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(pos, parent);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(pos, parent);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(pos, parent);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(pos, parent);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(pos, parent);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(pos, parent);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(pos, parent);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(pos, parent);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(pos, parent);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(pos, parent);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(pos, parent);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(pos, parent);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(pos, parent);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(pos, parent);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(pos, parent);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(pos, parent);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(pos, parent);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(pos, parent);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(pos, parent);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(pos, parent);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(pos, parent);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(pos, parent);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(pos, parent);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(pos, parent);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(pos, parent);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(pos, parent);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(pos, parent);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(pos, parent);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(pos, parent);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(pos, parent);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(pos, parent);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(pos, parent);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(pos, parent);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(pos, parent);
       case 64:
-        return deserializeJSXEmptyExpression(pos);
+        return deserializeJSXEmptyExpression(pos, parent);
       default:
         return null;
     }
   },
-  deserializeJSXEmptyExpression = (pos) => {
+  deserializeJSXEmptyExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3293,76 +3116,72 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeJSXAttributeItem = (enumPos) => {
+  deserializeJSXAttributeItem = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeJSXAttribute(pos);
+        return deserializeJSXAttribute(pos, parent);
       case 1:
-        return deserializeJSXSpreadAttribute(pos);
+        return deserializeJSXSpreadAttribute(pos, parent);
       default:
         return null;
     }
   },
-  deserializeJSXAttribute = (pos) => {
+  deserializeJSXAttribute = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "JSXAttribute",
         name: null,
         value: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.name = deserializeJSXAttributeName((pos + 16) | 0);
-    node.value = deserializeOptionJSXAttributeValue((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.name = deserializeJSXAttributeName((pos + 16) | 0, node);
+    node.value = deserializeOptionJSXAttributeValue((pos + 32) | 0, node);
     return node;
   },
-  deserializeJSXSpreadAttribute = (pos) => {
+  deserializeJSXSpreadAttribute = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "JSXSpreadAttribute",
         argument: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.argument = deserializeExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.argument = deserializeExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeJSXAttributeName = (enumPos) => {
+  deserializeJSXAttributeName = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeJSXIdentifier(pos);
+        return deserializeJSXIdentifier(pos, parent);
       case 1:
-        return deserializeJSXNamespacedName(pos);
+        return deserializeJSXNamespacedName(pos, parent);
       default:
         return null;
     }
   },
-  deserializeJSXAttributeValue = (enumPos) => {
+  deserializeJSXAttributeValue = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 1:
-        return deserializeJSXExpressionContainer(pos);
+        return deserializeJSXExpressionContainer(pos, parent);
       case 2:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(pos, parent);
       case 3:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(pos, parent);
       default:
         return null;
     }
   },
-  deserializeJSXIdentifier = (pos) => {
+  deserializeJSXIdentifier = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       node = {
@@ -3379,39 +3198,37 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         : deserializeStrSlow((pos + 16) | 0);
     return node;
   },
-  deserializeJSXChild = (enumPos) => {
+  deserializeJSXChild = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeJSXText(pos);
+        return deserializeJSXText(pos, parent);
       case 1:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(pos, parent);
       case 2:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(pos, parent);
       case 3:
-        return deserializeJSXExpressionContainer(pos);
+        return deserializeJSXExpressionContainer(pos, parent);
       case 4:
-        return deserializeJSXSpreadChild(pos);
+        return deserializeJSXSpreadChild(pos, parent);
       default:
         return null;
     }
   },
-  deserializeJSXSpreadChild = (pos) => {
+  deserializeJSXSpreadChild = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "JSXSpreadChild",
         expression: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.expression = deserializeExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeJSXText = (pos) => {
+  deserializeJSXText = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       start = int32[pos32],
@@ -3432,11 +3249,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     node.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end);
     return node;
   },
-  deserializeTSThisParameter = (pos) => {
+  deserializeTSThisParameter = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "Identifier",
         decorators: [],
         name: "this",
@@ -3445,16 +3261,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 24) | 0);
-    parent = previousParent;
+      };
+    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 24) | 0, node);
     return node;
   },
-  deserializeTSEnumDeclaration = (pos) => {
+  deserializeTSEnumDeclaration = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSEnumDeclaration",
         id: null,
         body: null,
@@ -3463,32 +3277,28 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.id = deserializeBindingIdentifier((pos + 16) | 0);
-    node.body = deserializeTSEnumBody((pos + 48) | 0);
-    parent = previousParent;
+      };
+    node.id = deserializeBindingIdentifier((pos + 16) | 0, node);
+    node.body = deserializeTSEnumBody((pos + 48) | 0, node);
     return node;
   },
-  deserializeTSEnumBody = (pos) => {
+  deserializeTSEnumBody = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSEnumBody",
         members: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.members = deserializeVecTSEnumMember((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.members = deserializeVecTSEnumMember((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSEnumMember = (pos) => {
+  deserializeTSEnumMember = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSEnumMember",
         id: null,
         initializer: null,
@@ -3496,161 +3306,155 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.id = deserializeTSEnumMemberName((pos + 16) | 0);
-    node.initializer = deserializeOptionExpression((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.id = deserializeTSEnumMemberName((pos + 16) | 0, node);
+    node.initializer = deserializeOptionExpression((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSEnumMemberName = (enumPos) => {
+  deserializeTSEnumMemberName = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeIdentifierName(pos);
+        return deserializeIdentifierName(pos, parent);
       case 1:
       case 2:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 3:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTSTypeAnnotation = (pos) => {
+  deserializeTSTypeAnnotation = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTypeAnnotation",
         typeAnnotation: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeAnnotation = deserializeTSType((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.typeAnnotation = deserializeTSType((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSLiteralType = (pos) => {
+  deserializeTSLiteralType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSLiteralType",
         literal: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.literal = deserializeTSLiteral((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.literal = deserializeTSLiteral((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSLiteral = (enumPos) => {
+  deserializeTSLiteral = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(pos, parent);
       case 1:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(pos, parent);
       case 2:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(pos, parent);
       case 3:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(pos, parent);
       case 4:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(pos, parent);
       case 5:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTSType = (enumPos) => {
+  deserializeTSType = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeTSAnyKeyword(pos);
+        return deserializeTSAnyKeyword(pos, parent);
       case 1:
-        return deserializeTSBigIntKeyword(pos);
+        return deserializeTSBigIntKeyword(pos, parent);
       case 2:
-        return deserializeTSBooleanKeyword(pos);
+        return deserializeTSBooleanKeyword(pos, parent);
       case 3:
-        return deserializeTSIntrinsicKeyword(pos);
+        return deserializeTSIntrinsicKeyword(pos, parent);
       case 4:
-        return deserializeTSNeverKeyword(pos);
+        return deserializeTSNeverKeyword(pos, parent);
       case 5:
-        return deserializeTSNullKeyword(pos);
+        return deserializeTSNullKeyword(pos, parent);
       case 6:
-        return deserializeTSNumberKeyword(pos);
+        return deserializeTSNumberKeyword(pos, parent);
       case 7:
-        return deserializeTSObjectKeyword(pos);
+        return deserializeTSObjectKeyword(pos, parent);
       case 8:
-        return deserializeTSStringKeyword(pos);
+        return deserializeTSStringKeyword(pos, parent);
       case 9:
-        return deserializeTSSymbolKeyword(pos);
+        return deserializeTSSymbolKeyword(pos, parent);
       case 10:
-        return deserializeTSThisType(pos);
+        return deserializeTSThisType(pos, parent);
       case 11:
-        return deserializeTSUndefinedKeyword(pos);
+        return deserializeTSUndefinedKeyword(pos, parent);
       case 12:
-        return deserializeTSUnknownKeyword(pos);
+        return deserializeTSUnknownKeyword(pos, parent);
       case 13:
-        return deserializeTSVoidKeyword(pos);
+        return deserializeTSVoidKeyword(pos, parent);
       case 14:
-        return deserializeTSArrayType(pos);
+        return deserializeTSArrayType(pos, parent);
       case 15:
-        return deserializeTSConditionalType(pos);
+        return deserializeTSConditionalType(pos, parent);
       case 16:
-        return deserializeTSConstructorType(pos);
+        return deserializeTSConstructorType(pos, parent);
       case 17:
-        return deserializeTSFunctionType(pos);
+        return deserializeTSFunctionType(pos, parent);
       case 18:
-        return deserializeTSImportType(pos);
+        return deserializeTSImportType(pos, parent);
       case 19:
-        return deserializeTSIndexedAccessType(pos);
+        return deserializeTSIndexedAccessType(pos, parent);
       case 20:
-        return deserializeTSInferType(pos);
+        return deserializeTSInferType(pos, parent);
       case 21:
-        return deserializeTSIntersectionType(pos);
+        return deserializeTSIntersectionType(pos, parent);
       case 22:
-        return deserializeTSLiteralType(pos);
+        return deserializeTSLiteralType(pos, parent);
       case 23:
-        return deserializeTSMappedType(pos);
+        return deserializeTSMappedType(pos, parent);
       case 24:
-        return deserializeTSNamedTupleMember(pos);
+        return deserializeTSNamedTupleMember(pos, parent);
       case 26:
-        return deserializeTSTemplateLiteralType(pos);
+        return deserializeTSTemplateLiteralType(pos, parent);
       case 27:
-        return deserializeTSTupleType(pos);
+        return deserializeTSTupleType(pos, parent);
       case 28:
-        return deserializeTSTypeLiteral(pos);
+        return deserializeTSTypeLiteral(pos, parent);
       case 29:
-        return deserializeTSTypeOperator(pos);
+        return deserializeTSTypeOperator(pos, parent);
       case 30:
-        return deserializeTSTypePredicate(pos);
+        return deserializeTSTypePredicate(pos, parent);
       case 31:
-        return deserializeTSTypeQuery(pos);
+        return deserializeTSTypeQuery(pos, parent);
       case 32:
-        return deserializeTSTypeReference(pos);
+        return deserializeTSTypeReference(pos, parent);
       case 33:
-        return deserializeTSUnionType(pos);
+        return deserializeTSUnionType(pos, parent);
       case 34:
-        return deserializeTSParenthesizedType(pos);
+        return deserializeTSParenthesizedType(pos, parent);
       case 35:
-        return deserializeJSDocNullableType(pos);
+        return deserializeJSDocNullableType(pos, parent);
       case 36:
-        return deserializeJSDocNonNullableType(pos);
+        return deserializeJSDocNonNullableType(pos, parent);
       case 37:
-        return deserializeJSDocUnknownType(pos);
+        return deserializeJSDocUnknownType(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTSConditionalType = (pos) => {
+  deserializeTSConditionalType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSConditionalType",
         checkType: null,
         extendsType: null,
@@ -3659,127 +3463,111 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.checkType = deserializeTSType((pos + 16) | 0);
-    node.extendsType = deserializeTSType((pos + 32) | 0);
-    node.trueType = deserializeTSType((pos + 48) | 0);
-    node.falseType = deserializeTSType((pos + 64) | 0);
-    parent = previousParent;
+      };
+    node.checkType = deserializeTSType((pos + 16) | 0, node);
+    node.extendsType = deserializeTSType((pos + 32) | 0, node);
+    node.trueType = deserializeTSType((pos + 48) | 0, node);
+    node.falseType = deserializeTSType((pos + 64) | 0, node);
     return node;
   },
-  deserializeTSUnionType = (pos) => {
+  deserializeTSUnionType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSUnionType",
         types: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.types = deserializeVecTSType((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.types = deserializeVecTSType((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSIntersectionType = (pos) => {
+  deserializeTSIntersectionType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSIntersectionType",
         types: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.types = deserializeVecTSType((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.types = deserializeVecTSType((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSParenthesizedType = (pos) => {
+  deserializeTSParenthesizedType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSParenthesizedType",
         typeAnnotation: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeAnnotation = deserializeTSType((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.typeAnnotation = deserializeTSType((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSTypeOperator = (pos) => {
+  deserializeTSTypeOperator = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTypeOperator",
         operator: ENUM_PAYLOADS[STATE.uint8[(pos + 12) | 0] + 31],
         typeAnnotation: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeAnnotation = deserializeTSType((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.typeAnnotation = deserializeTSType((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSArrayType = (pos) => {
+  deserializeTSArrayType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSArrayType",
         elementType: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.elementType = deserializeTSType((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.elementType = deserializeTSType((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSIndexedAccessType = (pos) => {
+  deserializeTSIndexedAccessType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSIndexedAccessType",
         objectType: null,
         indexType: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.objectType = deserializeTSType((pos + 16) | 0);
-    node.indexType = deserializeTSType((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.objectType = deserializeTSType((pos + 16) | 0, node);
+    node.indexType = deserializeTSType((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSTupleType = (pos) => {
+  deserializeTSTupleType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTupleType",
         elementTypes: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.elementTypes = deserializeVecTSTupleElement((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.elementTypes = deserializeVecTSTupleElement((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSNamedTupleMember = (pos) => {
+  deserializeTSNamedTupleMember = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSNamedTupleMember",
         label: null,
         elementType: null,
@@ -3787,128 +3575,123 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.label = deserializeIdentifierName((pos + 16) | 0);
-    node.elementType = deserializeTSTupleElement((pos + 48) | 0);
-    parent = previousParent;
+      };
+    node.label = deserializeIdentifierName((pos + 16) | 0, node);
+    node.elementType = deserializeTSTupleElement((pos + 48) | 0, node);
     return node;
   },
-  deserializeTSOptionalType = (pos) => {
+  deserializeTSOptionalType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSOptionalType",
         typeAnnotation: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeAnnotation = deserializeTSType((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.typeAnnotation = deserializeTSType((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSRestType = (pos) => {
+  deserializeTSRestType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSRestType",
         typeAnnotation: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeAnnotation = deserializeTSType((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.typeAnnotation = deserializeTSType((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSTupleElement = (enumPos) => {
+  deserializeTSTupleElement = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeTSAnyKeyword(pos);
+        return deserializeTSAnyKeyword(pos, parent);
       case 1:
-        return deserializeTSBigIntKeyword(pos);
+        return deserializeTSBigIntKeyword(pos, parent);
       case 2:
-        return deserializeTSBooleanKeyword(pos);
+        return deserializeTSBooleanKeyword(pos, parent);
       case 3:
-        return deserializeTSIntrinsicKeyword(pos);
+        return deserializeTSIntrinsicKeyword(pos, parent);
       case 4:
-        return deserializeTSNeverKeyword(pos);
+        return deserializeTSNeverKeyword(pos, parent);
       case 5:
-        return deserializeTSNullKeyword(pos);
+        return deserializeTSNullKeyword(pos, parent);
       case 6:
-        return deserializeTSNumberKeyword(pos);
+        return deserializeTSNumberKeyword(pos, parent);
       case 7:
-        return deserializeTSObjectKeyword(pos);
+        return deserializeTSObjectKeyword(pos, parent);
       case 8:
-        return deserializeTSStringKeyword(pos);
+        return deserializeTSStringKeyword(pos, parent);
       case 9:
-        return deserializeTSSymbolKeyword(pos);
+        return deserializeTSSymbolKeyword(pos, parent);
       case 10:
-        return deserializeTSThisType(pos);
+        return deserializeTSThisType(pos, parent);
       case 11:
-        return deserializeTSUndefinedKeyword(pos);
+        return deserializeTSUndefinedKeyword(pos, parent);
       case 12:
-        return deserializeTSUnknownKeyword(pos);
+        return deserializeTSUnknownKeyword(pos, parent);
       case 13:
-        return deserializeTSVoidKeyword(pos);
+        return deserializeTSVoidKeyword(pos, parent);
       case 14:
-        return deserializeTSArrayType(pos);
+        return deserializeTSArrayType(pos, parent);
       case 15:
-        return deserializeTSConditionalType(pos);
+        return deserializeTSConditionalType(pos, parent);
       case 16:
-        return deserializeTSConstructorType(pos);
+        return deserializeTSConstructorType(pos, parent);
       case 17:
-        return deserializeTSFunctionType(pos);
+        return deserializeTSFunctionType(pos, parent);
       case 18:
-        return deserializeTSImportType(pos);
+        return deserializeTSImportType(pos, parent);
       case 19:
-        return deserializeTSIndexedAccessType(pos);
+        return deserializeTSIndexedAccessType(pos, parent);
       case 20:
-        return deserializeTSInferType(pos);
+        return deserializeTSInferType(pos, parent);
       case 21:
-        return deserializeTSIntersectionType(pos);
+        return deserializeTSIntersectionType(pos, parent);
       case 22:
-        return deserializeTSLiteralType(pos);
+        return deserializeTSLiteralType(pos, parent);
       case 23:
-        return deserializeTSMappedType(pos);
+        return deserializeTSMappedType(pos, parent);
       case 24:
-        return deserializeTSNamedTupleMember(pos);
+        return deserializeTSNamedTupleMember(pos, parent);
       case 26:
-        return deserializeTSTemplateLiteralType(pos);
+        return deserializeTSTemplateLiteralType(pos, parent);
       case 27:
-        return deserializeTSTupleType(pos);
+        return deserializeTSTupleType(pos, parent);
       case 28:
-        return deserializeTSTypeLiteral(pos);
+        return deserializeTSTypeLiteral(pos, parent);
       case 29:
-        return deserializeTSTypeOperator(pos);
+        return deserializeTSTypeOperator(pos, parent);
       case 30:
-        return deserializeTSTypePredicate(pos);
+        return deserializeTSTypePredicate(pos, parent);
       case 31:
-        return deserializeTSTypeQuery(pos);
+        return deserializeTSTypeQuery(pos, parent);
       case 32:
-        return deserializeTSTypeReference(pos);
+        return deserializeTSTypeReference(pos, parent);
       case 33:
-        return deserializeTSUnionType(pos);
+        return deserializeTSUnionType(pos, parent);
       case 34:
-        return deserializeTSParenthesizedType(pos);
+        return deserializeTSParenthesizedType(pos, parent);
       case 35:
-        return deserializeJSDocNullableType(pos);
+        return deserializeJSDocNullableType(pos, parent);
       case 36:
-        return deserializeJSDocNonNullableType(pos);
+        return deserializeJSDocNonNullableType(pos, parent);
       case 37:
-        return deserializeJSDocUnknownType(pos);
+        return deserializeJSDocUnknownType(pos, parent);
       case 64:
-        return deserializeTSOptionalType(pos);
+        return deserializeTSOptionalType(pos, parent);
       case 65:
-        return deserializeTSRestType(pos);
+        return deserializeTSRestType(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTSAnyKeyword = (pos) => {
+  deserializeTSAnyKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3918,7 +3701,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSStringKeyword = (pos) => {
+  deserializeTSStringKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3928,7 +3711,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSBooleanKeyword = (pos) => {
+  deserializeTSBooleanKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3938,7 +3721,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSNumberKeyword = (pos) => {
+  deserializeTSNumberKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3948,7 +3731,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSNeverKeyword = (pos) => {
+  deserializeTSNeverKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3958,7 +3741,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSIntrinsicKeyword = (pos) => {
+  deserializeTSIntrinsicKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3968,7 +3751,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSUnknownKeyword = (pos) => {
+  deserializeTSUnknownKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3978,7 +3761,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSNullKeyword = (pos) => {
+  deserializeTSNullKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3988,7 +3771,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSUndefinedKeyword = (pos) => {
+  deserializeTSUndefinedKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -3998,7 +3781,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSVoidKeyword = (pos) => {
+  deserializeTSVoidKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -4008,7 +3791,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSSymbolKeyword = (pos) => {
+  deserializeTSSymbolKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -4018,7 +3801,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSThisType = (pos) => {
+  deserializeTSThisType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -4028,7 +3811,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSObjectKeyword = (pos) => {
+  deserializeTSObjectKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -4038,7 +3821,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSBigIntKeyword = (pos) => {
+  deserializeTSBigIntKeyword = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -4048,73 +3831,66 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       parent,
     };
   },
-  deserializeTSTypeReference = (pos) => {
+  deserializeTSTypeReference = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTypeReference",
         typeName: null,
         typeArguments: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeName = deserializeTSTypeName((pos + 16) | 0);
-    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.typeName = deserializeTSTypeName((pos + 16) | 0, node);
+    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSTypeName = (enumPos) => {
+  deserializeTSTypeName = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 1:
-        return deserializeTSQualifiedName(pos);
+        return deserializeTSQualifiedName(pos, parent);
       case 2:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTSQualifiedName = (pos) => {
+  deserializeTSQualifiedName = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSQualifiedName",
         left: null,
         right: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.left = deserializeTSTypeName((pos + 16) | 0);
-    node.right = deserializeIdentifierName((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.left = deserializeTSTypeName((pos + 16) | 0, node);
+    node.right = deserializeIdentifierName((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSTypeParameterInstantiation = (pos) => {
+  deserializeTSTypeParameterInstantiation = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTypeParameterInstantiation",
         params: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.params = deserializeVecTSType((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.params = deserializeVecTSType((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSTypeParameter = (pos) => {
+  deserializeTSTypeParameter = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTypeParameter",
         name: null,
         constraint: null,
@@ -4125,33 +3901,29 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.name = deserializeBindingIdentifier((pos + 16) | 0);
-    node.constraint = deserializeOptionTSType((pos + 48) | 0);
-    node.default = deserializeOptionTSType((pos + 64) | 0);
-    parent = previousParent;
+      };
+    node.name = deserializeBindingIdentifier((pos + 16) | 0, node);
+    node.constraint = deserializeOptionTSType((pos + 48) | 0, node);
+    node.default = deserializeOptionTSType((pos + 64) | 0, node);
     return node;
   },
-  deserializeTSTypeParameterDeclaration = (pos) => {
+  deserializeTSTypeParameterDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTypeParameterDeclaration",
         params: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.params = deserializeVecTSTypeParameter((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.params = deserializeVecTSTypeParameter((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSTypeAliasDeclaration = (pos) => {
+  deserializeTSTypeAliasDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTypeAliasDeclaration",
         id: null,
         typeParameters: null,
@@ -4160,18 +3932,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.id = deserializeBindingIdentifier((pos + 16) | 0);
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 48) | 0);
-    node.typeAnnotation = deserializeTSType((pos + 56) | 0);
-    parent = previousParent;
+      };
+    node.id = deserializeBindingIdentifier((pos + 16) | 0, node);
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 48) | 0, node);
+    node.typeAnnotation = deserializeTSType((pos + 56) | 0, node);
     return node;
   },
-  deserializeTSInterfaceDeclaration = (pos) => {
+  deserializeTSInterfaceDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSInterfaceDeclaration",
         id: null,
         typeParameters: null,
@@ -4181,34 +3951,30 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.id = deserializeBindingIdentifier((pos + 16) | 0);
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 48) | 0);
-    node.extends = deserializeVecTSInterfaceHeritage((pos + 56) | 0);
-    node.body = deserializeTSInterfaceBody(int32[pos32 + 20]);
-    parent = previousParent;
+      };
+    node.id = deserializeBindingIdentifier((pos + 16) | 0, node);
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 48) | 0, node);
+    node.extends = deserializeVecTSInterfaceHeritage((pos + 56) | 0, node);
+    node.body = deserializeTSInterfaceBody(int32[pos32 + 20], node);
     return node;
   },
-  deserializeTSInterfaceBody = (pos) => {
+  deserializeTSInterfaceBody = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSInterfaceBody",
         body: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.body = deserializeVecTSSignature((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.body = deserializeVecTSSignature((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSPropertySignature = (pos) => {
+  deserializeTSPropertySignature = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSPropertySignature",
         computed: uint8[(pos + 16) | 0] < 64,
         optional: uint8[(pos + 12) | 0] !== 0,
@@ -4220,34 +3986,32 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.key = deserializePropertyKey((pos + 16) | 0);
-    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.key = deserializePropertyKey((pos + 16) | 0, node);
+    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSSignature = (enumPos) => {
+  deserializeTSSignature = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeTSIndexSignature(pos);
+        return deserializeTSIndexSignature(pos, parent);
       case 1:
-        return deserializeTSPropertySignature(pos);
+        return deserializeTSPropertySignature(pos, parent);
       case 2:
-        return deserializeTSCallSignatureDeclaration(pos);
+        return deserializeTSCallSignatureDeclaration(pos, parent);
       case 3:
-        return deserializeTSConstructSignatureDeclaration(pos);
+        return deserializeTSConstructSignatureDeclaration(pos, parent);
       case 4:
-        return deserializeTSMethodSignature(pos);
+        return deserializeTSMethodSignature(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTSIndexSignature = (pos) => {
+  deserializeTSIndexSignature = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSIndexSignature",
         parameters: null,
         typeAnnotation: null,
@@ -4257,17 +4021,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.parameters = [deserializeTSIndexSignatureName((pos + 16) | 0)];
-    node.typeAnnotation = deserializeTSTypeAnnotation(int32[pos32 + 14]);
-    parent = previousParent;
+      };
+    node.parameters = [deserializeTSIndexSignatureName((pos + 16) | 0, node)];
+    node.typeAnnotation = deserializeTSTypeAnnotation(int32[pos32 + 14], node);
     return node;
   },
-  deserializeTSCallSignatureDeclaration = (pos) => {
+  deserializeTSCallSignatureDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSCallSignatureDeclaration",
         typeParameters: null,
         params: null,
@@ -4275,22 +4037,20 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 16) | 0);
-    var params = deserializeFormalParameters(int32[pos32 + 8]),
+      };
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 16) | 0, node);
+    var params = deserializeFormalParameters(int32[pos32 + 8], node),
       // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
       thisParamPtr = int32[pos32 + 6];
-    thisParamPtr !== 0 && params.unshift(deserializeTSThisParameter(thisParamPtr));
+    thisParamPtr !== 0 && params.unshift(deserializeTSThisParameter(thisParamPtr, node));
     node.params = params;
-    node.returnType = deserializeOptionBoxTSTypeAnnotation((pos + 40) | 0);
-    parent = previousParent;
+    node.returnType = deserializeOptionBoxTSTypeAnnotation((pos + 40) | 0, node);
     return node;
   },
-  deserializeTSMethodSignature = (pos) => {
+  deserializeTSMethodSignature = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSMethodSignature",
         key: null,
         computed: uint8[(pos + 16) | 0] < 64,
@@ -4305,23 +4065,21 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.key = deserializePropertyKey((pos + 16) | 0);
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 32) | 0);
-    var params = deserializeFormalParameters(int32[pos32 + 12]),
+      };
+    node.key = deserializePropertyKey((pos + 16) | 0, node);
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 32) | 0, node);
+    var params = deserializeFormalParameters(int32[pos32 + 12], node),
       // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
       thisParamPtr = int32[pos32 + 10];
-    thisParamPtr !== 0 && params.unshift(deserializeTSThisParameter(thisParamPtr));
+    thisParamPtr !== 0 && params.unshift(deserializeTSThisParameter(thisParamPtr, node));
     node.params = params;
-    node.returnType = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
-    parent = previousParent;
+    node.returnType = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0, node);
     return node;
   },
-  deserializeTSConstructSignatureDeclaration = (pos) => {
+  deserializeTSConstructSignatureDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSConstructSignatureDeclaration",
         typeParameters: null,
         params: null,
@@ -4329,18 +4087,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 16) | 0);
-    node.params = deserializeFormalParameters(int32[pos32 + 6]);
-    node.returnType = deserializeOptionBoxTSTypeAnnotation((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 16) | 0, node);
+    node.params = deserializeFormalParameters(int32[pos32 + 6], node);
+    node.returnType = deserializeOptionBoxTSTypeAnnotation((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSIndexSignatureName = (pos) => {
+  deserializeTSIndexSignatureName = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "Identifier",
         decorators: [],
         name: null,
@@ -4349,29 +4105,27 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      }),
+      },
       strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
       strOffset >= 0
         ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
         : deserializeStrSlow((pos + 16) | 0);
-    node.typeAnnotation = deserializeTSTypeAnnotation(int32[pos32 + 8]);
-    parent = previousParent;
+    node.typeAnnotation = deserializeTSTypeAnnotation(int32[pos32 + 8], node);
     return node;
   },
-  deserializeTSInterfaceHeritage = (pos) => {
+  deserializeTSInterfaceHeritage = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSInterfaceHeritage",
         expression: null,
         typeArguments: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      }),
-      expression = deserializeTSTypeName((pos + 16) | 0);
+      },
+      expression = deserializeTSTypeName((pos + 16) | 0, node);
     if (STATE.uint8[(pos + 16) | 0] === 1) {
       var object = expression.left,
         { right } = expression,
@@ -4383,7 +4137,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           computed: false,
           start: expression.start,
           end: expression.end,
-          parent,
+          parent: node,
         }),
         left;
       right.parent = previous;
@@ -4409,15 +4163,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       }
     }
     node.expression = expression;
-    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation((pos + 32) | 0);
-    parent = previousParent;
+    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSTypePredicate = (pos) => {
+  deserializeTSTypePredicate = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTypePredicate",
         parameterName: null,
         asserts: STATE.uint8[(pos + 12) | 0] !== 0,
@@ -4425,34 +4177,35 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.parameterName = deserializeTSTypePredicateName((pos + 16) | 0);
-    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.parameterName = deserializeTSTypePredicateName((pos + 16) | 0, node);
+    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSTypePredicateName = (enumPos) => {
+  deserializeTSTypePredicateName = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeIdentifierName(pos);
+        return deserializeIdentifierName(pos, parent);
       case 1:
-        return deserializeTSThisType(pos);
+        return deserializeTSThisType(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTSExternalModuleDeclaration = (pos) => {
+  deserializeTSExternalModuleDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       start = int32[pos32],
       end = int32[pos32 + 1],
       declare = STATE.uint8[(pos + 80) | 0] !== 0,
-      id = deserializeStringLiteral((pos + 16) | 0),
+      id = deserializeStringLiteral((pos + 16) | 0, parent),
       withClausePos = int32[pos32 + 16],
       attributes =
-        withClausePos === 0 ? null : deserializeVecImportAttribute((withClausePos + 16) | 0),
-      body = deserializeOptionBoxTSModuleBlock((pos + 72) | 0),
+        withClausePos === 0
+          ? null
+          : deserializeVecImportAttribute((withClausePos + 16) | 0, parent),
+      body = deserializeOptionBoxTSModuleBlock((pos + 72) | 0, parent),
       // `attributes` and `body` fields are only present if they're not `null`.
       // Create object with one of several object literals, rather than spreading the fields into it,
       // because spread is slow. `attributes` are very rare, so that case does spread `body`.
@@ -4497,16 +4250,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     body !== null && (body.parent = node);
     return node;
   },
-  deserializeTSNamespaceDeclaration = (pos) => {
+  deserializeTSNamespaceDeclaration = (pos, parent) => {
     var { int32, uint8 } = STATE,
       pos32 = pos >> 2,
       start = int32[pos32],
       end = int32[pos32 + 1],
       declare = uint8[(pos + 65) | 0] !== 0,
-      // `id` and `body` are deserialized before creating the node, so `parent` doesn't need to be set
-      // to the node while deserializing them. Their `parent` is set afterwards instead.
-      body = deserializeTSNamespaceDeclarationBody((pos + 48) | 0),
-      id = deserializeBindingIdentifier((pos + 16) | 0),
+      // `id` and `body` are deserialized before creating the node, so the node can't be passed
+      // to their deserializers as `parent`. Their `parent` is set afterwards instead.
+      body = deserializeTSNamespaceDeclarationBody((pos + 48) | 0, parent),
+      id = deserializeBindingIdentifier((pos + 16) | 0, parent),
       node;
     if (uint8[(pos + 48) | 0] === 1) {
       node = {
@@ -4577,22 +4330,21 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     }
     return node;
   },
-  deserializeTSNamespaceDeclarationBody = (enumPos) => {
+  deserializeTSNamespaceDeclarationBody = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeTSNamespaceDeclaration(pos);
+        return deserializeTSNamespaceDeclaration(pos, parent);
       case 1:
-        return deserializeTSModuleBlock(pos);
+        return deserializeTSModuleBlock(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTSGlobalDeclaration = (pos) => {
+  deserializeTSGlobalDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSModuleDeclaration",
         id: null,
         body: null,
@@ -4602,103 +4354,97 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
+      };
     node.id = {
       type: "Identifier",
       name: "global",
       start: int32[pos32 + 4],
       end: int32[pos32 + 5],
-      parent,
+      parent: node,
     };
-    node.body = deserializeTSModuleBlock((pos + 24) | 0);
-    parent = previousParent;
+    node.body = deserializeTSModuleBlock((pos + 24) | 0, node);
     return node;
   },
-  deserializeTSModuleBlock = (pos) => {
+  deserializeTSModuleBlock = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSModuleBlock",
         body: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
+      };
     node.body =
       int32[pos32 + 6] === 0
-        ? deserializeVecStatement((pos + 40) | 0)
-        : deserializeVecStatement((pos + 40) | 0, deserializeVecDirective((pos + 16) | 0));
-    parent = previousParent;
+        ? deserializeVecStatement((pos + 40) | 0, node)
+        : deserializeVecStatement(
+            (pos + 40) | 0,
+            node,
+            deserializeVecDirective((pos + 16) | 0, node),
+          );
     return node;
   },
-  deserializeTSTypeLiteral = (pos) => {
+  deserializeTSTypeLiteral = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTypeLiteral",
         members: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.members = deserializeVecTSSignature((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.members = deserializeVecTSSignature((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSInferType = (pos) => {
+  deserializeTSInferType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSInferType",
         typeParameter: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeParameter = deserializeTSTypeParameter(int32[pos32 + 4]);
-    parent = previousParent;
+      };
+    node.typeParameter = deserializeTSTypeParameter(int32[pos32 + 4], node);
     return node;
   },
-  deserializeTSTypeQuery = (pos) => {
+  deserializeTSTypeQuery = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTypeQuery",
         exprName: null,
         typeArguments: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.exprName = deserializeTSTypeQueryExprName((pos + 16) | 0);
-    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.exprName = deserializeTSTypeQueryExprName((pos + 16) | 0, node);
+    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSTypeQueryExprName = (enumPos) => {
+  deserializeTSTypeQueryExprName = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 1:
-        return deserializeTSQualifiedName(pos);
+        return deserializeTSQualifiedName(pos, parent);
       case 2:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(pos, parent);
       case 3:
-        return deserializeTSImportType(pos);
+        return deserializeTSImportType(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTSImportType = (pos) => {
+  deserializeTSImportType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSImportType",
         source: null,
         options: null,
@@ -4707,47 +4453,43 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.source = deserializeStringLiteral((pos + 16) | 0);
-    node.options = deserializeOptionBoxObjectExpression((pos + 64) | 0);
-    node.qualifier = deserializeOptionTSImportTypeQualifier((pos + 72) | 0);
-    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation((pos + 88) | 0);
-    parent = previousParent;
+      };
+    node.source = deserializeStringLiteral((pos + 16) | 0, node);
+    node.options = deserializeOptionBoxObjectExpression((pos + 64) | 0, node);
+    node.qualifier = deserializeOptionTSImportTypeQualifier((pos + 72) | 0, node);
+    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation((pos + 88) | 0, node);
     return node;
   },
-  deserializeTSImportTypeQualifier = (enumPos) => {
+  deserializeTSImportTypeQualifier = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeIdentifierName(pos);
+        return deserializeIdentifierName(pos, parent);
       case 1:
-        return deserializeTSImportTypeQualifiedName(pos);
+        return deserializeTSImportTypeQualifiedName(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTSImportTypeQualifiedName = (pos) => {
+  deserializeTSImportTypeQualifiedName = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSQualifiedName",
         left: null,
         right: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.left = deserializeTSImportTypeQualifier((pos + 16) | 0);
-    node.right = deserializeIdentifierName((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.left = deserializeTSImportTypeQualifier((pos + 16) | 0, node);
+    node.right = deserializeIdentifierName((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSFunctionType = (pos) => {
+  deserializeTSFunctionType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSFunctionType",
         typeParameters: null,
         params: null,
@@ -4755,22 +4497,20 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 16) | 0);
-    var params = deserializeFormalParameters(int32[pos32 + 8]),
+      };
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 16) | 0, node);
+    var params = deserializeFormalParameters(int32[pos32 + 8], node),
       // This is an `Option<Box<TSThisParameter>>`. 0 means `None`.
       thisParamPtr = int32[pos32 + 6];
-    thisParamPtr !== 0 && params.unshift(deserializeTSThisParameter(thisParamPtr));
+    thisParamPtr !== 0 && params.unshift(deserializeTSThisParameter(thisParamPtr, node));
     node.params = params;
-    node.returnType = deserializeTSTypeAnnotation(int32[pos32 + 10]);
-    parent = previousParent;
+    node.returnType = deserializeTSTypeAnnotation(int32[pos32 + 10], node);
     return node;
   },
-  deserializeTSConstructorType = (pos) => {
+  deserializeTSConstructorType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSConstructorType",
         abstract: STATE.uint8[(pos + 40) | 0] !== 0,
         typeParameters: null,
@@ -4779,111 +4519,99 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 16) | 0);
-    node.params = deserializeFormalParameters(int32[pos32 + 6]);
-    node.returnType = deserializeTSTypeAnnotation(int32[pos32 + 8]);
-    parent = previousParent;
+      };
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration((pos + 16) | 0, node);
+    node.params = deserializeFormalParameters(int32[pos32 + 6], node);
+    node.returnType = deserializeTSTypeAnnotation(int32[pos32 + 8], node);
     return node;
   },
-  deserializeTSMappedType = (pos) => {
+  deserializeTSMappedType = (pos, parent) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
       optional = ENUM_PAYLOADS[(uint8[(pos + 96) | 0] & 3) + 43];
     optional === null && (optional = false);
-    var previousParent = parent,
-      node = (parent = {
-        type: "TSMappedType",
-        key: null,
-        constraint: null,
-        nameType: null,
-        typeAnnotation: null,
-        optional,
-        readonly: ENUM_PAYLOADS[(uint8[(pos + 97) | 0] & 3) + 43],
-        start: int32[pos32],
-        end: int32[pos32 + 1],
-        parent,
-      });
-    node.key = deserializeBindingIdentifier((pos + 16) | 0);
-    node.constraint = deserializeTSType((pos + 48) | 0);
-    node.nameType = deserializeOptionTSType((pos + 64) | 0);
-    node.typeAnnotation = deserializeOptionTSType((pos + 80) | 0);
-    parent = previousParent;
+    var node = {
+      type: "TSMappedType",
+      key: null,
+      constraint: null,
+      nameType: null,
+      typeAnnotation: null,
+      optional,
+      readonly: ENUM_PAYLOADS[(uint8[(pos + 97) | 0] & 3) + 43],
+      start: int32[pos32],
+      end: int32[pos32 + 1],
+      parent,
+    };
+    node.key = deserializeBindingIdentifier((pos + 16) | 0, node);
+    node.constraint = deserializeTSType((pos + 48) | 0, node);
+    node.nameType = deserializeOptionTSType((pos + 64) | 0, node);
+    node.typeAnnotation = deserializeOptionTSType((pos + 80) | 0, node);
     return node;
   },
-  deserializeTSTemplateLiteralType = (pos) => {
+  deserializeTSTemplateLiteralType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTemplateLiteralType",
         quasis: null,
         types: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.quasis = deserializeVecTemplateElement((pos + 16) | 0);
-    node.types = deserializeVecTSType((pos + 40) | 0);
-    parent = previousParent;
+      };
+    node.quasis = deserializeVecTemplateElement((pos + 16) | 0, node);
+    node.types = deserializeVecTSType((pos + 40) | 0, node);
     return node;
   },
-  deserializeTSAsExpression = (pos) => {
+  deserializeTSAsExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSAsExpression",
         expression: null,
         typeAnnotation: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeExpression((pos + 16) | 0);
-    node.typeAnnotation = deserializeTSType((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.expression = deserializeExpression((pos + 16) | 0, node);
+    node.typeAnnotation = deserializeTSType((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSSatisfiesExpression = (pos) => {
+  deserializeTSSatisfiesExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSSatisfiesExpression",
         expression: null,
         typeAnnotation: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeExpression((pos + 16) | 0);
-    node.typeAnnotation = deserializeTSType((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.expression = deserializeExpression((pos + 16) | 0, node);
+    node.typeAnnotation = deserializeTSType((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSTypeAssertion = (pos) => {
+  deserializeTSTypeAssertion = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSTypeAssertion",
         typeAnnotation: null,
         expression: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeAnnotation = deserializeTSType((pos + 16) | 0);
-    node.expression = deserializeExpression((pos + 32) | 0);
-    parent = previousParent;
+      };
+    node.typeAnnotation = deserializeTSType((pos + 16) | 0, node);
+    node.expression = deserializeExpression((pos + 32) | 0, node);
     return node;
   },
-  deserializeTSImportEqualsDeclaration = (pos) => {
+  deserializeTSImportEqualsDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSImportEqualsDeclaration",
         id: null,
         moduleReference: null,
@@ -4891,150 +4619,133 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.id = deserializeBindingIdentifier((pos + 16) | 0);
-    node.moduleReference = deserializeTSModuleReference((pos + 48) | 0);
-    parent = previousParent;
+      };
+    node.id = deserializeBindingIdentifier((pos + 16) | 0, node);
+    node.moduleReference = deserializeTSModuleReference((pos + 48) | 0, node);
     return node;
   },
-  deserializeTSModuleReference = (enumPos) => {
+  deserializeTSModuleReference = (enumPos, parent) => {
     var pos = STATE.int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeTSExternalModuleReference(pos);
+        return deserializeTSExternalModuleReference(pos, parent);
       case 1:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(pos, parent);
       case 2:
-        return deserializeTSQualifiedName(pos);
+        return deserializeTSQualifiedName(pos, parent);
       default:
         return null;
     }
   },
-  deserializeTSExternalModuleReference = (pos) => {
+  deserializeTSExternalModuleReference = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSExternalModuleReference",
         expression: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeStringLiteral((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.expression = deserializeStringLiteral((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSNonNullExpression = (pos) => {
+  deserializeTSNonNullExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSNonNullExpression",
         expression: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.expression = deserializeExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeDecorator = (pos) => {
+  deserializeDecorator = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "Decorator",
         expression: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.expression = deserializeExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSExportAssignment = (pos) => {
+  deserializeTSExportAssignment = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSExportAssignment",
         expression: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeExpression((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.expression = deserializeExpression((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSNamespaceExportDeclaration = (pos) => {
+  deserializeTSNamespaceExportDeclaration = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSNamespaceExportDeclaration",
         id: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.id = deserializeIdentifierName((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.id = deserializeIdentifierName((pos + 16) | 0, node);
     return node;
   },
-  deserializeTSInstantiationExpression = (pos) => {
+  deserializeTSInstantiationExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSInstantiationExpression",
         expression: null,
         typeArguments: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.expression = deserializeExpression((pos + 16) | 0);
-    node.typeArguments = deserializeTSTypeParameterInstantiation(int32[pos32 + 8]);
-    parent = previousParent;
+      };
+    node.expression = deserializeExpression((pos + 16) | 0, node);
+    node.typeArguments = deserializeTSTypeParameterInstantiation(int32[pos32 + 8], node);
     return node;
   },
-  deserializeJSDocNullableType = (pos) => {
+  deserializeJSDocNullableType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSJSDocNullableType",
         typeAnnotation: null,
         postfix: STATE.uint8[(pos + 12) | 0] !== 0,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeAnnotation = deserializeTSType((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.typeAnnotation = deserializeTSType((pos + 16) | 0, node);
     return node;
   },
-  deserializeJSDocNonNullableType = (pos) => {
+  deserializeJSDocNonNullableType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      previousParent = parent,
-      node = (parent = {
+      node = {
         type: "TSJSDocNonNullableType",
         typeAnnotation: null,
         postfix: STATE.uint8[(pos + 12) | 0] !== 0,
         start: int32[pos32],
         end: int32[pos32 + 1],
         parent,
-      });
-    node.typeAnnotation = deserializeTSType((pos + 16) | 0);
-    parent = previousParent;
+      };
+    node.typeAnnotation = deserializeTSType((pos + 16) | 0, node);
     return node;
   },
-  deserializeJSDocUnknownType = (pos) => {
+  deserializeJSDocUnknownType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2;
     return {
@@ -5445,9 +5156,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     }
     return arr;
   },
-  deserializeOptionHashbang = (pos) =>
-    STATE.int32[(pos >> 2) + 4] === 0 ? null : deserializeHashbang(pos),
-  deserializeVecDirective = (pos) => {
+  deserializeOptionHashbang = (pos, parent) =>
+    STATE.int32[(pos >> 2) + 4] === 0 ? null : deserializeHashbang(pos, parent),
+  deserializeVecDirective = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5455,12 +5166,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeDirective(pos);
+      arr[i] = deserializeDirective(pos, parent);
       pos = (pos + 80) | 0;
     }
     return arr;
   },
-  deserializeVecStatement = (pos, arr) => {
+  deserializeVecStatement = (pos, parent, arr) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5474,12 +5185,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     }
     var end = (i + len) | 0;
     for (; i < end; i = (i + 1) | 0) {
-      arr[i] = deserializeStatement(pos);
+      arr[i] = deserializeStatement(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeVecArrayExpressionElement = (pos) => {
+  deserializeVecArrayExpressionElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5487,12 +5198,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeArrayExpressionElement(pos);
+      arr[i] = deserializeArrayExpressionElement(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeVecObjectPropertyKind = (pos) => {
+  deserializeVecObjectPropertyKind = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5500,12 +5211,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeObjectPropertyKind(pos);
+      arr[i] = deserializeObjectPropertyKind(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeVecTemplateElement = (pos) => {
+  deserializeVecTemplateElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5513,12 +5224,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeTemplateElement(pos);
+      arr[i] = deserializeTemplateElement(pos, parent);
       pos = (pos + 48) | 0;
     }
     return arr;
   },
-  deserializeVecExpression = (pos) => {
+  deserializeVecExpression = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5526,14 +5237,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeExpression(pos);
+      arr[i] = deserializeExpression(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeOptionBoxTSTypeParameterInstantiation = (pos) => {
+  deserializeOptionBoxTSTypeParameterInstantiation = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeTSTypeParameterInstantiation(pos);
+    return pos === 0 ? null : deserializeTSTypeParameterInstantiation(pos, parent);
   },
   deserializeJSStrSlow = (pos) => {
     var { uint8 } = STATE;
@@ -5574,7 +5285,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       ? STATE.sourceTextLatin.substr(offset, int32[pos32 + 2])
       : deserializeJSStrSlow(pos);
   },
-  deserializeVecArgument = (pos) => {
+  deserializeVecArgument = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5582,12 +5293,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeArgument(pos);
+      arr[i] = deserializeArgument(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeVecArrayAssignmentTargetElement = (pos) => {
+  deserializeVecArrayAssignmentTargetElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5595,16 +5306,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeArrayAssignmentTargetElement(pos);
+      arr[i] = deserializeArrayAssignmentTargetElement(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeOptionBoxAssignmentTargetRest = (pos) => {
+  deserializeOptionBoxAssignmentTargetRest = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeAssignmentTargetRest(pos);
+    return pos === 0 ? null : deserializeAssignmentTargetRest(pos, parent);
   },
-  deserializeVecAssignmentTargetProperty = (pos) => {
+  deserializeVecAssignmentTargetProperty = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5612,14 +5323,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeAssignmentTargetProperty(pos);
+      arr[i] = deserializeAssignmentTargetProperty(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeOptionExpression = (pos) =>
-    STATE.uint8[pos] === 255 ? null : deserializeExpression(pos),
-  deserializeVecVariableDeclarator = (pos) => {
+  deserializeOptionExpression = (pos, parent) =>
+    STATE.uint8[pos] === 255 ? null : deserializeExpression(pos, parent),
+  deserializeVecVariableDeclarator = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5627,22 +5338,22 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeVariableDeclarator(pos);
+      arr[i] = deserializeVariableDeclarator(pos, parent);
       pos = (pos + 56) | 0;
     }
     return arr;
   },
-  deserializeOptionBoxTSTypeAnnotation = (pos) => {
+  deserializeOptionBoxTSTypeAnnotation = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeTSTypeAnnotation(pos);
+    return pos === 0 ? null : deserializeTSTypeAnnotation(pos, parent);
   },
-  deserializeOptionStatement = (pos) =>
-    STATE.uint8[pos] === 255 ? null : deserializeStatement(pos),
-  deserializeOptionForStatementInit = (pos) =>
-    STATE.uint8[pos] === 255 ? null : deserializeForStatementInit(pos),
-  deserializeOptionLabelIdentifier = (pos) =>
-    STATE.int32[(pos >> 2) + 4] === 0 ? null : deserializeLabelIdentifier(pos),
-  deserializeVecSwitchCase = (pos) => {
+  deserializeOptionStatement = (pos, parent) =>
+    STATE.uint8[pos] === 255 ? null : deserializeStatement(pos, parent),
+  deserializeOptionForStatementInit = (pos, parent) =>
+    STATE.uint8[pos] === 255 ? null : deserializeForStatementInit(pos, parent),
+  deserializeOptionLabelIdentifier = (pos, parent) =>
+    STATE.int32[(pos >> 2) + 4] === 0 ? null : deserializeLabelIdentifier(pos, parent),
+  deserializeVecSwitchCase = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5650,22 +5361,22 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeSwitchCase(pos);
+      arr[i] = deserializeSwitchCase(pos, parent);
       pos = (pos + 56) | 0;
     }
     return arr;
   },
-  deserializeOptionBoxCatchClause = (pos) => {
+  deserializeOptionBoxCatchClause = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeCatchClause(pos);
+    return pos === 0 ? null : deserializeCatchClause(pos, parent);
   },
-  deserializeOptionBoxBlockStatement = (pos) => {
+  deserializeOptionBoxBlockStatement = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeBlockStatement(pos);
+    return pos === 0 ? null : deserializeBlockStatement(pos, parent);
   },
-  deserializeOptionCatchParameter = (pos) =>
-    STATE.uint8[(pos + 16) | 0] === 255 ? null : deserializeCatchParameter(pos),
-  deserializeVecBindingProperty = (pos) => {
+  deserializeOptionCatchParameter = (pos, parent) =>
+    STATE.uint8[(pos + 16) | 0] === 255 ? null : deserializeCatchParameter(pos, parent),
+  deserializeVecBindingProperty = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5673,16 +5384,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeBindingProperty(pos);
+      arr[i] = deserializeBindingProperty(pos, parent);
       pos = (pos + 48) | 0;
     }
     return arr;
   },
-  deserializeOptionBoxBindingRestElement = (pos) => {
+  deserializeOptionBoxBindingRestElement = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeBindingRestElement(pos);
+    return pos === 0 ? null : deserializeBindingRestElement(pos, parent);
   },
-  deserializeVecArrayPatternElement = (pos) => {
+  deserializeVecArrayPatternElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5690,22 +5401,22 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeArrayPatternElement(pos);
+      arr[i] = deserializeArrayPatternElement(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeOptionBindingIdentifier = (pos) =>
-    STATE.int32[(pos >> 2) + 4] === 0 ? null : deserializeBindingIdentifier(pos),
-  deserializeOptionBoxTSTypeParameterDeclaration = (pos) => {
+  deserializeOptionBindingIdentifier = (pos, parent) =>
+    STATE.int32[(pos >> 2) + 4] === 0 ? null : deserializeBindingIdentifier(pos, parent),
+  deserializeOptionBoxTSTypeParameterDeclaration = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeTSTypeParameterDeclaration(pos);
+    return pos === 0 ? null : deserializeTSTypeParameterDeclaration(pos, parent);
   },
-  deserializeOptionBoxFunctionBody = (pos) => {
+  deserializeOptionBoxFunctionBody = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeFunctionBody(pos);
+    return pos === 0 ? null : deserializeFunctionBody(pos, parent);
   },
-  deserializeVecFormalParameter = (pos) => {
+  deserializeVecFormalParameter = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5713,12 +5424,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeFormalParameter(pos);
+      arr[i] = deserializeFormalParameter(pos, parent);
       pos = (pos + 72) | 0;
     }
     return arr;
   },
-  deserializeVecDecorator = (pos) => {
+  deserializeVecDecorator = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5726,16 +5437,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeDecorator(pos);
+      arr[i] = deserializeDecorator(pos, parent);
       pos = (pos + 32) | 0;
     }
     return arr;
   },
-  deserializeOptionBoxExpression = (pos) => {
+  deserializeOptionBoxExpression = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeExpression(pos);
+    return pos === 0 ? null : deserializeExpression(pos, parent);
   },
-  deserializeVecClassElement = (pos) => {
+  deserializeVecClassElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5743,12 +5454,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeClassElement(pos);
+      arr[i] = deserializeClassElement(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeVecImportDeclarationSpecifier = (pos) => {
+  deserializeVecImportDeclarationSpecifier = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5756,12 +5467,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeImportDeclarationSpecifier(pos);
+      arr[i] = deserializeImportDeclarationSpecifier(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeVecImportAttribute = (pos) => {
+  deserializeVecImportAttribute = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5769,12 +5480,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeImportAttribute(pos);
+      arr[i] = deserializeImportAttribute(pos, parent);
       pos = (pos + 120) | 0;
     }
     return arr;
   },
-  deserializeVecExportSpecifier = (pos) => {
+  deserializeVecExportSpecifier = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5782,13 +5493,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeExportSpecifier(pos);
+      arr[i] = deserializeExportSpecifier(pos, parent);
       pos = (pos + 128) | 0;
     }
     return arr;
   },
-  deserializeOptionModuleExportName = (pos) =>
-    STATE.uint8[pos] === 255 ? null : deserializeModuleExportName(pos),
+  deserializeOptionModuleExportName = (pos, parent) =>
+    STATE.uint8[pos] === 255 ? null : deserializeModuleExportName(pos, parent),
   deserializeOptionStr = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
@@ -5801,7 +5512,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       ? STATE.sourceTextLatin.substr(offset, int32[pos32 + 2])
       : deserializeStrSlow(pos);
   },
-  deserializeVecJSXChild = (pos) => {
+  deserializeVecJSXChild = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5809,16 +5520,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeJSXChild(pos);
+      arr[i] = deserializeJSXChild(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeOptionBoxJSXClosingElement = (pos) => {
+  deserializeOptionBoxJSXClosingElement = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeJSXClosingElement(pos);
+    return pos === 0 ? null : deserializeJSXClosingElement(pos, parent);
   },
-  deserializeVecJSXAttributeItem = (pos) => {
+  deserializeVecJSXAttributeItem = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5826,14 +5537,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeJSXAttributeItem(pos);
+      arr[i] = deserializeJSXAttributeItem(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeOptionJSXAttributeValue = (pos) =>
-    STATE.uint8[pos] === 255 ? null : deserializeJSXAttributeValue(pos),
-  deserializeVecTSEnumMember = (pos) => {
+  deserializeOptionJSXAttributeValue = (pos, parent) =>
+    STATE.uint8[pos] === 255 ? null : deserializeJSXAttributeValue(pos, parent),
+  deserializeVecTSEnumMember = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5841,12 +5552,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeTSEnumMember(pos);
+      arr[i] = deserializeTSEnumMember(pos, parent);
       pos = (pos + 48) | 0;
     }
     return arr;
   },
-  deserializeVecTSType = (pos) => {
+  deserializeVecTSType = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5854,12 +5565,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeTSType(pos);
+      arr[i] = deserializeTSType(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeVecTSTupleElement = (pos) => {
+  deserializeVecTSTupleElement = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5867,13 +5578,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeTSTupleElement(pos);
+      arr[i] = deserializeTSTupleElement(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeOptionTSType = (pos) => (STATE.uint8[pos] === 255 ? null : deserializeTSType(pos)),
-  deserializeVecTSTypeParameter = (pos) => {
+  deserializeOptionTSType = (pos, parent) =>
+    STATE.uint8[pos] === 255 ? null : deserializeTSType(pos, parent),
+  deserializeVecTSTypeParameter = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5881,12 +5593,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeTSTypeParameter(pos);
+      arr[i] = deserializeTSTypeParameter(pos, parent);
       pos = (pos + 80) | 0;
     }
     return arr;
   },
-  deserializeVecTSInterfaceHeritage = (pos) => {
+  deserializeVecTSInterfaceHeritage = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5894,12 +5606,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeTSInterfaceHeritage(pos);
+      arr[i] = deserializeTSInterfaceHeritage(pos, parent);
       pos = (pos + 40) | 0;
     }
     return arr;
   },
-  deserializeVecTSSignature = (pos) => {
+  deserializeVecTSSignature = (pos, parent) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5907,21 +5619,21 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     pos = int32[pos32];
     var arr = Array(len);
     for (var i = 0; i < len; i = (i + 1) | 0) {
-      arr[i] = deserializeTSSignature(pos);
+      arr[i] = deserializeTSSignature(pos, parent);
       pos = (pos + 16) | 0;
     }
     return arr;
   },
-  deserializeOptionBoxTSModuleBlock = (pos) => {
+  deserializeOptionBoxTSModuleBlock = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeTSModuleBlock(pos);
+    return pos === 0 ? null : deserializeTSModuleBlock(pos, parent);
   },
-  deserializeOptionBoxObjectExpression = (pos) => {
+  deserializeOptionBoxObjectExpression = (pos, parent) => {
     pos = STATE.int32[pos >> 2];
-    return pos === 0 ? null : deserializeObjectExpression(pos);
+    return pos === 0 ? null : deserializeObjectExpression(pos, parent);
   },
-  deserializeOptionTSImportTypeQualifier = (pos) =>
-    STATE.uint8[pos] === 2 ? null : deserializeTSImportTypeQualifier(pos),
+  deserializeOptionTSImportTypeQualifier = (pos, parent) =>
+    STATE.uint8[pos] === 2 ? null : deserializeTSImportTypeQualifier(pos, parent),
   deserializeOptionNameSpan = (pos) =>
     STATE.int32[(pos >> 2) + 2] === 0 ? null : deserializeNameSpan(pos),
   deserializeVecError = (pos) => {

@@ -4055,8 +4055,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       start = int32[pos32],
       end = int32[pos32 + 1],
       declare = uint8[(pos + 65) | 0] !== 0,
-      // `id` and `body` are deserialized before creating the node, so `parent` doesn't need to be set
-      // to the node while deserializing them. Their `parent` is set afterwards instead.
+      // `id` and `body` are deserialized before creating the node, so the node can't be passed
+      // to their deserializers as `parent`. Their `parent` is set afterwards instead.
       body = deserializeTSNamespaceDeclarationBody((pos + 48) | 0),
       id = deserializeBindingIdentifier((pos + 16) | 0),
       node;

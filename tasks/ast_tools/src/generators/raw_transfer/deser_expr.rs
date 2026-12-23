@@ -20,6 +20,9 @@ use super::{
 
 /// Generate a JS expression to deserialize `type_def` at `pos`.
 ///
+/// `parent` is the JS variable which holds the parent of the value.
+/// It's passed to the type's deserializer function, if the function takes a `parent` param.
+///
 /// Trivial types (`bool`, `u8`, `u32`, `i32`, `f64`, fieldless enums in `ENUM_PAYLOADS` and
 /// `Option`s of them, `Box`, `Pointer`, and `Cell` wrappers around them) are deserialized inline.
 /// Other types call a dedicated deserializer function.
@@ -48,12 +51,13 @@ use super::{
 pub(super) fn generate_deser_expr(
     type_def: &TypeDef,
     pos: PosExpr<'_>,
+    parent: &str,
     minimal_preamble: bool,
     ctx: &Context,
 ) -> (String, Option<String>, StructFieldPosition) {
     if let Some(inner_type) = boxed_inner_type(type_def, ctx.schema) {
         let ptr = format!("STATE.int32[{}]", pos.pos_shifted(2));
-        return generate_deser_expr(inner_type, PosExpr::Expr(&ptr), minimal_preamble, ctx);
+        return generate_deser_expr(inner_type, PosExpr::Expr(&ptr), parent, minimal_preamble, ctx);
     }
 
     match type_def {
@@ -90,10 +94,10 @@ pub(super) fn generate_deser_expr(
             (expr, None, StructFieldPosition::Inline)
         }
         TypeDef::Cell(cell_def) if is_inlined_type(type_def, ctx) => {
-            generate_deser_expr(cell_def.inner_type(ctx.schema), pos, minimal_preamble, ctx)
+            generate_deser_expr(cell_def.inner_type(ctx.schema), pos, parent, minimal_preamble, ctx)
         }
         _ => {
-            let expr = type_def.deser_call(&pos.pos(), None, ctx);
+            let expr = type_def.deser_call(&pos.pos(), parent, None, ctx);
             let position = match type_def.innermost_type(ctx.schema) {
                 TypeDef::Primitive(primitive_def) if is_string_type(primitive_def) => {
                     StructFieldPosition::After

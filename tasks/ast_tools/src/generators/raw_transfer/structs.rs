@@ -17,7 +17,7 @@ use super::{
     deser_expr::generate_deser_expr,
     deser_name::DeserializeFunctionName,
     options::get_option_none_condition_and_offset,
-    parent::is_node_struct,
+    parent::{is_node_struct, raw_deser_uses_parent},
     pos::{PosExpr, pos_offset},
     post_process::INLINING_BARRIER,
     raw_deser::replace_placeholders,
@@ -67,11 +67,12 @@ pub(super) enum StructFieldPosition {
     /// CPUs. The cause is unknown, but appears to be related to V8 copying short strings
     /// (`substr` and `slice` copy strings shorter than 13 characters).
     After,
-    /// Assigned to the object after creating it, with `parent` set to the object while
-    /// calculating the value.
+    /// Assigned to the object after creating it, with the object passed as `parent`
+    /// to the value's deserializer.
     ///
     /// For values which can contain a node, which needs the object to exist to set its `parent`.
-    /// If struct has no `parent` field, calculated `Before` creating the object instead.
+    /// If struct is not an AST node, calculated `Before` creating the object instead,
+    /// and passed the struct deserializer's own `parent`.
     AfterAsParent,
 }
 
@@ -88,9 +89,11 @@ pub(super) fn generate_struct(struct_def: &StructDef, code: &mut String, ctx: &C
         .generate_body_from_converter(struct_def)
         .unwrap_or_else(|| generator.generate_body(struct_def));
 
+    let parent_param = struct_def.parent_param(ctx);
+
     #[rustfmt::skip]
     write_it!(code, "
-        const {fn_name} = (pos) => {{
+        const {fn_name} = (pos{parent_param}) => {{
             {body}
         }};
     ");
@@ -121,6 +124,14 @@ impl<'s> StructDeserializerGenerator<'s> {
         }
     }
 
+    /// Get name of the JS variable which holds the parent of the values of the struct's fields.
+    ///
+    /// If the struct is an AST node, that's `node`.
+    /// Otherwise, it's the `parent` param of the struct's deserializer function.
+    fn fields_parent(&self) -> &'static str {
+        if self.is_node { "node" } else { "parent" }
+    }
+
     /// Generate body of deserializer function for a struct, from the struct's converter
     /// (`#[estree(via = ...)]`).
     ///
@@ -129,7 +140,17 @@ impl<'s> StructDeserializerGenerator<'s> {
     fn generate_body_from_converter(&mut self, struct_def: &StructDef) -> Option<String> {
         let converter_name = struct_def.estree.via.as_deref()?;
         let converter = self.ctx.schema.meta_by_name(converter_name);
-        let (value, preamble, _) = self.apply_converter(converter, struct_def, 0)?;
+        let raw_deser = converter.estree.raw_deser.as_deref()?;
+
+        // The converter produces the struct's value, so its parent is the function's `parent` param
+        let (value, preamble) = replace_placeholders(
+            raw_deser,
+            Some(struct_def),
+            0,
+            "parent",
+            Some(&mut self.dependent_field_names),
+            self.ctx,
+        );
 
         let body = if let Some(preamble) = preamble {
             format!(
@@ -291,9 +312,10 @@ impl<'s> StructDeserializerGenerator<'s> {
             (value, None, StructFieldPosition::After)
         } else if let Some(converter_name) = &field.estree.via {
             let converter = self.ctx.schema.meta_by_name(converter_name);
-            self.apply_converter(converter, struct_def, struct_offset).unwrap()
+            self.apply_field_converter(converter, struct_def, struct_offset).unwrap()
         } else {
-            generate_deser_expr(field_type, PosExpr::Offset(field_offset), false, self.ctx)
+            let parent = self.fields_parent();
+            generate_deser_expr(field_type, PosExpr::Offset(field_offset), parent, false, self.ctx)
         };
 
         self.fields.insert(field_name, StructFieldValue { value, preamble, deser_type, position });
@@ -355,6 +377,8 @@ impl<'s> StructDeserializerGenerator<'s> {
         struct_def: &StructDef,
         struct_offset: u32,
     ) -> String {
+        let parent = self.fields_parent();
+
         let mut preamble = String::new();
         if concat_fields.len() == 2
             && let (TypeDef::Vec(first_vec), TypeDef::Vec(second_vec)) = (
@@ -367,10 +391,11 @@ impl<'s> StructDeserializerGenerator<'s> {
             let first_len_offset = first_offset + VEC_LEN_FIELD_OFFSET;
             debug_assert!(first_len_offset.is_multiple_of(4));
             let first_len_pos32 = format!("(pos >> 2) + {}", first_len_offset >> 2);
-            let first_deser = first_vec.deser_call(&first_pos, None, self.ctx);
+            let first_deser = first_vec.deser_call(&first_pos, parent, None, self.ctx);
             let second_pos = pos_offset(struct_offset + concat_fields[1].offset_64());
-            let second_deser = second_vec.deser_call(&second_pos, None, self.ctx);
-            let both_deser = second_vec.deser_call(&second_pos, Some(&first_deser), self.ctx);
+            let second_deser = second_vec.deser_call(&second_pos, parent, None, self.ctx);
+            let arr = Some(first_deser.as_str());
+            let both_deser = second_vec.deser_call(&second_pos, parent, arr, self.ctx);
             write_it!(
                 preamble,
                 "var {field_name} = STATE.int32[{first_len_pos32}] === 0 ? {second_deser} : {both_deser};\n"
@@ -381,16 +406,17 @@ impl<'s> StructDeserializerGenerator<'s> {
                 match field.type_def(self.ctx.schema) {
                     TypeDef::Vec(vec_def) => {
                         if index == 0 {
-                            let deser = vec_def.deser_call(&field_pos, None, self.ctx);
+                            let deser = vec_def.deser_call(&field_pos, parent, None, self.ctx);
                             write_it!(preamble, "var {field_name} = {deser};\n");
                         } else {
-                            let deser = vec_def.deser_call(&field_pos, Some(field_name), self.ctx);
+                            let arr = Some(field_name);
+                            let deser = vec_def.deser_call(&field_pos, parent, arr, self.ctx);
                             write_it!(preamble, "{field_name} = {deser};\n");
                         }
                     }
                     TypeDef::Option(option_def) => {
                         let option_field_name = get_struct_field_name(field).to_string();
-                        let deser = option_def.deser_call(&field_pos, None, self.ctx);
+                        let deser = option_def.deser_call(&field_pos, parent, None, self.ctx);
                         write_it!(preamble, "var {option_field_name} = {deser};\n");
                         if index == 0 {
                             write_it!(
@@ -477,21 +503,21 @@ impl<'s> StructDeserializerGenerator<'s> {
         }
 
         let (value, preamble, position) =
-            self.apply_converter(converter, struct_def, struct_offset).unwrap();
+            self.apply_field_converter(converter, struct_def, struct_offset).unwrap();
         self.fields.insert(
             field_name.to_string(),
             StructFieldValue { value, preamble, deser_type, position },
         );
     }
 
-    /// Get `raw_deser` for converter, and replace placeholders within it
+    /// Get `raw_deser` for a field's converter, and replace placeholders within it
     /// (see [`replace_placeholders`]).
     ///
     /// Returns value, preamble (code which must run before calculating value),
     /// and position of value.
     ///
     /// Returns `None` if converter is not annotated `#[estree(raw_deser = "...")]`.
-    fn apply_converter(
+    fn apply_field_converter(
         &mut self,
         converter: &MetaType,
         struct_def: &StructDef,
@@ -500,15 +526,23 @@ impl<'s> StructDeserializerGenerator<'s> {
         let raw_deser = converter.estree.raw_deser.as_deref()?;
         // If value contains a function call or a branch, converter calculates it in its preamble
         let position = if converter.estree.raw_deser_inline {
+            // Value is calculated within the object literal, where `node` doesn't exist yet
+            assert!(
+                !(self.is_node && raw_deser_uses_parent(raw_deser)),
+                "`{}` is `raw_deser_inline`, so it cannot use `PARENT_NODE`",
+                converter.name(),
+            );
             StructFieldPosition::Inline
         } else {
             StructFieldPosition::AfterAsParent
         };
 
+        let parent = self.fields_parent();
         let (value, preamble) = replace_placeholders(
             raw_deser,
             Some(struct_def),
             struct_offset,
+            parent,
             Some(&mut self.dependent_field_names),
             self.ctx,
         );
@@ -535,8 +569,6 @@ struct StructBody {
     assignments_preamble_str: String,
     /// Assignments of fields to the object after creating it, and those fields' preambles
     assignments_str: String,
-    /// `true` if any field is assigned with `parent` set to the object
-    sets_parent: bool,
     /// `true` if any field's value is calculated before creating the object, and stored in a var
     needs_inlining_barrier: bool,
 }
@@ -628,11 +660,7 @@ impl StructBody {
         field: &StructFieldValue,
         is_dependent: bool,
     ) {
-        let StructFieldValue { value, preamble, deser_type, position } = field;
-
-        if *position == StructFieldPosition::AfterAsParent {
-            self.sets_parent = true;
-        }
+        let StructFieldValue { value, preamble, deser_type, .. } = field;
 
         // Fields which other fields depend on are calculated before all assignments.
         // Other fields' preambles go immediately before their assignment, so values in them
@@ -676,15 +704,8 @@ impl StructBody {
             self.inline_preamble_str.push_str(part.trim());
         }
 
-        let mut parent_assignment_str = "";
         if is_node {
             self.fields_str.push_str("...(PARENT && { parent }),\n");
-
-            if self.sets_parent {
-                self.inline_preamble_str.push_str("var previousParent = parent;\n");
-                parent_assignment_str = "parent = ";
-                self.assignments_str.push_str("if (PARENT) parent = previousParent;\n");
-            }
         }
 
         // Values of fields which contain a function call or a branch are calculated before creating
@@ -714,7 +735,7 @@ impl StructBody {
             format!(
                 "
                 {inline_preamble_str}
-                var node = {parent_assignment_str} {{
+                var node = {{
                     {fields_str}
                 }};
                 {assignments_preamble_str}

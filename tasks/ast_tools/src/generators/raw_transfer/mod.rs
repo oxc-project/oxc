@@ -8,7 +8,7 @@
 //! - `strings.rs`: Deserializers for strings.
 //! - `deser_expr.rs`: JS expressions which deserialize a value where it's used.
 //! - `pos.rs`: JS expressions for positions in the buffer.
-//! - `deser_name.rs`: Names of deserializer functions.
+//! - `deser_name.rs`: Names and `parent` params of deserializer functions, and calls to them.
 //! - `raw_deser.rs`: Placeholders in custom deserializers (`#[estree(raw_deser = "...")]`).
 //! - `tables.rs`: Tables which all deserializers share.
 //! - `loc_field_adder.rs`: Visitor which transforms deserializer code before minification,
@@ -17,6 +17,8 @@
 //! - `constants.rs`: Constants describing layout of the raw transfer buffer.
 //! - `context.rs`: Data which all the code that generates deserializers shares.
 //! - `parent.rs`: Which types' deserializers need the parent of the value they deserialize.
+
+use rustc_hash::FxHashSet;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::Program;
@@ -59,6 +61,7 @@ use context::Context;
 use enums::generate_enum;
 use loc_field_adder::LocFieldAdder;
 use options::generate_option;
+use parent::get_parent_fn_names;
 use post_process::PostProcess;
 use primitives::generate_primitive;
 use structs::generate_struct;
@@ -193,8 +196,6 @@ fn generate_deserializers(
             sourceStartPos: 0,
             nonAsciiStrsEndPos: 0,
         }};
-
-        var parent = null;
 
         const {{ fromCharCode }} = String,
             {{ utf8Slice, latin1Slice }} = Buffer.prototype;
@@ -367,7 +368,8 @@ fn generate_deserializers(
     // Create deserializers with various settings, by setting `IS_TS`, `RANGE`, `LOC`, `PARENT`,
     // and `PRESERVE_PARENS` consts, and running through minifier to shake out
     // irrelevant code
-    let mut generator = VariantGen { variant_paths: vec![] };
+    let parent_fn_names = get_parent_fn_names(&ctx);
+    let mut generator = VariantGen { variant_paths: vec![], parent_fn_names };
     let codes = generator.generate(&code);
 
     let mut outputs: Vec<(String, String)> =
@@ -417,6 +419,8 @@ fn generate_deserializers(
 struct VariantGen {
     /// Path of the file for each variant, in the order that `variants` returns them
     variant_paths: Vec<String>,
+    /// Names of deserializer functions which take a `parent` param
+    parent_fn_names: FxHashSet<String>,
 }
 
 impl VariantGenerator<6> for VariantGen {
@@ -469,9 +473,11 @@ impl VariantGenerator<6> for VariantGen {
     fn post_process_variant<'a>(
         &self,
         program: &mut Program<'a>,
-        _flags: [bool; 6],
+        flags: [bool; 6],
         allocator: &'a Allocator,
     ) {
-        PostProcess::transform(program, allocator);
+        // `parent` params and arguments are only removed if `PARENT` flag is not set
+        let parent_fn_names = if flags[3] { None } else { Some(&self.parent_fn_names) };
+        PostProcess::transform(program, parent_fn_names, allocator);
     }
 }

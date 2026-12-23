@@ -151,8 +151,8 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
         end = DESER[i32](POS_OFFSET.span.end),
         declare = DESER[bool](POS_OFFSET.declare);
 
-    // `id` and `body` are deserialized before creating the node, so `parent` doesn't need to be set
-    // to the node while deserializing them. Their `parent` is set afterwards instead.
+    // `id` and `body` are deserialized before creating the node, so the node can't be passed
+    // to their deserializers as `parent`. Their `parent` is set afterwards instead.
     var body = DESER[TSNamespaceDeclarationBody](POS_OFFSET.body, PARENT_NODE);
     var id = DESER[BindingIdentifier](POS_OFFSET.id, PARENT_NODE);
     var node;
@@ -639,10 +639,9 @@ impl ESTree for TSFunctionTypeParams<'_, '_> {
 /// ESTree implementation is unchanged from the auto-generated version.
 #[ast_meta]
 #[estree(raw_deser = "
-    var start, end, previousParent, node;
+    var start, end, node;
     if (PRESERVE_PARENS) {
-        previousParent = PARENT_NODE;
-        node = PARENT_NODE = {
+        node = {
             type: 'TSParenthesizedType',
             typeAnnotation: null,
             start: start = DESER[i32]( POS_OFFSET.span.start ),
@@ -651,7 +650,6 @@ impl ESTree for TSFunctionTypeParams<'_, '_> {
             ...(PARENT && { parent: PARENT_NODE }),
         };
         node.typeAnnotation = DESER[TSType](POS_OFFSET.type_annotation, node);
-        if (PARENT) PARENT_NODE = previousParent;
     } else {
         node = DESER[TSType](POS_OFFSET.type_annotation, PARENT_NODE);
     }

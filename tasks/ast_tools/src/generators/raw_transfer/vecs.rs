@@ -45,6 +45,9 @@ pub(super) fn get_concat_target_vec_ids(schema: &Schema) -> FxHashSet<TypeId> {
 
 /// Generate deserialize function for a `Vec`.
 ///
+/// If the function takes a `parent` param, it passes it on to the deserializer
+/// for the `Vec`'s elements.
+///
 /// If the `Vec` is a concat target (see [`get_concat_target_vec_ids`]), elements are pushed
 /// onto `arr` if it is provided, or onto a new array otherwise.
 pub(super) fn generate_vec(vec_def: &VecDef, code: &mut String, ctx: &Context) {
@@ -54,7 +57,9 @@ pub(super) fn generate_vec(vec_def: &VecDef, code: &mut String, ctx: &Context) {
     }
 
     let fn_name = vec_def.deser_name(ctx.schema);
-    let (inner_deser, _, _) = generate_deser_expr(inner_type, PosExpr::Offset(0), false, ctx);
+    let pos = PosExpr::Offset(0);
+    let (inner_deser, _, _) = generate_deser_expr(inner_type, pos, "parent", false, ctx);
+    let parent_param = vec_def.parent_param(ctx);
     let inner_type_size = inner_type.layout_64().size;
 
     let ptr_pos32 = pos32_offset(VEC_PTR_FIELD_OFFSET);
@@ -68,7 +73,7 @@ pub(super) fn generate_vec(vec_def: &VecDef, code: &mut String, ctx: &Context) {
     if is_concat_target {
         #[rustfmt::skip]
         write_it!(code, "
-            const {fn_name} = (pos, arr) => {{
+            const {fn_name} = (pos{parent_param}, arr) => {{
                 var {{ int32 }} = STATE,
                     pos32 = pos >> 2,
                     len = int32[{len_pos32}];
@@ -92,7 +97,7 @@ pub(super) fn generate_vec(vec_def: &VecDef, code: &mut String, ctx: &Context) {
     } else {
         #[rustfmt::skip]
         write_it!(code, "
-            const {fn_name} = (pos) => {{
+            const {fn_name} = (pos{parent_param}) => {{
                 var {{ int32 }} = STATE,
                     pos32 = pos >> 2,
                     len = int32[{len_pos32}];

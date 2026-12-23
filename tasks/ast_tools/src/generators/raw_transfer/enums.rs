@@ -40,6 +40,9 @@ static PRIMITIVE_LITERAL_REGEX: Lazy<Regex> = lazy_regex!(
 );
 
 /// Generate deserialize function for an enum.
+///
+/// If the function takes a `parent` param, it passes it on to the deserializers
+/// for the enum's variants.
 pub(super) fn generate_enum(enum_def: &EnumDef, code: &mut String, ctx: &Context) {
     if !enum_def.generates_derive(ctx.estree_derive_id) || enum_def.estree.skip {
         return;
@@ -89,9 +92,10 @@ pub(super) fn generate_enum(enum_def: &EnumDef, code: &mut String, ctx: &Context
             } else if let Some(variant_type) = variant.field_type(ctx.schema) {
                 let (deser, _, _) = if all_boxed {
                     let inner_type = boxed_inner_type(variant_type, ctx.schema).unwrap();
-                    generate_deser_expr(inner_type, PosExpr::Offset(0), false, ctx)
+                    generate_deser_expr(inner_type, PosExpr::Offset(0), "parent", false, ctx)
                 } else {
-                    generate_deser_expr(variant_type, PosExpr::Offset(payload_offset), false, ctx)
+                    let pos = PosExpr::Offset(payload_offset);
+                    generate_deser_expr(variant_type, pos, "parent", false, ctx)
                 };
                 write_it!(switch_cases, "return {deser};");
             } else {
@@ -123,9 +127,11 @@ pub(super) fn generate_enum(enum_def: &EnumDef, code: &mut String, ctx: &Context
         (param, body)
     });
 
+    let parent_param = enum_def.parent_param(ctx);
+
     #[rustfmt::skip]
     write_it!(code, "
-        const {fn_name} = ({param}) => {{
+        const {fn_name} = ({param}{parent_param}) => {{
             {body}
         }};
     ");
@@ -139,7 +145,7 @@ fn apply_converter_for_enum(converter_name: &str, offset: u32, ctx: &Context) ->
     let converter = ctx.schema.meta_by_name(converter_name);
     let raw_deser = converter.estree.raw_deser.as_deref()?;
 
-    let (value, preamble) = replace_placeholders(raw_deser, None, offset, None, ctx);
+    let (value, preamble) = replace_placeholders(raw_deser, None, offset, "parent", None, ctx);
     let value = if let Some(preamble) = preamble {
         format!("{preamble} return {value};")
     } else {

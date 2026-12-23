@@ -1,4 +1,4 @@
-//! Names of deserializer functions.
+//! Names and `parent` params of deserializer functions, and calls to them.
 
 use std::borrow::Cow;
 
@@ -7,28 +7,42 @@ use crate::{
         BoxDef, CellDef, Def, EnumDef, OptionDef, PointerDef, PrimitiveDef, Schema, StructDef,
         TypeDef, VecDef,
     },
-    utils::{format_cow, upper_case_first},
+    utils::{format_cow, upper_case_first, write_it},
 };
 
 use super::context::Context;
 
-/// Trait to get deserializer function name for a type, and generate calls to it.
-pub(super) trait DeserializeFunctionName {
+/// Trait to get the name and `parent` param of the deserializer function for a type,
+/// and generate calls to it.
+pub(super) trait DeserializeFunctionName: Def {
     fn deser_name(&self, schema: &Schema) -> String {
         format!("deserialize{}", self.plain_name(schema))
+    }
+
+    /// Get `parent` param of the deserializer function for this type, to follow the `pos` param.
+    ///
+    /// Returns `", parent"` if the function takes a `parent` param, or `""` if it doesn't.
+    fn parent_param(&self, ctx: &Context) -> &'static str {
+        if ctx.parent_types[self.id()] { ", parent" } else { "" }
     }
 
     /// Generate a JS expression which calls the deserializer function for this type.
     ///
     /// - `pos`: Expression for position of the value to deserialize.
+    /// - `parent`: Variable which holds the parent of the value to deserialize.
+    ///   Only passed if the deserializer function takes a `parent` param.
     /// - `arr`: Expression for array to push elements onto, if any.
     ///   Only the deserializers for `Vec`s which are concat targets take one.
-    fn deser_call(&self, pos: &str, arr: Option<&str>, ctx: &Context) -> String {
-        let fn_name = self.deser_name(ctx.schema);
-        match arr {
-            Some(arr) => format!("{fn_name}({pos}, {arr})"),
-            None => format!("{fn_name}({pos})"),
+    fn deser_call(&self, pos: &str, parent: &str, arr: Option<&str>, ctx: &Context) -> String {
+        let mut call = format!("{}({pos}", self.deser_name(ctx.schema));
+        if ctx.parent_types[self.id()] {
+            write_it!(call, ", {parent}");
         }
+        if let Some(arr) = arr {
+            write_it!(call, ", {arr}");
+        }
+        call.push(')');
+        call
     }
 
     fn plain_name<'s>(&'s self, schema: &'s Schema) -> Cow<'s, str>;

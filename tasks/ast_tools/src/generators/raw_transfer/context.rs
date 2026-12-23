@@ -24,7 +24,7 @@ pub(super) struct Context<'s> {
     pub enum_payloads: FieldlessEnums,
     /// `TypeId`s of `Vec`s which are concat targets (see [`get_concat_target_vec_ids`])
     pub concat_target_vec_ids: FxHashSet<TypeId>,
-    /// Whether each type's deserializer needs the parent of the value it deserializes
+    /// Whether each type's deserializer function takes a `parent` param
     /// (see [`get_parent_types`]), indexed by `TypeId`
     pub parent_types: IndexVec<TypeId, bool>,
 }
