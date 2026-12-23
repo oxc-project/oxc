@@ -6,26 +6,28 @@
 
 use std::{
     alloc::Layout,
-    cell::Cell,
+    cell::{Cell, OnceCell},
     fmt,
     marker::PhantomData,
     num::NonZeroU32,
     ops::{Deref, DerefMut},
     ptr::NonNull,
     sync::{
-        Mutex, OnceLock,
+        Mutex,
         atomic::{AtomicPtr, AtomicU32, Ordering},
     },
 };
 
 use crate::{Allocator, Dummy, FromIn, GetAllocator, ReplaceWith};
 
-// A page key and a six-bit index fit in one word. Page keys are leased
-// to arenas, so handles can move between parents, outlive an allocator
-// move and be borrowed concurrently without any ambient "current arena".
-// The directory owns no AST data. Its leaves stay allocated at high water.
-const LEAF: usize = 1024;
-static DIRECTORY: [OnceLock<Box<[Entry]>>; 16384] = [const { OnceLock::new() }; 16384];
+// Each arena leases a segment of 1024 consecutive page IDs at a time.
+// The allocator retains its own directory across resets. Only detached handles
+// and edges crossing segments need to consult this fallback table.
+const SEGMENTS: usize = 1 << 16;
+const PAGES: u32 = 1024;
+static DIRECTORY: [AtomicPtr<Segment>; SEGMENTS] =
+    [const { AtomicPtr::new(std::ptr::null_mut()) }; SEGMENTS];
+static PREVIOUS: [AtomicU32; SEGMENTS] = [const { AtomicU32::new(0) }; SEGMENTS];
 static FREE: Mutex<Free> = Mutex::new(Free { head: 0, next: 1 });
 
 struct Free {
@@ -33,17 +35,92 @@ struct Free {
     next: u32,
 }
 
-#[derive(Default)]
-struct Entry {
-    base: AtomicPtr<u8>,
-    previous: AtomicU32,
-    stride: AtomicU32,
+// The allocator owns these stable directory segments. Node payloads are
+// allocated exclusively in its bump arena. Keeping the directory separate
+// means CloneIn can still size the arena from the cloned payloads alone.
+struct Segment {
+    bases: [Cell<Option<NonNull<u8>>>; PAGES as usize],
+    strides: [Cell<u32>; PAGES as usize],
+    next: OnceCell<Box<Self>>,
 }
 
-#[inline]
-fn entry(key: u32) -> &'static Entry {
-    let i = key as usize;
-    &DIRECTORY[i / LEAF].get().unwrap()[i % LEAF]
+// SAFETY: segments move only with an exclusively owned allocator. They
+// contain only its own page addresses and do not grant access to nodes.
+unsafe impl Send for Segment {}
+
+impl Segment {
+    fn new() -> Box<Self> {
+        Box::new(Self {
+            bases: [const { Cell::new(None) }; PAGES as usize],
+            strides: [const { Cell::new(0) }; PAGES as usize],
+            next: OnceCell::new(),
+        })
+    }
+
+    #[inline]
+    fn base(&self, page: u32) -> NonNull<u8> {
+        self.bases[(page % PAGES) as usize].get().unwrap()
+    }
+}
+
+impl Drop for Segment {
+    fn drop(&mut self) {
+        // Avoid recursive destruction even for very large programs.
+        let mut next = self.next.take();
+        while let Some(mut segment) = next {
+            next = segment.next.take();
+        }
+    }
+}
+
+/// Borrowed directory for a program or subtree. The context alone cannot
+/// access a row. Each lookup also requires its unique live owner.
+#[derive(Clone, Copy, Default)]
+pub struct RowContext<'a> {
+    segment: Option<&'a Segment>,
+    key: u32,
+}
+
+impl RowContext<'_> {
+    #[inline]
+    fn base<T>(self, row: &ArenaRow<'_, T>) -> NonNull<u8> {
+        let page = row.index.page();
+        if self.key == page / PAGES
+            && let Some(segment) = self.segment
+        {
+            return segment.base(page);
+        }
+        ArenaRow::segment(row).base(page)
+    }
+
+    /// Resolve a shared view with the lifetime of the edge borrow.
+    #[inline]
+    pub fn read<'r, T>(self, row: &'r ArenaRow<'_, T>) -> &'r T {
+        RowView { base: self.base(row), index: row.index.slot() as usize, borrow: PhantomData }
+            .get()
+    }
+
+    /// Resolve an exclusive view. The context carries no permission to
+    /// mutate another slot and can be reused for disjoint children.
+    #[inline]
+    pub fn write<'r, T>(self, row: &'r mut ArenaRow<'_, T>) -> &'r mut T {
+        // SAFETY: the ID belongs to a live owner borrowed exclusively.
+        unsafe { self.base(row).cast::<T>().add(row.index.slot() as usize).as_mut() }
+    }
+}
+
+impl Allocator {
+    /// Borrow the current directory without looking up individual row IDs.
+    #[inline]
+    pub fn row_context(&self) -> RowContext<'_> {
+        let key = self.rows.head.get();
+        if key == 0 {
+            return RowContext::default();
+        }
+        // SAFETY: this arena owns the published segment until reset or drop.
+        let segment = unsafe { &*DIRECTORY[key as usize].load(Ordering::Acquire) };
+        RowContext { segment: Some(segment), key }
+    }
 }
 
 /// Typed storage identity, valid only while its owner is live. Reset or
@@ -112,14 +189,25 @@ impl<'a, T> ArenaRow<'a, T> {
         &row.index
     }
 
+    #[inline]
+    fn segment(row: &Self) -> &'a Segment {
+        let key = row.index.page() / PAGES;
+        // SAFETY: the arena lifetime on this non-forgeable owner keeps
+        // its lease alive. Slots are immutable after publication, even
+        // when another thread appends to a different slot in this segment.
+        unsafe { &*DIRECTORY[key as usize].load(Ordering::Acquire) }
+    }
+
+    /// Borrow the owning context even if this child was moved.
+    #[inline]
+    pub fn context(row: &Self) -> RowContext<'a> {
+        RowContext { segment: Some(Self::segment(row)), key: row.index.page() / PAGES }
+    }
+
     /// Resolve an ID for the duration of a borrow.
     #[inline]
-    ///
-    /// # Panics
-    /// Panics if a page was released while still borrowed, which safe code prevents.
     pub fn view(row: &Self) -> RowView<'_, T> {
-        let page = entry(row.index.page());
-        let base = NonNull::new(page.base.load(Ordering::Acquire)).unwrap();
+        let base = Self::segment(row).base(row.index.page());
         RowView { base, index: row.index.slot() as usize, borrow: PhantomData }
     }
 
@@ -234,6 +322,7 @@ unsafe impl Send for Page {}
 
 #[derive(Default)]
 pub struct Rows {
+    first: OnceCell<Box<Segment>>,
     head: Cell<u32>,
     count: Cell<usize>,
     extra: Cell<Option<Page>>,
@@ -248,26 +337,42 @@ impl Drop for Rows {
 }
 
 impl Rows {
-    fn register(&self, base: NonNull<u8>, stride: usize) -> u32 {
+    #[cold]
+    fn lease(&self) -> u32 {
+        let segment = if self.head.get() == 0 {
+            self.first.get_or_init(Segment::new)
+        } else {
+            // SAFETY: the head is leased to this allocator until clear.
+            let head = unsafe { &*DIRECTORY[self.head.get() as usize].load(Ordering::Acquire) };
+            head.next.get_or_init(Segment::new)
+        };
         let mut free = FREE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let key = if free.head == 0 {
             let key = free.next;
-            let leaf = &DIRECTORY[key as usize / LEAF];
-            leaf.get_or_init(|| std::iter::repeat_with(Entry::default).take(LEAF).collect());
+            assert!((key as usize) < SEGMENTS, "arena row segment limit exceeded");
             free.next += 1;
             key
         } else {
             let key = free.head;
-            free.head = entry(key).previous.load(Ordering::Relaxed);
+            free.head = PREVIOUS[key as usize].load(Ordering::Relaxed);
             key
         };
         drop(free);
-        let page = entry(key);
-        page.previous.store(self.head.replace(key), Ordering::Relaxed);
-        page.stride.store(u32::try_from(stride).unwrap_or(0), Ordering::Relaxed);
-        page.base.store(base.as_ptr(), Ordering::Release);
-        self.count.set(self.count.get() + 1);
+        PREVIOUS[key as usize].store(self.head.replace(key), Ordering::Relaxed);
+        DIRECTORY[key as usize].store(std::ptr::from_ref(&**segment).cast_mut(), Ordering::Release);
         key
+    }
+
+    fn register(&self, base: NonNull<u8>, stride: usize) -> u32 {
+        let n = self.count.get();
+        let page = u32::try_from(n % PAGES as usize).unwrap();
+        let key = if page == 0 { self.lease() } else { self.head.get() };
+        // SAFETY: the segment was leased above and is owned by this arena.
+        let segment = unsafe { &*DIRECTORY[key as usize].load(Ordering::Acquire) };
+        segment.bases[page as usize].set(Some(base));
+        segment.strides[page as usize].set(u32::try_from(stride).unwrap_or(0));
+        self.count.set(n + 1);
+        key * PAGES + page
     }
 
     // Export the directory alone. Rows and list entries retain their Rust IDs.
@@ -281,12 +386,15 @@ impl Rows {
         unsafe {
             ptr.write(u32::try_from(len).unwrap());
             for i in 0..len {
-                let page = entry(key);
+                let page = u32::try_from((len - 1 - i) % PAGES as usize).unwrap();
+                let segment = &*DIRECTORY[key as usize].load(Ordering::Acquire);
                 let record = ptr.add(1 + i * 3);
-                record.write(key);
-                record.add(1).write(page.base.load(Ordering::Acquire) as u32);
-                record.add(2).write(page.stride.load(Ordering::Relaxed));
-                key = page.previous.load(Ordering::Relaxed);
+                record.write(key * PAGES + page);
+                record.add(1).write(segment.base(page).as_ptr() as u32);
+                record.add(2).write(segment.strides[page as usize].get());
+                if page == 0 {
+                    key = PREVIOUS[key as usize].load(Ordering::Relaxed);
+                }
             }
         }
         ptr.as_ptr() as u32
@@ -297,9 +405,8 @@ impl Rows {
         if key != 0 {
             let mut free = FREE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             while key != 0 {
-                let page = entry(key);
-                page.base.store(std::ptr::null_mut(), Ordering::Release);
-                let previous = page.previous.swap(free.head, Ordering::Relaxed);
+                DIRECTORY[key as usize].store(std::ptr::null_mut(), Ordering::Release);
+                let previous = PREVIOUS[key as usize].swap(free.head, Ordering::Relaxed);
                 free.head = key;
                 key = previous;
             }
@@ -394,6 +501,33 @@ impl Rows {
 mod tests {
     use super::{Allocator, ArenaRow, RowId};
     use crate::{CloneIn, GetAddress};
+
+    #[test]
+    fn views_follow_owners_across_segments_and_arenas() {
+        let mut left = Allocator::default();
+        let right = Allocator::default();
+        for _ in 0..2 {
+            let mut a = ArenaRow::new_in(12_u8, &&left);
+            let mut b = ArenaRow::new_in(17_u8, &&right);
+            let context = left.row_context();
+            assert_eq!(*context.read(&a), 12);
+            *context.write(&mut a) = 13;
+            std::mem::swap(&mut a, &mut b);
+            assert_eq!(*context.read(&b), 13);
+            *context.write(&mut a) = 18;
+            assert_eq!(*right.row_context().read(&a), 18);
+            // Single-byte values each occupy their own page.
+            for _ in 1..super::PAGES {
+                let _ = ArenaRow::new_in(1_u8, &&left);
+            }
+            let mut extra = ArenaRow::new_in(21_u8, &&left);
+            assert_ne!(context.key, left.row_context().key);
+            *context.write(&mut extra) += 1;
+            assert_eq!(*left.row_context().read(&extra), 22);
+            assert_eq!(*context.read(&b), 13);
+            left.reset();
+        }
+    }
 
     #[test]
     fn separate_arenas_and_concurrent_borrows() {
