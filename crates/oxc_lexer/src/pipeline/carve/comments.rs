@@ -6,10 +6,10 @@ use crate::{error::DiagCode, token::TokenKind};
 use crate::pipeline::{
     bitmap::Bitmap,
     bytes::{is_ls_ps_tail, is_ws, unicode_ws_len},
-    find::{ByteSet, hits32},
+    find::{ByteSet, NEWLINES, find_set, hits32, hits64, len_before64},
     kinds::Kinds,
     lanes::Lanes,
-    scan::{scan_block_comment, scan_line_comment},
+    scan::{LICENSE_MARKS, scan_block_comment, scan_line_comment},
     source::Source,
 };
 
@@ -32,7 +32,7 @@ pub(super) fn lex_line_comment(
         token_start.set(end, cpu);
     }
     let body = comment_body(src.bytes(), s as u32, end as u32, false, cpu);
-    let legal = maybe_license && contains_license_or_preserve(body, cpu);
+    let legal = maybe_license && has_license_or_preserve(src, s + 2, body.len(), cpu);
     let m = comment_content_at(src, s, body, false, legal, cpu);
     debug_assert_eq!(
         m,
@@ -55,7 +55,7 @@ pub(super) fn lex_block_comment(
     lanes: &mut Lanes,
     cpu: impl Cpu,
 ) -> usize {
-    let (e, mut saw_nl, maybe_license) = scan_block_comment(src, s + 2, cpu);
+    let (e, maybe_license) = scan_block_comment(src, s + 2, cpu);
     let end = if e < src.len() { e + 1 } else { src.len() };
     if e >= src.len() {
         lanes.push_diag(s as u32, (src.len() - s) as u32, DiagCode::UnterminatedBlockComment);
@@ -63,23 +63,19 @@ pub(super) fn lex_block_comment(
     mark_token(token_start, kinds, s, end, TokenKind::BlockComment, cpu);
 
     let body = comment_body(src.bytes(), s as u32, end as u32, true, cpu);
-    let m = if e < src.len() {
-        let legal = maybe_license && contains_license_or_preserve(body, cpu);
-        let m = comment_content_at(src, s, body, true, legal, cpu);
-        debug_assert_eq!(
-            m,
-            comment_content_exact(body, true, cpu),
-            "BCOM content fused != exact at {s}"
-        );
-        debug_assert_eq!(saw_nl, has_nl_cr(body, cpu), "BCOM saw_nl != exact at {s}");
-        m
-    } else {
-        saw_nl = has_nl_cr(body, cpu);
-        comment_content_exact(body, true, cpu)
-    };
+    let legal = maybe_license && has_license_or_preserve(src, s + 2, body.len(), cpu);
+    let m = comment_content_at(src, s, body, true, legal, cpu);
+    debug_assert_eq!(
+        m,
+        comment_content_exact(body, true, cpu),
+        "BCOM content fused != exact at {s}"
+    );
 
-    let comment_kind =
-        if saw_nl { CommentKind::MultiLineBlock } else { CommentKind::SingleLineBlock };
+    let comment_kind = if has_newline(src, s + 2, body.len(), cpu) {
+        CommentKind::MultiLineBlock
+    } else {
+        CommentKind::SingleLineBlock
+    };
 
     let followed_by_newline = newline_after(src, end, cpu);
     push_comment_record(
@@ -299,6 +295,28 @@ fn contains_license_or_preserve(hay: &[u8], _cpu: impl Cpu) -> bool {
     })
 }
 
+/// [`contains_license_or_preserve`] for the len bytes of src from start on.
+#[cpu_multiversion]
+#[inline(never)]
+fn has_license_or_preserve(src: Source, start: usize, len: usize, cpu: impl Cpu) -> bool {
+    let end = start + len;
+    let mut i = start;
+    while i + 8 < end {
+        let mut marks = hits64(src.window(i), &const { ByteSet::new([]) }, [b'@'], cpu)
+            & hits64(src.window(i + 3), &LICENSE_MARKS, [], cpu);
+        while marks != 0 {
+            let at = i + marks.trailing_zeros() as usize;
+            marks &= marks - 1;
+            let tag = src.window::<9>(at);
+            if at + 8 < end && (tag.starts_with(b"@license") || tag == b"@preserve") {
+                return true;
+            }
+        }
+        i += 64;
+    }
+    false
+}
+
 /// [`comment_content`] of the comment at s, without its checks for nearly every comment.
 #[cpu_multiversion]
 #[inline(always)]
@@ -315,8 +333,14 @@ fn comment_content_at(
     }
     // This may read past a comment under 4 bytes, which at worst takes the slower path.
     let text = src.u32_at(s + 2 + usize::from(src[s + 2] == b' '));
-    let first = text as u8;
-    if PLAIN_FIRST_BYTES[first as usize] && ANNOTATIONS[(first & 0x0f) as usize] != text {
+    let [first, second, ..] = text.to_le_bytes();
+    let is_plain = if PLAIN_FIRST_BYTES[first as usize] {
+        ANNOTATIONS[(first & 0x0f) as usize] != text
+    } else {
+        // Like `@ts-ignore` and `# sourceMappingURL`, but not `@__PURE__`, `@vite` or `@license`.
+        matches!(first, b'@' | b'#') && !matches!(second, b'_' | b'v' | b'l' | b'p')
+    };
+    if is_plain {
         return if legal { CommentContent::Legal } else { CommentContent::None };
     }
     comment_content(body, is_block, legal, cpu)
@@ -480,9 +504,17 @@ fn is_coverage_ignore_file(source: &[u8], cpu: impl Cpu) -> bool {
         || starts_with_directive(source, b"istanbul ignore file", cpu)
 }
 
+/// Whether there is a LF or CR in the len bytes from i on.
 #[cpu_multiversion]
-fn has_nl_cr(bytes: &[u8], _cpu: impl Cpu) -> bool {
-    bytes.iter().any(|&b| b == b'\n' || b == b'\r')
+#[inline(always)]
+fn has_newline(src: Source, i: usize, len: usize, cpu: impl Cpu) -> bool {
+    // Nearly every comment with a newline has one early on.
+    let newline = len_before64(src.window(i), &NEWLINES, [], cpu);
+    if newline == 64 && len > 64 {
+        let end = i + len;
+        return find_set(src.until(end), i + 64, &NEWLINES, [], cpu) < end;
+    }
+    newline < len
 }
 
 #[cpu_multiversion]

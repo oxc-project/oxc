@@ -8,7 +8,7 @@ mod simd128;
 #[cfg(test)]
 mod tests;
 
-pub(super) use avx2::in_set_avx2;
+pub(super) use {avx2::in_set_avx2, neon::in_set_neon, simd128::in_set_simd128};
 
 use avx2::{bracket_bits_avx2, find_avx2, hits32_avx2};
 use generic::{

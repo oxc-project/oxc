@@ -9,42 +9,34 @@ use crate::pipeline::{
 use super::common::LICENSE_MARKS;
 
 #[cpu_version(Avx2)]
-pub fn scan_block_comment_avx2(src: Source, mut i: usize, cpu: Avx2) -> (usize, bool, bool) {
-    let n = src.len();
-    let mut newlines = Vec256::zero(cpu);
-    let mut licenses = Vec256::zero(cpu);
-    // Up to n - 3, the last of these windows ends inside the padding.
-    while i + 3 <= n {
-        let v0 = Vec256::read_unaligned(src.window(i), cpu);
-        let v1 = Vec256::read_unaligned(src.window(i + 32), cpu);
-        let next0 = Vec256::read_unaligned(src.window(i + 1), cpu);
-        let next1 = Vec256::read_unaligned(src.window(i + 33), cpu);
-        let ends = mask64(v0.eq_u8(b'*') & next0.eq_u8(b'/'), v1.eq_u8(b'*') & next1.eq_u8(b'/'));
-        let (nl0, nl1) = (in_set_avx2(v0, &NEWLINES), in_set_avx2(v1, &NEWLINES));
-        let mark0 = in_set_avx2(Vec256::read_unaligned(src.window(i + 3), cpu), &LICENSE_MARKS);
-        let mark1 = in_set_avx2(Vec256::read_unaligned(src.window(i + 35), cpu), &LICENSE_MARKS);
-        licenses |= (v0.eq_u8(b'@') & mark0) | (v1.eq_u8(b'@') & mark1);
-        if ends != 0 {
-            let j = ends.trailing_zeros() as usize;
-            // A star at or past n is in the padding, so no comment ends in this window.
-            if i + j < n {
-                let inside = mask64(nl0, nl1) & ((1 << j) - 1);
-                return (i + j + 1, inside != 0 || !newlines.is_zero(), !licenses.is_zero());
+#[inline(never)]
+pub fn scan_block_comment_avx2(src: Source, mut i: usize, cpu: Avx2) -> (usize, bool) {
+    let mut marks = Vec256::zero(cpu);
+    // One window for all reads, as each would have a bounds check of its own.
+    while let Some(window) = src.get_window::<67>(i) {
+        let read = |at: usize| Vec256::read_unaligned(window[at..].first_chunk().unwrap(), cpu);
+        let (v0, v1) = (read(0), read(32));
+        marks |= v0.eq_u8(b'@') & in_set_avx2(read(3), &LICENSE_MARKS);
+        marks |= v1.eq_u8(b'@') & in_set_avx2(read(35), &LICENSE_MARKS);
+        let ends0 = v0.eq_u8(b'*') & read(1).eq_u8(b'/');
+        let ends1 = v1.eq_u8(b'*') & read(33).eq_u8(b'/');
+        if !(ends0 | ends1).is_zero() {
+            let star = i + mask64(ends0, ends1).trailing_zeros() as usize;
+            // A star past the end of the source is in the padding, so no comment ends here.
+            if star < src.len() {
+                return (star + 1, !marks.is_zero());
             }
         }
-        newlines |= nl0 | nl1;
         i += 64;
     }
-    let mut saw_nl = !newlines.is_zero();
-    while i < n {
-        match src[i] {
-            b'*' if src[i + 1] == b'/' => return (i + 1, saw_nl, !licenses.is_zero()),
-            b'\n' | b'\r' => saw_nl = true,
-            _ => {}
+    // There is no window for the last two bytes of the source.
+    while i < src.len() {
+        if src[i] == b'*' && src[i + 1] == b'/' {
+            return (i + 1, !marks.is_zero());
         }
         i += 1;
     }
-    (n, saw_nl, !licenses.is_zero())
+    (src.len(), !marks.is_zero())
 }
 
 /// A 0xE2 that isn't LS/PS (typographic punctuation in prose) is cleared from the mask and the
@@ -52,10 +44,11 @@ pub fn scan_block_comment_avx2(src: Source, mut i: usize, cpu: Avx2) -> (usize, 
 #[cpu_version(Avx2)]
 pub fn scan_line_comment_avx2(src: Source, mut i: usize, cpu: Avx2) -> (usize, bool) {
     let n = src.len();
-    let mut license = false;
+    let mut has_at = false;
     while i < n {
-        let v0 = Vec256::read_unaligned(src.window(i), cpu);
-        let v1 = Vec256::read_unaligned(src.window(i + 32), cpu);
+        let (halves, _) = src.window::<64>(i).as_chunks();
+        let v0 = Vec256::read_unaligned(&halves[0], cpu);
+        let v1 = Vec256::read_unaligned(&halves[1], cpu);
         let mut term = mask64(
             in_set_avx2(v0, &NEWLINES) | v0.eq_u8(0xE2),
             in_set_avx2(v1, &NEWLINES) | v1.eq_u8(0xE2),
@@ -72,12 +65,12 @@ pub fn scan_line_comment_avx2(src: Source, mut i: usize, cpu: Avx2) -> (usize, b
                 term &= term - 1; // not LS/PS: clear and keep scanning
                 continue;
             }
-            return (i + t, license || at & ((1 << t) - 1) != 0);
+            return (i + t, has_at || at & ((1 << t) - 1) != 0);
         }
-        license |= at != 0;
+        has_at |= at != 0;
         i += 64;
     }
-    (n, license)
+    (n, has_at)
 }
 
 /// One bit per lane of `lo` then `hi`.
