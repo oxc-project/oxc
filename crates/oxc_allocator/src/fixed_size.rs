@@ -135,6 +135,7 @@ impl Allocator {
     /// * `ptr` must have permission for writes.
     /// * No live references to data in the current chunk before `ptr` can exist.
     pub unsafe fn set_cursor_ptr(&self, ptr: NonNull<u8>) {
+        self.rows.clear();
         // SAFETY: Caller guarantees `Allocator` has at least 1 allocated chunk, and `ptr` is valid
         unsafe { self.arena().set_cursor_ptr(ptr) };
     }

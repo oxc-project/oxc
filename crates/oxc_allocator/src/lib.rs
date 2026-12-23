@@ -51,6 +51,7 @@ pub mod hash_set;
 #[cfg(feature = "pool")]
 mod pool;
 mod replace_with;
+mod rows;
 mod string_builder;
 mod take_in;
 #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
@@ -69,7 +70,7 @@ pub use address::{Address, GetAddress, UnstableAddress};
 pub use allocator::Allocator;
 #[cfg(feature = "bitset")]
 pub use bitset::BitSet;
-pub use boxed::{Box, Box as ArenaBox};
+pub use boxed::{Box, Box as ArenaBox, Box as ArenaRow, RowId};
 pub use clone_in::{CloneIn, CloneInOptions, CloneInSemanticIds};
 pub use convert::{FromIn, IntoIn};
 pub use hash_map::{HashMap, HashMap as ArenaHashMap};
