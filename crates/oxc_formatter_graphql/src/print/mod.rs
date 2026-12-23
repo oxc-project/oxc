@@ -73,6 +73,16 @@ fn flush_trailing_before_literal_break(prev_end: u32, f: &mut GraphqlFormatter<'
     flush_trailing_comment_before_break(upper, f);
 }
 
+/// Leading comments of a literal without a node (a union's `|`, a definition's keyword), written before it:
+/// the line after an own-line comment still starts with the literal.
+fn flush_leading_before_literal(prev_end: u32, f: &mut GraphqlFormatter<'_, '_>) {
+    if f.context().comments().peek().is_none() {
+        return;
+    }
+    let upper = span::next_token_start_after(&f.context().source_text(), prev_end);
+    flush_leading_comments(upper, f);
+}
+
 /// How consecutive sequence items are separated.
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum SeparatorKind {
