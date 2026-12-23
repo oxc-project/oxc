@@ -5,15 +5,10 @@ use oxc_span::Span;
 
 use crate::token::{TRIVIA_MAX, TRIVIA_MIN, tk};
 
-use crate::pipeline::{
-    bitmap::Bitmap,
-    chunk::{LANE_BITS, mm32, mm64},
-    kinds::Kinds,
-    lanes::Lanes,
-};
+use crate::pipeline::{bitmap::Bitmap, chunk::LANE_BITS, kinds::Kinds};
 
 use super::{
-    common::{BCOMPACT, SPAN_COMPACT, emit_value, invalid_diags},
+    common::{BCOMPACT, SPAN_COMPACT},
     generic::build_spans_generic,
     pair_luts::{PairLuts, get_pair_luts},
 };
@@ -210,63 +205,4 @@ unsafe fn compact_spans(dst: *mut u64, pos: *const u32, mask: usize, cpu: Neon) 
         window.shuffle_u8s(lo.read(cpu)).store_unaligned(dst.cast::<u8>());
         window.shuffle_u8s(hi.read(cpu)).store_unaligned(dst.add(2).cast::<u8>());
     }
-}
-
-#[cpu_version(Neon)]
-pub(super) fn lanes_post_neon(
-    src: &[u8],
-    kinds: &[u8],
-    spans: &[Span],
-    src_len: u32,
-    lanes: &mut Lanes,
-    cpu: Neon,
-) {
-    // `tk!(Invalid)` is the byte-class default for stray/control bytes and
-    // reaches the output as a 1-byte token. Track "any seen" alongside the
-    // value sweep; localize cold.
-    let m = kinds.len();
-    let spans = &spans[..m];
-    let mut inv = Vec128::zero(cpu);
-    let mut i = 0usize;
-    while i + 64 <= m {
-        let v0 = Vec128::read_unaligned(kinds[i..].first_chunk::<16>().unwrap(), cpu);
-        let v1 = Vec128::read_unaligned(kinds[i + 16..].first_chunk::<16>().unwrap(), cpu);
-        let v2 = Vec128::read_unaligned(kinds[i + 32..].first_chunk::<16>().unwrap(), cpu);
-        let v3 = Vec128::read_unaligned(kinds[i + 48..].first_chunk::<16>().unwrap(), cpu);
-        inv |= (v0.eq_u8(tk!(Invalid)) | v1.eq_u8(tk!(Invalid)))
-            | (v2.eq_u8(tk!(Invalid)) | v3.eq_u8(tk!(Invalid)));
-        let mut mask = mm64(hits(v0), hits(v1), hits(v2), hits(v3));
-        while mask != 0 {
-            emit_value(src, kinds, spans, i + mask.trailing_zeros() as usize, lanes, cpu);
-            mask &= mask - 1;
-        }
-        i += 64;
-    }
-    let mut inv_dirty = !inv.is_zero();
-    while i < m {
-        // The last kinds, padded with Eof, which is neither a value nor invalid.
-        let mut tail = [tk!(Eof); 32];
-        let rem = (m - i).min(32);
-        tail[..rem].copy_from_slice(&kinds[i..i + rem]);
-        let v0 = Vec128::read_unaligned(tail.first_chunk::<16>().unwrap(), cpu);
-        let v1 = Vec128::read_unaligned(tail.last_chunk::<16>().unwrap(), cpu);
-        let mut mask = mm32(hits(v0), hits(v1));
-        inv_dirty |= mm32(v0.eq_u8(tk!(Invalid)), v1.eq_u8(tk!(Invalid))) != 0;
-        while mask != 0 {
-            emit_value(src, kinds, spans, i + mask.trailing_zeros() as usize, lanes, cpu);
-            mask &= mask - 1;
-        }
-        i += 32;
-    }
-    if inv_dirty {
-        invalid_diags(src, kinds, spans, src_len, lanes);
-    }
-}
-
-/// Get a mask of the bytes of `v` which are token kinds that [`emit_value`] handles.
-#[cpu_version(Neon)]
-#[inline(always)]
-fn hits(v: Vec128<Neon>) -> Vec128<Neon> {
-    (v.eq_u8(tk!(Number)) | v.eq_u8(tk!(BigInt)))
-        | (v.eq_u8(tk!(IdentEscaped)) | v.eq_u8(tk!(PrivateIdentEscaped)))
 }
