@@ -533,10 +533,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                         // a = b + // c
                         // d;
                         // ```
-                        if f.comments().comment_may_wait()
-                            && f.comments().line_comment_of_may_wait(
-                                binary_like_expression.left().span().start,
-                            )
+                        if f.comments()
+                            .line_comment_of_may_wait(binary_like_expression.left().span().start)
                         {
                             write!(f, line_suffix_boundary());
                             f.context_mut().comments_mut().set_comment_may_wait(false);

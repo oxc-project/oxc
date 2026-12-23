@@ -518,7 +518,7 @@ pub fn outer_leading_comments_len(
 /// - a leftmost descendant's parentheses are included in the span (`(a).b ?? c` spans from `(`),
 ///   so a pure-trivia gap means the cast parenthesis at the span start belongs to a descendant
 ///   and closes inside the node, the cast binds inner.
-pub enum CastCommentGap {
+enum CastCommentGap {
     /// Only whitespace and comments: the node's extent starts at the cast parenthesis.
     Trivia,
     /// Only `(`s, whitespace, and comments: the parentheses wrap the node.
@@ -529,7 +529,7 @@ pub enum CastCommentGap {
 
 /// Classifies the source between a cast comment end (`start`) and the node start (`end`).
 /// Comments in the gap are skipped via their known spans (printed or not, the bytes are the same).
-pub fn classify_cast_comment_gap(start: u32, end: u32, f: &JsFormatter<'_, '_>) -> CastCommentGap {
+fn classify_cast_comment_gap(start: u32, end: u32, f: &JsFormatter<'_, '_>) -> CastCommentGap {
     let source = f.source_text();
     let comments = f.context().comments().all_comments_in_range(start, end);
 

@@ -118,6 +118,7 @@ use oxc_formatter_core::SourceText;
 use oxc_span::{GetSpan, Span};
 
 use super::trivia::is_jsdoc_comment;
+use crate::utils::typecast::is_inline_block;
 
 /// Saved comment cursor state for [`Comments::snapshot`] / [`Comments::restore`].
 #[derive(Clone, Copy)]
@@ -125,7 +126,7 @@ pub struct CommentSnapshot {
     printed_count: usize,
     last_handled_type_cast_comment: usize,
     type_cast_node_span: Span,
-    operator_suppressed_start: Option<u32>,
+    carried_suppression_start: Option<u32>,
     comment_may_wait: bool,
     view_limit: Option<usize>,
 }
@@ -150,7 +151,7 @@ pub struct Comments<'a> {
     last_handled_type_cast_comment: usize,
     type_cast_node_span: Span,
     /// See [`Self::carry_suppression`].
-    operator_suppressed_start: Option<u32>,
+    carried_suppression_start: Option<u32>,
     /// See [`Self::comment_may_wait`].
     comment_may_wait: bool,
     /// Optional limit for the unprinted_comments view.
@@ -170,7 +171,7 @@ impl<'a> Comments<'a> {
             printed_count: 0,
             last_handled_type_cast_comment: 0,
             type_cast_node_span: Span::default(),
-            operator_suppressed_start: None,
+            carried_suppression_start: None,
             comment_may_wait: false,
             view_limit: None,
         }
@@ -267,7 +268,7 @@ impl<'a> Comments<'a> {
             printed_count: self.printed_count,
             last_handled_type_cast_comment: self.last_handled_type_cast_comment,
             type_cast_node_span: self.type_cast_node_span,
-            operator_suppressed_start: self.operator_suppressed_start,
+            carried_suppression_start: self.carried_suppression_start,
             comment_may_wait: self.comment_may_wait,
             view_limit: self.view_limit,
         }
@@ -298,7 +299,7 @@ impl<'a> Comments<'a> {
         self.printed_count = snapshot.printed_count;
         self.last_handled_type_cast_comment = snapshot.last_handled_type_cast_comment;
         self.type_cast_node_span = snapshot.type_cast_node_span;
-        self.operator_suppressed_start = snapshot.operator_suppressed_start;
+        self.carried_suppression_start = snapshot.carried_suppression_start;
         self.comment_may_wait = snapshot.comment_may_wait;
         self.view_limit = snapshot.view_limit;
     }
@@ -649,6 +650,13 @@ impl<'a> Comments<'a> {
         self.comments_before_iter(start).any(Comment::followed_by_newline)
     }
 
+    /// Whether the first comment before `start` is alone on its line.
+    pub fn starts_with_comment_line(&self, start: u32) -> bool {
+        self.comments_before_iter(start)
+            .next()
+            .is_some_and(|comment| comment.preceded_by_newline() && comment.followed_by_newline())
+    }
+
     /// The last printed comment when it is a line comment starting after `pos`:
     /// a pending `line_suffix` the printer flushes past an operator.
     /// ```ts
@@ -678,9 +686,9 @@ impl<'a> Comments<'a> {
     }
 
     /// Checks if the node has a suppression comment:
-    /// an unprinted one before it, or the one its operator's line printed ([`Self::carry_suppression`]).
+    /// an unprinted one before it, or one already printed in its place ([`Self::carry_suppression`]).
     pub fn is_suppressed(&self, start: u32) -> bool {
-        self.operator_suppressed_start == Some(start)
+        self.carried_suppression_start == Some(start)
             || self.comments_before_iter(start).any(|comment| self.is_suppression_comment(comment))
     }
 
@@ -700,7 +708,7 @@ impl<'a> Comments<'a> {
     /// its descendants are not visited after the verbatim print, and a re-format of the same node must answer the same.
     pub fn carry_suppression(&mut self, comments: &[Comment], start: u32) {
         if comments.iter().any(|comment| self.is_suppression_comment(comment)) {
-            self.operator_suppressed_start = Some(start);
+            self.carried_suppression_start = Some(start);
         }
     }
 
@@ -727,7 +735,7 @@ impl<'a> Comments<'a> {
     ///   - none leads it, none is in it
     ///   - its trailing pass only claims comments that end in the parent ([`Self::get_trailing_comments`])
     /// - nothing suppresses it ([`Self::is_span_suppressed`])
-    ///   - no unprinted comment ends before it, so only the operator's mark is left of [`Self::is_suppressed`]
+    ///   - no unprinted comment ends before it, so only the carried mark is left of [`Self::is_suppressed`]
     /// - if it `can_be_cast_target`, no printed type cast comment makes it one ([`Self::printed_type_cast_comment_before`])
     ///
     /// Every comment the node's `write` prints is after these, so its trailing pass would still find none.
@@ -744,7 +752,7 @@ impl<'a> Comments<'a> {
             next.span.end > span.end
                 && next.span.end > enclosing_span().end
                 && !self.has_trailing_suppression_comment(span.end)
-        }) && self.operator_suppressed_start != Some(span.start)
+        }) && self.carried_suppression_start != Some(span.start)
             && !(can_be_cast_target && self.printed_type_cast_comment_before(span.start).is_some());
         debug_assert!(
             !quiet
@@ -773,14 +781,31 @@ impl<'a> Comments<'a> {
     /// parentheses added there would turn it from an annotation into a cast.
     pub fn is_right_behind_type_cast_comment(&self, start: u32) -> bool {
         self.source_text.previous_non_whitespace_byte(start) == Some(b'/')
-            && self.all_comments_before(start).last().is_some_and(|comment| {
-                self.is_right_before(comment, start) && self.is_type_cast_comment(comment)
-            })
+            && self
+                .comment_run_before(self.all_comments_before(start), start)
+                .last()
+                .is_some_and(|comment| self.is_type_cast_comment(comment))
     }
 
-    /// Whether only whitespace is between `comment` and `pos`.
-    fn is_right_before(&self, comment: &Comment, pos: u32) -> bool {
-        self.source_text.all_bytes_match(comment.span.end, pos, |b| b.is_ascii_whitespace())
+    /// The first of the same-line block comments right before `pos`, with only whitespace in between.
+    pub fn inline_block_run_start(&self, pos: u32) -> Option<u32> {
+        // Asked for most nodes in parens
+        if self.source_text.previous_non_whitespace_byte(pos) != Some(b'/') {
+            return None;
+        }
+        self.comment_run_before(self.all_comments_before(pos), pos)
+            .iter()
+            .rev()
+            .take_while(|comment| is_inline_block(comment))
+            .last()
+            .map(|comment| comment.span.start)
+    }
+
+    /// Whether only `(`s, whitespace and comments are between `start` and `end`.
+    pub fn is_only_parens_between(&self, start: u32, end: u32) -> bool {
+        gap_segments(self.all_comments_in_range(start, end), start, end).all(|(from, to)| {
+            self.source_text.all_bytes_match(from, to, |b| b.is_ascii_whitespace() || b == b'(')
+        })
     }
 
     /// Whether a leading comment or one trailing the node's end suppresses it
@@ -800,7 +825,7 @@ impl<'a> Comments<'a> {
     ) -> bool {
         // The common case, every statement pays this check
         if self.unprinted_comments().is_empty()
-            && self.operator_suppressed_start != Some(span.start)
+            && self.carried_suppression_start != Some(span.start)
         {
             return false;
         }
@@ -958,18 +983,9 @@ impl<'a> Comments<'a> {
     /// The first binding comment of the run at the end of `comments` with only whitespace up to `start`:
     /// others may follow it (`/* @__PURE__ */ /* c */ a()`).
     fn binding_comment_index(&self, comments: &[Comment], start: u32) -> Option<usize> {
-        let mut gap_end = start;
-        let mut binding = None;
-        for (index, comment) in comments.iter().enumerate().rev() {
-            if !self.is_right_before(comment, gap_end) {
-                break;
-            }
-            if self.is_binding_comment(comment) {
-                binding = Some(index);
-            }
-            gap_end = comment.span.start;
-        }
-        binding
+        let run = self.comment_run_before(comments, start);
+        let index = run.iter().position(|comment| self.is_binding_comment(comment))?;
+        Some(comments.len() - run.len() + index)
     }
 
     /// A pure annotation, applied by the parser or not
@@ -986,15 +1002,9 @@ impl<'a> Comments<'a> {
     }
 
     #[cold]
-    fn pure_comment_run_ends_at(&self, mut pos: u32) -> bool {
-        self.all_comments_before(pos)
+    fn pure_comment_run_ends_at(&self, pos: u32) -> bool {
+        self.comment_run_before(self.all_comments_before(pos), pos)
             .iter()
-            .rev()
-            .take_while(|comment| {
-                let is_right_before = self.is_right_before(comment, pos);
-                pos = comment.span.start;
-                is_right_before
-            })
             .any(Self::is_pure_comment)
     }
 
@@ -1014,10 +1024,7 @@ impl<'a> Comments<'a> {
         if !Self::is_annotation_comment(comment) {
             return self.is_type_cast_comment(comment);
         }
-        let end = comment.span.end;
-        gap_segments(self.all_comments_in_range(end, start), end, start).all(|(from, to)| {
-            self.source_text.all_bytes_match(from, to, |b| b.is_ascii_whitespace() || b == b'(')
-        })
+        self.is_only_parens_between(comment.span.end, start)
     }
 
     /// Whether a comment before `pos` binds to what follows it there.
@@ -1100,6 +1107,22 @@ impl<'a> Comments<'a> {
             cursor = comment.span.end;
         }
         &comments[..count]
+    }
+
+    /// The run of comments before `pos` separated only by whitespace (a suffix of `comments`).
+    fn comment_run_before<'c>(&self, comments: &'c [Comment], mut pos: u32) -> &'c [Comment] {
+        let count = comments
+            .iter()
+            .rev()
+            .take_while(|comment| {
+                let is_right_before =
+                    self.source_text
+                        .all_bytes_match(comment.span.end, pos, |b| b.is_ascii_whitespace());
+                pos = comment.span.start;
+                is_right_before
+            })
+            .count();
+        &comments[comments.len() - count..]
     }
 }
 

@@ -137,22 +137,11 @@ pub fn write_node_with_terminator<'a, T>(
 ///
 /// Returns whether it did.
 pub fn write_break_before_own_line_comment(start: u32, f: &mut JsFormatter<'_, '_>) -> bool {
-    let is_own_line = f
-        .comments()
-        .comments_before_iter(start)
-        .next()
-        .is_some_and(|comment| comment.preceded_by_newline() && comment.followed_by_newline());
+    let is_own_line = f.comments().starts_with_comment_line(start);
     if is_own_line {
         write!(f, hard_line_break());
     }
     is_own_line
-}
-
-/// [`write_break_before_own_line_comment`], or a space for any other comment before a type annotation's `:`.
-pub fn write_gap_before_annotation(start: u32, f: &mut JsFormatter<'_, '_>) {
-    if !write_break_before_own_line_comment(start, f) && f.comments().has_comment_before(start) {
-        write!(f, space());
-    }
 }
 
 /// Writes a space and `right` behind an operator or a keyword already written (`is`, an import's `=`),

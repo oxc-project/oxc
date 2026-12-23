@@ -326,14 +326,6 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, JSXAtt
     }
 }
 
-/// Whether a comment alone on its line is behind an attribute's `=`: it stays so, the value below it.
-fn has_comment_line_before_value(value_start: u32, f: &JsFormatter<'_, '_>) -> bool {
-    f.comments()
-        .comments_before_iter(value_start)
-        .next()
-        .is_some_and(|comment| comment.preceded_by_newline() && comment.followed_by_newline())
-}
-
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXAttribute<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         // The host's attribute JSX cannot read (Astro's `@click="a"`, `{a}`)
@@ -357,7 +349,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXAttribute<'a>> {
             write!(f, "=");
             let value_start = value.span().start;
             // Behind a line comment before the `=`, the ones behind it start a line too
-            if has_comment_line_before_value(value_start, f)
+            if f.comments().starts_with_comment_line(value_start)
                 || (f.comments().has_comment_before(value_start)
                     && f.comments().line_comment_of_may_wait(self.span.start))
             {

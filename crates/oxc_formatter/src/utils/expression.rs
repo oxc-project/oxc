@@ -13,7 +13,7 @@ use crate::{
     parentheses::{NeedsParentheses, is_parenthesized_in_source},
     utils::{
         format_node_without_trailing_comments::format_content_without_comments_after,
-        typecast::{CastCommentGap, classify_cast_comment_gap, is_inline_block},
+        typecast::is_inline_block,
     },
     write,
 };
@@ -290,7 +290,7 @@ pub fn left_edge_comments_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_,
 /// before the first same-line block comment inside a source pair that `node` or a node starting it re-prints
 /// (it stays inside, as one at the right edge does, DIVERGENCES.md#kept-paren-comment-position), or at the leftmost leaf.
 /// The span's start without a comment up to there.
-pub fn left_edge_outer_end<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> u32 {
+fn left_edge_outer_end<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> u32 {
     let start = node.span().start;
     if !may_have_left_edge_comment(start, f) {
         return start;
@@ -347,18 +347,9 @@ pub fn own_kept_paren_comment_start(
     parent: &AstNodes<'_, '_>,
     f: &JsFormatter<'_, '_>,
 ) -> Option<u32> {
-    let mut start = span.start;
-    for comment in f.comments().all_comments_before(span.start).iter().rev() {
-        if !is_inline_block(comment)
-            || !f
-                .source_text()
-                .all_bytes_match(comment.span.end, start, |b| b.is_ascii_whitespace())
-        {
-            break;
-        }
-        start = comment.span.start;
-    }
-    (start < span.start && is_parenthesized_in_source(span, parent, f)).then_some(start)
+    f.comments()
+        .inline_block_run_start(span.start)
+        .filter(|_| is_parenthesized_in_source(span, parent, f))
 }
 
 /// [left_edge_outer_end] for a parent asking before the node prints: those in the node's own source pair, before its span,
@@ -441,7 +432,7 @@ pub fn left_edge_leaf_start(node: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) ->
     let mut left = LeftSide::of(node, false);
     while let Some(side) = left {
         let span = side.span();
-        if matches!(classify_cast_comment_gap(leaf_start, span.start, f), CastCommentGap::Code) {
+        if !comments.is_only_parens_between(leaf_start, span.start) {
             break;
         }
         leaf_start = span.start;
