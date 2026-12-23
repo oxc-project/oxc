@@ -73,8 +73,8 @@ enum JsxFrameKind {
 
 /// JSX-aware carve: JS, tag and text modes over one stack of open frames.
 #[cpu_multiversion]
-pub(super) fn carve_jsx(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
-    let LexState { lanes, disambiguate, jsx_stack, diag_suppress, .. } = state;
+pub(super) fn carve_jsx(lex: Lex, state: &mut LexState, lanes: &mut Lanes, cpu: impl Cpu) {
+    let LexState { disambiguate, jsx_stack, diag_suppress, .. } = state;
     jsx_stack.clear();
     let mut carve = JsxCarve {
         lex,

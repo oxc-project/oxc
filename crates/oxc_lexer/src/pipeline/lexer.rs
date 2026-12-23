@@ -1,14 +1,6 @@
-use std::mem;
-
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
-use oxc_span::Span;
 
-use crate::{
-    PAD,
-    options::LexOptions,
-    token::{TokenKind, kind_bytes},
-    tokens::Tokens,
-};
+use crate::{PAD, options::LexOptions, token::kind_bytes, tokens::Tokens};
 
 use crate::pipeline::{
     bitmap::SPARE_BLOCKS,
@@ -18,6 +10,7 @@ use crate::pipeline::{
     compress::{Stage, compress, lanes_post},
     kinds::Kinds,
     lex::{Lex, LexState},
+    masks::Batch,
     misc::{misc_post, misc_pre, retain_code_whitespace},
     planes::OwnedPlanes,
     source::Source,
@@ -26,6 +19,7 @@ use crate::pipeline::{
 pub struct Lexer {
     planes: OwnedPlanes,
     stage: Box<Stage>,
+    batch: Box<Batch>,
     pub(super) state: LexState,
     cpu: DynCpu,
 }
@@ -58,6 +52,7 @@ impl Lexer {
         Lexer {
             planes: OwnedPlanes::default(),
             stage: Box::new(Stage::new()),
+            batch: Box::new(Batch::new()),
             state: LexState::new(cpu),
             cpu,
         }
@@ -77,20 +72,15 @@ impl Lexer {
             "lexer: src must have >= {PAD} bytes of padding past len {n}"
         );
         let src = Source::new(src, n);
-        // Lend the caller's lane buffers to the stages, so they fill them in place.
-        self.state.begin(mem::take(&mut tokens.lanes), src.len(), &options, self.cpu);
         // A script that hides itself from browsers without JavaScript starts with `<!--`.
-        self.state.html_comments = src.bytes().trim_ascii_start().starts_with(b"<!--");
-        let (kinds, spans) = (&mut tokens.kinds, &mut tokens.spans);
-        let count = self.lex_raw(src, kinds, spans, options, self.cpu).unwrap_or_else(|| {
-            // Coalesce met an HTML-like comment that carve didn't look for.
-            let lanes = mem::take(&mut self.state.lanes);
-            self.state.begin(lanes, src.len(), &options, self.cpu);
-            self.state.html_comments = true;
-            self.lex_raw(src, kinds, spans, options, self.cpu).unwrap()
-        });
-        tokens.lanes =
-            self.state.finish(src.bytes(), &tokens.kinds[..count], &tokens.spans[..count]);
+        let html_comments = src.bytes().trim_ascii_start().starts_with(b"<!--");
+        let count =
+            self.lex_raw(src, options, html_comments, tokens, self.cpu).unwrap_or_else(|| {
+                // Coalesce met an HTML-like comment that carve didn't look for.
+                self.lex_raw(src, options, true, tokens, self.cpu).unwrap()
+            });
+        let Tokens { kinds, spans, lanes } = tokens;
+        self.state.finish(src.bytes(), &kinds[..count], &spans[..count], lanes);
     }
 
     /// Returns the number of tokens, or None if carve has to look for HTML-like comments after all.
@@ -98,35 +88,38 @@ impl Lexer {
     fn lex_raw(
         &mut self,
         src: Source,
-        out_kinds: &mut Vec<TokenKind>,
-        out_spans: &mut Vec<Span>,
         options: LexOptions,
+        html_comments: bool,
+        tokens: &mut Tokens,
         cpu: impl Cpu,
     ) -> Option<usize> {
-        self.planes.ensure_capacity(src.block_count() + SPARE_BLOCKS, cpu);
-        classify(src, &options, self.planes.as_planes(cpu), cpu);
+        let Self { planes, state, stage, batch, .. } = self;
+        let Tokens { kinds: out_kinds, spans: out_spans, lanes } = tokens;
+        lanes.clear(cpu);
+        state.begin(src.len(), &options, html_comments, cpu);
+        planes.ensure_capacity(src.block_count() + SPARE_BLOCKS, cpu);
+        classify(src, &options, planes.as_planes(cpu), cpu);
 
-        let (bitmaps, kinds) = self.planes.as_bitmaps_and_kinds(cpu);
+        let (bitmaps, kinds) = planes.as_bitmaps_and_kinds(cpu);
         // SAFETY: zeroed is Eof, and classify and the stages write only declared kinds.
         let kinds = unsafe { Kinds::new(kinds) };
         let lex = Lex { src, bitmaps: &bitmaps, kinds, options: &options };
         if src.len() == 0 {
-            return Some(compress(lex, &mut self.stage, out_kinds, out_spans, cpu));
+            return Some(compress(lex, stage, out_kinds, out_spans, cpu));
         }
-        let escaped_ident_count = misc_pre(lex, &mut self.state, cpu);
-        carve(lex, &mut self.state, cpu);
-        coalesce(lex, &mut self.state, cpu);
-        if self.state.disambiguate.html_comment_met && !self.state.html_comments && !options.jsx {
+        let escaped_ident_count = misc_pre(lex, state, lanes, cpu);
+        carve(lex, state, lanes, cpu);
+        coalesce(lex, state, lanes, batch, cpu);
+        if state.disambiguate.html_comment_met && !html_comments && !options.jsx {
             return None;
         }
         misc_post(lex, escaped_ident_count, cpu);
-        if !self.state.lanes.irregular_whitespaces.is_empty() {
-            let spans = &mut self.state.lanes.irregular_whitespaces;
-            retain_code_whitespace(bitmaps.token_start, kinds, spans);
+        if !lanes.irregular_whitespaces.is_empty() {
+            retain_code_whitespace(bitmaps.token_start, kinds, &mut lanes.irregular_whitespaces);
         }
-        let count = compress(lex, &mut self.stage, out_kinds, out_spans, cpu);
+        let count = compress(lex, stage, out_kinds, out_spans, cpu);
         let (values, spans) = (kind_bytes(&out_kinds[..count]), &out_spans[..count]);
-        lanes_post(src.padded(), values, spans, src.len() as u32, &mut self.state.lanes, cpu);
+        lanes_post(src.padded(), values, spans, src.len() as u32, lanes, batch, cpu);
         Some(count)
     }
 }

@@ -1,8 +1,6 @@
 // Raw kernels: the unsafe fn boundary is the reviewed surface, not each operation inside.
 #![allow(unsafe_op_in_unsafe_fn, clippy::missing_safety_doc, clippy::undocumented_unsafe_blocks)]
 
-use std::cell::Cell;
-
 use oxc_simd::{Cpu, cpu_multiversion, prefetch};
 
 use crate::{error::DiagCode, token::TokenKind};
@@ -15,7 +13,7 @@ use crate::pipeline::{
     kinds::Kinds,
     lanes::Lanes,
     lex::{Lex, LexState},
-    masks::{MaskList, nonzero_masks},
+    masks::{Batch, MaskList, nonzero_masks},
     operators::{OP2_TABLE, OP3_TABLE, opmap_longest},
     scan::scan_number,
 };
@@ -27,7 +25,13 @@ use keywords::{kw_flush, kw_match_word};
 
 #[cpu_multiversion]
 #[inline(never)]
-pub fn coalesce(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
+pub fn coalesce(
+    lex: Lex,
+    state: &mut LexState,
+    lanes: &mut Lanes,
+    batch: &mut Batch,
+    cpu: impl Cpu,
+) {
     let Lex { src, bitmaps, kinds, options } = lex;
     let block_count = src.block_count();
     let lex = Lex { kinds: kinds.first((block_count + 1) * 64), ..lex };
@@ -36,136 +40,103 @@ pub fn coalesce(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
         bitmaps.word.clear_range(src.len(), block_count * 64 - 1, cpu);
     }
     state.disambiguate.restart(cpu);
-    let mut masks = BatchMasks::new();
-    let mut operators = MaskList::new();
-    let mut candidates = MaskList::new();
+    let Batch { masks: [numbers, operators, words], lists: [operator_list, word_list] } = batch;
     let mut before = [0; 2];
     // Where the last number and the last operator end, which may be in the next batch.
     let (mut number_end, mut operator_end) = (0, 0);
     for first in (0..block_count).step_by(KWB) {
         let count = (block_count - first).min(KWB);
+        let rounded = count.next_multiple_of(VECTOR_BLOCKS);
+        // The batch is about to read these lines.
+        for block in first..first + count {
+            prefetch(src.as_ptr().wrapping_add(block * 64), cpu);
+            prefetch(kinds.as_ptr().wrapping_add(block * 64) as *const u8, cpu);
+        }
         // Numbers first: they take their dots and signs, and start the word right after one (`3in`).
-        masks.find_numbers(lex, first, count, cpu);
-        let numbers = &masks.numbers[..count];
-        number_end = glue_numbers(lex, &mut state.lanes, numbers, first, number_end, cpu);
-        masks.find_operators_and_words(bitmaps, first, count, &mut before, cpu);
-        operators.fill(&masks.operators[..count], first, cpu);
-        candidates.fill(&masks.candidates[..count], first, cpu);
-        if !operators.is_empty() {
-            operator_end = fuse_operators(lex, state, &operators, operator_end, cpu);
+        find_numbers(bitmaps, first, rounded, numbers, cpu);
+        number_end = glue_numbers(lex, lanes, &numbers[..count], first, number_end, cpu);
+        find_operators_and_words(bitmaps, first, rounded, &mut before, operators, words, cpu);
+        operator_list.fill(&operators[..count], first, cpu);
+        word_list.fill(&words[..count], first, cpu);
+        if !operator_list.is_empty() {
+            let disambiguate = &mut state.disambiguate;
+            operator_end = fuse_operators(lex, disambiguate, operator_list, operator_end, cpu);
         }
         // SAFETY: the masks only have bits inside the source.
-        unsafe { kw_flush(options.ts, src, bitmaps.word, lex.kinds, &candidates, cpu) };
+        unsafe { kw_flush(options.ts, src, bitmaps.word, lex.kinds, word_list, cpu) };
     }
 }
 
-/// How many blocks the masks are worked out for in one loop, which LLVM turns into vector code.
-const MASK_BLOCKS: usize = 16;
+/// LLVM vectorizes [`find_numbers`] and [`find_operators_and_words`] by this many blocks.
+pub(super) const VECTOR_BLOCKS: usize = 4;
 
-/// What coalesce looks at in a batch, a mask per block. Masks past its blocks hold any bits.
-struct BatchMasks {
-    /// The words which may be a keyword, at their first char.
-    candidates: [u64; KWB],
-    /// The runs of two or more operator chars, at their first char.
-    operators: [u64; KWB],
-    /// Numbers that are more than digits: a bit at the leading dot or the last leading digit.
-    numbers: [u64; KWB],
+/// Find numbers that are more than digits: a bit at the leading dot or the last leading digit.
+#[cpu_multiversion]
+#[inline(never)]
+fn find_numbers(
+    bitmaps: &Bitmaps,
+    first: usize,
+    count: usize,
+    numbers: &mut [u64],
+    _cpu: impl Cpu,
+) {
+    let Bitmaps { token_start, word, digit, dot, .. } = *bitmaps;
+    let next = first + 1;
+    // All as long, so that there are no more bounds checks.
+    let (digits, next_digits) = (digit.blocks(first, count), digit.blocks(next, count));
+    let (words, next_words) = (word.blocks(first, count), word.blocks(next, count));
+    let (dots, next_dots) = (dot.blocks(first, count), dot.blocks(next, count));
+    let starts = token_start.blocks(first, count);
+    let numbers = &mut numbers[..count];
+    for i in 0..count {
+        let (digit, dot, start) = (digits[i].get(), dots[i].get(), starts[i].get());
+        let after = |here: u64, next: u64| (here >> 1) | (next << 63);
+        let digit_after = after(digit, next_digits[i].get());
+        let more_after = after(words[i].get() | dot, next_words[i].get() | next_dots[i].get());
+        // Adding the start of a run of digits carries through all of the run.
+        let leading = digit & !digit.wrapping_add(digit & start);
+        let last_leading = leading & !(digit >> 1);
+        numbers[i] = (last_leading & more_after) | (start & dot & digit_after);
+    }
 }
 
-impl BatchMasks {
-    fn new() -> Self {
-        Self { candidates: [0; KWB], operators: [0; KWB], numbers: [0; KWB] }
+/// Find operator runs and possible keywords. `before` carries op chars and dots across calls.
+#[cpu_multiversion]
+#[inline(never)]
+fn find_operators_and_words(
+    bitmaps: &Bitmaps,
+    first: usize,
+    count: usize,
+    before: &mut [u64; 2],
+    operators: &mut [u64],
+    candidates: &mut [u64],
+    _cpu: impl Cpu,
+) {
+    let Bitmaps { token_start, word, keyword_initial, op_char, dot, .. } = *bitmaps;
+    let next = first + 1;
+    let (words, next_words) = (word.blocks(first, count), word.blocks(next, count));
+    let (ops, next_ops) = (op_char.blocks(first, count), op_char.blocks(next, count));
+    let dots = dot.blocks(first, count);
+    let starts = token_start.blocks(first, count);
+    let initials = keyword_initial.blocks(first, count);
+    let (operators, candidates) = (&mut operators[..count], &mut candidates[..count]);
+    let [mut op_prev, mut dot_prev] = *before;
+    for i in 0..count {
+        let block = BlockMasks {
+            op_prev,
+            op: ops[i].get(),
+            op_next: next_ops[i].get(),
+            dot_prev,
+            dot: dots[i].get(),
+            token_start: starts[i].get(),
+            word: words[i].get(),
+            word_next: next_words[i].get(),
+        };
+        (op_prev, dot_prev) = (block.op, block.dot);
+        candidates[i] = block.keyword_candidates(initials[i].get());
+        operators[i] = block.operator_run_starts();
     }
-
-    /// Find the numbers in the count blocks from first on.
-    #[cpu_multiversion]
-    #[inline(always)]
-    fn find_numbers(&mut self, lex: Lex, first: usize, count: usize, cpu: impl Cpu) {
-        let Lex { src, bitmaps, kinds, .. } = lex;
-        for at in (0..count).step_by(MASK_BLOCKS) {
-            // The batch is about to read these lines.
-            for block in first + at..first + at + MASK_BLOCKS {
-                prefetch(src.as_ptr().wrapping_add(block * 64), cpu);
-                prefetch(kinds.as_ptr().wrapping_add(block * 64) as *const u8, cpu);
-            }
-            let digits: &[Cell<u64>; MASK_BLOCKS + 1] = bitmaps.digit.some_blocks(first + at);
-            let words: &[Cell<u64>; MASK_BLOCKS + 1] = bitmaps.word.some_blocks(first + at);
-            let dots: &[Cell<u64>; MASK_BLOCKS + 1] = bitmaps.dot.some_blocks(first + at);
-            let starts: &[Cell<u64>; MASK_BLOCKS] = bitmaps.token_start.some_blocks(first + at);
-            let numbers: &mut [u64; MASK_BLOCKS] = self.numbers[at..].first_chunk_mut().unwrap();
-            for i in 0..MASK_BLOCKS {
-                let (digit, dot, start) = (digits[i].get(), dots[i].get(), starts[i].get());
-                let after = |here: u64, next: u64| (here >> 1) | (next << 63);
-                let digit_after = after(digit, digits[i + 1].get());
-                let more_after =
-                    after(words[i].get() | dot, words[i + 1].get() | dots[i + 1].get());
-                // Adding the start of a run of digits carries through all of the run.
-                let leading = digit & !digit.wrapping_add(digit & start);
-                let last_leading = leading & !(digit >> 1);
-                numbers[i] = (last_leading & more_after) | (start & dot & digit_after);
-            }
-        }
-    }
-
-    /// Find the operators and words. `before` carries operator chars and dots across calls.
-    #[cpu_multiversion]
-    #[inline(always)]
-    fn find_operators_and_words(
-        &mut self,
-        bitmaps: &Bitmaps,
-        first: usize,
-        count: usize,
-        before: &mut [u64; 2],
-        cpu: impl Cpu,
-    ) {
-        for at in (0..count).step_by(MASK_BLOCKS) {
-            self.find_some_operators_and_words(bitmaps, first + at, at, before, cpu);
-        }
-    }
-
-    #[cpu_multiversion]
-    #[inline(always)]
-    fn find_some_operators_and_words(
-        &mut self,
-        bitmaps: &Bitmaps,
-        first: usize,
-        at: usize,
-        before: &mut [u64; 2],
-        _cpu: impl Cpu,
-    ) {
-        let words: &[Cell<u64>; MASK_BLOCKS + 1] = bitmaps.word.some_blocks(first);
-        let op_chars: &[Cell<u64>; MASK_BLOCKS + 1] = bitmaps.op_char.some_blocks(first);
-        let dots: &[Cell<u64>; MASK_BLOCKS] = bitmaps.dot.some_blocks(first);
-        let starts: &[Cell<u64>; MASK_BLOCKS] = bitmaps.token_start.some_blocks(first);
-        let initials: &[Cell<u64>; MASK_BLOCKS] = bitmaps.keyword_initial.some_blocks(first);
-        // Copies with the block before in front.
-        let mut op = [0; MASK_BLOCKS + 2];
-        let mut dot = [0; MASK_BLOCKS + 1];
-        [op[0], dot[0]] = *before;
-        for i in 0..=MASK_BLOCKS {
-            op[i + 1] = op_chars[i].get();
-        }
-        for i in 0..MASK_BLOCKS {
-            dot[i + 1] = dots[i].get();
-        }
-        *before = [op[MASK_BLOCKS], dot[MASK_BLOCKS]];
-        let candidates: &mut [u64; MASK_BLOCKS] = self.candidates[at..].first_chunk_mut().unwrap();
-        let operators: &mut [u64; MASK_BLOCKS] = self.operators[at..].first_chunk_mut().unwrap();
-        for i in 0..MASK_BLOCKS {
-            let block = BlockMasks {
-                op_prev: op[i],
-                op: op[i + 1],
-                op_next: op[i + 2],
-                dot_prev: dot[i],
-                dot: dot[i + 1],
-                token_start: starts[i].get(),
-                word: words[i].get(),
-                word_next: words[i + 1].get(),
-            };
-            candidates[i] = block.keyword_candidates(initials[i].get());
-            operators[i] = block.operator_run_starts();
-        }
-    }
+    *before = [op_prev, dot_prev];
 }
 
 /// One block's bitmap words, and its neighbours' where a run carries over.
@@ -304,14 +275,13 @@ fn dot_starts_number(lex: Lex, cursor: usize, p: usize, cpu: impl Cpu) -> bool {
 #[inline(never)]
 fn fuse_operators(
     lex: Lex,
-    state: &mut LexState,
+    disambiguate: &mut DisambiguateState,
     operators: &MaskList,
     mut cursor: usize,
     cpu: impl Cpu,
 ) -> usize {
     let Lex { src, bitmaps, kinds, options } = lex;
     let Bitmaps { token_start, op_char, .. } = *bitmaps;
-    let disambiguate = &mut state.disambiguate;
     let is_ts = options.ts;
     for p in operators.positions() {
         if p < cursor {

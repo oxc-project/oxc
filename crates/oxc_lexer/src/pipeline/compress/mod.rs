@@ -68,12 +68,10 @@ pub fn compress(
     let sig_kinds = kind_slots(out_kinds.spare_capacity_mut());
     let w = write_tokens(src.len(), bitmaps.token_start, kinds, stage, spans, sig_kinds, cpu);
     let len = w + SPAN_SENTINELS;
-    let eof = Span::new(src.len() as u32, src.len() as u32);
-    for (span, kind) in spans[w..len].iter_mut().zip(&mut sig_kinds[w..len]) {
-        span.write(eof);
-        kind.write(tk!(Eof));
-    }
-    // SAFETY: write_tokens filled each slot below w with a Kinds byte, and the loop the sentinels.
+    let end = Span::new(src.len() as u32, src.len() as u32);
+    spans[w..len].copy_from_slice(&[MaybeUninit::new(end); SPAN_SENTINELS]);
+    sig_kinds[w..len].copy_from_slice(&[MaybeUninit::new(tk!(Eof)); SPAN_SENTINELS]);
+    // SAFETY: write_tokens filled each slot below w with a Kinds byte, and the sentinels follow.
     unsafe {
         debug_assert_kind_bytes(slice::from_raw_parts(out_kinds.as_ptr().cast::<u8>(), len));
         out_kinds.set_len(len);

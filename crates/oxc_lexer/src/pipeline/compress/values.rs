@@ -6,7 +6,7 @@ use crate::{error::DiagCode, token::tk};
 use crate::pipeline::{
     find::{ByteSet, hits64},
     lanes::Lanes,
-    masks::{LIST_MASKS, MaskList},
+    masks::{Batch, LIST_MASKS},
 };
 
 /// The kinds of the tokens that have a value in the lanes.
@@ -22,6 +22,7 @@ pub fn lanes_post(
     spans: &[Span],
     src_len: u32,
     lanes: &mut Lanes,
+    batch: &mut Batch,
     cpu: impl Cpu,
 ) {
     let spans = &spans[..kinds.len()];
@@ -30,8 +31,7 @@ pub fn lanes_post(
     let mut last = [tk!(Eof); 64];
     last[..rest.len()].copy_from_slice(rest);
     let group_count = kinds.len().div_ceil(64);
-    let mut masks = [0; LIST_MASKS];
-    let mut found = MaskList::new();
+    let Batch { masks: [masks, ..], lists: [found, _] } = batch;
     // `tk!(Invalid)` is the byte-class default for stray/control bytes and
     // reaches the output as a 1-byte token. Track "any seen" alongside the
     // value sweep; localize cold.

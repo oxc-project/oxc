@@ -5,6 +5,7 @@ use oxc_simd::{Cpu, cpu_multiversion};
 use crate::pipeline::{
     bitmap::Bitmaps,
     find::find_set,
+    lanes::Lanes,
     lex::{Lex, LexState},
 };
 
@@ -21,7 +22,7 @@ use super::{
 };
 
 #[cpu_multiversion]
-pub(super) fn carve_js(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
+pub(super) fn carve_js(lex: Lex, state: &mut LexState, lanes: &mut Lanes, cpu: impl Cpu) {
     let Lex { src, bitmaps, kinds, .. } = lex;
     let Bitmaps { token_start, opener, .. } = *bitmaps;
     // Reuse the previous lex's allocation, which matters for small inputs
@@ -29,7 +30,7 @@ pub(super) fn carve_js(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
     subs.clear();
     let mut i = lex_hashbang(src, token_start, kinds, cpu);
     if state.html_comments {
-        i = carve_find::<true>(lex, i, &mut subs, state, cpu);
+        i = carve_find::<true>(lex, i, &mut subs, state, lanes, cpu);
     }
     let mut openers = Openers::new(opener, cpu);
     loop {
@@ -39,14 +40,14 @@ pub(super) fn carve_js(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
         }
         let c = src[s];
         i = match c {
-            b'"' | b'\'' => lex_string(src, token_start, kinds, s, c, &mut state.lanes, cpu),
-            b'/' => lex_slash(lex, s, &mut state.lanes, &mut state.disambiguate, cpu),
+            b'"' | b'\'' => lex_string(src, token_start, kinds, s, c, lanes, cpu),
+            b'/' => lex_slash(lex, s, lanes, &mut state.disambiguate, cpu),
             _ => {
-                let end = subs.lex_template(src, token_start, kinds, s, &mut state.lanes, cpu);
+                let end = subs.lex_template(src, token_start, kinds, s, lanes, cpu);
                 if subs.is_empty() {
                     end
                 } else {
-                    carve_find::<false>(lex, end, &mut subs, state, cpu)
+                    carve_find::<false>(lex, end, &mut subs, state, lanes, cpu)
                 }
             }
         };
@@ -62,11 +63,12 @@ fn carve_find<const HTML: bool>(
     mut i: usize,
     subs: &mut Substitutions,
     state: &mut LexState,
+    lanes: &mut Lanes,
     cpu: impl Cpu,
 ) -> usize {
     let Lex { src, bitmaps, kinds, options } = lex;
     let Bitmaps { token_start, op_char, .. } = *bitmaps;
-    let LexState { lanes, disambiguate, .. } = state;
+    let LexState { disambiguate, .. } = state;
     let module = options.source_type_module;
     while HTML || !subs.is_empty() {
         // HTML close comments only exist in scripts, so modules needn't stop at closing brackets
