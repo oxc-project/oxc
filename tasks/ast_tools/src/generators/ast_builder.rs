@@ -99,7 +99,7 @@ impl Generator for AstBuilderGenerator {
             use std::cell::Cell;
 
             ///@@line_break
-            use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, IntoIn};
+            use oxc_allocator::{ArenaBox, ArenaRow, ArenaVec, GetAllocator, IntoIn};
             use oxc_str::{Ident, JSStr, Str};
             use oxc_syntax::{
                 label::LabelId, node::NodeId, reference::ReferenceId, scope::ScopeId,
@@ -316,17 +316,17 @@ fn generate_builder_methods_for_struct_impl(
         ///@@line_break
         #[doc = #boxed_doc1]
         ///
-        /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+        /// Returns an owning [`ArenaRow`] handle for the new node.
         #[doc = #boxed_doc2]
         #params_docs
         #[inline]
         pub fn #boxed_fn_name #lifetime_param (
             #fn_params, builder: &impl GetAstBuilder<'a>
-        ) -> ArenaBox<'a, Self> {
+        ) -> ArenaRow<'a, Self> {
             let builder = builder.builder();
-            // Allocate via `&Allocator` (not `builder`), so `ArenaBox::new_in` shares a
+            // Allocate via `&Allocator` (not `builder`), so `ArenaRow::new_in` shares a
             // monomorphization with every other `&Allocator`-based allocation
-            ArenaBox::new_in(Self::#new_fn_name(#(#args),*, builder), &builder.allocator())
+            ArenaRow::new_in(Self::#new_fn_name(#(#args),*, builder), &builder.allocator())
         }
     }
 }

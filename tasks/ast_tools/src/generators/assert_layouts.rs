@@ -366,7 +366,7 @@ impl LayoutCalculator<'_> {
     /// All enums in AST are `#[repr(C, u8)]` (if has fields) or `#[repr(u8)]` if fieldless.
     ///
     /// `#[repr(C, u8)]` enums have alignment of highest-aligned variant.
-    /// Size is size of largest variant + alignment of highest-aligned variant.
+    /// The union payload is rounded up to its alignment before adding the tag.
     ///
     /// Fieldless `#[repr(u8)]` enums obey the same rules. Fieldless variants act as size 0, align 1.
     ///
@@ -383,8 +383,8 @@ impl LayoutCalculator<'_> {
         self.process_enum_variants(type_id, &mut state);
         let EnumState { min_discriminant, max_discriminant, mut layout_64, mut layout_32 } = state;
 
-        layout_64.size += layout_64.align;
-        layout_32.size += layout_32.align;
+        layout_64.size = layout_64.size.next_multiple_of(layout_64.align) + layout_64.align;
+        layout_32.size = layout_32.size.next_multiple_of(layout_32.align) + layout_32.align;
 
         // Any unused discriminant values at start of end of the range form a niche.
         // Note: The unused discriminants must be at start or end of range, *not* in the middle.
@@ -469,11 +469,11 @@ impl LayoutCalculator<'_> {
     /// Calculate layout for a `Box`.
     ///
     /// All `Box`es have same layout, regardless of the inner type.
-    /// `Box`es are pointer-sized, with a single niche (like `NonNull`).
+    /// A packed page base followed by a 32-bit row offset. The base has one niche.
     fn calculate_box() -> Layout {
         Layout {
-            layout_64: PlatformLayout::from_size_align_niche(8, 8, Niche::new_pointer(0, 8)),
-            layout_32: PlatformLayout::from_size_align_niche(4, 4, Niche::new_pointer(0, 4)),
+            layout_64: PlatformLayout::from_size_align_niche(12, 4, Niche::new_pointer(0, 8)),
+            layout_32: PlatformLayout::from_size_align_niche(8, 4, Niche::new_pointer(0, 4)),
         }
     }
 

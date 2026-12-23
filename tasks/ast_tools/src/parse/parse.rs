@@ -626,13 +626,15 @@ impl<'c> Parser<'c> {
                 self.options.insert(inner_type_id, type_id);
                 type_id
             }),
-            "Box" | "ArenaBox" => self.boxes.get(&inner_type_id).copied().unwrap_or_else(|| {
-                let name = format!("Box<{}>", self.type_name(inner_type_id));
-                let type_def = TypeDef::Box(BoxDef::new(name, inner_type_id));
-                let type_id = self.create_new_type(type_def);
-                self.boxes.insert(inner_type_id, type_id);
-                type_id
-            }),
+            "Box" | "ArenaBox" | "ArenaRow" => {
+                self.boxes.get(&inner_type_id).copied().unwrap_or_else(|| {
+                    let name = format!("Box<{}>", self.type_name(inner_type_id));
+                    let type_def = TypeDef::Box(BoxDef::new(name, inner_type_id));
+                    let type_id = self.create_new_type(type_def);
+                    self.boxes.insert(inner_type_id, type_id);
+                    type_id
+                })
+            }
             "Vec" | "ArenaVec" => self.vecs.get(&inner_type_id).copied().unwrap_or_else(|| {
                 let name = format!("Vec<{}>", self.type_name(inner_type_id));
                 let type_def = TypeDef::Vec(VecDef::new(name, inner_type_id));

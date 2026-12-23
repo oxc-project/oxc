@@ -17,7 +17,7 @@ const _: () = {
     assert!(offset_of!(RawTransferData, module) == 176);
     assert!(offset_of!(RawTransferData, errors) == 280);
 
-    // Padding: 7 bytes
+    // Padding: 3 bytes
     assert!(size_of::<Error>() == 88);
     assert!(align_of::<Error>() == 8);
     assert!(offset_of!(Error, message) == 0);
@@ -25,7 +25,7 @@ const _: () = {
     assert!(offset_of!(Error, help_message) == 40);
     assert!(offset_of!(Error, codeframe) == 56);
     assert!(offset_of!(Error, code) == 72);
-    assert!(offset_of!(Error, severity) == 80);
+    assert!(offset_of!(Error, severity) == 84);
 
     // Padding: 0 bytes
     assert!(size_of::<ErrorCode>() == 32);
@@ -76,14 +76,14 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(RawTransferData, errors) == 184);
 
     // Padding: 3 bytes
-    assert!(size_of::<Error>() == 48);
+    assert!(size_of::<Error>() == 52);
     assert!(align_of::<Error>() == 4);
     assert!(offset_of!(Error, message) == 0);
     assert!(offset_of!(Error, labels) == 8);
     assert!(offset_of!(Error, help_message) == 24);
     assert!(offset_of!(Error, codeframe) == 32);
     assert!(offset_of!(Error, code) == 40);
-    assert!(offset_of!(Error, severity) == 44);
+    assert!(offset_of!(Error, severity) == 48);
 
     // Padding: 0 bytes
     assert!(size_of::<ErrorCode>() == 16);

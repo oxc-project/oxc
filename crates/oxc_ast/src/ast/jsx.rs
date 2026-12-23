@@ -6,7 +6,9 @@
 
 use std::cell::Cell;
 
-use oxc_allocator::{Box, CloneIn, Dummy, GetAddress, ReplaceWith, TakeIn, UnstableAddress, Vec};
+use oxc_allocator::{
+    ArenaRow, CloneIn, Dummy, GetAddress, ReplaceWith, TakeIn, UnstableAddress, Vec,
+};
 use oxc_ast_macros::ast;
 use oxc_estree::ESTree;
 use oxc_span::{ContentEq, GetSpan, GetSpanMut, Span};
@@ -45,13 +47,13 @@ pub struct JSXElement<'a> {
     pub span: Span,
     /// Opening tag of the element.
     #[estree(via = JSXElementOpeningElement)]
-    pub opening_element: Box<'a, JSXOpeningElement<'a>>,
+    pub opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
     /// Children of the element.
     /// This can be text, other elements, or expressions.
     pub children: Vec<'a, JSXChild<'a>>,
     /// Closing tag of the element.
     /// [`None`] for self-closing tags.
-    pub closing_element: Option<Box<'a, JSXClosingElement<'a>>>,
+    pub closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
 }
 
 /// JSX Opening Element
@@ -82,7 +84,7 @@ pub struct JSXOpeningElement<'a> {
     /// The possibly-namespaced tag name, e.g. `Foo` in `<Foo />`.
     pub name: JSXElementName<'a>,
     /// Type parameters for generic JSX elements.
-    pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
+    pub type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
     /// List of JSX attributes. In React-like applications, these become props.
     pub attributes: Vec<'a, JSXAttributeItem<'a>>,
 }
@@ -168,17 +170,17 @@ pub struct JSXClosingFragment {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum JSXElementName<'a> {
     /// `<div />`
-    Identifier(Box<'a, JSXIdentifier<'a>>) = 0,
+    Identifier(ArenaRow<'a, JSXIdentifier<'a>>) = 0,
     /// `<Apple />`
     #[estree(via = JSXElementIdentifierReference)]
-    IdentifierReference(Box<'a, IdentifierReference<'a>>) = 1,
+    IdentifierReference(ArenaRow<'a, IdentifierReference<'a>>) = 1,
     /// `<Apple:Orange />`
-    NamespacedName(Box<'a, JSXNamespacedName<'a>>) = 2,
+    NamespacedName(ArenaRow<'a, JSXNamespacedName<'a>>) = 2,
     /// `<Apple.Orange />`
-    MemberExpression(Box<'a, JSXMemberExpression<'a>>) = 3,
+    MemberExpression(ArenaRow<'a, JSXMemberExpression<'a>>) = 3,
     /// `<this />`
     #[estree(via = JSXElementThisExpression)]
-    ThisExpression(Box<'a, ThisExpression>) = 4,
+    ThisExpression(ArenaRow<'a, ThisExpression>) = 4,
 }
 
 /// JSX Namespaced Name
@@ -256,12 +258,12 @@ pub struct JSXMemberExpression<'a> {
 pub enum JSXMemberExpressionObject<'a> {
     /// `<Apple.Orange />`
     #[estree(via = JSXElementIdentifierReference)]
-    IdentifierReference(Box<'a, IdentifierReference<'a>>) = 0,
+    IdentifierReference(ArenaRow<'a, IdentifierReference<'a>>) = 0,
     /// `<Apple.Orange.Banana />`
-    MemberExpression(Box<'a, JSXMemberExpression<'a>>) = 1,
+    MemberExpression(ArenaRow<'a, JSXMemberExpression<'a>>) = 1,
     /// `<this.Orange />`
     #[estree(via = JSXElementThisExpression)]
-    ThisExpression(Box<'a, ThisExpression>) = 2,
+    ThisExpression(ArenaRow<'a, ThisExpression>) = 2,
 }
 
 /// JSX Expression Container
@@ -310,7 +312,7 @@ pub enum JSXExpression<'a> {
     /// <Foo>{}</Foo>
     /// //   ^^
     /// ```
-    EmptyExpression(Box<'a, JSXEmptyExpression>) = 64,
+    EmptyExpression(ArenaRow<'a, JSXEmptyExpression>) = 64,
 
     // `Expression` variants added here by `#[ast]` macro
     INHERIT(Expression<'a>),
@@ -345,9 +347,9 @@ pub struct JSXEmptyExpression {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum JSXAttributeItem<'a> {
     /// A `key="value"` attribute
-    Attribute(Box<'a, JSXAttribute<'a>>) = 0,
+    Attribute(ArenaRow<'a, JSXAttribute<'a>>) = 0,
     /// a `{...spread}` attribute
-    SpreadAttribute(Box<'a, JSXSpreadAttribute<'a>>) = 1,
+    SpreadAttribute(ArenaRow<'a, JSXSpreadAttribute<'a>>) = 1,
 }
 
 /// JSX Attribute
@@ -418,9 +420,9 @@ pub struct JSXSpreadAttribute<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum JSXAttributeName<'a> {
     /// An attribute name without a namespace prefix, e.g. `foo` in `foo="bar"`.
-    Identifier(Box<'a, JSXIdentifier<'a>>) = 0,
+    Identifier(ArenaRow<'a, JSXIdentifier<'a>>) = 0,
     /// An attribute name with a namespace prefix, e.g. `foo:bar` in `foo:bar="baz"`.
-    NamespacedName(Box<'a, JSXNamespacedName<'a>>) = 1,
+    NamespacedName(ArenaRow<'a, JSXNamespacedName<'a>>) = 1,
 }
 
 /// JSX Attribute Value
@@ -453,13 +455,13 @@ pub enum JSXAttributeValue<'a> {
     /// The parser keeps the source characters without decoding character references, so a parsed
     /// value is UTF-8.
     /// The JSX transform decodes them, so the value it produces can contain a lone surrogate.
-    StringLiteral(Box<'a, StringLiteral<'a>>) = 0,
+    StringLiteral(ArenaRow<'a, StringLiteral<'a>>) = 0,
     /// `<Component foo={someExpr} />`
-    ExpressionContainer(Box<'a, JSXExpressionContainer<'a>>) = 1,
+    ExpressionContainer(ArenaRow<'a, JSXExpressionContainer<'a>>) = 1,
     /// `<Component foo=<Element /> />`
-    Element(Box<'a, JSXElement<'a>>) = 2,
+    Element(ArenaRow<'a, JSXElement<'a>>) = 2,
     /// `<Component foo=<></> />`
-    Fragment(Box<'a, JSXFragment<'a>>) = 3,
+    Fragment(ArenaRow<'a, JSXFragment<'a>>) = 3,
 }
 
 /// JSX Identifier
@@ -492,15 +494,15 @@ pub struct JSXIdentifier<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum JSXChild<'a> {
     /// `<Foo>Some Text</Foo>`
-    Text(Box<'a, JSXText<'a>>) = 0,
+    Text(ArenaRow<'a, JSXText<'a>>) = 0,
     /// `<Foo><Child /></Foo>`
-    Element(Box<'a, JSXElement<'a>>) = 1,
+    Element(ArenaRow<'a, JSXElement<'a>>) = 1,
     /// `<Foo><></></Foo>`
-    Fragment(Box<'a, JSXFragment<'a>>) = 2,
+    Fragment(ArenaRow<'a, JSXFragment<'a>>) = 2,
     /// `<Foo>{expression}</Foo>`
-    ExpressionContainer(Box<'a, JSXExpressionContainer<'a>>) = 3,
+    ExpressionContainer(ArenaRow<'a, JSXExpressionContainer<'a>>) = 3,
     /// `<Foo>{...spread}</Foo>`
-    Spread(Box<'a, JSXSpreadChild<'a>>) = 4,
+    Spread(ArenaRow<'a, JSXSpreadChild<'a>>) = 4,
 }
 
 /// JSX Spread Child.

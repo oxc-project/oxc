@@ -100,7 +100,7 @@ mod lexer;
 #[doc(hidden)]
 pub mod lexer;
 
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, Dummy, GetAllocator};
+use oxc_allocator::{Allocator, ArenaRow, ArenaVec, Dummy, GetAllocator};
 use oxc_ast::{
     ast::{Expression, Program},
     builder::GetAstBuilder,
@@ -1181,8 +1181,8 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     }
 
     #[inline]
-    fn alloc<T>(&self, value: T) -> ArenaBox<'a, T> {
-        ArenaBox::new_in(value, self)
+    fn alloc<T>(&self, value: T) -> ArenaRow<'a, T> {
+        ArenaRow::new_in(value, self)
     }
 }
 

@@ -176,7 +176,7 @@ impl<'a> Dummy<'a> for ObjectProperty<'a> {
 impl<'a> Dummy<'a> for ObjectMethodProperty<'a> {
     /// Create a dummy [`ObjectMethodProperty`].
     ///
-    /// Has cost of making 3 allocations (160 bytes).
+    /// Has cost of making 3 allocations (192 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -262,9 +262,9 @@ impl<'a> Dummy<'a> for TemplateElementValue<'a> {
 impl<'a> Dummy<'a> for MemberExpression<'a> {
     /// Create a dummy [`MemberExpression`].
     ///
-    /// Has cost of making 3 allocations (80 bytes).
+    /// Has cost of making 2 allocations (80 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
-        Self::ComputedMemberExpression(Dummy::dummy(allocator))
+        Self::StaticMemberExpression(Dummy::dummy(allocator))
     }
 }
 
@@ -1183,7 +1183,7 @@ impl<'a> Dummy<'a> for BindingRestElement<'a> {
 impl<'a> Dummy<'a> for Function<'a> {
     /// Create a dummy [`Function`].
     ///
-    /// Has cost of making 1 allocation (48 bytes).
+    /// Has cost of making 1 allocation (56 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -1301,7 +1301,7 @@ impl<'a> Dummy<'a> for ArrowFunctionBody<'a> {
 impl<'a> Dummy<'a> for ArrowFunctionExpression<'a> {
     /// Create a dummy [`ArrowFunctionExpression`].
     ///
-    /// Has cost of making 2 allocations (64 bytes).
+    /// Has cost of making 2 allocations (72 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -1398,7 +1398,7 @@ impl<'a> Dummy<'a> for ClassElement<'a> {
 impl<'a> Dummy<'a> for MethodDefinition<'a> {
     /// Create a dummy [`MethodDefinition`].
     ///
-    /// Has cost of making 3 allocations (160 bytes).
+    /// Has cost of making 3 allocations (192 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -2736,7 +2736,7 @@ impl<'a> Dummy<'a> for TSPropertySignature<'a> {
 impl<'a> Dummy<'a> for TSSignature<'a> {
     /// Create a dummy [`TSSignature`].
     ///
-    /// Has cost of making 2 allocations (56 bytes).
+    /// Has cost of making 2 allocations (64 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self::TSPropertySignature(Dummy::dummy(allocator))
     }
@@ -2761,7 +2761,7 @@ impl<'a> Dummy<'a> for TSIndexSignature<'a> {
 impl<'a> Dummy<'a> for TSCallSignatureDeclaration<'a> {
     /// Create a dummy [`TSCallSignatureDeclaration`].
     ///
-    /// Has cost of making 1 allocation (48 bytes).
+    /// Has cost of making 1 allocation (56 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -2788,7 +2788,7 @@ impl<'a> Dummy<'a> for TSMethodSignatureKind {
 impl<'a> Dummy<'a> for TSMethodSignature<'a> {
     /// Create a dummy [`TSMethodSignature`].
     ///
-    /// Has cost of making 2 allocations (64 bytes).
+    /// Has cost of making 2 allocations (72 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -2808,7 +2808,7 @@ impl<'a> Dummy<'a> for TSMethodSignature<'a> {
 impl<'a> Dummy<'a> for TSConstructSignatureDeclaration<'a> {
     /// Create a dummy [`TSConstructSignatureDeclaration`].
     ///
-    /// Has cost of making 1 allocation (48 bytes).
+    /// Has cost of making 1 allocation (56 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -3047,7 +3047,7 @@ impl<'a> Dummy<'a> for TSImportTypeQualifiedName<'a> {
 impl<'a> Dummy<'a> for TSFunctionType<'a> {
     /// Create a dummy [`TSFunctionType`].
     ///
-    /// Has cost of making 3 allocations (96 bytes).
+    /// Has cost of making 3 allocations (104 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -3064,7 +3064,7 @@ impl<'a> Dummy<'a> for TSFunctionType<'a> {
 impl<'a> Dummy<'a> for TSConstructorType<'a> {
     /// Create a dummy [`TSConstructorType`].
     ///
-    /// Has cost of making 3 allocations (96 bytes).
+    /// Has cost of making 3 allocations (104 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),

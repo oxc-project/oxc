@@ -27,7 +27,7 @@ const _: () = {
     assert!(offset_of!(Alternative, span) == 0);
     assert!(offset_of!(Alternative, body) == 8);
 
-    assert!(size_of::<Term>() == 16);
+    assert!(size_of::<Term>() == 24);
     assert!(align_of::<Term>() == 8);
 
     // Padding: 7 bytes
@@ -50,13 +50,13 @@ const _: () = {
     assert!(align_of::<LookAroundAssertionKind>() == 1);
 
     // Padding: 7 bytes
-    assert!(size_of::<Quantifier>() == 56);
+    assert!(size_of::<Quantifier>() == 64);
     assert!(align_of::<Quantifier>() == 8);
     assert!(offset_of!(Quantifier, span) == 0);
     assert!(offset_of!(Quantifier, min) == 8);
     assert!(offset_of!(Quantifier, max) == 16);
     assert!(offset_of!(Quantifier, body) == 32);
-    assert!(offset_of!(Quantifier, greedy) == 48);
+    assert!(offset_of!(Quantifier, greedy) == 56);
 
     // Padding: 3 bytes
     assert!(size_of::<Character>() == 16);
@@ -104,7 +104,7 @@ const _: () = {
     assert!(align_of::<CharacterClassContentsKind>() == 1);
 
     assert!(size_of::<CharacterClassContents>() == 16);
-    assert!(align_of::<CharacterClassContents>() == 8);
+    assert!(align_of::<CharacterClassContents>() == 4);
 
     // Padding: 0 bytes
     assert!(size_of::<CharacterClassRange>() == 40);
@@ -261,7 +261,7 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(size_of::<CharacterClassContentsKind>() == 1);
     assert!(align_of::<CharacterClassContentsKind>() == 1);
 
-    assert!(size_of::<CharacterClassContents>() == 8);
+    assert!(size_of::<CharacterClassContents>() == 12);
     assert!(align_of::<CharacterClassContents>() == 4);
 
     // Padding: 0 bytes

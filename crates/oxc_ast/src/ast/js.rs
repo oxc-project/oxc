@@ -22,7 +22,9 @@
 
 use std::cell::Cell;
 
-use oxc_allocator::{Box, CloneIn, Dummy, GetAddress, ReplaceWith, TakeIn, UnstableAddress, Vec};
+use oxc_allocator::{
+    ArenaRow, CloneIn, Dummy, GetAddress, ReplaceWith, TakeIn, UnstableAddress, Vec,
+};
 use oxc_ast_macros::ast;
 use oxc_estree::ESTree;
 use oxc_span::{ContentEq, GetSpan, GetSpanMut, SourceType, Span};
@@ -84,94 +86,94 @@ pub struct Program<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum Expression<'a> {
     /// See [`BooleanLiteral`] for AST node details.
-    BooleanLiteral(Box<'a, BooleanLiteral>) = 0,
+    BooleanLiteral(ArenaRow<'a, BooleanLiteral>) = 0,
     /// See [`NullLiteral`] for AST node details.
-    NullLiteral(Box<'a, NullLiteral>) = 1,
+    NullLiteral(ArenaRow<'a, NullLiteral>) = 1,
     /// See [`NumericLiteral`] for AST node details.
-    NumericLiteral(Box<'a, NumericLiteral<'a>>) = 2,
+    NumericLiteral(ArenaRow<'a, NumericLiteral<'a>>) = 2,
     /// See [`BigIntLiteral`] for AST node details.
-    BigIntLiteral(Box<'a, BigIntLiteral<'a>>) = 3,
+    BigIntLiteral(ArenaRow<'a, BigIntLiteral<'a>>) = 3,
     /// See [`RegExpLiteral`] for AST node details.
-    RegExpLiteral(Box<'a, RegExpLiteral<'a>>) = 4,
+    RegExpLiteral(ArenaRow<'a, RegExpLiteral<'a>>) = 4,
     /// See [`StringLiteral`] for AST node details.
-    StringLiteral(Box<'a, StringLiteral<'a>>) = 5,
+    StringLiteral(ArenaRow<'a, StringLiteral<'a>>) = 5,
     /// See [`TemplateLiteral`] for AST node details.
-    TemplateLiteral(Box<'a, TemplateLiteral<'a>>) = 6,
+    TemplateLiteral(ArenaRow<'a, TemplateLiteral<'a>>) = 6,
 
     /// See [`IdentifierReference`] for AST node details.
-    Identifier(Box<'a, IdentifierReference<'a>>) = 7,
+    Identifier(ArenaRow<'a, IdentifierReference<'a>>) = 7,
 
     /// See [`Super`] for AST node details.
-    Super(Box<'a, Super>) = 8,
+    Super(ArenaRow<'a, Super>) = 8,
 
     /// See [`ArrayExpression`] for AST node details.
-    ArrayExpression(Box<'a, ArrayExpression<'a>>) = 9,
+    ArrayExpression(ArenaRow<'a, ArrayExpression<'a>>) = 9,
     /// See [`ArrowFunctionExpression`] for AST node details.
-    ArrowFunctionExpression(Box<'a, ArrowFunctionExpression<'a>>) = 10,
+    ArrowFunctionExpression(ArenaRow<'a, ArrowFunctionExpression<'a>>) = 10,
     /// See [`AssignmentExpression`] for AST node details.
-    AssignmentExpression(Box<'a, AssignmentExpression<'a>>) = 11,
+    AssignmentExpression(ArenaRow<'a, AssignmentExpression<'a>>) = 11,
     /// See [`AwaitExpression`] for AST node details.
-    AwaitExpression(Box<'a, AwaitExpression<'a>>) = 12,
+    AwaitExpression(ArenaRow<'a, AwaitExpression<'a>>) = 12,
     /// See [`BinaryExpression`] for AST node details.
-    BinaryExpression(Box<'a, BinaryExpression<'a>>) = 13,
+    BinaryExpression(ArenaRow<'a, BinaryExpression<'a>>) = 13,
     /// See [`CallExpression`] for AST node details.
-    CallExpression(Box<'a, CallExpression<'a>>) = 14,
+    CallExpression(ArenaRow<'a, CallExpression<'a>>) = 14,
     /// See [`ChainExpression`] for AST node details.
-    ChainExpression(Box<'a, ChainExpression<'a>>) = 15,
+    ChainExpression(ArenaRow<'a, ChainExpression<'a>>) = 15,
     /// See [`Class`] for AST node details.
-    ClassExpression(Box<'a, Class<'a>>) = 16,
+    ClassExpression(ArenaRow<'a, Class<'a>>) = 16,
     /// See [`ConditionalExpression`] for AST node details.
-    ConditionalExpression(Box<'a, ConditionalExpression<'a>>) = 17,
+    ConditionalExpression(ArenaRow<'a, ConditionalExpression<'a>>) = 17,
     /// See [`Function`] for AST node details.
     #[visit(args(flags = ScopeFlags::Function))]
-    FunctionExpression(Box<'a, Function<'a>>) = 18,
+    FunctionExpression(ArenaRow<'a, Function<'a>>) = 18,
     /// See [`ImportExpression`] for AST node details.
-    ImportExpression(Box<'a, ImportExpression<'a>>) = 19,
+    ImportExpression(ArenaRow<'a, ImportExpression<'a>>) = 19,
     /// See [`LogicalExpression`] for AST node details.
-    LogicalExpression(Box<'a, LogicalExpression<'a>>) = 20,
+    LogicalExpression(ArenaRow<'a, LogicalExpression<'a>>) = 20,
     /// See [`NewExpression`] for AST node details.
-    NewExpression(Box<'a, NewExpression<'a>>) = 21,
+    NewExpression(ArenaRow<'a, NewExpression<'a>>) = 21,
     /// See [`ObjectExpression`] for AST node details.
-    ObjectExpression(Box<'a, ObjectExpression<'a>>) = 22,
+    ObjectExpression(ArenaRow<'a, ObjectExpression<'a>>) = 22,
     /// See [`ParenthesizedExpression`] for AST node details.
-    ParenthesizedExpression(Box<'a, ParenthesizedExpression<'a>>) = 23,
+    ParenthesizedExpression(ArenaRow<'a, ParenthesizedExpression<'a>>) = 23,
     /// See [`SequenceExpression`] for AST node details.
-    SequenceExpression(Box<'a, SequenceExpression<'a>>) = 24,
+    SequenceExpression(ArenaRow<'a, SequenceExpression<'a>>) = 24,
     /// See [`TaggedTemplateExpression`] for AST node details.
-    TaggedTemplateExpression(Box<'a, TaggedTemplateExpression<'a>>) = 25,
+    TaggedTemplateExpression(ArenaRow<'a, TaggedTemplateExpression<'a>>) = 25,
     /// See [`ThisExpression`] for AST node details.
-    ThisExpression(Box<'a, ThisExpression>) = 26,
+    ThisExpression(ArenaRow<'a, ThisExpression>) = 26,
     /// See [`UnaryExpression`] for AST node details.
-    UnaryExpression(Box<'a, UnaryExpression<'a>>) = 27,
+    UnaryExpression(ArenaRow<'a, UnaryExpression<'a>>) = 27,
     /// See [`UpdateExpression`] for AST node details.
-    UpdateExpression(Box<'a, UpdateExpression<'a>>) = 28,
+    UpdateExpression(ArenaRow<'a, UpdateExpression<'a>>) = 28,
     /// See [`YieldExpression`] for AST node details.
-    YieldExpression(Box<'a, YieldExpression<'a>>) = 29,
+    YieldExpression(ArenaRow<'a, YieldExpression<'a>>) = 29,
     /// See [`PrivateInExpression`] for AST node details.
-    PrivateInExpression(Box<'a, PrivateInExpression<'a>>) = 30,
+    PrivateInExpression(ArenaRow<'a, PrivateInExpression<'a>>) = 30,
 
     /// See [`ImportMeta`] for AST node details.
-    ImportMeta(Box<'a, ImportMeta>) = 31,
+    ImportMeta(ArenaRow<'a, ImportMeta>) = 31,
     /// See [`NewTarget`] for AST node details.
-    NewTarget(Box<'a, NewTarget>) = 32,
+    NewTarget(ArenaRow<'a, NewTarget>) = 32,
 
     /// See [`JSXElement`] for AST node details.
-    JSXElement(Box<'a, JSXElement<'a>>) = 33,
+    JSXElement(ArenaRow<'a, JSXElement<'a>>) = 33,
     /// See [`JSXFragment`] for AST node details.
-    JSXFragment(Box<'a, JSXFragment<'a>>) = 34,
+    JSXFragment(ArenaRow<'a, JSXFragment<'a>>) = 34,
 
     /// See [`TSAsExpression`] for AST node details.
-    TSAsExpression(Box<'a, TSAsExpression<'a>>) = 35,
+    TSAsExpression(ArenaRow<'a, TSAsExpression<'a>>) = 35,
     /// See [`TSSatisfiesExpression`] for AST node details.
-    TSSatisfiesExpression(Box<'a, TSSatisfiesExpression<'a>>) = 36,
+    TSSatisfiesExpression(ArenaRow<'a, TSSatisfiesExpression<'a>>) = 36,
     /// See [`TSTypeAssertion`] for AST node details.
-    TSTypeAssertion(Box<'a, TSTypeAssertion<'a>>) = 37,
+    TSTypeAssertion(ArenaRow<'a, TSTypeAssertion<'a>>) = 37,
     /// See [`TSNonNullExpression`] for AST node details.
-    TSNonNullExpression(Box<'a, TSNonNullExpression<'a>>) = 38,
+    TSNonNullExpression(ArenaRow<'a, TSNonNullExpression<'a>>) = 38,
     /// See [`TSInstantiationExpression`] for AST node details.
-    TSInstantiationExpression(Box<'a, TSInstantiationExpression<'a>>) = 39,
+    TSInstantiationExpression(ArenaRow<'a, TSInstantiationExpression<'a>>) = 39,
     /// See [`V8IntrinsicExpression`] for AST node details.
-    V8IntrinsicExpression(Box<'a, V8IntrinsicExpression<'a>>) = 40,
+    V8IntrinsicExpression(ArenaRow<'a, V8IntrinsicExpression<'a>>) = 40,
 
     // `MemberExpression` variants added here by `#[ast]` macro
     INHERIT(MemberExpression<'a>),
@@ -317,12 +319,12 @@ pub struct ArrayExpression<'a> {
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut)]
 pub enum ArrayExpressionElement<'a> {
     /// `...[3, 4]` in `const array = [1, 2, ...[3, 4], null];`
-    SpreadElement(Box<'a, SpreadElement<'a>>) = 64,
+    SpreadElement(ArenaRow<'a, SpreadElement<'a>>) = 64,
     /// `<empty>` in `const array = [1, , 2];`
     ///
     /// Array hole for sparse arrays.
     /// <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Trailing_commas#arrays>
-    Elision(Box<'a, Elision>) = 65,
+    Elision(ArenaRow<'a, Elision>) = 65,
 
     // `Expression` variants added here by `#[ast]` macro
     INHERIT(Expression<'a>),
@@ -363,11 +365,11 @@ pub struct ObjectExpression<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum ObjectPropertyKind<'a> {
     /// `a: 1` or shorthand `b` in `const obj = { a: 1, b };`
-    ObjectProperty(Box<'a, ObjectProperty<'a>>) = 0,
+    ObjectProperty(ArenaRow<'a, ObjectProperty<'a>>) = 0,
     /// `a() {}`, `get a() {}` or `set a(v) {}` in `const obj = { a() {} };`
-    MethodProperty(Box<'a, ObjectMethodProperty<'a>>) = 1,
+    MethodProperty(ArenaRow<'a, ObjectMethodProperty<'a>>) = 1,
     /// `...{ a: 1 }` in `const obj = { ...{ a: 1 } };`
-    SpreadProperty(Box<'a, SpreadElement<'a>>) = 2,
+    SpreadProperty(ArenaRow<'a, SpreadElement<'a>>) = 2,
 }
 
 /// `a: 1` or shorthand `b` in `const obj = { a: 1, b };`
@@ -413,7 +415,7 @@ pub struct ObjectMethodProperty<'a> {
     pub kind: ObjectMethodKind,
     pub key: PropertyKey<'a>,
     #[visit(args(flags = ScopeFlags::Function))]
-    pub value: Box<'a, Function<'a>>, // FunctionExpression
+    pub value: ArenaRow<'a, Function<'a>>, // FunctionExpression
 }
 
 /// The kind of an [`ObjectMethodProperty`].
@@ -449,15 +451,15 @@ pub enum ObjectMethodKind {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum PropertyKey<'a> {
     /// `a` in `const obj = { a: 1 }; obj.a;`
-    StaticIdentifier(Box<'a, IdentifierName<'a>>) = 64,
+    StaticIdentifier(ArenaRow<'a, IdentifierName<'a>>) = 64,
     /// `"a"` in `const obj = { "a": 1 };`
-    StaticStringLiteral(Box<'a, StringLiteral<'a>>) = 65,
+    StaticStringLiteral(ArenaRow<'a, StringLiteral<'a>>) = 65,
     /// `1` in `const obj = { 1: 1 };`
-    StaticNumericLiteral(Box<'a, NumericLiteral<'a>>) = 66,
+    StaticNumericLiteral(ArenaRow<'a, NumericLiteral<'a>>) = 66,
     /// `1n` in `const obj = { 1n: 1 };`
-    StaticBigIntLiteral(Box<'a, BigIntLiteral<'a>>) = 67,
+    StaticBigIntLiteral(ArenaRow<'a, BigIntLiteral<'a>>) = 67,
     /// `#a` in `class C { #a = 1; }; const c = new C(); c.#a;`
-    PrivateIdentifier(Box<'a, PrivateIdentifier<'a>>) = 68,
+    PrivateIdentifier(ArenaRow<'a, PrivateIdentifier<'a>>) = 68,
 
     // `Expression` variants added here by `#[ast]` macro
     INHERIT(Expression<'a>),
@@ -491,7 +493,7 @@ pub struct TaggedTemplateExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub tag: Expression<'a>,
-    pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
+    pub type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
     pub quasi: TemplateLiteral<'a>,
 }
 
@@ -537,11 +539,11 @@ pub struct TemplateElementValue<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum MemberExpression<'a> {
     /// `ar[0]` in `const ar = [1, 2]; ar[0];`
-    ComputedMemberExpression(Box<'a, ComputedMemberExpression<'a>>) = 48,
+    ComputedMemberExpression(ArenaRow<'a, ComputedMemberExpression<'a>>) = 48,
     /// `console.log` in `console.log('Hello, World!');`
-    StaticMemberExpression(Box<'a, StaticMemberExpression<'a>>) = 49,
+    StaticMemberExpression(ArenaRow<'a, StaticMemberExpression<'a>>) = 49,
     /// `c.#a` in `class C { #a = 1; }; const c = new C(); c.#a;`
-    PrivateFieldExpression(Box<'a, PrivateFieldExpression<'a>>) = 50,
+    PrivateFieldExpression(ArenaRow<'a, PrivateFieldExpression<'a>>) = 50,
 }
 
 /// `ar[0]` in `const ar = [1, 2]; ar[0];`
@@ -618,7 +620,7 @@ pub struct CallExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub callee: Expression<'a>,
-    pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
+    pub type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
     pub arguments: Vec<'a, Argument<'a>>,
     pub optional: bool, // for optional chaining
     /// `true` if the call expression is marked with a `/* @__PURE__ */` comment
@@ -647,7 +649,7 @@ pub struct NewExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub callee: Expression<'a>,
-    pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
+    pub type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
     pub arguments: Vec<'a, Argument<'a>>,
     #[builder(default)]
     #[estree(skip)]
@@ -720,7 +722,7 @@ pub struct SpreadElement<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum Argument<'a> {
     /// `...[1, 2]` in `const arr = [...[1, 2]];`
-    SpreadElement(Box<'a, SpreadElement<'a>>) = 64,
+    SpreadElement(ArenaRow<'a, SpreadElement<'a>>) = 64,
 
     // `Expression` variants added here by `#[ast]` macro
     INHERIT(Expression<'a>),
@@ -858,11 +860,11 @@ pub enum AssignmentTarget<'a> {
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum SimpleAssignmentTarget<'a> {
-    AssignmentTargetIdentifier(Box<'a, IdentifierReference<'a>>) = 0,
-    TSAsExpression(Box<'a, TSAsExpression<'a>>) = 1,
-    TSSatisfiesExpression(Box<'a, TSSatisfiesExpression<'a>>) = 2,
-    TSNonNullExpression(Box<'a, TSNonNullExpression<'a>>) = 3,
-    TSTypeAssertion(Box<'a, TSTypeAssertion<'a>>) = 4,
+    AssignmentTargetIdentifier(ArenaRow<'a, IdentifierReference<'a>>) = 0,
+    TSAsExpression(ArenaRow<'a, TSAsExpression<'a>>) = 1,
+    TSSatisfiesExpression(ArenaRow<'a, TSSatisfiesExpression<'a>>) = 2,
+    TSNonNullExpression(ArenaRow<'a, TSNonNullExpression<'a>>) = 3,
+    TSTypeAssertion(ArenaRow<'a, TSTypeAssertion<'a>>) = 4,
 
     // `MemberExpression` variants added here by `#[ast]` macro
     INHERIT(MemberExpression<'a>),
@@ -873,8 +875,8 @@ pub enum SimpleAssignmentTarget<'a> {
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum AssignmentTargetPattern<'a> {
-    ArrayAssignmentTarget(Box<'a, ArrayAssignmentTarget<'a>>) = 8,
-    ObjectAssignmentTarget(Box<'a, ObjectAssignmentTarget<'a>>) = 9,
+    ArrayAssignmentTarget(ArenaRow<'a, ArrayAssignmentTarget<'a>>) = 8,
+    ObjectAssignmentTarget(ArenaRow<'a, ObjectAssignmentTarget<'a>>) = 9,
 }
 
 /// `[a, b]` in `[a, b] = arr;`
@@ -894,7 +896,7 @@ pub struct ArrayAssignmentTarget<'a> {
     pub span: Span,
     pub elements: Vec<'a, ArrayAssignmentTargetElement<'a>>,
     #[estree(append_to = elements)]
-    pub rest: Option<Box<'a, AssignmentTargetRest<'a>>>,
+    pub rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
 }
 
 /// `{ foo }` in `({ foo } = obj);`
@@ -914,7 +916,7 @@ pub struct ObjectAssignmentTarget<'a> {
     pub span: Span,
     pub properties: Vec<'a, AssignmentTargetProperty<'a>>,
     #[estree(append_to = properties)]
-    pub rest: Option<Box<'a, AssignmentTargetRest<'a>>>,
+    pub rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
 }
 
 /// `rest` in `[foo, ...rest] = arr;` or `({foo, ...rest} = obj);`.
@@ -947,7 +949,7 @@ pub struct AssignmentTargetRest<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum ArrayAssignmentTargetElement<'a> {
     /// `<empty>` in `[a, , b] = arr;`
-    Elision(Box<'a, Elision>) = 65,
+    Elision(ArenaRow<'a, Elision>) = 65,
 
     // `AssignmentTargetMaybeDefault` variants added here by `#[ast]` macro
     INHERIT(AssignmentTargetMaybeDefault<'a>),
@@ -963,7 +965,7 @@ pub enum ArrayAssignmentTargetElement<'a> {
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum AssignmentTargetMaybeDefault<'a> {
-    AssignmentTargetWithDefault(Box<'a, AssignmentTargetWithDefault<'a>>) = 16,
+    AssignmentTargetWithDefault(ArenaRow<'a, AssignmentTargetWithDefault<'a>>) = 16,
 
     // `AssignmentTarget` variants added here by `#[ast]` macro
     INHERIT(AssignmentTarget<'a>),
@@ -992,8 +994,8 @@ pub struct AssignmentTargetWithDefault<'a> {
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum AssignmentTargetProperty<'a> {
-    AssignmentTargetPropertyIdentifier(Box<'a, AssignmentTargetPropertyIdentifier<'a>>) = 0,
-    AssignmentTargetPropertyProperty(Box<'a, AssignmentTargetPropertyProperty<'a>>) = 1,
+    AssignmentTargetPropertyIdentifier(ArenaRow<'a, AssignmentTargetPropertyIdentifier<'a>>) = 0,
+    AssignmentTargetPropertyProperty(ArenaRow<'a, AssignmentTargetPropertyProperty<'a>>) = 1,
 }
 
 /// `foo` in `({ foo } = obj);`
@@ -1116,9 +1118,9 @@ pub struct ChainExpression<'a> {
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum ChainElement<'a> {
-    CallExpression(Box<'a, CallExpression<'a>>) = 0,
+    CallExpression(ArenaRow<'a, CallExpression<'a>>) = 0,
     /// `foo?.baz!` or `foo?.[bar]!`
-    TSNonNullExpression(Box<'a, TSNonNullExpression<'a>>) = 1,
+    TSNonNullExpression(ArenaRow<'a, TSNonNullExpression<'a>>) = 1,
 
     // `MemberExpression` variants added here by `#[ast]` macro
     INHERIT(MemberExpression<'a>),
@@ -1150,24 +1152,24 @@ pub struct ParenthesizedExpression<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum Statement<'a> {
     // Statements
-    BlockStatement(Box<'a, BlockStatement<'a>>) = 0,
-    BreakStatement(Box<'a, BreakStatement<'a>>) = 1,
-    ContinueStatement(Box<'a, ContinueStatement<'a>>) = 2,
-    DebuggerStatement(Box<'a, DebuggerStatement>) = 3,
-    DoWhileStatement(Box<'a, DoWhileStatement<'a>>) = 4,
-    EmptyStatement(Box<'a, EmptyStatement>) = 5,
-    ExpressionStatement(Box<'a, ExpressionStatement<'a>>) = 6,
-    ForInStatement(Box<'a, ForInStatement<'a>>) = 7,
-    ForOfStatement(Box<'a, ForOfStatement<'a>>) = 8,
-    ForStatement(Box<'a, ForStatement<'a>>) = 9,
-    IfStatement(Box<'a, IfStatement<'a>>) = 10,
-    LabeledStatement(Box<'a, LabeledStatement<'a>>) = 11,
-    ReturnStatement(Box<'a, ReturnStatement<'a>>) = 12,
-    SwitchStatement(Box<'a, SwitchStatement<'a>>) = 13,
-    ThrowStatement(Box<'a, ThrowStatement<'a>>) = 14,
-    TryStatement(Box<'a, TryStatement<'a>>) = 15,
-    WhileStatement(Box<'a, WhileStatement<'a>>) = 16,
-    WithStatement(Box<'a, WithStatement<'a>>) = 17,
+    BlockStatement(ArenaRow<'a, BlockStatement<'a>>) = 0,
+    BreakStatement(ArenaRow<'a, BreakStatement<'a>>) = 1,
+    ContinueStatement(ArenaRow<'a, ContinueStatement<'a>>) = 2,
+    DebuggerStatement(ArenaRow<'a, DebuggerStatement>) = 3,
+    DoWhileStatement(ArenaRow<'a, DoWhileStatement<'a>>) = 4,
+    EmptyStatement(ArenaRow<'a, EmptyStatement>) = 5,
+    ExpressionStatement(ArenaRow<'a, ExpressionStatement<'a>>) = 6,
+    ForInStatement(ArenaRow<'a, ForInStatement<'a>>) = 7,
+    ForOfStatement(ArenaRow<'a, ForOfStatement<'a>>) = 8,
+    ForStatement(ArenaRow<'a, ForStatement<'a>>) = 9,
+    IfStatement(ArenaRow<'a, IfStatement<'a>>) = 10,
+    LabeledStatement(ArenaRow<'a, LabeledStatement<'a>>) = 11,
+    ReturnStatement(ArenaRow<'a, ReturnStatement<'a>>) = 12,
+    SwitchStatement(ArenaRow<'a, SwitchStatement<'a>>) = 13,
+    ThrowStatement(ArenaRow<'a, ThrowStatement<'a>>) = 14,
+    TryStatement(ArenaRow<'a, TryStatement<'a>>) = 15,
+    WhileStatement(ArenaRow<'a, WhileStatement<'a>>) = 16,
+    WithStatement(ArenaRow<'a, WithStatement<'a>>) = 17,
 
     // `Declaration` and `ModuleDeclaration` variants added here by `#[ast]` macro
     INHERIT(Declaration<'a>),
@@ -1225,18 +1227,18 @@ pub struct BlockStatement<'a> {
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum Declaration<'a> {
-    VariableDeclaration(Box<'a, VariableDeclaration<'a>>) = 32,
+    VariableDeclaration(ArenaRow<'a, VariableDeclaration<'a>>) = 32,
     #[visit(args(flags = ScopeFlags::Function))]
-    FunctionDeclaration(Box<'a, Function<'a>>) = 33,
-    ClassDeclaration(Box<'a, Class<'a>>) = 34,
+    FunctionDeclaration(ArenaRow<'a, Function<'a>>) = 33,
+    ClassDeclaration(ArenaRow<'a, Class<'a>>) = 34,
 
-    TSTypeAliasDeclaration(Box<'a, TSTypeAliasDeclaration<'a>>) = 35,
-    TSInterfaceDeclaration(Box<'a, TSInterfaceDeclaration<'a>>) = 36,
-    TSEnumDeclaration(Box<'a, TSEnumDeclaration<'a>>) = 37,
-    TSExternalModuleDeclaration(Box<'a, TSExternalModuleDeclaration<'a>>) = 38,
-    TSNamespaceDeclaration(Box<'a, TSNamespaceDeclaration<'a>>) = 39,
-    TSGlobalDeclaration(Box<'a, TSGlobalDeclaration<'a>>) = 40,
-    TSImportEqualsDeclaration(Box<'a, TSImportEqualsDeclaration<'a>>) = 41,
+    TSTypeAliasDeclaration(ArenaRow<'a, TSTypeAliasDeclaration<'a>>) = 35,
+    TSInterfaceDeclaration(ArenaRow<'a, TSInterfaceDeclaration<'a>>) = 36,
+    TSEnumDeclaration(ArenaRow<'a, TSEnumDeclaration<'a>>) = 37,
+    TSExternalModuleDeclaration(ArenaRow<'a, TSExternalModuleDeclaration<'a>>) = 38,
+    TSNamespaceDeclaration(ArenaRow<'a, TSNamespaceDeclaration<'a>>) = 39,
+    TSGlobalDeclaration(ArenaRow<'a, TSGlobalDeclaration<'a>>) = 40,
+    TSImportEqualsDeclaration(ArenaRow<'a, TSImportEqualsDeclaration<'a>>) = 41,
 }
 
 /// `let a;` in `let a; a = 1;`
@@ -1285,7 +1287,7 @@ pub struct VariableDeclarator<'a> {
     #[estree(via = VariableDeclaratorId)]
     pub id: BindingPattern<'a>,
     #[estree(skip)]
-    pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     pub init: Option<Expression<'a>>,
     #[ts]
     pub definite: bool,
@@ -1376,7 +1378,7 @@ pub struct ForStatement<'a> {
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum ForStatementInit<'a> {
-    VariableDeclaration(Box<'a, VariableDeclaration<'a>>) = 64,
+    VariableDeclaration(ArenaRow<'a, VariableDeclaration<'a>>) = 64,
 
     // `Expression` variants added here by `#[ast]` macro
     INHERIT(Expression<'a>),
@@ -1407,7 +1409,7 @@ pub struct ForInStatement<'a> {
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum ForStatementLeft<'a> {
-    VariableDeclaration(Box<'a, VariableDeclaration<'a>>) = 16,
+    VariableDeclaration(ArenaRow<'a, VariableDeclaration<'a>>) = 16,
 
     // `AssignmentTarget` variants added here by `#[ast]` macro
     INHERIT(AssignmentTarget<'a>),
@@ -1556,11 +1558,11 @@ pub struct TryStatement<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     /// Statements in the `try` block
-    pub block: Box<'a, BlockStatement<'a>>,
+    pub block: ArenaRow<'a, BlockStatement<'a>>,
     /// The `catch` clause, including the parameter and the block statement
-    pub handler: Option<Box<'a, CatchClause<'a>>>,
+    pub handler: Option<ArenaRow<'a, CatchClause<'a>>>,
     /// The `finally` clause
-    pub finalizer: Option<Box<'a, BlockStatement<'a>>>,
+    pub finalizer: Option<ArenaRow<'a, BlockStatement<'a>>>,
 }
 
 /// Catch Clause in a [`try/catch` statement](TryStatement).
@@ -1586,7 +1588,7 @@ pub struct CatchClause<'a> {
     /// The caught error parameter, e.g. `e` in `catch (e) {}`
     pub param: Option<CatchParameter<'a>>,
     /// The statements run when an error is caught
-    pub body: Box<'a, BlockStatement<'a>>,
+    pub body: ArenaRow<'a, BlockStatement<'a>>,
     pub scope_id: Cell<Option<ScopeId>>,
 }
 
@@ -1615,7 +1617,7 @@ pub struct CatchParameter<'a> {
     #[estree(flatten)]
     pub pattern: BindingPattern<'a>,
     #[estree(skip)]
-    pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
 }
 
 /// Debugger Statement
@@ -1648,7 +1650,7 @@ pub enum BindingPattern<'a> {
     /// - `const [x = 1] = arr;`
     /// - `function f(x) {}`
     /// - `try {} catch (x) {}`
-    BindingIdentifier(Box<'a, BindingIdentifier<'a>>) = 0,
+    BindingIdentifier(ArenaRow<'a, BindingIdentifier<'a>>) = 0,
     /// `{x}` in `const {x} = 1;`.
     ///
     /// Also e.g. `{x}` in:
@@ -1658,7 +1660,7 @@ pub enum BindingPattern<'a> {
     /// - `const [ ...{x} ] = arr;`
     /// - `function f({x}) {}`
     /// - `try {} catch ({x}) {}`
-    ObjectPattern(Box<'a, ObjectPattern<'a>>) = 1,
+    ObjectPattern(ArenaRow<'a, ObjectPattern<'a>>) = 1,
     /// `[x]` in `const [x] = 1;`
     ///
     /// Also e.g. `[x]` in:
@@ -1668,7 +1670,7 @@ pub enum BindingPattern<'a> {
     /// - `const [ ...[x] ] = arr;`
     /// - `function f([x]) {}`
     /// - `try {} catch ([x]) {}`
-    ArrayPattern(Box<'a, ArrayPattern<'a>>) = 2,
+    ArrayPattern(ArenaRow<'a, ArrayPattern<'a>>) = 2,
     /// `x = 1` in `const {x = 1} = obj;`.
     ///
     /// Also e.g. `x = 1` in:
@@ -1683,7 +1685,7 @@ pub enum BindingPattern<'a> {
     /// - [`FormalParameter`] - uses [`FormalParameter::initializer`] instead.
     /// - [`CatchParameter`] - e.g. `try {} catch (e = 1) {}` is a syntax error.
     /// - [`BindingRestElement`] - e.g. `const [...x = 1] = arr;` is a syntax error.
-    AssignmentPattern(Box<'a, AssignmentPattern<'a>>) = 3,
+    AssignmentPattern(ArenaRow<'a, AssignmentPattern<'a>>) = 3,
 }
 
 /// `x = 1` in `const {x = 1} = obj;`.
@@ -1720,7 +1722,7 @@ pub struct ObjectPattern<'a> {
     pub span: Span,
     pub properties: Vec<'a, BindingProperty<'a>>,
     #[estree(append_to = properties)]
-    pub rest: Option<Box<'a, BindingRestElement<'a>>>,
+    pub rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
 }
 
 #[ast(visit)]
@@ -1756,7 +1758,7 @@ pub struct ArrayPattern<'a> {
     pub span: Span,
     pub elements: Vec<'a, ArrayPatternElement<'a>>,
     #[estree(append_to = elements)]
-    pub rest: Option<Box<'a, BindingRestElement<'a>>>,
+    pub rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
 }
 
 /// Represents an element in an [`ArrayPattern`].
@@ -1770,7 +1772,7 @@ pub struct ArrayPattern<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum ArrayPatternElement<'a> {
     /// `<empty>` in `const [a, , b] = arr;`
-    Elision(Box<'a, Elision>) = 65,
+    Elision(ArenaRow<'a, Elision>) = 65,
 
     // `BindingPattern` variants added here by `#[ast]` macro
     INHERIT(BindingPattern<'a>),
@@ -1867,7 +1869,7 @@ pub struct Function<'a> {
     pub r#async: bool,
     #[ts]
     pub declare: bool,
-    pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
+    pub type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
     /// Declaring `this` in a Function <https://www.typescriptlang.org/docs/handbook/2/functions.html#declaring-this-in-a-function>
     ///
     /// The JavaScript specification states that you cannot have a parameter called `this`,
@@ -1885,14 +1887,14 @@ pub struct Function<'a> {
     /// });
     /// ```
     #[estree(skip)]
-    pub this_param: Option<Box<'a, TSThisParameter<'a>>>,
+    pub this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
     /// Function parameters.
     ///
     /// Does not include `this` parameters used by some TypeScript functions.
     #[estree(via = FunctionParams)]
-    pub params: Box<'a, FormalParameters<'a>>,
+    pub params: ArenaRow<'a, FormalParameters<'a>>,
     /// The TypeScript return type annotation.
-    pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     /// The function body.
     ///
     /// [`None`] for function declarations, e.g.
@@ -1905,7 +1907,7 @@ pub struct Function<'a> {
     ///     return a;
     /// }
     /// ```
-    pub body: Option<Box<'a, FunctionBody<'a>>>,
+    pub body: Option<ArenaRow<'a, FunctionBody<'a>>>,
     pub scope_id: Cell<Option<ScopeId>>,
     /// `true` if the function is marked with a `/*#__NO_SIDE_EFFECTS__*/` comment
     #[builder(default)]
@@ -1961,7 +1963,7 @@ pub struct FormalParameters<'a> {
     #[estree(ts_type = "Array<FormalParameter | TSParameterProperty | FormalParameterRest>")]
     pub items: Vec<'a, FormalParameter<'a>>,
     #[estree(skip)]
-    pub rest: Option<Box<'a, FormalParameterRest<'a>>>,
+    pub rest: Option<ArenaRow<'a, FormalParameterRest<'a>>>,
 }
 
 #[ast(visit)]
@@ -1999,8 +2001,8 @@ pub struct FormalParameter<'a> {
     pub decorators: Vec<'a, Decorator<'a>>,
     #[estree(flatten)]
     pub pattern: BindingPattern<'a>,
-    pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
-    pub initializer: Option<Box<'a, Expression<'a>>>,
+    pub type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+    pub initializer: Option<ArenaRow<'a, Expression<'a>>>,
     #[ts]
     pub optional: bool,
     #[estree(skip)]
@@ -2040,7 +2042,7 @@ pub struct FormalParameterRest<'a> {
     pub span: Span,
     pub decorators: Vec<'a, Decorator<'a>>,
     pub rest: BindingRestElement<'a>,
-    pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
 }
 
 /// <https://tc39.es/ecma262/#prod-FunctionBody>
@@ -2068,7 +2070,7 @@ pub struct FunctionBody<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 #[estree(no_ts_def)]
 pub enum ArrowFunctionBody<'a> {
-    FunctionBody(Box<'a, FunctionBody<'a>>) = 64,
+    FunctionBody(ArenaRow<'a, FunctionBody<'a>>) = 64,
 
     // `Expression` variants added here by `#[ast]` macro
     INHERIT(Expression<'a>),
@@ -2091,9 +2093,9 @@ pub struct ArrowFunctionExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub r#async: bool,
-    pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
-    pub params: Box<'a, FormalParameters<'a>>,
-    pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+    pub params: ArenaRow<'a, FormalParameters<'a>>,
+    pub return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     // ESTree: https://github.com/estree/estree/blob/master/es2015.md#arrowfunctionexpression
     #[estree(ts_type = "FunctionBody | Expression")]
     pub body: ArrowFunctionBody<'a>,
@@ -2164,7 +2166,7 @@ pub struct Class<'a> {
     /// Class identifier, AKA the name
     pub id: Option<BindingIdentifier<'a>>,
     #[scope(enter_before)]
-    pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
+    pub type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
     /// The class heritage.
     ///
     /// ## Example
@@ -2183,7 +2185,7 @@ pub struct Class<'a> {
     /// //                   ^^^
     /// ```
     pub implements: Vec<'a, TSClassImplements<'a>>,
-    pub body: Box<'a, ClassBody<'a>>,
+    pub body: ArenaRow<'a, ClassBody<'a>>,
     /// Whether the class is abstract
     ///
     /// ## Example
@@ -2223,7 +2225,7 @@ pub struct ClassHeritage<'a> {
     /// Superclass expression. This will usually be an [`IdentifierReference`].
     pub expression: Expression<'a>,
     /// Type arguments passed to the superclass.
-    pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
+    pub type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
 #[ast]
@@ -2277,13 +2279,13 @@ pub struct ClassBody<'a> {
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum ClassElement<'a> {
-    StaticBlock(Box<'a, StaticBlock<'a>>) = 0,
+    StaticBlock(ArenaRow<'a, StaticBlock<'a>>) = 0,
     /// Class Methods
     ///
     /// Includes static and non-static methods, constructors, getters, and setters.
-    MethodDefinition(Box<'a, MethodDefinition<'a>>) = 1,
-    PropertyDefinition(Box<'a, PropertyDefinition<'a>>) = 2,
-    AccessorProperty(Box<'a, AccessorProperty<'a>>) = 3,
+    MethodDefinition(ArenaRow<'a, MethodDefinition<'a>>) = 1,
+    PropertyDefinition(ArenaRow<'a, PropertyDefinition<'a>>) = 2,
+    AccessorProperty(ArenaRow<'a, AccessorProperty<'a>>) = 3,
     /// Index Signature
     ///
     /// ## Example
@@ -2292,7 +2294,7 @@ pub enum ClassElement<'a> {
     ///   [keys: string]: string
     /// }
     /// ```
-    TSIndexSignature(Box<'a, TSIndexSignature<'a>>) = 4,
+    TSIndexSignature(ArenaRow<'a, TSIndexSignature<'a>>) = 4,
 }
 
 #[ast(visit)]
@@ -2316,7 +2318,7 @@ pub struct MethodDefinition<'a> {
     pub decorators: Vec<'a, Decorator<'a>>,
     pub key: PropertyKey<'a>,
     #[visit(args(flags = self.kind.scope_flags()))]
-    pub value: Box<'a, Function<'a>>, // FunctionExpression
+    pub value: ArenaRow<'a, Function<'a>>, // FunctionExpression
     pub kind: MethodDefinitionKind,
     pub r#static: bool,
     #[ts]
@@ -2361,7 +2363,7 @@ pub struct PropertyDefinition<'a> {
     /// e.g. `class Foo { x: number; }`
     ///
     /// Will only ever be [`Some`] for TypeScript files.
-    pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     /// Initialized value in the declaration.
     ///
     /// ## Example
@@ -2511,22 +2513,22 @@ pub struct StaticBlock<'a> {
 pub enum ModuleDeclaration<'a> {
     /// `import hello from './world.js';`
     /// `import * as t from './world.js';`
-    ImportDeclaration(Box<'a, ImportDeclaration<'a>>) = 64,
+    ImportDeclaration(ArenaRow<'a, ImportDeclaration<'a>>) = 64,
     /// `export * as numbers from '../numbers.js'`
-    ExportAllDeclaration(Box<'a, ExportAllDeclaration<'a>>) = 65,
+    ExportAllDeclaration(ArenaRow<'a, ExportAllDeclaration<'a>>) = 65,
     /// `export default 5;`
-    ExportDefaultDeclaration(Box<'a, ExportDefaultDeclaration<'a>>) = 66,
+    ExportDefaultDeclaration(ArenaRow<'a, ExportDefaultDeclaration<'a>>) = 66,
     /// `export const five = 5;`
-    ExportDeclaration(Box<'a, ExportDeclaration<'a>>) = 67,
+    ExportDeclaration(ArenaRow<'a, ExportDeclaration<'a>>) = 67,
     /// `export {six, seven};`
-    ExportNamedDeclaration(Box<'a, ExportNamedDeclaration<'a>>) = 68,
+    ExportNamedDeclaration(ArenaRow<'a, ExportNamedDeclaration<'a>>) = 68,
     /// `export {five} from './numbers.js';`
-    ExportFromDeclaration(Box<'a, ExportFromDeclaration<'a>>) = 69,
+    ExportFromDeclaration(ArenaRow<'a, ExportFromDeclaration<'a>>) = 69,
 
     /// `export = 5;`
-    TSExportAssignment(Box<'a, TSExportAssignment<'a>>) = 70,
+    TSExportAssignment(ArenaRow<'a, TSExportAssignment<'a>>) = 70,
     /// `export as namespace React;`
-    TSNamespaceExportDeclaration(Box<'a, TSNamespaceExportDeclaration<'a>>) = 71,
+    TSNamespaceExportDeclaration(ArenaRow<'a, TSNamespaceExportDeclaration<'a>>) = 71,
 }
 
 #[ast]
@@ -2575,7 +2577,7 @@ pub struct AccessorProperty<'a> {
     /// Type annotation on the property.
     ///
     /// Will only ever be [`Some`] for TypeScript files.
-    pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     /// Initialized value in the declaration, if present.
     pub value: Option<Expression<'a>>,
     /// Property was declared with a `static` modifier
@@ -2629,7 +2631,7 @@ pub struct ImportDeclaration<'a> {
     pub phase: Option<ImportPhase>,
     /// Some(vec![]) for empty assertion
     #[estree(rename = "attributes", via = ImportDeclarationWithClause)]
-    pub with_clause: Option<Box<'a, WithClause<'a>>>,
+    pub with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
     /// `import type { foo } from 'bar'`
     #[ts]
     pub import_kind: ImportOrExportKind,
@@ -2655,11 +2657,11 @@ pub enum ImportPhase {
 pub enum ImportDeclarationSpecifier<'a> {
     /// `import {imported} from "source";`
     /// `import {imported as local} from "source";`
-    ImportSpecifier(Box<'a, ImportSpecifier<'a>>) = 0,
+    ImportSpecifier(ArenaRow<'a, ImportSpecifier<'a>>) = 0,
     /// `import local from "source";`
-    ImportDefaultSpecifier(Box<'a, ImportDefaultSpecifier<'a>>) = 1,
+    ImportDefaultSpecifier(ArenaRow<'a, ImportDefaultSpecifier<'a>>) = 1,
     /// `import * as local from "source";`
-    ImportNamespaceSpecifier(Box<'a, ImportNamespaceSpecifier<'a>>) = 2,
+    ImportNamespaceSpecifier(ArenaRow<'a, ImportNamespaceSpecifier<'a>>) = 2,
 }
 
 /// Import specifier.
@@ -2870,7 +2872,7 @@ pub struct ExportFromDeclaration<'a> {
     pub export_kind: ImportOrExportKind,
     /// Some(vec![]) for empty assertion
     #[estree(rename = "attributes", via = ExportFromDeclarationWithClause)]
-    pub with_clause: Option<Box<'a, WithClause<'a>>>,
+    pub with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
 }
 
 /// Export Default Declaration
@@ -2914,7 +2916,7 @@ pub struct ExportAllDeclaration<'a> {
     pub source: StringLiteral<'a>,
     /// Will be `Some(vec![])` for empty assertion
     #[estree(rename = "attributes", via = ExportAllDeclarationWithClause)]
-    pub with_clause: Option<Box<'a, WithClause<'a>>>, // Some(vec![]) for empty assertion
+    pub with_clause: Option<ArenaRow<'a, WithClause<'a>>>, // Some(vec![]) for empty assertion
     #[ts]
     pub export_kind: ImportOrExportKind, // `export type *`
 }
@@ -2958,10 +2960,10 @@ pub struct ExportSpecifier<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum ExportDefaultDeclarationKind<'a> {
     #[visit(args(flags = ScopeFlags::Function))]
-    FunctionDeclaration(Box<'a, Function<'a>>) = 64,
-    ClassDeclaration(Box<'a, Class<'a>>) = 65,
+    FunctionDeclaration(ArenaRow<'a, Function<'a>>) = 64,
+    ClassDeclaration(ArenaRow<'a, Class<'a>>) = 65,
 
-    TSInterfaceDeclaration(Box<'a, TSInterfaceDeclaration<'a>>) = 66,
+    TSInterfaceDeclaration(ArenaRow<'a, TSInterfaceDeclaration<'a>>) = 66,
 
     // `Expression` variants added here by `#[ast]` macro
     INHERIT(Expression<'a>),
