@@ -344,10 +344,16 @@ fn generate_enum_implementation(enum_def: &EnumDef, schema: &Schema) -> TokenStr
         let node_type =
             field_type.maybe_inner_type(schema).map_or_else(|| field_type.ident(), TypeDef::ident);
 
+        let inner = if field_type.is_row() {
+            quote! { self.rows.read(inner) }
+        } else {
+            quote! { inner }
+        };
         Some(quote! {
             #enum_ident::#variant_name(inner) => {
                 AstNode::<#node_type> {
-                    inner,
+                    inner: #inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }.fmt(f);
@@ -366,6 +372,7 @@ fn generate_enum_implementation(enum_def: &EnumDef, schema: &Schema) -> TokenStr
                 let inner = it.#to_fn_ident();
                 AstNode::<#inherits_ident> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }.fmt(f);
@@ -383,7 +390,7 @@ fn generate_enum_implementation(enum_def: &EnumDef, schema: &Schema) -> TokenStr
             // and hands its terminator back to the formatter, decided once per statement here.
             quote! {
                 if write_suppressed_statement(self, f) {
-                    format_trailing_comments(self.parent.span(), self.inner.span(), self.following_span_start)
+                    format_trailing_comments(self.parent.span(), self.span(), self.following_span_start)
                         .fmt(f);
                     return;
                 }
@@ -424,7 +431,8 @@ fn generate_needs_parentheses(enum_def: &EnumDef, schema: &Schema) -> TokenStrea
         let node_type = variant.field_type(schema).unwrap().innermost_type(schema).ident();
         quote! {
             #enum_ident::#variant_name(inner) => AstNode::<#node_type> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }.needs_parentheses(f),

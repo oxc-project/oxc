@@ -4,7 +4,7 @@
 //! The span getter returns `None` for elements the formatter never prints (dropped empty statements),
 //! which are skipped when computing `following_span_start`.
 
-use oxc_allocator::{ArenaRow, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec, RowContext};
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
@@ -14,6 +14,7 @@ use super::{AstNode, AstNodes};
 
 /// Iterator for `AstNode<ArenaVec<T>>`.
 pub struct AstNodeIterator<'parent, 'a, T> {
+    rows: RowContext<'a>,
     inner: std::slice::Iter<'a, T>,
     parent: AstNodes<'parent, 'a>,
     /// The `following_span_start` for the last element when there's no next element in this iterator.
@@ -36,37 +37,40 @@ pub struct AstNodeIterator<'parent, 'a, T> {
     /// Computes `following_span_start` from a following element.
     /// `None` marks elements the formatter never prints;
     /// they are skipped so comments around them attach to the surviving neighbors.
-    get_following_span_start: fn(&T) -> Option<u32>,
+    get_following_span_start: fn(&T, RowContext<'a>) -> Option<u32>,
 }
 
 /// Custom span getter for Statement that handles decorated exports.
 /// <https://github.com/oxc-project/oxc/issues/10409>
 ///
 /// Returns `None` for statements dropped from statement lists.
-fn get_statement_span(stmt: &Statement<'_>) -> Option<u32> {
+fn get_statement_span(stmt: &Statement<'_>, rows: RowContext<'_>) -> Option<u32> {
     if is_dropped_statement(stmt) {
         return None;
     }
-    Some(statement_span(stmt).start)
+    Some(statement_span(stmt, rows).start)
 }
 
 macro_rules! impl_ast_node_vec {
     ($type:ty) => {
-        impl_ast_node_vec!($type, false, |n: &$type| Some(n.span().start));
+        impl_ast_node_vec!($type, false, |n: &$type, rows| Some(n.span_in(rows).start));
     };
     ($type:ty, has_following_span_in_the_last_item) => {
-        impl_ast_node_vec!($type, true, |n: &$type| Some(n.span().start));
+        impl_ast_node_vec!($type, true, |n: &$type, rows| Some(n.span_in(rows).start));
     };
     ($type:ty, $has_following_span_in_the_last_item:tt, $get_span:expr) => {
         impl_ast_node_vec!($type, $type, $has_following_span_in_the_last_item, $get_span);
     };
     (row $type:ty) => {
-        impl_ast_node_vec!($type, ArenaRow<'a, $type>, false, |n| Some(n.span().start));
+        impl_ast_node_vec!($type, ArenaRow<'a, $type>, false, |n, rows| Some(n.span_in(rows).start), row);
     };
-    ($type:ty, $stored:ty, $has_following_span_in_the_last_item:tt, $get_span:expr) => {
+    (@borrow $rows:expr, $n:expr, row) => { $rows.read($n) };
+    (@borrow $rows:expr, $n:expr) => { $n };
+    ($type:ty, $stored:ty, $has_following_span_in_the_last_item:tt, $get_span:expr $(, $row:ident)?) => {
         impl<'parent, 'a> AstNode<'parent, 'a, ArenaVec<'a, $stored>> {
             pub fn iter(&self) -> AstNodeIterator<'parent, 'a, $stored> {
                 AstNodeIterator {
+                    rows: self.rows,
                     inner: self.inner.iter(),
                     parent: self.parent,
                     following_span_start: if $has_following_span_in_the_last_item {
@@ -89,7 +93,8 @@ macro_rules! impl_ast_node_vec {
                     0
                 };
                 self.inner.last().map(|inner| AstNode::<$type> {
-                    inner,
+                    rows: self.rows,
+                    inner: impl_ast_node_vec!(@borrow self.rows, inner $(, $row)?),
                     parent: self.parent,
                     following_span_start: following,
                 })
@@ -103,9 +108,9 @@ macro_rules! impl_ast_node_vec {
                 let following_span_start = self
                     .inner
                     .clone()
-                    .find_map(self.get_following_span_start)
+                    .find_map(|n| (self.get_following_span_start)(n, self.rows))
                     .unwrap_or(self.following_span_start);
-                Some(AstNode { inner, parent: self.parent, following_span_start })
+                Some(AstNode { rows: self.rows, inner: impl_ast_node_vec!(@borrow self.rows, inner $(, $row)?), parent: self.parent, following_span_start })
             }
         }
 

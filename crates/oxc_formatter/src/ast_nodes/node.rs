@@ -1,6 +1,6 @@
 use std::{fmt, mem::transmute_copy, ops::Deref};
 
-use oxc_allocator::{Allocator, ArenaVec};
+use oxc_allocator::{Allocator, ArenaVec, RowContext};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 
@@ -20,6 +20,7 @@ use super::{AstNodeKind, AstNodes};
 /// - [`AstNode::in_arena`] when a match has already selected the variant,
 ///   as the specific node (e.g. `AstNode<CallExpression>`) is smaller than the kind
 pub struct AstNode<'parent, 'a, T> {
+    pub(crate) rows: RowContext<'a>,
     pub(super) inner: &'a T,
     pub(super) parent: AstNodes<'parent, 'a>,
     /// The start position of the following sibling node, or 0 if none.
@@ -63,6 +64,7 @@ impl<'parent, 'a, T> AstNode<'parent, 'a, Option<T>> {
     pub fn as_ref(&self) -> Option<AstNode<'parent, 'a, T>> {
         self.inner.as_ref().map(|inner| AstNode {
             inner,
+            rows: self.rows,
             parent: self.parent,
             following_span_start: self.following_span_start,
         })
@@ -71,13 +73,13 @@ impl<'parent, 'a, T> AstNode<'parent, 'a, Option<T>> {
 
 impl<T: GetSpan> GetSpan for AstNode<'_, '_, T> {
     fn span(&self) -> Span {
-        self.inner.span()
+        self.inner.span_in(self.rows)
     }
 }
 
 impl<T: GetSpan> GetSpan for &AstNode<'_, '_, T> {
     fn span(&self) -> Span {
-        self.inner.span()
+        self.inner.span_in(self.rows)
     }
 }
 
@@ -140,8 +142,8 @@ impl<'parent, 'a, T> AstNode<'parent, 'a, T> {
         self.parent().parent()
     }
 
-    pub fn new(inner: &'a T, parent: AstNodes<'parent, 'a>) -> Self {
-        AstNode { inner, parent, following_span_start: 0 }
+    pub fn new(rows: RowContext<'a>, inner: &'a T, parent: AstNodes<'parent, 'a>) -> Self {
+        AstNode { rows, inner, parent, following_span_start: 0 }
     }
 
     /// Moves this node into the arena, see [links in the arena](AstNode#links-in-the-arena).
@@ -168,12 +170,12 @@ impl<T: GetSpan> AstNode<'_, '_, T> {
             _ => return false,
         };
 
-        callee.span() == self.span()
+        callee.span_in(self.rows) == self.span()
     }
 
     /// Check if this node is the callee of a NewExpression
     pub fn is_new_callee(&self) -> bool {
-        matches!(self.parent(), AstNodes::NewExpression(new) if new.callee.span() == self.span())
+        matches!(self.parent(), AstNodes::NewExpression(new) if new.callee.span_in(self.rows) == self.span())
     }
 }
 
@@ -182,6 +184,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrowFunctionBody<'a>> {
     pub fn as_expression(&self) -> Option<AstNode<'parent, 'a, Expression<'a>>> {
         self.inner.as_expression().map(|inner| AstNode {
             inner,
+            rows: self.rows,
             parent: self.parent,
             following_span_start: self.following_span_start,
         })
@@ -221,6 +224,7 @@ impl<'a> AstNode<'_, 'a, ImportExpression<'a>> {
 
         AstNode {
             inner: allocator.alloc(arguments),
+            rows: self.rows,
             parent: AstNodes::ImportExpression(self),
             following_span_start: self.following_span_start,
         }
@@ -230,7 +234,7 @@ impl<'a> AstNode<'_, 'a, ImportExpression<'a>> {
 impl AstNode<'_, '_, CallExpression<'_>> {
     /// Check if the passing span is the callee of this CallExpression
     pub fn is_callee_span(&self, span: Span) -> bool {
-        self.inner.callee.span() == span
+        self.inner.callee.span_in(self.rows) == span
     }
 
     /// Check if the passing span is an argument of this CallExpression
@@ -242,7 +246,7 @@ impl AstNode<'_, '_, CallExpression<'_>> {
 impl AstNode<'_, '_, NewExpression<'_>> {
     /// Check if the passing span is the callee of this NewExpression
     pub fn is_callee_span(&self, span: Span) -> bool {
-        self.inner.callee.span() == span
+        self.inner.callee.span_in(self.rows) == span
     }
 
     /// Check if the passing span is an argument of this NewExpression

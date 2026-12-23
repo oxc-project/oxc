@@ -1470,13 +1470,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, Program<'a>> {
             .inner
             .directives
             .first()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.body.first().map(|n| n.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.body.first().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.hashbang.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::Program(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -1487,12 +1488,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, Program<'a>> {
             .inner
             .body
             .first()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.directives,
             parent: AstNodes::Program(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -1500,7 +1502,12 @@ impl<'parent, 'a> AstNode<'parent, 'a, Program<'a>> {
     #[inline]
     pub fn body(&self) -> AstNode<'_, 'a, ArenaVec<'a, Statement<'a>>> {
         let following_span_start = self.following_span_start;
-        AstNode { inner: &self.inner.body, parent: AstNodes::Program(self), following_span_start }
+        AstNode {
+            inner: &self.inner.body,
+            parent: AstNodes::Program(self),
+            rows: self.rows,
+            following_span_start,
+        }
     }
 
     #[inline]
@@ -1526,209 +1533,266 @@ impl<'parent, 'a> AstNode<'parent, 'a, Expression<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             Expression::BooleanLiteral(s) => AstNodeKind::BooleanLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::NullLiteral(s) => AstNodeKind::NullLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::NumericLiteral(s) => AstNodeKind::NumericLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::BigIntLiteral(s) => AstNodeKind::BigIntLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::RegExpLiteral(s) => AstNodeKind::RegExpLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::StringLiteral(s) => AstNodeKind::StringLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::TemplateLiteral(s) => AstNodeKind::TemplateLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::Identifier(s) => AstNodeKind::IdentifierReference(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            Expression::Super(s) => {
-                AstNodeKind::Super(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
-            Expression::ArrayExpression(s) => AstNodeKind::ArrayExpression(AstNode {
-                inner: s.as_ref(),
+            Expression::Super(s) => AstNodeKind::Super(AstNode {
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            Expression::ArrayExpression(s) => AstNodeKind::ArrayExpression(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::ArrowFunctionExpression(s) => {
                 AstNodeKind::ArrowFunctionExpression(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             Expression::AssignmentExpression(s) => AstNodeKind::AssignmentExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::AwaitExpression(s) => AstNodeKind::AwaitExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::BinaryExpression(s) => AstNodeKind::BinaryExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::CallExpression(s) => AstNodeKind::CallExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::ChainExpression(s) => AstNodeKind::ChainExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            Expression::ClassExpression(s) => {
-                AstNodeKind::Class(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
+            Expression::ClassExpression(s) => AstNodeKind::Class(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
             Expression::ConditionalExpression(s) => AstNodeKind::ConditionalExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            Expression::FunctionExpression(s) => {
-                AstNodeKind::Function(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
-            Expression::ImportExpression(s) => AstNodeKind::ImportExpression(AstNode {
-                inner: s.as_ref(),
+            Expression::FunctionExpression(s) => AstNodeKind::Function(AstNode {
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            Expression::ImportExpression(s) => AstNodeKind::ImportExpression(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::LogicalExpression(s) => AstNodeKind::LogicalExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::NewExpression(s) => AstNodeKind::NewExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::ObjectExpression(s) => AstNodeKind::ObjectExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::ParenthesizedExpression(s) => {
                 AstNodeKind::ParenthesizedExpression(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             Expression::SequenceExpression(s) => AstNodeKind::SequenceExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::TaggedTemplateExpression(s) => {
                 AstNodeKind::TaggedTemplateExpression(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             Expression::ThisExpression(s) => AstNodeKind::ThisExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::UnaryExpression(s) => AstNodeKind::UnaryExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::UpdateExpression(s) => AstNodeKind::UpdateExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::YieldExpression(s) => AstNodeKind::YieldExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::PrivateInExpression(s) => AstNodeKind::PrivateInExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            Expression::ImportMeta(s) => {
-                AstNodeKind::ImportMeta(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
-            Expression::NewTarget(s) => {
-                AstNodeKind::NewTarget(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
-            Expression::JSXElement(s) => {
-                AstNodeKind::JSXElement(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
-            Expression::JSXFragment(s) => AstNodeKind::JSXFragment(AstNode {
-                inner: s.as_ref(),
+            Expression::ImportMeta(s) => AstNodeKind::ImportMeta(AstNode {
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            Expression::NewTarget(s) => AstNodeKind::NewTarget(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            Expression::JSXElement(s) => AstNodeKind::JSXElement(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            Expression::JSXFragment(s) => AstNodeKind::JSXFragment(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::TSAsExpression(s) => AstNodeKind::TSAsExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::TSSatisfiesExpression(s) => AstNodeKind::TSSatisfiesExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::TSTypeAssertion(s) => AstNodeKind::TSTypeAssertion(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::TSNonNullExpression(s) => AstNodeKind::TSNonNullExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Expression::TSInstantiationExpression(s) => {
                 AstNodeKind::TSInstantiationExpression(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             Expression::V8IntrinsicExpression(s) => AstNodeKind::V8IntrinsicExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            it @ match_member_expression!(Expression) => {
-                AstNode { inner: it.to_member_expression(), parent, following_span_start }.as_kind()
+            it @ match_member_expression!(Expression) => AstNode {
+                inner: it.to_member_expression(),
+                parent,
+                rows: self.rows,
+                following_span_start,
             }
+            .as_kind(),
         }
     }
 }
@@ -1845,6 +1909,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrayExpression<'a>> {
         AstNode {
             inner: &self.inner.elements,
             parent: AstNodes::ArrayExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -1867,15 +1932,20 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrayExpressionElement<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             ArrayExpressionElement::SpreadElement(s) => AstNodeKind::SpreadElement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            ArrayExpressionElement::Elision(s) => {
-                AstNodeKind::Elision(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
+            ArrayExpressionElement::Elision(s) => AstNodeKind::Elision(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
             it @ match_expression!(ArrayExpressionElement) => {
-                AstNode { inner: it.to_expression(), parent, following_span_start }.as_kind()
+                AstNode { inner: it.to_expression(), parent, rows: self.rows, following_span_start }
+                    .as_kind()
             }
         }
     }
@@ -1909,6 +1979,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ObjectExpression<'a>> {
         AstNode {
             inner: &self.inner.properties,
             parent: AstNodes::ObjectExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -1931,18 +2002,21 @@ impl<'parent, 'a> AstNode<'parent, 'a, ObjectPropertyKind<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             ObjectPropertyKind::ObjectProperty(s) => AstNodeKind::ObjectProperty(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             ObjectPropertyKind::MethodProperty(s) => AstNodeKind::ObjectMethodProperty(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             ObjectPropertyKind::SpreadProperty(s) => AstNodeKind::SpreadElement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -1957,10 +2031,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, ObjectProperty<'a>> {
 
     #[inline]
     pub fn key(&self) -> AstNode<'_, 'a, PropertyKey<'a>> {
-        let following_span_start = self.inner.value.span().start;
+        let following_span_start = self.inner.value.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.key,
             parent: AstNodes::ObjectProperty(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -1971,6 +2046,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ObjectProperty<'a>> {
         AstNode {
             inner: &self.inner.value,
             parent: AstNodes::ObjectProperty(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2003,10 +2079,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, ObjectMethodProperty<'a>> {
 
     #[inline]
     pub fn key(&self) -> AstNode<'_, 'a, PropertyKey<'a>> {
-        let following_span_start = self.inner.value.span().start;
+        let following_span_start = self.inner.value.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.key,
             parent: AstNodes::ObjectMethodProperty(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2015,8 +2092,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, ObjectMethodProperty<'a>> {
     pub fn value(&self) -> AstNode<'_, 'a, Function<'a>> {
         let following_span_start = self.following_span_start;
         AstNode {
-            inner: self.inner.value.as_ref(),
+            inner: self.rows.read(&self.inner.value),
             parent: AstNodes::ObjectMethodProperty(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2039,32 +2117,38 @@ impl<'parent, 'a> AstNode<'parent, 'a, PropertyKey<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             PropertyKey::StaticIdentifier(s) => AstNodeKind::IdentifierName(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             PropertyKey::StaticStringLiteral(s) => AstNodeKind::StringLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             PropertyKey::StaticNumericLiteral(s) => AstNodeKind::NumericLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             PropertyKey::StaticBigIntLiteral(s) => AstNodeKind::BigIntLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             PropertyKey::PrivateIdentifier(s) => AstNodeKind::PrivateIdentifier(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             it @ match_expression!(PropertyKey) => {
-                AstNode { inner: it.to_expression(), parent, following_span_start }.as_kind()
+                AstNode { inner: it.to_expression(), parent, rows: self.rows, following_span_start }
+                    .as_kind()
             }
         }
     }
@@ -2082,12 +2166,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, TemplateLiteral<'a>> {
             .inner
             .expressions
             .first()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.quasis,
             parent: AstNodes::TemplateLiteral(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2098,6 +2183,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TemplateLiteral<'a>> {
         AstNode {
             inner: &self.inner.expressions,
             parent: AstNodes::TemplateLiteral(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2123,23 +2209,25 @@ impl<'parent, 'a> AstNode<'parent, 'a, TaggedTemplateExpression<'a>> {
         let following_span_start = self
             .inner
             .type_arguments
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| Some(self.inner.quasi.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| Some(self.inner.quasi.span_in(self.rows).start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.tag,
             parent: AstNodes::TaggedTemplateExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn type_arguments(&self) -> Option<AstNode<'_, 'a, TSTypeParameterInstantiation<'a>>> {
-        let following_span_start = self.inner.quasi.span().start;
+        let following_span_start = self.inner.quasi.span_in(self.rows).start;
         self.inner.type_arguments.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TaggedTemplateExpression(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -2150,6 +2238,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TaggedTemplateExpression<'a>> {
         AstNode {
             inner: &self.inner.quasi,
             parent: AstNodes::TaggedTemplateExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2199,22 +2288,25 @@ impl<'parent, 'a> AstNode<'parent, 'a, MemberExpression<'a>> {
         match self.inner {
             MemberExpression::ComputedMemberExpression(s) => {
                 AstNodeKind::ComputedMemberExpression(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             MemberExpression::StaticMemberExpression(s) => {
                 AstNodeKind::StaticMemberExpression(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             MemberExpression::PrivateFieldExpression(s) => {
                 AstNodeKind::PrivateFieldExpression(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
@@ -2230,10 +2322,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, ComputedMemberExpression<'a>> {
 
     #[inline]
     pub fn object(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.expression.span().start;
+        let following_span_start = self.inner.expression.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.object,
             parent: AstNodes::ComputedMemberExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2244,6 +2337,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ComputedMemberExpression<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::ComputedMemberExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2271,10 +2365,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, StaticMemberExpression<'a>> {
 
     #[inline]
     pub fn object(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.property.span().start;
+        let following_span_start = self.inner.property.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.object,
             parent: AstNodes::StaticMemberExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2285,6 +2380,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, StaticMemberExpression<'a>> {
         AstNode {
             inner: &self.inner.property,
             parent: AstNodes::StaticMemberExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2312,10 +2408,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, PrivateFieldExpression<'a>> {
 
     #[inline]
     pub fn object(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.field.span().start;
+        let following_span_start = self.inner.field.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.object,
             parent: AstNodes::PrivateFieldExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2326,6 +2423,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, PrivateFieldExpression<'a>> {
         AstNode {
             inner: &self.inner.field,
             parent: AstNodes::PrivateFieldExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2356,14 +2454,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, CallExpression<'a>> {
         let following_span_start = self
             .inner
             .type_arguments
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.arguments.first().map(|n| n.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.arguments.first().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.callee,
             parent: AstNodes::CallExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2374,12 +2473,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, CallExpression<'a>> {
             .inner
             .arguments
             .first()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.type_arguments.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::CallExpression(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -2390,6 +2490,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, CallExpression<'a>> {
         AstNode {
             inner: &self.inner.arguments,
             parent: AstNodes::CallExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2425,14 +2526,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, NewExpression<'a>> {
         let following_span_start = self
             .inner
             .type_arguments
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.arguments.first().map(|n| n.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.arguments.first().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.callee,
             parent: AstNodes::NewExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2443,12 +2545,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, NewExpression<'a>> {
             .inner
             .arguments
             .first()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.type_arguments.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::NewExpression(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -2459,6 +2562,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, NewExpression<'a>> {
         AstNode {
             inner: &self.inner.arguments,
             parent: AstNodes::NewExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2522,6 +2626,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, SpreadElement<'a>> {
         AstNode {
             inner: &self.inner.argument,
             parent: AstNodes::SpreadElement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2544,12 +2649,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, Argument<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             Argument::SpreadElement(s) => AstNodeKind::SpreadElement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             it @ match_expression!(Argument) => {
-                AstNode { inner: it.to_expression(), parent, following_span_start }.as_kind()
+                AstNode { inner: it.to_expression(), parent, rows: self.rows, following_span_start }
+                    .as_kind()
             }
         }
     }
@@ -2577,6 +2684,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, UpdateExpression<'a>> {
         AstNode {
             inner: &self.inner.argument,
             parent: AstNodes::UpdateExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2608,6 +2716,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, UnaryExpression<'a>> {
         AstNode {
             inner: &self.inner.argument,
             parent: AstNodes::UnaryExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2630,10 +2739,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, BinaryExpression<'a>> {
 
     #[inline]
     pub fn left(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.right.span().start;
+        let following_span_start = self.inner.right.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.left,
             parent: AstNodes::BinaryExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2649,6 +2759,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, BinaryExpression<'a>> {
         AstNode {
             inner: &self.inner.right,
             parent: AstNodes::BinaryExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2671,10 +2782,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, PrivateInExpression<'a>> {
 
     #[inline]
     pub fn left(&self) -> AstNode<'_, 'a, PrivateIdentifier<'a>> {
-        let following_span_start = self.inner.right.span().start;
+        let following_span_start = self.inner.right.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.left,
             parent: AstNodes::PrivateInExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2685,6 +2797,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, PrivateInExpression<'a>> {
         AstNode {
             inner: &self.inner.right,
             parent: AstNodes::PrivateInExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2707,10 +2820,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, LogicalExpression<'a>> {
 
     #[inline]
     pub fn left(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.right.span().start;
+        let following_span_start = self.inner.right.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.left,
             parent: AstNodes::LogicalExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2726,6 +2840,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, LogicalExpression<'a>> {
         AstNode {
             inner: &self.inner.right,
             parent: AstNodes::LogicalExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2748,20 +2863,22 @@ impl<'parent, 'a> AstNode<'parent, 'a, ConditionalExpression<'a>> {
 
     #[inline]
     pub fn test(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.consequent.span().start;
+        let following_span_start = self.inner.consequent.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.test,
             parent: AstNodes::ConditionalExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn consequent(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.alternate.span().start;
+        let following_span_start = self.inner.alternate.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.consequent,
             parent: AstNodes::ConditionalExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2772,6 +2889,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ConditionalExpression<'a>> {
         AstNode {
             inner: &self.inner.alternate,
             parent: AstNodes::ConditionalExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2799,10 +2917,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentExpression<'a>> {
 
     #[inline]
     pub fn left(&self) -> AstNode<'_, 'a, AssignmentTarget<'a>> {
-        let following_span_start = self.inner.right.span().start;
+        let following_span_start = self.inner.right.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.left,
             parent: AstNodes::AssignmentExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2813,6 +2932,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentExpression<'a>> {
         AstNode {
             inner: &self.inner.right,
             parent: AstNodes::AssignmentExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2834,14 +2954,20 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentTarget<'a>> {
         let parent = self.parent;
         let following_span_start = self.following_span_start;
         match self.inner {
-            it @ match_simple_assignment_target!(AssignmentTarget) => {
-                AstNode { inner: it.to_simple_assignment_target(), parent, following_span_start }
-                    .as_kind()
+            it @ match_simple_assignment_target!(AssignmentTarget) => AstNode {
+                inner: it.to_simple_assignment_target(),
+                parent,
+                rows: self.rows,
+                following_span_start,
             }
-            it @ match_assignment_target_pattern!(AssignmentTarget) => {
-                AstNode { inner: it.to_assignment_target_pattern(), parent, following_span_start }
-                    .as_kind()
+            .as_kind(),
+            it @ match_assignment_target_pattern!(AssignmentTarget) => AstNode {
+                inner: it.to_assignment_target_pattern(),
+                parent,
+                rows: self.rows,
+                following_span_start,
             }
+            .as_kind(),
         }
     }
 }
@@ -2855,38 +2981,47 @@ impl<'parent, 'a> AstNode<'parent, 'a, SimpleAssignmentTarget<'a>> {
         match self.inner {
             SimpleAssignmentTarget::AssignmentTargetIdentifier(s) => {
                 AstNodeKind::IdentifierReference(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             SimpleAssignmentTarget::TSAsExpression(s) => AstNodeKind::TSAsExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             SimpleAssignmentTarget::TSSatisfiesExpression(s) => {
                 AstNodeKind::TSSatisfiesExpression(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             SimpleAssignmentTarget::TSNonNullExpression(s) => {
                 AstNodeKind::TSNonNullExpression(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             SimpleAssignmentTarget::TSTypeAssertion(s) => AstNodeKind::TSTypeAssertion(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            it @ match_member_expression!(SimpleAssignmentTarget) => {
-                AstNode { inner: it.to_member_expression(), parent, following_span_start }.as_kind()
+            it @ match_member_expression!(SimpleAssignmentTarget) => AstNode {
+                inner: it.to_member_expression(),
+                parent,
+                rows: self.rows,
+                following_span_start,
             }
+            .as_kind(),
         }
     }
 }
@@ -2900,15 +3035,17 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentTargetPattern<'a>> {
         match self.inner {
             AssignmentTargetPattern::ArrayAssignmentTarget(s) => {
                 AstNodeKind::ArrayAssignmentTarget(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             AssignmentTargetPattern::ObjectAssignmentTarget(s) => {
                 AstNodeKind::ObjectAssignmentTarget(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
@@ -2924,10 +3061,12 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrayAssignmentTarget<'a>> {
 
     #[inline]
     pub fn elements(&self) -> AstNode<'_, 'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>> {
-        let following_span_start = self.inner.rest.as_deref().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.rest.as_ref().map_or(0, |n| n.span_in(self.rows).start);
         AstNode {
             inner: &self.inner.elements,
             parent: AstNodes::ArrayAssignmentTarget(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2936,8 +3075,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrayAssignmentTarget<'a>> {
     pub fn rest(&self) -> Option<AstNode<'_, 'a, AssignmentTargetRest<'a>>> {
         let following_span_start = 0;
         self.inner.rest.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::ArrayAssignmentTarget(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -2960,10 +3100,12 @@ impl<'parent, 'a> AstNode<'parent, 'a, ObjectAssignmentTarget<'a>> {
 
     #[inline]
     pub fn properties(&self) -> AstNode<'_, 'a, ArenaVec<'a, AssignmentTargetProperty<'a>>> {
-        let following_span_start = self.inner.rest.as_deref().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.rest.as_ref().map_or(0, |n| n.span_in(self.rows).start);
         AstNode {
             inner: &self.inner.properties,
             parent: AstNodes::ObjectAssignmentTarget(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -2972,8 +3114,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, ObjectAssignmentTarget<'a>> {
     pub fn rest(&self) -> Option<AstNode<'_, 'a, AssignmentTargetRest<'a>>> {
         let following_span_start = 0;
         self.inner.rest.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::ObjectAssignmentTarget(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -3000,6 +3143,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentTargetRest<'a>> {
         AstNode {
             inner: &self.inner.target,
             parent: AstNodes::AssignmentTargetRest(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3021,12 +3165,16 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrayAssignmentTargetElement<'a>> {
         let parent = self.parent;
         let following_span_start = self.following_span_start;
         match self.inner {
-            ArrayAssignmentTargetElement::Elision(s) => {
-                AstNodeKind::Elision(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
+            ArrayAssignmentTargetElement::Elision(s) => AstNodeKind::Elision(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
             it @ match_assignment_target_maybe_default!(ArrayAssignmentTargetElement) => AstNode {
                 inner: it.to_assignment_target_maybe_default(),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }
             .as_kind(),
@@ -3043,14 +3191,19 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentTargetMaybeDefault<'a>> {
         match self.inner {
             AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(s) => {
                 AstNodeKind::AssignmentTargetWithDefault(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
-            it @ match_assignment_target!(AssignmentTargetMaybeDefault) => {
-                AstNode { inner: it.to_assignment_target(), parent, following_span_start }.as_kind()
+            it @ match_assignment_target!(AssignmentTargetMaybeDefault) => AstNode {
+                inner: it.to_assignment_target(),
+                parent,
+                rows: self.rows,
+                following_span_start,
             }
+            .as_kind(),
         }
     }
 }
@@ -3063,10 +3216,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentTargetWithDefault<'a>> {
 
     #[inline]
     pub fn binding(&self) -> AstNode<'_, 'a, AssignmentTarget<'a>> {
-        let following_span_start = self.inner.init.span().start;
+        let following_span_start = self.inner.init.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.binding,
             parent: AstNodes::AssignmentTargetWithDefault(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3077,6 +3231,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentTargetWithDefault<'a>> {
         AstNode {
             inner: &self.inner.init,
             parent: AstNodes::AssignmentTargetWithDefault(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3100,15 +3255,17 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentTargetProperty<'a>> {
         match self.inner {
             AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(s) => {
                 AstNodeKind::AssignmentTargetPropertyIdentifier(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             AssignmentTargetProperty::AssignmentTargetPropertyProperty(s) => {
                 AstNodeKind::AssignmentTargetPropertyProperty(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
@@ -3128,12 +3285,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentTargetPropertyIdentifier<'a>> {
             .inner
             .init
             .as_ref()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.binding,
             parent: AstNodes::AssignmentTargetPropertyIdentifier(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3144,6 +3302,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentTargetPropertyIdentifier<'a>> {
         self.inner.init.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::AssignmentTargetPropertyIdentifier(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -3166,10 +3325,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentTargetPropertyProperty<'a>> {
 
     #[inline]
     pub fn name(&self) -> AstNode<'_, 'a, PropertyKey<'a>> {
-        let following_span_start = self.inner.binding.span().start;
+        let following_span_start = self.inner.binding.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.name,
             parent: AstNodes::AssignmentTargetPropertyProperty(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3180,6 +3340,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentTargetPropertyProperty<'a>> {
         AstNode {
             inner: &self.inner.binding,
             parent: AstNodes::AssignmentTargetPropertyProperty(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3206,6 +3367,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, SequenceExpression<'a>> {
         AstNode {
             inner: &self.inner.expressions,
             parent: AstNodes::SequenceExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3248,6 +3410,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, AwaitExpression<'a>> {
         AstNode {
             inner: &self.inner.argument,
             parent: AstNodes::AwaitExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3274,6 +3437,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ChainExpression<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::ChainExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3296,18 +3460,24 @@ impl<'parent, 'a> AstNode<'parent, 'a, ChainElement<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             ChainElement::CallExpression(s) => AstNodeKind::CallExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             ChainElement::TSNonNullExpression(s) => AstNodeKind::TSNonNullExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            it @ match_member_expression!(ChainElement) => {
-                AstNode { inner: it.to_member_expression(), parent, following_span_start }.as_kind()
+            it @ match_member_expression!(ChainElement) => AstNode {
+                inner: it.to_member_expression(),
+                parent,
+                rows: self.rows,
+                following_span_start,
             }
+            .as_kind(),
         }
     }
 }
@@ -3324,6 +3494,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ParenthesizedExpression<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::ParenthesizedExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3346,102 +3517,127 @@ impl<'parent, 'a> AstNode<'parent, 'a, Statement<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             Statement::BlockStatement(s) => AstNodeKind::BlockStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::BreakStatement(s) => AstNodeKind::BreakStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::ContinueStatement(s) => AstNodeKind::ContinueStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::DebuggerStatement(s) => AstNodeKind::DebuggerStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::DoWhileStatement(s) => AstNodeKind::DoWhileStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::EmptyStatement(s) => AstNodeKind::EmptyStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::ExpressionStatement(s) => AstNodeKind::ExpressionStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::ForInStatement(s) => AstNodeKind::ForInStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::ForOfStatement(s) => AstNodeKind::ForOfStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::ForStatement(s) => AstNodeKind::ForStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::IfStatement(s) => AstNodeKind::IfStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::LabeledStatement(s) => AstNodeKind::LabeledStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::ReturnStatement(s) => AstNodeKind::ReturnStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::SwitchStatement(s) => AstNodeKind::SwitchStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::ThrowStatement(s) => AstNodeKind::ThrowStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::TryStatement(s) => AstNodeKind::TryStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::WhileStatement(s) => AstNodeKind::WhileStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Statement::WithStatement(s) => AstNodeKind::WithStatement(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            it @ match_declaration!(Statement) => {
-                AstNode { inner: it.to_declaration(), parent, following_span_start }.as_kind()
+            it @ match_declaration!(Statement) => AstNode {
+                inner: it.to_declaration(),
+                parent,
+                rows: self.rows,
+                following_span_start,
             }
-            it @ match_module_declaration!(Statement) => {
-                AstNode { inner: it.to_module_declaration(), parent, following_span_start }
-                    .as_kind()
+            .as_kind(),
+            it @ match_module_declaration!(Statement) => AstNode {
+                inner: it.to_module_declaration(),
+                parent,
+                rows: self.rows,
+                following_span_start,
             }
+            .as_kind(),
         }
     }
 }
@@ -3458,6 +3654,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, Directive<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::Directive(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3510,6 +3707,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, BlockStatement<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::BlockStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3532,58 +3730,72 @@ impl<'parent, 'a> AstNode<'parent, 'a, Declaration<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             Declaration::VariableDeclaration(s) => AstNodeKind::VariableDeclaration(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            Declaration::FunctionDeclaration(s) => {
-                AstNodeKind::Function(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
-            Declaration::ClassDeclaration(s) => {
-                AstNodeKind::Class(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
+            Declaration::FunctionDeclaration(s) => AstNodeKind::Function(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            Declaration::ClassDeclaration(s) => AstNodeKind::Class(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
             Declaration::TSTypeAliasDeclaration(s) => {
                 AstNodeKind::TSTypeAliasDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             Declaration::TSInterfaceDeclaration(s) => {
                 AstNodeKind::TSInterfaceDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             Declaration::TSEnumDeclaration(s) => AstNodeKind::TSEnumDeclaration(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Declaration::TSExternalModuleDeclaration(s) => {
                 AstNodeKind::TSExternalModuleDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             Declaration::TSNamespaceDeclaration(s) => {
                 AstNodeKind::TSNamespaceDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             Declaration::TSGlobalDeclaration(s) => AstNodeKind::TSGlobalDeclaration(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             Declaration::TSImportEqualsDeclaration(s) => {
                 AstNodeKind::TSImportEqualsDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
@@ -3608,6 +3820,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, VariableDeclaration<'a>> {
         AstNode {
             inner: &self.inner.declarations,
             parent: AstNodes::VariableDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3638,14 +3851,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, VariableDeclarator<'a>> {
         let following_span_start = self
             .inner
             .type_annotation
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.init.as_ref().map(|n| n.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.init.as_ref().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.id,
             parent: AstNodes::VariableDeclarator(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3656,12 +3870,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, VariableDeclarator<'a>> {
             .inner
             .init
             .as_ref()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.type_annotation.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::VariableDeclarator(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -3672,6 +3887,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, VariableDeclarator<'a>> {
         self.inner.init.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::VariableDeclarator(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -3719,6 +3935,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ExpressionStatement<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::ExpressionStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3741,20 +3958,23 @@ impl<'parent, 'a> AstNode<'parent, 'a, IfStatement<'a>> {
 
     #[inline]
     pub fn test(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.consequent.span().start;
+        let following_span_start = self.inner.consequent.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.test,
             parent: AstNodes::IfStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn consequent(&self) -> AstNode<'_, 'a, Statement<'a>> {
-        let following_span_start = self.inner.alternate.as_ref().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.alternate.as_ref().map_or(0, |n| n.span_in(self.rows).start);
         AstNode {
             inner: &self.inner.consequent,
             parent: AstNodes::IfStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3765,6 +3985,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, IfStatement<'a>> {
         self.inner.alternate.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::IfStatement(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -3787,10 +4008,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, DoWhileStatement<'a>> {
 
     #[inline]
     pub fn body(&self) -> AstNode<'_, 'a, Statement<'a>> {
-        let following_span_start = self.inner.test.span().start;
+        let following_span_start = self.inner.test.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::DoWhileStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3801,6 +4023,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, DoWhileStatement<'a>> {
         AstNode {
             inner: &self.inner.test,
             parent: AstNodes::DoWhileStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3823,10 +4046,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, WhileStatement<'a>> {
 
     #[inline]
     pub fn test(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.test,
             parent: AstNodes::WhileStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3837,6 +4061,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, WhileStatement<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::WhileStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3863,13 +4088,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, ForStatement<'a>> {
             .inner
             .test
             .as_ref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.update.as_ref().map(|n| n.span().start))
-            .or_else(|| Some(self.inner.body.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.update.as_ref().map(|n| n.span_in(self.rows).start))
+            .or_else(|| Some(self.inner.body.span_in(self.rows).start))
             .unwrap_or(0);
         self.inner.init.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::ForStatement(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -3880,22 +4106,24 @@ impl<'parent, 'a> AstNode<'parent, 'a, ForStatement<'a>> {
             .inner
             .update
             .as_ref()
-            .map(|n| n.span().start)
-            .or_else(|| Some(self.inner.body.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| Some(self.inner.body.span_in(self.rows).start))
             .unwrap_or(0);
         self.inner.test.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::ForStatement(self),
+            rows: self.rows,
             following_span_start,
         })
     }
 
     #[inline]
     pub fn update(&self) -> Option<AstNode<'_, 'a, Expression<'a>>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         self.inner.update.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::ForStatement(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -3906,6 +4134,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ForStatement<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::ForStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3928,12 +4157,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, ForStatementInit<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             ForStatementInit::VariableDeclaration(s) => AstNodeKind::VariableDeclaration(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             it @ match_expression!(ForStatementInit) => {
-                AstNode { inner: it.to_expression(), parent, following_span_start }.as_kind()
+                AstNode { inner: it.to_expression(), parent, rows: self.rows, following_span_start }
+                    .as_kind()
             }
         }
     }
@@ -3947,20 +4178,22 @@ impl<'parent, 'a> AstNode<'parent, 'a, ForInStatement<'a>> {
 
     #[inline]
     pub fn left(&self) -> AstNode<'_, 'a, ForStatementLeft<'a>> {
-        let following_span_start = self.inner.right.span().start;
+        let following_span_start = self.inner.right.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.left,
             parent: AstNodes::ForInStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn right(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.right,
             parent: AstNodes::ForInStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3971,6 +4204,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ForInStatement<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::ForInStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -3993,13 +4227,18 @@ impl<'parent, 'a> AstNode<'parent, 'a, ForStatementLeft<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             ForStatementLeft::VariableDeclaration(s) => AstNodeKind::VariableDeclaration(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            it @ match_assignment_target!(ForStatementLeft) => {
-                AstNode { inner: it.to_assignment_target(), parent, following_span_start }.as_kind()
+            it @ match_assignment_target!(ForStatementLeft) => AstNode {
+                inner: it.to_assignment_target(),
+                parent,
+                rows: self.rows,
+                following_span_start,
             }
+            .as_kind(),
         }
     }
 }
@@ -4017,20 +4256,22 @@ impl<'parent, 'a> AstNode<'parent, 'a, ForOfStatement<'a>> {
 
     #[inline]
     pub fn left(&self) -> AstNode<'_, 'a, ForStatementLeft<'a>> {
-        let following_span_start = self.inner.right.span().start;
+        let following_span_start = self.inner.right.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.left,
             parent: AstNodes::ForOfStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn right(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.right,
             parent: AstNodes::ForOfStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4041,6 +4282,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ForOfStatement<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::ForOfStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4067,6 +4309,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ContinueStatement<'a>> {
         self.inner.label.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::ContinueStatement(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4093,6 +4336,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, BreakStatement<'a>> {
         self.inner.label.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::BreakStatement(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4119,6 +4363,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ReturnStatement<'a>> {
         self.inner.argument.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::ReturnStatement(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4141,10 +4386,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, WithStatement<'a>> {
 
     #[inline]
     pub fn object(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.object,
             parent: AstNodes::WithStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4155,6 +4401,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, WithStatement<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::WithStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4177,10 +4424,12 @@ impl<'parent, 'a> AstNode<'parent, 'a, SwitchStatement<'a>> {
 
     #[inline]
     pub fn discriminant(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.cases.first().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.cases.first().map_or(0, |n| n.span_in(self.rows).start);
         AstNode {
             inner: &self.inner.discriminant,
             parent: AstNodes::SwitchStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4191,6 +4440,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, SwitchStatement<'a>> {
         AstNode {
             inner: &self.inner.cases,
             parent: AstNodes::SwitchStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4217,12 +4467,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, SwitchCase<'a>> {
             .inner
             .consequent
             .first()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.test.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::SwitchCase(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4233,6 +4484,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, SwitchCase<'a>> {
         AstNode {
             inner: &self.inner.consequent,
             parent: AstNodes::SwitchCase(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4255,10 +4507,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, LabeledStatement<'a>> {
 
     #[inline]
     pub fn label(&self) -> AstNode<'_, 'a, LabelIdentifier<'a>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.label,
             parent: AstNodes::LabeledStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4269,6 +4522,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, LabeledStatement<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::LabeledStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4295,6 +4549,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ThrowStatement<'a>> {
         AstNode {
             inner: &self.inner.argument,
             parent: AstNodes::ThrowStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4320,23 +4575,26 @@ impl<'parent, 'a> AstNode<'parent, 'a, TryStatement<'a>> {
         let following_span_start = self
             .inner
             .handler
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.finalizer.as_deref().map(|n| n.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.finalizer.as_ref().map(|n| n.span_in(self.rows).start))
             .unwrap_or(0);
         AstNode {
-            inner: self.inner.block.as_ref(),
+            inner: self.rows.read(&self.inner.block),
             parent: AstNodes::TryStatement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn handler(&self) -> Option<AstNode<'_, 'a, CatchClause<'a>>> {
-        let following_span_start = self.inner.finalizer.as_deref().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.finalizer.as_ref().map_or(0, |n| n.span_in(self.rows).start);
         self.inner.handler.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TryStatement(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4345,8 +4603,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TryStatement<'a>> {
     pub fn finalizer(&self) -> Option<AstNode<'_, 'a, BlockStatement<'a>>> {
         let following_span_start = 0;
         self.inner.finalizer.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TryStatement(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4369,10 +4628,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, CatchClause<'a>> {
 
     #[inline]
     pub fn param(&self) -> Option<AstNode<'_, 'a, CatchParameter<'a>>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         self.inner.param.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::CatchClause(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4381,8 +4641,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, CatchClause<'a>> {
     pub fn body(&self) -> AstNode<'_, 'a, BlockStatement<'a>> {
         let following_span_start = self.following_span_start;
         AstNode {
-            inner: self.inner.body.as_ref(),
+            inner: self.rows.read(&self.inner.body),
             parent: AstNodes::CatchClause(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4408,13 +4669,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, CatchParameter<'a>> {
         let following_span_start = self
             .inner
             .type_annotation
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.pattern,
             parent: AstNodes::CatchParameter(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4423,8 +4685,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, CatchParameter<'a>> {
     pub fn type_annotation(&self) -> Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.type_annotation.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::CatchParameter(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4463,23 +4726,27 @@ impl<'parent, 'a> AstNode<'parent, 'a, BindingPattern<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             BindingPattern::BindingIdentifier(s) => AstNodeKind::BindingIdentifier(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             BindingPattern::ObjectPattern(s) => AstNodeKind::ObjectPattern(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             BindingPattern::ArrayPattern(s) => AstNodeKind::ArrayPattern(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             BindingPattern::AssignmentPattern(s) => AstNodeKind::AssignmentPattern(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -4494,10 +4761,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentPattern<'a>> {
 
     #[inline]
     pub fn left(&self) -> AstNode<'_, 'a, BindingPattern<'a>> {
-        let following_span_start = self.inner.right.span().start;
+        let following_span_start = self.inner.right.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.left,
             parent: AstNodes::AssignmentPattern(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4508,6 +4776,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, AssignmentPattern<'a>> {
         AstNode {
             inner: &self.inner.right,
             parent: AstNodes::AssignmentPattern(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4530,10 +4799,12 @@ impl<'parent, 'a> AstNode<'parent, 'a, ObjectPattern<'a>> {
 
     #[inline]
     pub fn properties(&self) -> AstNode<'_, 'a, ArenaVec<'a, BindingProperty<'a>>> {
-        let following_span_start = self.inner.rest.as_deref().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.rest.as_ref().map_or(0, |n| n.span_in(self.rows).start);
         AstNode {
             inner: &self.inner.properties,
             parent: AstNodes::ObjectPattern(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4542,8 +4813,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, ObjectPattern<'a>> {
     pub fn rest(&self) -> Option<AstNode<'_, 'a, BindingRestElement<'a>>> {
         let following_span_start = 0;
         self.inner.rest.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::ObjectPattern(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4566,10 +4838,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, BindingProperty<'a>> {
 
     #[inline]
     pub fn key(&self) -> AstNode<'_, 'a, PropertyKey<'a>> {
-        let following_span_start = self.inner.value.span().start;
+        let following_span_start = self.inner.value.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.key,
             parent: AstNodes::BindingProperty(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4580,6 +4853,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, BindingProperty<'a>> {
         AstNode {
             inner: &self.inner.value,
             parent: AstNodes::BindingProperty(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4607,10 +4881,12 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrayPattern<'a>> {
 
     #[inline]
     pub fn elements(&self) -> AstNode<'_, 'a, ArenaVec<'a, ArrayPatternElement<'a>>> {
-        let following_span_start = self.inner.rest.as_deref().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.rest.as_ref().map_or(0, |n| n.span_in(self.rows).start);
         AstNode {
             inner: &self.inner.elements,
             parent: AstNodes::ArrayPattern(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4619,8 +4895,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrayPattern<'a>> {
     pub fn rest(&self) -> Option<AstNode<'_, 'a, BindingRestElement<'a>>> {
         let following_span_start = 0;
         self.inner.rest.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::ArrayPattern(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4642,12 +4919,19 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrayPatternElement<'a>> {
         let parent = self.parent;
         let following_span_start = self.following_span_start;
         match self.inner {
-            ArrayPatternElement::Elision(s) => {
-                AstNodeKind::Elision(AstNode { inner: s.as_ref(), parent, following_span_start })
+            ArrayPatternElement::Elision(s) => AstNodeKind::Elision(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            it @ match_binding_pattern!(ArrayPatternElement) => AstNode {
+                inner: it.to_binding_pattern(),
+                parent,
+                rows: self.rows,
+                following_span_start,
             }
-            it @ match_binding_pattern!(ArrayPatternElement) => {
-                AstNode { inner: it.to_binding_pattern(), parent, following_span_start }.as_kind()
-            }
+            .as_kind(),
         }
     }
 }
@@ -4664,6 +4948,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, BindingRestElement<'a>> {
         AstNode {
             inner: &self.inner.argument,
             parent: AstNodes::BindingRestElement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4694,14 +4979,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, Function<'a>> {
         let following_span_start = self
             .inner
             .type_parameters
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.this_param.as_deref().map(|n| n.span().start))
-            .or_else(|| Some(self.inner.params.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.this_param.as_ref().map(|n| n.span_in(self.rows).start))
+            .or_else(|| Some(self.inner.params.span_in(self.rows).start))
             .unwrap_or(0);
         self.inner.id.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::Function(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4726,23 +5012,25 @@ impl<'parent, 'a> AstNode<'parent, 'a, Function<'a>> {
         let following_span_start = self
             .inner
             .this_param
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| Some(self.inner.params.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| Some(self.inner.params.span_in(self.rows).start))
             .unwrap_or(0);
         self.inner.type_parameters.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::Function(self),
+            rows: self.rows,
             following_span_start,
         })
     }
 
     #[inline]
     pub fn this_param(&self) -> Option<AstNode<'_, 'a, TSThisParameter<'a>>> {
-        let following_span_start = self.inner.params.span().start;
+        let following_span_start = self.inner.params.span_in(self.rows).start;
         self.inner.this_param.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::Function(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4752,14 +5040,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, Function<'a>> {
         let following_span_start = self
             .inner
             .return_type
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.body.as_deref().map(|n| n.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.body.as_ref().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
-            inner: self.inner.params.as_ref(),
+            inner: self.rows.read(&self.inner.params),
             parent: AstNodes::Function(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4769,13 +5058,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, Function<'a>> {
         let following_span_start = self
             .inner
             .body
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.return_type.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::Function(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4784,8 +5074,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, Function<'a>> {
     pub fn body(&self) -> Option<AstNode<'_, 'a, FunctionBody<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.body.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::Function(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4823,10 +5114,12 @@ impl<'parent, 'a> AstNode<'parent, 'a, FormalParameters<'a>> {
 
     #[inline]
     pub fn items(&self) -> AstNode<'_, 'a, ArenaVec<'a, FormalParameter<'a>>> {
-        let following_span_start = self.inner.rest.as_deref().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.rest.as_ref().map_or(0, |n| n.span_in(self.rows).start);
         AstNode {
             inner: &self.inner.items,
             parent: AstNodes::FormalParameters(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4835,8 +5128,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, FormalParameters<'a>> {
     pub fn rest(&self) -> Option<AstNode<'_, 'a, FormalParameterRest<'a>>> {
         let following_span_start = 0;
         self.inner.rest.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::FormalParameters(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4859,10 +5153,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, FormalParameter<'a>> {
 
     #[inline]
     pub fn decorators(&self) -> AstNode<'_, 'a, ArenaVec<'a, Decorator<'a>>> {
-        let following_span_start = self.inner.pattern.span().start;
+        let following_span_start = self.inner.pattern.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.decorators,
             parent: AstNodes::FormalParameter(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4872,14 +5167,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, FormalParameter<'a>> {
         let following_span_start = self
             .inner
             .type_annotation
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.initializer.as_deref().map(|n| n.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.initializer.as_ref().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.pattern,
             parent: AstNodes::FormalParameter(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4889,13 +5185,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, FormalParameter<'a>> {
         let following_span_start = self
             .inner
             .initializer
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.type_annotation.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::FormalParameter(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4904,8 +5201,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, FormalParameter<'a>> {
     pub fn initializer(&self) -> Option<AstNode<'_, 'a, Expression<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.initializer.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::FormalParameter(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -4948,10 +5246,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, FormalParameterRest<'a>> {
 
     #[inline]
     pub fn decorators(&self) -> AstNode<'_, 'a, ArenaVec<'a, Decorator<'a>>> {
-        let following_span_start = self.inner.rest.span().start;
+        let following_span_start = self.inner.rest.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.decorators,
             parent: AstNodes::FormalParameterRest(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4961,13 +5260,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, FormalParameterRest<'a>> {
         let following_span_start = self
             .inner
             .type_annotation
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.rest,
             parent: AstNodes::FormalParameterRest(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -4976,8 +5276,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, FormalParameterRest<'a>> {
     pub fn type_annotation(&self) -> Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.type_annotation.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::FormalParameterRest(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5004,12 +5305,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, FunctionBody<'a>> {
             .inner
             .statements
             .first()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.directives,
             parent: AstNodes::FunctionBody(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5020,6 +5322,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, FunctionBody<'a>> {
         AstNode {
             inner: &self.inner.statements,
             parent: AstNodes::FunctionBody(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5042,12 +5345,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrowFunctionBody<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             ArrowFunctionBody::FunctionBody(s) => AstNodeKind::FunctionBody(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             it @ match_expression!(ArrowFunctionBody) => {
-                AstNode { inner: it.to_expression(), parent, following_span_start }.as_kind()
+                AstNode { inner: it.to_expression(), parent, rows: self.rows, following_span_start }
+                    .as_kind()
             }
         }
     }
@@ -5066,10 +5371,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrowFunctionExpression<'a>> {
 
     #[inline]
     pub fn type_parameters(&self) -> Option<AstNode<'_, 'a, TSTypeParameterDeclaration<'a>>> {
-        let following_span_start = self.inner.params.span().start;
+        let following_span_start = self.inner.params.span_in(self.rows).start;
         self.inner.type_parameters.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::ArrowFunctionExpression(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5079,23 +5385,25 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrowFunctionExpression<'a>> {
         let following_span_start = self
             .inner
             .return_type
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| Some(self.inner.body.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| Some(self.inner.body.span_in(self.rows).start))
             .unwrap_or(0);
         AstNode {
-            inner: self.inner.params.as_ref(),
+            inner: self.rows.read(&self.inner.params),
             parent: AstNodes::ArrowFunctionExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn return_type(&self) -> Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         self.inner.return_type.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::ArrowFunctionExpression(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5106,6 +5414,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrowFunctionExpression<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::ArrowFunctionExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5147,6 +5456,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, YieldExpression<'a>> {
         self.inner.argument.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::YieldExpression(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5178,15 +5488,16 @@ impl<'parent, 'a> AstNode<'parent, 'a, Class<'a>> {
             .inner
             .id
             .as_ref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.type_parameters.as_deref().map(|n| n.span().start))
-            .or_else(|| self.inner.heritage.as_ref().map(|n| n.span().start))
-            .or_else(|| self.inner.implements.first().map(|n| n.span().start))
-            .or_else(|| Some(self.inner.body.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.type_parameters.as_ref().map(|n| n.span_in(self.rows).start))
+            .or_else(|| self.inner.heritage.as_ref().map(|n| n.span_in(self.rows).start))
+            .or_else(|| self.inner.implements.first().map(|n| n.span_in(self.rows).start))
+            .or_else(|| Some(self.inner.body.span_in(self.rows).start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.decorators,
             parent: AstNodes::Class(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5196,15 +5507,16 @@ impl<'parent, 'a> AstNode<'parent, 'a, Class<'a>> {
         let following_span_start = self
             .inner
             .type_parameters
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.heritage.as_ref().map(|n| n.span().start))
-            .or_else(|| self.inner.implements.first().map(|n| n.span().start))
-            .or_else(|| Some(self.inner.body.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.heritage.as_ref().map(|n| n.span_in(self.rows).start))
+            .or_else(|| self.inner.implements.first().map(|n| n.span_in(self.rows).start))
+            .or_else(|| Some(self.inner.body.span_in(self.rows).start))
             .unwrap_or(0);
         self.inner.id.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::Class(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5215,13 +5527,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, Class<'a>> {
             .inner
             .heritage
             .as_ref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.implements.first().map(|n| n.span().start))
-            .or_else(|| Some(self.inner.body.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.implements.first().map(|n| n.span_in(self.rows).start))
+            .or_else(|| Some(self.inner.body.span_in(self.rows).start))
             .unwrap_or(0);
         self.inner.type_parameters.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::Class(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5232,22 +5545,24 @@ impl<'parent, 'a> AstNode<'parent, 'a, Class<'a>> {
             .inner
             .implements
             .first()
-            .map(|n| n.span().start)
-            .or_else(|| Some(self.inner.body.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| Some(self.inner.body.span_in(self.rows).start))
             .unwrap_or(0);
         self.inner.heritage.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::Class(self),
+            rows: self.rows,
             following_span_start,
         })
     }
 
     #[inline]
     pub fn implements(&self) -> AstNode<'_, 'a, ArenaVec<'a, TSClassImplements<'a>>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.implements,
             parent: AstNodes::Class(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5256,8 +5571,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, Class<'a>> {
     pub fn body(&self) -> AstNode<'_, 'a, ClassBody<'a>> {
         let following_span_start = self.following_span_start;
         AstNode {
-            inner: self.inner.body.as_ref(),
+            inner: self.rows.read(&self.inner.body),
             parent: AstNodes::Class(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5288,19 +5604,25 @@ impl<'parent, 'a> AstNode<'parent, 'a, ClassHeritage<'a>> {
         let following_span_start = self
             .inner
             .type_arguments
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
-        AstNode { inner: &self.inner.expression, parent: self.parent, following_span_start }
+        AstNode {
+            inner: &self.inner.expression,
+            parent: self.parent,
+            rows: self.rows,
+            following_span_start,
+        }
     }
 
     #[inline]
     pub fn type_arguments(&self) -> Option<AstNode<'parent, 'a, TSTypeParameterInstantiation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.type_arguments.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: self.parent,
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5324,7 +5646,12 @@ impl<'parent, 'a> AstNode<'parent, 'a, ClassBody<'a>> {
     #[inline]
     pub fn body(&self) -> AstNode<'_, 'a, ArenaVec<'a, ClassElement<'a>>> {
         let following_span_start = self.following_span_start;
-        AstNode { inner: &self.inner.body, parent: AstNodes::ClassBody(self), following_span_start }
+        AstNode {
+            inner: &self.inner.body,
+            parent: AstNodes::ClassBody(self),
+            rows: self.rows,
+            following_span_start,
+        }
     }
 
     pub fn format_leading_comments(&self, f: &mut JsFormatter<'_, 'a>) {
@@ -5345,28 +5672,33 @@ impl<'parent, 'a> AstNode<'parent, 'a, ClassElement<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             ClassElement::StaticBlock(s) => AstNodeKind::StaticBlock(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             ClassElement::MethodDefinition(s) => AstNodeKind::MethodDefinition(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             ClassElement::PropertyDefinition(s) => AstNodeKind::PropertyDefinition(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             ClassElement::AccessorProperty(s) => AstNodeKind::AccessorProperty(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             ClassElement::TSIndexSignature(s) => AstNodeKind::TSIndexSignature(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -5386,20 +5718,22 @@ impl<'parent, 'a> AstNode<'parent, 'a, MethodDefinition<'a>> {
 
     #[inline]
     pub fn decorators(&self) -> AstNode<'_, 'a, ArenaVec<'a, Decorator<'a>>> {
-        let following_span_start = self.inner.key.span().start;
+        let following_span_start = self.inner.key.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.decorators,
             parent: AstNodes::MethodDefinition(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn key(&self) -> AstNode<'_, 'a, PropertyKey<'a>> {
-        let following_span_start = self.inner.value.span().start;
+        let following_span_start = self.inner.value.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.key,
             parent: AstNodes::MethodDefinition(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5408,8 +5742,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, MethodDefinition<'a>> {
     pub fn value(&self) -> AstNode<'_, 'a, Function<'a>> {
         let following_span_start = self.following_span_start;
         AstNode {
-            inner: self.inner.value.as_ref(),
+            inner: self.rows.read(&self.inner.value),
             parent: AstNodes::MethodDefinition(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5462,10 +5797,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, PropertyDefinition<'a>> {
 
     #[inline]
     pub fn decorators(&self) -> AstNode<'_, 'a, ArenaVec<'a, Decorator<'a>>> {
-        let following_span_start = self.inner.key.span().start;
+        let following_span_start = self.inner.key.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.decorators,
             parent: AstNodes::PropertyDefinition(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5475,14 +5811,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, PropertyDefinition<'a>> {
         let following_span_start = self
             .inner
             .type_annotation
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.value.as_ref().map(|n| n.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.value.as_ref().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.key,
             parent: AstNodes::PropertyDefinition(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5493,12 +5830,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, PropertyDefinition<'a>> {
             .inner
             .value
             .as_ref()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.type_annotation.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::PropertyDefinition(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5509,6 +5847,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, PropertyDefinition<'a>> {
         self.inner.value.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::PropertyDefinition(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5591,6 +5930,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, StaticBlock<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::StaticBlock(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5613,52 +5953,60 @@ impl<'parent, 'a> AstNode<'parent, 'a, ModuleDeclaration<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             ModuleDeclaration::ImportDeclaration(s) => AstNodeKind::ImportDeclaration(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             ModuleDeclaration::ExportAllDeclaration(s) => {
                 AstNodeKind::ExportAllDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             ModuleDeclaration::ExportDefaultDeclaration(s) => {
                 AstNodeKind::ExportDefaultDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             ModuleDeclaration::ExportDeclaration(s) => AstNodeKind::ExportDeclaration(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             ModuleDeclaration::ExportNamedDeclaration(s) => {
                 AstNodeKind::ExportNamedDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             ModuleDeclaration::ExportFromDeclaration(s) => {
                 AstNodeKind::ExportFromDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             ModuleDeclaration::TSExportAssignment(s) => AstNodeKind::TSExportAssignment(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             ModuleDeclaration::TSNamespaceExportDeclaration(s) => {
                 AstNodeKind::TSNamespaceExportDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
@@ -5679,10 +6027,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, AccessorProperty<'a>> {
 
     #[inline]
     pub fn decorators(&self) -> AstNode<'_, 'a, ArenaVec<'a, Decorator<'a>>> {
-        let following_span_start = self.inner.key.span().start;
+        let following_span_start = self.inner.key.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.decorators,
             parent: AstNodes::AccessorProperty(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5692,14 +6041,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, AccessorProperty<'a>> {
         let following_span_start = self
             .inner
             .type_annotation
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.value.as_ref().map(|n| n.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.value.as_ref().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.key,
             parent: AstNodes::AccessorProperty(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5710,12 +6060,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, AccessorProperty<'a>> {
             .inner
             .value
             .as_ref()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.type_annotation.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::AccessorProperty(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5726,6 +6077,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, AccessorProperty<'a>> {
         self.inner.value.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::AccessorProperty(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5772,12 +6124,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportExpression<'a>> {
             .inner
             .options
             .as_ref()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.source,
             parent: AstNodes::ImportExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5788,6 +6141,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportExpression<'a>> {
         self.inner.options.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::ImportExpression(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5817,20 +6171,23 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportDeclaration<'a>> {
     pub fn specifiers(
         &self,
     ) -> Option<AstNode<'_, 'a, ArenaVec<'a, ImportDeclarationSpecifier<'a>>>> {
-        let following_span_start = self.inner.source.span().start;
+        let following_span_start = self.inner.source.span_in(self.rows).start;
         self.inner.specifiers.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::ImportDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
 
     #[inline]
     pub fn source(&self) -> AstNode<'_, 'a, StringLiteral<'a>> {
-        let following_span_start = self.inner.with_clause.as_deref().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.with_clause.as_ref().map_or(0, |n| n.span_in(self.rows).start);
         AstNode {
             inner: &self.inner.source,
             parent: AstNodes::ImportDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5844,8 +6201,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportDeclaration<'a>> {
     pub fn with_clause(&self) -> Option<AstNode<'_, 'a, WithClause<'a>>> {
         let following_span_start = 0;
         self.inner.with_clause.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::ImportDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -5874,22 +6232,25 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportDeclarationSpecifier<'a>> {
         match self.inner {
             ImportDeclarationSpecifier::ImportSpecifier(s) => {
                 AstNodeKind::ImportSpecifier(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             ImportDeclarationSpecifier::ImportDefaultSpecifier(s) => {
                 AstNodeKind::ImportDefaultSpecifier(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             ImportDeclarationSpecifier::ImportNamespaceSpecifier(s) => {
                 AstNodeKind::ImportNamespaceSpecifier(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
@@ -5905,10 +6266,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportSpecifier<'a>> {
 
     #[inline]
     pub fn imported(&self) -> AstNode<'_, 'a, ModuleExportName<'a>> {
-        let following_span_start = self.inner.local.span().start;
+        let following_span_start = self.inner.local.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.imported,
             parent: AstNodes::ImportSpecifier(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5919,6 +6281,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportSpecifier<'a>> {
         AstNode {
             inner: &self.inner.local,
             parent: AstNodes::ImportSpecifier(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5950,6 +6313,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportDefaultSpecifier<'a>> {
         AstNode {
             inner: &self.inner.local,
             parent: AstNodes::ImportDefaultSpecifier(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -5976,6 +6340,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportNamespaceSpecifier<'a>> {
         AstNode {
             inner: &self.inner.local,
             parent: AstNodes::ImportNamespaceSpecifier(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6007,6 +6372,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, WithClause<'a>> {
         AstNode {
             inner: &self.inner.with_entries,
             parent: AstNodes::WithClause(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6029,10 +6395,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportAttribute<'a>> {
 
     #[inline]
     pub fn key(&self) -> AstNode<'_, 'a, ImportAttributeKey<'a>> {
-        let following_span_start = self.inner.value.span().start;
+        let following_span_start = self.inner.value.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.key,
             parent: AstNodes::ImportAttribute(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6043,6 +6410,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportAttribute<'a>> {
         AstNode {
             inner: &self.inner.value,
             parent: AstNodes::ImportAttribute(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6064,12 +6432,18 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportAttributeKey<'a>> {
         let parent = self.parent;
         let following_span_start = self.following_span_start;
         match self.inner {
-            ImportAttributeKey::Identifier(s) => {
-                AstNodeKind::IdentifierName(AstNode { inner: s, parent, following_span_start })
-            }
-            ImportAttributeKey::StringLiteral(s) => {
-                AstNodeKind::StringLiteral(AstNode { inner: s, parent, following_span_start })
-            }
+            ImportAttributeKey::Identifier(s) => AstNodeKind::IdentifierName(AstNode {
+                inner: s,
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            ImportAttributeKey::StringLiteral(s) => AstNodeKind::StringLiteral(AstNode {
+                inner: s,
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
         }
     }
 }
@@ -6086,6 +6460,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ExportDeclaration<'a>> {
         AstNode {
             inner: &self.inner.declaration,
             parent: AstNodes::ExportDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6112,6 +6487,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ExportNamedDeclaration<'a>> {
         AstNode {
             inner: &self.inner.specifiers,
             parent: AstNodes::ExportNamedDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6139,20 +6515,23 @@ impl<'parent, 'a> AstNode<'parent, 'a, ExportFromDeclaration<'a>> {
 
     #[inline]
     pub fn specifiers(&self) -> AstNode<'_, 'a, ArenaVec<'a, ExportSpecifier<'a>>> {
-        let following_span_start = self.inner.source.span().start;
+        let following_span_start = self.inner.source.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.specifiers,
             parent: AstNodes::ExportFromDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn source(&self) -> AstNode<'_, 'a, StringLiteral<'a>> {
-        let following_span_start = self.inner.with_clause.as_deref().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.with_clause.as_ref().map_or(0, |n| n.span_in(self.rows).start);
         AstNode {
             inner: &self.inner.source,
             parent: AstNodes::ExportFromDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6166,8 +6545,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, ExportFromDeclaration<'a>> {
     pub fn with_clause(&self) -> Option<AstNode<'_, 'a, WithClause<'a>>> {
         let following_span_start = 0;
         self.inner.with_clause.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::ExportFromDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -6194,6 +6574,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ExportDefaultDeclaration<'a>> {
         AstNode {
             inner: &self.inner.declaration,
             parent: AstNodes::ExportDefaultDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6216,20 +6597,23 @@ impl<'parent, 'a> AstNode<'parent, 'a, ExportAllDeclaration<'a>> {
 
     #[inline]
     pub fn exported(&self) -> Option<AstNode<'_, 'a, ModuleExportName<'a>>> {
-        let following_span_start = self.inner.source.span().start;
+        let following_span_start = self.inner.source.span_in(self.rows).start;
         self.inner.exported.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::ExportAllDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
 
     #[inline]
     pub fn source(&self) -> AstNode<'_, 'a, StringLiteral<'a>> {
-        let following_span_start = self.inner.with_clause.as_deref().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.with_clause.as_ref().map_or(0, |n| n.span_in(self.rows).start);
         AstNode {
             inner: &self.inner.source,
             parent: AstNodes::ExportAllDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6238,8 +6622,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, ExportAllDeclaration<'a>> {
     pub fn with_clause(&self) -> Option<AstNode<'_, 'a, WithClause<'a>>> {
         let following_span_start = 0;
         self.inner.with_clause.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::ExportAllDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -6267,10 +6652,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, ExportSpecifier<'a>> {
 
     #[inline]
     pub fn local(&self) -> AstNode<'_, 'a, ModuleExportName<'a>> {
-        let following_span_start = self.inner.exported.span().start;
+        let following_span_start = self.inner.exported.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.local,
             parent: AstNodes::ExportSpecifier(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6281,6 +6667,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ExportSpecifier<'a>> {
         AstNode {
             inner: &self.inner.exported,
             parent: AstNodes::ExportSpecifier(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6308,20 +6695,30 @@ impl<'parent, 'a> AstNode<'parent, 'a, ExportDefaultDeclarationKind<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             ExportDefaultDeclarationKind::FunctionDeclaration(s) => {
-                AstNodeKind::Function(AstNode { inner: s.as_ref(), parent, following_span_start })
+                AstNodeKind::Function(AstNode {
+                    inner: self.rows.read(s),
+                    parent,
+                    rows: self.rows,
+                    following_span_start,
+                })
             }
-            ExportDefaultDeclarationKind::ClassDeclaration(s) => {
-                AstNodeKind::Class(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
+            ExportDefaultDeclarationKind::ClassDeclaration(s) => AstNodeKind::Class(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
             ExportDefaultDeclarationKind::TSInterfaceDeclaration(s) => {
                 AstNodeKind::TSInterfaceDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             it @ match_expression!(ExportDefaultDeclarationKind) => {
-                AstNode { inner: it.to_expression(), parent, following_span_start }.as_kind()
+                AstNode { inner: it.to_expression(), parent, rows: self.rows, following_span_start }
+                    .as_kind()
             }
         }
     }
@@ -6334,15 +6731,24 @@ impl<'parent, 'a> AstNode<'parent, 'a, ModuleExportName<'a>> {
         let parent = self.parent;
         let following_span_start = self.following_span_start;
         match self.inner {
-            ModuleExportName::IdentifierName(s) => {
-                AstNodeKind::IdentifierName(AstNode { inner: s, parent, following_span_start })
-            }
-            ModuleExportName::IdentifierReference(s) => {
-                AstNodeKind::IdentifierReference(AstNode { inner: s, parent, following_span_start })
-            }
-            ModuleExportName::StringLiteral(s) => {
-                AstNodeKind::StringLiteral(AstNode { inner: s, parent, following_span_start })
-            }
+            ModuleExportName::IdentifierName(s) => AstNodeKind::IdentifierName(AstNode {
+                inner: s,
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            ModuleExportName::IdentifierReference(s) => AstNodeKind::IdentifierReference(AstNode {
+                inner: s,
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            ModuleExportName::StringLiteral(s) => AstNodeKind::StringLiteral(AstNode {
+                inner: s,
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
         }
     }
 }
@@ -6359,12 +6765,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, V8IntrinsicExpression<'a>> {
             .inner
             .arguments
             .first()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.name,
             parent: AstNodes::V8IntrinsicExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6375,6 +6782,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, V8IntrinsicExpression<'a>> {
         AstNode {
             inner: &self.inner.arguments,
             parent: AstNodes::V8IntrinsicExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6542,13 +6950,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXElement<'a>> {
             .inner
             .children
             .first()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.closing_element.as_deref().map(|n| n.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.closing_element.as_ref().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
-            inner: self.inner.opening_element.as_ref(),
+            inner: self.rows.read(&self.inner.opening_element),
             parent: AstNodes::JSXElement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6558,13 +6967,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXElement<'a>> {
         let following_span_start = self
             .inner
             .closing_element
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.children,
             parent: AstNodes::JSXElement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6573,8 +6983,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXElement<'a>> {
     pub fn closing_element(&self) -> Option<AstNode<'_, 'a, JSXClosingElement<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.closing_element.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::JSXElement(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -6600,14 +7011,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXOpeningElement<'a>> {
         let following_span_start = self
             .inner
             .type_arguments
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.attributes.first().map(|n| n.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.attributes.first().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.name,
             parent: AstNodes::JSXOpeningElement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6618,12 +7030,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXOpeningElement<'a>> {
             .inner
             .attributes
             .first()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.type_arguments.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::JSXOpeningElement(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -6634,6 +7047,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXOpeningElement<'a>> {
         AstNode {
             inner: &self.inner.attributes,
             parent: AstNodes::JSXOpeningElement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6660,6 +7074,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXClosingElement<'a>> {
         AstNode {
             inner: &self.inner.name,
             parent: AstNodes::JSXClosingElement(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6686,22 +7101,24 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXFragment<'a>> {
             .inner
             .children
             .first()
-            .map(|n| n.span().start)
-            .or_else(|| Some(self.inner.closing_fragment.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| Some(self.inner.closing_fragment.span_in(self.rows).start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.opening_fragment,
             parent: AstNodes::JSXFragment(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn children(&self) -> AstNode<'_, 'a, ArenaVec<'a, JSXChild<'a>>> {
-        let following_span_start = self.inner.closing_fragment.span().start;
+        let following_span_start = self.inner.closing_fragment.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.children,
             parent: AstNodes::JSXFragment(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6712,6 +7129,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXFragment<'a>> {
         AstNode {
             inner: &self.inner.closing_fragment,
             parent: AstNodes::JSXFragment(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6766,28 +7184,33 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXElementName<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             JSXElementName::Identifier(s) => AstNodeKind::JSXIdentifier(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             JSXElementName::IdentifierReference(s) => AstNodeKind::IdentifierReference(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             JSXElementName::NamespacedName(s) => AstNodeKind::JSXNamespacedName(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             JSXElementName::MemberExpression(s) => AstNodeKind::JSXMemberExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             JSXElementName::ThisExpression(s) => AstNodeKind::ThisExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -6802,10 +7225,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXNamespacedName<'a>> {
 
     #[inline]
     pub fn namespace(&self) -> AstNode<'_, 'a, JSXIdentifier<'a>> {
-        let following_span_start = self.inner.name.span().start;
+        let following_span_start = self.inner.name.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.namespace,
             parent: AstNodes::JSXNamespacedName(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6816,6 +7240,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXNamespacedName<'a>> {
         AstNode {
             inner: &self.inner.name,
             parent: AstNodes::JSXNamespacedName(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6838,10 +7263,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXMemberExpression<'a>> {
 
     #[inline]
     pub fn object(&self) -> AstNode<'_, 'a, JSXMemberExpressionObject<'a>> {
-        let following_span_start = self.inner.property.span().start;
+        let following_span_start = self.inner.property.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.object,
             parent: AstNodes::JSXMemberExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6852,6 +7278,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXMemberExpression<'a>> {
         AstNode {
             inner: &self.inner.property,
             parent: AstNodes::JSXMemberExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6875,21 +7302,24 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXMemberExpressionObject<'a>> {
         match self.inner {
             JSXMemberExpressionObject::IdentifierReference(s) => {
                 AstNodeKind::IdentifierReference(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             JSXMemberExpressionObject::MemberExpression(s) => {
                 AstNodeKind::JSXMemberExpression(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             JSXMemberExpressionObject::ThisExpression(s) => AstNodeKind::ThisExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -6908,6 +7338,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXExpressionContainer<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::JSXExpressionContainer(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -6930,12 +7361,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXExpression<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             JSXExpression::EmptyExpression(s) => AstNodeKind::JSXEmptyExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             it @ match_expression!(JSXExpression) => {
-                AstNode { inner: it.to_expression(), parent, following_span_start }.as_kind()
+                AstNode { inner: it.to_expression(), parent, rows: self.rows, following_span_start }
+                    .as_kind()
             }
         }
     }
@@ -6965,13 +7398,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXAttributeItem<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             JSXAttributeItem::Attribute(s) => AstNodeKind::JSXAttribute(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             JSXAttributeItem::SpreadAttribute(s) => AstNodeKind::JSXSpreadAttribute(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -6990,12 +7425,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXAttribute<'a>> {
             .inner
             .value
             .as_ref()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.name,
             parent: AstNodes::JSXAttribute(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7006,6 +7442,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXAttribute<'a>> {
         self.inner.value.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::JSXAttribute(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -7032,6 +7469,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXSpreadAttribute<'a>> {
         AstNode {
             inner: &self.inner.argument,
             parent: AstNodes::JSXSpreadAttribute(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7054,13 +7492,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXAttributeName<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             JSXAttributeName::Identifier(s) => AstNodeKind::JSXIdentifier(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             JSXAttributeName::NamespacedName(s) => AstNodeKind::JSXNamespacedName(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -7075,23 +7515,29 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXAttributeValue<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             JSXAttributeValue::StringLiteral(s) => AstNodeKind::StringLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             JSXAttributeValue::ExpressionContainer(s) => {
                 AstNodeKind::JSXExpressionContainer(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
-            JSXAttributeValue::Element(s) => {
-                AstNodeKind::JSXElement(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
-            JSXAttributeValue::Fragment(s) => AstNodeKind::JSXFragment(AstNode {
-                inner: s.as_ref(),
+            JSXAttributeValue::Element(s) => AstNodeKind::JSXElement(AstNode {
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            JSXAttributeValue::Fragment(s) => AstNodeKind::JSXFragment(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -7126,25 +7572,34 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXChild<'a>> {
         let parent = self.parent;
         let following_span_start = self.following_span_start;
         match self.inner {
-            JSXChild::Text(s) => {
-                AstNodeKind::JSXText(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
-            JSXChild::Element(s) => {
-                AstNodeKind::JSXElement(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
-            JSXChild::Fragment(s) => AstNodeKind::JSXFragment(AstNode {
-                inner: s.as_ref(),
+            JSXChild::Text(s) => AstNodeKind::JSXText(AstNode {
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            JSXChild::Element(s) => AstNodeKind::JSXElement(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            JSXChild::Fragment(s) => AstNodeKind::JSXFragment(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
                 following_span_start,
             }),
             JSXChild::ExpressionContainer(s) => AstNodeKind::JSXExpressionContainer(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             JSXChild::Spread(s) => AstNodeKind::JSXSpreadChild(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -7163,6 +7618,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSXSpreadChild<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::JSXSpreadChild(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7218,8 +7674,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSThisParameter<'a>> {
     pub fn type_annotation(&self) -> Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.type_annotation.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSThisParameter(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -7242,10 +7699,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSEnumDeclaration<'a>> {
 
     #[inline]
     pub fn id(&self) -> AstNode<'_, 'a, BindingIdentifier<'a>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.id,
             parent: AstNodes::TSEnumDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7256,6 +7714,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSEnumDeclaration<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::TSEnumDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7292,6 +7751,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSEnumBody<'a>> {
         AstNode {
             inner: &self.inner.members,
             parent: AstNodes::TSEnumBody(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7318,12 +7778,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSEnumMember<'a>> {
             .inner
             .initializer
             .as_ref()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.id,
             parent: AstNodes::TSEnumMember(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7334,6 +7795,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSEnumMember<'a>> {
         self.inner.initializer.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::TSEnumMember(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -7356,23 +7818,27 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSEnumMemberName<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             TSEnumMemberName::Identifier(s) => AstNodeKind::IdentifierName(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSEnumMemberName::String(s) => AstNodeKind::StringLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSEnumMemberName::ComputedString(s) => AstNodeKind::StringLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSEnumMemberName::ComputedTemplateString(s) => AstNodeKind::TemplateLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -7391,6 +7857,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeAnnotation<'a>> {
         AstNode {
             inner: &self.inner.type_annotation,
             parent: AstNodes::TSTypeAnnotation(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7417,6 +7884,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSLiteralType<'a>> {
         AstNode {
             inner: &self.inner.literal,
             parent: AstNodes::TSLiteralType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7439,33 +7907,39 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSLiteral<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             TSLiteral::BooleanLiteral(s) => AstNodeKind::BooleanLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSLiteral::NumericLiteral(s) => AstNodeKind::NumericLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSLiteral::BigIntLiteral(s) => AstNodeKind::BigIntLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSLiteral::StringLiteral(s) => AstNodeKind::StringLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSLiteral::TemplateLiteral(s) => AstNodeKind::TemplateLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSLiteral::UnaryExpression(s) => AstNodeKind::UnaryExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -7480,186 +7954,225 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSType<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             TSType::TSAnyKeyword(s) => AstNodeKind::TSAnyKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSBigIntKeyword(s) => AstNodeKind::TSBigIntKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSBooleanKeyword(s) => AstNodeKind::TSBooleanKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSIntrinsicKeyword(s) => AstNodeKind::TSIntrinsicKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSNeverKeyword(s) => AstNodeKind::TSNeverKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSNullKeyword(s) => AstNodeKind::TSNullKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSNumberKeyword(s) => AstNodeKind::TSNumberKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSObjectKeyword(s) => AstNodeKind::TSObjectKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSStringKeyword(s) => AstNodeKind::TSStringKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSSymbolKeyword(s) => AstNodeKind::TSSymbolKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSUndefinedKeyword(s) => AstNodeKind::TSUndefinedKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSUnknownKeyword(s) => AstNodeKind::TSUnknownKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSVoidKeyword(s) => AstNodeKind::TSVoidKeyword(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSArrayType(s) => AstNodeKind::TSArrayType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSConditionalType(s) => AstNodeKind::TSConditionalType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSConstructorType(s) => AstNodeKind::TSConstructorType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSFunctionType(s) => AstNodeKind::TSFunctionType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSImportType(s) => AstNodeKind::TSImportType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSIndexedAccessType(s) => AstNodeKind::TSIndexedAccessType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSInferType(s) => AstNodeKind::TSInferType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSIntersectionType(s) => AstNodeKind::TSIntersectionType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSLiteralType(s) => AstNodeKind::TSLiteralType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSMappedType(s) => AstNodeKind::TSMappedType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSNamedTupleMember(s) => AstNodeKind::TSNamedTupleMember(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSTemplateLiteralType(s) => AstNodeKind::TSTemplateLiteralType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            TSType::TSThisType(s) => {
-                AstNodeKind::TSThisType(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
-            TSType::TSTupleType(s) => AstNodeKind::TSTupleType(AstNode {
-                inner: s.as_ref(),
+            TSType::TSThisType(s) => AstNodeKind::TSThisType(AstNode {
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
+                following_span_start,
+            }),
+            TSType::TSTupleType(s) => AstNodeKind::TSTupleType(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSTypeLiteral(s) => AstNodeKind::TSTypeLiteral(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSTypeOperatorType(s) => AstNodeKind::TSTypeOperator(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSTypePredicate(s) => AstNodeKind::TSTypePredicate(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSTypeQuery(s) => AstNodeKind::TSTypeQuery(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSTypeReference(s) => AstNodeKind::TSTypeReference(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSUnionType(s) => AstNodeKind::TSUnionType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::TSParenthesizedType(s) => AstNodeKind::TSParenthesizedType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::JSDocNullableType(s) => AstNodeKind::JSDocNullableType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::JSDocNonNullableType(s) => AstNodeKind::JSDocNonNullableType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSType::JSDocUnknownType(s) => AstNodeKind::JSDocUnknownType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -7674,30 +8187,33 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSConditionalType<'a>> {
 
     #[inline]
     pub fn check_type(&self) -> AstNode<'_, 'a, TSType<'a>> {
-        let following_span_start = self.inner.extends_type.span().start;
+        let following_span_start = self.inner.extends_type.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.check_type,
             parent: AstNodes::TSConditionalType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn extends_type(&self) -> AstNode<'_, 'a, TSType<'a>> {
-        let following_span_start = self.inner.true_type.span().start;
+        let following_span_start = self.inner.true_type.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.extends_type,
             parent: AstNodes::TSConditionalType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn true_type(&self) -> AstNode<'_, 'a, TSType<'a>> {
-        let following_span_start = self.inner.false_type.span().start;
+        let following_span_start = self.inner.false_type.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.true_type,
             parent: AstNodes::TSConditionalType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7708,6 +8224,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSConditionalType<'a>> {
         AstNode {
             inner: &self.inner.false_type,
             parent: AstNodes::TSConditionalType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7734,6 +8251,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSUnionType<'a>> {
         AstNode {
             inner: &self.inner.types,
             parent: AstNodes::TSUnionType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7760,6 +8278,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSIntersectionType<'a>> {
         AstNode {
             inner: &self.inner.types,
             parent: AstNodes::TSIntersectionType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7786,6 +8305,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSParenthesizedType<'a>> {
         AstNode {
             inner: &self.inner.type_annotation,
             parent: AstNodes::TSParenthesizedType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7817,6 +8337,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeOperator<'a>> {
         AstNode {
             inner: &self.inner.type_annotation,
             parent: AstNodes::TSTypeOperator(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7843,6 +8364,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSArrayType<'a>> {
         AstNode {
             inner: &self.inner.element_type,
             parent: AstNodes::TSArrayType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7865,10 +8387,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSIndexedAccessType<'a>> {
 
     #[inline]
     pub fn object_type(&self) -> AstNode<'_, 'a, TSType<'a>> {
-        let following_span_start = self.inner.index_type.span().start;
+        let following_span_start = self.inner.index_type.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.object_type,
             parent: AstNodes::TSIndexedAccessType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7879,6 +8402,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSIndexedAccessType<'a>> {
         AstNode {
             inner: &self.inner.index_type,
             parent: AstNodes::TSIndexedAccessType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7905,6 +8429,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTupleType<'a>> {
         AstNode {
             inner: &self.inner.element_types,
             parent: AstNodes::TSTupleType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7927,10 +8452,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSNamedTupleMember<'a>> {
 
     #[inline]
     pub fn label(&self) -> AstNode<'_, 'a, IdentifierName<'a>> {
-        let following_span_start = self.inner.element_type.span().start;
+        let following_span_start = self.inner.element_type.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.label,
             parent: AstNodes::TSNamedTupleMember(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7941,6 +8467,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSNamedTupleMember<'a>> {
         AstNode {
             inner: &self.inner.element_type,
             parent: AstNodes::TSNamedTupleMember(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7972,6 +8499,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSOptionalType<'a>> {
         AstNode {
             inner: &self.inner.type_annotation,
             parent: AstNodes::TSOptionalType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -7998,6 +8526,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSRestType<'a>> {
         AstNode {
             inner: &self.inner.type_annotation,
             parent: AstNodes::TSRestType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8020,15 +8549,20 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTupleElement<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             TSTupleElement::TSOptionalType(s) => AstNodeKind::TSOptionalType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            TSTupleElement::TSRestType(s) => {
-                AstNodeKind::TSRestType(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
+            TSTupleElement::TSRestType(s) => AstNodeKind::TSRestType(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
             it @ match_ts_type!(TSTupleElement) => {
-                AstNode { inner: it.to_ts_type(), parent, following_span_start }.as_kind()
+                AstNode { inner: it.to_ts_type(), parent, rows: self.rows, following_span_start }
+                    .as_kind()
             }
         }
     }
@@ -8269,13 +8803,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeReference<'a>> {
         let following_span_start = self
             .inner
             .type_arguments
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.type_name,
             parent: AstNodes::TSTypeReference(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8284,8 +8819,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeReference<'a>> {
     pub fn type_arguments(&self) -> Option<AstNode<'_, 'a, TSTypeParameterInstantiation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.type_arguments.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSTypeReference(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -8308,18 +8844,21 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeName<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             TSTypeName::IdentifierReference(s) => AstNodeKind::IdentifierReference(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSTypeName::QualifiedName(s) => AstNodeKind::TSQualifiedName(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSTypeName::ThisExpression(s) => AstNodeKind::ThisExpression(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -8334,10 +8873,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSQualifiedName<'a>> {
 
     #[inline]
     pub fn left(&self) -> AstNode<'_, 'a, TSTypeName<'a>> {
-        let following_span_start = self.inner.right.span().start;
+        let following_span_start = self.inner.right.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.left,
             parent: AstNodes::TSQualifiedName(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8348,6 +8888,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSQualifiedName<'a>> {
         AstNode {
             inner: &self.inner.right,
             parent: AstNodes::TSQualifiedName(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8374,6 +8915,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeParameterInstantiation<'a>> {
         AstNode {
             inner: &self.inner.params,
             parent: AstNodes::TSTypeParameterInstantiation(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8400,13 +8942,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeParameter<'a>> {
             .inner
             .constraint
             .as_ref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.default.as_ref().map(|n| n.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.default.as_ref().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.name,
             parent: AstNodes::TSTypeParameter(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8417,12 +8960,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeParameter<'a>> {
             .inner
             .default
             .as_ref()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.constraint.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::TSTypeParameter(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -8433,6 +8977,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeParameter<'a>> {
         self.inner.default.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::TSTypeParameter(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -8474,6 +9019,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeParameterDeclaration<'a>> {
         AstNode {
             inner: &self.inner.params,
             parent: AstNodes::TSTypeParameterDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8499,23 +9045,25 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeAliasDeclaration<'a>> {
         let following_span_start = self
             .inner
             .type_parameters
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| Some(self.inner.type_annotation.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| Some(self.inner.type_annotation.span_in(self.rows).start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.id,
             parent: AstNodes::TSTypeAliasDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn type_parameters(&self) -> Option<AstNode<'_, 'a, TSTypeParameterDeclaration<'a>>> {
-        let following_span_start = self.inner.type_annotation.span().start;
+        let following_span_start = self.inner.type_annotation.span_in(self.rows).start;
         self.inner.type_parameters.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSTypeAliasDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -8526,6 +9074,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeAliasDeclaration<'a>> {
         AstNode {
             inner: &self.inner.type_annotation,
             parent: AstNodes::TSTypeAliasDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8556,13 +9105,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSClassImplements<'a>> {
         let following_span_start = self
             .inner
             .type_arguments
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::TSClassImplements(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8571,8 +9121,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSClassImplements<'a>> {
     pub fn type_arguments(&self) -> Option<AstNode<'_, 'a, TSTypeParameterInstantiation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.type_arguments.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSClassImplements(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -8598,14 +9149,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSInterfaceDeclaration<'a>> {
         let following_span_start = self
             .inner
             .type_parameters
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.extends.first().map(|n| n.span().start))
-            .or_else(|| Some(self.inner.body.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.extends.first().map(|n| n.span_in(self.rows).start))
+            .or_else(|| Some(self.inner.body.span_in(self.rows).start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.id,
             parent: AstNodes::TSInterfaceDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8616,22 +9168,24 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSInterfaceDeclaration<'a>> {
             .inner
             .extends
             .first()
-            .map(|n| n.span().start)
-            .or_else(|| Some(self.inner.body.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| Some(self.inner.body.span_in(self.rows).start))
             .unwrap_or(0);
         self.inner.type_parameters.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSInterfaceDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
 
     #[inline]
     pub fn extends(&self) -> AstNode<'_, 'a, ArenaVec<'a, TSInterfaceHeritage<'a>>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.extends,
             parent: AstNodes::TSInterfaceDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8640,8 +9194,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSInterfaceDeclaration<'a>> {
     pub fn body(&self) -> AstNode<'_, 'a, TSInterfaceBody<'a>> {
         let following_span_start = 0;
         AstNode {
-            inner: self.inner.body.as_ref(),
+            inner: self.rows.read(&self.inner.body),
             parent: AstNodes::TSInterfaceDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8673,6 +9228,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSInterfaceBody<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::TSInterfaceBody(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8708,13 +9264,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSPropertySignature<'a>> {
         let following_span_start = self
             .inner
             .type_annotation
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.key,
             parent: AstNodes::TSPropertySignature(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8723,8 +9280,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSPropertySignature<'a>> {
     pub fn type_annotation(&self) -> Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.type_annotation.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSPropertySignature(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -8747,32 +9305,37 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSSignature<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             TSSignature::TSIndexSignature(s) => AstNodeKind::TSIndexSignature(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSSignature::TSPropertySignature(s) => AstNodeKind::TSPropertySignature(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSSignature::TSCallSignatureDeclaration(s) => {
                 AstNodeKind::TSCallSignatureDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             TSSignature::TSConstructSignatureDeclaration(s) => {
                 AstNodeKind::TSConstructSignatureDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             TSSignature::TSMethodSignature(s) => AstNodeKind::TSMethodSignature(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -8787,10 +9350,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSIndexSignature<'a>> {
 
     #[inline]
     pub fn parameter(&self) -> AstNode<'_, 'a, TSIndexSignatureName<'a>> {
-        let following_span_start = self.inner.type_annotation.span().start;
+        let following_span_start = self.inner.type_annotation.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.parameter,
             parent: AstNodes::TSIndexSignature(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8799,8 +9363,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSIndexSignature<'a>> {
     pub fn type_annotation(&self) -> AstNode<'_, 'a, TSTypeAnnotation<'a>> {
         let following_span_start = self.following_span_start;
         AstNode {
-            inner: self.inner.type_annotation.as_ref(),
+            inner: self.rows.read(&self.inner.type_annotation),
             parent: AstNodes::TSIndexSignature(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8836,23 +9401,25 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSCallSignatureDeclaration<'a>> {
         let following_span_start = self
             .inner
             .this_param
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| Some(self.inner.params.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| Some(self.inner.params.span_in(self.rows).start))
             .unwrap_or(0);
         self.inner.type_parameters.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSCallSignatureDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
 
     #[inline]
     pub fn this_param(&self) -> Option<AstNode<'_, 'a, TSThisParameter<'a>>> {
-        let following_span_start = self.inner.params.span().start;
+        let following_span_start = self.inner.params.span_in(self.rows).start;
         self.inner.this_param.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSCallSignatureDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -8862,13 +9429,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSCallSignatureDeclaration<'a>> {
         let following_span_start = self
             .inner
             .return_type
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
-            inner: self.inner.params.as_ref(),
+            inner: self.rows.read(&self.inner.params),
             parent: AstNodes::TSCallSignatureDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8877,8 +9445,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSCallSignatureDeclaration<'a>> {
     pub fn return_type(&self) -> Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.return_type.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSCallSignatureDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -8904,14 +9473,15 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSMethodSignature<'a>> {
         let following_span_start = self
             .inner
             .type_parameters
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.this_param.as_deref().map(|n| n.span().start))
-            .or_else(|| Some(self.inner.params.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.this_param.as_ref().map(|n| n.span_in(self.rows).start))
+            .or_else(|| Some(self.inner.params.span_in(self.rows).start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.key,
             parent: AstNodes::TSMethodSignature(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8931,23 +9501,25 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSMethodSignature<'a>> {
         let following_span_start = self
             .inner
             .this_param
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| Some(self.inner.params.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| Some(self.inner.params.span_in(self.rows).start))
             .unwrap_or(0);
         self.inner.type_parameters.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSMethodSignature(self),
+            rows: self.rows,
             following_span_start,
         })
     }
 
     #[inline]
     pub fn this_param(&self) -> Option<AstNode<'_, 'a, TSThisParameter<'a>>> {
-        let following_span_start = self.inner.params.span().start;
+        let following_span_start = self.inner.params.span_in(self.rows).start;
         self.inner.this_param.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSMethodSignature(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -8957,13 +9529,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSMethodSignature<'a>> {
         let following_span_start = self
             .inner
             .return_type
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
-            inner: self.inner.params.as_ref(),
+            inner: self.rows.read(&self.inner.params),
             parent: AstNodes::TSMethodSignature(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -8972,8 +9545,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSMethodSignature<'a>> {
     pub fn return_type(&self) -> Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.return_type.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSMethodSignature(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -8996,10 +9570,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSConstructSignatureDeclaration<'a>> {
 
     #[inline]
     pub fn type_parameters(&self) -> Option<AstNode<'_, 'a, TSTypeParameterDeclaration<'a>>> {
-        let following_span_start = self.inner.params.span().start;
+        let following_span_start = self.inner.params.span_in(self.rows).start;
         self.inner.type_parameters.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSConstructSignatureDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9009,13 +9584,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSConstructSignatureDeclaration<'a>> {
         let following_span_start = self
             .inner
             .return_type
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
-            inner: self.inner.params.as_ref(),
+            inner: self.rows.read(&self.inner.params),
             parent: AstNodes::TSConstructSignatureDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9024,8 +9600,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSConstructSignatureDeclaration<'a>> {
     pub fn return_type(&self) -> Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.return_type.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSConstructSignatureDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9055,8 +9632,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSIndexSignatureName<'a>> {
     pub fn type_annotation(&self) -> AstNode<'_, 'a, TSTypeAnnotation<'a>> {
         let following_span_start = self.following_span_start;
         AstNode {
-            inner: self.inner.type_annotation.as_ref(),
+            inner: self.rows.read(&self.inner.type_annotation),
             parent: AstNodes::TSIndexSignatureName(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9082,13 +9660,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSInterfaceHeritage<'a>> {
         let following_span_start = self
             .inner
             .type_arguments
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.type_name,
             parent: AstNodes::TSInterfaceHeritage(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9097,8 +9676,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSInterfaceHeritage<'a>> {
     pub fn type_arguments(&self) -> Option<AstNode<'_, 'a, TSTypeParameterInstantiation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.type_arguments.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSInterfaceHeritage(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9124,13 +9704,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypePredicate<'a>> {
         let following_span_start = self
             .inner
             .type_annotation
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.parameter_name,
             parent: AstNodes::TSTypePredicate(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9144,8 +9725,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypePredicate<'a>> {
     pub fn type_annotation(&self) -> Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.type_annotation.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSTypePredicate(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9168,13 +9750,17 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypePredicateName<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             TSTypePredicateName::Identifier(s) => AstNodeKind::IdentifierName(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            TSTypePredicateName::This(s) => {
-                AstNodeKind::TSThisType(AstNode { inner: s.as_ref(), parent, following_span_start })
-            }
+            TSTypePredicateName::This(s) => AstNodeKind::TSThisType(AstNode {
+                inner: self.rows.read(s),
+                parent,
+                rows: self.rows,
+                following_span_start,
+            }),
         }
     }
 }
@@ -9190,23 +9776,26 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSExternalModuleDeclaration<'a>> {
         let following_span_start = self
             .inner
             .attributes
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.body.as_deref().map(|n| n.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.body.as_ref().map(|n| n.span_in(self.rows).start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.id,
             parent: AstNodes::TSExternalModuleDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
 
     #[inline]
     pub fn attributes(&self) -> Option<AstNode<'_, 'a, WithClause<'a>>> {
-        let following_span_start = self.inner.body.as_deref().map_or(0, |n| n.span().start);
+        let following_span_start =
+            self.inner.body.as_ref().map_or(0, |n| n.span_in(self.rows).start);
         self.inner.attributes.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSExternalModuleDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9215,8 +9804,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSExternalModuleDeclaration<'a>> {
     pub fn body(&self) -> Option<AstNode<'_, 'a, TSModuleBlock<'a>>> {
         let following_span_start = 0;
         self.inner.body.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSExternalModuleDeclaration(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9244,10 +9834,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSNamespaceDeclaration<'a>> {
 
     #[inline]
     pub fn id(&self) -> AstNode<'_, 'a, BindingIdentifier<'a>> {
-        let following_span_start = self.inner.body.span().start;
+        let following_span_start = self.inner.body.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.id,
             parent: AstNodes::TSNamespaceDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9258,6 +9849,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSNamespaceDeclaration<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::TSNamespaceDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9291,14 +9883,16 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSNamespaceDeclarationBody<'a>> {
         match self.inner {
             TSNamespaceDeclarationBody::TSNamespaceDeclaration(s) => {
                 AstNodeKind::TSNamespaceDeclaration(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             TSNamespaceDeclarationBody::TSModuleBlock(s) => AstNodeKind::TSModuleBlock(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -9322,6 +9916,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSGlobalDeclaration<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::TSGlobalDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9353,12 +9948,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSModuleBlock<'a>> {
             .inner
             .body
             .first()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.directives,
             parent: AstNodes::TSModuleBlock(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9369,6 +9965,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSModuleBlock<'a>> {
         AstNode {
             inner: &self.inner.body,
             parent: AstNodes::TSModuleBlock(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9395,6 +9992,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeLiteral<'a>> {
         AstNode {
             inner: &self.inner.members,
             parent: AstNodes::TSTypeLiteral(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9419,8 +10017,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSInferType<'a>> {
     pub fn type_parameter(&self) -> AstNode<'_, 'a, TSTypeParameter<'a>> {
         let following_span_start = self.following_span_start;
         AstNode {
-            inner: self.inner.type_parameter.as_ref(),
+            inner: self.rows.read(&self.inner.type_parameter),
             parent: AstNodes::TSInferType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9446,13 +10045,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeQuery<'a>> {
         let following_span_start = self
             .inner
             .type_arguments
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.expr_name,
             parent: AstNodes::TSTypeQuery(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9461,8 +10061,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeQuery<'a>> {
     pub fn type_arguments(&self) -> Option<AstNode<'_, 'a, TSTypeParameterInstantiation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.type_arguments.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSTypeQuery(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9485,13 +10086,18 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeQueryExprName<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             TSTypeQueryExprName::TSImportType(s) => AstNodeKind::TSImportType(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
-            it @ match_ts_type_name!(TSTypeQueryExprName) => {
-                AstNode { inner: it.to_ts_type_name(), parent, following_span_start }.as_kind()
+            it @ match_ts_type_name!(TSTypeQueryExprName) => AstNode {
+                inner: it.to_ts_type_name(),
+                parent,
+                rows: self.rows,
+                following_span_start,
             }
+            .as_kind(),
         }
     }
 }
@@ -9507,15 +10113,16 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSImportType<'a>> {
         let following_span_start = self
             .inner
             .options
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.qualifier.as_ref().map(|n| n.span().start))
-            .or_else(|| self.inner.type_arguments.as_deref().map(|n| n.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.qualifier.as_ref().map(|n| n.span_in(self.rows).start))
+            .or_else(|| self.inner.type_arguments.as_ref().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.source,
             parent: AstNodes::TSImportType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9526,13 +10133,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSImportType<'a>> {
             .inner
             .qualifier
             .as_ref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.type_arguments.as_deref().map(|n| n.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.type_arguments.as_ref().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.options.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSImportType(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9542,13 +10150,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSImportType<'a>> {
         let following_span_start = self
             .inner
             .type_arguments
-            .as_deref()
-            .map(|n| n.span().start)
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.qualifier.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::TSImportType(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9557,8 +10166,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSImportType<'a>> {
     pub fn type_arguments(&self) -> Option<AstNode<'_, 'a, TSTypeParameterInstantiation<'a>>> {
         let following_span_start = self.following_span_start;
         self.inner.type_arguments.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSImportType(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9581,14 +10191,16 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSImportTypeQualifier<'a>> {
         let following_span_start = self.following_span_start;
         match self.inner {
             TSImportTypeQualifier::Identifier(s) => AstNodeKind::IdentifierName(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
             TSImportTypeQualifier::QualifiedName(s) => {
                 AstNodeKind::TSImportTypeQualifiedName(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
@@ -9604,10 +10216,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSImportTypeQualifiedName<'a>> {
 
     #[inline]
     pub fn left(&self) -> AstNode<'_, 'a, TSImportTypeQualifier<'a>> {
-        let following_span_start = self.inner.right.span().start;
+        let following_span_start = self.inner.right.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.left,
             parent: AstNodes::TSImportTypeQualifiedName(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9618,6 +10231,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSImportTypeQualifiedName<'a>> {
         AstNode {
             inner: &self.inner.right,
             parent: AstNodes::TSImportTypeQualifiedName(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9643,33 +10257,36 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSFunctionType<'a>> {
         let following_span_start = self
             .inner
             .this_param
-            .as_deref()
-            .map(|n| n.span().start)
-            .or_else(|| Some(self.inner.params.span().start))
+            .as_ref()
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| Some(self.inner.params.span_in(self.rows).start))
             .unwrap_or(0);
         self.inner.type_parameters.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSFunctionType(self),
+            rows: self.rows,
             following_span_start,
         })
     }
 
     #[inline]
     pub fn this_param(&self) -> Option<AstNode<'_, 'a, TSThisParameter<'a>>> {
-        let following_span_start = self.inner.params.span().start;
+        let following_span_start = self.inner.params.span_in(self.rows).start;
         self.inner.this_param.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSFunctionType(self),
+            rows: self.rows,
             following_span_start,
         })
     }
 
     #[inline]
     pub fn params(&self) -> AstNode<'_, 'a, FormalParameters<'a>> {
-        let following_span_start = self.inner.return_type.span().start;
+        let following_span_start = self.inner.return_type.span_in(self.rows).start;
         AstNode {
-            inner: self.inner.params.as_ref(),
+            inner: self.rows.read(&self.inner.params),
             parent: AstNodes::TSFunctionType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9678,8 +10295,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSFunctionType<'a>> {
     pub fn return_type(&self) -> AstNode<'_, 'a, TSTypeAnnotation<'a>> {
         let following_span_start = self.following_span_start;
         AstNode {
-            inner: self.inner.return_type.as_ref(),
+            inner: self.rows.read(&self.inner.return_type),
             parent: AstNodes::TSFunctionType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9707,20 +10325,22 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSConstructorType<'a>> {
 
     #[inline]
     pub fn type_parameters(&self) -> Option<AstNode<'_, 'a, TSTypeParameterDeclaration<'a>>> {
-        let following_span_start = self.inner.params.span().start;
+        let following_span_start = self.inner.params.span_in(self.rows).start;
         self.inner.type_parameters.as_ref().map(|inner| AstNode {
-            inner: inner.as_ref(),
+            inner: self.rows.read(inner),
             parent: AstNodes::TSConstructorType(self),
+            rows: self.rows,
             following_span_start,
         })
     }
 
     #[inline]
     pub fn params(&self) -> AstNode<'_, 'a, FormalParameters<'a>> {
-        let following_span_start = self.inner.return_type.span().start;
+        let following_span_start = self.inner.return_type.span_in(self.rows).start;
         AstNode {
-            inner: self.inner.params.as_ref(),
+            inner: self.rows.read(&self.inner.params),
             parent: AstNodes::TSConstructorType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9729,8 +10349,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSConstructorType<'a>> {
     pub fn return_type(&self) -> AstNode<'_, 'a, TSTypeAnnotation<'a>> {
         let following_span_start = self.following_span_start;
         AstNode {
-            inner: self.inner.return_type.as_ref(),
+            inner: self.rows.read(&self.inner.return_type),
             parent: AstNodes::TSConstructorType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9753,10 +10374,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSMappedType<'a>> {
 
     #[inline]
     pub fn key(&self) -> AstNode<'_, 'a, BindingIdentifier<'a>> {
-        let following_span_start = self.inner.constraint.span().start;
+        let following_span_start = self.inner.constraint.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.key,
             parent: AstNodes::TSMappedType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9767,13 +10389,14 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSMappedType<'a>> {
             .inner
             .name_type
             .as_ref()
-            .map(|n| n.span().start)
-            .or_else(|| self.inner.type_annotation.as_ref().map(|n| n.span().start))
+            .map(|n| n.span_in(self.rows).start)
+            .or_else(|| self.inner.type_annotation.as_ref().map(|n| n.span_in(self.rows).start))
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.constraint,
             parent: AstNodes::TSMappedType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9784,12 +10407,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSMappedType<'a>> {
             .inner
             .type_annotation
             .as_ref()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         self.inner.name_type.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::TSMappedType(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9800,6 +10424,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSMappedType<'a>> {
         self.inner.type_annotation.as_ref().map(|inner| AstNode {
             inner,
             parent: AstNodes::TSMappedType(self),
+            rows: self.rows,
             following_span_start,
         })
     }
@@ -9836,12 +10461,13 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTemplateLiteralType<'a>> {
             .inner
             .types
             .first()
-            .map(|n| n.span().start)
+            .map(|n| n.span_in(self.rows).start)
             .or(Some(self.following_span_start))
             .unwrap_or(0);
         AstNode {
             inner: &self.inner.quasis,
             parent: AstNodes::TSTemplateLiteralType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9852,6 +10478,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTemplateLiteralType<'a>> {
         AstNode {
             inner: &self.inner.types,
             parent: AstNodes::TSTemplateLiteralType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9874,10 +10501,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSAsExpression<'a>> {
 
     #[inline]
     pub fn expression(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.type_annotation.span().start;
+        let following_span_start = self.inner.type_annotation.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::TSAsExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9888,6 +10516,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSAsExpression<'a>> {
         AstNode {
             inner: &self.inner.type_annotation,
             parent: AstNodes::TSAsExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9910,10 +10539,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSSatisfiesExpression<'a>> {
 
     #[inline]
     pub fn expression(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.type_annotation.span().start;
+        let following_span_start = self.inner.type_annotation.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::TSSatisfiesExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9924,6 +10554,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSSatisfiesExpression<'a>> {
         AstNode {
             inner: &self.inner.type_annotation,
             parent: AstNodes::TSSatisfiesExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9946,10 +10577,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeAssertion<'a>> {
 
     #[inline]
     pub fn type_annotation(&self) -> AstNode<'_, 'a, TSType<'a>> {
-        let following_span_start = self.inner.expression.span().start;
+        let following_span_start = self.inner.expression.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.type_annotation,
             parent: AstNodes::TSTypeAssertion(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9960,6 +10592,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeAssertion<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::TSTypeAssertion(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9982,10 +10615,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSImportEqualsDeclaration<'a>> {
 
     #[inline]
     pub fn id(&self) -> AstNode<'_, 'a, BindingIdentifier<'a>> {
-        let following_span_start = self.inner.module_reference.span().start;
+        let following_span_start = self.inner.module_reference.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.id,
             parent: AstNodes::TSImportEqualsDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -9996,6 +10630,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSImportEqualsDeclaration<'a>> {
         AstNode {
             inner: &self.inner.module_reference,
             parent: AstNodes::TSImportEqualsDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -10024,21 +10659,24 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSModuleReference<'a>> {
         match self.inner {
             TSModuleReference::ExternalModuleReference(s) => {
                 AstNodeKind::TSExternalModuleReference(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             TSModuleReference::IdentifierReference(s) => {
                 AstNodeKind::IdentifierReference(AstNode {
-                    inner: s.as_ref(),
+                    inner: self.rows.read(s),
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
             TSModuleReference::QualifiedName(s) => AstNodeKind::TSQualifiedName(AstNode {
-                inner: s.as_ref(),
+                inner: self.rows.read(s),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }),
         }
@@ -10057,6 +10695,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSExternalModuleReference<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::TSExternalModuleReference(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -10083,6 +10722,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSNonNullExpression<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::TSNonNullExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -10109,6 +10749,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, Decorator<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::Decorator(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -10135,6 +10776,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSExportAssignment<'a>> {
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::TSExportAssignment(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -10161,6 +10803,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSNamespaceExportDeclaration<'a>> {
         AstNode {
             inner: &self.inner.id,
             parent: AstNodes::TSNamespaceExportDeclaration(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -10183,10 +10826,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSInstantiationExpression<'a>> {
 
     #[inline]
     pub fn expression(&self) -> AstNode<'_, 'a, Expression<'a>> {
-        let following_span_start = self.inner.type_arguments.span().start;
+        let following_span_start = self.inner.type_arguments.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.expression,
             parent: AstNodes::TSInstantiationExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -10195,8 +10839,9 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSInstantiationExpression<'a>> {
     pub fn type_arguments(&self) -> AstNode<'_, 'a, TSTypeParameterInstantiation<'a>> {
         let following_span_start = self.following_span_start;
         AstNode {
-            inner: self.inner.type_arguments.as_ref(),
+            inner: self.rows.read(&self.inner.type_arguments),
             parent: AstNodes::TSInstantiationExpression(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -10223,6 +10868,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSDocNullableType<'a>> {
         AstNode {
             inner: &self.inner.type_annotation,
             parent: AstNodes::JSDocNullableType(self),
+            rows: self.rows,
             following_span_start,
         }
     }
@@ -10254,6 +10900,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, JSDocNonNullableType<'a>> {
         AstNode {
             inner: &self.inner.type_annotation,
             parent: AstNodes::JSDocNonNullableType(self),
+            rows: self.rows,
             following_span_start,
         }
     }

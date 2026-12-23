@@ -341,7 +341,7 @@ pub fn write_suppressed_statement<'a>(
     stmt: &AstNode<'_, 'a, Statement<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) -> bool {
-    let span = statement_span(stmt.as_ref());
+    let span = statement_span(stmt.as_ref(), stmt.rows);
     if !f.comments().is_node_suppressed(span, || suppressed_statement_content_end(stmt.as_ref(), f))
     {
         return false;
