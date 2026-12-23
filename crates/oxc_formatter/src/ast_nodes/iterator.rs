@@ -141,10 +141,10 @@ impl_ast_node_vec!(row TSEnumMember<'a>);
 impl_ast_node_vec!(TSType<'a>);
 impl_ast_node_vec!(TSTupleElement<'a>);
 impl_ast_node_vec!(TSTypeParameter<'a>);
-impl_ast_node_vec!(TSClassImplements<'a>);
+impl_ast_node_vec!(row TSClassImplements<'a>);
 impl_ast_node_vec!(TSSignature<'a>);
 impl_ast_node_vec!(TSIndexSignatureName<'a>);
-impl_ast_node_vec!(TSInterfaceHeritage<'a>);
+impl_ast_node_vec!(row TSInterfaceHeritage<'a>);
 impl_ast_node_vec!(Decorator<'a>);
 // Directive needs `following_span_start` to distinguish trailing comments from leading comments
 // of the first statement. See the struct field comment for `following_span_start` for details.

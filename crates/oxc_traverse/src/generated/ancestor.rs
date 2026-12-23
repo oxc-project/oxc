@@ -9194,10 +9194,10 @@ impl<'a, 't> ClassWithoutDecorators<'a, 't> {
     }
 
     #[inline]
-    pub fn implements(self) -> &'t ArenaVec<'a, TSClassImplements<'a>> {
+    pub fn implements(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_IMPLEMENTS)
-                as *const ArenaVec<'a, TSClassImplements<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>)
         }
     }
 
@@ -9277,10 +9277,10 @@ impl<'a, 't> ClassWithoutId<'a, 't> {
     }
 
     #[inline]
-    pub fn implements(self) -> &'t ArenaVec<'a, TSClassImplements<'a>> {
+    pub fn implements(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_IMPLEMENTS)
-                as *const ArenaVec<'a, TSClassImplements<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>)
         }
     }
 
@@ -9362,10 +9362,10 @@ impl<'a, 't> ClassWithoutTypeParameters<'a, 't> {
     }
 
     #[inline]
-    pub fn implements(self) -> &'t ArenaVec<'a, TSClassImplements<'a>> {
+    pub fn implements(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_IMPLEMENTS)
-                as *const ArenaVec<'a, TSClassImplements<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>)
         }
     }
 
@@ -9448,10 +9448,10 @@ impl<'a, 't> ClassWithoutHeritage<'a, 't> {
     }
 
     #[inline]
-    pub fn implements(self) -> &'t ArenaVec<'a, TSClassImplements<'a>> {
+    pub fn implements(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_IMPLEMENTS)
-                as *const ArenaVec<'a, TSClassImplements<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>)
         }
     }
 
@@ -9623,10 +9623,10 @@ impl<'a, 't> ClassWithoutBody<'a, 't> {
     }
 
     #[inline]
-    pub fn implements(self) -> &'t ArenaVec<'a, TSClassImplements<'a>> {
+    pub fn implements(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_IMPLEMENTS)
-                as *const ArenaVec<'a, TSClassImplements<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>)
         }
     }
 
@@ -14549,10 +14549,10 @@ impl<'a, 't> TSInterfaceDeclarationWithoutId<'a, 't> {
     }
 
     #[inline]
-    pub fn extends(self) -> &'t ArenaVec<'a, TSInterfaceHeritage<'a>> {
+    pub fn extends(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_EXTENDS)
-                as *const ArenaVec<'a, TSInterfaceHeritage<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>)
         }
     }
 
@@ -14619,10 +14619,10 @@ impl<'a, 't> TSInterfaceDeclarationWithoutTypeParameters<'a, 't> {
     }
 
     #[inline]
-    pub fn extends(self) -> &'t ArenaVec<'a, TSInterfaceHeritage<'a>> {
+    pub fn extends(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_EXTENDS)
-                as *const ArenaVec<'a, TSInterfaceHeritage<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>)
         }
     }
 
@@ -14767,10 +14767,10 @@ impl<'a, 't> TSInterfaceDeclarationWithoutBody<'a, 't> {
     }
 
     #[inline]
-    pub fn extends(self) -> &'t ArenaVec<'a, TSInterfaceHeritage<'a>> {
+    pub fn extends(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_EXTENDS)
-                as *const ArenaVec<'a, TSInterfaceHeritage<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>)
         }
     }
 

@@ -952,10 +952,12 @@ impl<'a> PeepholeOptimizations {
     /// `BigInt(1)` -> `1`
     pub fn substitute_simple_function_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(e) = expr else { return };
+        let e = ctx.rows.write(e);
         if e.optional || e.arguments.len() >= 2 {
             return;
         }
         let Expression::Identifier(ident) = &e.callee else { return };
+        let ident = ctx.rows.read(ident);
         let name = ident.name.as_str();
         if !matches!(name, "Boolean" | "Number" | "String" | "BigInt") {
             return;
@@ -1094,6 +1096,7 @@ impl<'a> PeepholeOptimizations {
     pub fn substitute_global_new_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::NewExpression(e) = expr else { return };
         let Expression::Identifier(ident) = &e.callee else { return };
+        let ident = ctx.rows.read(ident);
         let name = ident.name.as_str();
         if !matches!(name, "Function" | "RegExp" | "AggregateError") && !is_error_constructor(name)
         {
@@ -1355,6 +1358,7 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Expression::Identifier(ident) = &e.callee else { return };
+        let ident = ctx.rows.read(ident);
         let name = ident.name.as_str();
         if !is_typed_array_constructor(name) || !ctx.is_global_reference(ident) {
             return;

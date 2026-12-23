@@ -326,7 +326,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         )
     }
 
-    fn parse_ts_interface_extends_clause(&mut self) -> ArenaVec<'a, TSInterfaceHeritage<'a>> {
+    fn parse_ts_interface_extends_clause(
+        &mut self,
+    ) -> ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>> {
         let extends_span = self.cur_token().span();
         self.bump_any(); // bump `extends`
 
@@ -361,7 +363,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             } else {
                 (self.parse_invalid_ts_interface_heritage_type_name(), None)
             };
-            extends.push(TSInterfaceHeritage::new(
+            extends.push(TSInterfaceHeritage::boxed(
                 self.end_span(start),
                 type_name,
                 type_argument,

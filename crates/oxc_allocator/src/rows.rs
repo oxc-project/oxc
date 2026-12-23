@@ -129,6 +129,13 @@ impl Allocator {
 pub struct RowId<T>(NonZeroU32, PhantomData<fn() -> T>);
 
 impl<T> RowId<T> {
+    /// Compare storage identity across typed variants without resolving their payloads.
+    /// The key does not grant access to a row and may be reused after arena reset.
+    #[inline]
+    pub const fn key(&self) -> NonZeroU32 {
+        self.0
+    }
+
     /// Index of a slot within the borrowed page.
     #[inline]
     pub const fn slot(&self) -> u32 {

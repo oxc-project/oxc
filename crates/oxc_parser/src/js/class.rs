@@ -12,7 +12,7 @@ use crate::{
 
 use super::{FunctionKind, expression::split_unparenthesized_instantiation};
 
-type ImplementsWithKeywordSpan<'a> = (Span, ArenaVec<'a, TSClassImplements<'a>>);
+type ImplementsWithKeywordSpan<'a> = (Span, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>);
 
 /// Section 15.7 Class Definitions
 impl<'a, C: Config> ParserImpl<'a, C> {

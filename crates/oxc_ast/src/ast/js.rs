@@ -2190,7 +2190,7 @@ pub struct Class<'a> {
     /// class Foo implements Bar {}
     /// //                   ^^^
     /// ```
-    pub implements: Vec<'a, TSClassImplements<'a>>,
+    pub implements: Vec<'a, ArenaRow<'a, TSClassImplements<'a>>>,
     pub body: ArenaRow<'a, ClassBody<'a>>,
     /// Whether the class is abstract
     ///

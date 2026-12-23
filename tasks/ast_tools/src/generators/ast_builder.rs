@@ -503,13 +503,26 @@ fn generate_builder_methods_for_enum(
     node_id_counter_type_id: TypeId,
     schema: &Schema,
 ) -> TokenStream {
-    let context = if matches!(enum_def.name(), "Statement" | "Expression") {
+    let context = if matches!(
+        enum_def.name(),
+        "Statement" | "Expression" | "AssignmentTarget" | "SimpleAssignmentTarget"
+    ) {
         let arms = enum_def.all_variants(schema).map(|variant| {
             let ident = variant.ident();
             assert!(variant.field_type(schema).unwrap().is_row());
             quote!(Self::#ident(row) => ArenaRow::context(row),)
         });
+        let keys = enum_def.all_variants(schema).map(|variant| {
+            let ident = variant.ident();
+            quote!(Self::#ident(row) => ArenaRow::row_id(row).key(),)
+        });
         quote! {
+            /// Identify the owned row while its arena is live, independently of semantic IDs.
+            #[inline]
+            pub fn row_key(&self) -> std::num::NonZeroU32 {
+                match self { #(#keys)* }
+            }
+
             /// Borrow the storage context of this subtree's root.
             pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
                 match self { #(#arms)* }

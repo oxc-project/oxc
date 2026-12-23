@@ -1029,7 +1029,7 @@ pub struct TSInterfaceDeclaration<'a> {
     #[scope(enter_before)]
     pub type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
     /// Other interfaces/types this interface extends.
-    pub extends: Vec<'a, TSInterfaceHeritage<'a>>,
+    pub extends: Vec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>,
     pub body: ArenaRow<'a, TSInterfaceBody<'a>>,
     /// `true` for `declare interface Foo {}`
     pub declare: bool,

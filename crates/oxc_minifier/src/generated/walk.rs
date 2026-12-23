@@ -2723,9 +2723,9 @@ unsafe fn walk_class<'a, Tr: Traverse<'a>>(
     }
     ctx.retag_stack(AncestorType::ClassImplements);
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_CLASS_IMPLEMENTS)
-        as *mut ArenaVec<TSClassImplements>)
+        as *mut ArenaVec<ArenaRow<TSClassImplements>>)
     {
-        walk_ts_class_implements(traverser, item as *mut _, ctx);
+        walk_ts_class_implements(traverser, ctx.rows.write(item) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::ClassBody);
     walk_class_body(
@@ -4921,9 +4921,9 @@ unsafe fn walk_ts_interface_declaration<'a, Tr: Traverse<'a>>(
     }
     ctx.retag_stack(AncestorType::TSInterfaceDeclarationExtends);
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_TS_INTERFACE_DECLARATION_EXTENDS)
-        as *mut ArenaVec<TSInterfaceHeritage>)
+        as *mut ArenaVec<ArenaRow<TSInterfaceHeritage>>)
     {
-        walk_ts_interface_heritage(traverser, item as *mut _, ctx);
+        walk_ts_interface_heritage(traverser, ctx.rows.write(item) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::TSInterfaceDeclarationBody);
     walk_ts_interface_body(

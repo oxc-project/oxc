@@ -103,6 +103,56 @@ impl<'a> Program<'a> {
 }
 
 impl<'a> Expression<'a> {
+    /// Identify the owned row while its arena is live, independently of semantic IDs.
+    #[inline]
+    pub fn row_key(&self) -> std::num::NonZeroU32 {
+        match self {
+            Self::BooleanLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::NullLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::NumericLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::BigIntLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::RegExpLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::StringLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::TemplateLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::Identifier(row) => ArenaRow::row_id(row).key(),
+            Self::Super(row) => ArenaRow::row_id(row).key(),
+            Self::ArrayExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ArrowFunctionExpression(row) => ArenaRow::row_id(row).key(),
+            Self::AssignmentExpression(row) => ArenaRow::row_id(row).key(),
+            Self::AwaitExpression(row) => ArenaRow::row_id(row).key(),
+            Self::BinaryExpression(row) => ArenaRow::row_id(row).key(),
+            Self::CallExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ChainExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ClassExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ConditionalExpression(row) => ArenaRow::row_id(row).key(),
+            Self::FunctionExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ImportExpression(row) => ArenaRow::row_id(row).key(),
+            Self::LogicalExpression(row) => ArenaRow::row_id(row).key(),
+            Self::NewExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ObjectExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ParenthesizedExpression(row) => ArenaRow::row_id(row).key(),
+            Self::SequenceExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TaggedTemplateExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ThisExpression(row) => ArenaRow::row_id(row).key(),
+            Self::UnaryExpression(row) => ArenaRow::row_id(row).key(),
+            Self::UpdateExpression(row) => ArenaRow::row_id(row).key(),
+            Self::YieldExpression(row) => ArenaRow::row_id(row).key(),
+            Self::PrivateInExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ImportMeta(row) => ArenaRow::row_id(row).key(),
+            Self::NewTarget(row) => ArenaRow::row_id(row).key(),
+            Self::JSXElement(row) => ArenaRow::row_id(row).key(),
+            Self::JSXFragment(row) => ArenaRow::row_id(row).key(),
+            Self::TSAsExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSSatisfiesExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSTypeAssertion(row) => ArenaRow::row_id(row).key(),
+            Self::TSNonNullExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSInstantiationExpression(row) => ArenaRow::row_id(row).key(),
+            Self::V8IntrinsicExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ComputedMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::StaticMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::PrivateFieldExpression(row) => ArenaRow::row_id(row).key(),
+        }
+    }
     /// Borrow the storage context of this subtree's root.
     pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
         match self {
@@ -575,7 +625,7 @@ impl<'a> Expression<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -620,7 +670,7 @@ impl<'a> Expression<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -2100,7 +2150,7 @@ impl<'a> ArrayExpressionElement<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -2145,7 +2195,7 @@ impl<'a> ArrayExpressionElement<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -3586,7 +3636,7 @@ impl<'a> PropertyKey<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -3631,7 +3681,7 @@ impl<'a> PropertyKey<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -5467,7 +5517,7 @@ impl<'a> Argument<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -5512,7 +5562,7 @@ impl<'a> Argument<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -6548,6 +6598,38 @@ impl<'a> AssignmentExpression<'a> {
 }
 
 impl<'a> AssignmentTarget<'a> {
+    /// Identify the owned row while its arena is live, independently of semantic IDs.
+    #[inline]
+    pub fn row_key(&self) -> std::num::NonZeroU32 {
+        match self {
+            Self::AssignmentTargetIdentifier(row) => ArenaRow::row_id(row).key(),
+            Self::TSAsExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSSatisfiesExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSNonNullExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSTypeAssertion(row) => ArenaRow::row_id(row).key(),
+            Self::ComputedMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::StaticMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::PrivateFieldExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ArrayAssignmentTarget(row) => ArenaRow::row_id(row).key(),
+            Self::ObjectAssignmentTarget(row) => ArenaRow::row_id(row).key(),
+        }
+    }
+    /// Borrow the storage context of this subtree's root.
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        match self {
+            Self::AssignmentTargetIdentifier(row) => ArenaRow::context(row),
+            Self::TSAsExpression(row) => ArenaRow::context(row),
+            Self::TSSatisfiesExpression(row) => ArenaRow::context(row),
+            Self::TSNonNullExpression(row) => ArenaRow::context(row),
+            Self::TSTypeAssertion(row) => ArenaRow::context(row),
+            Self::ComputedMemberExpression(row) => ArenaRow::context(row),
+            Self::StaticMemberExpression(row) => ArenaRow::context(row),
+            Self::PrivateFieldExpression(row) => ArenaRow::context(row),
+            Self::ArrayAssignmentTarget(row) => ArenaRow::context(row),
+            Self::ObjectAssignmentTarget(row) => ArenaRow::context(row),
+        }
+    }
+
     /// Build an [`AssignmentTarget::AssignmentTargetIdentifier`].
     ///
     /// This node contains an [`IdentifierReference`] that will be stored in the memory arena.
@@ -6798,6 +6880,34 @@ impl<'a> AssignmentTarget<'a> {
 }
 
 impl<'a> SimpleAssignmentTarget<'a> {
+    /// Identify the owned row while its arena is live, independently of semantic IDs.
+    #[inline]
+    pub fn row_key(&self) -> std::num::NonZeroU32 {
+        match self {
+            Self::AssignmentTargetIdentifier(row) => ArenaRow::row_id(row).key(),
+            Self::TSAsExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSSatisfiesExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSNonNullExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSTypeAssertion(row) => ArenaRow::row_id(row).key(),
+            Self::ComputedMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::StaticMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::PrivateFieldExpression(row) => ArenaRow::row_id(row).key(),
+        }
+    }
+    /// Borrow the storage context of this subtree's root.
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        match self {
+            Self::AssignmentTargetIdentifier(row) => ArenaRow::context(row),
+            Self::TSAsExpression(row) => ArenaRow::context(row),
+            Self::TSSatisfiesExpression(row) => ArenaRow::context(row),
+            Self::TSNonNullExpression(row) => ArenaRow::context(row),
+            Self::TSTypeAssertion(row) => ArenaRow::context(row),
+            Self::ComputedMemberExpression(row) => ArenaRow::context(row),
+            Self::StaticMemberExpression(row) => ArenaRow::context(row),
+            Self::PrivateFieldExpression(row) => ArenaRow::context(row),
+        }
+    }
+
     /// Build a [`SimpleAssignmentTarget::AssignmentTargetIdentifier`].
     ///
     /// This node contains an [`IdentifierReference`] that will be stored in the memory arena.
@@ -8248,6 +8358,48 @@ impl<'a> ParenthesizedExpression<'a> {
 }
 
 impl<'a> Statement<'a> {
+    /// Identify the owned row while its arena is live, independently of semantic IDs.
+    #[inline]
+    pub fn row_key(&self) -> std::num::NonZeroU32 {
+        match self {
+            Self::BlockStatement(row) => ArenaRow::row_id(row).key(),
+            Self::BreakStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ContinueStatement(row) => ArenaRow::row_id(row).key(),
+            Self::DebuggerStatement(row) => ArenaRow::row_id(row).key(),
+            Self::DoWhileStatement(row) => ArenaRow::row_id(row).key(),
+            Self::EmptyStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ExpressionStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ForInStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ForOfStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ForStatement(row) => ArenaRow::row_id(row).key(),
+            Self::IfStatement(row) => ArenaRow::row_id(row).key(),
+            Self::LabeledStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ReturnStatement(row) => ArenaRow::row_id(row).key(),
+            Self::SwitchStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ThrowStatement(row) => ArenaRow::row_id(row).key(),
+            Self::TryStatement(row) => ArenaRow::row_id(row).key(),
+            Self::WhileStatement(row) => ArenaRow::row_id(row).key(),
+            Self::WithStatement(row) => ArenaRow::row_id(row).key(),
+            Self::VariableDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::FunctionDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ClassDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSTypeAliasDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSInterfaceDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSEnumDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSExternalModuleDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSNamespaceDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSGlobalDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSImportEqualsDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ImportDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ExportAllDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ExportDefaultDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ExportDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ExportNamedDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ExportFromDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSExportAssignment(row) => ArenaRow::row_id(row).key(),
+            Self::TSNamespaceExportDeclaration(row) => ArenaRow::row_id(row).key(),
+        }
+    }
     /// Borrow the storage context of this subtree's root.
     pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
         match self {
@@ -8929,7 +9081,7 @@ impl<'a> Statement<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -8974,7 +9126,7 @@ impl<'a> Statement<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -9074,7 +9226,7 @@ impl<'a> Statement<'a> {
         span: Span,
         id: BindingIdentifier<'a>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
         body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -9107,7 +9259,7 @@ impl<'a> Statement<'a> {
         span: Span,
         id: BindingIdentifier<'a>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
         body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
@@ -9824,7 +9976,7 @@ impl<'a> Declaration<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -9869,7 +10021,7 @@ impl<'a> Declaration<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -9969,7 +10121,7 @@ impl<'a> Declaration<'a> {
         span: Span,
         id: BindingIdentifier<'a>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
         body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -10002,7 +10154,7 @@ impl<'a> Declaration<'a> {
         span: Span,
         id: BindingIdentifier<'a>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
         body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
@@ -11103,7 +11255,7 @@ impl<'a> ForStatementInit<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -11148,7 +11300,7 @@ impl<'a> ForStatementInit<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -14255,7 +14407,7 @@ impl<'a> ArrowFunctionBody<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -14300,7 +14452,7 @@ impl<'a> ArrowFunctionBody<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -15236,7 +15388,7 @@ impl<'a> Class<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -15283,7 +15435,7 @@ impl<'a> Class<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -15333,7 +15485,7 @@ impl<'a> Class<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -15382,7 +15534,7 @@ impl<'a> Class<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -17086,7 +17238,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -17131,7 +17283,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -17170,7 +17322,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         span: Span,
         id: BindingIdentifier<'a>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
         body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -17203,7 +17355,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         span: Span,
         id: BindingIdentifier<'a>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
         body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
@@ -17643,7 +17795,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -17688,7 +17840,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -19707,7 +19859,7 @@ impl<'a> JSXExpression<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -19752,7 +19904,7 @@ impl<'a> JSXExpression<'a> {
         id: Option<BindingIdentifier<'a>>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
         body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
@@ -24373,6 +24525,9 @@ impl<'a> TSTypeAliasDeclaration<'a> {
 impl<'a> TSClassImplements<'a> {
     /// Build a [`TSClassImplements`].
     ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`TSClassImplements::boxed`] instead.
+    ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `expression`
@@ -24391,6 +24546,26 @@ impl<'a> TSClassImplements<'a> {
             expression,
             type_arguments,
         }
+    }
+
+    /// Build a [`TSClassImplements`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`TSClassImplements::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `expression`
+    /// * `type_arguments`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        expression: TSTypeName<'a>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, expression, type_arguments, builder), &builder.allocator())
     }
 }
 
@@ -24412,7 +24587,7 @@ impl<'a> TSInterfaceDeclaration<'a> {
         span: Span,
         id: BindingIdentifier<'a>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
         body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -24447,7 +24622,7 @@ impl<'a> TSInterfaceDeclaration<'a> {
         span: Span,
         id: BindingIdentifier<'a>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
         body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -24477,7 +24652,7 @@ impl<'a> TSInterfaceDeclaration<'a> {
         span: Span,
         id: BindingIdentifier<'a>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
         body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
@@ -24514,7 +24689,7 @@ impl<'a> TSInterfaceDeclaration<'a> {
         span: Span,
         id: BindingIdentifier<'a>,
         type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
         body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
@@ -25402,6 +25577,9 @@ impl<'a> TSIndexSignatureName<'a> {
 impl<'a> TSInterfaceHeritage<'a> {
     /// Build a [`TSInterfaceHeritage`].
     ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`TSInterfaceHeritage::boxed`] instead.
+    ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `type_name`
@@ -25420,6 +25598,26 @@ impl<'a> TSInterfaceHeritage<'a> {
             type_name,
             type_arguments,
         }
+    }
+
+    /// Build a [`TSInterfaceHeritage`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`TSInterfaceHeritage::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `type_name`
+    /// * `type_arguments`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        type_name: TSTypeName<'a>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, type_name, type_arguments, builder), &builder.allocator())
     }
 }
 

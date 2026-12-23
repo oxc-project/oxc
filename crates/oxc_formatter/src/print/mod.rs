@@ -1911,7 +1911,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, TSSign
 }
 
 impl<'a> Format<'a, JsFormatContext<'a>>
-    for AstNode<'_, 'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>
+    for AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>
 {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         let last_index = self.len().saturating_sub(1);

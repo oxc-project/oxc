@@ -761,7 +761,7 @@ impl<'a> PeepholeOptimizations {
         }
         // Member expression assignments (e.g. `A.from = () => {}`) use a different path.
         let Some(SimpleAssignmentTarget::AssignmentTargetIdentifier(ident)) =
-            assign_expr.left.as_simple_assignment_target()
+            ctx.rows.read(assign_expr).left.as_simple_assignment_target()
         else {
             return Self::remove_unused_member_assignment(e, ctx);
         };

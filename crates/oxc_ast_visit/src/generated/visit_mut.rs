@@ -1326,7 +1326,10 @@ pub trait VisitMut<'a>: Sized {
     }
 
     #[inline]
-    fn visit_ts_class_implements_list(&mut self, it: &mut ArenaVec<'a, TSClassImplements<'a>>) {
+    fn visit_ts_class_implements_list(
+        &mut self,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>,
+    ) {
         walk_ts_class_implements_list(self, it);
     }
 
@@ -1384,7 +1387,10 @@ pub trait VisitMut<'a>: Sized {
     }
 
     #[inline]
-    fn visit_ts_interface_heritages(&mut self, it: &mut ArenaVec<'a, TSInterfaceHeritage<'a>>) {
+    fn visit_ts_interface_heritages(
+        &mut self,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>,
+    ) {
         walk_ts_interface_heritages(self, it);
     }
 
@@ -5143,10 +5149,11 @@ pub mod walk_mut {
     #[inline]
     pub fn walk_ts_class_implements_list<'a, V: VisitMut<'a>>(
         visitor: &mut V,
-        it: &mut ArenaVec<'a, TSClassImplements<'a>>,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>,
     ) {
+        let rows = visitor.row_context();
         for el in it {
-            visitor.visit_ts_class_implements(el);
+            visitor.visit_ts_class_implements(rows.write(el));
         }
     }
 
@@ -5251,10 +5258,11 @@ pub mod walk_mut {
     #[inline]
     pub fn walk_ts_interface_heritages<'a, V: VisitMut<'a>>(
         visitor: &mut V,
-        it: &mut ArenaVec<'a, TSInterfaceHeritage<'a>>,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>,
     ) {
+        let rows = visitor.row_context();
         for el in it {
-            visitor.visit_ts_interface_heritage(el);
+            visitor.visit_ts_interface_heritage(rows.write(el));
         }
     }
 

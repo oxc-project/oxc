@@ -226,7 +226,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         (Some(TSTypeParameterDeclaration::boxed(span, params, self)), trailing_comma.is_some())
     }
 
-    pub(crate) fn parse_ts_implements_clause(&mut self) -> ArenaVec<'a, TSClassImplements<'a>> {
+    pub(crate) fn parse_ts_implements_clause(
+        &mut self,
+    ) -> ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         self.expect(Kind::Implements);
         let mut first = Some(self.parse_ts_implement_name());
         self.collect_list(|p| {
@@ -902,7 +904,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         TSType::new_ts_type_reference(self.end_span(start), type_name, type_parameters, self)
     }
 
-    fn parse_ts_implement_name(&mut self) -> TSClassImplements<'a> {
+    fn parse_ts_implement_name(&mut self) -> ArenaRow<'a, TSClassImplements<'a>> {
         let start = self.cur_start();
         let kind = self.cur_kind();
         if !kind.is_identifier_reference(false, false) {
@@ -914,7 +916,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         let type_name = self.parse_ts_type_name();
         let type_parameters = self.try_parse_type_arguments();
-        TSClassImplements::new(self.end_span(start), type_name, type_parameters, self)
+        TSClassImplements::boxed(self.end_span(start), type_name, type_parameters, self)
     }
 
     pub(crate) fn parse_ts_type_name(&mut self) -> TSTypeName<'a> {

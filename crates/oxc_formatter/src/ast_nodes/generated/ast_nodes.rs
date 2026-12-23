@@ -5557,7 +5557,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, Class<'a>> {
     }
 
     #[inline]
-    pub fn implements(&self) -> AstNode<'_, 'a, ArenaVec<'a, TSClassImplements<'a>>> {
+    pub fn implements(&self) -> AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>> {
         let following_span_start = self.inner.body.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.implements,
@@ -9180,7 +9180,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSInterfaceDeclaration<'a>> {
     }
 
     #[inline]
-    pub fn extends(&self) -> AstNode<'_, 'a, ArenaVec<'a, TSInterfaceHeritage<'a>>> {
+    pub fn extends(&self) -> AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>> {
         let following_span_start = self.inner.body.span_in(self.rows).start;
         AstNode {
             inner: &self.inner.extends,

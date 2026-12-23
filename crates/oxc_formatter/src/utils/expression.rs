@@ -177,16 +177,12 @@ impl<'a> LeftSide<'a> {
                 AstNode::new(expression.row_context(), expression, AstNodes::Dummy()).as_kind(),
                 false,
             ),
-            Self::AssignmentTarget(target) => (
-                AstNode::new(oxc_allocator::RowContext::default(), target, AstNodes::Dummy())
-                    .as_kind(),
-                true,
-            ),
-            Self::SimpleAssignmentTarget(target) => (
-                AstNode::new(oxc_allocator::RowContext::default(), target, AstNodes::Dummy())
-                    .as_kind(),
-                true,
-            ),
+            Self::AssignmentTarget(target) => {
+                (AstNode::new(target.row_context(), target, AstNodes::Dummy()).as_kind(), true)
+            }
+            Self::SimpleAssignmentTarget(target) => {
+                (AstNode::new(target.row_context(), target, AstNodes::Dummy()).as_kind(), true)
+            }
         };
         Self::of(&node.as_ast_nodes(), assignment)
     }

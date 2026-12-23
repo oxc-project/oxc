@@ -2428,10 +2428,14 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
 
         match it {
             MemberExpression::ComputedMemberExpression(it) => {
-                self.visit_computed_member_expression(it);
+                self.visit_computed_member_expression(self.rows.read(it));
             }
-            MemberExpression::StaticMemberExpression(it) => self.visit_static_member_expression(it),
-            MemberExpression::PrivateFieldExpression(it) => self.visit_private_field_expression(it),
+            MemberExpression::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(self.rows.read(it))
+            }
+            MemberExpression::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(self.rows.read(it))
+            }
         }
 
         // Clear any unconsumed flags to prevent leaking to sibling AST nodes.
@@ -2571,7 +2575,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_span(&param.span);
         self.visit_binding_pattern(&param.pattern);
         if let Some(type_annotation) = &param.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.rows.read(type_annotation));
         }
         self.resolve_references_for_current_scope(unresolved_start);
         self.leave_node(kind);
@@ -2799,7 +2803,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_parameter_decorators(&param.decorators);
         self.visit_binding_pattern(&param.pattern);
         if let Some(type_annotation) = &param.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.rows.read(type_annotation));
         }
         if let Some(initializer) = &param.initializer {
             self.visit_expression(initializer);
@@ -2815,7 +2819,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_parameter_decorators(&param.decorators);
         self.visit_binding_rest_element(&param.rest);
         if let Some(type_annotation) = &param.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.rows.read(type_annotation));
         }
         self.leave_node(kind);
     }

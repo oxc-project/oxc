@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
 use cow_utils::CowUtils;
-use oxc_allocator::{Address, ArenaRow, ArenaVec, GetAddress, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
 #[cfg(feature = "regular_expression")]
@@ -874,10 +874,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         // `MemberExpression`
         let primary = self.parse_primary_expression();
-        let primary_address = primary.address();
+        let primary_key = pure_comments.map(|_| primary.row_key());
         let mut expr = self.parse_lhs_expression_rest(start, primary);
         if let Some(comments) = pure_comments {
-            self.apply_pure_comments_to_call(comments, &mut expr, primary_address);
+            self.apply_pure_comments_to_call(comments, &mut expr, primary_key);
         }
         expr
     }
@@ -912,7 +912,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
         let mut expr = self.parse_ts_type_assertion();
         if let Some(comments) = pure_comments {
-            self.apply_pure_comments_to_call(comments, &mut expr, Address::DUMMY);
+            self.apply_pure_comments_to_call(comments, &mut expr, None);
         }
         expr
     }
@@ -1435,7 +1435,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         primary: Expression<'a>,
         pure_comments: Option<(u32, NonZeroU32)>,
     ) -> Expression<'a> {
-        let primary_address = primary.address();
+        let primary_key = pure_comments.map(|_| primary.row_key());
         let has_lhs_rest = match self.cur_kind() {
             Kind::Dot
             | Kind::LBrack
@@ -1449,7 +1449,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut lhs =
             if has_lhs_rest { self.parse_lhs_expression_rest(start, primary) } else { primary };
         if let Some(comments) = pure_comments {
-            self.apply_pure_comments_to_call(comments, &mut lhs, primary_address);
+            self.apply_pure_comments_to_call(comments, &mut lhs, primary_key);
         }
         self.parse_postfix_update_expression(start, lhs)
     }
@@ -1898,7 +1898,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         comments: (u32, NonZeroU32),
         expr: &mut Expression<'a>,
-        primary: Address,
+        primary: Option<NonZeroU32>,
     ) {
         if let Some(node_id) = Self::set_pure_on_call_or_new_expr(expr, primary) {
             self.lexer.trivia_builder.mark_pure_comments_applied(comments);
@@ -1934,13 +1934,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ///
     /// Inside the primary expression, unwrap parentheses and TS wrappers but not member
     /// accesses: `/* #__PURE__ */ (a().b)` must not mark `a()`. Identify the primary by
-    /// address so the same boundary works with `preserve_parens: false`.
+    /// row identity so the same boundary works with `preserve_parens: false`.
     /// <https://github.com/javascript-compiler-hints/compiler-notations-spec/blob/main/pure-notation/pure-notation-spec.md>
-    fn set_pure_on_call_or_new_expr(expr: &mut Expression<'a>, primary: Address) -> Option<NodeId> {
+    fn set_pure_on_call_or_new_expr(
+        expr: &mut Expression<'a>,
+        primary: Option<NonZeroU32>,
+    ) -> Option<NodeId> {
         let mut expr = expr;
         let mut in_primary = false;
         loop {
-            in_primary |= expr.address() == primary;
+            in_primary |= Some(expr.row_key()) == primary;
             expr = match expr {
                 Expression::CallExpression(call_expr) => {
                     call_expr.pure = true;
