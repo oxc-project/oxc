@@ -112,7 +112,8 @@ MUST (a violation is a bug even where Prettier disagrees: fixed once found, or l
 - Lossless and idempotent (reason (2)): every comment printed exactly once, its text as written, never added, dropped, or merged into another, the same on a second pass
 - A comment keeps what a compiler or a tool binds it to:
   - Semantics: neither moving a comment nor keeping its place changes the code's meaning (e.g. a JS cast `/** @type {T} */ (x)` binds to the parens after it; a break after `return` changes what it returns)
-  - The next node: a suppression comment, `/*#__PURE__*/`, `istanbul ignore next`, ...
+  - The next node: a suppression comment and a pure annotation (`/*#__PURE__*/`) wherever they bind,
+    any other tool's (`istanbul ignore next`, ...) right before its node, on the node's line or alone on the line above; elsewhere its side is best effort
   - The next line: the code that started the line after an own-line comment still starts it, nothing is glued after the comment on its line (`eslint-disable-next-line`, `@ts-expect-error`, ...);
     moving the comment to the end of the previous line keeps that, and so does an operator an option moves to the line start (`experimentalOperatorPosition: "start"`);
     a line starting inside a unit binds nothing (the unit rule below).
@@ -135,6 +136,8 @@ The line breaks around a comment are kept as written (`uniform-rule (comment lin
   - E3, the unit rule (below)
   - E4, a break the language forbids or that would change the code's meaning (JS's `return` + break)
   - E5, an own-line comment with content after it on its line belongs to that content's line: the break before it is the layout's (e.g. CSS's value fill, where keeping it would not be idempotent)
+  - E6, in JS/TS only, a block comment after content on its line: the break after it is the layout's, as between any two tokens
+    (`f(a, /* c */` + break + `b)` -> `f(a, /* c */ b)`); an own-line one keeps its breaks
 
 Best effort, the comment's side of each token: it stays on its source side of every token.
 
@@ -152,7 +155,7 @@ Best effort, the comment's side of each token: it stays on its source side of ev
   - The formatter owns terminators (e.g. a statement's `;`) and the trivia up to them
   - The user owns content
   - Terminator vs separator: a terminator cannot be replaced by another token (`;` after a JS statement); a separator can (`,` / `;` between TS interface members)
-    - Comments may move behind a terminator (per-language compat tables decide when); they always stay before a separator
+    - Comments may move behind a terminator (per-language compat tables decide when); one before a separator always stays before it
       - Except a same-line line comment: it rides a `line_suffix` and lands just past the separator (`a // c\n, b` -> `a, // c`), the separator cannot follow it on the line;
       - an own-line comment leads what follows the separator instead
   - A grammar-fixed DELIMITER (braces, a head's parens, an argument list's parens) is neither: it bounds a region and stays user content

@@ -119,6 +119,7 @@ the same code prints the same, whoever (or whatever) wrote it.
 
 - Reading one is safe only where the formatter never adds one itself, so it is the author's for sure:
   a template's content, a blank line, the breaks around a comment
+  - Between the items of a list, only the blank line behind the `,` counts (DIVERGENCES.md#argument-blank-line-before-comma)
 - The break after the `{` of an object or a mapped type (`objectWrap: "preserve"`) and after a decorator are read for Prettier compatibility only.
   The formatter adds these too, so a second pass cannot tell its own from the author's: no new default of this kind, only an option
 - A break read this way is printed again at the same place, and decides no other layout.
@@ -132,6 +133,8 @@ the same code prints the same, whoever (or whatever) wrote it.
 
 Comments (and parentheses) are where a local fix has side effects; keep the rules below in view.
 The MUST rules, the best-effort position and the compat tables live in FORMATTER_POLICY.md "Comment placement"; this section is their JS/TSX translation.
+To tell a bug from a placement: a comment lost, reordered, changing on a second pass, or losing what it binds to breaks a MUST.
+Everything below about which side of a token a comment prints on is best effort, unless the item names a binding or a fixpoint.
 Prettier's attachment artifacts that relocate a comment across tokens are divergences to pin, never rules to emulate (DIVERGENCES.md#array-hole-comments, DIVERGENCES.md#type-alias-trailing-comment-move).
 
 ### Vocabulary
@@ -172,6 +175,12 @@ A comment ending its line around a token glued to what follows it:
 - Behind a prefix `++` / `--`: in parens around the operand, which wrap what is on several lines, as behind a `yield` or a `return`.
   One on the operand's own line adds none (`++/* c */ a`): a comment is no reason for parens, except behind a unary operator (`!(/* c */ a)`), kept as in Prettier
 - Inside a JSX tag's name (`a.b`, `a:b`), which reads as one word: behind it (`write_tag_name`)
+
+A block comment ending its line behind other tokens:
+
+- Behind a `,`: stays behind it, whether the list breaks or not (DIVERGENCES.md#comma-comment-side).
+  Whoever writes the `,` of a list writes it (`write_comments_behind_comma`), the element's trailing pass leaves it
+- Behind a binary operator, `|`, `&`, `?` or `:` of a conditional: goes before the operator, as in Prettier
 
 ### Token classes
 
