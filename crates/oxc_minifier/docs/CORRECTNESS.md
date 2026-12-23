@@ -174,7 +174,8 @@ longer see a function boundary that is absent from the AST.
 `Compressor::dead_code_elimination_returning_scoping` hands the `Scoping` back to its caller. The
 passes leave the bindings of removed declarations and the unresolved references stale, because they
 do not read them again. They also leave the parent and strictness of a scope, and the scope of a
-reference, as they were when code moves to another scope. If anything was removed or moved,
+reference, as they were when code moves to another scope, and a reference that outlives its
+declaration keeps the removed symbol. If anything was removed or moved,
 `src/traverse_context/prune_scoping.rs` walks the final program once and corrects all of these. A
 rewrite that removes an unresolved reference or moves code without requesting another pass must call
 `ctx.state.request_scoping_prune()`.

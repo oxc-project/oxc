@@ -308,6 +308,30 @@ fn strict_mode_of_removed_class() {
     dce_source_type(nested, SourceType::script());
     // The name of a function in a block is hoisted once the block is sloppy mode code.
     dce_source_type("class A { [g(() => { { function f() {} h(f); i(f) } })] = 1 }", script);
+    // The name of an async or generator function is not.
+    for function in ["async function f() {}", "function* f() {}"] {
+        let source = format!("class A {{ [g(() => {{ {{ {function} h(f) }} h(f) }})] = 1 }}");
+        dce_source_type(&source, script);
+    }
+    // Neither is any in TypeScript.
+    dce_source_type("{ function f() {} g(f) } if (false) x();", SourceType::ts().with_script(true));
+}
+
+/// A reference can outlive the declaration it resolved to.
+#[test]
+fn references_to_removed_declarations() {
+    dce("export function f() { h(() => v); return 1; let v = 1 }");
+    dce("export function f() { h(() => v); return 1; class v {} }");
+    dce("(class C { [g(() => C)] = 1 })");
+    // Now they mean an outer binding.
+    dce("let v = foo(); g(v); export function f() { h(() => v); return 1; let v = 1 }");
+    // An outer `arguments` is not visible in a function.
+    let script = SourceType::cjs();
+    dce_source_type(
+        "function o(arguments) { g(arguments); return function () { h(() => arguments); return 1; let arguments = 1 } } o(1)",
+        script,
+    );
+    dce_source_type("function o() { return g(f); { function f() {} } } o()", script);
 }
 
 /// Rolldown reads `ReferenceFlags::MemberWriteTarget` to find writes to imports.
@@ -319,6 +343,14 @@ fn member_write_targets() {
     dce("import { a, b } from 'a'; delete (false ? a : b).c");
     dce("import { a, b } from 'a'; [(false ? a : b).c] = [1]");
     dce("import { a, b } from 'a'; for ((false ? a : b).c of d) {}");
+    dce("import { a, b } from 'a'; (false ? c : d ? a : b).e = 1");
+    dce("import { a, b } from 'a'; (false ? c : a || b).e = 1");
+    dce("import { a } from 'a'; (false ? c : a.get()).e = 1");
+    dce("import { a, b } from 'a'; (false ? c : (a(), b)).e = 1");
+    dce("import { a, b } from 'a'; (false ? c : { d }[a] || b).e = 1");
+    dce("import { a, b } from 'a'; (false ? c : a = b).e = 1");
+    // The flag can also move away from the operand that had it.
+    dce("import { a, b } from 'a'; (true ? b : a).c = 1; (0, a).c = 1");
 }
 
 #[test]

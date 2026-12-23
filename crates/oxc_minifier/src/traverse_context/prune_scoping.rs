@@ -15,7 +15,8 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::{
     Visit,
     walk::{
-        walk_catch_parameter, walk_function, walk_simple_assignment_target, walk_unary_expression,
+        walk_catch_parameter, walk_function, walk_member_expression, walk_simple_assignment_target,
+        walk_unary_expression,
     },
 };
 use oxc_semantic::Scoping;
@@ -23,7 +24,7 @@ use oxc_str::Ident;
 use oxc_syntax::{
     reference::{ReferenceFlags, ReferenceId},
     scope::{ScopeFlags, ScopeId},
-    symbol::SymbolId,
+    symbol::{SymbolFlags, SymbolId},
 };
 
 use super::{TraverseCtx, dropped_subtree_collector::catch_parameter_symbol};
@@ -44,7 +45,8 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             moved_scopes,
             moved_references,
             shadowed_functions,
-            unmarked_member_writes,
+            changed_member_writes,
+            unbound_symbols,
             ..
         } = LiveNames::collect(program, self.scoping(), self.allocator());
         let scoping = self.scoping.scoping_mut();
@@ -61,9 +63,11 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             scoping.get_reference_mut(reference_id).set_scope_id(scope_id);
         }
 
-        for reference_id in unmarked_member_writes {
-            *scoping.get_reference_mut(reference_id).flags_mut() |=
-                ReferenceFlags::MemberWriteTarget;
+        for (reference_id, is_member_write) in changed_member_writes {
+            scoping
+                .get_reference_mut(reference_id)
+                .flags_mut()
+                .set(ReferenceFlags::MemberWriteTarget, is_member_write);
         }
 
         // The removed declaration may be the one that kept a function name out of its scope.
@@ -83,7 +87,51 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
                 scoping.move_binding_by_symbol_id(scope_id, var_scope_id, symbol_id);
             }
         }
+
+        // This looks names up, so it has to come after every binding is in place.
+        for symbol_id in unbound_symbols {
+            rebind_references(scoping, symbol_id);
+        }
     }
+}
+
+/// Resolve the references to `symbol_id`, whose declaration is gone, to what their name means now.
+///
+/// `() => v` in `h(() => v); return; let v` stays when the unreachable `let` is removed.
+fn rebind_references(scoping: &mut Scoping, symbol_id: SymbolId) {
+    let name = scoping.symbol_name(symbol_id).to_owned();
+    let name = Ident::from(name.as_str());
+    for reference_id in scoping.get_resolved_reference_ids(symbol_id).to_vec() {
+        scoping.delete_resolved_reference(symbol_id, reference_id);
+        let scope_id = scoping.get_reference(reference_id).scope_id();
+        if let Some(outer_symbol_id) = find_value_binding(scoping, scope_id, name) {
+            scoping.get_reference_mut(reference_id).set_symbol_id(outer_symbol_id);
+            scoping.add_resolved_reference(outer_symbol_id, reference_id);
+        } else {
+            scoping.get_reference_mut(reference_id).clear_symbol_id();
+            scoping.add_root_unresolved_reference(name, reference_id);
+        }
+    }
+}
+
+/// [`Scoping::find_binding`], but `arguments` does not resolve past the function that provides it.
+fn find_value_binding(scoping: &Scoping, scope_id: ScopeId, name: Ident<'_>) -> Option<SymbolId> {
+    if name != "arguments" {
+        return scoping.find_binding(scope_id, name);
+    }
+    for scope_id in scoping.scope_ancestors(scope_id) {
+        let scope_flags = scoping.scope_flags(scope_id);
+        if let Some(symbol_id) = scoping.get_binding(scope_id, name)
+            // The name of a function expression is outside of its `arguments`.
+            && !scoping.symbol_flags(symbol_id).contains(SymbolFlags::FunctionExpression)
+        {
+            return Some(symbol_id);
+        }
+        if scope_flags.is_function() && !scope_flags.is_arrow() {
+            return None;
+        }
+    }
+    None
 }
 
 /// Where a scope is in the final program.
@@ -110,9 +158,15 @@ struct LiveNames<'a, 's> {
     /// name of a function expression (`(function f() { let f })`), or a function in a block of
     /// sloppy mode code (`var f; { function f() {} }`).
     shadowed_functions: Vec<(Ident<'a>, SymbolId)>,
-    /// Objects of member writes that do not have `ReferenceFlags::MemberWriteTarget`. Semantic
-    /// analysis marks only the first operand in `(false ? a : b).c = 1`, which becomes `b.c = 1`.
-    unmarked_member_writes: Vec<ReferenceId>,
+    /// Whether the next identifier is the one that semantic analysis marks as the object of a
+    /// member write. `SemanticBuilder` keeps the same state in `current_reference_flags`.
+    in_member_write: bool,
+    /// References whose `ReferenceFlags::MemberWriteTarget` is not up to date, and whether they
+    /// should have it. Semantic analysis marks only the first operand in `(false ? a : b).c = 1`,
+    /// which becomes `b.c = 1`.
+    changed_member_writes: Vec<(ReferenceId, bool)>,
+    /// Symbols that references still resolve to, but whose declaration is gone.
+    unbound_symbols: Vec<SymbolId>,
 }
 
 impl<'a, 's> LiveNames<'a, 's> {
@@ -127,13 +181,19 @@ impl<'a, 's> LiveNames<'a, 's> {
             moved_references: Vec::new(),
             catch_parameter: None,
             shadowed_functions: Vec::new(),
-            unmarked_member_writes: Vec::new(),
+            in_member_write: false,
+            changed_member_writes: Vec::new(),
+            unbound_symbols: Vec::new(),
         };
         live.visit_program(program);
-        // The name of an enum member is not a `BindingIdentifier`.
         for symbol_id in scoping.symbol_ids() {
+            // The name of an enum member is not a `BindingIdentifier`.
             if scoping.symbol_flags(symbol_id).is_enum_member() {
                 live.symbols.set_bit(symbol_id.index());
+            } else if !live.symbols.has_bit(symbol_id.index())
+                && !scoping.symbol_is_unused(symbol_id)
+            {
+                live.unbound_symbols.push(symbol_id);
             }
         }
         live
@@ -152,25 +212,15 @@ impl<'a, 's> LiveNames<'a, 's> {
         }
     }
 
-    /// Record the identifier that `target`, a member expression that is written to, starts with.
-    fn record_member_write(&mut self, target: &MemberExpression<'a>) {
-        let mut object = target.object();
-        while let Some(member) = object.get_member_expr() {
-            object = member.object();
-        }
-        if let Some(ident) = object.get_identifier_reference()
-            && let Some(reference_id) = ident.reference_id.get()
-            && !self.scoping.get_reference(reference_id).flags().is_member_write_target()
-        {
-            self.unmarked_member_writes.push(reference_id);
-        }
-    }
-
     #[cfg(debug_assertions)]
     fn assert_all_live(&self) {
         assert!(
             self.moved_scopes.is_empty() && self.moved_references.is_empty(),
             "code moved to another scope, but the run did not record it"
+        );
+        assert!(
+            self.changed_member_writes.is_empty() && self.unbound_symbols.is_empty(),
+            "a reference is stale, but the run did not record it"
         );
         for (_, bindings) in self.scoping.iter_bindings() {
             for (name, symbol_id) in bindings {
@@ -258,28 +308,49 @@ impl<'a> Visit<'a> for LiveNames<'a, '_> {
     }
 
     fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
+        let is_member_write = std::mem::take(&mut self.in_member_write);
         if let Some(reference_id) = it.reference_id.get() {
             self.references.set_bit(reference_id.index());
+            let reference = self.scoping.get_reference(reference_id);
             if let Some(&(scope_id, _)) = self.scope_stack.last()
-                && self.scoping.get_reference(reference_id).scope_id() != scope_id
+                && reference.scope_id() != scope_id
             {
                 self.moved_references.push((reference_id, scope_id));
+            }
+            if reference.flags().is_member_write_target() != is_member_write {
+                self.changed_member_writes.push((reference_id, is_member_write));
             }
         }
     }
 
     fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
-        if let Some(member) = it.as_member_expression() {
-            self.record_member_write(member);
-        }
+        self.in_member_write = it.is_member_expression()
+            || it.get_expression().is_some_and(|expr| expr.get_member_expr().is_some());
         walk_simple_assignment_target(self, it);
     }
 
+    fn visit_member_expression(&mut self, it: &MemberExpression<'a>) {
+        walk_member_expression(self, it);
+        self.in_member_write = false;
+    }
+
+    fn visit_computed_member_expression(&mut self, it: &ComputedMemberExpression<'a>) {
+        self.visit_expression(&it.object);
+        self.in_member_write = false;
+        self.visit_expression(&it.expression);
+    }
+
+    fn visit_conditional_expression(&mut self, it: &ConditionalExpression<'a>) {
+        let in_member_write = std::mem::take(&mut self.in_member_write);
+        self.visit_expression(&it.test);
+        self.in_member_write = in_member_write;
+        self.visit_expression(&it.consequent);
+        self.visit_expression(&it.alternate);
+    }
+
     fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
-        if it.operator == UnaryOperator::Delete
-            && let Some(member) = it.argument.get_member_expr()
-        {
-            self.record_member_write(member);
+        if it.operator == UnaryOperator::Delete && it.argument.get_member_expr().is_some() {
+            self.in_member_write = true;
         }
         walk_unary_expression(self, it);
     }
