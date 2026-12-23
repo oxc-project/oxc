@@ -6280,7 +6280,7 @@ const deserializeStr = (pos) => {
   deserializeOptionBoxTSTypeParameterInstantiation = (pos) =>
     int32[pos >> 2] === 0
       ? null
-      : deserializeTSTypeParameterInstantiation(int32[pos >> 2] + int32[pos >> 4]);
+      : deserializeTSTypeParameterInstantiation(int32[pos >> 2] + int32[(pos >> 2) + 2]);
 
 function deserializeJSStrSlow(pos, strPos, strLen) {
   if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
@@ -6348,7 +6348,7 @@ const deserializeJSStr = (pos) => {
   deserializeOptionBoxAssignmentTargetRest = (pos) =>
     int32[pos >> 2] === 0
       ? null
-      : deserializeAssignmentTargetRest(int32[pos >> 2] + int32[pos >> 4]),
+      : deserializeAssignmentTargetRest(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeVecAssignmentTargetProperty = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -6375,7 +6375,9 @@ const deserializeJSStr = (pos) => {
     return arr;
   },
   deserializeOptionBoxTSTypeAnnotation = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeTSTypeAnnotation(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0
+      ? null
+      : deserializeTSTypeAnnotation(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeOptionStatement = (pos) => (uint8[pos] === 255 ? null : deserializeStatement(pos)),
   deserializeOptionForStatementInit = (pos) =>
     uint8[pos] === 255 ? null : deserializeForStatementInit(pos),
@@ -6394,9 +6396,11 @@ const deserializeJSStr = (pos) => {
     return arr;
   },
   deserializeOptionBoxCatchClause = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeCatchClause(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0 ? null : deserializeCatchClause(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeOptionBoxBlockStatement = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeBlockStatement(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0
+      ? null
+      : deserializeBlockStatement(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeOptionCatchParameter = (pos) =>
     uint8[pos + 12] === 255 ? null : deserializeCatchParameter(pos),
   deserializeVecBindingProperty = (pos) => {
@@ -6412,7 +6416,9 @@ const deserializeJSStr = (pos) => {
     return arr;
   },
   deserializeOptionBoxBindingRestElement = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeBindingRestElement(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0
+      ? null
+      : deserializeBindingRestElement(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeVecArrayPatternElement = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -6430,11 +6436,13 @@ const deserializeJSStr = (pos) => {
   deserializeOptionBoxTSTypeParameterDeclaration = (pos) =>
     int32[pos >> 2] === 0
       ? null
-      : deserializeTSTypeParameterDeclaration(int32[pos >> 2] + int32[pos >> 4]),
+      : deserializeTSTypeParameterDeclaration(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeOptionBoxTSThisParameter = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeTSThisParameter(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0
+      ? null
+      : deserializeTSThisParameter(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeOptionBoxFunctionBody = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeFunctionBody(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0 ? null : deserializeFunctionBody(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeVecFormalParameter = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -6460,7 +6468,7 @@ const deserializeJSStr = (pos) => {
     return arr;
   },
   deserializeOptionBoxExpression = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeExpression(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0 ? null : deserializeExpression(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeOptionTSAccessibility = (pos) =>
     uint8[pos] === 255 ? null : deserializeTSAccessibility(pos),
   deserializeVecTSClassImplements = (pos) => {
@@ -6503,7 +6511,7 @@ const deserializeJSStr = (pos) => {
   deserializeOptionVecImportDeclarationSpecifier = (pos) =>
     int32[pos >> 2] === 0 ? null : deserializeVecImportDeclarationSpecifier(pos),
   deserializeOptionBoxWithClause = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeWithClause(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0 ? null : deserializeWithClause(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeVecImportAttribute = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -6544,7 +6552,9 @@ const deserializeJSStr = (pos) => {
     return arr;
   },
   deserializeOptionBoxJSXClosingElement = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeJSXClosingElement(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0
+      ? null
+      : deserializeJSXClosingElement(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeVecJSXAttributeItem = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -6633,9 +6643,13 @@ const deserializeJSStr = (pos) => {
     return arr;
   },
   deserializeOptionBoxTSModuleBlock = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeTSModuleBlock(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0
+      ? null
+      : deserializeTSModuleBlock(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeOptionBoxObjectExpression = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeObjectExpression(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0
+      ? null
+      : deserializeObjectExpression(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeOptionTSImportTypeQualifier = (pos) =>
     uint8[pos] === 2 ? null : deserializeTSImportTypeQualifier(pos),
   deserializeOptionTSMappedTypeModifierOperator = (pos) =>
@@ -6667,7 +6681,7 @@ const deserializeJSStr = (pos) => {
     return arr;
   },
   deserializeOptionBoxErrorCode = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeErrorCode(int32[pos >> 2] + int32[pos >> 4]),
+    int32[pos >> 2] === 0 ? null : deserializeErrorCode(int32[pos >> 2] + int32[(pos >> 2) + 2]),
   deserializeVecStaticImport = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];

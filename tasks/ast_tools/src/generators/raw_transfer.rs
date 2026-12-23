@@ -1032,7 +1032,7 @@ fn generate_enum(
         let prelude = if all_boxed {
             assert!(payload_offset.is_multiple_of(4));
             let ptr_pos32 = pos_offset_shift(payload_offset, 2);
-            format!("const payloadPos = int32[{ptr_pos32}] + int32[{ptr_pos32} + 2];")
+            format!("const payloadPos = int32[{ptr_pos32}] + int32[({ptr_pos32}) + 2];")
         } else {
             String::new()
         };
@@ -1511,7 +1511,7 @@ fn generate_inline_deser_expr(
     if let Some(inner_type) = boxed_inner_type(type_def, schema) {
         let word = pos.pos_shifted(2);
         let ptr = if matches!(type_def, TypeDef::Row(_)) {
-            format!("(int32[{word}] + int32[{word} + 2])")
+            format!("(int32[{word}] + int32[({word}) + 2])")
         } else {
             format!("int32[{word}]")
         };
