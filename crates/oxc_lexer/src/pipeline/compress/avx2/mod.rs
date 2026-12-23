@@ -206,7 +206,7 @@ pub(super) fn lanes_post_avx2(
         }
         i += 64;
     }
-    let mut inv_dirty = inv.movemask() != 0;
+    let mut inv_dirty = !inv.is_zero();
     while i < m {
         // The last kinds, padded with Eof, which is neither a value nor invalid.
         let mut tail = [tk!(Eof); 32];
@@ -214,7 +214,7 @@ pub(super) fn lanes_post_avx2(
         tail[..rem].copy_from_slice(&kinds[i..i + rem]);
         let v = Vec256::read_unaligned(&tail, cpu);
         let mut mask = hits(v).movemask();
-        inv_dirty |= v.eq_u8(tk!(Invalid)).movemask() != 0;
+        inv_dirty |= !v.eq_u8(tk!(Invalid)).is_zero();
         while mask != 0 {
             emit_value(src, kinds, spans, i + mask.trailing_zeros() as usize, lanes, cpu);
             mask &= mask - 1;
