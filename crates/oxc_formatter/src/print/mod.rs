@@ -117,8 +117,9 @@ use self::{
     object_pattern_like::ObjectPatternLike,
     program::FormatStatementsWithImports,
     semicolon::{
-        FormatContentWithSemicolon, OptionalSemicolon, right_edge_leaf_end,
-        write_comments_inside_source_parens, write_trailing_comments_inside_parens,
+        FormatContentWithSemicolon, OptionalSemicolon, kept_parens_content_end,
+        right_edge_leaf_end, write_comments_inside_source_parens,
+        write_trailing_comments_inside_parens,
     },
     type_parameters::{FormatTSTypeParameters, FormatTSTypeParametersOptions},
 };
@@ -397,8 +398,8 @@ pub fn unary_argument_takes_comment_parens(
         || comments.has_any_comment_in_range(unary.argument.span().end, unary_span.end)
 }
 
-/// Whether every comment of [`unary_argument_takes_comment_parens`] is in a pair the argument starts with and re-prints:
-/// `!(/* c */ a || b).c` needs no second one. A binary-like argument gets the unary's pair either way.
+/// Whether every comment of [`unary_argument_takes_comment_parens`] is in a pair the argument starts with, or is in, and re-prints:
+/// `!(/* c */ a || b).c` and `!(() => a /* c */)` need no second one. A binary-like argument gets the unary's pair either way.
 fn unary_argument_starts_with_kept_parens<'a>(
     unary: &AstNode<'_, 'a, UnaryExpression<'a>>,
     f: &JsFormatter<'_, 'a>,
@@ -410,7 +411,7 @@ fn unary_argument_starts_with_kept_parens<'a>(
     let outer_end = outer_comments_end(&argument, f);
     let comments = f.comments();
     !comments.has_any_comment_in_range(unary.span.start, outer_end)
-        && !comments.has_any_comment_in_range(argument.span().end, unary.span.end)
+        && !comments.has_any_comment_in_range(kept_parens_content_end(&argument, f), unary.span.end)
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UnaryExpression<'a>> {
