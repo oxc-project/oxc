@@ -116,6 +116,11 @@ fn gt_run_in_type_context_always_splits(cpu: DynCpu) {
     ] {
         gt_run_split(code, cpu);
     }
+    // The batch of 4096 bytes ends inside the number, after the keywords which make this a type.
+    for run_start in 4096..4096 + "1.5".len() {
+        let head = "class X extends a<b<1.5";
+        gt_run_split(&format!("{}{head}>> {{}}", " ".repeat(run_start - head.len())), cpu);
+    }
 }
 
 #[test_cpus]

@@ -323,6 +323,8 @@ fn glue_number(
     let Lex { src, bitmaps, kinds, options } = lex;
     let Bitmaps { token_start, word, op_char, .. } = *bitmaps;
     let is_ts = options.ts;
+    // Keyword kinds are final only below this window's batch, which the number may end after.
+    let kw_final = ((p >> 6) & !(KWB - 1)) << 6;
     loop {
         let number_end = scan_number(src, p, cpu);
         let bigint = src[number_end - 1] == b'n';
@@ -377,8 +379,6 @@ fn glue_number(
             // reaches the `>` run before `coalesce` ever raises it as an event.
             if c == b'>' && is_ts && matches!(src[number_end + 1], b'>' | b'=') {
                 let end = op_char.next0(number_end, src.len(), cpu);
-                // Keyword kinds are final only below this window's batch.
-                let kw_final = ((number_end >> 6) & !(KWB - 1)) << 6;
                 let g = disambiguate.gt_run_split(lex, kw_final, number_end, end - number_end, cpu);
                 if g != 0 {
                     // The split `>`s stay single tokens, but whatever borders on them is still an operator run and has to be
