@@ -7,6 +7,7 @@ use oxc_ast::ast::Class;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::SourceType;
 use oxc_syntax::scope::ScopeId;
+use rustc_hash::FxHashMap;
 
 use crate::{
     CompilerAssumptions, DecoratorMode, EnvOptions, HelperLoaderOptions, Module, TransformOptions,
@@ -55,6 +56,12 @@ pub struct TransformState<'a> {
     pub class_transform: ClassTransform,
     /// Recorded lowering decisions per class, shared by cooperating transforms.
     class_lowering_decisions: ClassLoweringDecisions,
+    /// Where class-properties inserted a class's instance initializers into its
+    /// constructor, keyed by class `ScopeId`:
+    /// `(index after the private-method install and decorator initializer callbacks,
+    /// index after all inserted initializers)`. The TypeScript transform inserts
+    /// constructor parameter-property assignments at one of these indices.
+    constructor_inits: FxHashMap<ScopeId, (usize, usize)>,
 }
 
 impl Default for TransformState<'_> {
@@ -74,6 +81,7 @@ impl Default for TransformState<'_> {
             top_level_statements: TopLevelStatementsStore::new(),
             class_transform: ClassTransform::default(),
             class_lowering_decisions: ClassLoweringDecisions::default(),
+            constructor_inits: FxHashMap::default(),
         }
     }
 }
@@ -100,6 +108,7 @@ impl<'a> TransformState<'a> {
             // Set by `init_class_lowering` once the program is known.
             class_transform: ClassTransform::default(),
             class_lowering_decisions: ClassLoweringDecisions::default(),
+            constructor_inits: FxHashMap::default(),
         }
     }
 
@@ -126,6 +135,23 @@ impl<'a> TransformState<'a> {
     /// The lowering of a class which has already been entered.
     pub fn class_lowering_of(&self, scope_id: ScopeId) -> ClassLowering {
         self.class_lowering_decisions.get(scope_id)
+    }
+
+    /// Record where class-properties inserted a class's instance initializers in its
+    /// constructor: after the private-method install and the decorator initializer
+    /// callbacks, and after all inserted initializers.
+    pub fn record_constructor_inits(
+        &mut self,
+        class_scope_id: ScopeId,
+        method_inits_end: usize,
+        inits_end: usize,
+    ) {
+        self.constructor_inits.insert(class_scope_id, (method_inits_end, inits_end));
+    }
+
+    /// Take the recorded constructor initializer positions of a class.
+    pub fn take_constructor_inits(&mut self, class_scope_id: ScopeId) -> Option<(usize, usize)> {
+        self.constructor_inits.remove(&class_scope_id)
     }
 
     pub fn take_errors(&mut self) -> Vec<OxcDiagnostic> {

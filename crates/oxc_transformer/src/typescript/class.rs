@@ -12,8 +12,10 @@ use oxc_traverse::BoundIdentifier;
 use crate::{
     common::{
         class_lowering::ClassLowering,
+        class_transform::ClassTransform,
         computed_key::{create_computed_key_temp_var, key_needs_temp_var},
         duplicate::duplicate_expression,
+        helper_loader::{Helper, helper_call},
     },
     context::TraverseCtx,
     utils::ast_builder::{
@@ -592,6 +594,64 @@ impl<'a> TypeScript<'a> {
         constructor_body_statements.splice(super_call_position..super_call_position, assignments);
     }
 
+    /// Insert constructor parameter-property assignments for a class whose fields
+    /// class-properties lowers, in `tsc`'s order: class-properties installs private
+    /// methods and runs the callbacks method decorators register with
+    /// `addInitializer` first, then parameter properties initialize, then the other
+    /// fields' initializers.
+    ///
+    /// * `set_public_class_fields` (`tsc`'s `useDefineForClassFields: false`):
+    ///   `this.x = x` before the other fields' initializers.
+    /// * Define semantics, class-properties lowers the fields for the target:
+    ///   `tsc` defines the parameter property with its parameter's value before the
+    ///   other fields' initializers: `_defineProperty(this, "x", x)`.
+    /// * Define semantics, standard decorators lower the fields of a class on a
+    ///   target that keeps them native: the parameter property is declared (on class
+    ///   entry, [`Self::add_parameter_property_fields`]) and `this.x = x` runs after
+    ///   all the other fields' initializers.
+    ///
+    /// `positions` is `(index after class-properties' method-level initializers,
+    /// index after all its inserted initializers)` in the constructor body, or
+    /// `None` when it inserted none; then the assignments go right after `super()`.
+    pub(super) fn transform_lowered_class_constructor(
+        constructor: &mut MethodDefinition<'a>,
+        positions: Option<(usize, usize)>,
+        set_public_class_fields: bool,
+        class_transform: ClassTransform,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if constructor.value.body.is_none() {
+            return;
+        }
+
+        let declares_field = !set_public_class_fields
+            && matches!(class_transform, ClassTransform::StandardDecorators { .. });
+        let params = &constructor.value.params.items;
+        let assignments = if set_public_class_fields || declares_field {
+            // `this.x = x`, before or after the other fields' initializers.
+            Self::convert_constructor_params(params, ctx).collect::<Vec<_>>()
+        } else {
+            // `_defineProperty(this, "x", x)` before the other fields' initializers.
+            Self::convert_constructor_params_to_defines(params, ctx).collect::<Vec<_>>()
+        };
+
+        let constructor_body_statements = &mut constructor.value.body.as_mut().unwrap().statements;
+        let position = match positions {
+            // Insert after the private-method install and the decorator callbacks,
+            // or after all initializers when the parameter property is declared.
+            Some((method_inits_end, inits_end)) => {
+                if declares_field {
+                    inits_end
+                } else {
+                    method_inits_end
+                }
+            }
+            // No initializers were inserted; right after `super()` is correct.
+            None => Self::get_super_call_position(constructor_body_statements),
+        };
+        constructor_body_statements.splice(position..position, assignments);
+    }
+
     /// Convert property definition to `this` assignment in constructor.
     ///
     /// * Computed key:
@@ -1020,6 +1080,47 @@ impl<'a> TypeScript<'a> {
                 let value = BoundIdentifier::from_binding_ident(id).create_read_expression(ctx);
                 Self::create_assignment(target, value, ctx)
             })
+    }
+
+    /// Convert constructor parameters that include modifier to `_defineProperty` calls
+    ///
+    /// `class C { constructor(public x) {} }` transforms to
+    /// `class C { constructor(x) { _defineProperty(this, "x", x); } }`
+    ///
+    /// Like [`Self::convert_constructor_params`], the property name comes from the
+    /// source text, so it survives clash detection renaming the parameter binding.
+    pub(super) fn convert_constructor_params_to_defines(
+        params: &ArenaVec<'a, FormalParameter<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> impl Iterator<Item = Statement<'a>> {
+        let source_text = ctx.state.source_text;
+        params
+            .iter()
+            .filter(|param| param.has_modifier())
+            .filter_map(|param| param.pattern.get_binding_identifier())
+            .map(|id| {
+                let prop_name = Ident::from(id.span.source_text(source_text));
+                let value = BoundIdentifier::from_binding_ident(id).create_read_expression(ctx);
+                Self::create_define_property_statement(id.span, prop_name, value, ctx)
+            })
+    }
+
+    /// Create `_defineProperty(this, "prop", value)`.
+    fn create_define_property_statement(
+        span: Span,
+        prop_name: Ident<'a>,
+        value: Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Statement<'a> {
+        let this = Expression::new_this_expression(SPAN, ctx);
+        let key = Expression::new_string_literal(span, prop_name, None, ctx);
+        let arguments = ArenaVec::from_array_in(
+            [Argument::from(this), Argument::from(key), Argument::from(value)],
+            ctx,
+        );
+        let mut call = helper_call(Helper::DefineProperty, arguments, ctx);
+        call.span = span;
+        Statement::new_expression_statement(SPAN, Expression::CallExpression(call), ctx)
     }
 
     /// Create `a.b = value`

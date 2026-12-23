@@ -303,6 +303,10 @@ impl<'a> ClassProperties<'a> {
         }
         self.push_instance_method_initializers(&mut instance_inits, ctx);
 
+        // The TypeScript transform inserts constructor parameter-property assignments
+        // after these method-level initializers, before the field initializers below.
+        let method_inits_len = instance_inits.len();
+
         let mut constructor_index = None;
         for (index, element) in body.body.iter_mut().enumerate() {
             #[expect(clippy::match_same_arms)]
@@ -331,6 +335,7 @@ impl<'a> ClassProperties<'a> {
         self.insert_instance_initializers(
             body,
             instance_inits,
+            method_inits_len,
             constructor_index,
             class_scope_id,
             has_super_class,

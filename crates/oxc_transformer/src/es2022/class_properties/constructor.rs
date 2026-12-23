@@ -157,6 +157,7 @@ impl<'a> ClassProperties<'a> {
         &mut self,
         body: &mut ClassBody<'a>,
         instance_inits: Vec<Expression<'a>>,
+        method_inits_len: usize,
         constructor_index: Option<usize>,
         class_scope_id: ScopeId,
         has_super_class: bool,
@@ -238,6 +239,17 @@ impl<'a> ClassProperties<'a> {
                 );
             }
             InstanceInitsInsertLocation::ExistingConstructor(stmt_index) => {
+                // Tell the TypeScript transform where constructor parameter-property
+                // assignments belong: after the private-method install and decorator
+                // callbacks, or after all inserted initializers. Only TypeScript can
+                // have parameter properties, so skip the bookkeeping for plain JS.
+                if ctx.state.source_type.is_typescript() {
+                    ctx.state.record_constructor_inits(
+                        class_scope_id,
+                        stmt_index + method_inits_len,
+                        stmt_index + instance_inits.len(),
+                    );
+                }
                 self.insert_inits_into_constructor_as_statements(
                     constructor.as_mut().unwrap(),
                     instance_inits,

@@ -1,0 +1,8 @@
+{
+  "presets": [["env", { "targets": { "chrome": "83" } }]],
+  "plugins": [
+    ["transform-typescript", { "removeClassFieldsWithoutInitializer": true }]
+  ],
+  "assumptions": { "setPublicClassFields": true },
+  "sourceType": "module"
+}

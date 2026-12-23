@@ -1,0 +1,5 @@
+{
+  "presets": [["env", { "targets": { "chrome": "83" } }]],
+  "plugins": [["transform-typescript"]],
+  "sourceType": "module"
+}

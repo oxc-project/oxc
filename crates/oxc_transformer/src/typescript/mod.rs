@@ -8,8 +8,11 @@ use oxc_syntax::scope::ScopeId;
 use oxc_traverse::{BoundIdentifier, Traverse};
 
 use crate::{
-    common::class_lowering::ClassLowering, context::TraverseCtx, decorator::DecoratorMode,
-    state::TransformState, utils::decorated_class::PrivateNames,
+    common::{class_lowering::ClassLowering, class_transform::ClassTransform},
+    context::TraverseCtx,
+    decorator::DecoratorMode,
+    state::TransformState,
+    utils::decorated_class::PrivateNames,
 };
 
 mod annotations;
@@ -101,6 +104,15 @@ impl<'a> TypeScript<'a> {
     fn assigns_fields(&self, lowering: ClassLowering) -> bool {
         self.set_public_class_fields && !lowering.lowers_fields()
     }
+
+    /// Whether lowered constructor parameter properties get a field declaration, as
+    /// `tsc` does when standard decorators lower the fields of a class on a target
+    /// that keeps them native. `tsc` then assigns the parameter property after the
+    /// other fields' initializers.
+    fn declares_lowered_parameter_property_fields(&self, ctx: &TraverseCtx<'a>) -> bool {
+        !self.set_public_class_fields
+            && matches!(ctx.state.class_transform, ClassTransform::StandardDecorators { .. })
+    }
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
@@ -164,6 +176,17 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
             // Erase type-only fields before class-properties lowers the rest.
             self.remove_uninitialized_class_fields(class, ctx);
             self.convert_decorated_declare_field_keys(class, lowering, ctx);
+            // Standard decorators lower the fields of this class on a target that keeps
+            // them native. `tsc` keeps its native-field order there: declare the
+            // parameter property, initialize the other fields, then assign it. Declare
+            // it here so class-properties lowers the declaration with the other fields.
+            if self.declares_lowered_parameter_property_fields(ctx) {
+                let mut properties = Vec::new();
+                Self::collect_parameter_properties(class, &mut properties);
+                if !properties.is_empty() {
+                    Self::add_parameter_property_fields(class, &properties, ctx);
+                }
+            }
         } else if self.assigns_fields(lowering) {
             self.transform_class_fields(class, lowering, ctx);
         } else {
@@ -240,10 +263,30 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         self.annotations.enter_method_definition(def, ctx);
+        if !def.kind.is_constructor() {
+            return;
+        }
+        let class_scope_id = ctx.current_scope_id();
+        let lowering = ctx.state.class_lowering_of(class_scope_id);
         // Convert parameter properties, unless `transform_class_fields` already did.
-        if def.kind.is_constructor()
-            && !self.assigns_fields(ctx.state.class_lowering_of(ctx.current_scope_id()))
-        {
+        if self.assigns_fields(lowering) {
+            return;
+        }
+        if lowering.lowers_fields() {
+            // Class-properties lowered this class's fields, and inserted the
+            // private-method install and decorator callbacks into the constructor.
+            // Parameter properties belong after them, like `tsc` orders them.
+            let positions = ctx.state.take_constructor_inits(class_scope_id);
+            Self::transform_lowered_class_constructor(
+                def,
+                positions,
+                self.set_public_class_fields,
+                ctx.state.class_transform,
+                ctx,
+            );
+        } else {
+            // Native fields with define semantics: assign after `super()`, after the
+            // native field initializers have run.
             Self::transform_class_constructor(def, ctx);
         }
     }

@@ -1,0 +1,9 @@
+{
+  "presets": [["env", { "targets": { "chrome": "100" } }]],
+  "plugins": [
+    ["proposal-decorators", { "version": "2023-11" }],
+    ["transform-typescript", { "removeClassFieldsWithoutInitializer": true }]
+  ],
+  "assumptions": { "setPublicClassFields": true },
+  "sourceType": "module"
+}
