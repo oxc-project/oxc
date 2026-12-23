@@ -8,7 +8,6 @@ mod class;
 mod cover;
 mod declaration;
 mod expression;
-pub mod flat;
 mod function;
 mod module;
 mod object;
