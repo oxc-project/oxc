@@ -108,13 +108,13 @@ impl Lexer {
         if src.len() == 0 {
             return Some(compress(lex, stage, out_kinds, out_spans, cpu));
         }
-        let escaped_ident_count = misc_pre(lex, state, lanes, cpu);
+        misc_pre(lex, state, lanes, cpu);
         carve(lex, state, lanes, cpu);
         coalesce(lex, state, lanes, batch, cpu);
         if state.disambiguate.html_comment_met && !html_comments && !options.jsx {
             return None;
         }
-        misc_post(lex, escaped_ident_count, cpu);
+        misc_post(lex, &state.joined_escapes, cpu);
         if !lanes.irregular_whitespaces.is_empty() {
             retain_code_whitespace(bitmaps.token_start, kinds, &mut lanes.irregular_whitespaces);
         }

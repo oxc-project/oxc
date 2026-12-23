@@ -28,6 +28,8 @@ pub(super) struct LexState {
     pub disambiguate: DisambiguateState,
     /// Non-ASCII lead bytes, checked as identifier chars once the tokens are known.
     pub unicode_leads: Vec<u32>,
+    /// Backslashes of Unicode escapes right after a word char, which may go on an identifier.
+    pub joined_escapes: Vec<u32>,
     /// Ranges lexed content-blind (the tsx type-argument skip), whose diagnostics are dropped.
     pub diag_suppress: Vec<(u32, u32)>,
     /// Carve's nesting stacks.
@@ -43,6 +45,7 @@ impl LexState {
         Self {
             disambiguate: DisambiguateState::new(cpu),
             unicode_leads: Vec::new(),
+            joined_escapes: Vec::new(),
             diag_suppress: Vec::new(),
             substitutions: Substitutions::default(),
             jsx_stack: Vec::new(),
@@ -55,6 +58,7 @@ impl LexState {
     pub fn begin(&mut self, n: usize, options: &LexOptions, html_comments: bool, cpu: impl Cpu) {
         self.disambiguate.begin(n, options.ts, options.source_type_module, cpu);
         self.unicode_leads.clear();
+        self.joined_escapes.clear();
         self.diag_suppress.clear();
         self.html_comments = html_comments;
     }
