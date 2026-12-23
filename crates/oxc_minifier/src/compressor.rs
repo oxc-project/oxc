@@ -86,7 +86,8 @@ impl<'a> Compressor<'a> {
     /// caller does not have to build it again.
     ///
     /// The returned `Scoping` agrees with `program` on every binding, resolved reference and
-    /// unresolved reference, and on the parent and strictness of every scope. It differs from a newly built one in these ways:
+    /// unresolved reference, and on the parent and strictness of every scope. It differs from a
+    /// newly built one in these ways:
     ///
     /// - The entries of removed symbols, references and scopes stay in their tables, so
     ///   `Scoping::symbol_ids` also yields symbols that are not bound in any scope.
@@ -106,9 +107,8 @@ impl<'a> Compressor<'a> {
         scoping: Scoping,
         options: CompressOptions,
     ) -> Scoping {
-        let allocator = self.allocator;
         let (mut ctx, _) = self.run_dead_code_elimination(program, scoping, options);
-        ctx.get_mut().prune_scoping(program, allocator);
+        ctx.get_mut().prune_scoping(program);
         ctx.into_scoping()
     }
 

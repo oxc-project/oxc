@@ -7,7 +7,10 @@ use oxc_ast::{
     AstKind,
     ast::{BindingIdentifier, IdentifierReference, Program},
 };
-use oxc_ast_visit::{Visit, walk::walk_program};
+use oxc_ast_visit::{
+    Visit,
+    walk::{walk_binding_identifier, walk_identifier_reference},
+};
 use oxc_codegen::Codegen;
 use oxc_minifier::{CompressOptions, Compressor};
 use oxc_parser::Source;
@@ -41,24 +44,20 @@ impl<'a> Visit<'a> for SemanticIds {
         self.scopes.push(scope_id.get().unwrap());
     }
 
-    fn visit_program(&mut self, it: &Program<'a>) {
-        walk_program(self, it);
-    }
-
     fn visit_binding_identifier(&mut self, it: &BindingIdentifier<'a>) {
-        self.enter_node(AstKind::BindingIdentifier(self.alloc(it)));
+        walk_binding_identifier(self, it);
         self.bindings.push((it.name.to_string(), it.symbol_id()));
     }
 
     fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
-        self.enter_node(AstKind::IdentifierReference(self.alloc(it)));
+        walk_identifier_reference(self, it);
         self.references.push((it.name.to_string(), it.reference_id()));
     }
 }
 
 /// Assert that `scoping` agrees with a `Scoping` newly built from `program`.
 #[track_caller]
-pub fn assert_matches_new_scoping(program: &Program<'_>, scoping: &Scoping) {
+fn assert_matches_new_scoping(program: &Program<'_>, scoping: &Scoping) {
     let old = SemanticIds::collect(program);
     let unique = old.nodes.iter().collect::<FxHashSet<_>>();
     assert_eq!(unique.len(), old.nodes.len(), "duplicate or missing node ids");
@@ -153,22 +152,52 @@ pub fn assert_matches_new_scoping(program: &Program<'_>, scoping: &Scoping) {
     assert_eq!(unresolved(scoping), unresolved(&new_scoping), "unresolved references");
 }
 
+#[track_caller]
+fn parse_and_eliminate<'a>(
+    allocator: &'a Allocator,
+    source_text: &'a str,
+    source_type: SourceType,
+    options: &CompressOptions,
+) -> (Program<'a>, Scoping) {
+    let ret = Source::from_str(source_text, source_type, allocator).parse();
+    assert!(ret.diagnostics.is_empty(), "Parser errors: {:?}", ret.diagnostics);
+    let mut program = ret.program;
+    let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+    let scoping = Compressor::new(allocator).dead_code_elimination_returning_scoping(
+        &mut program,
+        scoping,
+        options.clone(),
+    );
+    (program, scoping)
+}
+
+/// Check the `Scoping` that `dead_code_elimination_returning_scoping` returns for `source_text`,
+/// and return the output.
+#[track_caller]
+pub fn assert_returned_scoping(
+    source_text: &str,
+    source_type: SourceType,
+    options: &CompressOptions,
+) -> String {
+    let allocator = Allocator::default();
+    let (program, scoping) = parse_and_eliminate(&allocator, source_text, source_type, options);
+    let code = Codegen::new().build(&program).code;
+    assert_matches_new_scoping(&program, &scoping);
+    assert_second_run_matches(source_text, source_type, options);
+    code
+}
+
 /// Assert that a second run gives the same result with the returned `Scoping` as with a new one.
 #[track_caller]
-pub fn assert_second_run_matches(
+fn assert_second_run_matches(
     source_text: &str,
     source_type: SourceType,
     options: &CompressOptions,
 ) {
     let run_twice = |rebuild: bool, compress: bool| {
         let allocator = Allocator::default();
-        let mut program = Source::from_str(source_text, source_type, &allocator).parse().program;
-        let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
-        let mut scoping = Compressor::new(&allocator).dead_code_elimination_returning_scoping(
-            &mut program,
-            scoping,
-            options.clone(),
-        );
+        let (mut program, mut scoping) =
+            parse_and_eliminate(&allocator, source_text, source_type, options);
         if rebuild {
             scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
         }
@@ -200,18 +229,7 @@ fn dce(source_text: &str) {
 
 #[track_caller]
 fn dce_source_type(source_text: &str, source_type: SourceType) {
-    let allocator = Allocator::default();
-    let ret = Source::from_str(source_text, source_type, &allocator).parse();
-    assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
-    let mut program = ret.program;
-    let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
-    let scoping = Compressor::new(&allocator).dead_code_elimination_returning_scoping(
-        &mut program,
-        scoping,
-        CompressOptions::dce(),
-    );
-    assert_matches_new_scoping(&program, &scoping);
-    assert_second_run_matches(source_text, source_type, &CompressOptions::dce());
+    assert_returned_scoping(source_text, source_type, &CompressOptions::dce());
 }
 
 #[test]

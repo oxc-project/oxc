@@ -1,12 +1,9 @@
 use oxc_allocator::{ArenaHashMap, ArenaVec, CloneIn, GetAllocator, TakeIn};
-use oxc_ast::{
-    ast::{
-        ImportDeclarationSpecifier::{
-            ImportDefaultSpecifier, ImportNamespaceSpecifier, ImportSpecifier,
-        },
-        *,
+use oxc_ast::ast::{
+    ImportDeclarationSpecifier::{
+        ImportDefaultSpecifier, ImportNamespaceSpecifier, ImportSpecifier,
     },
-    builder::GetAstBuilder,
+    *,
 };
 use oxc_compat::ESFeature;
 use oxc_span::ContentEq;
@@ -266,7 +263,7 @@ impl<'a> PeepholeOptimizations {
                         ImportSpecifier(named) => {
                             // Several exports can share an import, so each gets its own node.
                             let imported = named.imported.clone_in(ctx.allocator());
-                            imported.set_node_id(ctx.builder().counter().next_id());
+                            imported.set_node_id(ctx.ast.counter().next_id());
                             imported
                         }
                         ImportDefaultSpecifier(default) => ModuleExportName::IdentifierName(

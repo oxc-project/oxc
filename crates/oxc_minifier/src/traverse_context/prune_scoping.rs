@@ -10,7 +10,7 @@
 
 use std::cell::Cell;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet};
+use oxc_allocator::{Allocator, ArenaVec, BitSet, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{
     Visit,
@@ -23,7 +23,7 @@ use oxc_str::Ident;
 use oxc_syntax::{
     reference::{ReferenceFlags, ReferenceId},
     scope::{ScopeFlags, ScopeId},
-    symbol::{SymbolFlags, SymbolId},
+    symbol::SymbolId,
 };
 
 use super::{TraverseCtx, dropped_subtree_collector::catch_parameter_symbol};
@@ -32,10 +32,10 @@ use crate::state::MinifierState;
 impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Remove the bindings and unresolved references that are no longer in `program`, correct the
     /// position of what moved to another scope, and add what a removal exposed.
-    pub(crate) fn prune_scoping(&mut self, program: &Program<'a>, allocator: &'a Allocator) {
+    pub(crate) fn prune_scoping(&mut self, program: &Program<'a>) {
         if !self.state.scoping_needs_prune() {
             #[cfg(debug_assertions)]
-            LiveNames::collect(program, self.scoping(), allocator).assert_all_live(self.scoping());
+            LiveNames::collect(program, self.scoping(), self.allocator()).assert_all_live();
             return;
         }
         let LiveNames {
@@ -46,7 +46,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             shadowed_functions,
             unmarked_member_writes,
             ..
-        } = LiveNames::collect(program, self.scoping(), allocator);
+        } = LiveNames::collect(program, self.scoping(), self.allocator());
         let scoping = self.scoping.scoping_mut();
         scoping.retain_bindings(|symbol_id| symbols.has_bit(symbol_id.index()));
         scoping.retain_root_unresolved_references(|reference_id| {
@@ -94,11 +94,11 @@ struct ScopePosition {
 }
 
 /// The symbols and references that are still in the program, and the scopes they are in.
-struct LiveNames<'a, 's, 'b> {
+struct LiveNames<'a, 's> {
     scoping: &'s Scoping,
     is_typescript: bool,
-    symbols: BitSet<'b>,
-    references: BitSet<'b>,
+    symbols: BitSet<'a>,
+    references: BitSet<'a>,
     /// The scopes around the current node, innermost last, and whether each is in strict mode.
     scope_stack: Vec<(ScopeId, bool)>,
     /// Scopes whose parent or strictness in `scoping` is not the one in the program.
@@ -115,8 +115,8 @@ struct LiveNames<'a, 's, 'b> {
     unmarked_member_writes: Vec<ReferenceId>,
 }
 
-impl<'a, 's, 'b> LiveNames<'a, 's, 'b> {
-    fn collect(program: &Program<'a>, scoping: &'s Scoping, allocator: &'b Allocator) -> Self {
+impl<'a, 's> LiveNames<'a, 's> {
+    fn collect(program: &Program<'a>, scoping: &'s Scoping, allocator: &'a Allocator) -> Self {
         let mut live = Self {
             scoping,
             is_typescript: program.source_type.is_typescript(),
@@ -132,7 +132,7 @@ impl<'a, 's, 'b> LiveNames<'a, 's, 'b> {
         live.visit_program(program);
         // The name of an enum member is not a `BindingIdentifier`.
         for symbol_id in scoping.symbol_ids() {
-            if scoping.symbol_flags(symbol_id).contains(SymbolFlags::EnumMember) {
+            if scoping.symbol_flags(symbol_id).is_enum_member() {
                 live.symbols.set_bit(symbol_id.index());
             }
         }
@@ -154,28 +154,25 @@ impl<'a, 's, 'b> LiveNames<'a, 's, 'b> {
 
     /// Record the identifier that `target`, a member expression that is written to, starts with.
     fn record_member_write(&mut self, target: &MemberExpression<'a>) {
-        let mut object = target.object().get_inner_expression();
-        loop {
-            if let Expression::Identifier(ident) = object {
-                if let Some(reference_id) = ident.reference_id.get()
-                    && !self.scoping.get_reference(reference_id).flags().is_member_write_target()
-                {
-                    self.unmarked_member_writes.push(reference_id);
-                }
-                return;
-            }
-            let Some(member) = object.get_member_expr() else { return };
-            object = member.object().get_inner_expression();
+        let mut object = target.object();
+        while let Some(member) = object.get_member_expr() {
+            object = member.object();
+        }
+        if let Some(ident) = object.get_identifier_reference()
+            && let Some(reference_id) = ident.reference_id.get()
+            && !self.scoping.get_reference(reference_id).flags().is_member_write_target()
+        {
+            self.unmarked_member_writes.push(reference_id);
         }
     }
 
     #[cfg(debug_assertions)]
-    fn assert_all_live(&self, scoping: &Scoping) {
+    fn assert_all_live(&self) {
         assert!(
             self.moved_scopes.is_empty() && self.moved_references.is_empty(),
             "code moved to another scope, but the run did not record it"
         );
-        for (_, bindings) in scoping.iter_bindings() {
+        for (_, bindings) in self.scoping.iter_bindings() {
             for (name, symbol_id) in bindings {
                 assert!(
                     self.symbols.has_bit(symbol_id.index()),
@@ -183,7 +180,7 @@ impl<'a, 's, 'b> LiveNames<'a, 's, 'b> {
                 );
             }
         }
-        for (name, reference_ids) in scoping.root_unresolved_references() {
+        for (name, reference_ids) in self.scoping.root_unresolved_references() {
             assert!(
                 reference_ids.iter().all(|id| self.references.has_bit(id.index())),
                 "a reference to `{name}` is gone, but the run did not record it"
@@ -192,7 +189,7 @@ impl<'a, 's, 'b> LiveNames<'a, 's, 'b> {
     }
 }
 
-impl<'a> Visit<'a> for LiveNames<'a, '_, '_> {
+impl<'a> Visit<'a> for LiveNames<'a, '_> {
     fn enter_scope(&mut self, flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
         let scope_id = scope_id.get().unwrap();
         let parent_id = self.scope_stack.last().map(|&(parent_id, _)| parent_id);
@@ -280,7 +277,7 @@ impl<'a> Visit<'a> for LiveNames<'a, '_, '_> {
 
     fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
         if it.operator == UnaryOperator::Delete
-            && let Some(member) = it.argument.get_inner_expression().get_member_expr()
+            && let Some(member) = it.argument.get_member_expr()
         {
             self.record_member_write(member);
         }
