@@ -3,13 +3,12 @@ use oxc_simd::{Avx2, Vec256, cpu_version};
 use crate::{
     options::LexOptions,
     pipeline::find::{JSX_OPENERS, OPENERS},
-    token::tk,
+    token::{OP_KIND_BASE, tk},
 };
 
 use super::{
     Planes,
     luts::{DIGIT_MASK, KWINIT_MASK, MERGED_LUTS, WORD_LUTS, WORD_MASK},
-    punct::{PUNCT_HASH_HI, PUNCT_HASH_KINDS, PUNCT_HASH_LO},
 };
 
 #[cpu_version(Avx2)]
@@ -45,11 +44,6 @@ pub(super) fn classify_avx2(
         opener,
         kinds: kind,
     } = out;
-    let v_punct_lo = Vec256::splat_v128(PUNCT_HASH_LO.read(cpu));
-    let v_punct_hi = Vec256::splat_v128(PUNCT_HASH_HI.read(cpu));
-    let punct_kinds_halves = PUNCT_HASH_KINDS.as_halves();
-    let v_punct_kinds0 = Vec256::splat_v128(punct_kinds_halves[0].read(cpu));
-    let v_punct_kinds1 = Vec256::splat_v128(punct_kinds_halves[1].read(cpu));
     let v_openers = Vec256::splat_v128(openers.read(cpu));
     let v_mlo = Vec256::splat_v128(mrg_lo.read(cpu));
     let v_mhi = Vec256::splat_v128(MERGED_LUTS.hi.read(cpu));
@@ -108,11 +102,14 @@ pub(super) fn classify_avx2(
         cs = wsm >> 63;
         // A byte starts a token unless it continues a whitespace or word run
         st[b] = !((wsm & sprev) | (wordm & wprev));
-        let k0 = punct_kinds(v0, hn0, v_punct_lo, v_punct_hi, v_punct_kinds0, v_punct_kinds1)
+        // A punctuator's kind is its byte. A control char that isn't whitespace has none.
+        let k0 = v0
+            .blend(tk!(Invalid), v0.lt_i8(OP_KIND_BASE as i8))
             .blend(tk!(Whitespace), ws0)
             .blend(tk!(Ident), w0)
             .blend(tk!(Number), d0);
-        let k1 = punct_kinds(v1, hn1, v_punct_lo, v_punct_hi, v_punct_kinds0, v_punct_kinds1)
+        let k1 = v1
+            .blend(tk!(Invalid), v1.lt_i8(OP_KIND_BASE as i8))
             .blend(tk!(Whitespace), ws1)
             .blend(tk!(Ident), w1)
             .blend(tk!(Number), d1);
@@ -141,24 +138,4 @@ pub(super) fn classify_avx2(
         misc[last] &= m;
         opener[last] &= m;
     }
-}
-
-#[cpu_version(Avx2)]
-#[inline(always)]
-fn punct_kinds(
-    v: Vec256<Avx2>,
-    hn: Vec256<Avx2>,
-    v_punct_lo: Vec256<Avx2>,
-    v_punct_hi: Vec256<Avx2>,
-    v_punct_kinds0: Vec256<Avx2>,
-    v_punct_kinds1: Vec256<Avx2>,
-) -> Vec256<Avx2> {
-    let h = v_punct_lo.shuffle_u8s(v) ^ v_punct_hi.shuffle_u8s(hn);
-    let o0 = v_punct_kinds0.shuffle_u8s(h);
-    let o1 = v_punct_kinds1.shuffle_u8s(h);
-    let ord = o0.blend(o1, h.shl_u16::<3>());
-    // 0x1F, not 0x20, so LLVM can reuse the splat of `WORD_MASK` (also 0x1F).
-    // Control char 0x1F hashes to a slot holding `Invalid`, so it gets the right kind anyway.
-    let ctl = v.lt_i8(0x1F);
-    ord.blend(tk!(Invalid), ctl)
 }

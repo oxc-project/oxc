@@ -139,6 +139,8 @@ fn misc_pre_impl<const VALIDATE_UTF8: bool>(
             if !token_start.get(p, cpu) {
                 continue;
             }
+            // Classify leaves both as they are, which is not a kind.
+            kinds.set(p, TokenKind::Invalid);
             if c == b'#' {
                 if p == 0 && src.len() > 1 && src[1] == b'!' {
                     continue;

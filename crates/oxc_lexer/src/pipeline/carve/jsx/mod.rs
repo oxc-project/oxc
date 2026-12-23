@@ -259,7 +259,7 @@ impl JsxCarve<'_> {
         let Lex { src, kinds, .. } = self.lex;
         let Bitmaps { token_start, op_char, .. } = self.bitmaps;
         while self.mode == JsxMode::Tag {
-            let s = tag_stop_at(src, stops.next::<TAG>(i, cpu), cpu);
+            let s = tag_stop_at(src, kinds, stops.next::<TAG>(i, cpu), cpu);
             if s >= src.len() {
                 return None;
             }
@@ -534,6 +534,16 @@ fn next_js_stop_in_html(src: Source, i: usize, is_braced: bool, cpu: impl Cpu) -
     }
 }
 
+/// Give the quotes and backticks between from and to a kind, as no literal is lexed there.
+#[cpu_version(Generic)]
+fn mark_stray_quotes(src: Source, kinds: Kinds, from: usize, to: usize) {
+    for i in from..to {
+        if matches!(src[i], b'"' | b'\'' | b'`') {
+            kinds.set(i, TokenKind::Invalid);
+        }
+    }
+}
+
 /// The > of the closing tag whose slash is before i, or the end. Lexes comments in the tag.
 #[cpu_multiversion]
 #[cold]
@@ -541,7 +551,9 @@ fn next_js_stop_in_html(src: Source, i: usize, is_braced: bool, cpu: impl Cpu) -
 fn closing_tag_end(lex: Lex, mut i: usize, lanes: &mut Lanes, cpu: impl Cpu) -> usize {
     let Lex { src, bitmaps, kinds, .. } = lex;
     loop {
+        let from = i;
         i = find(src, i, [b'>', b'/'], cpu);
+        mark_stray_quotes(src, kinds, from, i);
         if i >= src.len() || src[i] == b'>' {
             return i;
         }

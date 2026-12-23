@@ -1,15 +1,19 @@
 use oxc_simd::{Const, cpu_version};
 
-use crate::{options::LexOptions, token::tk};
+use crate::{
+    options::LexOptions,
+    token::{OP_KIND_BASE, TokenKind, tk},
+};
 
 use crate::pipeline::{
     bytes::{is_digit, is_word, is_ws},
     find::{JSX_OPENERS, OPENERS},
     keywords::{is_kw_init, is_kw_init_ts},
+    kinds::NOT_OUTPUT,
     operators::is_op_char,
 };
 
-use super::{Planes, mask_tail, punct::PUNCT_CHARS};
+use super::{Planes, mask_tail};
 
 /// For each byte, the bitmaps it has a bit in, as one byte per bitmap that is 1 or 0.
 static BITMAPS_JS: [u64; 256] = bitmaps_of(false, false);
@@ -19,6 +23,16 @@ static BITMAPS_TSX: [u64; 256] = bitmaps_of(true, true);
 
 /// Kind of a token that starts with the byte.
 static KINDS: [u8; 256] = kinds();
+
+// `Kinds` relies on this. The other kernels write the same kinds, which the tests check.
+const _: () = {
+    let kinds = kinds();
+    let mut i = 0;
+    while i < 256 {
+        assert!(TokenKind::from_u8(kinds[i], Const).is_some() || NOT_OUTPUT.contains(kinds[i]));
+        i += 1;
+    }
+};
 
 /// Only called at compile time.
 const fn bitmaps_of(ts: bool, jsx: bool) -> [u64; 256] {
@@ -47,11 +61,6 @@ const fn bitmaps_of(ts: bool, jsx: bool) -> [u64; 256] {
 const fn kinds() -> [u8; 256] {
     let mut out = [tk!(Invalid); 256];
     let mut i = 0;
-    while i < PUNCT_CHARS.len() {
-        out[PUNCT_CHARS[i].byte as usize] = PUNCT_CHARS[i].kind as u8;
-        i += 1;
-    }
-    let mut i = 0;
     while i < 256 {
         let b = i as u8;
         if is_ws(b, Const) {
@@ -60,6 +69,8 @@ const fn kinds() -> [u8; 256] {
             out[i] = tk!(Number);
         } else if is_word(b, Const) {
             out[i] = tk!(Ident);
+        } else if b >= OP_KIND_BASE {
+            out[i] = b;
         }
         i += 1;
     }

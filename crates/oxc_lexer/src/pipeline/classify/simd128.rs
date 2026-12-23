@@ -1,4 +1,4 @@
-use oxc_simd::{Simd128, Vec128, Vec256, cpu_version};
+use oxc_simd::{Simd128, Vec128, cpu_version};
 
 use crate::{
     options::LexOptions,
@@ -6,14 +6,13 @@ use crate::{
         chunk::movemask64,
         find::{JSX_OPENERS, OPENERS},
     },
-    token::tk,
+    token::{OP_KIND_BASE, tk},
 };
 
 use super::{
     Planes,
     luts::{DIGIT_MASK, KWINIT_MASK, MERGED_LUTS, WORD_HI_SIMD128, WORD_LUTS, WORD_MASK, WS_MASK},
     mask_tail,
-    punct::{PUNCT_HASH_HI_NEON, PUNCT_HASH_KINDS_NEON, PUNCT_HASH_LO},
 };
 
 struct Luts {
@@ -21,9 +20,6 @@ struct Luts {
     wb_hi: Vec128<Simd128>,
     mrg_lo: Vec128<Simd128>,
     mrg_hi: Vec128<Simd128>,
-    punct_lo: Vec128<Simd128>,
-    punct_hi: Vec128<Simd128>,
-    punct_kinds: Vec256<Simd128>,
     openers: Vec128<Simd128>,
     nibble: Vec128<Simd128>,
     word_mask: Vec128<Simd128>,
@@ -63,9 +59,6 @@ pub(super) fn classify_simd128(
         wb_hi: WORD_HI_SIMD128.read(cpu),
         mrg_lo: mrg_lo.read(cpu),
         mrg_hi: MERGED_LUTS.hi.read(cpu),
-        punct_lo: PUNCT_HASH_LO.read(cpu),
-        punct_hi: PUNCT_HASH_HI_NEON.read(cpu),
-        punct_kinds: PUNCT_HASH_KINDS_NEON.read(cpu),
         openers: openers.read(cpu),
         nibble: Vec128::splat(0x0f, cpu),
         word_mask: Vec128::splat(WORD_MASK, cpu),
@@ -141,7 +134,8 @@ fn chunk(v: Vec128<Simd128>, l: &Luts) -> Classified {
     let not_ws = (tb & l.ws_mask).eq_u8(l.zero);
     let not_digit = (tb & l.digit_mask).eq_u8(l.zero);
 
-    let kind = Vec128::splat(tk!(Whitespace), v.cpu()).blend(punct_kinds(lo, hn, l), not_ws);
+    let kind = Vec128::splat(tk!(Whitespace), v.cpu()).blend(v, not_ws);
+    let kind = kind.blend(tk!(Invalid), v.lt_u8(OP_KIND_BASE) & not_ws);
     let kind = Vec128::splat(tk!(Ident), v.cpu()).blend(kind, not_word);
     let kind = Vec128::splat(tk!(Number), v.cpu()).blend(kind, not_digit);
 
@@ -159,12 +153,4 @@ fn chunk(v: Vec128<Simd128>, l: &Luts) -> Classified {
         opener: l.openers.shuffle_u8s(lo).eq_u8(v),
         kind,
     }
-}
-
-#[cpu_version(Simd128)]
-#[inline(always)]
-fn punct_kinds(lo: Vec128<Simd128>, hn: Vec128<Simd128>, l: &Luts) -> Vec128<Simd128> {
-    // Control chars hash to 0x80 or more and look up 0, which the kind + 1 table wraps to Invalid.
-    let h = l.punct_lo.shuffle_u8s(lo) ^ l.punct_hi.shuffle_u8s(hn);
-    l.punct_kinds.shuffle_u8s(h).sub_u8(1)
 }

@@ -5,9 +5,13 @@ use oxc_span::Span;
 
 use crate::token::tk;
 
-use crate::pipeline::{bitmap::Bitmap, find::hits64, kinds::Kinds};
+use crate::pipeline::{
+    bitmap::Bitmap,
+    find::hits64,
+    kinds::{Kinds, NOT_OUTPUT},
+};
 
-use super::{TRIVIA, pair_luts::get_pair_luts, write_token};
+use super::{pair_luts::get_pair_luts, write_token};
 
 /// How many blocks are staged at a time.
 const STAGE_BLOCKS: usize = 32;
@@ -204,7 +208,7 @@ fn write_staged(
 
     let mut written = 0;
     for (g, group) in groups.iter().enumerate() {
-        let mut keep = !hits64(group, &TRIVIA, [], cpu);
+        let mut keep = !hits64(group, &NOT_OUTPUT, [], cpu);
         // The last group may have only a few tokens, which are all there are in a short source.
         for i in (0..(count - 64 * g).min(64)).step_by(8) {
             let mask = (keep & 0xff) as usize;
