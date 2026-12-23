@@ -2,14 +2,20 @@ use oxc_allocator::{Allocator, ArenaVec};
 use oxc_formatter_core::spec::is_suppression_marker;
 use oxc_htmlish_parser::{
     Span,
-    ast::{Element, Namespace, Node, NodeId, NodeKind, Root, Whitespace},
+    ast::{Content, Element, Namespace, Node, NodeId, NodeKind, Root, Whitespace},
 };
 
 use super::{Borrows, Facts, TailwindAttributes, Tree, display::display_comment};
-use crate::{HtmlishVariant, options::WhitespaceSensitivity, rules::DialectRules};
+use crate::{
+    AstroCompressHtml, HtmlishVariant, SvelteSortOrder,
+    options::WhitespaceSensitivity,
+    rules::{DialectRules, TemplateExpressions},
+};
 
+mod astro;
 mod merge;
 mod sensitivity;
+mod svelte;
 
 impl<'a> Tree<'a> {
     pub fn build(
@@ -19,6 +25,8 @@ impl<'a> Tree<'a> {
         sensitivity: WhitespaceSensitivity,
         variant: HtmlishVariant,
         standalone: bool,
+        compress_html: AstroCompressHtml,
+        svelte_sort_order: SvelteSortOrder,
         tailwind: Option<&[String]>,
     ) -> Self {
         let facts = ArenaVec::from_iter_in(
@@ -28,21 +36,37 @@ impl<'a> Tree<'a> {
         let mut builder = Builder {
             tree: Self {
                 allocator,
-                rules: DialectRules::new(variant, root.sfc, standalone),
+                rules: DialectRules::new(
+                    variant,
+                    root.vue.sfc,
+                    standalone,
+                    compress_html,
+                    svelte_sort_order,
+                    sensitivity == WhitespaceSensitivity::Strict || root.svelte.preserve_whitespace,
+                ),
                 root,
                 source,
                 facts,
                 merged_texts: ArenaVec::new_in(&allocator),
-                vue_script_language: "js",
+                code_language: "js",
                 tailwind: tailwind
                     .map(|listed| TailwindAttributes::new(allocator, listed, variant)),
+                svelte_parts: ArenaVec::new_in(&allocator),
+                holes: &[],
             },
             sensitivity,
         };
-        if builder.tree.rules.vue_sfc {
-            builder.tree.vue_script_language = builder.vue_script_language();
-        }
+        builder.tree.code_language = match variant {
+            HtmlishVariant::Vue => builder.vue_script_language(),
+            HtmlishVariant::Svelte if root.svelte.typescript => "ts",
+            HtmlishVariant::Astro => "tsx",
+            HtmlishVariant::Angular => "ts",
+            _ => "js",
+        };
         builder.facts(NodeId::DOCUMENT).display = builder.display(NodeId::DOCUMENT);
+        if let Some(order) = builder.tree.rules.svelte_sort_order {
+            builder.take_svelte_parts(order);
+        }
         builder.children(NodeId::DOCUMENT);
         builder.facts(NodeId::DOCUMENT).borrows = builder.borrows(NodeId::DOCUMENT);
         // Merges push in post-order (children first)
@@ -57,7 +81,17 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    /// See [`Tree::vue_script_language`].
+    /// The line break HTML drops right after `parent`'s start tag (`Element::ignores_first_lf`) is content, written or not,
+    /// where the compiler keeps it: Astro's `<pre>⏎{x}` in the HTML, before the `{}` (the browser drops it, and the `{}`'s value starts with none),
+    /// Svelte's `<pre>⏎a {x}` in the text's value, which no parser reads.
+    /// Needs the siblings of `parent`'s children.
+    fn keeps_first_lf(&self, parent: NodeId) -> bool {
+        self.tree[parent].first_child.is_some_and(|first| {
+            self.astro_keeps_first_lf(first) || self.svelte_keeps_first_lf(parent, first)
+        })
+    }
+
+    /// A Vue file's [`Tree::code_language`].
     fn vue_script_language(&self) -> &'static str {
         let t = &self.tree;
         let languages = t.root.children(NodeId::DOCUMENT).filter_map(|(id, _)| {
@@ -91,10 +125,20 @@ impl Builder<'_> {
         let whitespace_sensitive = self.tree[self.flow_parent(parent)].whitespace_sensitive();
         // The end comment a conditional start tag absorbed
         let absorbed_end = self.tree[parent].condition.and(root[parent].first_child);
+        // The root's Svelte parts, no part of its flow (`take_svelte_parts`):
+        // what a hole spans, but whitespace, which is the gap there
+        let holes = if parent == NodeId::DOCUMENT { self.tree.holes } else { &[] };
         let nodes = || {
             std::iter::successors(root[parent].first_child, move |&id| next_child(root, parent, id))
-                .filter(move |&id| Some(id) != absorbed_end)
                 .map(|id| (id, &root[id]))
+                .filter(|&(id, node)| {
+                    Some(id) != absorbed_end
+                        && (is_whitespace_text(node)
+                            || !holes.iter().any(|hole| {
+                                hole.taken.start <= node.span.start
+                                    && node.span.end <= hole.taken.end
+                            }))
+                })
         };
 
         // Prettier drops a lone whitespace-only text even where whitespace is content;
@@ -103,11 +147,19 @@ impl Builder<'_> {
         let (first, second) = (first_two.next(), first_two.next());
         let only_whitespace = (!whitespace_sensitive || self.tree[parent].script_like)
             && second.is_none()
-            && first.is_some_and(|(_, node)| is_whitespace_text(node));
+            && first.is_some_and(|(_, node)| {
+                is_whitespace_text(node)
+                    // Where the compiler keeps a whitespace text, `{" "}` renders as one; a component's slot is not
+                    || (self.tree.rules.jsx_template
+                        && !self.tree.drops_lone_whitespace(parent)
+                        && astro::is_jsx_space(node, self.tree.source()))
+            });
         if first.is_none() || only_whitespace {
+            let dropped = first.is_some() && self.tree.drops_lone_whitespace(parent);
             let facts = self.facts(parent);
             facts.has_dangling_spaces = only_whitespace;
-            facts.dangling_sensitive = facts.display.edges_sensitive() && !facts.script_like;
+            facts.dangling_sensitive =
+                facts.display.edges_sensitive() && !facts.script_like && !dropped;
             return;
         }
 
@@ -161,23 +213,11 @@ impl Builder<'_> {
             facts.prev = prev;
             facts.has_leading_spaces = leading || pending_space;
             facts.has_trailing_spaces = trailing;
-            match prev {
-                Some(prev) => {
-                    if let NodeKind::Comment(comment) = &root[prev].kind
-                        && !comment.bogus
-                    {
-                        let content = comment.content.slice(self.tree.source);
-                        self.facts(id).suppressed = is_suppression_marker(content);
-                        // Every block of a Vue file is a block
-                        if let Some(display) = display_comment(content)
-                            && !self.tree.is_sfc_block(id)
-                        {
-                            self.facts(id).display = display;
-                        }
-                    }
-                    self.facts(prev).next = Some(id);
-                }
-                None => self.facts(parent).first_child = Some(id),
+            if let Some(prev) = prev {
+                self.after_marker(id, prev);
+                self.facts(prev).next = Some(id);
+            } else {
+                self.facts(parent).first_child = Some(id);
             }
             any_hidden |= self.is_hidden(id);
             if self.tree.rules.lowercase_known_names {
@@ -187,6 +227,13 @@ impl Builder<'_> {
             pending_space = trailing;
         }
         self.facts(parent).last_child = prev;
+        if self.tree.element(parent).is_some_and(|el| el.leading_lf)
+            && let Some(first) = self.tree[parent].first_child
+            && self.keeps_first_lf(parent)
+        {
+            // The line break the parser drops after the start tag, where the compiler keeps it, is whitespace before the first child
+            self.facts(first).has_leading_spaces = true;
+        }
         self.side_sensitivities(parent, any_hidden);
         let mut next = self.tree[parent].first_child;
         while let Some(id) = next {
@@ -194,11 +241,17 @@ impl Builder<'_> {
             if printed_first_child(&root[id]).is_some() {
                 self.children(id);
             }
+            if self.tree.rules.template_expressions == TemplateExpressions::Astro {
+                self.astro_chunks(id);
+            }
             let facts = &self.tree[id];
-            let ends_in_text_like = facts.last_child.map_or_else(
-                || facts.text_like || self.tree.is_interpolation(id),
-                |last| self.tree[last].ends_in_text_like,
-            );
+            // An ICU expression ends in its `}` as written, whatever its last case holds, a `@let` in its `;`
+            let ends_in_text_like = self.tree.is_icu(id)
+                || matches!(self.tree.kind(id), NodeKind::AngularLetDeclaration(_))
+                || facts.last_child.map_or_else(
+                    || facts.text_like || self.tree.is_interpolation(id),
+                    |last| self.tree[last].ends_in_text_like,
+                );
             let ends_in_pre = self.tree.is_unclosed(id)
                 && (facts.pre_like
                     || facts.last_child.is_some_and(|last| self.tree[last].ends_in_pre));
@@ -208,11 +261,35 @@ impl Builder<'_> {
         }
 
         self.merge_simple_elements(parent);
+        if parent == NodeId::DOCUMENT && !self.tree.holes.is_empty() {
+            self.join_texts_across_holes();
+        }
 
         let mut next = self.tree[parent].first_child;
         while let Some(id) = next {
             self.facts(id).borrows = self.borrows(id);
             next = self.tree[id].next;
+        }
+    }
+
+    /// What the comment `prev` before node `id` tells of it: a suppression, a display.
+    fn after_marker(&mut self, id: NodeId, prev: NodeId) {
+        match &self.tree.root[prev].kind {
+            // Astro's JSX form of the comment (`{/* prettier-ignore */}`)
+            NodeKind::AstroExpression(expression) => {
+                self.facts(id).suppressed = self.is_jsx_suppression(expression);
+            }
+            NodeKind::Comment(comment) if !comment.bogus => {
+                let content = comment.content.slice(self.tree.source);
+                self.facts(id).suppressed = is_suppression_marker(content);
+                // Every block of a Vue file is a block
+                if let Some(display) = display_comment(content)
+                    && !self.tree.is_sfc_block(id)
+                {
+                    self.facts(id).display = display;
+                }
+            }
+            _ => {}
         }
     }
 
@@ -224,26 +301,40 @@ impl Builder<'_> {
         if t.is_block(id) {
             return Borrows::default();
         }
-        let in_block = item.parent.is_some_and(|parent| t.is_block(parent));
+        let parent_lends_none = item.parent.is_some_and(|parent| t.lends_no_marker(parent));
+        // Astro's `jsx`: JS lays out the children as JSX, whose tags lend no marker, but in an element it writes whole (`<pre>`)
+        let jsx = |parent: Option<NodeId>| {
+            t.rules.jsx_template && parent.is_some_and(|parent| !t[parent].whitespace_sensitive())
+        };
+        let (glued_before, glued_after) =
+            (item.glued_before() && !jsx(item.parent), item.glued_after() && !jsx(item.parent));
         Borrows {
-            parent_opening_end: item.prev.is_none() && item.glued_before() && !in_block,
+            parent_opening_end: item.prev.is_none() && glued_before && !parent_lends_none,
             prev_closing_end: item.prev.is_some_and(|prev| {
                 !matches!(t.kind(prev), NodeKind::DocType(_))
-                    && !t.is_block(prev)
+                    && !t.lends_no_marker(prev)
+                    // An ICU expression lends no `}`: a line break before it would be in the ICU, printed as written;
+                    // nor does an Astro expression, whose `}` hugs its code.
+                    // Their `{` is lent like `{{`, so a fill measures it with the word glued before it, as Prettier does
+                    && !t.lends_no_closing_end(prev)
                     && !t[prev].text_like
-            }) && item.glued_before(),
+            }) && glued_before,
             last_child_closing_end: item.last_child.is_some_and(|last| {
-                t[last].glued_after() && !t[last].ends_in_text_like && !t.is_block(last)
+                t[last].glued_after()
+                    && !jsx(Some(id))
+                    && !t[last].ends_in_text_like
+                    && !t.lends_no_marker(last)
+                    && !t.keeps_end_tag_whole(last)
             }) && !item.pre_like,
             parent_closing_start: item.next.is_none()
-                && item.glued_after()
+                && glued_after
                 && item.ends_in_text_like
-                && !in_block,
-            next_opening_start: item
-                .next
-                .is_some_and(|next| !t[next].text_like && !t.is_block(next))
-                && item.text_like
-                && item.glued_after(),
+                && !parent_lends_none,
+            // A suppressed node prints as written, so it lends no `<tag`
+            next_opening_start: item.next.is_some_and(|next| {
+                !t[next].text_like && !t.lends_no_marker(next) && !t[next].suppressed
+            }) && item.text_like
+                && glued_after,
         }
     }
 
@@ -267,18 +358,24 @@ impl Builder<'_> {
     /// The facts of a node that does not depend on its siblings.
     fn node(&mut self, id: NodeId, in_whitespace_sensitive: bool) {
         let node = &self.tree.root[id];
-        let (mut self_closing, mut pre_like, mut script_like) = (true, false, false);
+        let (mut self_closing, mut pre_like, mut script_like, mut raw) =
+            (true, false, false, false);
         match &node.kind {
             NodeKind::Text(text) if !in_whitespace_sensitive => self.facts(id).span = text.content,
             NodeKind::Interpolation(_)
             | NodeKind::ConditionalComment(_)
-            | NodeKind::AngularBlock(_) => {
+            | NodeKind::AngularBlock(_)
+            | NodeKind::AstroExpression(_)
+            | NodeKind::SvelteBlock(_)
+            | NodeKind::SvelteBranch(_) => {
                 self_closing = false;
             }
+            NodeKind::SvelteTag(_) => self_closing = self.tree.is_svelte_hidden_tag(id),
             NodeKind::Element(el) => {
                 self_closing = closes_at_start_tag(node);
                 pre_like = is_pre_like(el) || self.preserves_svg_text(id, el);
                 script_like = matches!(el.key, "script" | "style");
+                raw = el.content == Content::Raw && !script_like;
             }
             _ => {}
         }
@@ -287,10 +384,15 @@ impl Builder<'_> {
             NodeKind::Text(_) | NodeKind::Comment(_) | NodeKind::Cdata | NodeKind::EndTag(_)
         );
         let display = self.display(id);
+        let keeps_fragment_edges =
+            node.parent.is_some_and(|parent| self.tree[parent].keeps_fragment_edges)
+                || self.tree.element(id).is_some_and(|el| matches!(el.key, "pre" | "textarea"));
         let facts = self.facts(id);
+        facts.keeps_fragment_edges = keeps_fragment_edges;
         facts.self_closing = self_closing;
         facts.pre_like = pre_like;
         facts.script_like = script_like;
+        facts.raw = raw;
         facts.text_like = text_like;
         facts.display = display;
     }
@@ -337,9 +439,12 @@ fn closes_at_start_tag(node: &Node<'_>) -> bool {
             && (!is_pre_like(el) || node.first_child.is_none()))
 }
 
-/// The parser's first child, unless the content follows the element as siblings (`next_child`).
+/// The parser's first child, unless the content follows the element as siblings (`next_child`);
+/// none of an Astro expression, whose chunks print as its code does.
 fn printed_first_child(node: &Node<'_>) -> Option<NodeId> {
-    node.first_child.filter(|_| !closes_at_start_tag(node))
+    node.first_child.filter(|_| {
+        !closes_at_start_tag(node) && !matches!(node.kind, NodeKind::AstroExpression(_))
+    })
 }
 
 /// The node after `id` among `parent`'s children,

@@ -4,6 +4,111 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.99.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 2390e12 syntax,ast: [**BREAKING**] Add arena-backed `NodeIdCounter` to Program (#31021) (Cameron)
+
+### 🚀 Features
+
+- 5a74bcf minifier: Merge consecutive exported declarations (#31708) (Dunqing)
+- e4bc240 allocator: Fixed-size allocators never allocate at very start of block (#31445) (overlookmotel)
+- 560afe3 parser: Align `Source`'s contents on 64 (#31369) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 910aa93 build: Target baseline x86-64 on Linux by upgrading cc to 1.15.0 (#31845) (Cameron)
+- 8d992cb codegen: Preserve comments using node IDs (#31578) (Cameron)
+- d816572 linter/plugins: Prevent V8 shrinking in-object space of AST nodes (#31347) (overlookmotel)
+
+### ⚡ Performance
+
+- 2b23d90 react-compiler,linter: Exit early on files without React code (#31661) (lauren)
+- a5c4556 linter: Skip AST nodes and CFG for files only parsed as imports (#31692) (Sebastian)
+- 3e62f71 linter,diagnostics: Find report positions in one pass per file (#31691) (Sebastian)
+- 7231de5 napi/parser, linter/plugins: Remove error branches from enum raw transfer deserializers (#31636) (overlookmotel)
+- 6322873 str: `JSStr` store length and flags packed in a `u64` (#31451) (overlookmotel)
+- 6423c09 napi/parser, linter/plugins: Inline fast path for string deserialization (#31302) (overlookmotel)
+- 420193a napi/parser, linter/plugins: Check 16 bytes at a time for non-ASCII when deserializing strings (#31370) (overlookmotel)
+- c36aac2 napi/parser, linter/plugins: Faster deserialization of `Option`s (#31446) (overlookmotel)
+- 2af1f28 napi/parser, linter/plugins: Define raw transfer deserializers as `const` arrow functions (#31352) (overlookmotel)
+- 8741b77 linter/plugins: Create AST nodes via class instead of Object.create (#31306) (YT)
+
+## [1.98.0] - 2026-12-14
+
+### 💥 BREAKING CHANGES
+
+- cba4c31 oxlint: [**BREAKING**] Change bare `--no-ignore` to disable all ignore sources (#25357) (Yuji Sugiura)
+- 147b401 allocator: [**BREAKING**] Release fixed-size blocks in `Arena`'s drop (#31074) (overlookmotel)
+
+### 🚀 Features
+
+- bffc6f0 minifier: Inline single-use function declarations at direct calls in nested functions (#31214) (Cameron)
+- 6f11f75 napi/parser, linter/plugins: Make raw transfer supported on all NodeJS versions and Bun (#31166) (overlookmotel)
+- c2d4d16 oxlint: Support `--no-ignore=<KIND>` (#25356) (Yuji Sugiura)
+- b963584 allocator, napi/parser, oxlint/plugins: Fixed-size allocators use `mmap` on Linux (#31150) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- d2bc467 linter/plugins: Check runtime supports JS plugins before loading them (#31172) (overlookmotel)
+- d5d6a69 linter/plugins: Create buffers for JS plugins without NAPI-RS `Uint8Array` (#31168) (overlookmotel)
+- 1d732fc linter/plugins: `getNodeByRangeIndex` handle undefined properties (#31178) (overlookmotel)
+- 782bd2c napi/parser, linter/plugins: `rawTransferSupported` return false for Electron (#31077) (overlookmotel)
+- 4ba48f1 linter: Treat `*.test-d.*` and `*.spec-d.*` files as test files (#30837) (oxc-captain[bot])
+- 3648ea7 napi/parser, linter/plugins: Create raw transfer buffers on Rust side (#30892) (overlookmotel)
+
+### ⚡ Performance
+
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
+- 2670d58 linter/plugins: Simplify creating buffers for tokens and comments (#31188) (overlookmotel)
+- 26c7696 linter/plugins: Send `ArrayBuffer` to JS instead of `Uint8Array` (#31170) (overlookmotel)
+- 97d18d6 oxlint,oxfmt: Read only the requested Vite+ settings (#30759) (MK (fengmk2))
+- 6313f72 napi/parser, linter/plugins: Inline primitive and Box helpers in raw transfer deserializers (#31017) (Cameron)
+- 3722196 napi/parser, linter/plugins: Pre-size arrays in raw transfer deserializers (#31013) (Cameron)
+- 3979c0e napi/parser, linter/plugins: Use `ArrayBuffer` for passing buffer to Rust in raw transfer (#30893) (overlookmotel)
+- 0e9514b napi/parser, linter/plugins: Receive raw transfer buffer via `RawTransferBuffer` (#30891) (overlookmotel)
+
+### 📚 Documentation
+
+- 339e39a linter/plugins: Correct outdated comment (#31171) (overlookmotel)
+- c05eb93 linter/plugins: Add comment about avoiding `async` function (#30934) (overlookmotel)
+
+## [1.97.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+- f2bbaf0 linter/jsdoc/require-hyphen-before-param-description: Enforce hyphens before descriptions (#30284) (Jonghyeon Ko)
+- 97ca2c8 linter/jsdoc/no-bad-blocks: Report incorrect JSDoc comment openers (#30287) (Jonghyeon Ko)
+- 18a2ee2 linter/jsdoc/require-asterisk-prefix: Enforce JSDoc asterisk prefixes (#30288) (Jonghyeon Ko)
+- b872ffa napi: Expose structured diagnostic codes (#30564) (Boshen)
+
+### 🐛 Bug Fixes
+
+- a9b7122 linter/jsdoc/require-param: Check rest params, TS parameter properties, and continuation-line tag names (#30849) (oxc-captain[bot])
+- 9116f9d oxlint: Skip non-regular files when collecting lint paths (#30855) (oxc-captain[bot])
+- 6586d51 linter/eslint/use-isnan: Use suggestions for NaN comparisons (#30343) (Cameron)
+- 27bfdfb linter/react/forward-ref-uses-ref: Preserve syntax when adding ref or unwrapping forwardRef (#29804) (Jingbo Chai)
+- 10e51f1 react-compiler: Report upstream Todos for BigInt and tagged templates in lint mode (#30563) (Boshen)
+- 241dac4 linter/react: Lint files containing wrapped components (#30562) (Boshen)
+- 7a2090f react-compiler: Preserve useMemo callback scope and execution (#30561) (Boshen)
+
+### ⚡ Performance
+
+- f8bbce7 linter: LSP create `LineIndex` lazily (#30806) (overlookmotel)
+- 9675942 linter/plugins: Inline all constants (#30805) (overlookmotel)
+- 6c55fb8 napi/parser, linter/plugins: Raw transfer create `Source` from source text in buffer without copying (#30706) (overlookmotel)
+- 3f118f6 linter: `LspFileSystem` store only 1 document without copying (#30653) (overlookmotel)
+- 22e5d22 linter: Read files into `Source`, and parse sections in place (#30652) (overlookmotel)
+- 740adec linter: Precompute SCCs for import/no-cycle (#28806) (Dunqing)
+
 ## [1.96.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

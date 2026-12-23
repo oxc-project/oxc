@@ -1,5 +1,6 @@
 use std::mem;
 
+use oxc_data_structures::box_macros::boxed_array;
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
 use oxc_span::Span;
 
@@ -11,29 +12,21 @@ use crate::{
 };
 
 use crate::pipeline::{
-    bitmap::{Bitmap, Bitmaps},
     carve::carve,
-    classify::{Planes, classify},
+    classify::classify,
     coalesce::{BATCH_SLOTS, coalesce},
     compress::{STAGE_CAP, compress, lanes_post},
     kinds::Kinds,
     lex::{Lex, LexState},
     misc::{misc_post, misc_pre, retain_code_whitespace},
+    planes::OwnedPlanes,
     source::Source,
 };
 
 pub struct Lexer {
-    token_start: Vec<u64>,
-    word: Vec<u64>,
-    keyword_initial: Vec<u64>,
-    op_char: Vec<u64>,
-    digit: Vec<u64>,
-    dot: Vec<u64>,
-    misc: Vec<u64>,
-    kinds: Vec<u8>,
-    kw_candidates: Vec<u32>,
-    events: Vec<u32>,
-    block_capacity: usize,
+    planes: OwnedPlanes,
+    kw_candidates: Box<[u32; BATCH_SLOTS]>,
+    events: Box<[u32; BATCH_SLOTS]>,
     stage_pos: Box<[u32; STAGE_CAP]>,
     stage_kind: Box<[u8; STAGE_CAP]>,
     pub(super) state: LexState,
@@ -66,19 +59,11 @@ impl Lexer {
     #[inline]
     pub(crate) fn new_with_cpu(cpu: DynCpu) -> Lexer {
         Lexer {
-            token_start: Vec::new(),
-            word: Vec::new(),
-            keyword_initial: Vec::new(),
-            op_char: Vec::new(),
-            digit: Vec::new(),
-            dot: Vec::new(),
-            misc: Vec::new(),
-            kinds: Vec::new(),
-            kw_candidates: Vec::new(),
-            events: Vec::new(),
-            block_capacity: 0,
-            stage_pos: Box::new([0; STAGE_CAP]),
-            stage_kind: Box::new([0; STAGE_CAP]),
+            planes: OwnedPlanes::default(),
+            kw_candidates: boxed_array![0; BATCH_SLOTS],
+            events: boxed_array![0; BATCH_SLOTS],
+            stage_pos: boxed_array![0; STAGE_CAP],
+            stage_kind: boxed_array![0; STAGE_CAP],
             state: LexState::default(),
             cpu,
         }
@@ -114,32 +99,16 @@ impl Lexer {
         options: LexOptions,
         cpu: impl Cpu,
     ) -> usize {
-        self.ensure(src, cpu);
-        let planes = Planes {
-            token_start: &mut self.token_start,
-            word: &mut self.word,
-            keyword_initial: &mut self.keyword_initial,
-            op_char: &mut self.op_char,
-            digit: &mut self.digit,
-            dot: &mut self.dot,
-            misc: &mut self.misc,
-            kinds: self.kinds.as_chunks_mut().0,
-        };
-        // Only TS input gets the TS keyword initials.
-        classify(src, options.ts, planes, cpu);
+        // One spare block past the source, which the bit scans may read.
+        self.planes.ensure_capacity(src.block_count() + 1, cpu);
 
-        let bitmaps = &Bitmaps {
-            token_start: Bitmap::new(&mut self.token_start),
-            word: Bitmap::new(&mut self.word),
-            keyword_initial: Bitmap::new(&mut self.keyword_initial),
-            op_char: Bitmap::new(&mut self.op_char),
-            digit: Bitmap::new(&mut self.digit),
-            dot: Bitmap::new(&mut self.dot),
-            misc: Bitmap::new(&mut self.misc),
-        };
+        // Only TS input gets the TS keyword initials.
+        classify(src, options.ts, self.planes.as_planes(cpu), cpu);
+
+        let (bitmaps, kinds) = self.planes.as_bitmaps_and_kinds(cpu);
         // SAFETY: zeroed is Eof, and classify and the stages write only declared kinds.
-        let kinds = unsafe { Kinds::new(&mut self.kinds) };
-        let lex = Lex { src, bitmaps, kinds, options: &options };
+        let kinds = unsafe { Kinds::new(kinds) };
+        let lex = Lex { src, bitmaps: &bitmaps, kinds, options: &options };
         if src.len() == 0 {
             return compress(
                 lex,
@@ -163,28 +132,6 @@ impl Lexer {
         let (values, spans) = (kind_bytes(&out_kinds[..count]), &out_spans[..count]);
         lanes_post(src.padded(), values, spans, src.len() as u32, &mut self.state.lanes, cpu);
         count
-    }
-
-    #[cpu_multiversion]
-    #[inline(never)]
-    fn ensure(&mut self, src: Source, _cpu: impl Cpu) {
-        // One spare block past the source, which the bit scans may read.
-        let blocks = src.block_count() + 1;
-        if self.block_capacity < blocks {
-            self.token_start.resize(blocks, 0);
-            self.word.resize(blocks, 0);
-            self.keyword_initial.resize(blocks, 0);
-            self.op_char.resize(blocks, 0);
-            self.digit.resize(blocks, 0);
-            self.dot.resize(blocks, 0);
-            self.misc.resize(blocks, 0);
-            self.kinds.resize(blocks * 64, 0);
-            self.block_capacity = blocks;
-        }
-        if self.kw_candidates.is_empty() {
-            self.kw_candidates.resize(BATCH_SLOTS, 0);
-            self.events.resize(BATCH_SLOTS, 0);
-        }
     }
 }
 

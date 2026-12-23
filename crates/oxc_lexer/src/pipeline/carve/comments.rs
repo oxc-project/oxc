@@ -334,10 +334,23 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
     }
 
     let rest = &bytes[start..];
-    if (rest.starts_with(b"@__KEY__") || rest.starts_with(b"#__KEY__") || !rest[0].is_ascii())
-        && is_property_key_annotation(bytes, cpu)
+    if rest.starts_with(b"@__KEY__")
+        || rest.starts_with(b"#__KEY__")
+        || rest.starts_with(b"@__NOINLINE__")
+        || rest.starts_with(b"#__NOINLINE__")
+        || !rest[0].is_ascii()
     {
-        return CommentContent::PropertyKey;
+        let trimmed = rest.trim_ascii_end();
+        // ASCII trimming excludes vertical tabs. Match str::trim for those and Unicode whitespace.
+        let trimmed = match trimmed {
+            [0x80..=0xff, ..] | [.., 0x80..=0xff | 0x0b] => trim_unicode(trimmed, cpu),
+            _ => trimmed,
+        };
+        match trimmed {
+            b"@__KEY__" | b"#__KEY__" => return CommentContent::PropertyKey,
+            b"@__NOINLINE__" | b"#__NOINLINE__" => return CommentContent::NoInline,
+            _ => {}
+        }
     }
 
     match bytes[start] {
@@ -403,9 +416,9 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
 }
 
 #[cpu_multiversion]
-fn is_property_key_annotation(bytes: &[u8], _cpu: impl Cpu) -> bool {
-    std::str::from_utf8(bytes)
-        .is_ok_and(|source| matches!(source.trim().strip_prefix(['@', '#']), Some("__KEY__")))
+#[cold]
+fn trim_unicode(bytes: &[u8], _cpu: impl Cpu) -> &[u8] {
+    std::str::from_utf8(bytes).map_or(&[], |text| text.trim().as_bytes())
 }
 
 #[cpu_multiversion]
@@ -566,7 +579,7 @@ mod tests {
     }
 
     #[test_cpus]
-    fn property_key_annotation(cpu: impl Cpu) {
+    fn compiler_annotations(cpu: impl Cpu) {
         for source in [
             b"@__KEY__".as_slice(),
             b" #__KEY__ ",
@@ -576,11 +589,42 @@ mod tests {
             assert_eq!(comment_content(source, true, false, cpu), CommentContent::PropertyKey);
         }
 
-        for source in
-            [b"__KEY__".as_slice(), b"@ __KEY__", b"@__key__", b"@__KEY___", b"@__KEY__ extra"]
-        {
+        for source in [
+            b"@__NOINLINE__".as_slice(),
+            b" #__NOINLINE__ ",
+            b"@__NOINLINE__\x0B ",
+            "#__NOINLINE__\u{a0} ".as_bytes(),
+            "\u{a0}@__NOINLINE__\u{a0}".as_bytes(),
+            "\u{2003} #__NOINLINE__\t\u{3000}".as_bytes(),
+        ] {
+            assert_eq!(comment_content(source, true, false, cpu), CommentContent::NoInline);
+        }
+
+        for source in [
+            b"__KEY__".as_slice(),
+            b"@ __KEY__",
+            b"@__key__",
+            b"@__KEY___",
+            b"@__KEY__ extra",
+            b"__NOINLINE__",
+            b"@ __NOINLINE__",
+            b"@__noinline__",
+            b"#__NOINLINE__ extra",
+            b"@__NOINLINE__\xE2\x80",
+            "@__KEY__\u{200b}".as_bytes(),
+        ] {
             assert_eq!(comment_content(source, true, false, cpu), CommentContent::None);
         }
+
+        assert_eq!(comment_content(b"@__PURE__ extra", true, false, cpu), CommentContent::Pure);
+        assert_eq!(
+            comment_content(b"#__NO_SIDE_EFFECTS__ extra", true, false, cpu),
+            CommentContent::NoSideEffects
+        );
+        assert_eq!(
+            comment_content(b"#__NOINLINE__ @license", true, true, cpu),
+            CommentContent::Legal
+        );
     }
 
     #[test_cpus]

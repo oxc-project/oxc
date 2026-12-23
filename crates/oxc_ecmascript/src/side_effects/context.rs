@@ -58,3 +58,67 @@ pub trait MayHaveSideEffectsContext<'a>: GlobalContext<'a> {
     /// <https://rollupjs.org/configuration-options/#treeshake-unknownglobalsideeffects>
     fn unknown_global_side_effects(&self) -> bool;
 }
+
+impl<'a, T: MayHaveSideEffectsContext<'a>> MayHaveSideEffectsContext<'a> for &T {
+    #[inline]
+    fn engine_targets(&self) -> Option<&EngineTargets> {
+        (**self).engine_targets()
+    }
+
+    #[inline]
+    fn annotations(&self) -> bool {
+        (**self).annotations()
+    }
+
+    #[inline]
+    fn manual_pure_functions(&self, callee: &Expression) -> bool {
+        (**self).manual_pure_functions(callee)
+    }
+
+    #[inline]
+    fn property_read_side_effects(&self) -> PropertyReadSideEffects {
+        (**self).property_read_side_effects()
+    }
+
+    #[inline]
+    fn property_write_side_effects(&self) -> bool {
+        (**self).property_write_side_effects()
+    }
+
+    #[inline]
+    fn unknown_global_side_effects(&self) -> bool {
+        (**self).unknown_global_side_effects()
+    }
+}
+
+impl<'a, T: MayHaveSideEffectsContext<'a>> MayHaveSideEffectsContext<'a> for &mut T {
+    #[inline]
+    fn engine_targets(&self) -> Option<&EngineTargets> {
+        (**self).engine_targets()
+    }
+
+    #[inline]
+    fn annotations(&self) -> bool {
+        (**self).annotations()
+    }
+
+    #[inline]
+    fn manual_pure_functions(&self, callee: &Expression) -> bool {
+        (**self).manual_pure_functions(callee)
+    }
+
+    #[inline]
+    fn property_read_side_effects(&self) -> PropertyReadSideEffects {
+        (**self).property_read_side_effects()
+    }
+
+    #[inline]
+    fn property_write_side_effects(&self) -> bool {
+        (**self).property_write_side_effects()
+    }
+
+    #[inline]
+    fn unknown_global_side_effects(&self) -> bool {
+        (**self).unknown_global_side_effects()
+    }
+}

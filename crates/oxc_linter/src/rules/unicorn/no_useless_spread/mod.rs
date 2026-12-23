@@ -7,7 +7,7 @@ use oxc_ast::{
         ArrayExpression, ArrayExpressionElement, CallExpression, Expression, NewExpression,
         ObjectExpression, ObjectPropertyKind, SpreadElement,
     },
-    builder::AstBuilder,
+    builder::DummyAstBuilder,
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -533,7 +533,7 @@ fn fix_by_removing_object_spread<'a>(
     outer_obj: &ObjectExpression<'a>,
 ) -> RuleFix {
     let alloc = Allocator::default();
-    let ast = AstBuilder::new(&alloc);
+    let ast = DummyAstBuilder::new(&alloc);
     let mut new_properties = ArenaVec::new_in(&ast);
     for prop in &outer_obj.properties {
         match prop {

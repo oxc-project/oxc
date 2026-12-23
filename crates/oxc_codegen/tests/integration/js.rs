@@ -1,7 +1,7 @@
 use oxc_allocator::Allocator;
-use oxc_ast::{ast::*, builder::AstBuilder};
+use oxc_ast::{ast::*, builder::DummyAstBuilder};
 use oxc_codegen::{Codegen, CodegenOptions, IndentChar};
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::{SPAN, SourceType};
 
@@ -437,7 +437,7 @@ fn print_with_renamed_root_binding(
     minify: bool,
 ) -> String {
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, source_type).parse();
+    let parsed = Source::from_str(source, source_type, &allocator).parse();
     assert!(parsed.diagnostics.is_empty(), "Parse errors: {:?}", parsed.diagnostics);
     let semantic = SemanticBuilder::new().build(&parsed.program);
     assert!(semantic.diagnostics.is_empty(), "Semantic errors: {:?}", semantic.diagnostics);
@@ -559,6 +559,12 @@ fn comma() {
 
 #[test]
 fn assignment() {
+    test_same("n({ a: 1 }, ([c] = l));\n");
+    test_same("n(({c} = l), c = l);\n");
+    test_minify_same("n({a:1},([c]=l));");
+    test_minify_same("function*g(){n({a:1},(yield[c]=l))}");
+    test_minify_same("new N([1],...({c}=l));");
+    test_minify_same("function*g(){n(c=l,yield c=l)}");
     test("(let[0] = 100);", "(let)[0] = 100;\n");
     test("[a, ...rest] = arr;", "[a, ...rest] = arr;\n");
     test("[...rest] = arr;", "[...rest] = arr;\n");
@@ -814,6 +820,12 @@ fn pife() {
     test_minify_same("foo((function(){return0}));");
     test_same("(function() {\n\treturn 0;\n})();\n");
     test_minify_same("(function(){return0})();");
+    test_same("@(function() {\n\treturn 0;\n}) class C {}\n");
+    test_minify_same("@(function(){return 0})class C{}");
+    test_same("@(() => 0) class C {}\n");
+    test_minify_same("@(()=>0)class C{}");
+    test_same("@((function() {})()) class C {}\n");
+    test_same("@((() => {})()) class C {}\n");
 }
 
 // followup from https://github.com/oxc-project/oxc/pull/6422
@@ -838,6 +850,11 @@ fn in_expr_in_yield_expression() {
                 format!("{keyword} (1 in o)"),
                 format!("{keyword} (1 in o)"),
                 format!("{keyword}(1 in o)"),
+            ),
+            (
+                format!("{keyword} (x, 1 in o)"),
+                format!("{keyword} (x, 1 in o)"),
+                format!("{keyword}(x,1 in o)"),
             ),
             (
                 format!("x = {keyword} (1 in o)"),
@@ -932,7 +949,7 @@ fn big_int() {
 #[test]
 fn negative_big_int_literal() {
     let allocator = Allocator::default();
-    let ast = AstBuilder::new(&allocator);
+    let ast = DummyAstBuilder::new(&allocator);
 
     let negative_one = || Expression::new_big_int_literal(SPAN, "-1", None, &ast);
     let expr_stmt = |expr| Statement::new_expression_statement(SPAN, expr, &ast);
@@ -1295,7 +1312,7 @@ fn indentation() {
 #[test]
 fn template_literal_escape_when_building_ast() {
     let allocator = Allocator::default();
-    let ast = AstBuilder::new(&allocator);
+    let ast = DummyAstBuilder::new(&allocator);
 
     // Create a template literal with special characters that need escaping:
     // backtick, ${, and backslash
@@ -1340,7 +1357,7 @@ fn html_comments() {
     );
     test_unambiguous(
         "const test = 'a'; <!-- comment\nconsole.log('test');\n",
-        "const test = \"a\";\nconsole.log(\"test\");\n",
+        "const test = \"a\";\n<!-- comment\nconsole.log(\"test\");\n",
     );
     test_unambiguous("const x = 1;\n--> comment\n", "const x = 1;\n--> comment\n");
     test_unambiguous(
@@ -1350,12 +1367,12 @@ fn html_comments() {
     // `<!--` comments out rest of line - everything after is a comment
     test_unambiguous(
         "const test = 'a'; <!-- Test --> console.log('not executed'); //\n",
-        "const test = \"a\";\n",
+        "const test = \"a\";\n<!-- Test --> console.log('not executed'); //\n",
     );
     // Injection: `<!--` comments out rest of line, but code on NEXT line executes
     test_unambiguous(
         "const test = 'a'; <!--\nconsole.log('injection');\n",
-        "const test = \"a\";\nconsole.log(\"injection\");\n",
+        "const test = \"a\";\n<!--\nconsole.log(\"injection\");\n",
     );
     // `-->` at start of line is also a comment
     test_unambiguous(
@@ -1420,13 +1437,13 @@ fn surrogate_lead_byte_characters() {
 
 #[test]
 fn module_export_name_with_lone_surrogate() {
-    use oxc_parser::Parser;
     use oxc_span::SourceType;
     use oxc_str::JSStrBuilder;
 
     // The parser rejects such a name, but a built AST can contain one.
     let allocator = Allocator::new();
-    let mut parsed = Parser::new(&allocator, "export { x as 'a' };", SourceType::mjs()).parse();
+    let source = Source::from_str("export { x as 'a' };", SourceType::mjs(), &allocator);
+    let mut parsed = source.parse();
     let Statement::ExportNamedDeclaration(decl) = &mut parsed.program.body[0] else {
         panic!("expected export declaration");
     };
@@ -1445,7 +1462,6 @@ fn module_export_name_with_lone_surrogate() {
 
 #[test]
 fn js_str_round_trip() {
-    use oxc_parser::Parser;
     use oxc_span::SourceType;
     use oxc_str::JSStrBuilder;
 
@@ -1465,7 +1481,7 @@ fn js_str_round_trip() {
     ];
     for &units in cases {
         for (minify, ascii_only) in [(false, false), (false, true), (true, false), (true, true)] {
-            let mut parsed = Parser::new(&allocator, "consume('');", source_type).parse();
+            let mut parsed = Source::from_str("consume('');", source_type, &allocator).parse();
             assert!(parsed.diagnostics.is_empty());
             let Statement::ExpressionStatement(statement) = &mut parsed.program.body[0] else {
                 panic!("expected expression statement");
@@ -1485,7 +1501,7 @@ fn js_str_round_trip() {
                 .with_options(CodegenOptions { minify, ascii_only, ..CodegenOptions::default() })
                 .build(&parsed.program)
                 .code;
-            let reparsed = Parser::new(&allocator, &output, source_type).parse();
+            let reparsed = Source::from_str(&output, source_type, &allocator).parse();
             assert!(reparsed.diagnostics.is_empty(), "{output}");
             assert!(!ascii_only || output.is_ascii(), "{output}");
             let Statement::ExpressionStatement(statement) = &reparsed.program.body[0] else {
@@ -1513,7 +1529,6 @@ fn jsx_sequence_expression() {
 
 #[test]
 fn jsx_attribute_with_lone_surrogate_value() {
-    use oxc_parser::Parser;
     use oxc_span::SourceType;
     use oxc_str::{JSStr, JSStrBuilder};
     use oxc_syntax::xml_entities::decode_entities;
@@ -1522,12 +1537,12 @@ fn jsx_attribute_with_lone_surrogate_value() {
     // including literal entity text next to a lone surrogate.
     let allocator = Allocator::new();
     let source_type = SourceType::jsx();
-    let mut parsed = Parser::new(
-        &allocator,
+    let source = Source::from_str(
         "<div a=\"x\" b=\"y\" c=\"z\" d=\"w\" e=\"x\" f=\"y\" />;",
         source_type,
-    )
-    .parse();
+        &allocator,
+    );
+    let mut parsed = source.parse();
     assert!(parsed.diagnostics.is_empty());
     let Statement::ExpressionStatement(statement) = &mut parsed.program.body[0] else {
         panic!("expected expression statement");
@@ -1559,7 +1574,7 @@ fn jsx_attribute_with_lone_surrogate_value() {
     for minify in [false, true] {
         let options = CodegenOptions { minify, ..CodegenOptions::default() };
         let output = Codegen::new().with_options(options.clone()).build(&parsed.program).code;
-        let reparsed = Parser::new(&allocator, &output, source_type).parse();
+        let reparsed = Source::from_str(&output, source_type, &allocator).parse();
         assert!(reparsed.diagnostics.is_empty(), "{output}");
         let Statement::ExpressionStatement(statement) = &reparsed.program.body[0] else {
             panic!("expected expression statement: {output}");

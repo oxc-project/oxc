@@ -1,5 +1,6 @@
 use oxc_allocator::{ArenaBox, ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::BoundNames;
 use oxc_span::{SPAN, Span};
 use oxc_syntax::{
@@ -13,7 +14,7 @@ use rustc_hash::FxHashMap;
 use crate::{context::TraverseCtx, state::TransformState};
 
 use super::{
-    TypeScriptOptions,
+    EraseReferences, TypeScriptOptions,
     diagnostics::{ambient_module_nested, namespace_exporting_non_const, namespace_not_supported},
 };
 
@@ -66,6 +67,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptNamespace<'a> {
                     continue;
                 }
                 Statement::TSGlobalDeclaration(decl) => {
+                    EraseReferences(ctx.scoping_mut()).visit_ts_global_declaration(&decl);
                     if !self.allow_namespaces {
                         ctx.state.error(namespace_not_supported(decl.span));
                     }
@@ -115,6 +117,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptNamespace<'a> {
 
 impl<'a> TypeScriptNamespace<'a> {
     fn handle_external(decl: &TSExternalModuleDeclaration<'a>, ctx: &mut TraverseCtx<'a>) {
+        EraseReferences(ctx.scoping_mut()).visit_ts_external_module_declaration(decl);
         if !decl.declare {
             ctx.state.error(ambient_module_nested(decl.span));
         }
@@ -129,6 +132,7 @@ impl<'a> TypeScriptNamespace<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         if decl.declare {
+            EraseReferences(ctx.scoping_mut()).visit_ts_namespace_declaration(&decl);
             return;
         }
 
@@ -145,38 +149,14 @@ impl<'a> TypeScriptNamespace<'a> {
         // live flags are still what the semantic builder produced.
         let symbol_id = ident.symbol_id();
         let redeclarations = ctx.scoping().symbol_redeclarations(symbol_id);
-        if redeclarations.is_empty() {
-            if ctx.scoping().symbol_flags(symbol_id).is_namespace_module() {
-                return;
-            }
+        let declaration_flags = if redeclarations.is_empty() {
+            ctx.scoping().symbol_flags(symbol_id)
         } else {
-            // Input:
-            // ```ts
-            // // Declaration flags: NameSpaceModule
-            // export namespace Foo {
-            // 	 export type T = 0;
-            // }
-            // // Declaration flags: ValueModule
-            // export namespace Foo {
-            // 	 export const Bar = 1;
-            // }
-            // ```
-            //
-            // Output:
-            // ```js
-            // export let Foo;
-            // (function(_Foo) {
-            //   const Bar = _Foo.Bar = 1;
-            // })(Foo || (Foo = {}));
-            // ```
-            //
-            // Only the `ValueModule` declaration emits JS; a `NameSpaceModule`
-            // declaration is type-only.
-            let current_declaration_flags =
-                redeclarations.iter().find(|rd| rd.span == ident.span).unwrap().flags;
-            if current_declaration_flags.is_namespace_module() {
-                return;
-            }
+            redeclarations.iter().find(|rd| rd.span == ident.span).unwrap().flags
+        };
+        if declaration_flags.is_namespace_module() {
+            EraseReferences(ctx.scoping_mut()).visit_ts_namespace_declaration_body(&body);
+            return;
         }
 
         let binding = BoundIdentifier::from_binding_ident(&ident);
@@ -213,7 +193,8 @@ impl<'a> TypeScriptNamespace<'a> {
                 Statement::TSNamespaceDeclaration(decl) => {
                     self.handle_nested(decl, /* is_export */ false, &mut new_stmts, None, ctx);
                 }
-                Statement::TSGlobalDeclaration(_) => {
+                Statement::TSGlobalDeclaration(decl) => {
+                    EraseReferences(ctx.scoping_mut()).visit_ts_global_declaration(&decl);
                     // Remove it.
                     // Note: It is legal to have a `TSGlobalDeclaration` nested within an external
                     // module: `declare module 'foo' { global {} }`.
@@ -221,6 +202,7 @@ impl<'a> TypeScriptNamespace<'a> {
                 Statement::ExportDeclaration(export_decl) => {
                     let decl = export_decl.unbox().declaration;
                     if decl.declare() {
+                        EraseReferences(ctx.scoping_mut()).visit_declaration(&decl);
                         continue;
                     }
                     match decl {

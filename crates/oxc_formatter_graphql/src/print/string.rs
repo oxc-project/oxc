@@ -1,35 +1,34 @@
-//! `StringValue` printing: block-string dedent (GraphQL spec `BlockStringValue`) and Prettier's re-encoding,
+//! `StringValue` printing: regular strings verbatim, block strings dedented (GraphQL spec `BlockStringValue`),
 //! see `AGENTS.md` "Strings".
 
 use std::borrow::Cow;
 
 use cow_utils::CowUtils;
 
-use oxc_allocator::StringBuilder;
 use oxc_formatter_core::{
     arena_cow_str,
     builders::{exact_line_breaks, hard_line_break, text},
-    write,
+    normalize_newlines_in, write,
 };
 use oxc_graphql_parser::ast::StringValue;
 
-use super::GraphqlFormatter;
+use super::{GraphqlFormatter, span::to_span, verbatim};
 
-pub(super) fn write_string_value<'a>(sv: &StringValue<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
+pub(super) fn write_string_value(sv: &StringValue, f: &mut GraphqlFormatter<'_, '_>) {
     if sv.block {
-        write_block_string(sv.value, f);
-    } else if is_verbatim(sv) {
-        // No escapes: the body cannot contain `"` or raw line terminators either,
-        // so the string round-trips verbatim, quotes included (one slice).
-        write!(f, text(sv.raw));
+        let raw = f.context().source_text().text_for(&to_span(sv.span));
+        // Both `"""` are there: the lexer makes no token of an unterminated string
+        let body = normalize_newlines_in(&raw[3..raw.len() - 3], f.allocator());
+        write_block_string(body, f);
     } else {
-        write_escaped_string(sv.value, f);
+        // Escapes are kept as written, quotes included (one slice).
+        verbatim::write_slice(to_span(sv.span), f);
     }
 }
 
 /// Whether [write_string_value] prints `sv` as its raw source text.
-pub(super) fn is_verbatim(sv: &StringValue<'_>) -> bool {
-    !sv.block && !sv.raw.contains('\\')
+pub(super) fn is_verbatim(sv: &StringValue) -> bool {
+    !sv.block
 }
 
 /// Block string: cook per the GraphQL `BlockStringValue` algorithm, re-escape `"""`,
@@ -132,29 +131,4 @@ fn split_lines(value: &str) -> Vec<&str> {
 
 fn leading_whitespace_len(line: &str) -> usize {
     line.bytes().take_while(|&b| b == b' ' || b == b'\t').count()
-}
-
-/// Regular string with escapes: the cooked value re-encoded the Prettier way
-/// (`"` and `\` escaped, newline as `\n`, everything else verbatim).
-fn write_escaped_string<'a>(value: &'a str, f: &mut GraphqlFormatter<'_, 'a>) {
-    write!(f, "\"");
-    if !value.bytes().any(|b| matches!(b, b'"' | b'\\' | b'\n' | b'\r')) {
-        if !value.is_empty() {
-            write!(f, text(value));
-        }
-        write!(f, "\"");
-        return;
-    }
-
-    let mut out = StringBuilder::with_capacity_in(value.len() + 2, f.allocator());
-    for c in value.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            _ => out.push(c),
-        }
-    }
-    write!(f, [text(out.into_str()), "\""]);
 }

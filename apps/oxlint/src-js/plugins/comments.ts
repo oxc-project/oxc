@@ -252,10 +252,9 @@ export function initCommentsBuffer(): void {
 
   // Create typed array views over the comments region of the buffer.
   // These are zero-copy views over the same underlying `ArrayBuffer`.
-  const arrayBuffer = buffer.buffer,
-    absolutePos = buffer.byteOffset + commentsPos;
-  commentsUint8 = new Uint8Array(arrayBuffer, absolutePos, commentsLen * COMMENT_SIZE);
-  commentsInt32 = new Int32Array(arrayBuffer, absolutePos, commentsLen * COMMENT_SIZE32);
+  const arrayBuffer = buffer.buffer;
+  commentsUint8 = new Uint8Array(arrayBuffer, commentsPos, commentsLen * COMMENT_SIZE);
+  commentsInt32 = new Int32Array(arrayBuffer, commentsPos, commentsLen * COMMENT_SIZE32);
 
   // Grow caches if needed. After first few files, caches should have grown large enough to service all files.
   // Later files will skip this step, and allocations stop.

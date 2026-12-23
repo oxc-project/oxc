@@ -79,7 +79,7 @@ pub fn write_verbatim(span: Span, f: &mut MarkdownFormatter<'_, '_>) {
 /// Emits `lines` one per output line, `separator` between them.
 ///
 /// `hard_line_break` collapses consecutive breaks, so callers pass `exact_line_breaks(1)` (re-indents)
-/// or `literal_line_break` (root-anchored, keeps trailing whitespace).
+/// or `literal_line_break` (root-anchored, keeps a line's trailing whitespace).
 /// An empty line emits no text, so its indention stays pending and never prints.
 pub fn write_lines<'a>(
     lines: impl IntoIterator<Item = &'a str>,
@@ -140,11 +140,10 @@ pub fn join_pieces<'a>(pieces: &[Segment], f: &MarkdownFormatter<'_, 'a>) -> &'a
     }
 }
 
-/// 0-based column of `offset`, in bytes:
-/// the only prefixes that lead a line are container markers and ASCII whitespace,
-/// where bytes == characters.
+/// 0-based column of `offset` in its source line, in characters (a footnote's label can be in front), a tab being one.
+/// The same as Prettier's `position.column`, but for DIVERGENCES.md#footnote-astral-label.
 pub fn column_of(source: &str, offset: u32) -> usize {
-    source.as_bytes()[..offset as usize].iter().rev().take_while(|&&b| b != b'\n').count()
+    source[..offset as usize].chars().rev().take_while(|&c| c != '\n').count()
 }
 
 /// The longest run of `ch` in `text`.

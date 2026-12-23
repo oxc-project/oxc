@@ -1,0 +1,52 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!-- #endregion -->
+<p>x</p>
+<script>
+  let a;
+</script>
+
+==================== Output ====================
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "options-scripts-markup-styles" }
+--------------------------------------------------------------------
+<script>
+  let a;
+</script>
+
+<!-- #endregion -->
+<p>x</p>
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "options-scripts-markup-styles" }
+---------------------------------------------------------------------
+<script>
+  let a;
+</script>
+
+<!-- #endregion -->
+<p>x</p>
+
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "styles-markup-scripts-options" }
+--------------------------------------------------------------------
+<!-- #endregion -->
+<p>x</p>
+
+<script>
+  let a;
+</script>
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "styles-markup-scripts-options" }
+---------------------------------------------------------------------
+<!-- #endregion -->
+<p>x</p>
+
+<script>
+  let a;
+</script>
+
+===================== End =====================

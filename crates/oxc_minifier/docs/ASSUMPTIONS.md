@@ -83,18 +83,24 @@ This also lets an unused `new Int8Array(n)` (or any TypedArray) with a numeric-l
 
 For `ArrayBuffer`, this assumption covers backing-store allocation failures after successful length conversion. The [constructor](https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-length) converts its length with [ToIndex](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-toindex) before allocating its backing store with [CreateByteDataBlock](https://tc39.es/ecma262/multipage/ecmascript-data-types-and-values.html#sec-createbytedatablock). An unused `new ArrayBuffer(9007199254740991)` can therefore be dropped even if the engine cannot allocate it. Invalid lengths such as `-1`, `Infinity`, `9007199254740992`, `BigInt`, or `Symbol` are still kept. The current analysis also keeps unknown lengths and calls with an options argument.
 
-### Coercion to a primitive does not throw for non-Symbol arguments
+### Argument coercion in pure built-in calls
 
-Pure global functions and methods that coerce their arguments (`parseInt`, `isNaN`, `Math.*`, `Date.UTC`, `String.fromCharCode`, …) are treated as side-effect-free, so an unused call is dropped. A Symbol argument would make `ToString` / `ToNumber` throw a `TypeError`, but the minifier assumes a non-Symbol argument when it cannot prove the type — so `Math.abs(x)` / `parseInt(x)` stay droppable.
+For built-ins such as `parseInt`, `Math.abs`, and `String.fromCharCode`, the minifier assumes that converting an argument of unknown type to a string or number will not throw. It can therefore remove a call if its result is unused and evaluating the arguments has no side effects.
+
+At runtime, `ToString` throws a `TypeError` for a Symbol, and `ToNumber` throws for a Symbol or BigInt. When the minifier knows an argument is a BigInt, it keeps calls that apply `ToNumber` to it, such as `Math.abs(0n)` and `isNaN(0n)`.
 
 ```javascript
-// The minifier assumes this never happens:
-Math.abs(Symbol.iterator); // TypeError: Cannot convert a Symbol value to a number
+// dep.mjs contains `export const zero = 0n;`
+import { zero } from "./dep.mjs";
+
+String.fromCharCode(zero); // May be removed before the bundler links the modules.
+String.fromCharCode(0n); // Kept because the argument is a known BigInt.
 ```
 
-A call is still kept when an argument _provably_ throws:
+This assumption also applies inside `try` blocks. If the minifier removes the call, its conversion error will never reach the `catch` block.
 
-- `ToNumber` on a `BigInt` (`Math.abs(10n)`, `isNaN(10n)`, `Date.UTC(10n)`).
+The minifier also checks for other errors in specific built-ins.
+
 - `String.fromCodePoint(cp)` with a code point outside `[0, 0x10FFFF]` (`String.fromCodePoint(-1)`) — an "invalid code point" `RangeError`, distinct from the droppable maximum-length errors above.
 - A missing or invalid required argument (`String.raw()`, `Symbol.keyFor()`, `URL.canParse()`).
 
@@ -119,13 +125,22 @@ console.log(x); // 1
 
 ### Known globals exist and are side-effect-free to access
 
-Accessing known global identifiers (e.g. `Math`, `Array`, `Object`, `console`, `document`, `window`, DOM classes, etc.) does not throw a `ReferenceError` and has no side effects. Reading their properties (e.g. `Math.PI`, `Object.keys`) and select 3-level chains (e.g. `Object.prototype.hasOwnProperty`) are also side-effect-free. This list is ported from Rolldown's `GLOBAL_IDENT` set, which mirrors Rollup's [`knownGlobals`](https://github.com/rollup/rollup/blob/e3d65918b7527c24093534d9f8a10e715f6c30c3/src/ast/nodes/shared/knownGlobals.ts#L171), and includes browser/host-specific APIs intentionally.
+Accessing known global identifiers (e.g. `Math`, `Array`, `Object`, `console`, `document`, `window`, DOM classes, etc.) does not throw a `ReferenceError` and has no side effects. The identifier list is based on Rolldown's `GLOBAL_IDENT` set, which mirrors Rollup's [`knownGlobals`](https://github.com/rollup/rollup/blob/e3d65918b7527c24093534d9f8a10e715f6c30c3/src/ast/nodes/shared/knownGlobals.ts#L171), and includes browser/host-specific APIs intentionally.
+
+Reading known static data properties on standard built-ins (e.g. `Math.PI`, `Object.keys`, `Array.isArray`, `Array.prototype`) and known data properties on their `.prototype` objects (e.g. `Object.prototype.hasOwnProperty`, `Array.prototype.indexOf`) is also treated as side-effect-free. This relies on two assumptions:
+
+- Built-ins and their prototypes are not monkey-patched or polyfilled with side-effectful accessors.
+- Reading a newer standard data property that is absent on an older engine evaluates to `undefined` without side effects.
+
+Brand-checked, throwing, and legacy accessors — such as `Function.prototype.caller`, `Function.prototype.arguments`, `Object.prototype.__proto__`, `Map.prototype.size`, `Set.prototype.size`, `Symbol.prototype.description`, `ArrayBuffer` / `DataView` / TypedArray prototype getters, `RegExp` static and prototype getters, `Error.prototype.stack`, `URL` prototype getters, and `URLSearchParams.prototype.size` — are excluded and remain treated as potentially side-effectful.
 
 ```javascript
 // The minifier assumes these are always available:
 Math.PI; // side-effect-free
 Array.isArray; // side-effect-free
+Array.prototype.indexOf; // side-effect-free
 console; // side-effect-free to access (calling methods may still have side effects)
+Map.prototype.size; // kept (brand-checked getter throws TypeError)
 ```
 
 ### No side effects from accessing to a global variable named `arguments`

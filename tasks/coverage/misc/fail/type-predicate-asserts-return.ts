@@ -1,0 +1,1 @@
+type E = () => asserts return;

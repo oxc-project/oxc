@@ -97,7 +97,11 @@ fn calculate_alloc(type_id: TypeId, schema: &mut Schema) -> Alloc {
                 *alloc
             }
         }
-        // Primitives own no further allocation beyond themselves
+        // `NodeIdCounter` allocates a `Cell<u32>` (4 bytes) in the arena
+        TypeDef::Primitive(primitive_def) if primitive_def.name() == "NodeIdCounter" => {
+            Alloc { bytes_64: 4, bytes_32: 4, count: 1 }
+        }
+        // Other primitives own no further allocation beyond themselves
         TypeDef::Primitive(_) => Alloc::ZERO,
         // `Option`s are `None` in dummy nodes
         TypeDef::Option(_) => Alloc::ZERO,

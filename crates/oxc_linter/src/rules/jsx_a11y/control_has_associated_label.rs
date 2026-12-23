@@ -572,6 +572,13 @@ fn test_recommended() {
             None,
         ),
         (
+            r#"<div role="separator" />"#,
+            Some(
+                serde_json::json!([{"ignoreElements":["audio","canvas","embed","input","textarea","tr","video"],"ignoreRoles":["grid","listbox","menu","menubar","radiogroup","row","tablist","toolbar","tree","treegrid"]}]),
+            ),
+            None,
+        ),
+        (
             r#"<div role="button" aria-label="Save" />"#,
             Some(
                 serde_json::json!([{"ignoreElements":["audio","canvas","embed","input","textarea","tr","video"],"ignoreRoles":["grid","listbox","menu","menubar","radiogroup","row","tablist","toolbar","tree","treegrid"]}]),
@@ -1950,13 +1957,6 @@ fn test_recommended() {
         ),
         (
             r#"<div role="searchbox" />"#,
-            Some(
-                serde_json::json!([{"ignoreElements":["audio","canvas","embed","input","textarea","tr","video"],"ignoreRoles":["grid","listbox","menu","menubar","radiogroup","row","tablist","toolbar","tree","treegrid"]}]),
-            ),
-            None,
-        ),
-        (
-            r#"<div role="separator" />"#,
             Some(
                 serde_json::json!([{"ignoreElements":["audio","canvas","embed","input","textarea","tr","video"],"ignoreRoles":["grid","listbox","menu","menubar","radiogroup","row","tablist","toolbar","tree","treegrid"]}]),
             ),
@@ -2293,6 +2293,13 @@ fn test_strict() {
             None,
         ),
         (
+            r#"<div role="separator" />"#,
+            Some(
+                serde_json::json!([{"ignoreElements":["audio","canvas","embed","input","textarea","tr","video"],"ignoreRoles":["grid","listbox","menu","menubar","radiogroup","row","tablist","toolbar","tree","treegrid"]}]),
+            ),
+            None,
+        ),
+        (
             r#"<div role="button" aria-label="Save" />"#,
             Some(
                 serde_json::json!([{"ignoreElements":["audio","canvas","embed","input","textarea","tr","video"],"ignoreRoles":["grid","listbox","menu","menubar","radiogroup","row","tablist","toolbar","tree","treegrid"]}]),
@@ -3671,13 +3678,6 @@ fn test_strict() {
         ),
         (
             r#"<div role="searchbox" />"#,
-            Some(
-                serde_json::json!([{"ignoreElements":["audio","canvas","embed","input","textarea","tr","video"],"ignoreRoles":["grid","listbox","menu","menubar","radiogroup","row","tablist","toolbar","tree","treegrid"]}]),
-            ),
-            None,
-        ),
-        (
-            r#"<div role="separator" />"#,
             Some(
                 serde_json::json!([{"ignoreElements":["audio","canvas","embed","input","textarea","tr","video"],"ignoreRoles":["grid","listbox","menu","menubar","radiogroup","row","tablist","toolbar","tree","treegrid"]}]),
             ),

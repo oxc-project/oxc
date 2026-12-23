@@ -2,9 +2,11 @@ use std::path::Path;
 
 use oxc::{
     CompilerInterface,
+    allocator::Allocator,
     codegen::CodegenOptions,
     mangler::MangleOptions,
     minifier::CompressOptions,
+    parser::Source,
     transformer::TransformOptions,
     transformer_plugins::{InjectGlobalVariablesConfig, InjectImport, ReplaceGlobalDefinesConfig},
 };
@@ -92,7 +94,14 @@ fn bench_pipeline(criterion: &mut Criterion) {
         // `compile` creates its own `Allocator` and keeps no state between runs,
         // so the compiler and its options can be built once and reused.
         let mut compiler = PipelineCompiler {
-            transform: TransformOptions::from_target("esnext").unwrap(),
+            transform: {
+                // `kitchen-sink.tsx` is `experimentalDecorators` code (it has parameter
+                // decorators). Standard decorators would report an error for them and stop
+                // the pipeline after the transform.
+                let mut options = TransformOptions::from_target("esnext").unwrap();
+                options.decorator.legacy = true;
+                options
+            },
             define: ReplaceGlobalDefinesConfig::new(DEFINES).unwrap(),
             // Common global-variable injections: Node.js polyfills (when bundling for the
             // browser) plus a classic-runtime JSX auto-import. Like the defines, these exercise
@@ -113,9 +122,19 @@ fn bench_pipeline(criterion: &mut Criterion) {
             codegen: CodegenOptions::default(),
         };
 
+        // Do not include initializing allocator in benchmark.
+        // User code would likely reuse the same allocator over and over
+        // to compile multiple files, so we do the same here.
+        let mut allocator = Allocator::default();
+
         group.bench_function(id, |b| {
-            b.iter(|| {
-                compiler.compile(source_text, source_type, source_path);
+            b.iter_with_setup_wrapper(|runner| {
+                allocator.reset();
+
+                // Do not include copying source text into arena in benchmark
+                let source = Source::from_str(source_text, source_type, &allocator);
+
+                runner.run(|| compiler.compile_source(source, source_path));
             });
         });
     }

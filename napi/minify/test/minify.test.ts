@@ -3,6 +3,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import { minify, minifySync } from "../index";
+import type { CodegenOptions } from "../index";
 
 describe("simple", () => {
   const code = "/*! legal comment */\nfunction foo() { var bar; bar(undefined) } foo();";
@@ -107,6 +108,121 @@ it.each([
   const ret = minifySync(filename, source, { compress: { unused: false }, mangle });
   expect(ret.errors).toEqual([]);
   expect(runInNewContext(ret.code)).toBe(1);
+});
+
+describe("module option", () => {
+  it("parses as a script with module: false when the filename has no JS extension", () => {
+    const source = `(function () {
+  var log = [], bank = { kind: "bank" }, click;
+  if (bank) { function draw() { log.push("draw " + bank.kind); } click = function () { draw(); }; }
+  var imgs = { kind: "imgs" };
+  if (imgs) { function set(v) { log.push("set " + v); } set(imgs.kind); }
+  click();
+  result = log.join(", ");
+})();`;
+    const ret = minifySync("page.html inline <script>", source, { module: false });
+    expect(ret.errors).toEqual([]);
+    const context: { result?: string } = {};
+    runInNewContext(ret.code, context);
+    expect(context.result).toBe("set imgs, draw bank");
+  });
+
+  it("keeps TypeScript from the filename with module: false", () => {
+    const ret = minifySync("test.ts", "let x: number = 1; console.log(x);", { module: false });
+    expect(ret.errors).toEqual([]);
+    expect(ret.code).toBe("let x:number=1;console.log(1);");
+  });
+});
+
+describe("codegen comments", () => {
+  const source = `
+    // regular comment
+    /*! legal comment */
+    /** JSDoc comment */
+    export function documented(value) { return value; }
+    export const a = /* @__PURE__ */ make();
+    export const b = /* #__PURE__ -- @preserve */ make();
+    export const c = /* #__PURE__ */ new Thing();
+    /* @__NO_SIDE_EFFECTS__ */
+    export function factory(value) { return value; }
+    /* #__PURE__ -- unused call */ unused();
+  `;
+
+  it.each([
+    [undefined, false, false],
+    [false, false, false],
+    [true, true, true],
+    [{}, false, false],
+    [{ annotation: true }, true, false],
+    [{ jsdoc: true }, false, true],
+    [{ annotation: true, jsdoc: true }, true, true],
+  ] satisfies [CodegenOptions["comments"], boolean, boolean][])(
+    "comments=%j preserves annotations=%s, jsdoc=%s",
+    (comments, annotation, jsdoc) => {
+      const result = minifySync("test.mjs", source, { codegen: { comments } });
+
+      expect(result.errors).toHaveLength(0);
+      for (const comment of [
+        "/* @__PURE__ */",
+        "/* #__PURE__ -- @preserve */",
+        "/* #__PURE__ */",
+        "/* @__NO_SIDE_EFFECTS__ */",
+      ]) {
+        expect(result.code.includes(comment)).toBe(annotation);
+      }
+      expect(result.code.includes("/** JSDoc comment */")).toBe(jsdoc);
+      expect(result.code).not.toContain("regular comment");
+      expect(result.code).not.toContain("legal comment");
+      expect(result.code).not.toContain("unused");
+      expect(result.code).not.toContain("value");
+    },
+  );
+
+  it.each([true, false])("preserves annotations with removeWhitespace=%s", (removeWhitespace) => {
+    const result = minifySync("test.mjs", "export const a = /* @__PURE__ */ make();", {
+      compress: false,
+      mangle: false,
+      codegen: { comments: { annotation: true }, removeWhitespace },
+    });
+
+    expect(result.errors).toHaveLength(0);
+    expect(result.code).toBe(
+      removeWhitespace
+        ? "export const a=/* @__PURE__ */ make();"
+        : "export const a = /* @__PURE__ */ make();\n",
+    );
+  });
+
+  it.each([true, false])("handles legal comments separately with comments=%s", (comments) => {
+    const result = minifySync("test.mjs", source, {
+      codegen: { comments, legalComments: "external" },
+    });
+
+    expect(result.errors).toHaveLength(0);
+    expect(result.legalComments).toEqual(["/*! legal comment */"]);
+    expect(result.code).not.toContain("legal comment");
+    expect(result.code.includes("/* #__PURE__ -- @preserve */")).toBe(comments);
+  });
+
+  it("preserves bundler annotations", () => {
+    const result = minifySync(
+      "test.mjs",
+      'export const load = () => import(/* webpackChunkName: "chunk" */ /* @vite-ignore */ "chunk");',
+      { codegen: { comments: { annotation: true } } },
+    );
+
+    expect(result.errors).toHaveLength(0);
+    expect(result.code).toContain('/* webpackChunkName: "chunk" */');
+    expect(result.code).toContain("/* @vite-ignore */");
+  });
+
+  it("produces the same result through the async API", async () => {
+    const options = { codegen: { comments: true } };
+    const syncResult = minifySync("test.mjs", source, options);
+    const asyncResult = await minify("test.mjs", source, options);
+
+    expect(asyncResult).toEqual(syncResult);
+  });
 });
 
 describe("treeshake options", () => {
@@ -348,6 +464,32 @@ describe("property mangling", () => {
       "_omega",
       "_zeta",
     ]);
+  });
+
+  it("accepts RegExps from another realm", () => {
+    const { include, exclude } = runInNewContext(
+      "({ include: /^_field/i, exclude: /^_fieldKeep$/ })",
+    );
+    expect(include).not.toBeInstanceOf(RegExp);
+    const ret = minifySync("test.js", "obj._FIELD; obj._fieldKeep; obj._other;", {
+      compress: false,
+      mangle: false,
+      mangleProps: { include, exclude },
+    });
+    expect(ret.errors).toHaveLength(0);
+    expect(ret.code).toBe("obj.e;obj._fieldKeep;obj._other;");
+  });
+
+  it.each([
+    ["a RegExp-like object", { source: "^_", flags: "" }],
+    ["RegExp.prototype", RegExp.prototype],
+    ["another realm's RegExp.prototype", runInNewContext("RegExp.prototype")],
+    ["an object inheriting from RegExp.prototype", Object.create(RegExp.prototype)],
+    ["a Proxy of a RegExp", new Proxy(/^_/, {})],
+  ])("rejects %s as a filter", (_, include) => {
+    expect(() =>
+      minifySync("test.js", "obj._field;", { mangleProps: { include: include as any } }),
+    ).toThrow("Expected a RegExp object");
   });
 
   it("requires RegExp filters", () => {

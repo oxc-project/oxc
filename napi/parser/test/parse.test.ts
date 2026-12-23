@@ -1,8 +1,10 @@
 import { Worker } from "node:worker_threads";
-import { describe, expect, it, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 
 import { parse, parseSync } from "../src-js/index.js";
-import { parseSync as parseRawSync } from "./parser.ts";
+import { parse as parseRaw, parseSync as parseRawSync } from "./parser.ts";
+
+import type { MockInstance } from "vitest";
 import type {
   ExpressionStatement,
   ParserOptions,
@@ -11,7 +13,7 @@ import type {
   VariableDeclaration,
 } from "../src-js/index.js";
 
-it.each([{}, { experimentalRawTransfer: true }, { experimentalLazy: true }])(
+it.each([{}, { rawTransfer: true }, { experimentalLazy: true }])(
   "preserves structured diagnostic codes (%j)",
   (options) => {
     const result = parseRawSync("test.ts", "namespace N { export = value; }", options);
@@ -893,6 +895,37 @@ describe("UTF-16 span", () => {
   });
 });
 
+describe("source text", () => {
+  it("lone surrogate is replaced with lossy replacement character", async () => {
+    // A JS string can contain a lone surrogate, which cannot be encoded as UTF-8.
+    // It's replaced with U+FFFD when the source text is converted to UTF-8.
+    const code = ';"a\ud800b";';
+    for (const ret of [parseSync("test.js", code), await parse("test.js", code)]) {
+      expect(ret.errors.length).toBe(0);
+      expect(ret.program.body.length).toBe(2);
+      expect(ret.program.body[1]).toEqual({
+        type: "ExpressionStatement",
+        start: 1,
+        end: 7,
+        expression: {
+          type: "Literal",
+          start: 1,
+          end: 6,
+          value: "a\ufffdb",
+          raw: '"a\ufffdb"',
+        },
+      });
+    }
+  });
+
+  it("throws if not a string", async () => {
+    // @ts-expect-error Testing runtime validation
+    expect(() => parseSync("test.js", 123)).toThrow("Source text must be a string");
+    // @ts-expect-error Testing runtime validation
+    await expect(parse("test.js", 123)).rejects.toThrow("Source text must be a string");
+  });
+});
+
 describe("error", () => {
   const code = "asdf asdf";
 
@@ -917,7 +950,7 @@ describe("error", () => {
 
   it("renders raw-transfer diagnostics", () => {
     const standard = parseSync("test.js", code);
-    const raw = parseRawSync("test.js", code, { experimentalRawTransfer: true });
+    const raw = parseSync("test.js", code, { rawTransfer: true });
 
     expect(raw.errors[0].codeframe).toBe(standard.errors[0].codeframe);
   });
@@ -935,5 +968,63 @@ describe("worker", () => {
       });
     });
     expect(code).toBe(0);
+  });
+});
+
+// `experimentalParent` option only has an effect with raw transfer,
+// so presence of `parent` fields shows whether raw transfer was used.
+//
+// TODO: Remove these tests when support for deprecated `experimentalRawTransfer` option is removed.
+describe("deprecated `experimentalRawTransfer` option", () => {
+  // Mock `process.emitWarning`, to check deprecation warning is emitted, and prevent it being printed
+  let emitWarning: MockInstance<typeof process.emitWarning>;
+
+  beforeEach(() => {
+    emitWarning = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    emitWarning.mockRestore();
+  });
+
+  // Deprecation warning is only emitted once per process,
+  // so this test must be the first in this file to use `experimentalRawTransfer` option
+  it("enables raw transfer, and emits a deprecation warning once", async () => {
+    const code = "let x = 1;";
+
+    let ret = parseRawSync("test.js", code, {
+      // @ts-expect-error - `experimentalRawTransfer` is deprecated, so is not in `ParserOptions` type
+      experimentalRawTransfer: true,
+      experimentalParent: true,
+    });
+    expect(ret.errors.length).toBe(0);
+    expect(ret.program.body[0].parent).toBe(ret.program);
+
+    ret = await parseRaw("test.js", code, {
+      // @ts-expect-error - `experimentalRawTransfer` is deprecated, so is not in `ParserOptions` type
+      experimentalRawTransfer: true,
+      experimentalParent: true,
+    });
+    expect(ret.errors.length).toBe(0);
+    expect(ret.program.body[0].parent).toBe(ret.program);
+
+    expect(emitWarning).toHaveBeenCalledTimes(1);
+    expect(emitWarning).toHaveBeenCalledWith(
+      "`experimentalRawTransfer` option is deprecated. Use `rawTransfer` option instead.",
+      { type: "DeprecationWarning", code: "OXC_PARSER_EXPERIMENTAL_RAW_TRANSFER" },
+    );
+  });
+
+  it("is overridden by `rawTransfer` option", () => {
+    const code = "let x = 1;";
+
+    const ret = parseRawSync("test.js", code, {
+      rawTransfer: false,
+      // @ts-expect-error - `experimentalRawTransfer` is deprecated, so is not in `ParserOptions` type
+      experimentalRawTransfer: true,
+      experimentalParent: true,
+    });
+    expect(ret.errors.length).toBe(0);
+    expect(ret.program.body[0]).not.toHaveProperty("parent");
   });
 });

@@ -1,4 +1,6 @@
 ---
-const   count=1
+const   items=[1]
 ---
-<button onclick={()=>count}>{count}</button>
+<ul>
+  {items.map((item) => <li class="item">{item} and some long text that breaks the line</li>)}
+</ul>

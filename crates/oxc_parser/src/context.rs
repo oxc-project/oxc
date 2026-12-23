@@ -124,11 +124,6 @@ impl Context {
     }
 
     #[inline]
-    pub(crate) fn union_yield_if(self, include: bool) -> Self {
-        self.union_if(Self::Yield, include)
-    }
-
-    #[inline]
     fn union_if(self, other: Self, include: bool) -> Self {
         if include { self.union(other) } else { self }
     }
@@ -184,6 +179,10 @@ pub enum StatementContext {
     /// Direct child of `Program`.
     /// Unlike `Context::TopLevel`, this excludes blocks and other nested statements.
     Program,
+    /// Direct child of an internal `namespace N` or `module N`.
+    TSNamespace,
+    /// Direct child of an external module or `declare global`.
+    TSModule,
     StatementList,
     If,
     Label,
@@ -195,7 +194,7 @@ pub enum StatementContext {
 
 impl StatementContext {
     pub(crate) fn is_single_statement(self) -> bool {
-        !matches!(self, Self::Program | Self::StatementList)
+        !matches!(self, Self::Program | Self::TSNamespace | Self::TSModule | Self::StatementList)
     }
 }
 

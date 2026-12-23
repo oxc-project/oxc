@@ -4,6 +4,46 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 🚀 Features
+
+- 6d6bf1d mangler: Reuse short import names to avoid unnecessary aliases (#31400) (Cameron)
+- 0ce6280 mangler: Widen two-character binding name groups for large slot counts (#31399) (Cameron)
+
+### ⚡ Performance
+
+- fdc38d2 mangler: Defer slot liveness for wide root scopes (#31522) (Cameron)
+- b846646 mangler: Skip slot liveness walks for scopes without nested bindings (#31517) (Cameron)
+- b9a4290 mangler: Store slot symbols in a flat buffer (#31516) (Cameron)
+- cb48845 mangler: Reduce lookups for reserved and kept names (#31515) (Cameron)
+- 898c635 mangler: Skip sorting when all binding names have the same length (#31412) (Cameron)
+- 697313a mangler: Process name batches in place (#31411) (Cameron)
+- 026014e mangler: Favor reusable slots for sibling parameters in wide scopes (#31366) (Cameron)
+- 7060a2f mangler: Allocate slot liveness bitsets only for nonlocal uses (#31322) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+### ⚡ Performance
+
+- b8ede63 mangler: Reuse frequent initials in two-character binding names (#31271) (Cameron)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- d966992 mangler: Keep names of parameters and `catch` bindings with anonymous function defaults (#27732) (baltasarblanco)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 ### 🐛 Bug Fixes

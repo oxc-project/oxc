@@ -20,7 +20,7 @@ use syn::{Error, GenericArgument, Ident, PathArguments, Result, Type, parse2, sp
 
 use crate::{
     cpu::Cpu,
-    func::{Attrs, Func, Macro, is_impl_cpu, respan},
+    func::{Attrs, Func, Macro, get_impl_cpu, respan},
 };
 
 /// A parameter which proves that the CPU supports a feature set.
@@ -226,7 +226,7 @@ fn find_proof(func: &Func, cpu: Cpu) -> Result<Proof> {
 /// and it can pass the `DynCpu` on to code which picks an implementation at runtime.
 fn check_no_cpu_params(func: &Func) -> Result<()> {
     let has_cpu_type = |ty: &Type| {
-        is_impl_cpu(ty)
+        get_impl_cpu(ty).is_some()
             || type_name(ty).is_some_and(|(name, _)| {
                 name == "Vec128" || name == "Vec256" || Cpu::from_ident(name).is_some()
             })

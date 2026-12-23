@@ -10,6 +10,12 @@ use oxc_str::JSStr;
 use crate::ast::*;
 
 impl<'a> TSEnumMemberName<'a> {
+    /// Returns `true` if the enum member name is enclosed in square brackets.
+    #[inline]
+    pub fn is_computed(&self) -> bool {
+        matches!(self, Self::ComputedString(_) | Self::ComputedTemplateString(_))
+    }
+
     /// Get the name of this enum member.
     /// # Panics
     /// Panics if `self` is a `TemplateString` with no quasi.

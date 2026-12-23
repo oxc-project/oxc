@@ -4,6 +4,26 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.84.0] - 2026-12-21
+
+No significant changes.
+
+## [0.83.0] - 2026-12-14
+
+### 📚 Documentation
+
+- 29ef71b formatter: Put oxc's rules before Prettier and slim down FORMATTER_POLICY (#31313) (Yuji Sugiura)
+- 0423d00 formatter: Trim restated code and stale facts from AGENTS.md files (#31161) (Yuji Sugiura)
+
+## [0.82.0] - 2026-12-07
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- 3a19e81 formatter: Do not copy source text into the arena in non-JS formatters (#30492) (overlookmotel)
+- 3467640 formatter_yaml: Print flow scalars and `key: value` pairs written as source slices (#30659) (Yuji Sugiura)
+- 4db5a25 formatter_yaml: Write one-word block scalar lines without a fill (#30658) (Yuji Sugiura)
+
 ## [0.81.0] - 2026-11-30
 
 ### 🐛 Bug Fixes

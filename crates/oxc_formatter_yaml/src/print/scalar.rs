@@ -58,7 +58,7 @@ pub fn write_quoted(
     } else if raw.contains('\'') {
         ("\"", kind == FlowScalarKind::QuoteSingle)
     } else {
-        (f.options().single_quote.as_str(), false)
+        (f.options().quote_style.as_str(), false)
     };
     // Same quote, so nothing is re-encoded: printed as written, the scalar is one slice of the source
     if quote == source_quote && content_prints_as_written(multiline, f) {
@@ -99,7 +99,7 @@ pub fn write_flow_scalar_content<'a>(
     }
     let prose_wrap = f.options().prose_wrap;
     // Words fold to the arena lifetime:
-    // borrowed words already slice the arena-backed source, only owned (merged) words need an arena copy.
+    // borrowed words already slice the `'a` source, only owned (merged) words need an arena copy.
     let line_groups: Vec<Vec<&'a str>> = flow_scalar_line_contents(kind, content, prose_wrap)
         .into_iter()
         .map(|words| {
