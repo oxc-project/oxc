@@ -10,8 +10,9 @@ use crate::{
 
 use crate::pipeline::{
     bitmap::{Bitmap, Bitmaps},
-    bytes::is_id_start,
+    bytes::{UNICODE_WS_SECOND_BYTES, is_id_start},
     chunk::{mm64, movemask64},
+    find::{ByteSet, hits64},
     kinds::Kinds,
     lanes::Lanes,
     lex::{Lex, LexState},
@@ -65,11 +66,19 @@ fn misc_pre_impl<const VALIDATE_UTF8: bool>(
             next = blk + 1;
             let mut m =
                 if VALIDATE_UTF8 { misc.block(blk, cpu) & !skip_lo } else { misc.block(blk, cpu) };
+            let mut leads = 0u64;
             if VALIDATE_UTF8 {
                 skip_lo = 0;
             } else {
-                // Nothing to do for these, and branches on a byte's kind predict badly in non-ASCII text.
-                m &= !continuation_bytes(src.window(blk << 6), cpu);
+                // Branches on a byte's kind predict badly in non-ASCII text, so only look at leads that
+                // may start whitespace.
+                let continuation = continuation_bytes(src.window::<64>(blk << 6), cpu);
+                // The other misc bytes aren't word bytes.
+                leads = m & word.block(blk, cpu) & !continuation;
+                let after = src.window::<64>((blk << 6) + 1);
+                let maybe_ws =
+                    hits64(after, &const { ByteSet::new([]) }, UNICODE_WS_SECOND_BYTES, cpu);
+                m &= !(continuation | (leads & !maybe_ws));
             }
             while m != 0 {
                 let bit = m.trailing_zeros() as usize;
@@ -114,11 +123,9 @@ fn misc_pre_impl<const VALIDATE_UTF8: bool>(
                             token_start.set(p + len, cpu);
                         }
                         lanes.irregular_whitespaces.push(Span::new(p as u32, (p + len) as u32));
-                    } else if (0xC2..=0xF4).contains(&c) {
-                        // Non-whitespace lead: record the position only. The
-                        // identifier-char check is deferred to drain, where leads
-                        // inside literal tokens drop before ever paying for it.
-                        unicode_leads.push(p as u32);
+                        leads &= !(1 << bit);
+                    } else if VALIDATE_UTF8 {
+                        leads |= 1 << bit;
                     }
                     continue;
                 }
@@ -134,6 +141,11 @@ fn misc_pre_impl<const VALIDATE_UTF8: bool>(
                     continue;
                 }
                 lex_hash_or_backslash(lex, p, cpu);
+            }
+            if leads != 0 {
+                // Which of them are identifier chars is checked at the end, when most turn out to be
+                // in a comment or a literal.
+                unicode_leads.push((blk as u32, leads));
             }
         }
     }

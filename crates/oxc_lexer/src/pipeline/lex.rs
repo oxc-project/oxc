@@ -26,8 +26,9 @@ pub(super) struct Lex<'a> {
 pub(super) struct LexState {
     /// What the disambiguation questions learn across the lex.
     pub disambiguate: DisambiguateState,
-    /// Non-ASCII lead bytes, checked as identifier chars once the tokens are known.
-    pub unicode_leads: Vec<u32>,
+    /// Blocks with non-ASCII chars and the bits of their first bytes, checked as identifier chars once
+    /// the tokens are known.
+    pub unicode_leads: Vec<(u32, u64)>,
     /// Backslashes of Unicode escapes right after a word char, which may go on an identifier.
     pub joined_escapes: Vec<u32>,
     /// Ranges lexed content-blind (the tsx type-argument skip), whose diagnostics are dropped.
