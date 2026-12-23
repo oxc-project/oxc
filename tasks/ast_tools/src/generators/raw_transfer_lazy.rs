@@ -150,9 +150,28 @@ fn generate(
             TypeDef::Cell(_cell_def) => {
                 // No constructor for `Cell`s - use inner type's constructor
             }
-            TypeDef::Pointer(_pointer_def) => {
-                // No constructor for pointers - use `Box`'s constructor.
-                // TODO: Need to make sure constructor for `Box<T>` is generated.
+            TypeDef::Pointer(pointer_def) => {
+                let inner = pointer_def.inner_type(schema);
+                if !should_skip_innermost_type(inner, estree_derive_id, schema) {
+                    let name = pointer_def.constructor_name(schema);
+                    let target = inner.constructor_name(schema);
+                    write_it!(
+                        state.constructors,
+                        "function {name}(pos, ast) {{
+                        return {target}(ast.buffer.int32[pos >> 2], ast);
+                    }}"
+                    );
+                }
+                if is_walked {
+                    let name = pointer_def.walk_name(schema);
+                    let target = inner.walk_name(schema);
+                    write_it!(
+                        state.walkers,
+                        "function {name}(pos, ast, visitors) {{
+                        return {target}(ast.buffer.int32[pos >> 2], ast, visitors);
+                    }}"
+                    );
+                }
             }
         }
     }
@@ -1196,7 +1215,7 @@ fn generate_box(
         #[rustfmt::skip]
         write_it!(state.constructors, "
             function {construct_fn_name}(pos, ast) {{
-                return {inner_construct_fn_name}(ast.buffer.int32[pos >> 2], ast);
+                return {inner_construct_fn_name}(ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2], ast);
             }}
         ");
     }
@@ -1209,7 +1228,7 @@ fn generate_box(
         #[rustfmt::skip]
         write_it!(state.walkers, "
             function {walk_fn_name}(pos, ast, visitors) {{
-                return {inner_walk_fn_name}(ast.buffer.int32[pos >> 2], ast, visitors);
+                return {inner_walk_fn_name}(ast.buffer.int32[pos >> 2] + ast.buffer.int32[(pos >> 2) + 2], ast, visitors);
             }}
         ");
     }
@@ -1432,9 +1451,9 @@ impl FunctionNames for CellDef {
     }
 }
 
-// Pointers use same construct and walk functions as `Box`, as layout is identical
+// Plain pointers have no row offset. Give them distinct helpers.
 impl FunctionNames for PointerDef {
     fn plain_name<'s>(&'s self, schema: &'s Schema) -> Cow<'s, str> {
-        format_cow!("Box{}", self.inner_type(schema).plain_name(schema))
+        format_cow!("Pointer{}", self.inner_type(schema).plain_name(schema))
     }
 }

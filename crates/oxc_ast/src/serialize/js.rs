@@ -358,8 +358,10 @@ impl ESTree for CatchParameterConverter<'_, '_> {
     ts_type = "ParamPattern[]",
     raw_deser = "
         const params = DESER[Vec<FormalParameter>](POS_OFFSET.items);
-        pos = int32[POS_OFFSET.rest >> 2];
+        const restWord = POS_OFFSET.rest >> 2;
+        pos = int32[restWord];
         if (pos !== 0) {
+            pos += int32[restWord + 2];
             let start, end,
                 previousParent = parent,
                 rest = parent = {

@@ -997,14 +997,12 @@ fn generate_enum(
             .collect::<Vec<_>>();
         variants.sort_by_key(|variant| variant.discriminant);
 
-        // Hoist the single pointer load before the switch when every variant is a `Box` / `Pointer`,
-        // avoiding repeated pointer loads across multiple switch arms.
+        // Rows store the page base and a byte index. Resolve the pair once
+        // before dispatch when every variant is an indexed child.
         let all_boxed = variants.len() >= 2
             && variants.iter().all(|variant| {
                 variant.estree.via.is_none()
-                    && variant
-                        .field_type(schema)
-                        .is_some_and(|ty| boxed_inner_type(ty, schema).is_some())
+                    && variant.field_type(schema).is_some_and(|ty| matches!(ty, TypeDef::Box(_)))
             });
 
         let mut switch_cases = String::new();
@@ -1034,7 +1032,7 @@ fn generate_enum(
         let prelude = if all_boxed {
             assert!(payload_offset.is_multiple_of(4));
             let ptr_pos32 = pos_offset_shift(payload_offset, 2);
-            format!("const payloadPos = int32[{ptr_pos32}];")
+            format!("const payloadPos = int32[{ptr_pos32}] + int32[{ptr_pos32} + 2];")
         } else {
             String::new()
         };
@@ -1511,7 +1509,12 @@ fn generate_inline_deser_expr(
     schema: &Schema,
 ) -> Option<String> {
     if let Some(inner_type) = boxed_inner_type(type_def, schema) {
-        let ptr = format!("int32[{}]", pos.pos_shifted(2));
+        let word = pos.pos_shifted(2);
+        let ptr = if matches!(type_def, TypeDef::Box(_)) {
+            format!("(int32[{word}] + int32[{word} + 2])")
+        } else {
+            format!("int32[{word}]")
+        };
         return Some(generate_deser_expr(inner_type, PosExpr::Expr(&ptr), schema));
     }
     match type_def {
