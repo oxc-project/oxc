@@ -108,13 +108,16 @@ impl<'a, T> ArenaRow<'a, T> {
 
     /// Inspect the ID without duplicating ownership.
     #[inline]
-    pub fn row_id<'r>(row: &'r Self) -> &'r RowId<T> {
+    pub fn row_id(row: &Self) -> &RowId<T> {
         &row.index
     }
 
     /// Resolve an ID for the duration of a borrow.
     #[inline]
-    pub fn view<'r>(row: &'r Self) -> RowView<'r, T> {
+    ///
+    /// # Panics
+    /// Panics if a page was released while still borrowed, which safe code prevents.
+    pub fn view(row: &Self) -> RowView<'_, T> {
         let page = entry(row.index.page());
         let base = NonNull::new(page.base.load(Ordering::Acquire)).unwrap();
         RowView { base, index: row.index.slot() as usize, borrow: PhantomData }
@@ -249,7 +252,7 @@ impl Rows {
         let key = if free.head == 0 {
             let key = free.next;
             let leaf = &DIRECTORY[key as usize / LEAF];
-            leaf.get_or_init(|| (0..LEAF).map(|_| Entry::default()).collect());
+            leaf.get_or_init(|| std::iter::repeat_with(Entry::default).take(LEAF).collect());
             free.next += 1;
             key
         } else {
@@ -383,6 +386,28 @@ impl Rows {
 mod tests {
     use super::{Allocator, ArenaRow, RowId};
     use crate::{CloneIn, GetAddress};
+
+    #[test]
+    fn separate_arenas_and_concurrent_borrows() {
+        let left = Allocator::default();
+        let right = Allocator::default();
+        let mut a = ArenaRow::new_in(10_u64, &&left);
+        let mut b = ArenaRow::new_in(20_u64, &&right);
+        assert_ne!(ArenaRow::row_id(&a).page(), ArenaRow::row_id(&b).page());
+        std::mem::swap(&mut a, &mut b);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let mut temp = Allocator::default();
+                for i in 0..8_u64 {
+                    let mut row = ArenaRow::new_in(i, &&temp);
+                    *row += *a;
+                    assert_eq!(row.unbox(), 20 + i);
+                    temp.reset();
+                }
+            });
+            assert_eq!(*ArenaRow::view(&b).get(), 10);
+        });
+    }
 
     #[test]
     fn lists_share_pages_and_grow_independently() {
