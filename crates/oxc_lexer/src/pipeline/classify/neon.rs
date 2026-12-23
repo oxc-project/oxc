@@ -1,7 +1,11 @@
 use oxc_simd::{Neon, Vec128, Vec256, cpu_version};
 
 use crate::{
-    pipeline::{chunk::mm64, find::OPENERS},
+    options::LexOptions,
+    pipeline::{
+        chunk::mm64,
+        find::{JSX_OPENERS, OPENERS},
+    },
     token::tk,
 };
 
@@ -40,8 +44,15 @@ struct Classified {
 
 #[cpu_version(Neon)]
 #[inline(never)]
-pub(super) fn classify_neon(ts: bool, src: &[[u8; 64]], n: usize, out: Planes, cpu: Neon) {
-    let mrg_lo = if ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
+pub(super) fn classify_neon(
+    options: &LexOptions,
+    src: &[[u8; 64]],
+    n: usize,
+    out: Planes,
+    cpu: Neon,
+) {
+    let mrg_lo = if options.ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
+    let openers = if options.jsx { JSX_OPENERS.lut } else { OPENERS.lut };
     let l = Luts {
         wb_lo: WORD_LUTS.lo.read(cpu),
         wb_hi: WORD_LUTS.hi.read(cpu),
@@ -50,7 +61,7 @@ pub(super) fn classify_neon(ts: bool, src: &[[u8; 64]], n: usize, out: Planes, c
         punct_lo: PUNCT_HASH_LO.read(cpu),
         punct_hi: PUNCT_HASH_HI_NEON.read(cpu),
         punct_kinds: PUNCT_HASH_KINDS_NEON.read(cpu),
-        openers: OPENERS.lut.read(cpu),
+        openers: openers.read(cpu),
     };
 
     let mut cw: u64 = 0;

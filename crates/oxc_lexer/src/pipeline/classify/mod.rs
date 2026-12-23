@@ -1,6 +1,6 @@
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion};
 
-use crate::pipeline::source::Source;
+use crate::{options::LexOptions, pipeline::source::Source};
 
 mod avx2;
 mod generic;
@@ -81,13 +81,13 @@ fn mask_tail(planes: [&mut [u64]; 8], n: usize) {
 
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn classify(src: Source, ts: bool, mut planes: Planes, cpu: impl Cpu) {
+pub(super) fn classify(src: Source, options: &LexOptions, mut planes: Planes, cpu: impl Cpu) {
     planes.clear_block(src.block_count());
     let (blocks, _) = src.padded().as_chunks::<64>();
     match DynCpu::from(cpu) {
-        DynCpu::Avx2(cpu) => classify_avx2(ts, blocks, src.len(), planes, cpu),
-        DynCpu::Neon(cpu) => classify_neon(ts, blocks, src.len(), planes, cpu),
-        DynCpu::Simd128(cpu) => classify_simd128(ts, blocks, src.len(), planes, cpu),
-        DynCpu::Generic(_) => classify_generic(ts, blocks, src.len(), planes),
+        DynCpu::Avx2(cpu) => classify_avx2(options, blocks, src.len(), planes, cpu),
+        DynCpu::Neon(cpu) => classify_neon(options, blocks, src.len(), planes, cpu),
+        DynCpu::Simd128(cpu) => classify_simd128(options, blocks, src.len(), planes, cpu),
+        DynCpu::Generic(_) => classify_generic(options, blocks, src.len(), planes),
     }
 }

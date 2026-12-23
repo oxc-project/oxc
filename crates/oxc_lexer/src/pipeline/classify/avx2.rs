@@ -1,6 +1,10 @@
 use oxc_simd::{Avx2, Vec256, cpu_version};
 
-use crate::{pipeline::find::OPENERS, token::tk};
+use crate::{
+    options::LexOptions,
+    pipeline::find::{JSX_OPENERS, OPENERS},
+    token::tk,
+};
 
 use super::{
     Planes,
@@ -10,10 +14,17 @@ use super::{
 
 #[cpu_version(Avx2)]
 #[inline(never)]
-pub(super) fn classify_avx2(ts: bool, src: &[[u8; 64]], n: usize, out: Planes, cpu: Avx2) {
+pub(super) fn classify_avx2(
+    options: &LexOptions,
+    src: &[[u8; 64]],
+    n: usize,
+    out: Planes,
+    cpu: Avx2,
+) {
     // The merged LUT variants differ only in the keyword-initial bits; the
     // selection happens once, outside the loop.
-    let mrg_lo = if ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
+    let mrg_lo = if options.ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
+    let openers = if options.jsx { JSX_OPENERS.lut } else { OPENERS.lut };
     let mut cw: u64 = 0;
     let mut cs: u64 = 0;
     // Process ceil(n/64) blocks. When n is not a multiple of 64 the final
@@ -39,7 +50,7 @@ pub(super) fn classify_avx2(ts: bool, src: &[[u8; 64]], n: usize, out: Planes, c
     let punct_kinds_halves = PUNCT_HASH_KINDS.as_halves();
     let v_punct_kinds0 = Vec256::splat_v128(punct_kinds_halves[0].read(cpu));
     let v_punct_kinds1 = Vec256::splat_v128(punct_kinds_halves[1].read(cpu));
-    let v_openers = Vec256::splat_v128(OPENERS.lut.read(cpu));
+    let v_openers = Vec256::splat_v128(openers.read(cpu));
     let v_mlo = Vec256::splat_v128(mrg_lo.read(cpu));
     let v_mhi = Vec256::splat_v128(MERGED_LUTS.hi.read(cpu));
     let v_wblo = Vec256::splat_v128(WORD_LUTS.lo.read(cpu));

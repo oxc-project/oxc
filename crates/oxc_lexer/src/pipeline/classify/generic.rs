@@ -1,10 +1,10 @@
 use oxc_simd::{Const, cpu_version};
 
-use crate::token::tk;
+use crate::{options::LexOptions, token::tk};
 
 use crate::pipeline::{
     bytes::{is_digit, is_word, is_ws},
-    find::OPENERS,
+    find::{JSX_OPENERS, OPENERS},
     keywords::{is_kw_init, is_kw_init_ts},
     operators::is_op_char,
 };
@@ -12,19 +12,22 @@ use crate::pipeline::{
 use super::{Planes, mask_tail, punct::PUNCT_CHARS};
 
 /// For each byte, the bitmaps it has a bit in, as one byte per bitmap that is 1 or 0.
-static BITMAPS_JS: [u64; 256] = bitmaps_of(false);
-static BITMAPS_TS: [u64; 256] = bitmaps_of(true);
+static BITMAPS_JS: [u64; 256] = bitmaps_of(false, false);
+static BITMAPS_JSX: [u64; 256] = bitmaps_of(false, true);
+static BITMAPS_TS: [u64; 256] = bitmaps_of(true, false);
+static BITMAPS_TSX: [u64; 256] = bitmaps_of(true, true);
 
 /// Kind of a token that starts with the byte.
 static KINDS: [u8; 256] = kinds();
 
 /// Only called at compile time.
-const fn bitmaps_of(ts: bool) -> [u64; 256] {
+const fn bitmaps_of(ts: bool, jsx: bool) -> [u64; 256] {
     let mut out = [0; 256];
     let mut i = 0;
     while i < 256 {
         let b = i as u8;
         let keyword_initial = if ts { is_kw_init_ts(b) } else { is_kw_init(b) };
+        let opener = if jsx { JSX_OPENERS.contains(b) } else { OPENERS.contains(b) };
         out[i] = u64::from_le_bytes([
             is_word(b, Const) as u8,
             is_ws(b, Const) as u8,
@@ -33,7 +36,7 @@ const fn bitmaps_of(ts: bool) -> [u64; 256] {
             is_digit(b, Const) as u8,
             (b == b'.') as u8,
             (b == b'#' || b == b'\\' || b >= 0x80 || b == 0x0b || b == 0x0c) as u8,
-            OPENERS.contains(b) as u8,
+            opener as u8,
         ]);
         i += 1;
     }
@@ -65,8 +68,13 @@ const fn kinds() -> [u8; 256] {
 
 #[cpu_version(Generic)]
 #[inline(never)]
-pub(super) fn classify_generic(ts: bool, src: &[[u8; 64]], n: usize, out: Planes) {
-    let bitmaps_of = if ts { &BITMAPS_TS } else { &BITMAPS_JS };
+pub(super) fn classify_generic(options: &LexOptions, src: &[[u8; 64]], n: usize, out: Planes) {
+    let bitmaps_of = match (options.ts, options.jsx) {
+        (false, false) => &BITMAPS_JS,
+        (false, true) => &BITMAPS_JSX,
+        (true, false) => &BITMAPS_TS,
+        (true, true) => &BITMAPS_TSX,
+    };
     let nb_ceil = n.div_ceil(64);
     let (src, out) = (&src[..nb_ceil], out.first(nb_ceil));
     let Planes {

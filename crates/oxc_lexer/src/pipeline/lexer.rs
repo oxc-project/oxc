@@ -12,6 +12,7 @@ use crate::{
 };
 
 use crate::pipeline::{
+    bitmap::SPARE_BLOCKS,
     carve::carve,
     classify::classify,
     coalesce::{BATCH_SLOTS, coalesce},
@@ -109,11 +110,8 @@ impl Lexer {
         options: LexOptions,
         cpu: impl Cpu,
     ) -> Option<usize> {
-        // One spare block past the source, which the bit scans may read.
-        self.planes.ensure_capacity(src.block_count() + 1, cpu);
-
-        // Only TS input gets the TS keyword initials.
-        classify(src, options.ts, self.planes.as_planes(cpu), cpu);
+        self.planes.ensure_capacity(src.block_count() + SPARE_BLOCKS, cpu);
+        classify(src, &options, self.planes.as_planes(cpu), cpu);
 
         let (bitmaps, kinds) = self.planes.as_bitmaps_and_kinds(cpu);
         // SAFETY: zeroed is Eof, and classify and the stages write only declared kinds.

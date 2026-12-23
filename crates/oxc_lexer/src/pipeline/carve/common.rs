@@ -6,7 +6,7 @@ use crate::pipeline::{
     bitmap::{Bitmap, Bitmaps},
     bytes::{hex_digit, is_ls_ps_tail},
     disambiguate::DisambiguateState,
-    find::{ByteSet, NEWLINES, find, find_set, len_before32},
+    find::{ByteSet, NEWLINES, find, find_set, len_before32, len_before64},
     kinds::Kinds,
     lanes::Lanes,
     lex::Lex,
@@ -108,6 +108,32 @@ fn lex_any_string(
 #[cpu_multiversion]
 #[inline(always)]
 pub(super) fn lex_jsx_attribute_string(
+    src: Source,
+    token_start: Bitmap,
+    kinds: Kinds,
+    s: usize,
+    c: u8,
+    lanes: &mut Lanes,
+    cpu: impl Cpu,
+) -> usize {
+    // Most have a body of less than 64 bytes, but lists of class names are often over 32.
+    let window = src.window::<64>(s + 1);
+    let len = len_before64(window, &const { ByteSet::new([]) }, [c], cpu);
+    // The padding is zero, so there is no quote past the end of the source.
+    if len < window.len() {
+        let e = s + 1 + len;
+        kinds.set(s, TokenKind::String);
+        token_start.clear_short(s + 1, e, cpu);
+        lanes.push_short_string(window, len, cpu);
+        return e + 1;
+    }
+    lex_any_jsx_attribute_string(src, token_start, kinds, s, c, lanes, cpu)
+}
+
+/// [`lex_jsx_attribute_string`] for a string of any length or without a closing quote.
+#[cpu_multiversion]
+#[inline(never)]
+fn lex_any_jsx_attribute_string(
     src: Source,
     token_start: Bitmap,
     kinds: Kinds,

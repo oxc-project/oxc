@@ -11,8 +11,10 @@ mod tests;
 pub(super) use avx2::in_set_avx2;
 
 use avx2::{bracket_bits_avx2, find_avx2, hits32_avx2};
-use generic::{bracket_bits_generic, find_generic, hits32_generic, len_before_generic};
-use neon::{bracket_bits_neon, find_neon, hits32_neon};
+use generic::{
+    bracket_bits_generic, find_generic, hits32_generic, hits64_generic, len_before_generic,
+};
+use neon::{bracket_bits_neon, find_neon, hits32_neon, hits64_neon};
 use simd128::{bracket_bits_simd128, find_simd128, hits32_simd128};
 
 use crate::pipeline::source::Source;
@@ -55,6 +57,9 @@ impl<const N: usize> ByteSet<N> {
 
 /// Bytes which may open a literal or a comment in a source without JSX or HTML-like comments.
 pub(super) const OPENERS: ByteSet<4> = ByteSet::new([b'"', b'\'', b'`', b'/']);
+
+/// Bytes which may open a literal, a comment or an element in a source with JSX.
+pub(super) const JSX_OPENERS: ByteSet<5> = ByteSet::new([b'"', b'\'', b'`', b'/', b'<']);
 
 /// LF and CR.
 pub(super) const NEWLINES: ByteSet<2> = ByteSet::new([b'\n', b'\r']);
@@ -104,6 +109,21 @@ pub(super) fn len_before32<const N: usize, const K: usize>(
     }
 }
 
+/// Number of bytes of `window` before the first that is in `set` or one of `more`.
+#[cpu_multiversion]
+#[inline(always)]
+pub(super) fn len_before64<const N: usize, const K: usize>(
+    window: &[u8; 64],
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: impl Cpu,
+) -> usize {
+    match DynCpu::from(cpu) {
+        DynCpu::Generic(_) => len_before_generic(window, set, more),
+        _ => hits64(window, set, more, cpu).trailing_zeros() as usize,
+    }
+}
+
 /// Bits of the bytes of `window` that are in `set` or one of `more`. Bit `i` is for `window[i]`.
 #[cpu_multiversion]
 #[inline(always)]
@@ -118,6 +138,27 @@ pub(super) fn hits32<const N: usize, const K: usize>(
         DynCpu::Neon(cpu) => hits32_neon(window, set, more, cpu),
         DynCpu::Simd128(cpu) => hits32_simd128(window, set, more, cpu),
         DynCpu::Generic(_) => hits32_generic(window, set, more),
+    }
+}
+
+/// Bits of the bytes of `window` that are in `set` or one of `more`. Bit `i` is for `window[i]`.
+#[cpu_multiversion]
+#[inline(always)]
+pub(super) fn hits64<const N: usize, const K: usize>(
+    window: &[u8; 64],
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: impl Cpu,
+) -> u64 {
+    match DynCpu::from(cpu) {
+        DynCpu::Neon(cpu) => hits64_neon(window, set, more, cpu),
+        DynCpu::Generic(_) => hits64_generic(window, set, more),
+        _ => {
+            let (halves, _) = window.as_chunks::<32>();
+            let low = hits32(&halves[0], set, more, cpu);
+            let high = hits32(&halves[1], set, more, cpu);
+            u64::from(low) | (u64::from(high) << 32)
+        }
     }
 }
 
