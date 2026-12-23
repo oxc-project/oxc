@@ -102,13 +102,13 @@ impl CliRunner {
         let provided_path_count = paths.len();
 
         // An invalid glob is kept as a path, it can be a deleted file like `[id.ts` from lint-staged.
-        // `!pattern` is kept as well, as a glob it would match every other file.
+        // `!pattern` is kept as well, it excludes files in Oxfmt and is not supported here.
         // Such paths are skipped like any other missing path.
         let mut globs = vec![];
         paths.retain(|path| {
             let Some(arg) = path.to_str().filter(|arg| !arg.starts_with('!')) else { return true };
             match PathGlob::new(arg, &self.cwd) {
-                Ok(Some(glob)) if !glob.is_negated() => {
+                Ok(Some(glob)) => {
                     globs.push(glob);
                     false
                 }
@@ -1252,9 +1252,15 @@ mod test {
         let root = temp_dir.path();
         fs::create_dir_all(root.join("src/sub")).unwrap();
         fs::create_dir(root.join("app")).unwrap();
-        for file in
-            ["src/a.ts", "src/sub/b.tsx", "src/c.js", "src/ignored.ts", "app/[id].ts", "app/i.ts"]
-        {
+        for file in [
+            "index.ts",
+            "src/a.ts",
+            "src/sub/b.tsx",
+            "src/c.js",
+            "src/ignored.ts",
+            "app/[id].ts",
+            "app/i.ts",
+        ] {
             fs::write(root.join(file), "debugger;\n").unwrap();
         }
         fs::write(root.join(".gitignore"), "ignored.ts\n").unwrap();
@@ -1273,11 +1279,13 @@ mod test {
             (vec!["./src/*.ts"], "src/a.ts\n"),
             (vec![absolute_glob.as_str()], "src/a.ts\n"),
             // Without a `/`, matches at any depth
-            (vec!["*.ts"], "app/[id].ts\napp/i.ts\nsrc/a.ts\n"),
+            (vec!["*.ts"], "app/[id].ts\napp/i.ts\nindex.ts\nsrc/a.ts\n"),
+            // With `./`, matches only in the current directory
+            (vec!["./*.ts"], "index.ts\n"),
             // Files selected more than once are listed once
             (
                 vec!["src", "**/*.ts", "src/a.ts"],
-                "app/[id].ts\napp/i.ts\nsrc/a.ts\nsrc/c.js\nsrc/sub/b.tsx\n",
+                "app/[id].ts\napp/i.ts\nindex.ts\nsrc/a.ts\nsrc/c.js\nsrc/sub/b.tsx\n",
             ),
         ] {
             let args = [&["--debug=files"], args.as_slice()].concat();
@@ -1296,9 +1304,13 @@ mod test {
         let (stdout, _) = run(&["--debug=files", "app/[id].ts"]);
         assert_eq!(stdout, "app/[id].ts\n");
 
+        // After `./`, a leading `!` is part of the name
+        fs::write(fixture.path().join("!b.ts"), "debugger;\n").unwrap();
+        let (stdout, _) = run(&["--debug=files", "./!*.ts"]);
+        assert_eq!(stdout, "!b.ts\n");
+
         // An invalid glob and `!pattern` are skipped like a missing path
-        let (stdout, _) =
-            run(&["--debug=files", "src/[deleted.ts", "!src/**", "./!src/**", "src/c.js"]);
+        let (stdout, _) = run(&["--debug=files", "src/[deleted.ts", "!src/**", "src/c.js"]);
         assert_eq!(stdout, "src/c.js\n");
 
         let (_, result) = run(&["none/**/*.ts"]);
