@@ -15,6 +15,7 @@ use crate::{
     parentheses::{NeedsParentheses, is_parenthesized_in_source},
     utils::{
         conditional::is_jsx_chain,
+        expression::function_paren_block_start,
         format_node_without_trailing_comments::format_content_without_comments_after,
         statement_span,
         suppressed::write_suppressed_content,
@@ -223,7 +224,9 @@ fn kept_source_parens_end<'a>(
         return None;
     }
     let close_end = comments.position_after_character(span.end, b')');
-    is_same_line_block_run(comments.comments_in_range(inner_end, close_end)).then_some(close_end)
+    (is_same_line_block_run(comments.comments_in_range(inner_end, close_end))
+        || function_paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some())
+    .then_some(close_end)
 }
 
 /// Whether a comment run is non-empty and holds only same-line block comments, the ones a kept pair keeps inside
@@ -320,8 +323,9 @@ pub fn kept_parens_content_end<'a>(
     f: &JsFormatter<'_, 'a>,
 ) -> u32 {
     let span = node.span();
-    if block_comments_inside_source_parens(span, node.parent(), f).is_some()
-        && node.needs_parentheses(f)
+    if (block_comments_inside_source_parens(span, node.parent(), f).is_some()
+        && node.needs_parentheses(f))
+        || function_paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some()
     {
         f.comments().position_after_character(span.end, b')')
     } else {

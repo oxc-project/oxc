@@ -41,7 +41,10 @@ use crate::{
     parentheses::NeedsParentheses,
     print::write_comments_before_closing_paren,
     utils::{
-        expression::{LeftSide, left_edge_comments_start, own_kept_paren_comment_start},
+        expression::{
+            LeftSide, function_paren_block_start, left_edge_comments_start,
+            own_kept_paren_comment_start,
+        },
         format_node_without_trailing_comments::format_content_without_comments_after,
         suppressed::FormatSuppressedNode,
     },
@@ -341,6 +344,12 @@ pub fn format_node_leading_comments_and_open_paren<'a>(
     binding_comment: BindingComment,
     f: &mut JsFormatter<'_, 'a>,
 ) {
+    // The function's `write` prints the ones inside, in the block
+    if needs_parentheses && let Some(start) = function_paren_block_start(node, f) {
+        let comments = f.context().comments().comments_before(start);
+        write!(f, [FormatLeadingComments::Comments(comments), "("]);
+        return;
+    }
     let (leading_comments_start, binding_comment) = if binding_comment == BindingComment::Outside {
         (node.span().start, binding_comment)
     } else if needs_parentheses && LeftSide::of(node, false).is_some() {

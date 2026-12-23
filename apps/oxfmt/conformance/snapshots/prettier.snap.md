@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 897/999 | 89.79% | 2 | 12 | 26 | 1 |  | 61 |
+| javascript | 901/999 | 90.19% | 2 | 12 | 26 | 1 |  | 57 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 553/608 | 90.95% |  | 5 | 10 |  | 1 | 39 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -43,8 +43,6 @@
   - ❓unclassified
 - externals/prettier/js/class-comment/superclass.js (💥, 70.33%)
   - ❓unclassified
-- externals/prettier/js/comments-closure-typecast/iife.js (💥, 76.92%)
-  - ❓unclassified
 - externals/prettier/js/comments/between-head-and-body/between-head-and-body.js (💥, 90.85%)
   - ❓unclassified
 - externals/prettier/js/comments/between-head-and-body/empty-statement.js (💥, 86.05%)
@@ -69,17 +67,13 @@
   - ❓unclassified
 - externals/prettier/js/explicit-resource-management/valid-await-using-comments.js (💥, 88.24%)
   - ❓unclassified
-- externals/prettier/js/for-of-statement/comments-before-keyword.js (💥, 59.57%)
-  - ❓unclassified
-- externals/prettier/js/for-of-statement/comments.js (💥, 51.52%)
+- externals/prettier/js/for-of-statement/comments.js (💥, 63.89%)
   - ❓unclassified
 - externals/prettier/js/for-statement/9812-2.js (💥, 88.89%)
   - ❓unclassified
-- externals/prettier/js/for-statement/continue-and-break-comment-without-blocks.js (💥, 67.59%)
+- externals/prettier/js/for-statement/continue-and-break-comment-without-blocks.js (💥, 81.16%)
   - ❓unclassified
-- externals/prettier/js/function/iife.js (💥, 40.78%)
-  - ❓unclassified
-- externals/prettier/js/function/issue-12967.js (💥, 63.16%)
+- externals/prettier/js/function/iife.js (💥, 91.94%)
   - ❓unclassified
 - externals/prettier/js/identifier/await/snippet: #0 (💥, 0.00%)
   - ❓unclassified
@@ -127,13 +121,11 @@
   - ❓unclassified
 - externals/prettier/js/ignore/issue-10661.js (💥, 75.47%)
   - ❓unclassified
-- externals/prettier/js/ignore/semi/class-expression-decorator.js (💥💥, 70.00%)
+- externals/prettier/js/ignore/semi/class-expression-decorator.js (💥💥, 40.00%)
   - ❓unclassified
 - externals/prettier/js/label/comment.js (💥, 58.82%)
   - ❓unclassified
 - externals/prettier/js/last-argument-expansion/dangling-comment-in-arrow-function.js (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/multiparser-comments/tagged.js (💥, 0.00%)
   - ❓unclassified
 - externals/prettier/js/switch/comments.js (💥, 94.74%)
   - ❓unclassified
@@ -215,7 +207,7 @@
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/ternaries/indent-after-paren.js (💥💥💥💥, 99.14%)
   - crates/oxc_formatter/DIVERGENCES.md#computed-member-object-paren-break
-- externals/prettier/js/unary-expression/comments.js (💥, 95.76%)
+- externals/prettier/js/unary-expression/comments.js (💥, 93.68%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/jsx/comments/in-attributes.js (💥, 60.00%)
   - crates/oxc_formatter/DIVERGENCES.md#opener-own-line-comment
@@ -230,8 +222,6 @@
 
 ### Not idempotent
 
-- externals/prettier/js/for-of-statement/comments-before-keyword.js
-- externals/prettier/js/for-statement/continue-and-break-comment-without-blocks.js
 - externals/prettier/js/ignore/semi/head-ignored.js
 
 ### Input variants differ

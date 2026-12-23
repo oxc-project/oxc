@@ -8,9 +8,10 @@ use crate::{
     ast_nodes::{AstNode, AstNodes},
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _,
-        prelude::{Format, block_indent, format_with},
+        prelude::{Format, block_indent, format_leading_comments, format_with},
     },
     parentheses::{NeedsParentheses, is_parenthesized_in_source},
+    print::semicolon::{is_same_line_block_run, write_comments_before_closing_paren},
     utils::{
         format_node_without_trailing_comments::format_content_without_comments_after,
         typecast::is_inline_block,
@@ -296,7 +297,22 @@ fn left_edge_outer_end<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> 
         return start;
     }
     let comments = f.context().comments();
-    let leaf_start = left_edge_leaf_start(node, f);
+    let mut leaf_start = left_edge_leaf_start(node, f);
+    let allocator = f.allocator();
+    // Those in a function's kept parens all stay inside
+    if let Some(start) =
+        iter::successors(ExpressionLeftSide::left_of(node, false, allocator), |side| {
+            side.left(allocator)
+        })
+        .find_map(|side| match side {
+            ExpressionLeftSide::Expression(expression) => {
+                function_paren_block_start(&expression.as_kind().as_ast_nodes(), f)
+            }
+            _ => None,
+        })
+    {
+        leaf_start = leaf_start.min(start);
+    }
     let Some(last) = comments.all_comments_in_range(start, leaf_start).last() else {
         return start;
     };
@@ -322,7 +338,6 @@ fn left_edge_outer_end<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> 
     if node.needs_parentheses(f) && is_parenthesized_in_source(node.span(), node.parent(), f) {
         return first_inside(node.span()).unwrap_or(leaf_start);
     }
-    let allocator = f.allocator();
     let mut side = ExpressionLeftSide::left_of(node, false, allocator);
     while let Some(ExpressionLeftSide::Expression(expression)) = side {
         let span = expression.span();
@@ -352,6 +367,51 @@ pub fn own_kept_paren_comment_start(
         .filter(|_| is_parenthesized_in_source(span, parent, f))
 }
 
+/// Where the inside of a function's kept source parens starts when it prints as a block ([write_function_in_kept_parens]).
+/// `None` for any other node.
+pub fn function_paren_block_start<'a>(
+    node: &AstNodes<'_, 'a>,
+    f: &JsFormatter<'_, 'a>,
+) -> Option<u32> {
+    if !matches!(node, AstNodes::Function(_) | AstNodes::ArrowFunctionExpression(_)) {
+        return None;
+    }
+    let span = node.span();
+    f.comments()
+        .function_paren_block_start(span)
+        .filter(|_| node.needs_parentheses(f) && is_parenthesized_in_source(span, node.parent(), f))
+}
+
+/// Writes a function's `content` with every comment of its kept source parens inside them,
+/// in a block when one of them ends or starts a line: a JSDoc comment types the function only from there.
+/// ```js
+/// (
+///   /** @param {number} a */
+///   (a) => a
+/// )();
+/// ```
+pub fn write_function_in_kept_parens<'a>(
+    node: &AstNodes<'_, 'a>,
+    content: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let span = node.span();
+    // The left operand prints one behind the `(` (`a || ( // c`), so none may be left
+    if function_paren_block_start(node, f).is_none()
+        || !(f.comments().has_comment_before(span.start)
+            || f.comments()
+                .comments_before_closing_paren(span.end)
+                .is_some_and(|comments| !is_same_line_block_run(comments)))
+    {
+        return content.fmt(f);
+    }
+    let block = format_with(|f| {
+        write!(f, [format_leading_comments(span), content]);
+        write_comments_before_closing_paren(f, span.end);
+    });
+    write!(f, block_indent(&block));
+}
+
 /// [left_edge_outer_end] for a parent asking before the node prints: those in the node's own source pair, before its span,
 /// stay inside too when it re-prints that pair.
 pub fn outer_comments_end<'a>(
@@ -363,7 +423,9 @@ pub fn outer_comments_end<'a>(
     {
         return start;
     }
-    left_edge_outer_end(&expression.as_kind().as_ast_nodes(), f)
+    let node = expression.as_kind();
+    let node = node.as_ast_nodes();
+    function_paren_block_start(&node, f).unwrap_or_else(|| left_edge_outer_end(&node, f))
 }
 
 /// [left_edge_leaf_start] of an expression without its parents, for the layout decisions made before it prints.
@@ -425,22 +487,47 @@ pub fn write_delimited<'a>(
 }
 
 /// The start of the leftmost leaf of `node`, reached through source parens and comments only
-/// (`(<T>a) = b` stops at the `<`), or of the suppressed node on the way.
+/// (`(<T>a) = b` stops at the `<`), of the suppressed node on the way, or of the comments a function's kept parens hold.
 pub fn left_edge_leaf_start(node: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> u32 {
     let mut leaf_start = node.span().start;
     let comments = f.context().comments();
     let mut left = LeftSide::of(node, false);
+    let mut is_callee = match node {
+        AstNodes::CallExpression(_) | AstNodes::TaggedTemplateExpression(_) => true,
+        AstNodes::ChainExpression(chain) => {
+            matches!(chain.expression, ChainElement::CallExpression(_))
+        }
+        _ => false,
+    };
     while let Some(side) = left {
         let span = side.span();
         if !comments.is_only_parens_between(leaf_start, span.start) {
             break;
         }
         leaf_start = span.start;
+        // Those in a function's kept parens all stay inside ([write_function_in_kept_parens])
+        let keeps_parens = match side {
+            LeftSide::Expression(Expression::ArrowFunctionExpression(_)) => true,
+            LeftSide::Expression(Expression::FunctionExpression(_)) => is_callee,
+            _ => false,
+        };
+        if keeps_parens && let Some(start) = comments.function_paren_block_start(span) {
+            return start;
+        }
         // Printed verbatim, with the comments inside it
         if comments.has_trailing_suppression_comment(span.end) {
             break;
         }
         left = side.left();
+        is_callee = match side {
+            LeftSide::Expression(
+                Expression::CallExpression(_) | Expression::TaggedTemplateExpression(_),
+            ) => true,
+            LeftSide::Expression(Expression::ChainExpression(chain)) => {
+                matches!(chain.expression, ChainElement::CallExpression(_))
+            }
+            _ => false,
+        };
     }
     leaf_start
 }

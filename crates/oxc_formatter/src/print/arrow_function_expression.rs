@@ -11,7 +11,10 @@ use crate::{
     print::{embed_hug, function::FormatContentWithCacheMode, semicolon::arrow_right_edge_body},
     utils::{
         assignment_like::AssignmentLikeLayout,
-        expression::{ExpressionLeftSide, left_edge_comments_start, left_edge_leaf_start},
+        expression::{
+            ExpressionLeftSide, function_paren_block_start, left_edge_comments_start,
+            left_edge_leaf_start, write_function_in_kept_parens,
+        },
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, write_right_edge,
         },
@@ -37,7 +40,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ArrowFunctionExpression<'a>> {
             assignment_layout: f.context_mut().take_arrow_assignment_layout(self.span()),
             ..FormatJsArrowFunctionExpressionOptions::default()
         };
-        FormatJsArrowFunctionExpression::new_with_options(self, options).fmt(f);
+        let content = FormatJsArrowFunctionExpression::new_with_options(self, options);
+        write_function_in_kept_parens(&AstNodes::ArrowFunctionExpression(self), &content, f);
     }
 }
 
@@ -424,7 +428,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
         //        () => () =>
         //          a
         //      )();
-        let is_callee = self.head.is_call_like_callee();
+        // The block of its own parens indents it already (`write_function_in_kept_parens`)
+        let is_callee = self.head.is_call_like_callee()
+            && function_paren_block_start(&AstNodes::ArrowFunctionExpression(self.head), f)
+                .is_none();
 
         // With arrays, objects, sequence expressions, and block function bodies,
         // the opening brace gives a convenient boundary to insert a line break,

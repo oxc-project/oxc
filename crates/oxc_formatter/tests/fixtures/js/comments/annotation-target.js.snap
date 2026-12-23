@@ -58,8 +58,8 @@ a = /* @__PURE__ */ f();
 /* c */ f().g();
 
 for (const a of
-/* @__PURE__ */
-f()) {
+  /* @__PURE__ */
+  f()) {
 }
 
 // For the function behind it
@@ -92,8 +92,8 @@ a = /* @__PURE__ */ f();
 /* c */ f().g();
 
 for (const a of
-/* @__PURE__ */
-f()) {
+  /* @__PURE__ */
+  f()) {
 }
 
 // For the function behind it

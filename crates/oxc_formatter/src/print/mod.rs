@@ -1097,32 +1097,34 @@ fn write_for_in_of<'a>(
     body: &AstNode<'_, 'a, Statement<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    let right_start = outer_comments_end(right, f);
-    let comments = f.context().comments().own_line_comments_before(right_start);
-    if let Some(comment) = comments.first()
-        && comment.span.start > left.span().end
-    {
-        write!(f, FormatLeadingComments::Comments(comments));
-    }
-
     let head = format_with(|f| {
-        write!(
-            f,
-            [
-                left,
-                space(),
-                operator,
-                space(),
-                // NOTE: The head is deliberately not grouped, unlike if/while/with:
-                // Prettier never breaks a for-in/for-of head at its parens,
-                // and a plain `group` would expand on multiline content (arrow bodies, array literals),
-                // breaking the hugged layout.
-                FormatParenHeadExpression { expression: right, body_start: body.span().start },
-                // Flushes a pending in-paren line comment before the `)`
-                // (this head is ungrouped, so no break would flush it otherwise)
-                line_suffix_boundary(),
-            ]
-        );
+        // NOTE: The head is deliberately not grouped, unlike if/while/with:
+        // Prettier never breaks a for-in/for-of head at its parens,
+        // and a plain `group` would expand on multiline content (arrow bodies, array literals),
+        // breaking the hugged layout.
+        let format_right =
+            FormatParenHeadExpression { expression: right, body_start: body.span().start };
+        let left_end = left.span().end;
+        let right_start = outer_comments_end(right, f);
+        if f.comments().has_comment_before(right_start) {
+            // The comments around the operator keep their side and their line
+            format_content_hiding_comments_after(left, left_end, f);
+            let (before_operator, _) = f.context().comments().split_at_token_before(right_start);
+            if !before_operator.is_empty() {
+                write!(f, indent(&FormatTrailingComments::Comments(before_operator)));
+            }
+            if before_operator.last().is_some_and(Comment::followed_by_newline) {
+                write!(f, indent(&format_args!(hard_line_break(), operator)));
+            } else {
+                write!(f, [space(), operator]);
+            }
+            write_right_with_leading_comments(right_start, right.span().start, &format_right, f);
+        } else {
+            write!(f, [left, space(), operator, space(), format_right]);
+        }
+        // Flushes a pending in-paren line comment before the `)`
+        // (this head is ungrouped, so no break would flush it otherwise)
+        write!(f, line_suffix_boundary());
     });
     write!(
         f,
@@ -1332,7 +1334,18 @@ fn write_with_default_value<'a>(
     let same_line = before_operator.iter().take_while(|c| !c.preceded_by_newline()).count();
     write!(f, [FormatTrailingComments::Comments(&before_operator[..same_line]), space(), "="]);
 
-    // `= // c` keeps its line
+    write_right_with_leading_comments(right_start, right.span().start, &right, f);
+}
+
+/// Writes `right` behind an operator already written, with the comments before `right_start`:
+/// `= // c` keeps its line, and `right` is indented on the next one, as behind an own-line comment.
+/// `suppressed_start` is the start of the node a suppression comment there is for.
+fn write_right_with_leading_comments<'a>(
+    right_start: u32,
+    suppressed_start: u32,
+    right: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
     let comments = f.context().comments();
     // The ones behind a cast comment are inside the cast's parens
     let pending = comments
@@ -1348,14 +1361,14 @@ fn write_with_default_value<'a>(
         .unwrap_or_default();
     let rest = &pending[line_run.len()..];
     if !line_run.is_empty() {
-        write_operator_line_run(line_run, Some(right.span().start), f);
+        write_operator_line_run(line_run, Some(suppressed_start), f);
     }
     if !line_run.is_empty() || rest.iter().any(Comment::preceded_by_newline) {
         write!(f, indent(&format_args!(hard_line_break(), right)));
     } else if f.comments().comment_may_wait() {
         // A line comment of the left side ends the line if it still waits
         f.context_mut().comments_mut().set_comment_may_wait(false);
-        write_fluid_right(&right, "default_value", f);
+        write_fluid_right(right, "operator_right", f);
     } else {
         write!(f, [space(), right]);
     }

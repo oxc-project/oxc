@@ -801,6 +801,20 @@ impl<'a> Comments<'a> {
             .map(|comment| comment.span.start)
     }
 
+    /// Where the inside of the source pair around the function at `span` starts,
+    /// when a comment in it ends its line or starts one: the first comment, or the function.
+    /// Not with a pure annotation, which stays outside (`BindingComment::InsideUnlessPure`).
+    pub fn function_paren_block_start(&self, span: Span) -> Option<u32> {
+        let leading = self.comment_run_before(self.all_comments_before(span.start), span.start);
+        let trailing = self
+            .comment_run_before_closing_paren(self.all_comments_after(span.end), span.end)
+            .unwrap_or_default();
+        let breaks = leading.iter().any(Comment::followed_by_newline)
+            || trailing.iter().any(|comment| comment.is_line() || comment.preceded_by_newline());
+        (breaks && !leading.iter().any(Self::is_pure_comment))
+            .then(|| leading.first().map_or(span.start, |comment| comment.span.start))
+    }
+
     /// Whether only `(`s, whitespace and comments are between `start` and `end`.
     pub fn is_only_parens_between(&self, start: u32, end: u32) -> bool {
         gap_segments(self.all_comments_in_range(start, end), start, end).all(|(from, to)| {

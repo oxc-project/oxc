@@ -698,7 +698,7 @@ The cast still binds to `(d)` in both outputs.
 ## left-edge-paren-comment
 
 - Why: invariant
-- Pin: `tests/fixtures/js/comments/left-edge-paren-comment.js`, `tests/fixtures/js/semicolons/left-edge-paren-comment-asi-guard.js`
+- Pin: `tests/fixtures/js/comments/left-edge-paren-comment.js`, `tests/fixtures/js/semicolons/left-edge-paren-comment-asi-guard.js`, `tests/fixtures/js/comments/function-paren-comment.js`
 - Conformance:
   - `externals/prettier/js/ignore/issue-11077.js`
   - `externals/prettier/js/ignore/issue-14404.js`
@@ -733,6 +733,21 @@ a second pass finds it there, as the source paren it was in is gone.
 A same-line block comment inside source parens the output keeps stays inside them (#kept-paren-comment-position), so `x` keeps it.
 An arrow body's sequence is the exception: its comments print before the parens the arrow prints (`() =>` + break + `/* c */ (a, b)`), as in Prettier.
 A line or an own-line one prints before the parens, or their `(` would end in a comment.
+
+The kept parens of a function are the other exception: every comment in them stays inside, in a block.
+A JSDoc comment types the function from there only: before the `(`, tsc loses its `@param`.
+Prettier does so for a function called in place, and moves the comment out for any other (`.call()`, an operand):
+
+```js
+// input (= ours)
+x = (
+  /** @param {number} a */
+  (a) => a
+).call(null, 1);
+
+// prettier
+x = /** @param {number} a */ ((a) => a).call(null, 1);
+```
 
 One that binds to what follows it (a pure annotation, a type cast, a suppression) stays inside the added parens:
 outside, it applies to the whole of them (`a()` is no longer pure, the suppression is lost on the next pass).
@@ -1038,7 +1053,9 @@ The shapes, each pinned by its fixture:
 - Comments around a module's `with` (`assert`) keep their side of the keyword, and one in its empty `{}` stays inside;
   Prettier moves them before the keyword (`"m" /* c */ with {}`), a line comment past the statement's `;`
   - `tests/fixtures/js/import-attributes/keyword-comments.js`, `tests/fixtures/ts/comments/declaration-head-body.ts`
-- A line comment inside a for-in/for-of head stays before the `)` (the head flushes it); Prettier moves it past the body's `{` and is not a fixpoint there (prettier/prettier#12880)
+- Comments around the `in` / `of` of a for-in/for-of head keep their side and their line
+  - `tests/fixtures/js/comments/for-in-of-operator.js`
+- A line comment behind the right side of a for-in/for-of head stays before the `)` (the head flushes it); Prettier moves it past the body's `{` and is not a fixpoint there (prettier/prettier#12880)
   - `tests/fixtures/js/comments/head-paren-line-comment.js`
 - A blank line between an own-line comment and a following `else` is preserved like any other leading position; Prettier collapses it
   - `tests/fixtures/ts/comments/if.ts`

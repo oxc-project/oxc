@@ -85,8 +85,8 @@ x = // one
   b;
 import a from "a"; // one
 // two
-for (x /* a */ of y // b
-); // c
+for (x of /* a */ // b
+  y); // c
 x = b; // inner
 /* outer */ /* more */
 function g() {
@@ -101,11 +101,11 @@ import a from // one
 "b";
 import * as a from // one
 /* two */ "b";
-for (a of // one
-// two
-b);
-for (a in // one
-/* two */ b);
+for (a // one
+  of // two
+  b);
+for (a // one
+  in /* two */ b);
 
 -------------------
 { printWidth: 100 }
@@ -140,8 +140,8 @@ x = // one
   b;
 import a from "a"; // one
 // two
-for (x /* a */ of y // b
-); // c
+for (x of /* a */ // b
+  y); // c
 x = b; // inner
 /* outer */ /* more */
 function g() {
@@ -156,10 +156,10 @@ import a from // one
 "b";
 import * as a from // one
 /* two */ "b";
-for (a of // one
-// two
-b);
-for (a in // one
-/* two */ b);
+for (a // one
+  of // two
+  b);
+for (a // one
+  in /* two */ b);
 
 ===================== End =====================

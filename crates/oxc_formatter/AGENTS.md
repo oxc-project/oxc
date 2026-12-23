@@ -380,11 +380,11 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   `a // c` + break + `?.b?./* d */[c](e);`, an own-line one before `[` in an optional chain, one around the `.` of `import.meta`,
   one before and one behind the `.` of `import("x").A`, or the `,` of a sequence (`for (a // c` + break + `, /* d */` + break + `b;;) {}`), which only changes its indent
 - A comment kept right behind the `(` of an arrow chain called at once (`(/* c */ (a) => (b) => c)()`) ends that line where the chain breaks,
-  so a second pass prints it before the `(`, not a fixpoint: the chain indents itself inside the parens, behind the comment
+  so a second pass prints the parens as a block, not a fixpoint: the chain indents itself inside the parens, behind the comment
 - A block comment before the `)` of an expression kept in parens in a `for (;;)` slot or a `case` prints outside them (`for (;(x = y /* c */);)`)
 - A blank line before a comment in an argument's dropped parens (`f(a, (` + blank line + `/* c */ b))`) breaks the arguments on the first pass only, not a fixpoint
-- A line comment on the `in` / `of` line of a `for` head (`for (a in // c` + break + `(b || c).d) {}`) moves past the parens on a second pass,
-  and a line-ending block comment after a `<T>` assertion joins the type: not a fixpoint
+- A line-ending block comment after a `<T>` assertion joins the type, not a fixpoint
+- A block comment on the line of a `for` head's `in` / `of` behind a break (`for (a` + break + `/* c */ of b)`) prints behind it
 - A comment between an import's or export's `}` and its `from` prints behind the `from` (`import { a } /* c */ from "a"` -> `import { a } from /* c */ "a"`),
   neither its source side nor Prettier's place (`{ a /* c */ }`)
 - A line comment right behind the `(` of a cast (`/** @type {T} */ (// c` + break + `a.b)()`) drops the cast's parens at some places
@@ -400,8 +400,17 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - A line-ending comment between a JSX `<` and the name (`<A` with `/* c */` + break before the `A`) breaks the attributes on the second pass only, not a fixpoint
 - An own-line or line comment beside another one, not a fixpoint: after a multiline block comment in a kept conditional test (`x = (/* c1` + break + `*/ a ? b : c) // c0` + break + `? d : e`),
   before and behind the `from` of an import, before a `.` in a namespace's name, before the `)!` of an `as` expression
+- A comment ending the line of a function's `(` behind a binary operator (`a || (/** @param {T} b */` + break + `(b) => b)`) prints before the `(`, as for any operand:
+  a JSDoc comment there does not type the function anymore
+- A comment that changes the layout or its side, stable:
+  - a line comment in the empty parameters of a last-argument function stops the hug, unlike in a first argument's (DIVERGENCES.md#first-argument-dangling-comment-hug)
+  - a leading comment gives a `return` / `throw` assignment two pairs of parens (`return (` + break + `// c` + break + `(a = b)` + break + `);`)
+  - a block comment before the `(` of a returned sequence, or between `?.` and an empty `()`, moves into the parens
+  - a block comment behind a mapped type's `:` moves back into the `[...]`
+  - a block comment in `import a = require(/* c */ "a")` breaks its parens
+  - a line comment behind the last `implements` type leaves its line when the heritage breaks
+  - a comment before a call's `!` does not break the member chain, as the same comment without the `!` does
 - A suppression comment ending the line of a JSX chain's `:` (`a ? <b /> : // prettier-ignore` + break + `<d   />`) targets the consequent
-- A suppression line comment does not reach the right side of a `for` head (`for (a of // prettier-ignore` + break + `b(1,2)) {}`)
 - A line comment in an arrow's assignment body parens (`x = () => (a = b // c` + break + `);`) prints outside the kept parens and breaks after `=>` on the first pass only, not a fixpoint (Prettier is stable there):
   the right edge walk stops at that body (`arrow_body_keeps_trailing_comment_inside_parens`), which holds for block comments only
 - The right edge walk (`right_edge_leaf_end`) does not go into a TS `as` / `satisfies` type,

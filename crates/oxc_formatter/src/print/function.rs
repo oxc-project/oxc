@@ -6,11 +6,12 @@ use super::{
     FormatWrite, arrow_function_expression::FunctionCacheMode, block_statement::is_empty_block,
 };
 use crate::{
-    ast_nodes::AstNode,
+    ast_nodes::{AstNode, AstNodes},
     format_args,
     formatter::prelude::*,
     print::semicolon::OptionalSemicolon,
     utils::{
+        expression::write_function_in_kept_parens,
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, format_content_hiding_comments_after,
         },
@@ -27,7 +28,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Function<'a>> {
     }
 
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        FormatFunction::new(self).fmt(f);
+        let content = FormatFunction::new(self);
+        write_function_in_kept_parens(&AstNodes::Function(self), &content, f);
     }
 }
 
