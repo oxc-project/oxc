@@ -237,3 +237,58 @@ impl Rows<'_> {
         Some(left)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Source;
+
+    #[test]
+    fn matches_parser_including_spans_and_ids() {
+        let arena = Allocator::default();
+        for source in [
+            "[env.mode, a + b * c, true, 'prod']",
+            " [[], [false, [null, 0]], 'π', ] ",
+            "α.β.gamma && (a || b)",
+            "a ** b ** c - d - e",
+            "x /* comment */ === 42",
+            "((a + b) * c)",
+        ] {
+            let template = FlatExpression::try_parse(source, &arena).unwrap();
+            let expected_ids = NodeIdCounter::with_start_in(17, &arena);
+            let actual_ids = NodeIdCounter::with_start_in(17, &arena);
+            for _ in 0..2 {
+                let expected = Source::from_str(source, SourceType::default(), &arena)
+                    .parse_expression_with_node_ids(expected_ids)
+                    .unwrap();
+                let actual = template.instantiate(&arena, actual_ids);
+                assert_eq!(format!("{actual:?}"), format!("{expected:?}"), "{source}");
+                assert_eq!(actual_ids.get(), expected_ids.get());
+            }
+        }
+    }
+
+    #[test]
+    fn falls_back_without_partial_results() {
+        let arena = Allocator::default();
+        for source in [
+            "",
+            "a +",
+            "a()",
+            "[,]",
+            "1e2",
+            "a >> b",
+            "a ?? b",
+            r"'a\nb'",
+            r"a.\u0062",
+            "a.b?.c",
+            "({x: 0})",
+            "a; b",
+        ] {
+            assert!(FlatExpression::try_parse(source, &arena).is_none(), "{source}");
+        }
+        let deep = format!("{}a{}", "(".repeat(40), ")".repeat(40));
+        assert!(FlatExpression::try_parse(&deep, &arena).is_none());
+        assert!(FlatExpression::try_parse(&"a+".repeat(300), &arena).is_none());
+    }
+}
