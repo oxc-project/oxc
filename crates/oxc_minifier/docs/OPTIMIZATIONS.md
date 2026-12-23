@@ -267,11 +267,10 @@ arrows keep the same ordering restrictions as `var` function expressions.
 
 ### Inlining functions with multiple calls
 
-[`inline_call`](../src/peephole/inline_call/mod.rs) considers local function declarations, arrows and anonymous
-function expressions with one return expression. Each parameter must be read
-exactly once, in order, before an operation can throw, run user code or skip an
-argument. For example, `x & ~y` reads both arguments before applying `~`, while
-`~x & y` could throw before the second argument runs.
+[`inline_call`](../src/peephole/inline_call/mod.rs) considers local function
+declarations, arrows and anonymous function expressions. Normalization previews
+calls before the first rewrite. Each compression pass validates the binding and
+checks that the function is initialized at the call site.
 
 ```javascript
 // Before
@@ -284,19 +283,28 @@ use(remove(a(), b()), remove(c(), d()));
 use(a() & ~b(), c() & ~d());
 ```
 
-Argument bytes appear once on each side of the estimate. The inliner compares
-the remaining operators, literals, parentheses and required spaces with the
-call syntax, assuming one-byte mangled names. It can inline a call that shrinks
-even if the function escapes. If every reference is an eligible call and unused
-bindings can be removed, the remaining calls can grow by less than the size of the
-declaration in total.
+**When is it smaller?**
+The [cost estimate](../src/peephole/inline_call/cost.rs) accounts for both the
+call and the function declaration. In the example, each argument appears once
+on each side. The one-byte function name, parentheses and comma in `f(x,y)`
+cost four bytes. The two operators in `x&~y` cost two. Other calls may need
+parentheses, spaces or extra copies of an argument. A call that shrinks can
+be rewritten even if the function escapes.
+Larger replacements require every reference to be accounted for. Their total
+growth must be smaller than the declaration that can then be removed.
 
-Normalization estimates the cost before the first compression pass. The
-compressor checks binding stability and initialization order before rewriting
-calls. It can reconsider a helper when folding shortens its body. Captures,
-repeated parameter reads, spreads and optional calls are outside this pass.
-In sloppy scopes, operations that can invoke user code keep the helper frame
-because a getter or coercion can observe it through `Function.caller`.
+**When is substitution safe?** [Analysis](../src/peephole/inline_call/analysis.rs)
+records reads in evaluation order and where the body can first throw, run user
+code or skip a read. In `x & ~y`, both arguments run before `~`. In `~x & y`,
+coercing `x` could throw before the second argument runs.
+[Argument planning](../src/peephole/inline_call/arguments.rs) checks each call
+for stable values that can move or repeat, preserves unused argument effects
+and verifies that captured names still resolve to the same bindings.
+[Substitution](../src/peephole/inline_call/substitute.rs) moves the original
+argument on its last use and creates fresh references for copied reads.
+
+In sloppy scopes, a getter or coercion can observe the helper frame through
+`Function.caller`, limiting which bodies can be substituted.
 
 ### Switch Statement Optimization
 

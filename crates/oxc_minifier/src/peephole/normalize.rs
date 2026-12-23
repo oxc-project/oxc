@@ -178,6 +178,12 @@ impl<'a> Traverse<'a> for Normalize {
                 InlineFunction::preview_call(call, ctx);
                 None
             }
+            Expression::ChainExpression(chain) => {
+                if let ChainElement::CallExpression(call) = &chain.expression {
+                    InlineFunction::preview_call(call, ctx);
+                }
+                None
+            }
             Expression::Identifier(ident) => Self::try_compress_identifier(ident, ctx),
             Expression::UnaryExpression(e) if e.operator.is_void() => {
                 Self::fold_void_ident(e, ctx);
