@@ -273,6 +273,16 @@ function key(x) { return `key-${x}`; }
 use(key(a), key(b));
 function chain(x) { return x?.value; }
 use(chain(a), chain(b));
+export function visit(a,b,c) {
+    function attempt(x) { try { c(x); } catch {} }
+    attempt(a);
+    attempt(b);
+}
+export function repeat(a,b,c) {
+    function loop(x) { while(x--) c(x); }
+    loop(a);
+    loop(b);
+}
 export function square(a,b) {
     function mul(x) { return x*x; }
     return [mul(a()),mul(b())];

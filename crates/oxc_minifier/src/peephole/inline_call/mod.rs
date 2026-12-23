@@ -1,12 +1,13 @@
 //! Multi-use helper inlining. Normalize previews calls before any replacements.
 //! Each peephole pass validates declarations and revisits calls in source order.
 //! A site can shrink on its own, or share the saving from removing a declaration
-//! if every read was priced. Temporary promotion also changes the caller's
-//! statement list, so it needs a separate check.
+//! if every read was priced. Statement lifting and temporary promotion need
+//! separate checks because they also change the caller's statement list.
 
 mod analysis;
 mod arguments;
 mod cost;
+mod statements;
 mod substitute;
 mod temporaries;
 
@@ -40,6 +41,7 @@ const _: () = assert!(MAX_NODES <= u16::BITS as usize);
 enum Source<'a> {
     Global(Ident<'a>),
     Argument(usize),
+    ArgumentTarget(usize, Access),
     Capture(SymbolId, Access),
 }
 
@@ -157,6 +159,7 @@ impl<'a> InlineFunction<'a> {
             return;
         }
 
+        let mut blocks = ArenaHashMap::new_in(ctx.allocator());
         let mut callers = Callers::new_in(ctx.allocator());
         let mut conflicts = ArenaHashSet::new_in(ctx.allocator());
         for stmt in &*stmts {
@@ -175,6 +178,15 @@ impl<'a> InlineFunction<'a> {
                         {
                             conflicts.insert(symbol);
                         }
+                    }
+                    if VALIDATE
+                        && ctx.parent().is_function_body()
+                        && ctx.current_scope_flags().is_strict_mode()
+                        && ctx.options().unused != CompressOptionsUnused::Keep
+                        && let Some(block) =
+                            statements::Block::analyze(id.symbol_id(), &f.params, body, ctx)
+                    {
+                        blocks.insert(id.symbol_id(), block);
                     }
                 }
                 Statement::VariableDeclaration(decl) if !decl.kind.is_using() => {
@@ -201,6 +213,9 @@ impl<'a> InlineFunction<'a> {
                 }
                 _ => {}
             }
+        }
+        if !blocks.is_empty() {
+            statements::inline(stmts, blocks, ctx);
         }
         if !conflicts.is_empty() {
             Self::resolve_shadowing(stmts, &conflicts, ctx);

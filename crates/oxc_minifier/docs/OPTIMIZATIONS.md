@@ -303,12 +303,18 @@ and verifies that captured names still resolve to the same bindings.
 [Substitution](../src/peephole/inline_call/substitute.rs) moves the original
 argument on its last use and creates fresh references for copied reads.
 
-In a strict caller, [temporary variables](../src/peephole/inline_call/temporaries.rs)
-let calls such as `square(next())` evaluate `next()` once before two reads.
-The inliner prices the assignments and shared slots across all sites and
-requires a removable helper declaration.
+Two rewrites also need the enclosing statement list.
 
-In sloppy scopes, a getter or coercion can observe the helper frame through
+- [Temporary variables](../src/peephole/inline_call/temporaries.rs) let calls
+  such as `square(next())` evaluate `next()` once before two reads. The inliner
+  prices the assignments and shared slots across all sites in the caller.
+- [Statement inlining](../src/peephole/inline_call/statements.rs) handles small
+  control-flow bodies, including a guard that throws. It can lift a call from
+  an unconditional prefix of an expression, preserving earlier effects and
+  whether the caller uses the result.
+
+Both rewrites require a strict caller and removable helper declaration. In
+sloppy scopes, a getter or coercion can observe the helper frame through
 `Function.caller`, limiting which bodies can be substituted.
 
 ### Switch Statement Optimization

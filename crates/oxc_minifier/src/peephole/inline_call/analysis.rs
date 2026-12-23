@@ -15,10 +15,18 @@ use super::{
 };
 use crate::TraverseCtx;
 
+#[derive(Clone, Copy)]
+pub(super) enum Context {
+    Expression,
+    Statement,
+    ReusedParameter(SymbolId),
+}
+
 pub(super) struct Analysis<'b, 'a> {
     pub(super) reads: [Operand<'a>; MAX_NODES],
     pub(super) arguments: usize,
     function: SymbolId,
+    pub(super) context: Context,
     pub(super) eager: usize,
     pub(super) nodes: usize,
     strict: bool,
@@ -39,6 +47,7 @@ impl<'b, 'a> Analysis<'b, 'a> {
             eager: MAX_NODES,
             arguments: 0,
             function,
+            context: Context::Expression,
             nodes: 0,
             syntax: 0,
             next: 0,
@@ -87,6 +96,9 @@ impl<'b, 'a> Analysis<'b, 'a> {
     }
 
     fn parameter_index(&self, symbol: SymbolId) -> Option<usize> {
+        if let Context::ReusedParameter(local) = self.context {
+            return (symbol == local).then_some(0);
+        }
         if let Some(rest) = &self.params.rest
             && let BindingPattern::BindingIdentifier(id) = &rest.rest.argument
             && id.symbol_id() == symbol
@@ -120,7 +132,15 @@ impl<'b, 'a> Analysis<'b, 'a> {
             _ => return None,
         };
         let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
-        let source = self.capture(symbol, access, ctx)?;
+        let source = if matches!(self.context, Context::Statement)
+            && access != Access::MemberWrite
+            && let Some(index) = self.parameter_index(symbol)
+        {
+            // Statement sites must prove the argument binding is disposable.
+            Source::ArgumentTarget(index, access)
+        } else {
+            self.capture(symbol, access, ctx)?
+        };
         self.reads[self.next] =
             Operand { source, parent: Precedence::Lowest, adjacent: Adjacent::None, copy: false };
         self.next += 1;
