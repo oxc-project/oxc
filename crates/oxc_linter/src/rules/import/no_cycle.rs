@@ -5,7 +5,7 @@ use std::{
 };
 
 use cow_utils::CowUtils;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -170,9 +170,9 @@ impl Rule for NoCycle {
         let direct_imports = module_record.sorted_loaded_modules();
 
         let mut stack = Vec::new();
-        let mut traversed = FxHashSet::default();
+        let mut traversed = FxHashMap::default();
         // Skip imports outside this file's SCC: they cannot lead back to it. Not under `maxDepth`,
-        // where the visitor ends the whole walk at the depth limit, so pruning could change results.
+        // where the walks are depth-bounded and shallow, so the pruning saves little.
         let component = component.filter(|_| unbounded);
         for (key, weak_module_record) in direct_imports.iter() {
             let loaded_module_record = weak_module_record.upgrade().unwrap();
@@ -193,8 +193,14 @@ impl Rule for NoCycle {
                 continue;
             }
 
+            // `u32::MAX` marks the walk as unlimited. Besides never cutting it off, that keeps
+            // the visitor's visit-once semantics, which bounded walks trade away to find every
+            // cycle inside the limit.
+            let walk_depth_limit =
+                if unbounded { u32::MAX } else { self.max_depth.saturating_sub(1) };
+
             let visitor_result = ModuleGraphVisitorBuilder::default()
-                .max_depth(self.max_depth.saturating_sub(1))
+                .max_depth(walk_depth_limit)
                 .reuse_traversed(traversed)
                 .filter(|(key, val), parent| {
                     !component.is_some_and(|component| component.excludes_module(val))
@@ -586,5 +592,57 @@ export const name = 'a';",
         .change_rule_path("cycles/issue_21252/a.js")
         .with_import_plugin(true)
         .with_snapshot_suffix("issue_21252")
+        .test_and_snapshot();
+}
+
+#[test]
+fn test_issue_32088_max_depth_cuts_only_the_deep_branch() {
+    use serde_json::json;
+
+    use crate::tester::Tester;
+
+    // `./b.js` imports `./c.js` before `./z.js`. The depth limit must cut only the `./c.js`
+    // branch, not end the walk before `./z.js` closes the depth-1 cycle back to this file.
+    let pass = vec![(
+        r"import { m1 } from './m1.js';
+
+export const r = () => m1;",
+        Some(json!([{"maxDepth": 1}])),
+    )];
+    let fail = vec![(
+        r"import { b } from './b.js';
+
+export const z = () => b;",
+        Some(json!([{"maxDepth": 1}])),
+    )];
+
+    Tester::new(NoCycle::NAME, NoCycle::PLUGIN, pass, fail)
+        .change_rule_path("cycles/issue_32088/z.js")
+        .with_import_plugin(true)
+        .with_snapshot_suffix("issue_32088_depth_one")
+        .test_and_snapshot();
+}
+
+#[test]
+fn test_issue_32088_max_depth_revisits_module_at_smaller_depth() {
+    use serde_json::json;
+
+    use crate::tester::Tester;
+
+    // The walk from `./m1.js` reaches `./x.js` at the depth limit via `./p.js` first, without
+    // expanding it, then reaches it again via `./s.js` at a smaller depth. Only expanding it
+    // again finds `./r.js` within `maxDepth: 3`.
+    let pass: Vec<(&str, Option<serde_json::Value>)> = vec![];
+    let fail = vec![(
+        r"import { m1 } from './m1.js';
+
+export const r = () => m1;",
+        Some(json!([{"maxDepth": 3}])),
+    )];
+
+    Tester::new(NoCycle::NAME, NoCycle::PLUGIN, pass, fail)
+        .change_rule_path("cycles/issue_32088/r.js")
+        .with_import_plugin(true)
+        .with_snapshot_suffix("issue_32088_smaller_depth")
         .test_and_snapshot();
 }
