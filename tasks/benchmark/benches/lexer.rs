@@ -188,7 +188,7 @@ impl<'a> Visit<'a> for SourceCleaner<'a> {
     }
 
     fn visit_jsx_text(&mut self, jsx_text: &JSXText<'a>) {
-        let span = jsx_text.span;
+        let span = *jsx_text.span;
         let text = span.source_text(self.source_text);
         let text = convert_to_string(&text.cow_replace('\n', " "));
         self.replace(span, text);
