@@ -220,7 +220,7 @@ fn write_staged(
     sig_kinds: &mut [MaybeUninit<u8>],
     cpu: impl CpuSimd,
 ) -> usize {
-    // 8 slots are written at a time.
+    // Slots are written 8 at a time.
     assert!(count + 8 <= spans.len().min(sig_kinds.len()));
     // Trivia fills up the last group, so that it's like the others.
     stage.kinds[count..][..64].fill(tk!(Whitespace));
@@ -229,30 +229,63 @@ fn write_staged(
     let (spans, sig_kinds) = (spans.as_mut_ptr(), sig_kinds.as_mut_ptr().cast::<u8>());
 
     let mut written = 0;
+    // Writing 16 at a time is faster on AVX2, and slower in WebAssembly.
+    let step = if matches!(DynCpu::from(cpu), DynCpu::Avx2(_)) { 16 } else { 8 };
     for (g, group) in groups.iter().enumerate() {
         let mut keep = !hits64(group, &NOT_OUTPUT, [], cpu);
         // The last group may have only a few tokens, which are all there are in a short source.
-        for i in (0..(count - 64 * g).min(64)).step_by(8) {
-            let mask = (keep & 0xff) as usize;
-            keep >>= 8;
-            let (low, high) = (mask & 0xf, mask >> 4);
-            let low_count = count4(low, cpu);
+        for i in (0..(count - 64 * g).min(64)).step_by(step) {
             // SAFETY: all the tokens from count on are trivia, so at most count tokens are written
-            // before these 8, and there are 8 slots more. The groups are in the first 64 *
-            // STAGE_BLOCKS slots of the stage, and it has 64 more, so 12 starts can be read.
+            // before each 8, and there are 8 slots more. The groups are in the first 64 *
+            // STAGE_BLOCKS slots of the stage, and it has 64 more, so 20 starts can be read.
             unsafe {
-                let starts = starts.add(64 * g + i);
-                let spans = spans.add(written);
-                write_spans(starts, low, base, spans, cpu);
-                write_spans(starts.add(4), high, base, spans.add(low_count), cpu);
-                let kinds = Vec128::load_low_unaligned(group.as_ptr().add(i), cpu);
-                let kinds = kinds.shuffle_u8s(KEPT_KINDS[mask].read(cpu));
-                kinds.store_low_unaligned(sig_kinds.add(written));
+                let (starts, group) = (starts.add(64 * g + i), group.as_ptr().add(i));
+                let (spans, sig_kinds) = (spans.add(written), sig_kinds.add(written));
+                let mut kept = write_8(starts, group, keep as u8, base, spans, sig_kinds, cpu);
+                if step == 16 {
+                    let (starts, group, keep) = (starts.add(8), group.add(8), (keep >> 8) as u8);
+                    let (spans, sig_kinds) = (spans.add(kept), sig_kinds.add(kept));
+                    kept += write_8(starts, group, keep, base, spans, sig_kinds, cpu);
+                }
+                written += kept;
             }
-            written += low_count + count4(high, cpu);
+            keep >>= step;
         }
     }
     written
+}
+
+/// Write those of 8 staged tokens whose bit is set in `mask`. Returns how many.
+///
+/// # SAFETY
+///
+/// `starts` must be valid for reading 12 `u16`s, `kinds` for reading 8 bytes, and `spans` and
+/// `sig_kinds` for writing 8 elements.
+#[cpu_multiversion]
+#[inline(always)]
+unsafe fn write_8(
+    starts: *const u16,
+    kinds: *const u8,
+    mask: u8,
+    base: u32,
+    spans: *mut MaybeUninit<Span>,
+    sig_kinds: *mut u8,
+    cpu: impl CpuSimd,
+) -> usize {
+    let mask = mask as usize;
+    let (low, high) = (mask & 0xf, mask >> 4);
+    let low_count = count4(low, cpu);
+    // SAFETY: the caller guarantees it.
+    unsafe {
+        write_spans(starts, low, base, spans, cpu);
+        write_spans(starts.add(4), high, base, spans.add(low_count), cpu);
+        let kinds = Vec128::load_low_unaligned(kinds, cpu);
+        kinds.shuffle_u8s(KEPT_KINDS[mask].read(cpu)).store_low_unaligned(sig_kinds);
+    }
+    match DynCpu::from(cpu) {
+        DynCpu::Avx2(_) => mask.count_ones() as usize,
+        _ => low_count + count4(high, cpu),
+    }
 }
 
 /// Write the spans of those of the 4 tokens at `starts` whose bit is set in `mask`.
