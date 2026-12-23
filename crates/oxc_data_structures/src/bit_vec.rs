@@ -4,42 +4,55 @@
 /// Get the bit position of the `rank`th (0-indexed) 1 bit in `word`. `rank` must be less than
 /// `word.count_ones()`.
 ///
-/// This implementation uses a combination of binary search and popcount similarly described in
-/// [González et al. (2005)][gonzalez2005]. The described algorithm used bytewise search for the
-/// final block since popcount then (in 2005) relied on tables, as popcount was not yet supported by
-/// consumer-grade hardware until 2008.
+/// This implementation is based on Algorithm 2 (selection in a word) described by [Vigna
+/// (2008)][vigna2008] and Meta's [folly][folly]'s implementation of it. While it requires a
+/// precomputed lookup table, it performs the operation in constant time, unlike other options. This
+/// is especially useful for architectures that don't have native POPCNT.
 ///
-/// A different algorithm described by [Vigna (2008)][vigna2008] and implemented in Meta's
-/// [folly][folly] and [bsuccint-rs][bsuccint-rs] would do the equivalent in constant time, but
-/// requires a precomputed lookup table.
+/// This could also be improved by using `arch::_pdep_u64(1u64 << rank, word).trailing_zeros()` when
+/// `target_arch = "x86_64"` and `target_feature = "bmi2"`.
 ///
-/// This could also be improved by using `arch::_pdep_u64(1u64 << rank, n).trailing_zeros()` when
-/// `target_arch = "x86_64"`, `target_feature = "bmi2"`.
-///
-/// [gonzalez2005]: https://users.dcc.uchile.cl/~gnavarro/ps/wea05.pdf
-/// [vigna2008]: https://vigna.di.unimi.it/ftp/papers/Broadword.pdf
+/// [vigna2008]: https://doi.org/10.1007/978-3-540-68552-4_12
 /// [folly]: https://github.com/meta/folly/blob/v2026.12.07.00/folly/compression/Select64.h#L69
-/// [bsuccint-rs]: https://github.com/beling/bsuccinct-rs/blob/10a057eec2663d83a32972781a6f4da740d2646e/bitm/src/rank_select/select.rs#L130
 #[inline]
-pub fn select_in_word(mut word: u64, mut rank: u32) -> u32 {
+pub fn select_in_word(word: u64, rank: u32) -> u32 {
+    const ONES_STEP_4: u64 = 0x1111_1111_1111_1111;
+    const ONES_STEP_8: u64 = 0x0101_0101_0101_0101;
+    const MSBS_STEP_8: u64 = 0x80 * ONES_STEP_8;
+    /// If `0 <= byte < 256` and `0 <= rank < 8`, `SELECT_IN_BYTE[256 * rank + byte]` is the index of
+    /// the `rank`-th (0-indexed) set bit in the binary representation of `byte`, or 8.
+    const SELECT_IN_BYTE: [u8; 2048] = {
+        let mut table = [8; 2048];
+        let mut byte = 0;
+        while byte < 256 {
+            let mut rank = 0;
+            let mut bit = 0;
+            while bit < 8 {
+                if byte & (1 << bit) != 0 {
+                    table[rank * 256 + byte] = bit;
+                    rank += 1;
+                }
+                bit += 1;
+            }
+            byte += 1;
+        }
+        table
+    };
+
     debug_assert!(rank < word.count_ones());
 
-    let mut pos = 0;
-    // Narrow down to the half of the word which contains the target bit; log_2(64) = 6 comparisons
-    for width in [32, 16, 8, 4, 2, 1] {
-        // As noted in González et al. (2005), this is equivalent to the precomputed table:
-        // R_p[S,i] = popcount(S & (2^i - 1)).
-        let lower_half = word & ((1u64 << width) - 1);
-        let ones_in_lower_half = lower_half.count_ones();
-        if rank >= ones_in_lower_half {
-            rank -= ones_in_lower_half;
-            word >>= width;
-            pos += width;
-        } else {
-            word = lower_half;
-        }
-    }
-    pos
+    let mut sums = word - ((word & (0xA * ONES_STEP_4)) >> 1);
+    sums = (sums & (0x3 * ONES_STEP_4)) + ((sums >> 2) & (0x3 * ONES_STEP_4));
+    sums = (sums + (sums >> 4)) & (0xF * ONES_STEP_8);
+    let byte_sums = sums.wrapping_mul(ONES_STEP_8);
+
+    let step_8 = u64::from(rank) * ONES_STEP_8;
+    let geq_step_8 = ((step_8 | MSBS_STEP_8).wrapping_sub(byte_sums)) & MSBS_STEP_8;
+    let place = geq_step_8.count_ones() * 8;
+    let byte_rank = u64::from(rank) - (((byte_sums << 8) >> place) & 0xFF);
+
+    place
+        + u32::from(SELECT_IN_BYTE[((((word >> place) & 0xFF) | (byte_rank << 8)) & 2047) as usize])
 }
 
 /// Number of bits in each word of a [`BitVec`].
