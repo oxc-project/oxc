@@ -291,3 +291,23 @@ fn generated_walkers_resolve_moved_children_with_their_original_owner() {
     assert_eq!(name(&program.body[1]), "updated");
     assert_eq!(name(&cloned.body[1]), "two");
 }
+
+#[test]
+fn contextual_spans_follow_moved_and_cloned_nodes() {
+    use oxc_allocator::CloneIn;
+    use oxc_ast::ast::Statement;
+    use oxc_span::{GetSpan, GetSpanMut, Span};
+
+    let origin = Allocator::default();
+    let destination = Allocator::default();
+    let mut program = Source::from_str("[x];", SourceType::mjs(), &origin).parse().program;
+    let cloned = program.clone_in(&destination);
+    let rows = cloned.row_context();
+    let Statement::ExpressionStatement(stmt) = &mut program.body[0] else { panic!() };
+    let expression = &mut rows.write(stmt).expression;
+    assert_eq!(expression.span_in(rows), Span::new(0, 3));
+    *expression.span_mut_in(rows) = Span::new(1, 2);
+    assert_eq!(expression.span(), Span::new(1, 2));
+    let Statement::ExpressionStatement(stmt) = &cloned.body[0] else { panic!() };
+    assert_eq!(rows.read(stmt).expression.span_in(rows), Span::new(0, 3));
+}

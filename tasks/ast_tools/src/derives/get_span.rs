@@ -1,7 +1,7 @@
 //! Derive for `GetSpan` trait.
 
 use proc_macro2::TokenStream;
-use quote::quote;
+use quote::{format_ident, quote};
 use syn::Ident;
 
 use crate::{
@@ -160,15 +160,23 @@ fn derive_struct(
 ) -> TokenStream {
     let ty = struct_def.ty_anon(schema);
 
-    let result_expr = if let Some(field_index) = struct_def.span.span_field_index {
-        let field_ident = struct_def.fields[field_index].ident();
+    let field = struct_def.span.span_field_index.map(|i| &struct_def.fields[i]).or_else(|| {
+        struct_def
+            .fields
+            .iter()
+            .find(|field| field.name() == "span" && field.type_def(schema).is_row())
+    });
+    let mut contextual = quote! {};
+    let result_expr = if let Some(field) = field {
+        let field_ident = field.ident();
+        let in_method = format_ident!("{method_ident}_in");
+        contextual = quote! {
+            #[inline]
+            fn #in_method(#self_ty, rows: oxc_allocator::RowContext<'_>) -> #result_ty {
+                #trait_ident::#in_method(#reference self.#field_ident, rows)
+            }
+        };
         &quote!( #trait_ident::#method_ident(#reference self.#field_ident) )
-    } else if struct_def
-        .fields
-        .iter()
-        .any(|field| field.name() == "span" && field.type_def(schema).is_row())
-    {
-        &quote!( #trait_ident::#method_ident(#reference *self.span) )
     } else {
         result_expr
     };
@@ -179,6 +187,7 @@ fn derive_struct(
             fn #method_ident(#self_ty) -> #result_ty {
                 #result_expr
             }
+            #contextual
         }
     }
 }
@@ -195,6 +204,11 @@ fn derive_enum(
 ) -> TokenStream {
     let ty = enum_def.ty_anon(schema);
 
+    let in_method = format_ident!("{method_ident}_in");
+    let contextual = enum_def.all_variants(schema).map(|variant| {
+        let name = variant.ident();
+        quote!(Self::#name(it) => #trait_ident::#in_method(it, rows))
+    });
     let matches = enum_def.all_variants(schema).map(|variant| {
         let variant_ident = variant.ident();
         let variant_type = variant.field_type(schema).unwrap();
@@ -210,6 +224,12 @@ fn derive_enum(
             fn #method_ident(#self_ty) -> #result_ty {
                 match self {
                     #(#matches),*
+                }
+            }
+
+            fn #in_method(#self_ty, rows: oxc_allocator::RowContext<'_>) -> #result_ty {
+                match self {
+                    #(#contextual),*
                 }
             }
         }
