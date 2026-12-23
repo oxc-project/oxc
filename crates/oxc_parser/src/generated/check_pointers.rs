@@ -2235,6 +2235,7 @@ impl CheckPointers for Term<'_> {
             Self::LookAroundAssertion(it) => it.check_pointers(checker),
             Self::Quantifier(it) => it.check_pointers(checker),
             Self::Character(it) => it.check_pointers(checker),
+            Self::Dot(it) => it.check_pointers(checker),
             Self::CharacterClassEscape(it) => it.check_pointers(checker),
             Self::UnicodePropertyEscape(it) => it.check_pointers(checker),
             Self::CharacterClass(it) => it.check_pointers(checker),
@@ -2242,7 +2243,6 @@ impl CheckPointers for Term<'_> {
             Self::IgnoreGroup(it) => it.check_pointers(checker),
             Self::IndexedReference(it) => it.check_pointers(checker),
             Self::NamedReference(it) => it.check_pointers(checker),
-            Self::Dot(_) => {}
         }
     }
 }
@@ -2282,6 +2282,11 @@ impl CheckPointers for UnicodePropertyEscape<'_> {
         self.name.check_pointers(checker);
         self.value.check_pointers(checker);
     }
+}
+
+#[cfg(feature = "regular_expression")]
+impl CheckPointers for Dot {
+    fn check_pointers(&self, _checker: &PointerChecker) {}
 }
 
 #[cfg(feature = "regular_expression")]

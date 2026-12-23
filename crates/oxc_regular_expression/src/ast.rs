@@ -44,7 +44,7 @@ pub enum Term<'a> {
     Quantifier(ArenaRow<'a, Quantifier<'a>>) = 2,
     // Atom, ExtendedAtom
     Character(ArenaRow<'a, Character>) = 3,
-    Dot(Dot) = 4,
+    Dot(ArenaRow<'a, Dot>) = 4,
     CharacterClassEscape(ArenaRow<'a, CharacterClassEscape>) = 5,
     UnicodePropertyEscape(ArenaRow<'a, UnicodePropertyEscape<'a>>) = 6,
     CharacterClass(ArenaRow<'a, CharacterClass<'a>>) = 7,

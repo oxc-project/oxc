@@ -419,9 +419,10 @@ impl<'a> PatternParser<'a> {
 
         // .
         if self.reader.eat('.') {
-            return Ok(Some(ast::Term::Dot(ast::Dot {
-                span: self.span_factory.create(span_start, self.reader.offset()),
-            })));
+            return Ok(Some(ast::Term::Dot(ArenaRow::new_in(
+                ast::Dot { span: self.span_factory.create(span_start, self.reader.offset()) },
+                self,
+            ))));
         }
 
         // \ AtomEscape[?UnicodeMode, ?NamedCaptureGroups]
@@ -490,9 +491,10 @@ impl<'a> PatternParser<'a> {
 
         // .
         if self.reader.eat('.') {
-            return Ok(Some(ast::Term::Dot(ast::Dot {
-                span: self.span_factory.create(span_start, self.reader.offset()),
-            })));
+            return Ok(Some(ast::Term::Dot(ArenaRow::new_in(
+                ast::Dot { span: self.span_factory.create(span_start, self.reader.offset()) },
+                self,
+            ))));
         }
 
         if self.reader.eat('\\') {
