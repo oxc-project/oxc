@@ -114,6 +114,7 @@ use oxc_syntax::{
 use oxc_traverse::BoundIdentifier;
 
 use crate::{
+    common::var_declarations::VarDeclarationsStore,
     context::TraverseCtx,
     utils::ast_builder::{
         create_assignment, create_class_constructor_with_params, create_super_call,
@@ -482,10 +483,19 @@ impl<'a> ClassProperties<'a> {
         super_func_scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        // Add `"use strict"` directive if outer scope is not strict mode
-        // TODO: This should be parent scope if insert `_super` function as expression before class expression.
-        let outer_scope_id = ctx.current_block_scope_id();
-        let directives = if ctx.scoping().scope_flags(outer_scope_id).is_strict_mode() {
+        // Add `"use strict"` directive if outer scope is not strict mode.
+        // Check the nearest function or top level scope, skipping scopes of any classes in between.
+        // They're strict mode, but if this class is in a static property or computed key of
+        // another class, `_super` is later moved out of that class.
+        let is_outer_scope_strict = ctx
+            .scoping()
+            .scope_ancestors(super_func_scope_id)
+            .skip(1)
+            .map(|scope_id| ctx.scoping().scope_flags(scope_id))
+            .find(|flags| flags.is_var())
+            .unwrap()
+            .is_strict_mode();
+        let directives = if is_outer_scope_strict {
             ArenaVec::new_in(ctx)
         } else {
             ArenaVec::from_value_in(Directive::new_use_strict(ctx), ctx)
@@ -600,8 +610,10 @@ impl<'a, 'ctx> ConstructorParamsSuperReplacer<'a, 'ctx> {
         let super_binding = self.super_binding.unwrap();
         let insert_location = InstanceInitsInsertLocation::SuperFnOutsideClass(super_binding);
 
-        // Create scope for `_super` function
-        let outer_scope_id = self.ctx.current_block_scope_id();
+        // Create scope for `_super` function.
+        // The function is inserted beside the class, so its parent is the scope containing the class.
+        let class_scope_id = self.ctx.current_scope_id();
+        let outer_scope_id = self.ctx.scoping().scope_parent_id(class_scope_id).unwrap();
         let super_func_scope_id = self.ctx.scoping_mut().add_scope(
             Some(outer_scope_id),
             NodeId::DUMMY,
@@ -682,7 +694,7 @@ impl<'a> ConstructorParamsSuperReplacer<'a, '_> {
         let super_binding = self.super_binding.get_or_insert_with(|| {
             self.ctx.generate_uid(
                 "super",
-                self.ctx.current_block_scope_id(),
+                VarDeclarationsStore::block_scope_id(self.ctx),
                 SymbolFlags::BlockScopedVariable,
             )
         });

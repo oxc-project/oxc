@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 461/520
+Passed: 462/521
 
 # All Passed:
 * babel-plugin-transform-class-static-block
@@ -36,7 +36,7 @@ after transform: SymbolId(1) "C"
 rebuilt        : SymbolId(3) "C"
 
 
-# babel-plugin-transform-class-properties (43/47)
+# babel-plugin-transform-class-properties (44/48)
 * private-field-resolve-to-method/input.js
 x Output mismatch
 
