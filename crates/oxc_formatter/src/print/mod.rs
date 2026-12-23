@@ -118,7 +118,7 @@ use self::{
     program::FormatStatementsWithImports,
     semicolon::{
         FormatContentWithSemicolon, OptionalSemicolon, right_edge_leaf_end,
-        write_trailing_comments_inside_parens,
+        write_comments_inside_source_parens, write_trailing_comments_inside_parens,
     },
     type_parameters::{FormatTSTypeParameters, FormatTSTypeParametersOptions},
 };
@@ -590,7 +590,15 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AwaitExpression<'a>> {
                 _ => None,
             });
 
-        let indented = format_with(|f| write!(f, [soft_block_indent(&format_inner)]));
+        let indented = format_with(|f| {
+            write!(
+                f,
+                [soft_block_indent(&format_with(|f| {
+                    write!(f, format_inner);
+                    write_comments_inside_source_parens(self.span, self.parent(), f);
+                }))]
+            );
+        });
 
         // Group unless the enclosing `await`'s argument starts with this expression,
         // to avoid printing `await (await` on one line.

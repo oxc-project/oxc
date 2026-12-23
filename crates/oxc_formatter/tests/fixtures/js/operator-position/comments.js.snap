@@ -32,6 +32,15 @@ v = aaaaaaaaaaaaaaaaaaaaaa && bbbbbbbbbbbbbbbbbbbbbbbb &&
 // own line after blank
 cccccccccccccccccccccccccc;
 
+// A line comment behind an operand breaks the expression, with `start` too.
+u = a // one
+  || b // two
+  || c; // three
+t += (
+  + 1 // one
+  + 1 // two
+);
+
 ==================== Output ====================
 ---------------------------------------------------------
 { experimentalOperatorPosition: "start", printWidth: 80 }
@@ -75,6 +84,15 @@ v =
   // own line after blank
   && cccccccccccccccccccccccccc;
 
+// A line comment behind an operand breaks the expression, with `start` too.
+u =
+  a // one
+  || b // two
+  || c; // three
+t +=
+  +1 // one
+  + 1; // two
+
 ----------------------------------------------------------
 { experimentalOperatorPosition: "start", printWidth: 100 }
 ----------------------------------------------------------
@@ -114,6 +132,15 @@ v =
   && bbbbbbbbbbbbbbbbbbbbbbbb
   // own line after blank
   && cccccccccccccccccccccccccc;
+
+// A line comment behind an operand breaks the expression, with `start` too.
+u =
+  a // one
+  || b // two
+  || c; // three
+t +=
+  +1 // one
+  + 1; // two
 
 -------------------------------------------------------
 { experimentalOperatorPosition: "end", printWidth: 80 }
@@ -157,6 +184,15 @@ v =
   // own line after blank
   cccccccccccccccccccccccccc;
 
+// A line comment behind an operand breaks the expression, with `start` too.
+u =
+  a || // one
+  b || // two
+  c; // three
+t +=
+  +1 + // one
+  1; // two
+
 --------------------------------------------------------
 { experimentalOperatorPosition: "end", printWidth: 100 }
 --------------------------------------------------------
@@ -196,5 +232,14 @@ v =
   bbbbbbbbbbbbbbbbbbbbbbbb &&
   // own line after blank
   cccccccccccccccccccccccccc;
+
+// A line comment behind an operand breaks the expression, with `start` too.
+u =
+  a || // one
+  b || // two
+  c; // three
+t +=
+  +1 + // one
+  1; // two
 
 ===================== End =====================

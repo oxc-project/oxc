@@ -8,7 +8,10 @@ use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::JsFormatter,
     parentheses::NeedsParentheses,
-    print::{host_pipe, unary_argument_takes_comment_parens},
+    print::{
+        host_pipe, semicolon::write_comments_inside_source_parens,
+        unary_argument_takes_comment_parens,
+    },
     utils::{
         expression::expression_comments_start,
         format_node_without_trailing_comments::write_right_edge, typecast::is_cast_target,
@@ -264,6 +267,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLikeExpression<'a, '_> {
                 [group(&soft_block_indent(&format_once(|f| {
                     // is_inside_condition is always false here (we returned early if true)
                     format_flattened_logical_expression(*self, false, f);
+                    write_comments_inside_source_parens(self.span(), self.parent(), f);
                 })))]
             );
         }
@@ -530,7 +534,6 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                         // d;
                         // ```
                         if f.comments().comment_may_wait()
-                            && f.options().operator_position.is_end()
                             && f.comments().line_comment_of_may_wait(
                                 binary_like_expression.left().span().start,
                             )

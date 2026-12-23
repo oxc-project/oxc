@@ -5,18 +5,22 @@ use crate::{
     ast_nodes::{AstNode, AstNodes},
     format_args,
     formatter::{prelude::*, trivia::FormatTrailingComments},
-    print::{FormatWrite, semicolon::kept_parens_content_end, union_prints_itself},
+    print::{
+        FormatWrite,
+        semicolon::{kept_parens_content_end, write_comments_inside_source_parens},
+        union_prints_itself,
+    },
     utils::format_node_without_trailing_comments::FormatExpressionWithoutTrailingComments,
     write,
 };
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSAsExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_callee_or_object = is_callee_or_object_context(self.span(), self.parent());
         format_as_or_satisfies_expression(
             &self.expression(),
             &self.type_annotation(),
-            is_callee_or_object,
+            self.span(),
+            self.parent(),
             "as",
             f,
         );
@@ -25,11 +29,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSAsExpression<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSSatisfiesExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_callee_or_object = is_callee_or_object_context(self.span(), self.parent());
         format_as_or_satisfies_expression(
             &self.expression(),
             &self.type_annotation(),
-            is_callee_or_object,
+            self.span(),
+            self.parent(),
             "satisfies",
             f,
         );
@@ -39,7 +43,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSSatisfiesExpression<'a>> {
 fn format_as_or_satisfies_expression<'a>(
     expression: &AstNode<'_, 'a, Expression<'a>>,
     type_annotation: &AstNode<'_, 'a, TSType>,
-    is_callee_or_object: bool,
+    span: Span,
+    parent: &AstNodes<'_, 'a>,
     operation: &'static str,
     f: &mut JsFormatter<'_, 'a>,
 ) {
@@ -125,8 +130,14 @@ fn format_as_or_satisfies_expression<'a>(
         }
     });
 
-    if is_callee_or_object {
-        write!(f, [group(&soft_block_indent(&format_inner))]);
+    if is_callee_or_object_context(span, parent) {
+        write!(
+            f,
+            [group(&soft_block_indent(&format_with(|f| {
+                write!(f, format_inner);
+                write_comments_inside_source_parens(span, parent, f);
+            })))]
+        );
     } else {
         write!(f, [format_inner]);
     }
