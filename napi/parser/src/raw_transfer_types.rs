@@ -3,7 +3,7 @@
 use rustc_hash::FxHashMap;
 
 use oxc::{
-    allocator::{Allocator, ArenaVec, Box, FromIn},
+    allocator::{Allocator, ArenaRow, ArenaVec, FromIn},
     ast::ast::{Comment, Program},
     diagnostics::{LabeledSpan, NamedSource, OxcDiagnostic, Severity},
     span::Span,
@@ -39,7 +39,7 @@ pub struct Error<'a> {
     pub labels: ArenaVec<'a, ErrorLabel<'a>>,
     pub help_message: Option<Str<'a>>,
     pub codeframe: Str<'a>,
-    pub code: Option<Box<'a, ErrorCode<'a>>>,
+    pub code: Option<ArenaRow<'a, ErrorCode<'a>>>,
 }
 
 impl<'a> Error<'a> {
@@ -76,7 +76,7 @@ impl<'a> Error<'a> {
         let code = diagnostic.code.is_some().then(|| {
             let scope = diagnostic.code.scope.as_deref().map(|s| Str::from_in(s, allocator));
             let name = diagnostic.code.number.as_deref().map(|s| Str::from_in(s, allocator));
-            Box::new_in(ErrorCode { scope, name }, &allocator)
+            ArenaRow::new_in(ErrorCode { scope, name }, &allocator)
         });
         let rendered = diagnostic.render_with_source_code(named_source);
         let codeframe = Str::from_in(rendered.as_str(), allocator);
