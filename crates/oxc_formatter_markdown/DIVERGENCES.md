@@ -704,6 +704,33 @@ A fenced code block whose info string has a backtick keeps its `~~~` fence; any 
 A backtick fence cannot have a backtick in its info string (CommonMark),
 so Prettier's opener is a paragraph on the next parse and its closer opens a code block that runs to the end of the document.
 
+## reference-label-as-written
+
+- Why: semantics (prettier/prettier#20608, prettier/prettier#20864)
+- Pin: `tests/fixtures/markdown/reference-label.md`
+
+```markdown
+<!-- input -->
+See [a&amp;b].
+
+[a&amp;b]: https://example.com/
+
+<!-- ours -->
+See [a&amp;b].
+
+[a&amp;b]: https://example.com/
+
+<!-- prettier -->
+See [a&amp;b].
+
+[a&b]: https://example.com/
+```
+
+A reference label prints as written, only its whitespace is collapsed.
+CommonMark matches labels by their source text, character references and escapes included.
+Prettier decodes the label of a definition and of a full reference, but keeps a collapsed or shortcut link's text as written,
+so that link no longer finds its definition and becomes text.
+
 ## footnote-kept-line-break
 
 - Why: semantics
