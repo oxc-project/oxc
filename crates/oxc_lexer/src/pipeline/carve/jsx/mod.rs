@@ -363,7 +363,7 @@ impl JsxCarve<'_> {
     #[inline(always)]
     fn text(&mut self, stops: &mut Stops, mut i: usize, cpu: impl Cpu) -> Option<usize> {
         let Lex { src, kinds, .. } = self.lex;
-        let Bitmaps { token_start, word, keyword_initial, op_char, digit, dot, .. } = self.bitmaps;
+        let Bitmaps { token_start, word, keyword_initial, op_char, digit_dot, .. } = self.bitmaps;
         while self.mode == JsxMode::Text {
             let s = stops.next::<TEXT>(i, cpu);
             let run_end = if s < src.len() { s } else { src.len() };
@@ -372,8 +372,7 @@ impl JsxCarve<'_> {
                 // One text token for the run, its start byte cleared of everything coalesce reads.
                 token_start.set(start, cpu);
                 op_char.clear(start, cpu);
-                digit.clear(start, cpu);
-                dot.clear(start, cpu);
+                digit_dot.clear(start, cpu);
                 keyword_initial.clear(start, cpu);
                 mark_token(token_start, kinds, start, run_end, TokenKind::JsxText, cpu);
             }

@@ -29,8 +29,7 @@ struct Luts {
 struct Classified {
     word: Vec128<Neon>,
     ws: Vec128<Neon>,
-    digit: Vec128<Neon>,
-    dot: Vec128<Neon>,
+    digit_dot: Vec128<Neon>,
     kwinit: Vec128<Neon>,
     opch: Vec128<Neon>,
     misc: Vec128<Neon>,
@@ -66,8 +65,7 @@ pub(super) fn classify_neon(
         word,
         keyword_initial: kwinit,
         op_char: opch,
-        digit,
-        dot,
+        digit_dot,
         misc,
         opener,
         kinds: kind,
@@ -89,8 +87,7 @@ pub(super) fn classify_neon(
         let wordm = mm64(c0.word, c1.word, c2.word, c3.word);
         let wsm = mm64(c0.ws, c1.ws, c2.ws, c3.ws);
         word[b] = wordm;
-        digit[b] = mm64(c0.digit, c1.digit, c2.digit, c3.digit);
-        dot[b] = mm64(c0.dot, c1.dot, c2.dot, c3.dot);
+        digit_dot[b] = mm64(c0.digit_dot, c1.digit_dot, c2.digit_dot, c3.digit_dot);
         kwinit[b] = mm64(c0.kwinit, c1.kwinit, c2.kwinit, c3.kwinit);
         opch[b] = mm64(c0.opch, c1.opch, c2.opch, c3.opch);
         misc[b] = mm64(c0.misc, c1.misc, c2.misc, c3.misc);
@@ -104,7 +101,7 @@ pub(super) fn classify_neon(
         st[b] = !((wsm & sprev) | (wordm & wprev));
     }
     // Zero PAD bytes classify as a token start, which would mint spurious tokens past n.
-    mask_tail([st, word, kwinit, opch, digit, dot, misc, opener], n);
+    mask_tail([st, word, kwinit, opch, digit_dot, misc, opener], n);
 }
 
 #[cpu_version(Neon)]
@@ -131,8 +128,7 @@ fn chunk(v: Vec128<Neon>, l: &Luts) -> Classified {
     Classified {
         word,
         ws,
-        digit,
-        dot: t.test_u8(DOT_MASK),
+        digit_dot: digit | t.test_u8(DOT_MASK),
         kwinit: t.test_u8(KWINIT_MASK),
         // Any set bit above the keyword-start bits implies an operator char
         opch: t.gt_u8(KWINIT_MASK),

@@ -80,19 +80,21 @@ fn find_numbers(
     numbers: &mut [u64],
     _cpu: impl Cpu,
 ) {
-    let Bitmaps { token_start, word, digit, dot, .. } = *bitmaps;
+    let Bitmaps { token_start, word, digit_dot, .. } = *bitmaps;
     let next = first + 1;
     // All as long, so that there are no more bounds checks.
-    let (digits, next_digits) = (digit.blocks(first, count), digit.blocks(next, count));
+    let (digit_dots, next_digit_dots) =
+        (digit_dot.blocks(first, count), digit_dot.blocks(next, count));
     let (words, next_words) = (word.blocks(first, count), word.blocks(next, count));
-    let (dots, next_dots) = (dot.blocks(first, count), dot.blocks(next, count));
     let starts = token_start.blocks(first, count);
     let numbers = &mut numbers[..count];
     for i in 0..count {
-        let (digit, dot, start) = (digits[i].get(), dots[i].get(), starts[i].get());
+        let (digit_dot, word, start) = (digit_dots[i].get(), words[i].get(), starts[i].get());
+        let (next_digit_dot, next_word) = (next_digit_dots[i].get(), next_words[i].get());
+        let (digit, dot) = (digit_dot & word, digit_dot & !word);
         let after = |here: u64, next: u64| (here >> 1) | (next << 63);
-        let digit_after = after(digit, next_digits[i].get());
-        let more_after = after(words[i].get() | dot, next_words[i].get() | next_dots[i].get());
+        let digit_after = after(digit, next_digit_dot & next_word);
+        let more_after = after(word | digit_dot, next_word | next_digit_dot);
         // Adding the start of a run of digits carries through all of the run.
         let leading = digit & !digit.wrapping_add(digit & start);
         let last_leading = leading & !(digit >> 1);
@@ -112,11 +114,11 @@ fn find_operators_and_words(
     candidates: &mut [u64],
     _cpu: impl Cpu,
 ) {
-    let Bitmaps { token_start, word, keyword_initial, op_char, dot, .. } = *bitmaps;
+    let Bitmaps { token_start, word, keyword_initial, op_char, digit_dot, .. } = *bitmaps;
     let next = first + 1;
     let (words, next_words) = (word.blocks(first, count), word.blocks(next, count));
     let (ops, next_ops) = (op_char.blocks(first, count), op_char.blocks(next, count));
-    let dots = dot.blocks(first, count);
+    let digit_dots = digit_dot.blocks(first, count);
     let starts = token_start.blocks(first, count);
     let initials = keyword_initial.blocks(first, count);
     let (operators, candidates) = (&mut operators[..count], &mut candidates[..count]);
@@ -127,7 +129,7 @@ fn find_operators_and_words(
             op: ops[i].get(),
             op_next: next_ops[i].get(),
             dot_prev,
-            dot: dots[i].get(),
+            dot: digit_dots[i].get() & !words[i].get(),
             token_start: starts[i].get(),
             word: words[i].get(),
             word_next: next_words[i].get(),
@@ -196,7 +198,8 @@ fn glue_numbers(
     while nonzero != 0 {
         let i = nonzero.trailing_zeros() as usize;
         nonzero &= nonzero - 1;
-        let digits = lex.bitmaps.digit.block(first + i, cpu);
+        let Bitmaps { word, digit_dot, .. } = lex.bitmaps;
+        let digits = digit_dot.block(first + i, cpu) & word.block(first + i, cpu);
         let mut mask = masks[i];
         while mask != 0 {
             let bit = mask.trailing_zeros();
@@ -223,7 +226,7 @@ fn glue_number_at(
     cpu: impl Cpu,
 ) -> usize {
     let Lex { src, bitmaps, kinds, .. } = lex;
-    let Bitmaps { token_start, op_char, digit, .. } = *bitmaps;
+    let Bitmaps { token_start, word, op_char, digit_dot, .. } = *bitmaps;
     if p < cursor {
         return cursor;
     }
@@ -231,7 +234,7 @@ fn glue_number_at(
         return cursor;
     }
     // Nearly every such number has only digits and a dot.
-    let digits = digit.get64(p, cpu) & (!0 >> 8);
+    let digits = digit_dot.get64(p, cpu) & word.get64(p, cpu) & (!0 >> 8);
     let whole = digits.trailing_ones() as usize;
     let dot = p + whole;
     // Past 56 digits, this finds another digit where the dot or the end would have to be.
@@ -368,11 +371,12 @@ fn fuse_triple(kinds: Kinds, token_start: Bitmap, p: usize, q: u32, cpu: impl Cp
 #[inline(never)]
 fn glue_number(lex: Lex, mut p: usize, whole: usize, lanes: &mut Lanes, cpu: impl Cpu) -> usize {
     let Lex { src, bitmaps, kinds, options } = lex;
-    let Bitmaps { token_start, word, op_char, digit, .. } = *bitmaps;
+    let Bitmaps { token_start, word, op_char, .. } = *bitmaps;
     let is_ts = options.ts;
     if whole >= 56 {
         // This may be a number of only digits too, but it's too long for glue_number_at to tell.
-        let digits_end = digit.next0(p, src.len(), cpu);
+        let digits = src.bytes()[p..].iter().take_while(|c| c.is_ascii_digit());
+        let digits_end = p + digits.count();
         let next_block_end = ((p >> 6) + 2) << 6;
         if digits_end < next_block_end && src[digits_end] != b'.' && !is_word(src[digits_end], cpu)
         {

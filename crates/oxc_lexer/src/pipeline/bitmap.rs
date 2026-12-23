@@ -226,8 +226,8 @@ pub(super) struct Bitmaps<'a> {
     pub keyword_initial: Bitmap<'a>,
     /// Chars a multi-byte operator is made of.
     pub op_char: Bitmap<'a>,
-    pub digit: Bitmap<'a>,
-    pub dot: Bitmap<'a>,
+    /// Digits and dots. Only the digits are in `word` too.
+    pub digit_dot: Bitmap<'a>,
     /// Bytes the misc passes look at: hash, backslash, non-ASCII, vertical tab and form feed.
     pub misc: Bitmap<'a>,
     /// Bytes which may open a literal or a comment, whether or not they're inside one.
@@ -243,8 +243,7 @@ impl Bitmaps<'_> {
             word: self.word.first(count),
             keyword_initial: self.keyword_initial.first(count),
             op_char: self.op_char.first(count),
-            digit: self.digit.first(count),
-            dot: self.dot.first(count),
+            digit_dot: self.digit_dot.first(count),
             misc: self.misc.first(count),
             opener: self.opener.first(count),
         }

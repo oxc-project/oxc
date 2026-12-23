@@ -47,10 +47,10 @@ const fn bitmaps_of(ts: bool, jsx: bool) -> [u64; 256] {
             is_ws(b, Const) as u8,
             keyword_initial as u8,
             is_op_char(b, Const) as u8,
-            is_digit(b, Const) as u8,
-            (b == b'.') as u8,
+            (is_digit(b, Const) || b == b'.') as u8,
             (b == b'#' || b == b'\\' || b >= 0x80 || b == 0x0b || b == 0x0c) as u8,
             opener as u8,
+            0,
         ]);
         i += 1;
     }
@@ -93,8 +93,7 @@ pub(super) fn classify_generic(options: &LexOptions, src: &[[u8; 64]], n: usize,
         word,
         keyword_initial: kwinit,
         op_char: opch,
-        digit,
-        dot,
+        digit_dot,
         misc,
         opener,
         kinds: kind,
@@ -111,7 +110,7 @@ pub(super) fn classify_generic(options: &LexOptions, src: &[[u8; 64]], n: usize,
                 kind[b][g * 8 + j] = KINDS[c];
             }
         }
-        let [mw, ms, mkw, mop, mdg, mdt, mmi, mon] = transpose(rows);
+        let [mw, ms, mkw, mop, mdd, mmi, mon, _] = transpose(rows);
         let wprev = (mw << 1) | cw;
         let sprev = (ms << 1) | cs;
         // A byte starts a token unless it continues a whitespace or word run
@@ -121,13 +120,12 @@ pub(super) fn classify_generic(options: &LexOptions, src: &[[u8; 64]], n: usize,
         word[b] = mw;
         kwinit[b] = mkw;
         opch[b] = mop;
-        digit[b] = mdg;
-        dot[b] = mdt;
+        digit_dot[b] = mdd;
         misc[b] = mmi;
         opener[b] = mon;
     }
     // The last block is classified whole, padding included, like the vector kernels do.
-    mask_tail([st, word, kwinit, opch, digit, dot, misc, opener], n);
+    mask_tail([st, word, kwinit, opch, digit_dot, misc, opener], n);
 }
 
 /// Transpose the 8x8 bytes of rows, so that byte p of row g becomes byte g of row p.
