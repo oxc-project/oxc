@@ -1,6 +1,5 @@
 use std::mem;
 
-use oxc_data_structures::box_macros::boxed_array;
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
 use oxc_span::Span;
 
@@ -16,7 +15,7 @@ use crate::pipeline::{
     carve::carve,
     classify::classify,
     coalesce::coalesce,
-    compress::{STAGE_CAP, compress, lanes_post},
+    compress::{Stage, compress, lanes_post},
     kinds::Kinds,
     lex::{Lex, LexState},
     misc::{misc_post, misc_pre, retain_code_whitespace},
@@ -26,8 +25,7 @@ use crate::pipeline::{
 
 pub struct Lexer {
     planes: OwnedPlanes,
-    stage_pos: Box<[u32; STAGE_CAP]>,
-    stage_kind: Box<[u8; STAGE_CAP]>,
+    stage: Box<Stage>,
     pub(super) state: LexState,
     cpu: DynCpu,
 }
@@ -59,8 +57,7 @@ impl Lexer {
     pub(crate) fn new_with_cpu(cpu: DynCpu) -> Lexer {
         Lexer {
             planes: OwnedPlanes::default(),
-            stage_pos: boxed_array![0; STAGE_CAP],
-            stage_kind: boxed_array![0; STAGE_CAP],
+            stage: Box::new(Stage::new()),
             state: LexState::new(cpu),
             cpu,
         }
@@ -114,14 +111,7 @@ impl Lexer {
         let kinds = unsafe { Kinds::new(kinds) };
         let lex = Lex { src, bitmaps: &bitmaps, kinds, options: &options };
         if src.len() == 0 {
-            return Some(compress(
-                lex,
-                &mut self.stage_pos,
-                &mut self.stage_kind,
-                out_kinds,
-                out_spans,
-                cpu,
-            ));
+            return Some(compress(lex, &mut self.stage, out_kinds, out_spans, cpu));
         }
         let escaped_ident_count = misc_pre(lex, &mut self.state, cpu);
         carve(lex, &mut self.state, cpu);
@@ -134,8 +124,7 @@ impl Lexer {
             let spans = &mut self.state.lanes.irregular_whitespaces;
             retain_code_whitespace(bitmaps.token_start, kinds, spans);
         }
-        let count =
-            compress(lex, &mut self.stage_pos, &mut self.stage_kind, out_kinds, out_spans, cpu);
+        let count = compress(lex, &mut self.stage, out_kinds, out_spans, cpu);
         let (values, spans) = (kind_bytes(&out_kinds[..count]), &out_spans[..count]);
         lanes_post(src.padded(), values, spans, src.len() as u32, &mut self.state.lanes, cpu);
         Some(count)
