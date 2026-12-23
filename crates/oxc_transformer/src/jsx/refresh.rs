@@ -449,8 +449,10 @@ impl<'a> ReactRefresh<'a> {
         }
 
         if found_call_expression {
-            self.last_signature =
-                Some((binding_identifier.clone(), arguments.clone_in(ctx.allocator())));
+            self.last_signature = Some((
+                binding_identifier.clone(),
+                Self::clone_signature_arguments(&arguments, ctx),
+            ));
         }
 
         let span = expr.span();
@@ -585,6 +587,21 @@ impl<'a> ReactRefresh<'a> {
             ctx,
         );
         Statement::new_expression_statement(SPAN, expr, ctx)
+    }
+
+    /// Clone arguments created by [`Self::create_signature_call_expression`],
+    /// giving the clone its own scope and references.
+    fn clone_signature_arguments(
+        arguments: &ArenaVec<'a, Argument<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> ArenaVec<'a, Argument<'a>> {
+        let mut arguments = arguments.clone_in_with_semantic_ids(ctx.allocator());
+        // `function () { return custom_hooks_in_scope }`
+        if let Some(Argument::FunctionExpression(func)) = arguments.last_mut() {
+            func.set_scope_id(ctx.create_child_scope_of_current(ScopeFlags::Function));
+            ReferenceDuplicator { ctx }.visit_function_body(func.body.as_ref().unwrap());
+        }
+        arguments
     }
 
     fn create_signature_call_expression(
@@ -935,6 +952,22 @@ fn is_builtin_hook(hook_name: &str) -> bool {
         "useFormStatus" | "useFormState" | "useActionState" |
         "useOptimistic"
     )
+}
+
+/// Visitor which replaces the reference of each identifier with a new reference to the same symbol.
+///
+/// For use on code cloned with its semantic IDs.
+struct ReferenceDuplicator<'a, 'ctx> {
+    ctx: &'ctx mut TraverseCtx<'a>,
+}
+
+impl<'a> VisitJs<'a> for ReferenceDuplicator<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        let reference = self.ctx.scoping().get_reference(ident.reference_id());
+        let (symbol_id, flags) = (reference.symbol_id(), reference.flags());
+        let reference_id = self.ctx.create_reference(ident.name, symbol_id, flags);
+        ident.set_reference_id(reference_id);
+    }
 }
 
 /// Collects all bindings that are used in JSX elements or JSX-like calls.

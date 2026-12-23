@@ -50,7 +50,7 @@ use oxc_str::{JSStr, Str};
 use oxc_syntax::{
     operator::{BinaryOperator, LogicalOperator},
     scope::{ScopeFlags, ScopeId},
-    symbol::{SymbolFlags, SymbolId},
+    symbol::SymbolFlags,
 };
 use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
 use rustc_hash::FxHashMap;
@@ -66,6 +66,7 @@ use crate::{
             create_assignment, take_literal_property_key, wrap_expression_in_arrow_function_iife,
             wrap_statements_in_arrow_function_iife,
         },
+        class_binding::rebind_class_references,
         class_name::contextual_class_name,
     },
 };
@@ -509,8 +510,7 @@ impl<'a> ClassStaticBlock<'a> {
         let outer_symbol = id.symbol_id();
         let inner =
             ctx.generate_spanned_binding(id.name, id.span, class.scope_id(), SymbolFlags::Class);
-        ClassBindingRebinder { outer_symbol, inner_symbol: inner.symbol_id, ctx }
-            .visit_class(&class);
+        rebind_class_references(&class, outer_symbol, inner.symbol_id, ctx);
         *ctx.scoping_mut().symbol_flags_mut(outer_symbol) = SymbolFlags::BlockScopedVariable;
         class.id = Some(inner.create_spanned_binding_identifier(id.span, ctx));
         class.r#type = ClassType::ClassExpression;
@@ -997,12 +997,6 @@ impl<'a> ClassStaticBlock<'a> {
     }
 }
 
-struct ClassBindingRebinder<'a, 'ctx> {
-    outer_symbol: SymbolId,
-    inner_symbol: SymbolId,
-    ctx: &'ctx mut TraverseCtx<'a>,
-}
-
 #[derive(Default)]
 struct NeedsTemporaryScope(bool);
 
@@ -1050,15 +1044,6 @@ impl<'a> Visit<'a> for ContainsSuspension {
     }
     fn visit_function(&mut self, _function: &Function<'a>, _flags: ScopeFlags) {}
     fn visit_arrow_function_expression(&mut self, _arrow: &ArrowFunctionExpression<'a>) {}
-}
-
-impl<'a> Visit<'a> for ClassBindingRebinder<'a, '_> {
-    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
-        let reference_id = ident.reference_id();
-        if self.ctx.scoping().get_reference(reference_id).symbol_id() == Some(self.outer_symbol) {
-            self.ctx.rebind_reference(reference_id, ident.name, self.inner_symbol);
-        }
-    }
 }
 
 /// Store of private identifier keys matching `#_` or `#_[1-9]...`.

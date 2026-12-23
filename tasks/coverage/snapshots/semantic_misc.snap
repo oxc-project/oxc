@@ -1,6 +1,6 @@
 semantic_misc Summary:
-AST Parsed     : 222/222 (100.00%)
-Positive Passed: 220/222 (99.10%)
+AST Parsed     : 223/223 (100.00%)
+Positive Passed: 221/223 (99.10%)
 semantic Error: tasks/coverage/misc/pass/oxc-11593.ts
 Unresolved reference IDs mismatch for "String":
 after transform: [ReferenceId(11), ReferenceId(12)]
