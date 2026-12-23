@@ -49,6 +49,7 @@ impl<'a> ClassProperties<'a> {
             for init in inits {
                 updater.visit_expression(init);
             }
+            ctx.scoping.propagate_direct_eval_of_expressions(inits, instance_inits_scope_id);
         } else {
             // No symbol clashes possible. Just re-parent first-level scopes (faster).
             // Initializers move into the constructor or `_super` function, which are strict mode
