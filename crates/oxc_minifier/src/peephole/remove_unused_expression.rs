@@ -17,7 +17,7 @@ use oxc_ecmascript::{
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::{
     scope::{ScopeFlags, ScopeId},
-    symbol::{SymbolFlags, SymbolId},
+    symbol::SymbolId,
 };
 
 use super::PeepholeOptimizations;
@@ -1199,14 +1199,9 @@ impl<'a> VisitJs<'a> for PrivateNameDependency<'_, 'a> {
 ///
 /// All parts of a class are strict mode code (<https://tc39.es/ecma262/#sec-strict-mode-code>), so
 /// an expression extracted into sloppy mode code changes mode. The differences are listed in
-/// <https://tc39.es/ecma262/#sec-strict-mode-of-ecmascript>, and
-/// <https://tc39.es/ecma262/#sec-block-level-function-declarations-web-legacy-compatibility-semantics>
-/// describes the hoisting of functions in blocks.
+/// <https://tc39.es/ecma262/#sec-strict-mode-of-ecmascript>.
 struct StrictModeDependency<'ctx, 'a> {
     ctx: &'ctx TraverseCtx<'a>,
-    /// Whether the current node is in a non-arrow function that changes mode. Outside of one,
-    /// `this`, `super` and `arguments` belong to the surrounding code, which does not change.
-    in_function: bool,
     found: bool,
 }
 
@@ -1216,145 +1211,50 @@ impl<'ctx, 'a> StrictModeDependency<'ctx, 'a> {
         if ctx.current_scope_flags().is_strict_mode() {
             return false;
         }
-        let mut visitor = Self { ctx, in_function: false, found: false };
+        let mut visitor = Self { ctx, found: false };
         visitor.visit_expression(expr);
         visitor.found
-    }
-
-    /// Functions in blocks are also bound in the enclosing function in sloppy mode.
-    fn check_block_functions(&mut self, stmts: &[Statement<'a>]) {
-        self.found |= stmts.iter().any(
-            |stmt| matches!(stmt, Statement::FunctionDeclaration(f) if !f.r#async && !f.generator),
-        );
     }
 }
 
 impl<'a> VisitJs<'a> for StrictModeDependency<'_, 'a> {
-    fn visit_expression(&mut self, it: &Expression<'a>) {
-        if !self.found {
-            walk_js::walk_expression(self, it);
-        }
+    // The mode of a non-arrow function affects its `this`, `super`, `arguments` and own name, and
+    // whether it is hoisted out of a block. Any function counts, to keep this check simple.
+    fn visit_function(&mut self, _it: &Function<'a>, _flags: ScopeFlags) {
+        self.found = true;
     }
 
-    fn visit_statement(&mut self, it: &Statement<'a>) {
-        if !self.found {
-            walk_js::walk_statement(self, it);
-        }
-    }
-
-    fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
-        if it.has_use_strict_directive() {
-            return;
-        }
-        let in_function = mem::replace(&mut self.in_function, true);
-        walk_js::walk_function(self, it, flags);
-        self.in_function = in_function;
-    }
-
-    fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
-        if !it.has_use_strict_directive() {
-            walk_js::walk_arrow_function_expression(self, it);
-        }
-    }
-
-    /// A nested class stays strict. Only its heritage and computed keys can be extracted later,
-    /// when the scope flags around it still say that the code is strict.
-    fn visit_class(&mut self, it: &Class<'a>) {
-        if let Some(heritage) = it.heritage_expression() {
-            self.visit_expression(heritage);
-        }
-        for element in &it.body.body {
-            if element.computed()
-                && let Some(key) = element.property_key().and_then(PropertyKey::as_expression)
-            {
-                self.visit_expression(key);
-            }
-        }
-    }
-
-    // `this` is not converted to an object, and is `undefined` in a plain call.
-    fn visit_this_expression(&mut self, _it: &ThisExpression) {
-        self.found |= self.in_function;
-    }
-
-    // `super.x` passes `this` to a getter, and `super.x()` to the method.
-    fn visit_super(&mut self, _it: &Super) {
-        self.found |= self.in_function;
-    }
-
-    fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
-        // `arguments` is not linked to the parameters, and `arguments.callee` throws.
-        if self.in_function && it.name == "arguments" {
-            self.found = true;
-            return;
-        }
-        let scoping = self.ctx.scoping();
-        let reference = scoping.get_reference(it.reference_id());
-        if !reference.is_write() {
-            return;
-        }
-        self.found |= match reference.symbol_id() {
-            // Writing to an undeclared variable or a read-only global throws.
-            None => true,
-            Some(symbol_id) => {
-                // Writing to the own name of a function expression throws.
-                scoping.symbol_flags(symbol_id).contains(SymbolFlags::FunctionExpression)
-                    // A `var` in a script can be a read-only property of the global object.
-                    || (self.ctx.source_type().is_script()
-                        && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id())
-            }
-        };
-    }
-
-    // Writing to a read-only property throws. This covers assignments, updates, destructuring and
-    // loop heads. A write to a private member throws in the same cases in both modes.
+    // Writing to a read-only property throws only in strict mode.
     fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
-        if matches!(
-            it,
-            SimpleAssignmentTarget::AssignmentTargetIdentifier(_)
-                | SimpleAssignmentTarget::PrivateFieldExpression(_)
-        ) {
+        if matches!(it, SimpleAssignmentTarget::AssignmentTargetIdentifier(_)) {
             walk_js::walk_simple_assignment_target(self, it);
         } else {
             self.found = true;
         }
     }
 
-    // Deleting a non-configurable property throws.
+    // So does writing to an undeclared variable or a read-only global, which a `var` in a script
+    // can refer to.
+    fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
+        let scoping = self.ctx.scoping();
+        let reference = scoping.get_reference(it.reference_id());
+        self.found |= reference.is_write()
+            && reference.symbol_id().is_none_or(|symbol_id| {
+                self.ctx.source_type().is_script()
+                    && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id()
+            });
+    }
+
+    // So does deleting a non-configurable property.
     fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
-        if it.operator.is_delete() {
-            self.found = true;
-        } else {
-            walk_js::walk_unary_expression(self, it);
-        }
+        self.found |= it.operator.is_delete();
+        walk_js::walk_unary_expression(self, it);
     }
 
-    // A direct `eval` inherits strict mode.
+    // The code of a direct `eval` inherits strict mode.
     fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
-        if as_direct_eval_call(it).is_some() {
-            self.found = true;
-        } else {
-            walk_js::walk_call_expression(self, it);
-        }
-    }
-
-    // `f.caller` and `f.arguments` throw for a strict function.
-    fn visit_member_expression(&mut self, it: &MemberExpression<'a>) {
-        if it.static_property_name().is_some_and(|name| name == "caller" || name == "arguments") {
-            self.found = true;
-        } else {
-            walk_js::walk_member_expression(self, it);
-        }
-    }
-
-    fn visit_block_statement(&mut self, it: &BlockStatement<'a>) {
-        self.check_block_functions(&it.body);
-        walk_js::walk_block_statement(self, it);
-    }
-
-    fn visit_switch_case(&mut self, it: &SwitchCase<'a>) {
-        self.check_block_functions(&it.consequent);
-        walk_js::walk_switch_case(self, it);
+        self.found |= as_direct_eval_call(it).is_some();
+        walk_js::walk_call_expression(self, it);
     }
 }
 

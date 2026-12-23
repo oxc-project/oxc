@@ -1198,11 +1198,6 @@ fn dce_keeps_unused_class_whose_code_depends_on_strict_mode() {
     }
     test_source_type("class A extends foo() {}", "foo();", cjs);
     test_source_type("class A { [foo(() => bar)] = 1 }", "foo(() => bar);", cjs);
-    test_source_type(
-        "class A extends foo(function() { 'use strict'; return this }) {}",
-        "foo(function() { 'use strict'; return this });",
-        cjs,
-    );
     test_same_source_type(
         "g(function() { class A extends h(() => { undeclared = 1 }) {} });",
         SourceType::script(),

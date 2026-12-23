@@ -1224,8 +1224,6 @@ fn remove_unused_import_defer_statements() {
 /// Expressions in a class whose behavior depends on strict mode. `g` is any function.
 const STRICT_MODE_DEPENDENT: &[&str] = &[
     "g(function() { return this })",
-    "g(function() { return () => this })",
-    "g(function(a = this) { return a })",
     "g({ get a() { return this } })",
     "g({ a() { return super.b } })",
     "g(() => { o.x = 2 })",
@@ -1238,10 +1236,8 @@ const STRICT_MODE_DEPENDENT: &[&str] = &[
     "g(function f() { f = 1 })",
     "delete o.x",
     "g(function(a) { return a = 1, arguments })",
-    "g(function f() { return f.caller })",
     "g(() => { { function f() {} g(f), g(f) } g(typeof f) })",
     "g((a) => { switch (a) { case 1: function f() {} g(f), g(f) } g(typeof f) })",
-    "g(class extends g(function() { return this }) {})",
     "g(class { [g(function() { return this })]() {} })",
 ];
 
@@ -1251,12 +1247,10 @@ const STRICT_MODE_INDEPENDENT: &[&str] = &[
     "g(this)",
     "g(() => this)",
     "g(arguments)",
-    "g(function(a) { return a })",
     "g((a) => { a = 1, g(a), g(a) })",
     "g(() => (0, eval)('var a'))",
-    "g(() => { { async function f() {} g(f), g(f) } })",
     "g(typeof undeclared)",
-    "g(class { a = this; b() { return this.c = 1 } static d() { delete this.c } })",
+    "g(class { a = this })",
 ];
 
 #[test]
