@@ -70,6 +70,27 @@ fn vec256_movemask(cpu: Avx2) {
 }
 
 #[test_cpus]
+fn vec256_zero_u64s(cpu: Avx2) {
+    // A single set bit anywhere in a `u64` makes it nonzero
+    let v = Vec256::read_unaligned(&[0u64, 1, 0, 1 << 63], cpu);
+    assert_eq!(v.zero_u64s(), 0b0101);
+    let v = Vec256::read_unaligned(&[1u64 << 31, 0, 1 << 32, u64::MAX], cpu);
+    assert_eq!(v.zero_u64s(), 0b0010);
+    assert_eq!(Vec256::zero(cpu).zero_u64s(), 0b1111);
+}
+
+#[test_cpus]
+fn vec256_sum_u8s(cpu: Avx2) {
+    let mut bytes = pattern(37, 11);
+    bytes[8..16].fill(0xFF);
+    let sums = to_u32s256(Vec256::read_unaligned(&bytes, cpu).sum_u8s());
+    for (i, chunk) in bytes.as_chunks::<8>().0.iter().enumerate() {
+        assert_eq!(sums[i * 2], chunk.iter().map(|&b| u32::from(b)).sum::<u32>());
+        assert_eq!(sums[i * 2 + 1], 0);
+    }
+}
+
+#[test_cpus]
 fn vec256_shuffle_u8s(cpu: Avx2) {
     let bytes = pattern(37, 11);
     let control: [u8; 32] = pattern(23, 5);

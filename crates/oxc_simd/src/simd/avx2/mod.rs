@@ -108,6 +108,45 @@ impl Vec256<Avx2> {
         })
     }
 
+    /// Get which of the 4 `u64`s of this [`Vec256`] are 0.
+    ///
+    /// Bit N of the result is set if `u64` N is 0. Bits 4-31 of the result are zero.
+    #[inline(always)]
+    pub fn zero_u64s(self) -> u32 {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                unsafe {
+                    let zeros = _mm256_cmpeq_epi64(self.inner(), _mm256_setzero_si256());
+                    _mm256_movemask_pd(_mm256_castsi256_pd(zeros)).cast_unsigned()
+                }
+            }
+            _ => unused!(self)
+        })
+    }
+
+    /// Get the 4 `u64`s of this [`Vec256`].
+    #[inline(always)]
+    pub fn to_u64s(self) -> [u64; 4] {
+        let mut out = [0; 4];
+        // SAFETY: `out` is 32 bytes
+        unsafe { self.store_unaligned(out.as_mut_ptr().cast::<u8>()) };
+        out
+    }
+
+    /// Add up the 8 bytes of each `u64` of this [`Vec256`]. Each sum is a `u64`, at most 2040.
+    #[inline(always)]
+    pub fn sum_u8s(self) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                let sums = unsafe { _mm256_sad_epu8(self.inner(), _mm256_setzero_si256()) };
+                Self::new(sums, self.cpu())
+            }
+            _ => unused!(self)
+        })
+    }
+
     /// Rearrange the bytes of this [`Vec256`].
     ///
     /// The low and high 128 bits are treated as 2 separate 16-byte vectors,
