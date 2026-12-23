@@ -2673,12 +2673,16 @@ impl GenExpr for SequenceExpression<'_> {
 /// Only items before it which leave a `<` open need parentheses.
 pub fn last_closing_angle<'a: 'b, 'b>(
     p: &Codegen,
-    mut items: impl DoubleEndedIterator<Item = Option<&'b Expression<'a>>> + ExactSizeIterator,
+    items: impl DoubleEndedIterator<Item = Option<&'b Expression<'a>>> + ExactSizeIterator,
 ) -> usize {
     if !p.is_typescript {
         return 0;
     }
-    items.rposition(|item| item.is_some_and(|item| has_angle(p, item, true))).unwrap_or(0)
+    // A `>` in the first item closes nothing.
+    items
+        .skip(1)
+        .rposition(|item| item.is_some_and(|item| has_angle(p, item, true)))
+        .map_or(0, |index| index + 1)
 }
 
 /// Prints a list item in parentheses, after any `...`, if it leaves a `<` open.
@@ -4130,7 +4134,7 @@ impl Gen for TSTupleType<'_> {
     }
 }
 
-fn parenthesize_check_type_of_union_type(ty: &TSType<'_>) -> bool {
+pub fn parenthesize_check_type_of_union_type(ty: &TSType<'_>) -> bool {
     match ty {
         TSType::TSUnionType(ty) => ty.types.len() > 1,
         TSType::TSFunctionType(_)
@@ -4141,7 +4145,7 @@ fn parenthesize_check_type_of_union_type(ty: &TSType<'_>) -> bool {
     }
 }
 
-fn parenthesize_check_type_of_intersection_type(ty: &TSType<'_>) -> bool {
+pub fn parenthesize_check_type_of_intersection_type(ty: &TSType<'_>) -> bool {
     match ty {
         TSType::TSIntersectionType(ty) => ty.types.len() > 1,
         _ => parenthesize_check_type_of_union_type(ty),

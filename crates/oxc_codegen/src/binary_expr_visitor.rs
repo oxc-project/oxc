@@ -6,6 +6,7 @@ use std::ops::Not;
 
 use oxc_ast::ast::{
     BinaryExpression, Expression, LogicalExpression, ParenthesizedExpression, TSType,
+    TSTypeQueryExprName,
 };
 use oxc_syntax::{
     node::NodeId,
@@ -16,7 +17,10 @@ use oxc_syntax::{
 use crate::{
     Codegen, Context, Operator, cjs_module_lexer,
     comment::Slot,
-    r#gen::{GenExpr, closes_type_arguments, has_angle},
+    r#gen::{
+        GenExpr, closes_type_arguments, has_angle, parenthesize_check_type_of_intersection_type,
+        parenthesize_check_type_of_union_type,
+    },
 };
 
 #[derive(Clone, Copy)]
@@ -134,6 +138,35 @@ fn lower_precedence(precedence: Precedence) -> Precedence {
 fn takes_type_arguments(ty: &TSType) -> bool {
     match ty {
         TSType::TSTypeReference(reference) => reference.type_arguments.is_none(),
+        TSType::TSTypeQuery(query) => match &query.expr_name {
+            // In `typeof import("a").B<T>`, the type arguments are on the import type.
+            TSTypeQueryExprName::TSImportType(import) => import.type_arguments.is_none(),
+            _ => query.type_arguments.is_none(),
+        },
+        TSType::TSImportType(import) => import.type_arguments.is_none(),
+        // These end in a closing token, after which `<` is an operator.
+        TSType::TSArrayType(_)
+        | TSType::TSIndexedAccessType(_)
+        | TSType::TSTupleType(_)
+        | TSType::TSTypeLiteral(_)
+        | TSType::TSMappedType(_)
+        | TSType::TSTemplateLiteralType(_)
+        | TSType::TSParenthesizedType(_) => false,
+        // These end in another type.
+        TSType::TSTypeOperatorType(ty) => takes_type_arguments(&ty.type_annotation),
+        // A last member which the printer parenthesizes ends in `)`.
+        TSType::TSUnionType(ty) => ty.types.last().is_some_and(|ty| {
+            !parenthesize_check_type_of_union_type(ty) && takes_type_arguments(ty)
+        }),
+        TSType::TSIntersectionType(ty) => ty.types.last().is_some_and(|ty| {
+            !parenthesize_check_type_of_intersection_type(ty) && takes_type_arguments(ty)
+        }),
+        TSType::TSFunctionType(ty) => takes_type_arguments(&ty.return_type.type_annotation),
+        TSType::TSConstructorType(ty) => takes_type_arguments(&ty.return_type.type_annotation),
+        TSType::TSConditionalType(ty) => takes_type_arguments(&ty.false_type),
+        TSType::TSTypePredicate(ty) => {
+            ty.type_annotation.as_ref().is_some_and(|ty| takes_type_arguments(&ty.type_annotation))
+        }
         _ => !ty.is_keyword_or_literal(),
     }
 }

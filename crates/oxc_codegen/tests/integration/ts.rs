@@ -927,6 +927,20 @@ fn ts_comparison_parens() {
         "(a satisfies T) << b;",
         "x as any < y;",
         "x as X<Y> < y;",
+        "x as T[] < y;",
+        "x as T[\"k\"] < y, (b > `t`)!;",
+        "x as [T] < y;",
+        "x as `a${T}` < y;",
+        "x as typeof a<T> < y;",
+        "x as import(\"a\").B<T> < y;",
+        "x as typeof import(\"a\").B<T> < y, (b > `t`)!;",
+        "x as keyof T[] < y;",
+        "x as A | T[] < y;",
+        "x as () => T[] < y;",
+        "(x as keyof T) < y;",
+        "(x as A | T) < y;",
+        "(x as () => T) < y;",
+        "(x as typeof a) < y;",
         "f((a < b), c > /d/);",
         "f((a < b), c > (d || e));",
         "f(...(a < b), c > /d/);",
@@ -972,7 +986,12 @@ fn ts_comparison_parens() {
     }
 
     let no_parens = ParseOptions { preserve_parens: false, ..ParseOptions::default() };
-    for code in ["(null < 356) > /a/;", "(\"hello\" < false), null > /a/;"] {
+    for code in [
+        "(null < 356) > /a/;",
+        "(\"hello\" < false), null > /a/;",
+        "x as A | (() => T) < y;",
+        "x as A & (() => T) < y;",
+    ] {
         test_with_parse_options(code, &format!("{code}\n"), no_parens);
     }
 

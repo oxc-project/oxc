@@ -17,6 +17,7 @@ import {
   PREC_LOWEST,
   PREC_PREFIX,
 } from "./precedence.ts";
+import { parenthesizeTypeOfIntersectionType, parenthesizeTypeOfUnionType } from "./typescript.ts";
 
 import type { State } from "../state.ts";
 import type { Literal, LiteralExtras } from "./types.ts";
@@ -261,12 +262,49 @@ function binCheckAndPrepare(
  * @param type - Type of an `as` or `satisfies` expression
  */
 function takesTypeArguments(type: TSType): boolean {
-  if (type.type === "TSTypeReference") return type.typeArguments == null;
-  return !(
-    type.type.endsWith("Keyword")
-    || type.type === "TSThisType"
-    || type.type === "TSLiteralType"
-  );
+  switch (type.type) {
+    case "TSTypeReference":
+    case "TSImportType":
+      return type.typeArguments == null;
+    // In `typeof import("a").B<T>`, the type arguments are on the import type
+    case "TSTypeQuery":
+      return (
+        type.typeArguments == null
+        && (type.exprName.type !== "TSImportType" || type.exprName.typeArguments == null)
+      );
+    // These end in a closing token, after which `<` is an operator
+    case "TSArrayType":
+    case "TSIndexedAccessType":
+    case "TSTupleType":
+    case "TSTypeLiteral":
+    case "TSMappedType":
+    case "TSTemplateLiteralType":
+    case "TSParenthesizedType":
+    case "TSThisType":
+    case "TSLiteralType":
+      return false;
+    // These end in another type
+    case "TSTypeOperator":
+      return takesTypeArguments(type.typeAnnotation);
+    // A last member which the printer parenthesizes ends in `)`
+    case "TSUnionType": {
+      const last = type.types[type.types.length - 1];
+      return !parenthesizeTypeOfUnionType(last) && takesTypeArguments(last);
+    }
+    case "TSIntersectionType": {
+      const last = type.types[type.types.length - 1];
+      return !parenthesizeTypeOfIntersectionType(last) && takesTypeArguments(last);
+    }
+    case "TSFunctionType":
+    case "TSConstructorType":
+      return takesTypeArguments(type.returnType.typeAnnotation);
+    case "TSConditionalType":
+      return takesTypeArguments(type.falseType);
+    case "TSTypePredicate":
+      return type.typeAnnotation != null && takesTypeArguments(type.typeAnnotation.typeAnnotation);
+    default:
+      return !type.type.endsWith("Keyword");
+  }
 }
 
 /**
