@@ -106,6 +106,25 @@ impl<T> AsMut<T> for ArenaRow<'_, T> {
     }
 }
 
+impl<T: fmt::Display> fmt::Display for ArenaRow<'_, T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.deref().fmt(f)
+    }
+}
+
+impl<T: std::hash::Hash> std::hash::Hash for ArenaRow<'_, T> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.deref().hash(state);
+    }
+}
+
+#[cfg(feature = "serialize")]
+impl<T: serde::Serialize> serde::Serialize for ArenaRow<'_, T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.deref().serialize(serializer)
+    }
+}
+
 impl<T: fmt::Debug> fmt::Debug for ArenaRow<'_, T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.deref().fmt(f)

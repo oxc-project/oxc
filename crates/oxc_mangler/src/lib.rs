@@ -203,6 +203,7 @@ pub struct ManglerReturn {
 /// - slot 1: `top_level_b`, `foo_a`, `bar_a`
 /// - slot 2: `foo`
 /// - slot 3: `bar`
+#[derive(Default)]
 pub struct Mangler<'t> {
     options: MangleOptions,
     /// Statistics from a prior semantic build of the same program, used to
@@ -212,12 +213,6 @@ pub struct Mangler<'t> {
     /// It can be cleared after mangling is done, to free up memory for subsequent
     /// files or other operations.
     temp_allocator: Option<&'t Allocator>,
-}
-
-impl Default for Mangler<'_> {
-    fn default() -> Self {
-        Self { options: MangleOptions::default(), stats: None, temp_allocator: None }
-    }
 }
 
 impl<'t> Mangler<'t> {
