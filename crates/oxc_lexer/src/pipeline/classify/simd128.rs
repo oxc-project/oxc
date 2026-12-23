@@ -1,7 +1,11 @@
 use oxc_simd::{Simd128, Vec128, Vec256, cpu_version};
 
 use crate::{
-    pipeline::{chunk::movemask64, find::OPENERS},
+    options::LexOptions,
+    pipeline::{
+        chunk::movemask64,
+        find::{JSX_OPENERS, OPENERS},
+    },
     token::tk,
 };
 
@@ -45,8 +49,15 @@ struct Classified {
 /// The Neon kernel with movemasks, and its tables: swizzle zeroes an index of 16 or more like TBL.
 #[cpu_version(Simd128)]
 #[inline(never)]
-pub(super) fn classify_simd128(ts: bool, src: &[[u8; 64]], n: usize, out: Planes, cpu: Simd128) {
-    let mrg_lo = if ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
+pub(super) fn classify_simd128(
+    options: &LexOptions,
+    src: &[[u8; 64]],
+    n: usize,
+    out: Planes,
+    cpu: Simd128,
+) {
+    let mrg_lo = if options.ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
+    let openers = if options.jsx { JSX_OPENERS.lut } else { OPENERS.lut };
     let l = Luts {
         wb_lo: WORD_LUTS.lo.read(cpu),
         wb_hi: WORD_HI_SIMD128.read(cpu),
@@ -55,7 +66,7 @@ pub(super) fn classify_simd128(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
         punct_lo: PUNCT_HASH_LO.read(cpu),
         punct_hi: PUNCT_HASH_HI_NEON.read(cpu),
         punct_kinds: PUNCT_HASH_KINDS_NEON.read(cpu),
-        openers: OPENERS.lut.read(cpu),
+        openers: openers.read(cpu),
         nibble: Vec128::splat(0x0f, cpu),
         word_mask: Vec128::splat(WORD_MASK, cpu),
         ws_mask: Vec128::splat(WS_MASK, cpu),

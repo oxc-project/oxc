@@ -54,6 +54,24 @@ pub fn hits32_neon<const N: usize, const K: usize>(
     )
 }
 
+/// Bits of the bytes of `window` that are in `set` or one of `more`: bit `i` for `window[i]`.
+#[cpu_version(Neon)]
+#[inline(always)]
+pub fn hits64_neon<const N: usize, const K: usize>(
+    window: &[u8; 64],
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: Neon,
+) -> u64 {
+    let (quarters, _) = window.as_chunks::<16>();
+    mm64(
+        hits(Vec128::read_unaligned(&quarters[0], cpu), set, more),
+        hits(Vec128::read_unaligned(&quarters[1], cpu), set, more),
+        hits(Vec128::read_unaligned(&quarters[2], cpu), set, more),
+        hits(Vec128::read_unaligned(&quarters[3], cpu), set, more),
+    )
+}
+
 /// Lanes of `v` which are in `set`.
 #[cpu_version(Neon)]
 #[inline(always)]

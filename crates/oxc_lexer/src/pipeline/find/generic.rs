@@ -81,6 +81,24 @@ pub fn hits32_generic<const N: usize, const K: usize>(
     out
 }
 
+/// Bits of the bytes of `window` that are in `set` or one of `more`: bit `i` for `window[i]`.
+#[cpu_version(Generic)]
+#[inline(always)]
+pub fn hits64_generic<const N: usize, const K: usize>(
+    window: &[u8; 64],
+    set: &ByteSet<N>,
+    more: [u8; K],
+) -> u64 {
+    let mut out = 0u64;
+    let (words, _) = window.as_chunks::<8>();
+    for (i, word) in words.iter().enumerate() {
+        let hits = hits8(u64::from_le_bytes(*word), set, more);
+        // The multiplication moves the bits, one in each byte, next to each other in the top byte.
+        out |= ((hits >> 7).wrapping_mul(0x0102_0408_1020_4080) >> 56) << (i * 8);
+    }
+    out
+}
+
 /// Bits of the 64 bytes at `base` that are brackets (`(){}[]`): bit `i` for byte `base + i`.
 #[cpu_version(Generic)]
 #[inline]

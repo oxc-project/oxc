@@ -2,6 +2,9 @@ use std::cell::Cell;
 
 use oxc_simd::{Cpu, cpu_multiversion};
 
+/// Blocks each bitmap has past the source's last, which some [`Bitmap`] methods read and write.
+pub(super) const SPARE_BLOCKS: usize = 2;
+
 /// One bit per source byte, a u64 per 64-byte block, shared by the stages that refine it.
 #[derive(Clone, Copy)]
 pub(super) struct Bitmap<'a>(&'a [Cell<u64>]);
@@ -34,10 +37,24 @@ impl<'a> Bitmap<'a> {
         self.0[block_idx].get()
     }
 
+    /// The count blocks from first on.
+    #[inline(always)]
+    pub(super) fn blocks(self, first: usize, count: usize) -> &'a [Cell<u64>] {
+        &self.0[first..first + count]
+    }
+
     #[cpu_multiversion]
     #[inline(always)]
     pub(super) fn get(self, i: usize, _cpu: impl Cpu) -> bool {
         (self.0[i >> 6].get() >> (i & 63)) & 1 != 0
+    }
+
+    /// The 64 bits from i on, for which there has to be a block after the one of bit i.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(super) fn get64(self, i: usize, _cpu: impl Cpu) -> u64 {
+        let blocks = &self.0[i >> 6..][..2];
+        (blocks[0].get() >> (i & 63)) | ((blocks[1].get() << 1) << (63 - (i & 63)))
     }
 
     /// First set bit at or after i, or n.
@@ -147,6 +164,17 @@ impl<'a> Bitmap<'a> {
     pub(super) fn clear_short(self, a: usize, b: usize, _cpu: impl Cpu) {
         debug_assert!(a <= b && b - a <= 64);
         clear_ends(&self.0[a >> 6], &self.0[b >> 6], a, b);
+    }
+
+    /// Clear the len < 64 bits from i on without a branch. Bit i's block needs one after it.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(super) fn clear_len(self, i: usize, len: usize, _cpu: impl Cpu) {
+        debug_assert!(len < 64);
+        let blocks = &self.0[i >> 6..][..2];
+        let bits = (1u64 << (len & 63)) - 1;
+        blocks[0].set(blocks[0].get() & !(bits << (i & 63)));
+        blocks[1].set(blocks[1].get() & !((bits >> 1) >> (63 - (i & 63))));
     }
 
     /// Which of the 64 blocks from first on have a set bit: bit i for block first + i.
