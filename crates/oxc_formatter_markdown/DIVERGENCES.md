@@ -117,6 +117,50 @@ the content column is the marker plus one space, so any padding lands inside the
 (the rule indented code in a list item follows, applied to the marker).
 Prettier pads it when the code starts at a tab stop in the source, which `>2.     foo` does only because of the `>`.
 
+## list-item-starting-with-list
+
+- Why: semantics
+- Pin: `tests/fixtures/markdown/tab-width-4/list-item-starting-with-list.md`
+
+```markdown
+<!-- input (tabWidth: 4) -->
+1. - a
+
+   <div>
+
+***
+
+- -    a
+
+      code
+
+<!-- ours -->
+1.  - a
+
+    <div>
+
+---
+
+-   -    a
+
+        code
+
+<!-- prettier (the html leaves the list, the code becomes a paragraph) -->
+1.  - a
+
+   <div>
+
+---
+
+-   -    a
+
+      code
+```
+
+The spaces that move an item's first list towards `tabWidth` belong to the marker on the next parse,
+so the item's other children are printed as far in as that list.
+Prettier moves the list alone, and prints an HTML or indented code block after it where it would be without those spaces.
+
 ## list-html-block-alignment
 
 - Why: semantics
