@@ -85,6 +85,16 @@ fn config<S: AsRef<str>>(defines: &[(S, S)]) -> ReplaceGlobalDefinesConfig {
 }
 
 #[test]
+fn nested_define_values_and_full_parser_fallback() {
+    let defines = config(&[("DATA", "[env.mode, [a + b * c, 'π']]"), ("OTHER", "factory(x)")]);
+    test_define_only(
+        "send(DATA, OTHER, DATA, OTHER);",
+        "send([env.mode, [a + b * c, 'π']], factory(x), [env.mode, [a + b * c, 'π']], factory(x));",
+        &defines,
+    );
+}
+
+#[test]
 fn replacements_use_fresh_program_node_ids() {
     struct CheckIds<'s> {
         scoping: &'s Scoping,

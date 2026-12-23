@@ -33,7 +33,7 @@ use oxc_allocator::{Address, Allocator, ArenaBox, GetAddress, ReplaceWith, Unsta
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
-use oxc_parser::{ParseOptions, Source};
+use oxc_parser::{FlatExpression, ParseOptions, Source};
 use oxc_semantic::{ReferenceFlags, ScopeFlags, Scoping};
 use oxc_span::{SPAN, SourceType};
 use oxc_str::CompactStr;
@@ -341,6 +341,9 @@ pub struct ReplaceGlobalDefines<'a> {
     /// Scoping data, stored during `build()`.
     scoping: Option<Scoping>,
     next_node_id: Option<NodeIdCounter<'a>>,
+    // Per-transform arena, never shared through the thread-safe config.
+    // Cache misses too, so unsupported syntax is only probed once.
+    templates: FxHashMap<CompactStr, Option<FlatExpression<'a>>>,
     /// Depth of non-arrow functions we're inside of. Used to compute scope flags for `this`
     /// replacement.
     non_arrow_function_depth: u32,
@@ -464,6 +467,7 @@ impl<'a> ReplaceGlobalDefines<'a> {
             changed: false,
             scoping: None,
             next_node_id: None,
+            templates: FxHashMap::default(),
             non_arrow_function_depth: 0,
             class_this_depth: 0,
             destructuring_keys: None,
@@ -495,7 +499,7 @@ impl<'a> ReplaceGlobalDefines<'a> {
         ReplaceGlobalDefinesReturn { scoping, changed: self.changed }
     }
 
-    // Construct a new expression because we don't have ast clone right now.
+    // Each use needs distinct mutable nodes and semantic references.
     fn parse_value(&mut self, source_text: &str) -> Expression<'a> {
         let mut expr = self.parse_expression(source_text);
 
@@ -516,10 +520,21 @@ impl<'a> ReplaceGlobalDefines<'a> {
         Some(target)
     }
 
-    fn parse_expression(&self, source_text: &str) -> Expression<'a> {
+    fn parse_expression(&mut self, source_text: &str) -> Expression<'a> {
+        let next = self.next_node_id.unwrap();
+        let template = match self.templates.get(source_text) {
+            Some(cached) => cached,
+            None => self
+                .templates
+                .entry(CompactStr::new(source_text))
+                .or_insert_with(|| FlatExpression::try_parse(source_text, self.allocator)),
+        };
+        if let Some(template) = template {
+            return template.instantiate(self.allocator, next);
+        }
         let source = Source::from_str(source_text, SourceType::default(), self.allocator);
         // Unwrapping here, it should already be checked by [ReplaceGlobalDefinesConfig::new].
-        source.parse_expression_with_node_ids(self.next_node_id.unwrap()).unwrap()
+        source.parse_expression_with_node_ids(next).unwrap()
     }
 
     // ===== Matchers =====
