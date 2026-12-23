@@ -1218,6 +1218,12 @@ impl<'ctx, 'a> StrictModeDependency<'ctx, 'a> {
 }
 
 impl<'a> VisitJs<'a> for StrictModeDependency<'_, 'a> {
+    fn visit_expression(&mut self, it: &Expression<'a>) {
+        if !self.found {
+            walk_js::walk_expression(self, it);
+        }
+    }
+
     // The mode of a non-arrow function affects its `this`, `super`, `arguments` and own name, and
     // whether it is hoisted out of a block. Any function counts, to keep this check simple.
     fn visit_function(&mut self, _it: &Function<'a>, _flags: ScopeFlags) {
