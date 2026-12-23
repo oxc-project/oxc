@@ -49,6 +49,13 @@ declare_oxc_lint!(
     /// ```javascript
     /// foo === undefined;
     /// ```
+    ///
+    /// Variables that are only declared with `declare` are ignored by default, because they may
+    /// not exist at runtime:
+    /// ```typescript
+    /// declare const __DEV__: boolean;
+    /// typeof __DEV__ === 'undefined';
+    /// ```
     NoTypeofUndefined,
     unicorn,
     pedantic,
@@ -164,6 +171,13 @@ fn test() {
         (r#"declare enum Foo { A } typeof Foo === "undefined""#, None),
         (r#"declare namespace Foo { function bar(): void; } typeof Foo === "undefined""#, None),
         (r#"typeof (foo as unknown) === "undefined""#, None),
+        (r#"declare const foo: unknown; typeof (foo satisfies unknown) === "undefined""#, None),
+        (r#"declare const foo: <T,>() => T; typeof foo<string> === "undefined""#, None),
+        (r#"typeof foo<string> === "undefined""#, None),
+        (
+            r#"declare const Foo: unknown; function bar() { interface Foo {} return typeof Foo === "undefined"; }"#,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -199,6 +213,11 @@ fn test() {
         (r#"import foo from "foo"; typeof foo === "undefined""#, None),
         (
             r#"declare const foo: unknown; typeof foo === "undefined""#,
+            Some(serde_json::json!([{ "checkGlobalVariables": true }])),
+        ),
+        (r#"interface Foo {} const Foo = 1; typeof Foo === "undefined""#, None),
+        (
+            r#"typeof (foo as unknown) === "undefined""#,
             Some(serde_json::json!([{ "checkGlobalVariables": true }])),
         ),
     ];

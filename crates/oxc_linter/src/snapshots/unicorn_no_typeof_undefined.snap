@@ -155,3 +155,17 @@ source: crates/oxc_linter/src/tester.rs
    ·                             ──────────────────────────
    ╰────
   help: Replace `typeof foo === "undefined"` with `foo === undefined`.
+
+  ⚠ unicorn(no-typeof-undefined): Compare with `undefined` directly instead of using `typeof`.
+   ╭─[no_typeof_undefined.tsx:1:33]
+ 1 │ interface Foo {} const Foo = 1; typeof Foo === "undefined"
+   ·                                 ──────────────────────────
+   ╰────
+  help: Replace `typeof Foo === "undefined"` with `Foo === undefined`.
+
+  ⚠ unicorn(no-typeof-undefined): Compare with `undefined` directly instead of using `typeof`.
+   ╭─[no_typeof_undefined.tsx:1:1]
+ 1 │ typeof (foo as unknown) === "undefined"
+   · ───────────────────────────────────────
+   ╰────
+  help: Replace `typeof (foo as unknown) === "undefined"` with `(foo as unknown) === undefined`.
