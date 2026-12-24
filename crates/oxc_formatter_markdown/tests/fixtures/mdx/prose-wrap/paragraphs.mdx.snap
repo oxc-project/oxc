@@ -1,0 +1,260 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+A paragraph that is long enough to go over the line width at the tag <Tag a="b" /> words after it, and goes on.
+
+A paragraph that is long enough to go over the line width right before the last tag <Tag a="b" />
+
+A paragraph <B>with a long text inside of an element, which is wrapped as the text around it is</B>, and {an.expression("a  b")} in it.
+
+これは長い日本語の段落で、<Badge text="新機能" />という要素を途中に含み、さらに{props.value}という式も含んでいるので折り返されます。
+
+Short
+lines <br/>
+joined
+<A /> with a tag
+
+<ul>
+<li>a</li>
+<li>b</li>
+</ul>
+
+text {
+  a
+} over lines
+stays
+
+::youtube[a]{b="1"}
+text after a leaf directive
+
+A paragraph that is long enough to be wrapped where the next word would be read as ESM or so
+import a from "b"
+
+<span>Available for <Mac />
+<Windows /></span> [Read the installation instructions](https://example.org/getting-started)
+
+::video{#a}
+<Icon /> https://example.com/a-url-that-is-too-long-to-fit-on-the-line-with-the-tag-before-it
+
+==================== Output ====================
+---------------------------------------
+{ printWidth: 80, proseWrap: "always" }
+---------------------------------------
+A paragraph that is long enough to go over the line width at the
+tag <Tag a="b" /> words after it, and goes on.
+
+A paragraph that is long enough to go over the line width right before the last
+tag <Tag a="b" />
+
+A paragraph <B>with a long text inside of an element, which is wrapped as the
+text around it is</B>, and {an.expression("a  b")} in it.
+
+これは長い日本語の段落で、<Badge text="新機能" />という要素を途中に含み、さらに{props.value}という式も含んでいるので折り返されます。
+
+Short lines <br /> joined <A /> with a tag
+
+<ul>
+  <li>a</li>
+  <li>b</li>
+</ul>
+
+text {
+  a
+} over lines
+stays
+
+::youtube[a]{b="1"}
+text after a leaf directive
+
+A paragraph that is long enough to be wrapped where the next word would be read
+as ESM or so import a from "b"
+
+<span>Available for <Mac />
+<Windows /></span> [Read the installation instructions](https://example.org/getting-started)
+
+::video{#a}
+<Icon /> https://example.com/a-url-that-is-too-long-to-fit-on-the-line-with-the-tag-before-it
+
+----------------------------------------
+{ printWidth: 100, proseWrap: "always" }
+----------------------------------------
+A paragraph that is long enough to go over the line width at the tag <Tag a="b" /> words after it,
+and goes on.
+
+A paragraph that is long enough to go over the line width right before the last tag <Tag a="b" />
+
+A paragraph <B>with a long text inside of an element, which is wrapped as the text around it is</B>,
+and {an.expression("a  b")} in it.
+
+これは長い日本語の段落で、<Badge text="新機能" />という要素を途中に含み、さらに{props.value}という式も含んでいるので折り返されます。
+
+Short lines <br /> joined <A /> with a tag
+
+<ul>
+  <li>a</li>
+  <li>b</li>
+</ul>
+
+text {
+  a
+} over lines
+stays
+
+::youtube[a]{b="1"}
+text after a leaf directive
+
+A paragraph that is long enough to be wrapped where the next word would be read as ESM or so import
+a from "b"
+
+<span>Available for <Mac />
+<Windows /></span> [Read the installation instructions](https://example.org/getting-started)
+
+::video{#a}
+<Icon /> https://example.com/a-url-that-is-too-long-to-fit-on-the-line-with-the-tag-before-it
+
+--------------------------------------
+{ printWidth: 80, proseWrap: "never" }
+--------------------------------------
+A paragraph that is long enough to go over the line width at the tag <Tag a="b" /> words after it, and goes on.
+
+A paragraph that is long enough to go over the line width right before the last tag <Tag a="b" />
+
+A paragraph <B>with a long text inside of an element, which is wrapped as the text around it is</B>, and {an.expression("a  b")} in it.
+
+これは長い日本語の段落で、<Badge text="新機能" />という要素を途中に含み、さらに{props.value}という式も含んでいるので折り返されます。
+
+Short lines <br /> joined <A /> with a tag
+
+<ul>
+  <li>a</li>
+  <li>b</li>
+</ul>
+
+text {
+  a
+} over lines
+stays
+
+::youtube[a]{b="1"}
+text after a leaf directive
+
+A paragraph that is long enough to be wrapped where the next word would be read as ESM or so import a from "b"
+
+<span>Available for <Mac />
+<Windows /></span> [Read the installation instructions](https://example.org/getting-started)
+
+::video{#a}
+<Icon /> https://example.com/a-url-that-is-too-long-to-fit-on-the-line-with-the-tag-before-it
+
+---------------------------------------
+{ printWidth: 100, proseWrap: "never" }
+---------------------------------------
+A paragraph that is long enough to go over the line width at the tag <Tag a="b" /> words after it, and goes on.
+
+A paragraph that is long enough to go over the line width right before the last tag <Tag a="b" />
+
+A paragraph <B>with a long text inside of an element, which is wrapped as the text around it is</B>, and {an.expression("a  b")} in it.
+
+これは長い日本語の段落で、<Badge text="新機能" />という要素を途中に含み、さらに{props.value}という式も含んでいるので折り返されます。
+
+Short lines <br /> joined <A /> with a tag
+
+<ul>
+  <li>a</li>
+  <li>b</li>
+</ul>
+
+text {
+  a
+} over lines
+stays
+
+::youtube[a]{b="1"}
+text after a leaf directive
+
+A paragraph that is long enough to be wrapped where the next word would be read as ESM or so import a from "b"
+
+<span>Available for <Mac />
+<Windows /></span> [Read the installation instructions](https://example.org/getting-started)
+
+::video{#a}
+<Icon /> https://example.com/a-url-that-is-too-long-to-fit-on-the-line-with-the-tag-before-it
+
+-----------------------------------------
+{ printWidth: 80, proseWrap: "preserve" }
+-----------------------------------------
+A paragraph that is long enough to go over the line width at the tag <Tag a="b" /> words after it, and goes on.
+
+A paragraph that is long enough to go over the line width right before the last tag <Tag a="b" />
+
+A paragraph <B>with a long text inside of an element, which is wrapped as the text around it is</B>, and {an.expression("a  b")} in it.
+
+これは長い日本語の段落で、<Badge text="新機能" />という要素を途中に含み、さらに{props.value}という式も含んでいるので折り返されます。
+
+Short
+lines <br />
+joined
+<A /> with a tag
+
+<ul>
+  <li>a</li>
+  <li>b</li>
+</ul>
+
+text {
+  a
+} over lines
+stays
+
+::youtube[a]{b="1"}
+text after a leaf directive
+
+A paragraph that is long enough to be wrapped where the next word would be read as ESM or so
+import a from "b"
+
+<span>Available for <Mac />
+<Windows /></span> [Read the installation instructions](https://example.org/getting-started)
+
+::video{#a}
+<Icon /> https://example.com/a-url-that-is-too-long-to-fit-on-the-line-with-the-tag-before-it
+
+------------------------------------------
+{ printWidth: 100, proseWrap: "preserve" }
+------------------------------------------
+A paragraph that is long enough to go over the line width at the tag <Tag a="b" /> words after it, and goes on.
+
+A paragraph that is long enough to go over the line width right before the last tag <Tag a="b" />
+
+A paragraph <B>with a long text inside of an element, which is wrapped as the text around it is</B>, and {an.expression("a  b")} in it.
+
+これは長い日本語の段落で、<Badge text="新機能" />という要素を途中に含み、さらに{props.value}という式も含んでいるので折り返されます。
+
+Short
+lines <br />
+joined
+<A /> with a tag
+
+<ul>
+  <li>a</li>
+  <li>b</li>
+</ul>
+
+text {
+  a
+} over lines
+stays
+
+::youtube[a]{b="1"}
+text after a leaf directive
+
+A paragraph that is long enough to be wrapped where the next word would be read as ESM or so
+import a from "b"
+
+<span>Available for <Mac />
+<Windows /></span> [Read the installation instructions](https://example.org/getting-started)
+
+::video{#a}
+<Icon /> https://example.com/a-url-that-is-too-long-to-fit-on-the-line-with-the-tag-before-it
+
+===================== End =====================

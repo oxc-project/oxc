@@ -1,0 +1,133 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+{/* prettier-ignore */}
+| a | b |
+|--|--|
+
+{/* oxfmt-ignore */}
+
+<A   b = "c" />
+
+<Steps>
+{/* prettier-ignore */}
+```js
+foo ( )
+```
+
+*  a
+</Steps>
+
+{/* prettier-ignore-start */}
+
+*  a
+
+{/* prettier-ignore-end */}
+
+*  a
+
+-   {/* prettier-ignore */}
+    {`first
+      second`}
+
+> 1.  item
+>
+>     {/* prettier-ignore */}
+>     | a | b |
+>     |--|--|
+>
+>     {/* prettier-ignore */}
+>     ```js
+>     foo ( )
+>       bar
+>     ```
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+{/* prettier-ignore */}
+| a | b |
+|--|--|
+
+{/* oxfmt-ignore */}
+<A   b = "c" />
+
+<Steps>
+  {/* prettier-ignore */}
+```js
+foo ( )
+```
+
+  - a
+</Steps>
+
+{/* prettier-ignore-start */}
+
+*  a
+
+{/* prettier-ignore-end */}
+
+- a
+
+* {/* prettier-ignore */}
+  {`first
+    second`}
+
+> 1.  item
+>
+>     {/* prettier-ignore */}
+>     | a | b |
+>     |--|--|
+>
+>     {/* prettier-ignore */}
+>     ```js
+>     foo ( )
+>       bar
+>     ```
+
+-------------------
+{ printWidth: 100 }
+-------------------
+{/* prettier-ignore */}
+| a | b |
+|--|--|
+
+{/* oxfmt-ignore */}
+<A   b = "c" />
+
+<Steps>
+  {/* prettier-ignore */}
+```js
+foo ( )
+```
+
+  - a
+</Steps>
+
+{/* prettier-ignore-start */}
+
+*  a
+
+{/* prettier-ignore-end */}
+
+- a
+
+* {/* prettier-ignore */}
+  {`first
+    second`}
+
+> 1.  item
+>
+>     {/* prettier-ignore */}
+>     | a | b |
+>     |--|--|
+>
+>     {/* prettier-ignore */}
+>     ```js
+>     foo ( )
+>       bar
+>     ```
+
+===================== End =====================

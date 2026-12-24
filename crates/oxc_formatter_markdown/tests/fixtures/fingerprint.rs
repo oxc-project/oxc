@@ -7,10 +7,11 @@
 //!
 //! Ignored, because formatting may change them:
 //! spans; the style facts this AST records and mdast does not (markers, fence chars, ATX vs setext,
-//! break kinds, indented vs fenced); text splitting and whitespace runs; list tightness / spread
+//! break kinds, indented vs fenced); text splitting and whitespace runs; which item makes a list loose
 //! (Prettier's `massage-ast` drops `spread` / `isAligned` too, and collapses whitespace in labels and inline code).
 //!
 //! Compared, where Prettier's `massage-ast` looks away:
+//! - whether a list is tight. Rarely changed on purpose: a list after a heading in an item loses its blank line, as in Prettier
 //! - text content (decoded, whitespace collapsed): Prettier drops `text` nodes, which is where its escaping bugs hide
 //! - code block content: Prettier drops `code.value` because it formats the embedded language;
 //!   ours stays verbatim until embedding lands (then the content of dispatched languages gets exempted)
@@ -24,8 +25,8 @@ use cow_utils::CowUtils;
 use oxc_markdown_parser::{
     Segment, Span,
     ast::{
-        Block, CodeBlockKind, Inline, LinkKind, ListItem, ListMarker, ReferenceKind, Root,
-        TableAlign,
+        Block, CodeBlockKind, Inline, LinkKind, ListItem, ListMarker, MdxExpression,
+        MdxJsxAttribute, MdxJsxAttributeValue, MdxJsxTag, ReferenceKind, Root, TableAlign,
     },
     decode, label, lexical,
 };
@@ -126,7 +127,7 @@ impl Walker<'_> {
                         format!("list ordered start={start}")
                     }
                 };
-                self.line(&head);
+                self.line(&format!("{head} tight={}", l.tight));
                 self.nested(|w| {
                     for item in &l.children {
                         w.list_item(item);
@@ -183,13 +184,9 @@ impl Walker<'_> {
                 let raw = self.raw(n.span);
                 self.line(&format!("mdx-esm {raw:?}"));
             }
-            Block::MdxExpression(n) => {
-                let raw = self.raw(n.span);
-                self.line(&format!("mdx-expression {raw:?}"));
-            }
+            Block::MdxExpression(n) => self.line(&format!("mdx-expression {}", self.code(n))),
             Block::MdxJsx(j) => {
-                let opening = self.raw(j.opening.span);
-                self.line(&format!("mdx-jsx {opening:?}"));
+                self.line(&format!("mdx-jsx <{}>", self.tag(&j.opening)));
                 self.nested(|w| w.blocks(&j.children));
             }
         }
@@ -275,18 +272,64 @@ impl Walker<'_> {
             Inline::MathSpan(m) => out.push_str(&self.joined(&m.pieces)),
             Inline::WikiLink(w) => out.push_str(self.raw(w.span)),
             Inline::Liquid(l) => out.push_str(&self.joined(&l.pieces)),
-            Inline::MdxExpression(n) => out.push_str(self.raw(n.span)),
-            Inline::MdxDirectiveAttributes(n) => out.push_str(self.raw(n.span)),
+            Inline::MdxExpression(n) => out.push_str(&self.code(n)),
+            Inline::MdxDirectiveAttributes(n) => {
+                let attributes = visible(&Segment::join(self.source, &n.pieces));
+                let _ = write!(out, "<attributes {attributes}>");
+            }
             Inline::MdxJsx(j) => {
-                out.push_str(self.raw(j.opening.span));
+                let _ = write!(out, "<mdx {}>", self.tag(&j.opening));
                 for child in &j.children {
                     self.inline(child, out);
                 }
-                if let Some(closing) = j.closing {
-                    out.push_str(self.raw(closing));
+                out.push_str("</mdx>");
+            }
+        }
+    }
+
+    /// The code of an MDX expression: its lines can be indented at will,
+    /// but for those that start inside a string or a template literal, which are values, the end of the line before them too.
+    fn code(&self, expression: &MdxExpression<'_>) -> String {
+        let literals = expression.literal_lines(self.source);
+        let lines = expression.code_pieces(self.source).enumerate().map(|(i, piece)| {
+            let line = self.raw(piece.span);
+            let line = if literals[i].is_some() { line } else { line.trim_start() };
+            if literals.get(i + 1).is_some_and(Option::is_some) { line } else { line.trim_end() }
+        });
+        visible(&format!("{{{}}}", lines.collect::<Vec<_>>().join("\n")))
+    }
+
+    /// An MDX tag's name and attributes, strings decoded.
+    fn tag(&self, tag: &MdxJsxTag<'_>) -> String {
+        let name = |parts: &[Span]| parts.iter().map(|part| self.raw(*part)).collect::<String>();
+        let mut out = name(&tag.name);
+        for attribute in &tag.attributes {
+            out.push(' ');
+            let attribute = match attribute {
+                MdxJsxAttribute::Spread(n) => {
+                    out.push_str(&self.code(n));
+                    continue;
+                }
+                MdxJsxAttribute::Named(attribute) => attribute,
+            };
+            out.push_str(&name(&attribute.name));
+            match &attribute.value {
+                None => {}
+                Some(MdxJsxAttributeValue::Expression(n)) => {
+                    let _ = write!(out, "={}", self.code(n));
+                }
+                Some(MdxJsxAttributeValue::String(n)) => {
+                    let value: Vec<_> = n.value_pieces(self.source).collect();
+                    let value = Segment::join(self.source, &value);
+                    let _ = write!(
+                        out,
+                        "={}",
+                        visible(&format!("{:?}", decode::decode(&value, false)))
+                    );
                 }
             }
         }
+        out
     }
 
     fn link_kind(&self, kind: &LinkKind<'_>, out: &mut String) {
@@ -310,6 +353,14 @@ impl Walker<'_> {
             }
         }
     }
+}
+
+/// Whitespace that is no formatter freedom, kept from `collapse_whitespace`.
+fn visible(s: &str) -> String {
+    s.cow_replace(' ', "\u{2420}")
+        .cow_replace('\n', "\u{2424}")
+        .cow_replace('\t', "\u{2409}")
+        .into_owned()
 }
 
 /// Whitespace runs are a formatter freedom (`proseWrap`, indentation), their content is not.
