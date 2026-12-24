@@ -1,6 +1,10 @@
 use std::fmt::{self, Write};
 
-use crate::{Severity, protocol::Diagnostic, source_impls::SpanScanner};
+use crate::{
+    Severity,
+    protocol::Diagnostic,
+    source_impls::{SpanScanner, utf16_len},
+};
 
 /// Renders diagnostics as machine-readable JSON.
 #[derive(Debug, Clone, Default)]
@@ -92,8 +96,15 @@ impl JSONReportHandler {
             if let Some(location) =
                 scanner.as_mut().and_then(|scanner| scanner.read_span(label.span()))
             {
+                // `location.column()` is the label's byte distance from the start of
+                // its line. Report it in UTF-16 code units instead.
+                let byte_column = location.column();
+                let start = label.offset() as usize;
+                let column = source
+                    .and_then(|source| source.data().get(start.checked_sub(byte_column)?..start))
+                    .map_or(byte_column, utf16_len);
                 write!(f, r#""line": {},"#, location.line() + 1)?;
-                write!(f, r#""column": {}"#, location.column() + 1)?;
+                write!(f, r#""column": {}"#, column + 1)?;
             } else {
                 f.write_str(r#""line": null,"column": null"#)?;
             }
@@ -102,6 +113,29 @@ impl JSONReportHandler {
         }
         f.write_str("]}")
     }
+}
+
+#[test]
+fn test_column_counts_utf16_code_units() {
+    use oxc_span::Span;
+
+    use crate::{Error, NamedSource, OxcDiagnostic};
+
+    // On line 2, a 4-byte character (a surrogate pair) and a 3-byte character
+    // precede `debugger`.
+    let source = "let a;\nconst b = '😀–'; debugger;";
+    let start = u32::try_from(source.find("debugger").unwrap()).unwrap();
+    let error: Error = OxcDiagnostic::error("message")
+        .with_label(Span::sized(start, 8))
+        .with_source_code(NamedSource::new("file.js", source));
+
+    let mut output = String::new();
+    JSONReportHandler::new().render_report(&mut output, error.as_ref()).unwrap();
+
+    assert_eq!(
+        output,
+        r#"{"message": "message","severity": "error","filename": "file.js","labels": [{"span": {"offset": 28,"length": 8,"line": 2,"column": 18}}]}"#
+    );
 }
 
 #[test]
