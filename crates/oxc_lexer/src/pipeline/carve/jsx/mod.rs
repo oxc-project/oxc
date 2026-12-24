@@ -21,7 +21,7 @@ use super::{
     },
     common::{
         OPENER_BYTES, OPENER8_BYTES, is_unicode_escape_brace, lex_hashbang,
-        lex_jsx_attribute_string, lex_slash, lex_string, lex_template_segment, mark_token,
+        lex_jsx_attribute_string, lex_slash, lex_string, lex_template_segments, mark_token,
         skip_unicode_brace_escape,
     },
 };
@@ -246,7 +246,7 @@ impl JsxCarve<'_> {
         let Lex { src, kinds, .. } = self.lex;
         let token_start = self.bitmaps.token_start;
         let (end, opened) =
-            lex_template_segment(src, token_start, kinds, s, head, flat, self.lanes, cpu);
+            lex_template_segments(src, token_start, kinds, s, head, flat, self.lanes, cpu);
         if opened {
             self.open(JsxFrameKind::TemplateSub, s, 0);
         }
