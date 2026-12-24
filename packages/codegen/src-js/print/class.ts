@@ -5,6 +5,7 @@ import {
   splitComments,
   containsLineBreak,
   printBefore,
+  printBeforeToken,
   endsWithLine,
   printTrailing,
   printLeading,
@@ -327,13 +328,11 @@ function printMethodDefinition(node: MethodDefinitionNode, state: State): void {
     printSpaceBeforeIdentifier(state);
     write(state, "async ", CAT_OTHER);
   }
-  if (node.comment) printBefore(node.comment.dangling, state);
+  if (node.comment) printBeforeToken(node.comment.dangling, state);
   if (func.generator) {
     write(state, "*", CAT_OTHER);
-    if (node.key.comment?.leading.length) {
-      if (node.key.comment.leading[0].type !== "Line") write(state, " ", CAT_OTHER);
-      printLeading(node.key.comment, state, true);
-    }
+    const first = node.key.comment?.leading[0];
+    if (!node.computed && first && first.type !== "Line") write(state, " ", CAT_OTHER);
   }
 
   if (node.computed) {
@@ -342,7 +341,7 @@ function printMethodDefinition(node: MethodDefinitionNode, state: State): void {
     printExpression(node.key, state, PREC_COMMA, CTX_NONE);
     write(state, "]", CAT_CLOSE_BRACKET);
   } else {
-    printPropertyKey(node.key, state);
+    printPropertyKey(node.key, state, true);
   }
 
   if (TS && node.optional) write(state, "?", CAT_QUESTION);

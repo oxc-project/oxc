@@ -3,6 +3,7 @@
 import {
   endsWithLine,
   hasOuterComments,
+  printBeforeToken,
   printLeading,
   printTrailing,
   printDangling,
@@ -166,9 +167,13 @@ function printBindingProperty(node: ESTree.BindingProperty, state: State): void 
  *
  * @param key - Property key
  * @param state - Printer state
+ * @param method - Keep leading comments inline with method modifiers
  */
-export function printPropertyKey(key: ESTree.PropertyKey, state: State): void {
-  if (key.comment) printLeading(key.comment, state);
+export function printPropertyKey(key: ESTree.PropertyKey, state: State, method = false): void {
+  if (key.comment) {
+    if (method) printBeforeToken(key.comment.leading, state);
+    else printLeading(key.comment, state);
+  }
   switch (key.type) {
     case "Identifier":
       printSpaceBeforeIdentifier(state);

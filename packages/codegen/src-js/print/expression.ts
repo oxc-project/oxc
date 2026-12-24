@@ -4,12 +4,13 @@ import {
   containsLineBreak,
   isNoInline,
   printNoInline,
-  splitComments,
+  printElision,
   hasPending,
   printAnnotation,
   printExpressionComments,
   RESTRICTED_WRAPPED,
   printBefore,
+  printBeforeToken,
   endsWithLine,
   hasOuterComments,
   printLeading,
@@ -676,8 +677,8 @@ function printObjectProperty(node: ESTree.ObjectPropertyKind, state: State): voi
         printSpaceBeforeIdentifier(state);
         write(state, "async ", CAT_OTHER);
       }
-      if (node.comment) printBefore(node.comment.dangling, state);
       if (value.generator) write(state, "*", CAT_OTHER);
+      if (node.comment) printBeforeToken(node.comment.dangling, state);
 
       if (node.computed) {
         write(state, "[", CAT_OTHER);
@@ -685,7 +686,7 @@ function printObjectProperty(node: ESTree.ObjectPropertyKind, state: State): voi
         printExpression(key, state, PREC_COMMA, CTX_NONE);
         write(state, "]", CAT_CLOSE_BRACKET);
       } else {
-        printPropertyKey(key, state);
+        printPropertyKey(key, state, true);
       }
 
       if (TS) printTypeParameters(value.typeParameters, state);
@@ -808,7 +809,8 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
     write(state, "]", CAT_CLOSE_BRACKET);
     return;
   }
-  let dangling = node.comment?.dangling;
+  const dangling = node.comment?.dangling;
+  let commentIndex = 0;
   if (length > 2) {
     // 3 or more elements, each on its own line
     state.indentLevel++;
@@ -818,7 +820,9 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
     // `printExpression` prints a spread too
     const firstElement = elements[0];
     if (firstElement !== null) printArrayElement(firstElement, state, true);
-    else if (dangling?.length) dangling = printElision(dangling, elements[1], state, true);
+    else if (dangling?.length) {
+      commentIndex = printElision(dangling, commentIndex, elements[1], state, true);
+    }
 
     for (let i = 1; i < length; i++) {
       // Indent level is at least 1, so `printIndent` always writes, which refreshes `last`
@@ -827,14 +831,16 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
 
       const element = elements[i];
       if (element !== null) printArrayElement(element, state, true);
-      else if (dangling?.length) dangling = printElision(dangling, elements[i + 1], state, true);
+      else if (dangling?.length) {
+        commentIndex = printElision(dangling, commentIndex, elements[i + 1], state, true);
+      }
     }
 
     // A trailing hole needs a comma after it.
     // The last element is read again here, rather than kept from the loop,
     // because keeping it would spill it to the stack on every turn of the loop.
     if (elements[length - 1] === null) writeNoLast(state, ",");
-    if (dangling) printTrailing(dangling, state);
+    if (dangling) printTrailing(dangling, state, true, commentIndex);
     writeNoLast(state, "\n");
     state.indentLevel--;
     printIndent(state);
@@ -842,35 +848,25 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
     // 1 or 2 elements, on one line
     const firstElement = elements[0];
     if (firstElement !== null) printArrayElement(firstElement, state, false);
-    else if (dangling?.length) dangling = printElision(dangling, elements[1], state, false);
+    else if (dangling?.length) {
+      commentIndex = printElision(dangling, commentIndex, elements[1], state, false);
+    }
 
     if (length === 2) {
       write(state, ", ", CAT_OTHER);
 
       const secondElement = elements[1];
       if (secondElement !== null) printArrayElement(secondElement, state, false);
-      else if (dangling?.length) dangling = printElision(dangling, undefined, state, false);
+      else if (dangling?.length) {
+        commentIndex = printElision(dangling, commentIndex, undefined, state, false);
+      }
     }
 
     // A trailing hole needs a comma after it
     if (elements[length - 1] === null) writeNoLast(state, ",");
-    if (dangling) printTrailing(dangling, state);
+    if (dangling) printTrailing(dangling, state, true, commentIndex);
   }
   writeWithMapEnd(state, "]", CAT_CLOSE_BRACKET, node.start, node.end, node);
-}
-
-// Elisions are null in ESTree. Their comments live on the array, so the next
-// element with a span bounds the group we can print here.
-function printElision(
-  dangling: ESTree.NodeComment[],
-  next: ESTree.ArrayExpression["elements"][number] | undefined,
-  state: State,
-  multiline: boolean,
-): ESTree.NodeComment[] {
-  if (next === null) return dangling;
-  const [before, after] = splitComments(dangling, next?.start ?? Infinity, state);
-  printBefore(before, state, multiline);
-  return after;
 }
 
 /**

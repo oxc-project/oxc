@@ -4,6 +4,7 @@ import { printIdentifier } from "./identifier.ts";
 import {
   hasOuterComments,
   printBefore,
+  printBeforeToken,
   endsWithLine,
   printProgramComments,
   printStandalone,
@@ -260,25 +261,19 @@ export function printStatement(node: ESTree.Statement, state: State): void {
       printSwitchStatement(node, state);
       break;
     case "BreakStatement":
+    case "ContinueStatement": {
       printIndent(state);
       printSpaceBeforeIdentifier(state);
-      writeWithMap(state, "break", CAT_IDENT, node.start, node.end, node);
+      const keyword = node.type === "BreakStatement" ? "break" : "continue";
+      writeWithMap(state, keyword, CAT_IDENT, node.start, node.end, node);
       if (node.label != null) {
         write(state, " ", CAT_OTHER);
+        if (node.label.comment) printBeforeToken(node.label.comment.leading, state);
         printIdentifier(node.label, state);
       }
       write(state, ";\n", CAT_OTHER);
       break;
-    case "ContinueStatement":
-      printIndent(state);
-      printSpaceBeforeIdentifier(state);
-      writeWithMap(state, "continue", CAT_IDENT, node.start, node.end, node);
-      if (node.label != null) {
-        write(state, " ", CAT_OTHER);
-        printIdentifier(node.label, state);
-      }
-      write(state, ";\n", CAT_OTHER);
-      break;
+    }
     case "TryStatement":
       printTryStatement(node, state);
       break;
@@ -627,11 +622,10 @@ function printReturnStatement(node: ESTree.ReturnStatement, state: State): void 
   if (argument != null) {
     writeWithMap(state, "return ", CAT_OTHER, node.start, node.end, node);
     printRestrictedArgument(argument, state);
-    if (node.comment) printTrailing(node.comment.dangling, state);
   } else {
     writeWithMap(state, "return", CAT_IDENT, node.start, node.end, node);
   }
-
+  if (node.comment) printTrailing(node.comment.dangling, state);
   write(state, ";\n", CAT_OTHER);
 }
 

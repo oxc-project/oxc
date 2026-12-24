@@ -26,6 +26,7 @@ describe("comment conformance", () => {
     "function f(/* hi */ x, /* there */ y /* y */) { /* a */ }",
     "function f(/* hi */) { /* a */ }",
     "const a = [1, // xx\n 2, /* zz */ 3];",
+    "const a = [/* first */, 1, /* second */, 2, /* third */, 3, /* tail */];",
     "foo( /* hi */ a /* a */, b // b\n);",
     "let obj = { /* p */ a: 1, // t\n b: /* v */ 2 };",
     "/* #__PURE__ */ foo(); const x = /* @__PURE__ */ new A();",
@@ -34,6 +35,12 @@ describe("comment conformance", () => {
     "const x = /* before */ /*#__PURE__*/ /* after */ f();",
     "const x =\r\n /* one */\u2028 /* two */\n f();",
     "class C { /* foo */ x = 1; // y\n m() { /* inner */ } }",
+    "({ async * // hi\n[key]() {} });",
+    "({ async *\n/* hi */\n[key]() {} });",
+    "({ async /* a */ /*! b */ foo() {} });",
+    "class C { static\n/* hi */\nasync foo() {} }",
+    "class C { async /* a */ /*! b */ foo() {} }",
+    "function f() { return /* skip */; }",
     'import { /* hi */ x, y } from "foo";',
     "let x = a /* first */ + /* second */ b;",
     "function f() {return (// ok\n x);}",
@@ -104,6 +111,13 @@ describe("comment conformance", () => {
   ])("TSX %s", (source) => {
     expect(checkFixture("test.tsx", source, "tsx", "module", undefined, true)).toBe(true);
   });
+});
+
+test.each(["break", "continue"])("keeps the label on a commented %s", (keyword) => {
+  const sourceText = `outer: for (;;) { for (;;) { ${keyword} /* a */ /*! b */ outer; } }`;
+  const { program } = parseSync("input.js", sourceText, { experimentalComments: true });
+  const { code } = printSync(program, { sourceText });
+  expect(code).toContain(`${keyword} /* a */ /*! b */ outer;`);
 });
 
 test.each([false, true])(

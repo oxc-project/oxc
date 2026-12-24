@@ -291,11 +291,40 @@ function printInlineGroup(
   else if (indentAfter) printIndent(state);
 }
 
+// Elisions are null in ESTree. Walk the array's dangling group once, using
+// the next element's span to bound each hole. printTrailing consumes the rest.
+export function printElision(
+  group: Group,
+  start: number,
+  next: { start: number } | null | undefined,
+  state: State,
+  multiline: boolean,
+): number {
+  if (next === null || !hasPending(group, state)) return start;
+  const offset = next?.start ?? Infinity;
+  let end = start;
+  while (end < group.length && group[end].start < offset) end++;
+  if (end > start) printInlineGroup(group.slice(start, end), state, multiline);
+  return end;
+}
+
 export function printBefore(group: Group, state: State, lineStart = false, next?: Group): void {
   const leading = take(group, state);
   const following = take(next, state);
   const combined = leading && following ? leading.concat(following) : leading || following;
   if (combined) printInlineGroup(combined, state, lineStart);
+}
+
+// A layout break after `async`, `break` or `continue` can change the grammar.
+// Only a line comment itself requires a newline here.
+export function printBeforeToken(group: Group, state: State): void {
+  const comments = take(group, state);
+  if (!comments) return;
+  for (const comment of comments) {
+    printComment(comment, state, false);
+    if (comment.type === "Line") printIndent(state);
+    else write(state, " ", CAT_OTHER);
+  }
 }
 
 // Leading comments on transparent parentheses and on their operand form one
@@ -352,11 +381,17 @@ export function printAfterToken(group: Group, state: State): void {
   else printTrailing(group, state);
 }
 
-export function printTrailing(group: Group | undefined, state: State, indent = true): void {
+export function printTrailing(
+  group: Group | undefined,
+  state: State,
+  indent = true,
+  start = 0,
+): void {
   const trailing = take(group, state);
   if (!trailing) return;
   let newLine = false;
-  for (const comment of trailing) {
+  for (let i = start; i < trailing.length; i++) {
+    const comment = trailing[i];
     if (newLine) printIndent(state);
     else write(state, " ", CAT_OTHER);
     printComment(comment, state, false, !newLine);
