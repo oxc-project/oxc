@@ -52,8 +52,28 @@ b) } = c;
 class A extends /** @type {T} */ (a /* c */) {}
 class A extends /** @type {T} */ ((a || b /* c */) /* d */) /* e */ {}
 
-// Where the operand breaks, it still joins it
+// Where the expression breaks, one ending its line keeps the operand on the next, as the layout expects
 x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && /* @__PURE__ */
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb();
 x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa || /* c */ /* @__PURE__ */
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb();
+let events = opts.events || /** @type {PresenceEvents} */
+({ state: "presence_state", diff: "presence_diff", more: "more" });
+x = {
+  children: /** @type {MultiCompiler} */
+  (compiler).compilers.map((child) => child.options.stats, options),
+  middleware: /** @type {NextHandleFunction} */
+  ((req, res, next) => { next(); }),
+};
+x = typeof client !== "undefined" ? /** @type {Client} */
+(__webpack_dev_server_client__) : /** @type {Client} */
+(WebSocketClientWithALongName);
+// No parens, no cast (compiled code drops them): placed the same
+let events = opts.events || /** @type {PresenceEvents} */
+{ state: "presence_state", diff: "presence_diff", more: "more" };
+x = {
+  children: /** @type {MultiCompiler} */
+  compiler.compilers.map((child) => child.options.stats, options),
+  middleware: /** @type {NextHandleFunction} */
+  (req, res, next) => { next(); },
+};

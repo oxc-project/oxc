@@ -185,7 +185,8 @@ A block comment ending its line behind other tokens:
   A suppression too, though it targets the element before it ("Suppression")
   In numbers that fill the lines it ends the fill (`ArrayLayout::Fill`), so it still ends its line once the array breaks: the only list that keeps that break
 - Behind a binary operator, `|`, `&`, or a `?` or `:` on the line of what is before it: goes before the operator, as in Prettier,
-  except a pure annotation or a type cast, which joins the operand
+  except a pure annotation or a type cast, which stays before the operand and keeps the break after it where the expression breaks:
+  the layout around it (`has_leading_own_line_comment`) reads that break, so one that prints beside is not a fixpoint
 
 Around the `?` or `:` of a conditional that breaks, any comment on its own line, or behind an operator starting its line, prints behind the operator
 and keeps the break after it, line and block alike (`write_branch_comments`, DIVERGENCES.md#conditional-operator-own-line-comment).

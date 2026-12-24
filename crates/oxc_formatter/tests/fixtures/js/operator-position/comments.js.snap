@@ -73,7 +73,8 @@ z =
 // it must stay attached to its parenthesized target.
 var w =
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-  || /** @type {string} */ (cccccccccccccccccccccccccc);
+  || /** @type {string} */
+  (cccccccccccccccccccccccccc);
 
 // A blank line before the hoisted comment collapses, like Prettier
 // (union types preserve it instead, also like Prettier).
@@ -172,7 +173,8 @@ z =
 // it must stay attached to its parenthesized target.
 var w =
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ||
-  /** @type {string} */ (cccccccccccccccccccccccccc);
+  /** @type {string} */
+  (cccccccccccccccccccccccccc);
 
 // A blank line before the hoisted comment collapses, like Prettier
 // (union types preserve it instead, also like Prettier).
