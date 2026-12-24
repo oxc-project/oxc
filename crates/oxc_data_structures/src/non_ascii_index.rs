@@ -7,7 +7,7 @@
 //! - UTF-8 to UTF-16: `utf16 = utf8 - prefix - terminator_marks.rank(utf8)`.
 //! - UTF-16 to UTF-8: binary search over `terminator_marks.select`.
 
-use crate::elias_fano::EliasFano;
+use crate::elias_fano::{Cursor, EliasFano};
 
 /// Size in bytes of block; used for skipping ASCII-only stretches.
 const BLOCK_SIZE: usize = 512;
@@ -127,6 +127,114 @@ impl NonAsciiIndex {
     }
 }
 
+/// Position within UTF-8 offset ranges which share a UTF-8 to UTF-16 shift.
+#[derive(Debug, Clone, Copy)]
+pub struct RangeState {
+    terminator_marks: Cursor,
+    start: u32,
+    end: u32,
+    shift: u32,
+    /// `true` if current range is the trimmed prefix
+    in_prefix: bool,
+}
+
+impl RangeState {
+    /// Start of current range
+    #[inline]
+    pub fn start(&self) -> u32 {
+        self.start
+    }
+
+    /// End of current range (exclusive). `u32::MAX` for the last range.
+    #[inline]
+    pub fn end(&self) -> u32 {
+        self.end
+    }
+
+    /// Convert UTF-8 offsets `start..end` to UTF-16 by subtracting `shift`
+    #[inline]
+    pub fn shift(&self) -> u32 {
+        self.shift
+    }
+}
+
+impl NonAsciiIndex {
+    /// Create a [`RangeState`] at the first range.
+    pub fn first_range(&self) -> RangeState {
+        let mut state = RangeState {
+            terminator_marks: Cursor::default(),
+            start: 0,
+            end: 0,
+            shift: 0,
+            in_prefix: false,
+        };
+        self.seek_range(&mut state, 0);
+        state
+    }
+
+    /// Move `state` to the range containing `utf8_offset`.
+    pub fn seek_range(&self, state: &mut RangeState, utf8_offset: u32) {
+        let prefix = self.trimmed_prefix;
+        if utf8_offset < prefix {
+            state.terminator_marks = self.terminator_marks.cursor_from(0);
+            (state.start, state.end, state.shift) = (0, prefix, 0);
+            state.in_prefix = true;
+            return;
+        }
+        // Offsets with the same number of marks before them share a shift
+        let count = self.terminator_marks.rank(utf8_offset);
+        state.start = if count == 0 { prefix } else { self.terminator_marks.select(count - 1) };
+        state.terminator_marks = self.terminator_marks.cursor_from(count);
+        state.end = self.terminator_marks.next_at(&mut state.terminator_marks).unwrap_or(u32::MAX);
+        #[expect(clippy::cast_possible_truncation)] // `count <= marks.len() <= u32::MAX`
+        {
+            state.shift = prefix + count as u32;
+        }
+        state.in_prefix = false;
+    }
+
+    /// Move `state` to the range containing `utf8_offset`, which must be `>= state.end()`, unless
+    /// `state` is on the last range, in which case, no-op. Steps forward up to 8
+    /// ranges; otherwise, traverses via skip pointers.
+    #[inline]
+    pub fn seek_range_forward(&self, state: &mut RangeState, utf8_offset: u32) {
+        const STEPS: usize = 8;
+        for _ in 0..STEPS {
+            if state.end == u32::MAX {
+                return;
+            }
+            self.next_range(state);
+            if utf8_offset < state.end {
+                return;
+            }
+        }
+        if state.end != u32::MAX {
+            let (start, end) = self.terminator_marks.advance_to(
+                &mut state.terminator_marks,
+                utf8_offset,
+                state.end,
+            );
+            state.start = start;
+            state.end = end.unwrap_or(u32::MAX);
+            let count = state.terminator_marks.index() - usize::from(end.is_some());
+            #[expect(clippy::cast_possible_truncation)] // `count <= marks.len() <= u32::MAX`
+            {
+                state.shift = self.trimmed_prefix + count as u32;
+            }
+        }
+    }
+
+    /// Move `state` to the next range. Must not be called when already on the last range.
+    #[inline]
+    fn next_range(&self, state: &mut RangeState) {
+        debug_assert!(state.end != u32::MAX);
+        state.shift = if state.in_prefix { self.trimmed_prefix } else { state.shift + 1 };
+        state.in_prefix = false;
+        state.start = state.end;
+        state.end = self.terminator_marks.next_at(&mut state.terminator_marks).unwrap_or(u32::MAX);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{BLOCK_SIZE, CHUNK_SIZE, NonAsciiIndex};
@@ -156,6 +264,16 @@ mod tests {
 
         assert_eq!(non_ascii_index.utf16_offset(utf8_offset), utf16_offset);
         assert_eq!(non_ascii_index.utf8_offset(utf16_offset), utf8_offset);
+    }
+
+    fn collect_ranges(index: &NonAsciiIndex) -> Vec<(u32, u32, u32)> {
+        let mut state = index.first_range();
+        let mut ranges = vec![(state.start(), state.end(), state.shift())];
+        while state.end() != u32::MAX {
+            index.next_range(&mut state);
+            ranges.push((state.start(), state.end(), state.shift()));
+        }
+        ranges
     }
 
     #[test]
@@ -268,11 +386,147 @@ mod tests {
     }
 
     #[test]
+    fn seek_range_forward_across_skip_pointers() {
+        let source = "é€🍄".repeat(200);
+        let index = NonAsciiIndex::build(&source, 0);
+        for step in [1, 7, 100, 700, 1500] {
+            let mut state = index.first_range();
+            for target in (0..=1800).step_by(step) {
+                if target >= state.end() {
+                    index.seek_range_forward(&mut state, target);
+                }
+                assert!(target >= state.start() && target < state.end());
+                assert_eq!(target - state.shift(), index.utf16_offset(target), "step {step}");
+            }
+        }
+    }
+
+    #[test]
     fn utf8_offset_before_trimmed_prefix() {
         let non_ascii_index = NonAsciiIndex::build("🍄", 4);
         assert_eq!(non_ascii_index.utf16_offset(0), 0);
         assert_eq!(non_ascii_index.utf16_offset(1), 1);
         assert_eq!(non_ascii_index.utf16_offset(2), 2);
         assert_eq!(non_ascii_index.utf16_offset(3), 3);
+    }
+
+    #[test]
+    fn range_walk_empty_and_ascii() {
+        let empty = NonAsciiIndex::build("", 0);
+        assert_eq!(collect_ranges(&empty), vec![(0, u32::MAX, 0)]);
+
+        let ascii = NonAsciiIndex::build("Hello", 0);
+        assert_eq!(collect_ranges(&ascii), vec![(0, u32::MAX, 0)]);
+
+        let prefixed = NonAsciiIndex::build("Hello", 3);
+        assert_eq!(collect_ranges(&prefixed), vec![(0, 3, 0), (3, u32::MAX, 3)]);
+    }
+
+    #[test]
+    fn range_walk_matches_utf16_offset() {
+        let cases =
+            [("aébé", 0), ("a€中日", 0), ("a🍄𠜎b", 0), ("Hello, 世界! 🌍", 3), ("é€🍄é€🍄", 0)];
+
+        for (source, prefix) in cases {
+            let index = NonAsciiIndex::build(source, prefix);
+            let ranges = collect_ranges(&index);
+
+            assert_eq!(ranges.first().unwrap().0, 0);
+            assert_eq!(ranges.last().unwrap().1, u32::MAX);
+
+            for window in ranges.windows(2) {
+                assert_eq!(window[0].1, window[1].0, "ranges must be contiguous");
+            }
+
+            #[expect(clippy::cast_possible_truncation)]
+            let total_len = prefix + source.len() as u32;
+            let mut state = index.first_range();
+            for offset in 0..=total_len {
+                while offset >= state.end() {
+                    index.next_range(&mut state);
+                }
+                assert!(offset >= state.start() && offset < state.end());
+                assert_eq!(
+                    offset - state.shift(),
+                    index.utf16_offset(offset),
+                    "mismatch for {source:?} (prefix {prefix}) at offset {offset}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn seek_range_prefix_boundaries_and_tail() {
+        let index = NonAsciiIndex::build("aé🍄b", 3);
+        let mut state = index.first_range();
+
+        index.seek_range(&mut state, 0);
+        assert_eq!((state.start(), state.end(), state.shift()), (0, 3, 0));
+        index.seek_range(&mut state, 2);
+        assert_eq!((state.start(), state.end(), state.shift()), (0, 3, 0));
+
+        index.seek_range(&mut state, 3);
+        assert_eq!(state.start(), 3);
+        assert_eq!(state.shift(), 3);
+        assert_eq!(3 - state.shift(), index.utf16_offset(3));
+
+        index.seek_range(&mut state, 10_000);
+        assert_eq!(state.end(), u32::MAX);
+        assert!(state.start() <= 10_000);
+        assert_eq!(10_000 - state.shift(), index.utf16_offset(10_000));
+    }
+
+    #[test]
+    #[expect(clippy::cast_possible_truncation)]
+    fn seek_range_forward_short_and_skip_paths() {
+        let source = format!(
+            "{}{}é{}🍄{}€",
+            "é€🍄".repeat(16),
+            "a".repeat(BLOCK_SIZE * 2),
+            "b".repeat(BLOCK_SIZE),
+            "c".repeat(4096)
+        );
+        let index = NonAsciiIndex::build(&source, 2);
+        let probes: Vec<u32> = vec![
+            0,
+            2,
+            3,
+            10,
+            25,
+            60,
+            150,
+            500,
+            BLOCK_SIZE as u32 + 17,
+            (BLOCK_SIZE * 2) as u32 + 99,
+            (BLOCK_SIZE * 3) as u32 + 500,
+            source.len() as u32 + 2,
+        ];
+
+        let mut state = index.first_range();
+        for &target in &probes[..5] {
+            if target < state.end() {
+                index.seek_range(&mut state, target);
+            } else {
+                index.seek_range_forward(&mut state, target);
+            }
+            assert!(target >= state.start() && target < state.end());
+            assert_eq!(target - state.shift(), index.utf16_offset(target));
+        }
+
+        let mut state = index.first_range();
+        for &target in &probes {
+            if target < state.end() {
+                index.seek_range(&mut state, target);
+            } else {
+                index.seek_range_forward(&mut state, target);
+            }
+            assert!(target >= state.start() && target < state.end());
+            assert_eq!(target - state.shift(), index.utf16_offset(target));
+        }
+
+        assert_eq!(state.end(), u32::MAX);
+        let before = (state.start(), state.end(), state.shift());
+        index.seek_range_forward(&mut state, u32::MAX - 1);
+        assert_eq!((state.start(), state.end(), state.shift()), before);
     }
 }
