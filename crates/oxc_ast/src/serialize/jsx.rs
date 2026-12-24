@@ -31,7 +31,7 @@ impl ESTree for JSXElementOpeningElement<'_, '_> {
         state.serialize_field("attributes", &opening_element.attributes);
         state.serialize_field("selfClosing", &element.closing_element.is_none());
         state.serialize_span(opening_element.span);
-        state.serialize_node_id(opening_element.node_id.get().raw().get());
+        state.serialize_comments(opening_element.node_id.get().raw().get());
         state.end();
     }
 }
@@ -59,7 +59,7 @@ impl ESTree for JSXOpeningElementSelfClosing<'_, '_> {
     ts_type = "JSXIdentifier",
     raw_deser = "
         const ident = DESER[Box<IdentifierReference>](POS);
-        { type: 'JSXIdentifier', name: ident.name, start: ident.start, end: ident.end, ...(!LINTER && commentMetadata && { comment: ident.comment }), ...(RANGE && { range: ident.range }), ...(PARENT && { parent }) }
+        { type: 'JSXIdentifier', name: ident.name, start: ident.start, end: ident.end, ...(RANGE && { range: ident.range }), ...(COMMENTS && { comment: ident.comment }), ...(PARENT && { parent }) }
     "
 )]
 pub struct JSXElementIdentifierReference<'a, 'b>(pub &'b IdentifierReference<'a>);
@@ -83,7 +83,7 @@ impl ESTree for JSXElementIdentifierReference<'_, '_> {
     ts_type = "JSXIdentifier",
     raw_deser = "
         const thisExpr = DESER[Box<ThisExpression>](POS);
-        { type: 'JSXIdentifier', name: 'this', start: thisExpr.start, end: thisExpr.end, ...(!LINTER && commentMetadata && { comment: thisExpr.comment }), ...(RANGE && { range: thisExpr.range }), ...(PARENT && { parent }) }
+        { type: 'JSXIdentifier', name: 'this', start: thisExpr.start, end: thisExpr.end, ...(RANGE && { range: thisExpr.range }), ...(COMMENTS && { comment: thisExpr.comment }), ...(PARENT && { parent }) }
     "
 )]
 pub struct JSXElementThisExpression<'b>(pub &'b ThisExpression);

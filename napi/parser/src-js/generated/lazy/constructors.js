@@ -14278,6 +14278,12 @@ function constructError(pos, ast) {
   return new Error(pos, ast);
 }
 
+function constructVecU32(pos, ast) {
+  const { int32 } = ast.buffer,
+    pos32 = pos >> 2;
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructU32, ast);
+}
+
 function constructVecErrorLabel(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;

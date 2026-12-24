@@ -84,7 +84,6 @@ pub struct ParseResult {
     pub(crate) program_and_fixes: String,
     pub(crate) module: EcmaScriptModule,
     pub(crate) comments: Vec<Comment>,
-    pub(crate) comment_metadata: Option<Vec<u32>>,
     pub(crate) errors: Vec<OxcError>,
 }
 
@@ -103,11 +102,6 @@ impl ParseResult {
     #[napi(getter)]
     pub fn comments(&mut self) -> Vec<Comment> {
         mem::take(&mut self.comments)
-    }
-
-    #[napi(getter, skip_typescript)]
-    pub fn comment_metadata(&mut self) -> Option<Vec<u32>> {
-        self.comment_metadata.take()
     }
 
     #[napi(getter)]

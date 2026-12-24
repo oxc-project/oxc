@@ -13,21 +13,21 @@ use crate::ast::*;
 
 use super::{EmptyArray, Null};
 
-/// Keep the owner ID in the hole until JS attaches its comments to the enclosing array.
+/// Elisions are null in ESTree, with comments owned by the enclosing array.
 #[ast_meta]
 #[estree(
     ts_type = "null",
-    raw_deser = "!LINTER && commentMetadata ? ~DESER[i32](POS_OFFSET.node_id) : null"
+    raw_deser = "
+        if (COMMENTS) addElision(~DESER[i32](POS_OFFSET.node_id));
+        null
+    "
 )]
 pub struct ElisionConverter<'b>(pub &'b Elision);
 
 impl ESTree for ElisionConverter<'_> {
-    fn serialize<S: Serializer>(&self, serializer: S) {
-        if serializer.include_node_ids() {
-            self.0.node_id.get().raw().get().serialize(serializer);
-        } else {
-            ().serialize(serializer);
-        }
+    fn serialize<S: Serializer>(&self, mut serializer: S) {
+        serializer.record_elision(self.0.node_id.get().raw().get());
+        ().serialize(serializer);
     }
 }
 
@@ -83,6 +83,7 @@ impl ESTree for ClassSuperTypeArguments<'_, '_> {
             start: importStart,
             end: importEnd,
             ...(RANGE && { range: [importStart, importEnd] }),
+            ...(COMMENTS && { comment: null }),
             ...(PARENT && { parent }),
         };
         importIdent
@@ -119,6 +120,7 @@ impl ESTree for ImportMetaMeta<'_> {
             start: metaStart,
             end: metaEnd,
             ...(RANGE && { range: [metaStart, metaEnd] }),
+            ...(COMMENTS && { comment: null }),
             ...(PARENT && { parent }),
         };
         metaIdent
@@ -155,6 +157,7 @@ impl ESTree for ImportMetaProperty<'_> {
             start: newStart,
             end: newEnd,
             ...(RANGE && { range: [newStart, newEnd] }),
+            ...(COMMENTS && { comment: null }),
             ...(PARENT && { parent }),
         };
         newIdent
@@ -191,6 +194,7 @@ impl ESTree for NewTargetMeta<'_> {
             start: targetStart,
             end: targetEnd,
             ...(RANGE && { range: [targetStart, targetEnd] }),
+            ...(COMMENTS && { comment: null }),
             ...(PARENT && { parent }),
         };
         targetIdent
@@ -293,10 +297,9 @@ impl BindingPatternKindAndTsFields<'_, '_> {
         state.serialize_span(span);
         let id = self.kind.node_id().raw().get();
         if let Some(parameter) = parameter {
-            state.serialize_node_id([id, parameter.raw().get()]);
-        } else {
-            state.serialize_node_id(id);
+            state.append_comments(parameter.raw().get(), false);
         }
+        state.serialize_comments(id);
 
         state.end();
     }
@@ -406,10 +409,10 @@ impl ESTree for CatchParameterConverter<'_, '_> {
                 ...(RANGE && { range: [start, end] }),
                 ...(PARENT && { parent: previousParent }),
             };
-            if (!LINTER && commentMetadata) rest.comment = [
-                ~DESER[i32](POS_OFFSET<FormalParameterRest>.node_id),
-                ~DESER[i32](POS_OFFSET<FormalParameterRest>.rest.node_id)
-            ];
+            if (COMMENTS) rest.comment = mergeComments(
+                takeComments(~DESER[i32](POS_OFFSET<FormalParameterRest>.node_id)),
+                takeComments(~DESER[i32](POS_OFFSET<FormalParameterRest>.rest.node_id))
+            );
             rest.argument = DESER[BindingPattern]( POS_OFFSET<FormalParameterRest>.rest.argument );
             if (IS_TS) {
                 rest.decorators = DESER[Vec<Decorator>](POS_OFFSET<FormalParameterRest>.decorators);
@@ -462,10 +465,8 @@ impl ESTree for FormalParameterRest<'_> {
         state.serialize_ts_field("typeAnnotation", &rest.type_annotation);
         state.serialize_ts_field("value", &Null(()));
         state.serialize_span(rest.span);
-        state.serialize_node_id([
-            rest.node_id.get().raw().get(),
-            rest.rest.node_id.get().raw().get(),
-        ]);
+        state.append_comments(rest.rest.node_id.get().raw().get(), false);
+        state.serialize_comments(rest.node_id.get().raw().get());
         state.end();
     }
 }
@@ -567,6 +568,7 @@ impl ESTree for FormalParameterRest<'_> {
                         ...(RANGE && { range: [assignStart, assignEnd] }),
                         ...(PARENT && { parent: param }),
                     };
+                    if (COMMENTS) assignParam.comment = null;
                     assignParam.left = pattern;
                     if (PARENT) pattern.parent = assignParam;
                     pattern.decorators = [];
@@ -677,7 +679,7 @@ impl ESTree for FormalParameterConverter<'_, '_> {
                 state.serialize_field("readonly", &param.readonly);
                 state.serialize_field("static", &false);
                 state.serialize_span(param.span);
-                state.serialize_node_id(param.node_id.get().raw().get());
+                state.serialize_comments(param.node_id.get().raw().get());
                 state.end();
             } else if let Some(init) = &param.initializer {
                 let mut state = serializer.serialize_struct();
@@ -697,7 +699,7 @@ impl ESTree for FormalParameterConverter<'_, '_> {
                 state.serialize_field("optional", &param.optional);
                 state.serialize_field("typeAnnotation", &Null(()));
                 state.serialize_span(param.span);
-                state.serialize_node_id(param.node_id.get().raw().get());
+                state.serialize_comments(param.node_id.get().raw().get());
                 state.end();
             } else {
                 BindingPatternKindAndTsFields {
@@ -715,9 +717,9 @@ impl ESTree for FormalParameterConverter<'_, '_> {
             state.serialize_field("left", &param.pattern);
             state.serialize_field("right", init);
             state.serialize_span(param.span);
-            state.serialize_node_id(param.node_id.get().raw().get());
+            state.serialize_comments(param.node_id.get().raw().get());
             state.end();
-        } else if serializer.include_node_ids() {
+        } else if S::COMMENTS {
             BindingPatternKindAndTsFields {
                 kind: &param.pattern,
                 decorators: None,
@@ -758,6 +760,7 @@ impl ESTree for TSParameterPropertyAssignmentPattern<'_, '_> {
         state.serialize_field("optional", &false);
         state.serialize_field("typeAnnotation", &Null(()));
         state.serialize_span(self.assignment_span);
+        state.serialize_comments(0);
         state.end();
     }
 }
@@ -1007,6 +1010,7 @@ impl ESTree for AssignmentTargetPropertyPropertyComputed<'_, '_> {
             start: keyStart = THIS.key.start,
             end: keyEnd = THIS.key.end,
             ...(RANGE && { range: [keyStart, keyEnd] }),
+            ...(COMMENTS && { comment: null }),
             ...(PARENT && { parent }),
         };
         const init = DESER[Option<Expression>](POS_OFFSET.init);
@@ -1024,6 +1028,7 @@ impl ESTree for AssignmentTargetPropertyPropertyComputed<'_, '_> {
                 start: THIS.start,
                 end: THIS.end,
                 ...(RANGE && { range: [THIS.start, THIS.end] }),
+                ...(COMMENTS && { comment: null }),
                 ...(PARENT && { parent }),
             };
             if (PARENT) {
@@ -1049,6 +1054,7 @@ impl ESTree for AssignmentTargetPropertyIdentifierInit<'_> {
             state.serialize_ts_field("optional", &false);
             state.serialize_ts_field("typeAnnotation", &Null(()));
             state.serialize_span(self.0.span);
+            state.serialize_comments(0);
             state.end();
         } else {
             self.0.binding.serialize(serializer);
@@ -1095,7 +1101,7 @@ impl ESTree for ParenthesizedExpressionConverter<'_, '_> {
         state.serialize_field("type", &JsonSafeString("ParenthesizedExpression"));
         state.serialize_field("expression", &paren_expr.expression);
         state.serialize_span(paren_expr.span);
-        state.serialize_node_id(paren_expr.node_id.get().raw().get());
+        state.serialize_comments(paren_expr.node_id.get().raw().get());
         state.end();
     }
 }

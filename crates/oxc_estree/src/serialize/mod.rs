@@ -20,7 +20,7 @@ use sequences::ESTreeSequenceSerializer;
 use structs::ESTreeStructSerializer;
 
 pub use concat::{Concat2, Concat3, ConcatElement};
-pub use config::{Config, ConfigFixes, ConfigNoFixes};
+pub use config::{Config, ConfigFixes, ConfigNoFixes, PROGRAM_COMMENT_ID};
 pub use formatter::{CompactFormatter, Formatter, PrettyFormatter};
 pub use sequences::SequenceSerializer;
 pub use strings::{JsonSafeString, LoneSurrogatesString};
@@ -50,10 +50,10 @@ pub trait Serializer {
     /// Get whether output should contain `range` fields.
     fn ranges(&self) -> bool;
 
-    /// Include temporary owner IDs for JS comment attachment.
-    fn include_node_ids(&self) -> bool {
-        false
-    }
+    /// Enabled only by serializers that emit per-node comments.
+    const COMMENTS: bool = false;
+
+    fn record_elision(&mut self, _id: u32) {}
 
     /// Serialize struct.
     fn serialize_struct(self) -> Self::StructSerializer;
@@ -94,7 +94,6 @@ pub struct ESTreeSerializer<C: Config, F: Formatter> {
     trace_path: NonEmptyStack<TracePathPart>,
     fixes_buffer: CodeBuffer,
     config: C,
-    node_ids: bool,
 }
 
 impl<C: Config, F: Formatter> ESTreeSerializer<C, F> {
@@ -106,19 +105,22 @@ impl<C: Config, F: Formatter> ESTreeSerializer<C, F> {
             trace_path: NonEmptyStack::new(TracePathPart::Index(0)),
             fixes_buffer: CodeBuffer::new(),
             config: C::new(include_ts_fields, ranges),
-            node_ids: false,
         }
     }
 
     /// Create new [`ESTreeSerializer`] with specified buffer capacity.
     pub fn with_capacity(capacity: usize, include_ts_fields: bool, ranges: bool) -> Self {
+        Self::with_config(capacity, C::new(include_ts_fields, ranges))
+    }
+
+    /// Create a serializer with a preconfigured source of per-node data.
+    pub fn with_config(capacity: usize, config: C) -> Self {
         Self {
             buffer: CodeBuffer::with_capacity_and_indent(capacity, IndentChar::Space, 2),
             formatter: F::new(),
             trace_path: NonEmptyStack::new(TracePathPart::Index(0)),
             fixes_buffer: CodeBuffer::new(),
-            config: C::new(include_ts_fields, ranges),
-            node_ids: false,
+            config,
         }
     }
 
@@ -165,15 +167,6 @@ impl<C: Config, F: Formatter> ESTreeSerializer<C, F> {
     }
 }
 
-impl<F: Formatter> ESTreeSerializer<ConfigFixes, F> {
-    /// Include temporary node IDs for the JS parser's comment attachment pass.
-    #[must_use]
-    pub fn with_node_ids(mut self) -> Self {
-        self.node_ids = true;
-        self
-    }
-}
-
 impl<C: Config, F: Formatter> Default for ESTreeSerializer<C, F> {
     #[inline(always)]
     fn default() -> Self {
@@ -198,9 +191,13 @@ impl<'s, C: Config, F: Formatter> Serializer for &'s mut ESTreeSerializer<C, F> 
         self.config.ranges()
     }
 
-    #[inline(always)]
-    fn include_node_ids(&self) -> bool {
-        self.config.fixes() && self.node_ids
+    const COMMENTS: bool = C::COMMENTS;
+
+    fn record_elision(&mut self, id: u32) {
+        if C::COMMENTS {
+            // The elements sequence is one level below its enclosing array.
+            self.config.record_elision(id, self.trace_path.len() - 1);
+        }
     }
 
     /// Serialize struct.

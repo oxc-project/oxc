@@ -105,10 +105,9 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
         state.serialize_span(module.span);
         let id = module.node_id.get().raw().get();
         if let Some(attributes) = &module.attributes {
-            state.serialize_node_id([id, attributes.node_id.get().raw().get()]);
-        } else {
-            state.serialize_node_id(id);
+            state.append_comments(attributes.node_id.get().raw().get(), true);
         }
+        state.serialize_comments(id);
         state.end();
     }
 }
@@ -155,6 +154,7 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
                 start: start = id.start,
                 end: end = innerId.end,
                 ...(RANGE && { range: [start, end] }),
+                ...(COMMENTS && { comment: body.comment }),
                 ...(PARENT && { parent: node }),
             };
             if (PARENT) id.parent = innerId.parent = outerId;
@@ -184,6 +184,7 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
                 start,
                 end: end = right.end,
                 ...(RANGE && { range: [start, end] }),
+                ...(COMMENTS && { comment: body.comment }),
                 ...(PARENT && { parent: innerId }),
             };
             if (PARENT) id.parent = right.parent = left;
@@ -212,14 +213,14 @@ impl ESTree for TSNamespaceDeclarationConverter<'_, '_> {
                 // Nested namespaces e.g. `module X.Y.Z {}`. Collect all IDs in source order and
                 // get the innermost `TSModuleBlock`.
                 let mut parts = Vec::with_capacity(4);
-                parts.push(&namespace.id);
+                parts.push(namespace);
 
                 let mut body = &inner_namespace.body;
-                parts.push(&inner_namespace.id);
+                parts.push(inner_namespace.as_ref());
                 loop {
                     match body {
                         TSNamespaceDeclarationBody::TSNamespaceDeclaration(inner_namespace) => {
-                            parts.push(&inner_namespace.id);
+                            parts.push(inner_namespace.as_ref());
                             body = &inner_namespace.body;
                         }
                         TSNamespaceDeclarationBody::TSModuleBlock(block) => {
@@ -240,12 +241,12 @@ impl ESTree for TSNamespaceDeclarationConverter<'_, '_> {
         state.serialize_field("declare", &namespace.declare);
         state.serialize_field("global", &false);
         state.serialize_span(namespace.span);
-        state.serialize_node_id(namespace.node_id.get().raw().get());
+        state.serialize_comments(namespace.node_id.get().raw().get());
         state.end();
     }
 }
 
-struct TSModuleDeclarationIdParts<'a, 'b>(&'b [&'b BindingIdentifier<'a>]);
+struct TSModuleDeclarationIdParts<'a, 'b>(&'b [&'b TSNamespaceDeclaration<'a>]);
 
 impl ESTree for TSModuleDeclarationIdParts<'_, '_> {
     fn serialize<S: Serializer>(&self, serializer: S) {
@@ -259,16 +260,17 @@ impl ESTree for TSModuleDeclarationIdParts<'_, '_> {
 
         if rest.len() == 1 {
             // Only one part remaining (e.g. `X`). Serialize as `Identifier`.
-            state.serialize_field("left", &rest[0]);
+            state.serialize_field("left", &rest[0].id);
         } else {
             // Multiple parts remaining (e.g. `X.Y`). Recurse to serialize as `TSQualifiedName`.
             state.serialize_field("left", &TSModuleDeclarationIdParts(rest));
         }
 
-        state.serialize_field("right", last);
+        state.serialize_field("right", &last.id);
 
-        let span = Span::new(parts[0].span.start, last.span.end);
+        let span = Span::new(parts[0].id.span.start, last.id.span.end);
         state.serialize_span(span);
+        state.serialize_comments(last.node_id.get().raw().get());
 
         state.end();
     }
@@ -293,6 +295,7 @@ impl ESTree for TSModuleDeclarationIdParts<'_, '_> {
             start: keywordStart = DESER[i32](POS_OFFSET.global_span.start),
             end: keywordEnd = DESER[i32](POS_OFFSET.global_span.end),
             ...(RANGE && { range: [keywordStart, keywordEnd] }),
+            ...(COMMENTS && { comment: null }),
             ...(PARENT && { parent }),
         };
         ident
@@ -360,6 +363,7 @@ impl ESTree for TSMappedTypeOptional<'_, '_> {
                 start: start = expression.start,
                 end: end = expression.end,
                 ...(RANGE && { range: [start, end] }),
+                ...(COMMENTS && { comment: expression.comment }),
                 ...(PARENT && { parent }),
             };
 
@@ -381,6 +385,7 @@ impl ESTree for TSMappedTypeOptional<'_, '_> {
                     start: start = object.start,
                     end: end = object.end,
                     ...(RANGE && { range: [start, end] }),
+                    ...(COMMENTS && { comment: object.comment }),
                     ...(PARENT && { parent: previous }),
                 };
 
@@ -426,6 +431,7 @@ impl ESTree for TSClassImplementsExpression<'_, '_> {
                 start: start = expression.start,
                 end: end = expression.end,
                 ...(RANGE && { range: [start, end] }),
+                ...(COMMENTS && { comment: expression.comment }),
                 ...(PARENT && { parent }),
             };
 
@@ -447,6 +453,7 @@ impl ESTree for TSClassImplementsExpression<'_, '_> {
                     start: start = object.start,
                     end: end = object.end,
                     ...(RANGE && { range: [start, end] }),
+                    ...(COMMENTS && { comment: object.comment }),
                     ...(PARENT && { parent: previous }),
                 };
 
@@ -485,7 +492,7 @@ impl ESTree for TSTypeNameAsMemberExpression<'_, '_> {
                 state.serialize_field("optional", &false);
                 state.serialize_field("computed", &false);
                 state.serialize_span(name.span);
-                state.serialize_node_id(name.node_id.get().raw().get());
+                state.serialize_comments(name.node_id.get().raw().get());
                 state.end();
             }
             TSTypeName::ThisExpression(e) => {
@@ -619,7 +626,7 @@ impl ESTree for TSParenthesizedTypeConverter<'_, '_> {
         state.serialize_field("type", &JsonSafeString("TSParenthesizedType"));
         state.serialize_field("typeAnnotation", &paren_type.type_annotation);
         state.serialize_span(paren_type.span);
-        state.serialize_node_id(paren_type.node_id.get().raw().get());
+        state.serialize_comments(paren_type.node_id.get().raw().get());
         state.end();
     }
 }

@@ -1,5 +1,3 @@
-import { attachComments } from "./comments.js";
-
 export function wrap(result) {
   // Take every field out of the native `ParseResult` before returning.
   //
@@ -12,13 +10,6 @@ export function wrap(result) {
   // Once taken, the values are ordinary JS values, which V8 frees under normal GC pressure.
   // Only `JSON.parse` of the AST stays lazy.
   const { module, comments, errors } = result;
-  const metadata = result.commentMetadata;
-  if (metadata) {
-    // Attach before exposing the mutable flat list to the caller.
-    const program = jsonParseAst(result.program);
-    attachComments(program, comments, metadata, program.range !== undefined);
-    return { program, module, comments, errors };
-  }
   let programJson = result.program,
     program;
   return {

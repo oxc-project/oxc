@@ -13,7 +13,6 @@ export declare function deserialize(
   sourceText: string,
   sourceStartPos: number,
   sourceByteLen: number,
-  metadata?: number[],
 ): ESTree.Program;
 
 export declare function resetBuffer(): void;

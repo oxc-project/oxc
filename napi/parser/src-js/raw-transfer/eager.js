@@ -1,4 +1,3 @@
-import { attachComments } from "../comments.js";
 import { createRequire } from "node:module";
 import { TOKENS_OFFSET_POS_32, TOKENS_LEN_POS_32 } from "../generated/constants.js";
 import { isJsAst, parseAsyncRawImpl, parseSyncRawImpl, returnBufferToCache } from "./common.js";
@@ -42,8 +41,8 @@ export function parse(filename, sourceText, options) {
 
 // Deserializers are large files, so lazy-loaded.
 // `deserialize` functions are stored in this array once loaded.
-// Index into these arrays is `isJs * 1 + range * 2 + experimentalParent * 4`.
-const deserializers = [null, null, null, null, null, null, null, null];
+// Index into these arrays is `isJs * 1 + range * 2 + experimentalParent * 4 + experimentalComments * 8`.
+const deserializers = Array(16).fill(null);
 const deserializerNames = [
   "ts",
   "js",
@@ -68,20 +67,19 @@ const deserializerNames = [
 function deserialize(buffer, sourceText, sourceStartPos, sourceByteLen, options) {
   const isJs = isJsAst(buffer),
     range = !!options.range,
-    parent = !!options.experimentalParent;
+    parent = !!options.experimentalParent,
+    comments = !!options.experimentalComments;
 
   // Lazy load deserializer, and deserialize buffer to JS objects
-  const deserializerIndex = +isJs | (+range << 1) | (+parent << 2);
+  const deserializerIndex = +isJs | (+range << 1) | (+parent << 2) | (+comments << 3);
   let deserializeThis = deserializers[deserializerIndex];
   if (deserializeThis === null) {
     deserializeThis = deserializers[deserializerIndex] = require(
-      `../generated/deserialize/${deserializerNames[deserializerIndex]}.js`,
+      `../generated/deserialize/${deserializerNames[deserializerIndex & 7]}${comments ? "_comments" : ""}.js`,
     ).deserialize;
   }
 
-  const metadata = options.experimentalComments ? [] : undefined;
-  const data = deserializeThis(buffer, sourceText, sourceStartPos, sourceByteLen, metadata);
-  if (metadata) attachComments(data.program, data.comments, metadata, range);
+  const data = deserializeThis(buffer, sourceText, sourceStartPos, sourceByteLen);
 
   // Add a line comment for hashbang if JS.
   // Do not add comment if TS, to match `@typescript-eslint/parser`.

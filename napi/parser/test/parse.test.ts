@@ -1088,6 +1088,8 @@ describe("experimentalComments", () => {
         "/*only*/",
         "function f(/*params*/) {return /*a*/ (x /*b*/ + /*c*/ 2n)}",
         "const a = [/*hole*/, /a/g]; import.meta.url;",
+        "function f([/*first*/, [/*nested*/, x], /*last*/, y]) {}",
+        "const a = [/*first*/, [/*nested*/, x], /*last*/, y];",
         "const x = { /*one*/ a, b: /*two*/ 2 };",
       ]) {
         const json = parseSync(filename, source, options);
@@ -1160,6 +1162,20 @@ describe("experimentalComments", () => {
     }
   });
 
+  it.each([false, true])("keeps nested namespace owners (rawTransfer=%s)", (rawTransfer) => {
+    const { program } = parseSync("x.ts", "namespace a./*b*/b./*c*/c {}", {
+      experimentalComments: true,
+      rawTransfer,
+    });
+    expect(program.body[0]).toMatchObject({
+      id: {
+        type: "TSQualifiedName",
+        left: { comment: { leading: [{ value: "b" }] } },
+        comment: { leading: [{ value: "c" }] },
+      },
+    });
+  });
+
   it.each([false, true])("keeps JSX component name owners (rawTransfer=%s)", (rawTransfer) => {
     const { program } = parseSync("x.jsx", "<Foo /* name */ />", {
       experimentalComments: true,
@@ -1170,6 +1186,18 @@ describe("experimentalComments", () => {
       expression.type === "JSXElement" && expression.openingElement.name.comment?.trailing[0].value,
     ).toBe(" name ");
   });
+
+  it.each([false, true])(
+    "keeps node comments independent of the flat list (rawTransfer=%s)",
+    (rawTransfer) => {
+      const result = parseSync("x.js", "// original\nf();", {
+        rawTransfer,
+        experimentalComments: true,
+      });
+      result.comments[0].value = "edited";
+      expect(result.program.body[0].comment?.leading[0].value).toBe(" original");
+    },
+  );
 
   it("supports parent pointers and synthetic nodes", () => {
     const { program } = parseRawSync("x.js", "/*c*/ import.meta;", {
