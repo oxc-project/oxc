@@ -16,20 +16,19 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_index::IndexSlice;
-
-use crate::diagnostics;
-use crate::react_compiler_hir::ArrayPatternElement;
-use crate::react_compiler_hir::ObjectPropertyOrSpread;
-use crate::react_compiler_hir::Pattern;
-use crate::react_compiler_hir::dominator::compute_post_dominator_frontiers;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    BlockId, FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, PlaceOrSpread,
-    Terminal, Type, TypeId, is_ref_value_type, is_set_state_type, is_use_effect_event_type,
-    is_use_effect_hook_type, is_use_insertion_effect_hook_type, is_use_layout_effect_hook_type,
-    is_use_ref_type, visitors,
-};
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        ArrayPatternElement, BlockId, FunctionId, HirFunction, Identifier, IdentifierId,
+        InstructionValue, ObjectPropertyOrSpread, Pattern, PlaceOrSpread, Terminal, Type, TypeId,
+        dominator::compute_post_dominator_frontiers, environment::Environment, is_ref_value_type,
+        is_set_state_type, is_use_effect_event_type, is_use_effect_hook_type,
+        is_use_insertion_effect_hook_type, is_use_layout_effect_hook_type, is_use_ref_type,
+        visitors,
+    },
+};
 
 pub fn validate_no_set_state_in_effects(
     func: &HirFunction,

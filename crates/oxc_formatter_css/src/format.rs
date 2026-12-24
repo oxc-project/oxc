@@ -207,7 +207,7 @@ fn prepare_source<'a>(allocator: &'a Allocator, source_text: &'a str) -> Prepare
     // (comments, progid, custom properties, ...etc)
     // And a raw `\r` reaching the core `text()` builder panics.
     // Spans stay consistent because parse and print both use the normalized source.
-    let source = oxc_formatter_core::normalize_newlines_in(source_text, ['\r'], allocator);
+    let source = oxc_formatter_core::normalize_newlines_in(source_text, allocator);
 
     // Front matter is not CSS:
     // blank it out for the parser and keep the detection for the print side

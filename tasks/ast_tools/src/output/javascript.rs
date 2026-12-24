@@ -6,7 +6,7 @@ use rayon::prelude::*;
 use oxc_allocator::Allocator;
 use oxc_ast::{
     ast::{Expression, Program, UnaryOperator},
-    builder::AstBuilder,
+    builder::DummyAstBuilder,
 };
 use oxc_ast_visit::{VisitMut, walk_mut};
 use oxc_codegen::Codegen;
@@ -364,12 +364,12 @@ pub fn print_minified<'a>(program: &mut Program<'a>, allocator: &'a Allocator) -
 
 /// Visitor which converts `!0` to `true` and `!1` to `false`.
 struct BooleanUnminifier<'a> {
-    ast: AstBuilder<'a>,
+    ast: DummyAstBuilder<'a>,
 }
 
 impl<'a> BooleanUnminifier<'a> {
     fn new(allocator: &'a Allocator) -> Self {
-        Self { ast: AstBuilder::new(allocator) }
+        Self { ast: DummyAstBuilder::new(allocator) }
     }
 }
 

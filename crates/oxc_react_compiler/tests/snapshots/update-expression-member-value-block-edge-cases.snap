@@ -1,0 +1,160 @@
+---
+source: crates/oxc_react_compiler/tests/snapshot.rs
+input_file: crates/oxc_react_compiler/fixtures/update-expression-member-value-block-edge-cases.js
+---
+import { c as _c } from "react/compiler-runtime";
+function T0(t0) {
+	const $ = _c(2);
+	const { value } = t0;
+	const t1 = String(value);
+	let t2;
+	if ($[0] !== t1) {
+		t2 = <span>0:{t1}</span>;
+		$[0] = t1;
+		$[1] = t2;
+	} else {
+		t2 = $[1];
+	}
+	return t2;
+}
+function T1(t0) {
+	const $ = _c(2);
+	const { value } = t0;
+	const t1 = String(value);
+	let t2;
+	if ($[0] !== t1) {
+		t2 = <span>1:{t1}</span>;
+		$[0] = t1;
+		$[1] = t2;
+	} else {
+		t2 = $[1];
+	}
+	return t2;
+}
+function Component(t0) {
+	const $ = _c(24);
+	let t17, t18, t19, t20, t21, t22, T3, t29, t30;
+	const { a, b, initial, t16 } = t0;
+	let counter;
+	let ticks;
+	if ($[0] !== initial) {
+		counter = { n: initial };
+		ticks = 0;
+		do {
+			ticks = ticks + 1;
+		} while (t17 = counter.n, t18 = t17--, counter.n = t17, t18 > 0);
+		$[0] = initial;
+		$[1] = counter;
+		$[2] = ticks;
+	} else {
+		counter = $[1];
+		ticks = $[2];
+	}
+	let andVal;
+	let logical;
+	let methodVal;
+	let nestedVal;
+	let orVal;
+	let t1;
+	if ($[3] !== a || $[4] !== b || $[5] !== initial) {
+		logical = { n: initial };
+		andVal = a && (t19 = logical.n, t20 = ++t19, logical.n = t19, t20);
+		orVal = b || (t21 = logical.n, t22 = t21++, logical.n = t21, t22);
+		const nested = () => {
+			let t25, t26;
+			const inner = () => {
+				let t23, t24;
+				return a ? (t23 = logical.n, t24 = ++t23, logical.n = t23, t24) : 0;
+			};
+			return b ? (t25 = logical.n, t26 = ++t25, logical.n = t25, t26 + inner()) : inner();
+		};
+		nestedVal = nested();
+		const helper = { step() {
+			let t27, t28;
+			return a ? (t27 = logical.n, t28 = ++t27, logical.n = t27, t28) : 0;
+		} };
+		methodVal = helper.step();
+		const t12 = a ? T0 : T1;
+		let t13;
+		if ($[12] !== t12) {
+			t13 = { Comp: t12 };
+			$[12] = t12;
+			$[13] = t13;
+		} else {
+			t13 = $[13];
+		}
+		const holder = t13;
+		t1 = a ? (T3 = holder.Comp, t29 = logical.n, t30 = ++t29, logical.n = t29, <T3 value={t30} />) : null;
+		$[3] = a;
+		$[4] = b;
+		$[5] = initial;
+		$[6] = andVal;
+		$[7] = logical;
+		$[8] = methodVal;
+		$[9] = nestedVal;
+		$[10] = orVal;
+		$[11] = t1;
+	} else {
+		andVal = $[6];
+		logical = $[7];
+		methodVal = $[8];
+		nestedVal = $[9];
+		orVal = $[10];
+		t1 = $[11];
+	}
+	const jsx = t1;
+	const t2 = String(t16);
+	const t3 = String(ticks);
+	const t4 = String(counter.n);
+	const t5 = String(andVal);
+	const t6 = String(orVal);
+	const t7 = String(nestedVal);
+	const t8 = String(methodVal);
+	const t9 = String(logical.n);
+	let t10;
+	if ($[14] !== jsx || $[15] !== t2 || $[16] !== t3 || $[17] !== t4 || $[18] !== t5 || $[19] !== t6 || $[20] !== t7 || $[21] !== t8 || $[22] !== t9) {
+		t10 = <div>{t2}|{t3}|{t4}|{t5}|{t6}|{t7}|{t8}|{t9}|{jsx}</div>;
+		$[14] = jsx;
+		$[15] = t2;
+		$[16] = t3;
+		$[17] = t4;
+		$[18] = t5;
+		$[19] = t6;
+		$[20] = t7;
+		$[21] = t8;
+		$[22] = t9;
+		$[23] = t10;
+	} else {
+		t10 = $[23];
+	}
+	return t10;
+}
+export const FIXTURE_ENTRYPOINT = {
+	fn: Component,
+	params: [{
+		a: true,
+		b: false,
+		initial: "2",
+		t16: 100
+	}],
+	sequentialRenders: [
+		{
+			a: true,
+			b: false,
+			initial: "2",
+			t16: 100
+		},
+		{
+			a: true,
+			b: true,
+			initial: 1,
+			t16: 200
+		},
+		{
+			a: false,
+			b: false,
+			initial: "0",
+			t16: 300
+		}
+	]
+};

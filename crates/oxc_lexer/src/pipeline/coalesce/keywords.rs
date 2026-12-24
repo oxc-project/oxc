@@ -8,13 +8,12 @@ use crate::pipeline::{
     bitmap::Bitmap,
     keywords::{kw_match, kw_match_at},
     kinds::Kinds,
+    masks::{LIST_MASKS, MaskList},
     source::Source,
 };
 
-pub const KWB: usize = 64;
-
-/// Positions a batch can push: 64 a block, plus the 8 slots push_positions always fills.
-pub const BATCH_SLOTS: usize = KWB * 64 + 8;
+/// How many blocks coalesce handles together.
+pub const KWB: usize = LIST_MASKS;
 
 /// Dispatch to the key-monomorphized verify without duplicating `coalesce`
 /// itself: one predictable branch per flush, not per candidate.
@@ -25,14 +24,13 @@ pub(super) unsafe fn kw_flush(
     src: Source,
     word: Bitmap,
     kinds: Kinds,
-    kw_candidates: *const u32,
-    k: usize,
+    candidates: &MaskList,
     cpu: impl Cpu,
 ) {
     if is_ts {
-        kw_verify_batch::<true>(src, word, kinds, kw_candidates, k, cpu);
+        kw_verify_batch::<true>(src, word, kinds, candidates, cpu);
     } else {
-        kw_verify_batch::<false>(src, word, kinds, kw_candidates, k, cpu);
+        kw_verify_batch::<false>(src, word, kinds, candidates, cpu);
     }
 }
 
@@ -49,12 +47,10 @@ unsafe fn kw_verify_batch<const IS_TS: bool>(
     src: Source,
     word: Bitmap,
     kinds: Kinds,
-    pos: *const u32,
-    k: usize,
+    candidates: &MaskList,
     cpu: impl Cpu,
 ) {
-    for ix in 0..k {
-        let p = *pos.add(ix) as usize;
+    for p in candidates.positions() {
         let len = word_len(word, p, cpu);
         // Candidates are code-level identifier starts (carve cleared every
         // literal interior and JSX start from the masks), so the incumbent
@@ -67,7 +63,7 @@ unsafe fn kw_verify_batch<const IS_TS: bool>(
 /// Check if the word starting at `pos` is a keyword, outside of a batch.
 ///
 /// For `glue_number`, which makes a token start of a word directly after a number (`3in`).
-/// That happens after `coalesce` has collected the candidates for the window, so the word is not in a batch.
+/// The word isn't in a batch if it's in a JSX tag, where carving clears the keyword initials.
 ///
 /// Returns the keyword's kind, or Ident if it is not a keyword.
 #[cpu_multiversion]
@@ -126,15 +122,17 @@ mod tests {
         let mut src = [b' '; 256];
         let mut kinds = [tk!(Whitespace); 256];
         let mut word_bitmap = [0u64; 5];
-        let mut positions = vec![];
+        let mut candidates = [0u64; 4];
         for &(pos, text, _, _) in &words {
             src[pos..pos + text.len()].copy_from_slice(text.as_bytes());
             for i in pos..pos + text.len() {
                 kinds[i] = tk!(Ident);
                 word_bitmap[i >> 6] |= 1 << (i & 63);
             }
-            positions.push(pos as u32);
+            candidates[pos >> 6] |= 1 << (pos & 63);
         }
+        let mut list = MaskList::new();
+        list.fill(&candidates, 0, cpu);
 
         for is_ts in [false, true] {
             let mut kinds = kinds; // Clone
@@ -146,8 +144,7 @@ mod tests {
                     Source::new(&src, src.len() - PAD),
                     Bitmap::new(&mut word_bitmap),
                     Kinds::new(&mut kinds),
-                    positions.as_ptr(),
-                    positions.len(),
+                    &list,
                     cpu,
                 );
             }

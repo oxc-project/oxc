@@ -61,6 +61,7 @@ impl<'a> ClassProperties<'a> {
         };
         let temp_binding = resolved_private_prop.unwrap().prop_binding;
 
+        let symbol_id = temp_binding.symbol_id;
         function.span = *span;
         function.id = Some(temp_binding.create_binding_identifier(ctx));
         function.r#type = FunctionType::FunctionDeclaration;
@@ -70,22 +71,30 @@ impl<'a> ClassProperties<'a> {
             sync_function_symbol_flags(&function, ctx);
         }
 
-        // Change parent scope of function to the scope where it will be emitted, and remove
-        // strict mode flag if that parent scope is not strict mode.
-        //
-        // Class expressions in concise arrows emit the helper as a function-expression assignment
-        // at the class expression's lexical location. Other classes emit a function declaration
-        // after the containing statement. A static property initializer is moved into the hoist
-        // scope later.
+        // A declaration is injected after the containing statement. A function expression
+        // in a class sequence stays at the class's lexical location.
         let scope_id = function.scope_id();
-        let new_parent_id =
-            if !helper_in_class_sequence && Self::is_inside_static_property_initializer(ctx) {
-                ctx.current_hoist_scope_id()
-            } else {
-                ctx.current_scope_id()
-            };
-        ctx.scoping_mut().change_scope_parent_id(scope_id, Some(new_parent_id));
-        let make_sloppy_mode = !ctx.scoping().scope_flags(new_parent_id).is_strict_mode();
+        let new_parent_id = if helper_in_class_sequence {
+            ctx.current_scope_id()
+        } else {
+            ctx.scoping().symbol_scope_id(symbol_id)
+        };
+        ctx.scoping.move_scope(scope_id, new_parent_id);
+        let parent_flags = ctx.scoping().scope_flags(new_parent_id);
+        let make_sloppy_mode = !parent_flags.is_strict_mode();
+
+        // Match Annex B in the output JS binder. Only the binding of a plain block function
+        // moves to the var scope. Its closure still captures the block.
+        if !helper_in_class_sequence
+            && make_sloppy_mode
+            && !parent_flags.is_var()
+            && !function.r#async
+            && !function.generator
+        {
+            let var_scope_id = ctx.state.var_declarations.var_scope_id(ctx);
+            ctx.scoping_mut().move_binding_by_symbol_id(new_parent_id, var_scope_id, symbol_id);
+        }
+
         let flags = ctx.scoping_mut().scope_flags_mut(scope_id);
         *flags -= ScopeFlags::GetAccessor | ScopeFlags::SetAccessor;
 
@@ -106,12 +115,6 @@ impl<'a> ClassProperties<'a> {
         ctx.ancestors()
             .take_while(|ancestor| !ancestor.is_parent_of_statement())
             .any(|ancestor| matches!(ancestor, Ancestor::ArrowFunctionExpressionBody(_)))
-    }
-
-    fn is_inside_static_property_initializer(ctx: &TraverseCtx<'a>) -> bool {
-        ctx.ancestors().any(|ancestor| {
-            matches!(ancestor, Ancestor::PropertyDefinitionValue(property) if *property.r#static())
-        })
     }
 
     // `_classPrivateMethodInitSpec(this, brand)`

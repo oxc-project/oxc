@@ -1,5 +1,5 @@
 use bitflags::bitflags;
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds};
+use oxc_allocator::{Allocator, CloneIn, CloneInOptions};
 use oxc_index::define_nonmax_u32_index_type;
 #[cfg(feature = "serialize")]
 use serde::Serialize;
@@ -22,8 +22,13 @@ impl<'alloc> CloneIn<'alloc> for SymbolId {
 
     #[expect(clippy::inline_always)]
     #[inline(always)] // Because this method only delegates
-    fn clone_in_impl(&self, with_semantic_ids: CloneInSemanticIds, _: &'alloc Allocator) -> Self {
-        self.clone_id(with_semantic_ids)
+    fn clone_in_impl(&self, options: &CloneInOptions<'alloc, '_>, _: &'alloc Allocator) -> Self {
+        self.clone_id(options.semantic_ids)
+    }
+
+    #[inline]
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
+        0
     }
 }
 
@@ -34,8 +39,10 @@ define_nonmax_u32_index_type! {
 }
 
 bitflags! {
+    #[ast]
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     #[cfg_attr(feature = "serialize", derive(Serialize))]
+    #[generate_derive(CloneIn)]
     pub struct SymbolFlags: u32 {
         const None                    = 0;
         /// Variable (var) or parameter
@@ -81,6 +88,10 @@ bitflags! {
         const FunctionExpression       = 1 << 17;
         /// An `async` and/or generator function.
         const AsyncOrGeneratorFunction = 1 << 18;
+
+        /// A bodyless TypeScript function signature without an explicit `declare`.
+        /// A merged symbol can carry this flag even when it has an implementation.
+        const FunctionOverloadSignature = 1 << 19;
 
         const Enum = Self::ConstEnum.bits() | Self::RegularEnum.bits();
         const Variable = Self::FunctionScopedVariable.bits() | Self::BlockScopedVariable.bits();
@@ -138,6 +149,14 @@ impl SymbolFlags {
     #[inline]
     pub fn is_value(self) -> bool {
         self.intersects(Self::Value | Self::Import)
+    }
+
+    /// Whether a single declaration contributes a runtime binding.
+    /// For merged symbols, use `Scoping::has_runtime_declaration`.
+    #[inline]
+    pub fn is_runtime_declaration(self) -> bool {
+        self.is_value()
+            && !self.intersects(Self::Ambient | Self::FunctionOverloadSignature | Self::EnumMember)
     }
 
     #[inline]

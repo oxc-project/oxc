@@ -4,6 +4,124 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.99.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 4c3aa93 parser: [**BREAKING**] Skip module records by default (#31819) (Dunqing)
+- 2a29148 syntax: [**BREAKING**] Replace PHF sets with `matches!` for reserved keywords and global objects (#31514) (Cameron)
+
+### 🚀 Features
+
+- cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 9c2aca2 linter/typescript/explicit-module-boundary-types: Skip template tags and interpolations (#31651) (Cameron)
+- c0bee9b linter/oxc/no-accumulating-spread: Return the accumulator in examples and correct the array help (#31631) (Maximilian Fabian Kirchner)
+
+### ⚡ Performance
+
+- ead609a linter/eslint/no-unused-vars: Skip ancestor walks for variables with no writes (#31842) (Cameron)
+- 900e687 linter: Replace no-op `JsonSchema` shim with inlined derives from oxc-schemars 0.9.3 (#31817) (Boshen)
+- 229173f linter/eslint/no-obj-calls: Skip files without candidate globals (#31821) (Cameron)
+- 7e4e4d9 linter/oxc: Skip `matchAll` and `replaceAll` checks in files without regex candidates (#31811) (Cameron)
+- ee0c372 linter: Skip compiling `JsonSchema` derives unless `ruledocs` (#31799) (Boshen)
+- a9bf029 linter: Stop compiling rule docs and config schemas in normal builds (#31796) (Boshen)
+- e5f5a5f linter/eslint/no-useless-escape: Scan for backslashes before checking escapes (#31774) (Cameron)
+- ef41afd linter/eslint/no-duplicate-case: Index common labels in large switches (#31772) (Cameron)
+- cb69959 linter/eslint/no-invalid-regexp: Skip files without global RegExp references (#31771) (Cameron)
+- cff6bb2 linter/eslint: Skip regex rules in files without potential matches (#31770) (Cameron)
+- 2022724 linter: Limit infinite loop checks to reachable backedge targets (#31763) (Cameron)
+- f273ec2 linter/eslint/no-unused-vars: Skip ancestor walks for same-scope references (#31761) (Cameron)
+- 2b23d90 react-compiler,linter: Exit early on files without React code (#31661) (lauren)
+- a5c4556 linter: Skip AST nodes and CFG for files only parsed as imports (#31692) (Sebastian)
+- 420193a napi/parser, linter/plugins: Check 16 bytes at a time for non-ASCII when deserializing strings (#31370) (overlookmotel)
+
+### 📚 Documentation
+
+- b71df86 agents: Scope lint rule development guidance to the linter (#31743) (Cameron)
+
+## [1.98.0] - 2026-12-14
+
+### 🚀 Features
+
+- a2a6b1c linter: Support typescript variant of no-unused-private-class-members (#29845) (Alexander S.)
+
+### 🐛 Bug Fixes
+
+- 396e972 linter: Preserve TypeScript warnings in `--type-check` (#31232) (Cameron)
+- 25148de linter/eslint/no-unused-vars: Keep referenced catch parameters in fixes (#30939) (YT)
+- 4ba48f1 linter: Treat `*.test-d.*` and `*.spec-d.*` files as test files (#30837) (oxc-captain[bot])
+- effb024 linter/valid-title: Support [pattern, message] form in per-function mustMatch/mustNotMatch objects (#30880) (oxc-captain[bot])
+- e460329 linter/jsx-a11y/no-redundant-roles: Suggest removing redundant roles instead of autofixing (#29788) (oxc-captain[bot])
+- 0733e82 linter/jsx-a11y: Flag falsy alt expressions and bare string-valued ARIA attributes (#29829) (oxc-captain[bot])
+- b8b555f linter/react: Resolve React aliases and flag nested components in object properties (#29830) (oxc-captain[bot])
+- dad74f2 linter/vitest/expect-expect: Follow arrow function references used as test callbacks (#30503) (oxc-captain[bot])
+- d22632c linter/jsx-a11y/scope: Offer scope attribute removal as a suggestion (#29787) (oxc-captain[bot])
+- cba72da linter/react/exhaustive-deps: Report stale assignments inside hook callbacks (#29832) (oxc-captain[bot])
+- a9aa648 linter/react/rules-of-hooks: Resolve assignment-target default names and report function names (#30954) (Cameron)
+- bb5d3f3 linter/jsdoc: Anchor check-access, require-property, require-throws-type, require-yields-description and require-yields-type diagnostics at the JSDoc block start (#30851) (oxc-captain[bot])
+- ccd2607 linter/react/display-name: Report anonymous components in default-exported wrapper calls (#30424) (oxc-captain[bot])
+- f8ecf4c linter/unicorn/prefer-regexp-test: Stop autofixing swaps on g/y regexes (#30529) (oxc-captain[bot])
+- 7b71b21 linter/jsx-a11y/aria-unsupported-elements: Don't safe-fix attributes after a spread (#29780) (oxc-captain[bot])
+- dd1001d linter/vitest/consistent-vitest-vi: Withhold incomplete binding rewrites (#29504) (oxc-captain[bot])
+- 085b492 linter/import/consistent-type-specifier-style: Omit attributes on split type imports and emit as suggestion (#30945) (Cameron)
+- a72f33d linter/import/consistent-type-specifier-style: Ignore type imports with import attributes in prefer-inline (#30944) (Cameron)
+- 519e9a0 linter/jsx-a11y: Treat `separator` as a non-interactive ARIA role (#29774) (oxc-captain[bot])
+- 4b224e4 linter/jsx-a11y/no-noninteractive-tabindex: Apply element checks to expression tabIndex values (#30701) (oxc-captain[bot])
+- 0335e44 linter/eslint/no-unused-vars: Keep shorthand property keys in rename fixes (#30912) (YT)
+- 8afcd80 linter/eslint/no-unused-vars: Skip delete fix for rest siblings (#30932) (YT)
+- 07c2564 linter/eslint/no-useless-return: Stop reporting returns whose removal causes switch fall-through (#30519) (oxc-captain[bot])
+- 39af865 linter: Stop double-counting blank lines inside block comments in max-lines rules (#30691) (oxc-captain[bot])
+- 7c7cc47 parser: Reject `U+0085` and `U+200B` as whitespace in TypeScript (#30927) (Cameron)
+- d1677f6 linter/unicorn/no-useless-promise-resolve-reject: Parenthesize object literals wrapped in as/satisfies in fixes (#30804) (oxc-captain[bot])
+- 836509a linter/jsdoc/check-property-names: Scope duplicate detection per @typedef (#30845) (oxc-captain[bot])
+
+### ⚡ Performance
+
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
+
+## [1.97.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- f2bbaf0 linter/jsdoc/require-hyphen-before-param-description: Enforce hyphens before descriptions (#30284) (Jonghyeon Ko)
+- 97ca2c8 linter/jsdoc/no-bad-blocks: Report incorrect JSDoc comment openers (#30287) (Jonghyeon Ko)
+- 18a2ee2 linter/jsdoc/require-asterisk-prefix: Enforce JSDoc asterisk prefixes (#30288) (Jonghyeon Ko)
+
+### 🐛 Bug Fixes
+
+- 41fd3b0 linter/jsdoc/require-returns: Report documented overloads and treat Promise<void> as valueless (#30848) (oxc-captain[bot])
+- a9b7122 linter/jsdoc/require-param: Check rest params, TS parameter properties, and continuation-line tag names (#30849) (oxc-captain[bot])
+- 403df19 linter/jsdoc/empty-tags: Allow JSDoc-block final asterisks (#30844) (oxc-captain[bot])
+- 2fec1a2 linter/jsdoc/require-yields: Report missing `@yields` once per function (#30846) (oxc-captain[bot])
+- 6586d51 linter/eslint/use-isnan: Use suggestions for NaN comparisons (#30343) (Cameron)
+- 27bfdfb linter/react/forward-ref-uses-ref: Preserve syntax when adding ref or unwrapping forwardRef (#29804) (Jingbo Chai)
+- 23e5005 linter/unicorn/prefer-at: Preserve optional chaining in fixes (#30711) (oxc-captain[bot])
+- 64eeab6 linter/eslint/no-unused-vars: Report discarded self-updates in loop bodies (#30785) (Cameron)
+- 77f9679 linter/eslint/no-unused-vars: Report self-updates in returned callbacks (#30722) (YT)
+- 590cdbb linter/eslint/no-unused-vars: Report compound assignments in another function (#30662) (YT)
+- 73a70ab linter/nextjs: Match the App Router `app` directory as a whole path segment (#30639) (oxc-captain[bot])
+- 10e51f1 react-compiler: Report upstream Todos for BigInt and tagged templates in lint mode (#30563) (Boshen)
+- 241dac4 linter/react: Lint files containing wrapped components (#30562) (Boshen)
+- de1a85a linter/vitest/hoisted-apis-on-top: Show `doMock` help only for `vi.mock` (#30577) (Mikhail Baev)
+
+### ⚡ Performance
+
+- 22e5d22 linter: Read files into `Source`, and parse sections in place (#30652) (overlookmotel)
+- 740adec linter: Precompute SCCs for import/no-cycle (#28806) (Dunqing)
+
+### 📚 Documentation
+
+- 04af477 linter/import/no-empty-named-blocks: Preserve empty named imports in examples (#30615) (Cameron)
+
 ## [1.96.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

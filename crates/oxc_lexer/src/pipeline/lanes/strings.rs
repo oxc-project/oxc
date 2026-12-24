@@ -1,6 +1,4 @@
-use oxc_simd::{
-    Avx2, BASELINE, Cpu, DynCpu, Neon, Simd128, Vec128, Vec256, cpu_multiversion, cpu_version,
-};
+use oxc_simd::{BASELINE, Cpu, cpu_multiversion, cpu_version};
 use oxc_syntax::identifier::{is_identifier_part, is_identifier_start};
 
 use crate::{
@@ -10,9 +8,7 @@ use crate::{
 
 use crate::pipeline::{
     bytes::{hex_digit, is_ls_ps_tail},
-    chunk::mm32,
-    find::find,
-    source::Source,
+    find::{ByteSet, hits32},
 };
 
 use super::Lanes;
@@ -67,42 +63,26 @@ impl Lanes {
         be: u32,
         cpu: impl Cpu,
     ) -> (StringSpan, bool) {
-        let ss = self.cooked.len() as u32;
-        if be <= bs {
-            return (StringSpan::new(ss, ss & StringSpan::END_MASK, false, cpu), false);
-        }
-        let body_len = (be - bs) as usize;
-
-        let needs_decode = if body_len < 32 {
-            let window = src[bs as usize..].first_chunk::<32>().unwrap();
-            if !short_needs_decode::<CRLF>(window, body_len, cpu) {
-                // Copying the whole window is one 32-byte move, and the cut keeps the body.
-                self.cooked.extend_from_slice(window);
-                self.cooked.truncate(ss as usize + body_len);
-                let we = ss + (be - bs);
-                return (StringSpan::new(ss, we & StringSpan::END_MASK, false, cpu), false);
+        let ss = self.cooked.len();
+        let (mut lone, mut nes) = (false, false);
+        let mut i = bs;
+        // Copy whole windows, which takes one move each, up to one with something to decode.
+        while i < be {
+            let window = src[i as usize..].first_chunk::<32>().unwrap();
+            if escapes::<CRLF>(window, cpu).trailing_zeros() < (be - i).min(32) {
+                break;
             }
-            true
+            self.cooked.extend_from_slice(window);
+            i += 32;
+        }
+        if i < be {
+            let Self { cooked, diags, .. } = self;
+            (lone, nes) = cook_decode::<EMIT, CRLF>(src, i, be, ss, cooked, diags, cpu);
         } else {
-            // The finder stops at the end of the body, so a hit is inside it.
-            let body = Source::new(src, be as usize);
-            let hit = if CRLF {
-                find(body, bs as usize, [b'\\', b'\r'], cpu)
-            } else {
-                find(body, bs as usize, [b'\\'], cpu)
-            };
-            hit < be as usize
-        };
-        let body = &src[bs as usize..be as usize];
-        let (lone, nes) = if !needs_decode {
-            self.cooked.extend_from_slice(body);
-            (false, false)
-        } else if CRLF && memchr::memchr(b'\\', body).is_none() {
-            normalize_crs(body, &mut self.cooked);
-            (false, false)
-        } else {
-            cook_decode::<EMIT, CRLF>(src, bs, be, &mut self.cooked, &mut self.diags, cpu)
-        };
+            // The last window goes past the end of the string.
+            self.cooked.truncate(ss + be.saturating_sub(bs) as usize);
+        }
+        let ss = ss as u32;
         let we = self.cooked.len() as u32;
         (StringSpan::new(ss, we & StringSpan::END_MASK, lone, cpu), nes)
     }
@@ -112,6 +92,48 @@ impl Lanes {
     pub(crate) fn push_string(&mut self, src: &[u8], bs: usize, be: usize, cpu: impl Cpu) {
         let (sp, _) = self.cook::<true, false>(src, bs as u32, be as u32, cpu);
         self.strings.push(sp);
+    }
+
+    /// Push the string whose body is the first len bytes of window, none of which is a backslash.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(crate) fn push_short_string<const W: usize>(
+        &mut self,
+        window: &[u8; W],
+        len: usize,
+        cpu: impl Cpu,
+    ) {
+        let span = self.cook_short(window, len, cpu);
+        self.strings.push(span);
+    }
+
+    /// Push the template segment whose text is the first len bytes of window, with nothing to decode.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(crate) fn push_short_template<const W: usize>(
+        &mut self,
+        window: &[u8; W],
+        len: usize,
+        cpu: impl Cpu,
+    ) {
+        let span = self.cook_short(window, len, cpu);
+        self.templates.push(span);
+    }
+
+    #[cpu_multiversion]
+    #[inline(always)]
+    fn cook_short<const W: usize>(
+        &mut self,
+        window: &[u8; W],
+        len: usize,
+        cpu: impl Cpu,
+    ) -> StringSpan {
+        let start = self.cooked.len();
+        // Copying the whole window takes a move or two, where a copy of len bytes needs a call.
+        self.cooked.extend_from_slice(window);
+        self.cooked.truncate(start + len);
+        let end = (start + len) as u32 & StringSpan::END_MASK;
+        StringSpan::new(start as u32, end, false, cpu)
     }
 
     #[cpu_multiversion]
@@ -274,68 +296,16 @@ impl Lanes {
     }
 }
 
-/// Whether the first len bytes of window have a backslash, or a raw CR when CR is set.
+/// Bits of the backslashes in window, and of the raw CRs when CR is set.
 #[cpu_multiversion]
 #[inline(always)]
-fn short_needs_decode<const CR: bool>(window: &[u8; 32], len: usize, cpu: impl Cpu) -> bool {
-    match DynCpu::from(cpu) {
-        DynCpu::Avx2(cpu) => short_needs_decode_avx2::<CR>(window, len, cpu),
-        DynCpu::Neon(cpu) => short_needs_decode_neon::<CR>(window, len, cpu),
-        DynCpu::Simd128(cpu) => short_needs_decode_simd128::<CR>(window, len, cpu),
-        DynCpu::Generic(_) => short_needs_decode_generic::<CR>(window, len),
-    }
-}
-
-/// short_needs_decode for Neon.
-#[cpu_version(Neon)]
-#[inline]
-fn short_needs_decode_neon<const CR: bool>(window: &[u8; 32], len: usize, cpu: Neon) -> bool {
-    let v0 = Vec128::read_unaligned(window.first_chunk::<16>().unwrap(), cpu);
-    let v1 = Vec128::read_unaligned(window.last_chunk::<16>().unwrap(), cpu);
-    let (mut hit0, mut hit1) = (v0.eq_u8(b'\\'), v1.eq_u8(b'\\'));
+fn escapes<const CR: bool>(window: &[u8; 32], cpu: impl Cpu) -> u32 {
+    let none = const { ByteSet::new([]) };
     if CR {
         // Templates also decode when a raw CR needs LF-normalizing.
-        hit0 |= v0.eq_u8(b'\r');
-        hit1 |= v1.eq_u8(b'\r');
-    }
-    mm32(hit0, hit1) & ((1u32 << len) - 1) != 0
-}
-
-/// short_needs_decode for AVX2.
-#[cpu_version(Avx2)]
-#[inline]
-fn short_needs_decode_avx2<const CR: bool>(window: &[u8; 32], len: usize, cpu: Avx2) -> bool {
-    let v = Vec256::read_unaligned(window, cpu);
-    let mut hit = v.eq_u8(b'\\');
-    if CR {
-        // Templates also decode when a raw CR needs LF-normalizing.
-        hit |= v.eq_u8(b'\r');
-    }
-    hit.movemask() & ((1u32 << len) - 1) != 0
-}
-
-/// short_needs_decode for SIMD128.
-#[cpu_version(Simd128)]
-#[inline]
-fn short_needs_decode_simd128<const CR: bool>(window: &[u8; 32], len: usize, cpu: Simd128) -> bool {
-    let v = Vec256::read_unaligned(window, cpu);
-    let mut hit = v.eq_u8(b'\\');
-    if CR {
-        // Templates also decode when a raw CR needs LF-normalizing.
-        hit |= v.eq_u8(b'\r');
-    }
-    hit.movemask() & ((1u32 << len) - 1) != 0
-}
-
-/// short_needs_decode for all other CPUs.
-#[cpu_version(Generic)]
-#[inline]
-fn short_needs_decode_generic<const CR: bool>(window: &[u8; 32], len: usize) -> bool {
-    let body = &window[..len];
-    if CR {
-        memchr::memchr2(b'\\', b'\r', body).is_some()
+        hits32(window, &none, [b'\\', b'\r'], cpu)
     } else {
-        memchr::memchr(b'\\', body).is_some()
+        hits32(window, &none, [b'\\'], cpu)
     }
 }
 
@@ -451,36 +421,23 @@ fn push_escape_diag(diags: &mut Vec<Diagnostic>, off: u32, end: u32) {
     });
 }
 
-/// Cook a template body with no backslash, where each raw CR or CRLF cooks to an LF.
-#[cpu_version(Generic)]
-#[inline(never)]
-fn normalize_crs(body: &[u8], out: &mut Vec<u8>) {
-    let mut rest = body;
-    while let Some(cr) = memchr::memchr(b'\r', rest) {
-        out.extend_from_slice(&rest[..cr]);
-        out.push(b'\n');
-        let crlf = rest.get(cr + 1) == Some(&b'\n');
-        rest = &rest[cr + 1 + usize::from(crlf)..];
-    }
-    out.extend_from_slice(rest);
-}
-
+/// Decode padded[bs..be], the rest of a literal whose start is in cooked from ss on.
 #[cpu_multiversion]
 #[inline(never)]
 fn cook_decode<const EMIT: bool, const CRLF: bool>(
-    src: &[u8],
+    padded: &[u8],
     bs: u32,
     be: u32,
+    ss: usize,
     cooked: &mut Vec<u8>,
     diags: &mut Vec<Diagnostic>,
     cpu: impl Cpu,
 ) -> (bool, bool) {
-    let src = &src[..be as usize];
-    let ss = cooked.len();
-    // Decoding never lengthens, so the body's length in zeroed bytes is enough room.
-    cooked.resize(ss + (be - bs) as usize, 0);
+    let src = &padded[..be as usize];
+    let mut wi = (cooked.len() - ss) as u32;
+    // Decoding never lengthens, so there's room for the body, and for the rest of a window.
+    cooked.resize(cooked.len() + (be - bs) as usize + 32, 0);
     let out = &mut cooked[ss..];
-    let mut wi = 0;
     let mut i = bs;
     let mut surrogate = false;
     // NotEscapeSequence per the template grammar (bad \u or \x, octal, \8,
@@ -488,21 +445,24 @@ fn cook_decode<const EMIT: bool, const CRLF: bool>(
     // for oxc_parser's cooked = None.
     let mut nes = false;
     while i < be {
+        // Copy a whole window, of which the bytes before its first backslash or raw CR count.
+        let window = padded[i as usize..].first_chunk::<32>().unwrap();
+        *out[wi as usize..].first_chunk_mut::<32>().unwrap() = *window;
+        let copied = escapes::<CRLF>(window, cpu).trailing_zeros().min(be - i);
+        wi += copied;
+        i += copied;
+        if copied == 32 || i == be {
+            continue;
+        }
         let b = src[i as usize];
-        if b != b'\\' {
-            // template TV: raw CRLF / CR normalize to LF
-            if CRLF && b == b'\r' {
-                out[wi as usize] = b'\n';
-                wi += 1;
-                i += 1;
-                if i < be && src[i as usize] == b'\n' {
-                    i += 1;
-                }
-                continue;
-            }
-            out[wi as usize] = b;
+        // template TV: raw CRLF / CR normalize to LF
+        if CRLF && b == b'\r' {
+            out[wi as usize] = b'\n';
             wi += 1;
             i += 1;
+            if i < be && src[i as usize] == b'\n' {
+                i += 1;
+            }
             continue;
         }
         if i + 1 >= be {
@@ -742,6 +702,28 @@ mod tests {
         assert_eq!(push_tpl(b"\r\n", cpu), b"\n");
     }
 
+    /// Whole windows are copied up to the first with something to decode.
+    #[test_cpus]
+    fn push_template_decodes_in_any_window(cpu: impl Cpu) {
+        for len in 0..70 {
+            let text = "a".repeat(len);
+            assert_eq!(push_tpl(text.as_bytes(), cpu), text.as_bytes());
+            let body = format!("{text}\\t{text}\r\n{text}");
+            assert_eq!(
+                push_tpl(body.as_bytes(), cpu),
+                format!("{text}\t{text}\n{text}").as_bytes()
+            );
+        }
+    }
+
+    /// Invalid UTF-8, but its lead surrogate still joins the escape in the next window.
+    #[test_cpus]
+    fn push_template_joins_a_raw_lead_surrogate(cpu: impl Cpu) {
+        let mut body = b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaa\xED\xA0\xBD".to_vec();
+        body.extend_from_slice(br"\uDE00");
+        assert_eq!(push_tpl(&body, cpu)[29..], *"\u{1F600}".as_bytes());
+    }
+
     /// Cook string `body` with [`cook_decode`] and CPU feature set `cpu`.
     /// Returns the cooked bytes, and whether they contain a lone surrogate.
     #[cpu_multiversion]
@@ -751,7 +733,7 @@ mod tests {
         let mut out = Vec::new();
         let mut diags = Vec::new();
         let (lone, _) =
-            cook_decode::<true, false>(&padded, 0, body.len() as u32, &mut out, &mut diags, cpu);
+            cook_decode::<true, false>(&padded, 0, body.len() as u32, 0, &mut out, &mut diags, cpu);
         (out, lone)
     }
 
@@ -774,8 +756,8 @@ mod tests {
             let (mut out_t, mut out_f) = (Vec::new(), Vec::new());
             let mut diags = Vec::new();
             let n = body.len() as u32;
-            cook_decode::<true, false>(&padded, 0, n, &mut out_t, &mut diags, cpu);
-            cook_decode::<false, false>(&padded, 0, n, &mut out_f, &mut Vec::new(), cpu);
+            cook_decode::<true, false>(&padded, 0, n, 0, &mut out_t, &mut diags, cpu);
+            cook_decode::<false, false>(&padded, 0, n, 0, &mut out_f, &mut Vec::new(), cpu);
             assert_eq!(out_t, out_f);
             assert!(
                 !diags.is_empty(),

@@ -4,6 +4,73 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- d2991ec transformer/decorators: [**BREAKING**] Lower decorators by default when a target is set (4/4) (#28882) (Dunqing)
+- 1ef5475 transformer/decorators: [**BREAKING**] Handle class decorators that replace the class (3/4) (#29751) (Dunqing)
+- 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
+
+### 🚀 Features
+
+- ebec927 transformer/decorators: Lower `@dec` on class members and classes (2/4) (#29750) (Dunqing)
+- 6378a9e transformer/decorators: Lower `accessor` fields without decorators (#29749) (Dunqing)
+- cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 14a70e6 transformer/object-rest-spread: Preserve `__proto__` after a spread (#31733) (Cameron)
+- 1cd09d8 transformer/optional-chaining: Isolate temporaries in parameter defaults (#23641) (Jerry Zhao)
+- 2f1d600 transformer/typescript: Keep decorated field key IDs on emitted assignments (#31646) (Cameron)
+- 4eb3753 codegen: Cover generated lines which no mapping reaches (#31388) (Dunqing)
+
+### ⚡ Performance
+
+- 9db4b16 transformer/class-properties: Skip initializer scans when names cannot clash (#31669) (Cameron)
+- 40509cf transformer/jsx: Reuse attribute literals and avoid single-child arrays (#31667) (Cameron)
+- a671901 transformer/react-refresh: Skip function bodies without candidate references (#31666) (Cameron)
+- 60ccea3 transformer/react-refresh: Skip call exits without a pending signature (#31665) (Cameron)
+- 8c94f44 transformer/jsx: Trim JSX text at line boundaries (#31664) (Cameron)
+- f1a7f1d transformer: Skip expression entry hooks for unaffected nodes (#31641) (Cameron)
+- 2f36fd2 transformer/react-refresh: Skip JSX binding collection without candidates (#31640) (Cameron)
+- 2b19236 transformer: Skip statement hooks for unaffected statement kinds (#31630) (Cameron)
+- 041ec22 transformer/react-jsx-source: Count JSX line breaks with sparse checkpoints (#31628) (Cameron)
+- 28e3f09 transformer/react-jsx-source: Index JSX source positions on demand (#31627) (Cameron)
+- ebcc072 transformer/styled-components: Skip hooks when no bindings are imported (#31626) (Cameron)
+
+### 📚 Documentation
+
+- 31bc807 agents: Scope compiler testing guidance to the owning crates (#31781) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+### 🐛 Bug Fixes
+
+- 4d45707 transformer/optional-chaining: Preserve the receiver across reassignment (#31338) (Cameron)
+- 38ace54 transformer/react-jsx-source: Use ECMAScript line breaks for JSX locations (#31228) (Cameron)
+- 15eae4b transformer/object-rest-spread: Keep `var` in for loop heads (#29313) (Ashok Ram)
+- 100302f transformer/legacy-decorator: Pass key of decorated fields lowered by target (#30958) (oxc-captain[bot])
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 614fe8f compat: [**BREAKING**] Precompute feature bitmasks on `EngineTargets` (#30683) (Cameron)
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- e6a7eab transformer/legacy-decorator: Emit `BigInt` metadata for negative bigint literal types (#30329) (oxc-captain[bot])
+- c3463a7 codegen: Don't split call arguments for a comment inside the last argument (#30557) (Dunqing)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

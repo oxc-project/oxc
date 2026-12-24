@@ -31,6 +31,25 @@ mod join_vars {
     }
 
     #[test]
+    fn test_collapsing_exports() {
+        test("export const a = 1; export const b = 2;", "export const a = 1, b = 2;");
+        test("export var a; export var b = 2, c;", "export var a, b = 2, c;");
+        test(
+            "export let a = 1; export let b = 2; export const c = 3; export const d = 4;",
+            "export let a = 1, b = 2; export const c = 3, d = 4;",
+        );
+        test(
+            "/** a */ export const a = 1; /** b */ export const b = 2;",
+            "/** a */ export const a = 1, /** b */ b = 2;",
+        );
+        // Kinds, plain declarations and other exports stay apart.
+        test_same("export let a = 1; export const b = 2;");
+        test_same("export const a = 1; const b = 2;");
+        test_same("const a = 1; export const b = 2;");
+        test_same("export const a = 1; export function f() {} export const b = 2;");
+    }
+
+    #[test]
     fn test_issue820() {
         // Don't redeclare function parameters, this is incompatible with
         // strict mode.
@@ -116,7 +135,7 @@ mod join_vars {
         // incompatible with strict mode
         test(
             "function f(x) { let y = 3; x = 4, x + y; }",
-            "function f(x) { let y = 3; x = 4, x + 3 }",
+            "function f(x) { let y = 3; (x = 4) + 3 }",
         );
     }
 
@@ -131,7 +150,10 @@ mod join_vars {
 
         // do not redeclare function parameters
         // incompatible with strict mode
-        test("((x) => { x = 4; let y = 2; x + y; })()", "((x) => { x = 4; let y = 2; x + 2; })()");
+        test(
+            "var f = x => { x = 4; let y = 2; x + y; }",
+            "var f = x => { x = 4; let y = 2; x + 2; }",
+        );
     }
 
     #[test]
@@ -145,6 +167,79 @@ mod join_vars {
         // lets, vars, const declarations consecutive
         test("let x = 1; let z = 3; var y = 2;", "let x = 1, z = 3; var y = 2;");
         test("let x = 1; let y = 2; var z = 3; var a = 4;", "let x = 1, y = 2; var z = 3, a = 4");
+    }
+
+    #[test]
+    fn join_bare_lets_across_statements() {
+        // React Compiler memo slots (#31309). Joining them exposes the return sequence.
+        crate::test_options_with_iterations(
+            "function f() { let x; if (a) x = 1; let y; if (b) y = 2; let z; if (c) z = 3; return [x, y, z]; }",
+            "function f() { let x, y, z; return a && (x = 1), b && (y = 2), c && (z = 3), [x, y, z]; }",
+            1,
+            &crate::default_options(),
+        );
+        test("let a; var b = f(); let x, y; use(x, y);", "let a, x, y; var b = f(); use(x, y);");
+        test(
+            "let a; { let x = f(); use(x, x); } let x; use(x);",
+            "let a, x; { let x = f(); use(x, x); } use(x);",
+        );
+        test(
+            "let a; for (;;) { let x; f(); let y; use(x, y); }",
+            "let a; for (;;) { let x, y; f(), use(x, y); }",
+        );
+        let options = crate::CompressOptions { join_vars: false, ..crate::default_options() };
+        crate::test_same_options("let a; f(); let b; use(a, b);", &options);
+    }
+
+    #[test]
+    fn join_bare_lets_before_simplifying_early_returns() {
+        // Reduced from react-docgen. The removed slot unblocks guard inversion,
+        // which in turn exposes a logical assignment. Both fit in the first pass.
+        crate::test_options_with_iterations(
+            "export function f() { let x = get(); if (!x) return; x = resolve(x); if (!x) return; let y; if (a) y = b(); use(x, y); }",
+            "export function f() { let x = get(), y; (x &&= resolve(x)) && (a && (y = b()), use(x, y)); }",
+            1,
+            &crate::CompressOptions::smallest(),
+        );
+        // The traversal removes explicit undefined before the list is joined.
+        crate::test_options_with_iterations(
+            "export function f(a, b) { let x; if (a) x = 1; let y = undefined; if (b) y = 2; return [x, y]; }",
+            "export function f(a, b) { let x, y; return a && (x = 1), b && (y = 2), [x, y]; }",
+            1,
+            &crate::CompressOptions::smallest(),
+        );
+    }
+
+    #[test]
+    fn keep_bare_lets_with_earlier_or_captured_references() {
+        test_same("let a; use(x); let x; x = f();");
+        test_same("let a; use(y); let x, y; use(x, y);");
+        test_same("let a; eval('x'); let x; x = f();");
+        test_same("let a; f(); let x, y = g(); use(x, y);");
+        // Both closures can run in the gap even though their bodies are outside it.
+        test_same("save(() => x); let a; run(); let x; x = f();");
+        test(
+            "let a; run(read); let x; x = f(); function read() { return x; } use(read);",
+            "let a; run(read); let x; function read() { return x; } x = f(), use(read);",
+        );
+    }
+
+    #[test]
+    fn fold_adjacent_assignment_before_joining_bare_lets() {
+        crate::test_smallest(
+            "export function f(a, b) { let t; if (a) t = b(); let x; x = 1; return x === 1 ? [t, x] : b(t); }",
+            "export function f(a, b) { let t; return a && (t = b()), [t, 1]; }",
+        );
+        // Inlining enabled() exposes the assignment on the next pass.
+        crate::test_smallest(
+            "function enabled() { return true; } export function f(a, b) { let t; if (a) t = b(); let x; if (enabled()) x = 1; return x === 1 ? [t, x] : b(t); }",
+            "export function f(a, b) { let t; return a && (t = b()), [t, 1]; }",
+        );
+        // Appending y to x instead of t would also block the initializer.
+        crate::test_smallest(
+            "function enabled() { return true; } export function f(a, b) { let t; if (a) t = b(); let x; if (enabled()) x = 1; let y; if (b) y = b(); return x === 1 ? [t, x, y] : b(t); }",
+            "export function f(a, b) { let t, y; return a && (t = b()), b && (y = b()), [t, 1, y]; }",
+        );
     }
 }
 

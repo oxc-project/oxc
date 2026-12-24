@@ -144,7 +144,11 @@ fn dce_if_statement() {
     );
     test(
         "if (xxx) { foo } else if (false) { var a; var b; } else if (false) { var c; var d; } f(a,b,c,d)",
-        "if (xxx) foo; else if (0) var a, b; else if (0) var c, d; f(a,b,c,d)",
+        "if (xxx) foo; else { var a, b; var c, d; } f(a,b,c,d)",
+    );
+    test(
+        "if (xxx) foo(); else if (true) bar(); else { var a = baz(); } f(a)",
+        "if (xxx) foo(); else { var a; bar(); } f(a)",
     );
 
     test("if (!false) { foo }", "foo");
@@ -152,11 +156,11 @@ fn dce_if_statement() {
 
     test("if (!false && xxx) { foo }", "if (xxx) foo");
     test("if (!true && yyy) { foo } else { bar }", "bar");
-    test("if (xxx && false) { foo } else { bar }", "if (xxx && false); else bar");
+    test("if (xxx && false) { foo } else { bar }", "xxx; bar;");
 
     test("if (true || xxx) { foo }", "foo");
     test("if (false || xxx) { foo }", "if (xxx) foo");
-    test("if (xxx || true) { foo } else { bar }", "if (xxx || true) foo");
+    test("if (xxx || true) { foo } else { bar }", "xxx; foo;");
 
     test("if ('production' == 'production') { foo } else { bar }", "foo");
     test("if ('development' == 'production') { foo } else { bar }", "bar");
@@ -199,10 +203,45 @@ fn dce_if_statement() {
                 if (foo++, false) foo++;
                 else 'Side effect free code to be dropped';
             else throw new Error();",
-        "if (unknown) {
-            for (var x = 1; x-- > 0;) if (foo++, false);
-           } else throw new Error();",
+        "if (unknown) for (var x = 1; x-- > 0;) foo++;
+         else throw new Error();",
     );
+
+    // Empty consequent with no alternate
+    test("if (a) {}", "a;");
+    test("if (a);", "a;");
+    test("if (b()) {}", "b();");
+    test("if (a) {} else {}", "a;");
+    test("if (a); else ;", "a;");
+    test("if (typeof a === 'undefined') {}", "");
+    test("export function f(a) { if (a) {} }", "export function f(a) {}");
+    test("export function f(a) { if (a); }", "export function f(a) {}");
+    test("export function f(a) { if (a) {} else {} }", "export function f(a) {}");
+    test("const x = /*#__PURE__*/ make(); if (x) { if (false) foo(); }", "");
+    test("if (foo(), false) bar();", "foo();");
+    test("if (foo(), true) {} else bar();", "foo();");
+    test(
+        "export function f(n) { if (n.kind, !0) return visit(n); }",
+        "export function f(n) { n.kind; return visit(n); }",
+    );
+    test(
+        "if (check(x), true) { let x = get(); use(x, x); } else miss();",
+        "check(x); { let x = get(); use(x, x); }",
+    );
+    test("if (foo(), false) { var a = bar(); }", "foo();");
+    test("if (foo(), false) var a = bar();", "foo();");
+    test("if (foo(), false) { var a = bar(); } use(a);", "foo(); var a; use(a);");
+    test("if (foo(), true) {} else { var a = bar(); } use(a);", "foo(); var a; use(a);");
+    test("export function f(a, b) { if (a) {} else if (b) {} }", "export function f(a, b) {}");
+    test("if (a) {} else if (b()) {}", "if (a) {} else b();");
+    test("export function f(a) { if (a) { if (false) foo(); } }", "export function f(a) {}");
+    test("export function f(a, b) { if (a) if (b) {} }", "export function f(a, b) {}");
+    test("if (true) {} else bar();", "");
+}
+
+#[test]
+fn dce_switch_break_only_case() {
+    test("switch (x) { case 1: break; case 2: y() }", "switch (x) { case 2: y() }");
 }
 
 #[test]
@@ -259,6 +298,14 @@ fn dce_logical_expression() {
 
 #[test]
 fn dce_var_hoisting() {
+    test(
+        "export function f() { return value; // keep\nvar value = load(); }",
+        "export function f() { return value; // keep\nvar value; }",
+    );
+    test(
+        "export function f() { return 1;\n// unused\nvar value = load(); }",
+        "export function f() { return 1; }",
+    );
     test(
         "function f() {
           KEEP();
@@ -624,6 +671,47 @@ fn keep_use_strict_directives() {
 }
 
 #[test]
+fn preserve_negative_literal_comments() {
+    test_same("declareSymbol(4 /* Property */, -1 /* All */);");
+}
+
+#[test]
+fn preserve_parenthesized_expression_comments() {
+    test("use((flags & 1) /* Mask */ >>> 0);", "use((flags & 1 /* Mask */) >>> 0);");
+    test_same("use(ready &&\n// fallback\n(a || b));");
+    test_same("use(x && /* outer */ (/* inner */ (a || b)));");
+    test("if (false) use((flags & 1) /* Mask */ >>> 0);", "");
+}
+
+#[test]
+fn preserve_switch_case_comments() {
+    test(
+        "switch (x) { case 1: a(); break; default: b(); // last\nbreak; }",
+        "switch (x) { case 1: a(); break; default: b(); // last\n}",
+    );
+    test(
+        "switch (x) { case 1: { a(); b(); // fall through\n} default: c(); }",
+        "switch (x) { case 1: a(); b();\n// fall through\ndefault: c(); }",
+    );
+}
+
+#[test]
+fn preserve_legal_comments_when_inlining_module_wrapper() {
+    test(
+        "//!#endregion\n// test.json\nvar require_test = /* @__PURE__ */ __commonJSMin(init);\n// main.js\nconst a = require_test();\nconsole.log(a);",
+        "//!#endregion\n// main.js\nconst a = (/* @__PURE__ */ __commonJSMin(init))();\nconsole.log(a);",
+    );
+    test(
+        "//!#endregion\nvar require_lib = /* @__PURE__ */ __commonJSMin(init);\n/*! @license MIT */\nvar unused = require_lib();\nrun();",
+        "//!#endregion\n/*! @license MIT */\n(/* @__PURE__ */ __commonJSMin(init))();\nrun();",
+    );
+    test(
+        "function f() { run();\n/*! @license Example Library | MIT */\nconst unused = 0; }\nf();",
+        "function f() { run();\n/*! @license Example Library | MIT */\n}\nf();",
+    );
+}
+
+#[test]
 fn preserve_legal_comment_when_dce_removes_anchor() {
     // https://github.com/oxc-project/oxc/issues/19750
     // Each test below covers a scope where DCE removes a legal comment's
@@ -690,11 +778,9 @@ fn preserve_legal_comment_when_dce_removes_anchor() {
         "function f() {\n\t//! body\n\treturn 1;\n}\nconsole.log(f());",
         CompressOptions::dce(),
     );
-    // No surviving sibling → DCE inlines empty `f()` to `void 0`; orphan
-    // re-anchors at the next surviving top-level stmt.
     test_with_options(
         "function f() {\n  //! body\n  const innerUnused = 'x';\n}\nconsole.log(f());",
-        "//! body\nconsole.log(void 0);",
+        "console.log(void 0);\n//! body",
         CompressOptions::dce(),
     );
     // BlockStatement scope.
@@ -756,6 +842,15 @@ fn preserve_annotation_comments_when_inlining_single_use_variable() {
         "import(/* @vite-ignore */ /* webpackIgnore: true */ 'some-url');",
         CompressOptions::dce(),
     );
+    test(
+        "const path = /*#__PURE__*/ resolve(x); import(/* @vite-ignore */ path);",
+        "import(/* @vite-ignore */ /*#__PURE__*/ resolve(x));",
+    );
+    test_with_options(
+        "const path = config.path; import(/* turbopackOptional: true */ (path));",
+        "import(/* turbopackOptional: true */ config.path);",
+        CompressOptions::dce(),
+    );
 }
 
 #[test]
@@ -797,6 +892,17 @@ fn preserve_iife_in_dce_mode() {
     test_same("export const x = /* @__PURE__ */ (() => (a(), b()))();");
     test_same("export const x = /* @__PURE__ */ (() => c ? a() : b())();");
     test_same("export const x = /* @__PURE__ */ (() => a ? b : c)();");
+    test_same("export const x = /* @__PURE__ */ (function() { return _M.exec; })();");
+    test_same("export const x = /* @__PURE__ */ (function() { a(); return b(); })();");
+    test_same("(function() { console.log(); })();");
+    test_same("(function() { let x = read(); log(x, x); })();");
+    test_same("(() => { let x = read(); log(x, x); })();");
+    test_same("(function(x) { console.log(); })(arg());");
+    test_same("export const x = (unused => foo())(arg());");
+    test_same("export const x = (value => value)(arg());");
+    test_same("export const x = (value => foo(value))(1);");
+    test_same("export const x = /* @__PURE__ */ (value => foo(value))(1);");
+    test("/* @__PURE__ */ ((x, y) => foo(x, y))(1, 2, first(), second());", "first(), second();");
     test_same("export const x = /* @__PURE__ */ (() => foo())();");
     test_same("export const x = /* @__PURE__ */ (() => new Foo())();");
     test_same("export const x = /* @__PURE__ */ (() => foo(bar()))();");
@@ -943,15 +1049,16 @@ fn does_not_duplicate_large_tracked_strings_when_folding_addition() {
     );
 }
 
-// Convergence regression (monitor-oxc, bluebird.js): `try_fold_if` re-extracts
-// the dead branch's `var` names via `KeepVar` on every pass and filters the
-// synthesized statement through the unused-declarator removal. Dropping `x`
-// from that TRANSIENT statement must not record a mutation — when the slot is
-// already in canonical KeepVar shape nothing in the live tree changes, and a
-// spurious mutation spins the fixed-point loop past its iteration guard.
+// Convergence regression (monitor-oxc, bluebird.js): `try_fold_if` extracts the
+// dead branch's `var` names via `KeepVar` and filters the synthesized statement
+// through the unused-declarator removal. The `if` is now replaced by the
+// filtered `var`, so the loop converges and `y` can be inlined.
 #[test]
 fn test_fold_if_keep_var_filter_converges() {
-    test_same("function f() {\n\tif (0) var x, y;\n\ty = 1;\n\treturn y;\n}\nf();");
+    test(
+        "function f() {\n\tif (0) var x, y;\n\ty = 1;\n\treturn y;\n}\nconsole.log(f());",
+        "function f() {\n\treturn 1;\n}\nconsole.log(f());",
+    );
 }
 
 // DCE mode is rolldown's per-module tree-shaking preprocess; the DEFAULT-mode
@@ -1208,4 +1315,60 @@ fn dce_inline_template_literal_does_not_create_octal_escape() {
 fn keeps_numeric_identities() {
     // Rewriting `a * 1` to `+a` only shrinks code, so tree-shake-only mode leaves it.
     test_same("foo(a * 1), foo(b - 0), foo(1 * c / 1)");
+}
+
+#[test]
+fn dce_drops_unused_builtin_property_reads() {
+    test(
+        "const is_array = Array.isArray;
+        const index_of = Array.prototype.indexOf;
+        const includes = Array.prototype.includes;
+        const array_from = Array.from;
+        const array_prototype = Array.prototype;",
+        "",
+    );
+    test(
+        "const slice = String.prototype.slice;
+        const call = Function.prototype.call;
+        const hasOwn = Object.hasOwn;
+        const then = Promise.prototype.then;
+        const mapGet = Map.prototype.get;
+        const setAdd = Set.prototype.add;",
+        "",
+    );
+    // Throwing prototype getters and shadowed globals must be kept.
+    test("const x = Map.prototype.size;", "Map.prototype.size;");
+    test("const x = Function.prototype.caller;", "Function.prototype.caller;");
+    test("const x = Uint8Array.prototype.length;", "Uint8Array.prototype.length;");
+    test(
+        "export function f(Array) { const x = Array.isArray; const y = Array.prototype.indexOf; }",
+        "export function f(Array) { Array.isArray; Array.prototype.indexOf; }",
+    );
+}
+
+#[test]
+fn dce_keeps_assignment_sequence() {
+    test_same("export function f(a) { return a = g(), a < 16 }");
+    test_same("export function f(a, b) { return a = g(), b = a }");
+    test_same("export function f(a) { return a = g(), a.x() }");
+    test_same("export function f(a, b) { return a = 0, b = 0 }");
+    test_same("export function f(a, b, x) { return a = x, b = x }");
+}
+
+#[test]
+fn dce_keeps_redundant_trailing_return() {
+    test_same(
+        "export function f(x) { if (x) try { return a(); } catch { return null; } return null; }",
+    );
+}
+
+#[test]
+fn regexp_marked_pure_requests_another_pass() {
+    // Pass one inlines `f`, pass two marks `new RegExp('x')` pure, and pass
+    // three finds nothing.
+    test_with_iterations(
+        "export function create() { var f = 'x'; var r = new RegExp(f); function run(node) { if (r.test(node)) y(); } return run; }",
+        "export function create() { var r = /* @__PURE__ */ new RegExp('x'); function run(node) { if (r.test(node)) y(); } return run; }",
+        2,
+    );
 }

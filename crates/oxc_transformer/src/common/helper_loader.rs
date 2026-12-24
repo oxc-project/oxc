@@ -96,6 +96,11 @@ pub enum HelperLoaderMode {
     ///
     /// This is the default mode used in Babel tests.
     ///
+    /// Lowered decorators, legacy or standard, call helpers that only `@oxc-project/runtime`
+    /// provides, such as `decoratorStart` and the legacy `decorateParam`, so a Babel
+    /// `babelHelpers` object lacks them. Use [`HelperLoaderMode::Runtime`] when decorators are
+    /// lowered.
+    ///
     /// Example output:
     /// ```js
     /// babelHelpers.helperName(...arguments);
@@ -169,6 +174,8 @@ define_helpers! {
     AsyncIterator => "asyncIterator",
     AsyncToGenerator => "asyncToGenerator",
     ObjectSpread2 => "objectSpread2",
+    GetPrototypeOf => "getPrototypeOf",
+    SetPrototypeOf => "setPrototypeOf",
     WrapAsyncGenerator => "wrapAsyncGenerator",
     Extends => "extends",
     ObjectDestructuringEmpty => "objectDestructuringEmpty",
@@ -194,6 +201,12 @@ define_helpers! {
     UsingCtx => "usingCtx",
     TaggedTemplateLiteral => "taggedTemplateLiteral",
     SetFunctionName => "setFunctionName",
+    SetClassName => "setClassName",
+    DecoratorKey => "decoratorKey",
+    DecoratorStart => "decoratorStart",
+    DecorateElement => "decorateElement",
+    RunInitializers => "runInitializers",
+    DecoratorMetadata => "decoratorMetadata",
 }
 
 impl Helper {

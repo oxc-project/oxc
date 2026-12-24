@@ -2,7 +2,7 @@
 
 use oxc_simd::{BASELINE, Cpu, cpu_multiversion, cpu_version};
 
-use crate::token::{KW_KIND_BASE, OP_KIND_BASE, TokenKind, is_trivia_byte, tk};
+use crate::token::{OP_KIND_BASE, TokenKind, is_trivia_byte, tk};
 
 use crate::pipeline::{
     bitmap::{Bitmap, Bitmaps},
@@ -72,9 +72,9 @@ impl Prev {
 }
 
 impl<'a> TokensView<'a> {
-    /// Create a [`TokensView`], as a view over the buffers [`Lexer::ensure`] sized.
+    /// Create a [`TokensView`], as a view over the buffers [`OwnedPlanes::ensure_capacity`] sized.
     ///
-    /// [`Lexer::ensure`]: crate::pipeline::lexer::Lexer::ensure
+    /// [`OwnedPlanes::ensure_capacity`]: crate::pipeline::planes::OwnedPlanes::ensure_capacity
     #[cpu_multiversion]
     #[inline(always)]
     pub fn new(lex: Lex<'a>, kw_final: usize, shared: &'a Shared, _cpu: impl Cpu) -> Self {
@@ -99,7 +99,7 @@ impl<'a> TokensView<'a> {
     #[inline(always)]
     pub fn base_kind(&self, pos: usize, _cpu: impl Cpu) -> u8 {
         let k = self.kinds.get(pos);
-        if k >= KW_KIND_BASE {
+        if k >= tk!(Invalid) {
             return tk!(Ident);
         }
         if k == tk!(IdentEscaped) {
@@ -116,7 +116,7 @@ impl<'a> TokensView<'a> {
     #[inline]
     pub fn word_kw(&self, pos: usize, len: usize, cpu: impl Cpu) -> u8 {
         let raw = self.kinds.get(pos);
-        if raw >= KW_KIND_BASE {
+        if raw >= tk!(Invalid) {
             return raw;
         }
         if raw != tk!(Ident) || pos < self.kw_final {
@@ -252,9 +252,7 @@ impl<'a> TokensView<'a> {
 
         let bytes = <[u8; 4]>::try_from(&self.src[pos..pos + 4]).unwrap();
         // Provide `max_len` as static value 4 to remove branches in `opmap_longest`.
-        // When at the very end of source, `bytes` can contain `\0` padding bytes,
-        // but these bytes cannot match any operator. This adds redundant work at the very end
-        // of the file (very rare case) in return for fewer branches everywhere else (common).
+        // The padding after the source is part of no operator.
         opmap_longest(bytes, 4, cpu).1 as usize
     }
 

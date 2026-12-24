@@ -3021,7 +3021,7 @@ export interface HyphenTagOptions {
 }
 export interface RequireParamConfig {
   /**
-   * Whether to check constructor methods.
+   * Whether to check constructor methods. Defaults to `true`.
    */
   checkConstructors?: boolean;
   /**
@@ -3036,7 +3036,7 @@ export interface RequireParamConfig {
    */
   checkDestructuredRoots?: boolean;
   /**
-   * Whether to check getter methods.
+   * Whether to check getter methods. Defaults to `false`.
    */
   checkGetters?: boolean;
   /**
@@ -3044,7 +3044,7 @@ export interface RequireParamConfig {
    */
   checkRestProperty?: boolean;
   /**
-   * Whether to check setter methods.
+   * Whether to check setter methods. Defaults to `false`.
    */
   checkSetters?: boolean;
   /**
@@ -3540,9 +3540,9 @@ export interface NoConstantCondition {
 }
 export interface NoDuplicateImports {
   /**
-   * When `true`, imports with only type specifiers (inline types or type imports) are
-   * considered separate from imports with value specifiers, so they can be imported from the
-   * same module on separate import statements.
+   * When `true`, check `import type` and `export type` declarations separately from
+   * value declarations. Inline type specifiers such as `import { type Foo }` belong
+   * to the value declaration group.
    *
    * Examples of **correct** code when `allowSeparateTypeImports` is set to `true`:
    * ```js
@@ -3557,10 +3557,9 @@ export interface NoDuplicateImports {
    */
   allowSeparateTypeImports?: boolean;
   /**
-   * When `true` this rule will also look at exports to see if there is both a re-export of a
-   * module as in `export ... from 'module'` and also a standard import statement for the same
-   * module. This would count as a rule violation because there are in a sense two statements
-   * importing from the same module.
+   * When `true`, check re-exports such as `export { foo } from "module"` against
+   * earlier imports and re-exports from the same module. Also check imports
+   * against earlier re-exports.
    *
    * Examples of **incorrect** code when `includeExports` is set to `true`:
    * ```js

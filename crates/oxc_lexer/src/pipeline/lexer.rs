@@ -1,41 +1,26 @@
-use std::mem;
-
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
-use oxc_span::Span;
 
-use crate::{
-    PAD,
-    options::LexOptions,
-    token::{TokenKind, kind_bytes},
-    tokens::Tokens,
-};
+use crate::{PAD, options::LexOptions, token::kind_bytes, tokens::Tokens};
 
 use crate::pipeline::{
-    bitmap::{Bitmap, Bitmaps},
+    bitmap::SPARE_BLOCKS,
     carve::carve,
-    classify::{Planes, classify},
-    coalesce::{BATCH_SLOTS, coalesce},
-    compress::{STAGE_CAP, compress, lanes_post},
+    classify::classify,
+    coalesce::coalesce,
+    compress::{Stage, compress, lanes_post},
     kinds::Kinds,
     lex::{Lex, LexState},
+    masks::Batch,
     misc::{misc_post, misc_pre, retain_code_whitespace},
+    planes::OwnedPlanes,
     source::Source,
+    unicode_leads::resolve_unicode_leads,
 };
 
 pub struct Lexer {
-    token_start: Vec<u64>,
-    word: Vec<u64>,
-    keyword_initial: Vec<u64>,
-    op_char: Vec<u64>,
-    digit: Vec<u64>,
-    dot: Vec<u64>,
-    misc: Vec<u64>,
-    kinds: Vec<u8>,
-    kw_candidates: Vec<u32>,
-    events: Vec<u32>,
-    block_capacity: usize,
-    stage_pos: Box<[u32; STAGE_CAP]>,
-    stage_kind: Box<[u8; STAGE_CAP]>,
+    planes: OwnedPlanes,
+    stage: Box<Stage>,
+    batch: Box<Batch>,
     pub(super) state: LexState,
     cpu: DynCpu,
 }
@@ -66,20 +51,10 @@ impl Lexer {
     #[inline]
     pub(crate) fn new_with_cpu(cpu: DynCpu) -> Lexer {
         Lexer {
-            token_start: Vec::new(),
-            word: Vec::new(),
-            keyword_initial: Vec::new(),
-            op_char: Vec::new(),
-            digit: Vec::new(),
-            dot: Vec::new(),
-            misc: Vec::new(),
-            kinds: Vec::new(),
-            kw_candidates: Vec::new(),
-            events: Vec::new(),
-            block_capacity: 0,
-            stage_pos: Box::new([0; STAGE_CAP]),
-            stage_kind: Box::new([0; STAGE_CAP]),
-            state: LexState::default(),
+            planes: OwnedPlanes::default(),
+            stage: Box::new(Stage::new()),
+            batch: Box::new(Batch::new()),
+            state: LexState::new(cpu),
             cpu,
         }
     }
@@ -98,93 +73,58 @@ impl Lexer {
             "lexer: src must have >= {PAD} bytes of padding past len {n}"
         );
         let src = Source::new(src, n);
-        // Lend the caller's lane buffers to the stages, so they fill them in place.
-        self.state.begin(mem::take(&mut tokens.lanes), src.len(), &options, self.cpu);
-        let count = self.lex_raw(src, &mut tokens.kinds, &mut tokens.spans, options, self.cpu);
-        tokens.lanes =
-            self.state.finish(src.bytes(), &tokens.kinds[..count], &tokens.spans[..count]);
+        // A script that hides itself from browsers without JavaScript starts with `<!--`.
+        let html_comments = src.bytes().trim_ascii_start().starts_with(b"<!--");
+        if !self.lex_raw(src, options, html_comments, tokens, self.cpu) {
+            // Coalesce met an HTML-like comment that carve didn't look for.
+            self.lex_raw(src, options, true, tokens, self.cpu);
+        }
+        self.state.finish(&mut tokens.lanes);
     }
 
+    /// Returns false if carve has to look for HTML-like comments after all.
     #[cpu_multiversion]
     fn lex_raw(
         &mut self,
         src: Source,
-        out_kinds: &mut Vec<TokenKind>,
-        out_spans: &mut Vec<Span>,
         options: LexOptions,
+        html_comments: bool,
+        tokens: &mut Tokens,
         cpu: impl Cpu,
-    ) -> usize {
-        self.ensure(src, cpu);
-        let planes = Planes {
-            token_start: &mut self.token_start,
-            word: &mut self.word,
-            keyword_initial: &mut self.keyword_initial,
-            op_char: &mut self.op_char,
-            digit: &mut self.digit,
-            dot: &mut self.dot,
-            misc: &mut self.misc,
-            kinds: self.kinds.as_chunks_mut().0,
-        };
-        // Only TS input gets the TS keyword initials.
-        classify(src, options.ts, planes, cpu);
+    ) -> bool {
+        let Self { planes, state, stage, batch, .. } = self;
+        let Tokens { kinds: out_kinds, spans: out_spans, lanes } = tokens;
+        lanes.clear(cpu);
+        state.begin(src.len(), &options, html_comments, cpu);
+        planes.ensure_capacity(src.block_count() + SPARE_BLOCKS, cpu);
+        classify(src, &options, planes.as_planes(cpu), cpu);
 
-        let bitmaps = &Bitmaps {
-            token_start: Bitmap::new(&mut self.token_start),
-            word: Bitmap::new(&mut self.word),
-            keyword_initial: Bitmap::new(&mut self.keyword_initial),
-            op_char: Bitmap::new(&mut self.op_char),
-            digit: Bitmap::new(&mut self.digit),
-            dot: Bitmap::new(&mut self.dot),
-            misc: Bitmap::new(&mut self.misc),
-        };
-        // SAFETY: zeroed is Eof, and classify and the stages write only declared kinds.
-        let kinds = unsafe { Kinds::new(&mut self.kinds) };
-        let lex = Lex { src, bitmaps, kinds, options: &options };
+        let (bitmaps, kinds) = planes.as_bitmaps_and_kinds(cpu);
+        // SAFETY: zeroed is Eof, classify writes declared kinds or bytes in NOT_OUTPUT, and the stages
+        // write only declared kinds.
+        let kinds = unsafe { Kinds::new(kinds) };
+        let lex = Lex { src, bitmaps: &bitmaps, kinds, options: &options };
         if src.len() == 0 {
-            return compress(
-                lex,
-                &mut self.stage_pos,
-                &mut self.stage_kind,
-                out_kinds,
-                out_spans,
-                cpu,
-            );
+            compress(lex, stage, out_kinds, out_spans, cpu);
+            return true;
         }
-        let escaped_ident_count = misc_pre(lex, &mut self.state, cpu);
-        carve(lex, &mut self.state, cpu);
-        coalesce(lex, &mut self.kw_candidates, &mut self.events, &mut self.state, cpu);
-        misc_post(lex, escaped_ident_count, cpu);
-        if !self.state.lanes.irregular_whitespaces.is_empty() {
-            let spans = &mut self.state.lanes.irregular_whitespaces;
-            retain_code_whitespace(bitmaps.token_start, kinds, spans);
+        misc_pre(lex, state, lanes, cpu);
+        carve(lex, state, lanes, cpu);
+        coalesce(lex, state, lanes, batch, cpu);
+        if state.disambiguate.html_comment_met && !html_comments && !options.jsx {
+            return false;
         }
-        let count =
-            compress(lex, &mut self.stage_pos, &mut self.stage_kind, out_kinds, out_spans, cpu);
+        misc_post(lex, &state.joined_escapes, cpu);
+        if !lanes.irregular_whitespaces.is_empty() {
+            retain_code_whitespace(bitmaps.token_start, kinds, &mut lanes.irregular_whitespaces);
+        }
+        let count = compress(lex, stage, out_kinds, out_spans, cpu);
         let (values, spans) = (kind_bytes(&out_kinds[..count]), &out_spans[..count]);
-        lanes_post(src.padded(), values, spans, src.len() as u32, &mut self.state.lanes, cpu);
-        count
-    }
-
-    #[cpu_multiversion]
-    #[inline(never)]
-    fn ensure(&mut self, src: Source, _cpu: impl Cpu) {
-        // One spare block past the source, which the bit scans may read.
-        let blocks = src.block_count() + 1;
-        if self.block_capacity < blocks {
-            self.token_start.resize(blocks, 0);
-            self.word.resize(blocks, 0);
-            self.keyword_initial.resize(blocks, 0);
-            self.op_char.resize(blocks, 0);
-            self.digit.resize(blocks, 0);
-            self.dot.resize(blocks, 0);
-            self.misc.resize(blocks, 0);
-            self.kinds.resize(blocks * 64, 0);
-            self.block_capacity = blocks;
+        lanes_post(src.padded(), values, spans, src.len() as u32, lanes, batch, cpu);
+        if !state.unicode_leads.is_empty() {
+            resolve_unicode_leads(lex, &state.unicode_leads, lanes, cpu);
         }
-        if self.kw_candidates.is_empty() {
-            self.kw_candidates.resize(BATCH_SLOTS, 0);
-            self.events.resize(BATCH_SLOTS, 0);
-        }
+        true
     }
 }
 

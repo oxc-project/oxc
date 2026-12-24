@@ -353,8 +353,8 @@ pub(super) fn write_declaration_until<'a>(
     let prop = source.text_for(&name_span);
     let is_custom_property = decl.name.is_custom_property();
     // postcss keeps the IE `*color` prefix as part of the prop, so Prettier preserves it
-    if let Some(prefix) = decl.name_prefix {
-        write!(f, text(f.allocator().alloc_str(prefix.encode_utf8(&mut [0; 4]))));
+    if decl.name_prefix {
+        write!(f, text("*"));
     }
     if decl.name.has_placeholder() {
         // A css-in-js placeholder property name (`${foo}: ...`, `${a}-${b}: ...`) holds typed markers
@@ -371,6 +371,8 @@ pub(super) fn write_declaration_until<'a>(
     } else {
         write_maybe_lowercase(prop, f);
     }
+    // An interpolated name (`#{/* c */ $p}`) prints its comments as written
+    value::claim_comments_in(name_span, f);
     // Prettier prints the WHOLE `raws.between`
     // (prop → value, `:` and any comments included) trimmed but otherwise verbatim,
     // with a space before a leading `//` comment and a space before the value.
@@ -415,8 +417,7 @@ pub(super) fn write_declaration_until<'a>(
         write!(f, ":");
     } else if !verbatim_between {
         // Block comments around the `:` are spaced as in a media feature (`prop /* c */: /* d */ value`).
-        value::flush_trailing_value_comments(decl.colon_span.start, f);
-        write!(f, ":");
+        value::write_colon(decl.colon_span.start, f);
         value::flush_trailing_value_comments(between_upper, f);
     } else {
         let _ = f.context().comments().take_before(between_upper);
@@ -503,8 +504,7 @@ pub(super) fn write_declaration_until<'a>(
             // Numbers get normalized, strings keep their quotes.
             // Interpolation among the pieces → `value-unknown`: verbatim,
             // except bare quoted numbers, which postcss saw unquoted.
-            value::write_requoted_verbatim(value_text, f);
-            let _ = f.context().comments().take_before(value_end);
+            value::write_requoted_verbatim(Span::new(value_start, value_end), f);
         } else if is_custom_property && value_text.starts_with('{') {
             if value_text.trim_end().ends_with('}')
                 && value_text.bytes().filter(|&b| b == b'{').count() == 1
@@ -528,7 +528,7 @@ pub(super) fn write_declaration_until<'a>(
             // Typed values, plus a normal property's raw `<any-value>` fallback:
             // the spec says that value is component values,
             // so raw there is only a hole in our grammar and the value writer lays it out like typed tokens.
-            let values = &*decl.value;
+            let values = decl.value;
             // The decoded name: an escaped `\66ont` is still `font` to the value rules
             let prop_lower = match &decl.name {
                 InterpolableIdent::Literal(ident) => ident.name,
@@ -595,19 +595,6 @@ pub(super) fn write_declaration_until<'a>(
         }
     }
     write_terminator_tail_comments(decl.span().end, f);
-}
-
-/// The run between a variable name and its `:`: normally just the colon,
-/// but a comment there stays on its side of the `:` (`$x/* c */: 1`, as Prettier prints it).
-pub(super) fn write_colon_run(name_end: u32, colon_end: u32, f: &mut CssFormatter<'_, '_>) {
-    let source = f.context().source_text();
-    let between = source.slice_range(name_end, colon_end).trim_ascii();
-    if between == ":" {
-        write!(f, ":");
-    } else {
-        write!(f, text(between));
-        let _ = f.context().comments().take_before(colon_end);
-    }
 }
 
 /// Comments between a declaration's content and its `;` (`value /* c */;`), kept in place.
@@ -764,7 +751,7 @@ pub(super) fn write_block<'a>(block: &SimpleBlock<'a>, f: &mut CssFormatter<'_, 
         }
     } else {
         let body = format_with(|f: &mut CssFormatter<'_, 'a>| {
-            write_statement_sequence_bounded(&block.statements, r_curly, false, f);
+            write_statement_sequence_bounded(block.statements, r_curly, false, f);
             let last_end = block.statements.last().map_or(block_span.start, |s| stmt_end(s, f));
             flush_trailing_inside_comments(last_end, r_curly, f);
         });

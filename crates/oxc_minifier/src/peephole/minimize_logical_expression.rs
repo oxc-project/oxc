@@ -1,16 +1,32 @@
 use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
-use oxc_semantic::ReferenceFlags;
 use oxc_span::{ContentEq, GetSpan, SPAN};
 
-use crate::{TraverseCtx, symbol_metadata::MemberWriteEffect};
+use crate::TraverseCtx;
 
 use super::PeepholeOptimizations;
 
 impl<'a> PeepholeOptimizations {
     pub fn minimize_logical_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::LogicalExpression(e) = expr else { return };
+        // `x && x`, `x || x` and `x ?? x` all return the first value when
+        // reading the binding again cannot run user code.
+        if let (Expression::Identifier(left), Expression::Identifier(right)) = (&e.left, &e.right)
+            && left.name == right.name
+            && let Some(binding) = Self::collapsible_local(left, ctx)
+            && ctx.scoping().get_reference(right.reference_id()).symbol_id() == Some(binding)
+        {
+            let span = e.span;
+            ctx.replace_expression_with(expr, |old, ctx| {
+                Self::preserve_indirect_access_if_needed(
+                    span,
+                    Self::take_logical_left(old, ctx),
+                    ctx,
+                )
+            });
+            return;
+        }
         if let Some(changed) = Self::try_compress_is_null_or_undefined(e, ctx) {
             ctx.replace_expression(expr, changed);
         }
@@ -80,72 +96,47 @@ impl<'a> PeepholeOptimizations {
         (find_op, replace_op): (BinaryOperator, BinaryOperator),
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        enum LeftPairValueResult {
+        enum Nullish {
             Null(Span),
             Undefined,
         }
 
-        let (
-            Expression::BinaryExpression(left_binary_expr),
-            Expression::BinaryExpression(right_binary_expr),
-        ) = (left, right)
+        let (Expression::BinaryExpression(left), Expression::BinaryExpression(right)) =
+            (left, right)
         else {
             return None;
         };
-        if left_binary_expr.operator != find_op || right_binary_expr.operator != find_op {
+        if left.operator != find_op || right.operator != find_op {
             return None;
         }
 
-        let is_null_or_undefined = |a: &Expression| {
-            if a.is_null() {
-                Some(LeftPairValueResult::Null(a.span()))
-            } else if ctx.is_expression_undefined(a) {
-                Some(LeftPairValueResult::Undefined)
+        let nullish = |expr: &Expression| {
+            if expr.is_null() {
+                Some(Nullish::Null(expr.span()))
             } else {
-                None
+                ctx.is_expression_undefined(expr).then_some(Nullish::Undefined)
             }
         };
-        let (left_value, (left_non_value_expr, left_id_name)) = {
-            let left_value;
-            let left_non_value;
-            if let Some(v) = is_null_or_undefined(&left_binary_expr.left) {
-                left_value = v;
-                let left_non_value_id =
-                    Self::extract_id_or_assign_to_id(&left_binary_expr.right)?.name;
-                left_non_value = (&mut left_binary_expr.right, left_non_value_id);
-            } else {
-                left_value = is_null_or_undefined(&left_binary_expr.right)?;
-                let left_non_value_id =
-                    Self::extract_id_or_assign_to_id(&left_binary_expr.left)?.name;
-                left_non_value = (&mut left_binary_expr.left, left_non_value_id);
-            }
-            (left_value, left_non_value)
+        let (value, operand) = if let Some(value) = nullish(&left.left) {
+            (value, &mut left.right)
+        } else {
+            (nullish(&left.right)?, &mut left.left)
         };
-
-        let (right_value, right_id) = Self::commutative_pair(
-            (&right_binary_expr.left, &right_binary_expr.right),
-            |a| match left_value {
-                LeftPairValueResult::Null(_) => ctx.is_expression_undefined(a).then_some(None),
-                LeftPairValueResult::Undefined => a.is_null().then_some(Some(a.span())),
+        let name = Self::extract_id_or_assign_to_id(operand)?.name;
+        let (null_span, ()) = Self::commutative_pair(
+            (&right.left, &right.right),
+            |expr| match value {
+                Nullish::Null(span) => ctx.is_expression_undefined(expr).then_some(span),
+                Nullish::Undefined => expr.is_null().then_some(expr.span()),
             },
-            |b| {
-                if let Expression::Identifier(id) = b { Some(id) } else { None }
-            },
+            |expr| expr.is_specific_id(name).then_some(()),
         )?;
 
-        if left_id_name != right_id.name {
-            return None;
-        }
-
-        let null_expr_span = match left_value {
-            LeftPairValueResult::Null(span) => span,
-            LeftPairValueResult::Undefined => right_value.unwrap(),
-        };
         Some(Expression::new_binary_expression(
             span,
-            left_non_value_expr.take_in(ctx),
+            operand.take_in(ctx),
             replace_op,
-            Expression::new_null_literal(null_expr_span, ctx),
+            Expression::new_null_literal(null_span, ctx),
             ctx,
         ))
     }
@@ -234,96 +225,55 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let Expression::LogicalExpression(e) = expr else { return };
-        if let Expression::SequenceExpression(sequence_expr) = &e.right {
-            let Some(Expression::AssignmentExpression(assignment_expr)) =
-                Self::last_expression_in_sequence(sequence_expr)
-            else {
-                return;
-            };
-            if assignment_expr.operator != AssignmentOperator::Assign {
-                return;
+        let LogicalExpression { span, operator, left, right, .. } = e.as_mut();
+        match right {
+            Expression::SequenceExpression(sequence_expr) => {
+                let Some(Expression::AssignmentExpression(assignment_expr)) =
+                    Self::last_expression_in_sequence(sequence_expr)
+                else {
+                    return;
+                };
+                if assignment_expr.operator != AssignmentOperator::Assign
+                    || !Self::can_compress_to_logical_assignment(&assignment_expr.left, left, ctx)
+                {
+                    return;
+                }
+
+                let Some(Expression::AssignmentExpression(assignment_expr)) =
+                    Self::pop_expression_from_sequence(sequence_expr)
+                else {
+                    unreachable!()
+                };
+
+                let AssignmentExpression { left: assign_left, right: assign_right, .. } =
+                    assignment_expr.unbox();
+                sequence_expr.expressions.push(assign_right);
+                Self::compact_sequence(right, ctx);
+                ctx.replace_expression_with(expr, |old, ctx| {
+                    let Expression::LogicalExpression(old) = old else { unreachable!() };
+                    let old = old.unbox();
+                    let value = ctx.new_assignment_expression(
+                        old.span,
+                        old.operator.to_assignment_operator(),
+                        assign_left,
+                        old.right,
+                    );
+                    ctx.drop_expression(&old.left);
+                    value
+                });
             }
-            if !Self::can_compress_to_logical_assignment(&assignment_expr.left, &e.left, ctx) {
-                return;
+            Expression::AssignmentExpression(assignment_expr) => {
+                if assignment_expr.operator != AssignmentOperator::Assign
+                    || !Self::can_compress_to_logical_assignment(&assignment_expr.left, left, ctx)
+                {
+                    return;
+                }
+
+                assignment_expr.span = *span;
+                ctx.set_assignment_operator(assignment_expr, operator.to_assignment_operator());
+                ctx.replace_expression_with(expr, Self::take_logical_right);
             }
-
-            let Expression::SequenceExpression(sequence_expr) = &mut e.right else { return };
-            let Some(Expression::AssignmentExpression(assignment_expr)) =
-                Self::pop_expression_from_sequence(sequence_expr)
-            else {
-                unreachable!()
-            };
-
-            let AssignmentExpression { left, right, .. } = assignment_expr.unbox();
-            Self::mark_assignment_target_as_read(&left, ctx);
-
-            sequence_expr.expressions.push(right);
-            let new_expr = Expression::new_assignment_expression(
-                e.span,
-                e.operator.to_assignment_operator(),
-                left,
-                e.right.take_in(ctx),
-                ctx,
-            );
-            ctx.replace_expression(expr, new_expr);
-            return;
-        }
-
-        let Expression::AssignmentExpression(assignment_expr) = &e.right else {
-            return;
-        };
-        if assignment_expr.operator != AssignmentOperator::Assign {
-            return;
-        }
-        let new_op = e.operator.to_assignment_operator();
-        if !Self::can_compress_to_logical_assignment(&assignment_expr.left, &e.left, ctx) {
-            return;
-        }
-
-        Self::mark_assignment_target_as_read(&assignment_expr.left, ctx);
-
-        let span = e.span;
-        let Expression::AssignmentExpression(assignment_expr) = &mut e.right else {
-            return;
-        };
-        assignment_expr.span = span;
-        assignment_expr.operator = new_op;
-        let new_expr = e.right.take_in(ctx);
-        ctx.replace_expression(expr, new_expr);
-    }
-
-    /// Marks the AssignmentTargetIdentifier of assignment expressions as ReferenceFlags::Read
-    ///
-    /// When creating AssignmentTargetIdentifier from normal expressions, the identifier only has ReferenceFlags::Write.
-    /// But assignment expressions changes the value, so we should add ReferenceFlags::Read.
-    ///
-    /// This is the single choke point where the fixed-point loop FORMS new
-    /// compound/logical assignments (`o.x = o.x + 1` → `o.x += 1`,
-    /// `o.x = o.x || y` → `o.x ||= y`). For member targets, the formed
-    /// operator READS the property, so the base symbol is also inserted into
-    /// the program-wide member-write hazard set — Normalize only saw the
-    /// plain-`=` source shape (whose blocking RHS read this rewrite consumes),
-    /// and the default-mode drop of write-only property assignments must not
-    /// remove a sibling plain write whose value the formed read observes.
-    pub fn mark_assignment_target_as_read(
-        assign_target: &AssignmentTarget,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        let object = match assign_target {
-            AssignmentTarget::AssignmentTargetIdentifier(id) => {
-                let reference = ctx.scoping_mut().get_reference_mut(id.reference_id());
-                reference.flags_mut().insert(ReferenceFlags::Read);
-                return;
-            }
-            AssignmentTarget::StaticMemberExpression(e) => &e.object,
-            AssignmentTarget::ComputedMemberExpression(e) => &e.object,
-            AssignmentTarget::PrivateFieldExpression(e) => &e.object,
-            _ => return,
-        };
-        if let Expression::Identifier(ident) = object
-            && let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id()
-        {
-            ctx.state.symbols.record_member_write_effect(symbol_id, MemberWriteEffect::Hazard);
+            _ => {}
         }
     }
 }

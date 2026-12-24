@@ -48,5 +48,9 @@ declare module "*.e" // name
 with { type: "css" };
 declare module "*.f" with // with
 { type: "css" };
+declare module "*.g" with
+
+// with
+{ type: "css" } {}
 
 declare global /* c */ {}

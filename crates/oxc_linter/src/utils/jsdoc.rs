@@ -68,51 +68,43 @@ pub fn get_function_nearest_jsdoc_node<'a, 'b>(
     node: &'b AstNode<'a>,
     semantic: &'b Semantic<'a>,
 ) -> Option<&'b AstNode<'a>> {
-    let mut current_node = node;
-    let source_function_id = node.id();
-    loop {
-        if current_node.id() != source_function_id
-            && matches!(
-                current_node.kind(),
-                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
-            )
-        {
-            return None;
+    let nodes = semantic.nodes();
+    if semantic.jsdoc().get_all_by_node(nodes, node).is_some() {
+        return Some(node);
+    }
+
+    let mut is_direct_parent = true;
+    for parent in nodes.ancestors(node.id()) {
+        match parent.kind() {
+            AstKind::Function(_)
+            | AstKind::ArrowFunctionExpression(_)
+            | AstKind::ArrayExpression(_)
+            | AstKind::ObjectExpression(_)
+            | AstKind::TemplateLiteral(_)
+            | AstKind::JSXExpressionContainer(_) => return None,
+            AstKind::CallExpression(_) | AstKind::NewExpression(_) if is_direct_parent => {
+                return None;
+            }
+            _ => {}
         }
 
-        if semantic.jsdoc().get_all_by_node(semantic.nodes(), current_node).is_some() {
-            return Some(current_node);
+        if semantic.jsdoc().get_all_by_node(nodes, parent).is_some() {
+            return Some(parent);
         }
 
-        match current_node.kind() {
-            // Do not apply object-level docs to functions nested in object literals.
-            // e.g. `const x = /** ... */ { method(arg) {} }`
-            AstKind::ObjectExpression(_) |
-            AstKind::Program(_) => return None,
-            AstKind::VariableDeclaration(_)
-            | AstKind::MethodDefinition(_)
+        match parent.kind() {
+            AstKind::ParenthesizedExpression(_) => {}
+            AstKind::VariableDeclaration(_) => {
+                let export = nodes.parent_node(parent.id());
+                return matches!(export.kind(), AstKind::ExportDeclaration(_)).then_some(export);
+            }
+            AstKind::MethodDefinition(_)
             | AstKind::PropertyDefinition(_)
-            // /** This JSDoc should NOT found for `ArrowFunctionExpression` callback */
-            // function outer() { inner(() => {}) }
-            | AstKind::CallExpression(_)
-            // /** This JSDoc should NOT found for `ArrowFunctionExpression` callback */
-            // new Promise(() => {})
-            | AstKind::NewExpression(_)
-            // /** This JSDoc should NOT found for inner `Function` */
-            // function outer() { return function inner() {} }
-            | AstKind::ReturnStatement(_)
-            => {
-                // /** This JSDoc should NOT found for `VariableDeclaration` */
-                // export const foo = () => {}
-                let parent_node = semantic.nodes().parent_node(current_node.id());
-                match parent_node.kind() {
-                    AstKind::ExportDefaultDeclaration(_) | AstKind::ExportDeclaration(_) => return Some(parent_node),
-                    _ => return None
-                }
-            },
-            _ => current_node = semantic.nodes().parent_node(current_node.id()),
+            | AstKind::ReturnStatement(_) => return None,
+            _ => is_direct_parent = false,
         }
     }
+    None
 }
 
 pub fn should_ignore_as_internal(jsdoc: &JSDoc, settings: &JSDocPluginSettings) -> bool {
@@ -175,7 +167,14 @@ pub fn should_ignore_as_avoid(
 pub struct Param {
     pub span: Span,
     pub name: String,
-    pub is_rest: bool,
+    /// Whether this is a rest *property* of an object destructuring pattern
+    /// e.g. `extra` in `fn({ num, ...extra })`.
+    ///
+    /// Top-level rest parameters and array pattern rest elements are NOT rest
+    /// properties: `eslint-plugin-jsdoc`'s `checkRestProperty` option (which
+    /// gates only rest properties) does not apply to them, so they are always
+    /// named and checked like other parameters.
+    pub is_rest_property: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -188,22 +187,24 @@ pub fn collect_params(
     params: &FormalParameters,
     use_default_object_properties: bool,
 ) -> Vec<ParamKind> {
-    // NOTE: Property level `is_rest` is implemented.
+    // NOTE: Property level `is_rest_property` is implemented.
     //   - fn(a, { b1, ...b2 })
     //                 ^^^^^
-    // But Object|Array level `is_rest` is not implemented
+    // But Object|Array level rest is not implemented
     //   - fn(a, ...{ b })
     //           ^^^^   ^
     // Tests are not covering these cases...
     fn get_param_name(
         pattern: &BindingPattern,
-        is_rest: bool,
+        is_rest_property: bool,
         use_default_object_properties: bool,
     ) -> ParamKind {
         match &pattern {
-            BindingPattern::BindingIdentifier(ident) => {
-                ParamKind::Single(Param { span: ident.span, name: ident.name.to_string(), is_rest })
-            }
+            BindingPattern::BindingIdentifier(ident) => ParamKind::Single(Param {
+                span: ident.span,
+                name: ident.name.to_string(),
+                is_rest_property,
+            }),
             BindingPattern::ObjectPattern(obj_pat) => {
                 let mut collected = vec![];
 
@@ -218,7 +219,7 @@ pub fn collect_params(
                             collected.push(Param {
                                 span: prop.span,
                                 name: name.display().to_string(),
-                                is_rest: false,
+                                is_rest_property: false,
                             });
 
                             for param in params {
@@ -255,8 +256,13 @@ pub fn collect_params(
                 }
 
                 if let Some(rest) = &arr_pat.rest {
-                    match get_param_name(&rest.argument, true, use_default_object_properties) {
-                        ParamKind::Single(param) => collected.push(param),
+                    match get_param_name(&rest.argument, false, use_default_object_properties) {
+                        ParamKind::Single(param) => {
+                            collected.push(Param {
+                                name: format!("\"{}\"", arr_pat.elements.len()),
+                                ..param
+                            });
+                        }
                         ParamKind::Nested(params) => collected.extend(params),
                     }
                 }
@@ -284,7 +290,7 @@ pub fn collect_params(
 
                         Some(Param {
                             name: ident.name.to_string(),
-                            is_rest: false,
+                            is_rest_property: false,
                             span: ident.span,
                         })
                     }));
@@ -303,7 +309,7 @@ pub fn collect_params(
         .collect::<Vec<_>>();
 
     if let Some(rest) = &params.rest {
-        match get_param_name(&rest.rest.argument, true, use_default_object_properties) {
+        match get_param_name(&rest.rest.argument, false, use_default_object_properties) {
             ParamKind::Single(param) => collected.push(ParamKind::Single(param)),
             ParamKind::Nested(params) => collected.push(ParamKind::Nested(params)),
         }

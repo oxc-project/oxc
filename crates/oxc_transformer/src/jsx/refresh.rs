@@ -128,6 +128,11 @@ pub struct ReactRefresh<'a> {
 }
 
 impl<'a> ReactRefresh<'a> {
+    #[inline]
+    pub(super) fn has_pending_signature(&self) -> bool {
+        self.last_signature.is_some()
+    }
+
     pub fn new(options: Option<&ReactRefreshOptions>, ast: &AstBuilder<'a>) -> Self {
         let refresh_reg = options.map_or(DEFAULT_REFRESH_REG, |options| &options.refresh_reg);
         let refresh_sig = options.map_or(DEFAULT_REFRESH_SIG, |options| &options.refresh_sig);
@@ -444,8 +449,10 @@ impl<'a> ReactRefresh<'a> {
         }
 
         if found_call_expression {
-            self.last_signature =
-                Some((binding_identifier.clone(), arguments.clone_in(ctx.allocator())));
+            self.last_signature = Some((
+                binding_identifier.clone(),
+                Self::clone_signature_arguments(&arguments, ctx),
+            ));
         }
 
         let span = expr.span();
@@ -580,6 +587,21 @@ impl<'a> ReactRefresh<'a> {
             ctx,
         );
         Statement::new_expression_statement(SPAN, expr, ctx)
+    }
+
+    /// Clone arguments created by [`Self::create_signature_call_expression`],
+    /// giving the clone its own scope and references.
+    fn clone_signature_arguments(
+        arguments: &ArenaVec<'a, Argument<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> ArenaVec<'a, Argument<'a>> {
+        let mut arguments = arguments.clone_in_with_semantic_ids(ctx.allocator());
+        // `function () { return custom_hooks_in_scope }`
+        if let Some(Argument::FunctionExpression(func)) = arguments.last_mut() {
+            func.set_scope_id(ctx.create_child_scope_of_current(ScopeFlags::Function));
+            ReferenceDuplicator { ctx }.visit_function_body(func.body.as_ref().unwrap());
+        }
+        arguments
     }
 
     fn create_signature_call_expression(
@@ -932,19 +954,82 @@ fn is_builtin_hook(hook_name: &str) -> bool {
     )
 }
 
+/// Visitor which replaces the reference of each identifier with a new reference to the same symbol.
+///
+/// For use on code cloned with its semantic IDs.
+struct ReferenceDuplicator<'a, 'ctx> {
+    ctx: &'ctx mut TraverseCtx<'a>,
+}
+
+impl<'a> VisitJs<'a> for ReferenceDuplicator<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        let reference = self.ctx.scoping().get_reference(ident.reference_id());
+        let (symbol_id, flags) = (reference.symbol_id(), reference.flags());
+        let reference_id = self.ctx.create_reference(ident.name, symbol_id, flags);
+        ident.set_reference_id(reference_id);
+    }
+}
+
 /// Collects all bindings that are used in JSX elements or JSX-like calls.
 ///
 /// For <https://github.com/facebook/react/blob/ba6a9e94edf0db3ad96432804f9931ce9dc89fec/packages/react-refresh/src/ReactFreshBabelPlugin.js#L161-L199>
 struct UsedInJSXBindingsCollector<'a, 'b> {
     ctx: &'b TraverseCtx<'a>,
     bindings: FxHashSet<SymbolId>,
+    scopes: Vec<bool>,
 }
 
 impl<'a, 'b> UsedInJSXBindingsCollector<'a, 'b> {
     fn collect(program: &Program<'a>, ctx: &'b TraverseCtx<'a>) -> FxHashSet<SymbolId> {
-        let mut visitor = Self { ctx, bindings: FxHashSet::default() };
+        // Only a reference to a candidate binding can affect its registration.
+        // Mark its enclosing scopes so we can skip unrelated function bodies.
+        let scoping = ctx.scoping();
+        let mut references = program
+            .body
+            .iter()
+            .filter_map(Self::candidate_binding)
+            .flat_map(|symbol_id| scoping.get_resolved_references(symbol_id))
+            .peekable();
+        if references.peek().is_none() {
+            return FxHashSet::default();
+        }
+        let mut scopes = vec![false; scoping.scopes_len()];
+        for reference in references {
+            for scope_id in scoping.scope_ancestors(reference.scope_id()) {
+                if scopes[scope_id.index()] {
+                    break;
+                }
+                scopes[scope_id.index()] = true;
+            }
+        }
+        let mut visitor = Self { ctx, bindings: FxHashSet::default(), scopes };
         visitor.visit_program(program);
         visitor.bindings
+    }
+
+    fn candidate_binding(statement: &Statement<'_>) -> Option<SymbolId> {
+        let variable = match statement {
+            Statement::VariableDeclaration(variable) => variable,
+            Statement::ExportDeclaration(export) => {
+                let Declaration::VariableDeclaration(variable) = &export.declaration else {
+                    return None;
+                };
+                variable
+            }
+            _ => return None,
+        };
+        let [declarator] = variable.declarations.as_slice() else { return None };
+        let id = declarator.id.get_binding_identifier()?;
+        if is_componentish_name(&id.name)
+            && matches!(
+                declarator.init.as_ref()?.without_parentheses(),
+                Expression::CallExpression(_) | Expression::TaggedTemplateExpression(_)
+            )
+        {
+            Some(id.symbol_id())
+        } else {
+            None
+        }
     }
 
     fn is_jsx_like_call(name: &str) -> bool {
@@ -953,6 +1038,23 @@ impl<'a, 'b> UsedInJSXBindingsCollector<'a, 'b> {
 }
 
 impl<'a> VisitJs<'a> for UsedInJSXBindingsCollector<'a, '_> {
+    fn visit_function(&mut self, func: &Function<'a>, _flags: ScopeFlags) {
+        // Parameter decorators resolve in the enclosing scope.
+        self.visit_formal_parameters(&func.params);
+        if let Some(body) = &func.body
+            && self.scopes[func.scope_id().index()]
+        {
+            self.visit_function_body(body);
+        }
+    }
+
+    fn visit_arrow_function_expression(&mut self, arrow: &ArrowFunctionExpression<'a>) {
+        self.visit_formal_parameters(&arrow.params);
+        if self.scopes[arrow.scope_id().index()] {
+            self.visit_arrow_function_body(&arrow.body);
+        }
+    }
+
     fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
         walk_call_expression(self, it);
 

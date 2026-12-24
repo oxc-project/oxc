@@ -78,7 +78,7 @@ for (const { filename, code } of fixtures) {
     });
 
     defineBenchmark(testRaw, "parser_napi_raw", () => {
-      const ret = parseSync(filename, code, { experimentalRawTransfer: true });
+      const ret = parseSync(filename, code, { rawTransfer: true });
       // Read returned object's properties to execute getters
       // oxlint-disable-next-line no-unused-vars
       const { program, comments, module, errors } = ret;
@@ -92,7 +92,7 @@ for (const { filename, code } of fixtures) {
     });
 
     defineBenchmark(testRaw, "parser_napi_async_raw", async () => {
-      const ret = await parseAsync(filename, code, { experimentalRawTransfer: true });
+      const ret = await parseAsync(filename, code, { rawTransfer: true });
       // Read returned object's properties to execute getters
       // oxlint-disable-next-line no-unused-vars
       const { program, comments, module, errors } = ret;

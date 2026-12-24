@@ -50,6 +50,12 @@ impl<'a> Source<'a> {
         self.padded[i..].first_chunk().unwrap()
     }
 
+    /// The W bytes at i, or None if they don't fit into the source and its padding.
+    #[inline(always)]
+    pub(super) fn get_window<const W: usize>(self, i: usize) -> Option<&'a [u8; W]> {
+        self.padded.get(i..)?.first_chunk()
+    }
+
     /// Byte length (2 or 3) of the multi-byte WhiteSpace or LineTerminator at i, or 0.
     #[cpu_multiversion]
     #[inline(always)]

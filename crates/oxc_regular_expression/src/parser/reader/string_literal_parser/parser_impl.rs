@@ -22,7 +22,7 @@ pub fn parse_regexp_literal(
     span_offset: u32,
     combine_surrogate_pair: bool,
 ) -> Vec<CodePoint> {
-    let mut body = vec![];
+    let mut body = Vec::with_capacity(source_text.len());
 
     let mut offset = 0;
     for ch in source_text.chars() {
@@ -30,8 +30,14 @@ pub fn parse_regexp_literal(
         #[expect(clippy::cast_possible_truncation)]
         let end = start + ch.len_utf8() as u32;
 
-        let offsets_and_cp: OffsetsAndCp = ((start, end), ch as u32, EscapeKind::None);
-        Parser::handle_code_point(&mut body, offsets_and_cp, span_offset, combine_surrogate_pair);
+        let span = Span::new(span_offset + start, span_offset + end);
+        Parser::push_code_point(
+            &mut body,
+            span,
+            ch as u32,
+            EscapeKind::None,
+            combine_surrogate_pair,
+        );
         offset = end;
     }
 
@@ -50,7 +56,7 @@ pub struct Parser {
 }
 
 impl Parser {
-    // This is public because it is used in `parse_regexp_literal()`.
+    // This is public because it is used in the template literal parser.
     pub fn handle_code_point(
         body: &mut Vec<CodePoint>,
         (offsets, cp, escape_kind): OffsetsAndCp,
@@ -71,6 +77,16 @@ impl Parser {
             return;
         }
 
+        Self::push_code_point(body, span, cp, escape_kind, combine_surrogate_pair);
+    }
+
+    fn push_code_point(
+        body: &mut Vec<CodePoint>,
+        span: Span,
+        cp: u32,
+        escape_kind: EscapeKind,
+        combine_surrogate_pair: bool,
+    ) {
         if combine_surrogate_pair || (0..=0xffff).contains(&cp) {
             // If the code point is in the BMP or if forced, just push it
             body.push(CodePoint { span, value: cp, escape_kind });

@@ -2,18 +2,22 @@ use oxc_simd::{Avx2, Vec256, cpu_version};
 
 use crate::pipeline::source::Source;
 
-use super::BRACKET_BYTES;
+use super::{BRACKET_BYTES, ByteSet};
 
-/// First byte at or after i that is one of needles, or src.len().
-///
-/// Needle order matters for speed. See comment on [`any_of`] below.
+/// First byte at or after i that is in set or one of more, or src.len().
 #[cpu_version(Avx2)]
 #[inline]
-pub fn find_avx2<const K: usize>(src: Source, mut i: usize, needles: [u8; K], cpu: Avx2) -> usize {
+pub fn find_avx2<const N: usize, const K: usize>(
+    src: Source,
+    mut i: usize,
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: Avx2,
+) -> usize {
     let n = src.len();
     if let Some(last) = n.checked_sub(32) {
         while i <= last {
-            let m = any_of(Vec256::read_unaligned(src.window(i), cpu), needles).movemask();
+            let m = hits(Vec256::read_unaligned(src.window(i), cpu), set, more).movemask();
             if m != 0 {
                 return i + m.trailing_zeros() as usize;
             }
@@ -22,13 +26,48 @@ pub fn find_avx2<const K: usize>(src: Source, mut i: usize, needles: [u8; K], cp
     }
     if i < n {
         // The last window reaches into the padding, so its bits past n are dropped.
-        let m = any_of(Vec256::read_unaligned(src.window(i), cpu), needles).movemask();
+        let m = hits(Vec256::read_unaligned(src.window(i), cpu), set, more).movemask();
         let m = m & (u32::MAX >> (32 - (n - i)));
         if m != 0 {
             return i + m.trailing_zeros() as usize;
         }
     }
     n
+}
+
+/// Bits of the bytes of `window` that are in `set` or one of `more`: bit `i` for `window[i]`.
+#[cpu_version(Avx2)]
+#[inline(always)]
+pub fn hits32_avx2<const N: usize, const K: usize>(
+    window: &[u8; 32],
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: Avx2,
+) -> u32 {
+    hits(Vec256::read_unaligned(window, cpu), set, more).movemask()
+}
+
+/// Lanes of `v` which are in `set`.
+#[cpu_version(Avx2)]
+#[inline(always)]
+pub fn in_set_avx2<const N: usize>(v: Vec256<Avx2>, set: &ByteSet<N>) -> Vec256<Avx2> {
+    // The lookup gives 0 for non-ASCII bytes, which doesn't equal them.
+    Vec256::splat_v128(set.lut.read(v.cpu())).shuffle_u8s(v).eq_u8(v)
+}
+
+/// Lanes of `v` which are in `set` or one of `more`.
+#[cpu_version(Avx2)]
+#[inline(always)]
+fn hits<const N: usize, const K: usize>(
+    v: Vec256<Avx2>,
+    set: &ByteSet<N>,
+    more: [u8; K],
+) -> Vec256<Avx2> {
+    let mut m = if N == 0 { Vec256::zero(v.cpu()) } else { in_set_avx2(v, set) };
+    for c in more {
+        m |= v.eq_u8(c);
+    }
+    m
 }
 
 /// Bits of the 64 bytes at `base` that are brackets (`(){}[]`): bit `i` for byte `base + i`.
@@ -46,7 +85,7 @@ pub fn bracket_bits_avx2(src: &[u8], base: usize, cpu: Avx2) -> u64 {
     out
 }
 
-// The compares are OR-folded pairwise, level by level, so the tree stays shallow for 7 needles.
+// The compares are OR-folded pairwise, level by level, so the tree stays shallow for 6 needles.
 //
 // Needle order matters for speed. When 2 bytes differ in only 1 bit, LLVM folds their 2 compares
 // and the OR into 1 AND and 1 compare, saving an op.
@@ -59,7 +98,8 @@ pub fn bracket_bits_avx2(src: &[u8], base: usize, cpu: Avx2) -> u64 {
 //
 // LLVM only does this when the 2 compares are OR-ed together directly,
 // i.e. when the bytes are at indexes `2 * j` and `2 * j + 1` in `needles`.
-// The byte sets passed to `find` are ordered to make such pairs.
+// `BRACKET_BYTES` is ordered to make such pairs. It can't be a `ByteSet`, as `[` and `{` share a
+// low nibble, and so do `]` and `}`.
 #[cpu_version(Avx2)]
 #[inline(always)]
 fn any_of<const N: usize>(v: Vec256<Avx2>, needles: [u8; N]) -> Vec256<Avx2> {

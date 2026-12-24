@@ -7,8 +7,9 @@ use crate::{
     Format,
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::JsFormatter,
+    parentheses::NeedsParentheses,
     print::{host_pipe, unary_argument_takes_comment_parens},
-    utils::typecast::is_cast_target,
+    utils::{format_node_without_trailing_comments::write_right_edge, typecast::is_cast_target},
 };
 
 use crate::{format_args, formatter::prelude::*, write};
@@ -100,6 +101,7 @@ impl<'a, 'b> BinaryLikeExpression<'a, 'b> {
             AstNodes::DoWhileStatement(stmt) => stmt.test().span() == self.span(),
             AstNodes::WhileStatement(stmt) => stmt.test().span() == self.span(),
             AstNodes::SwitchStatement(stmt) => stmt.discriminant().span() == self.span(),
+            AstNodes::WithStatement(stmt) => stmt.object().span() == self.span(),
             _ => false,
         }
     }
@@ -172,6 +174,8 @@ impl<'a, 'b> BinaryLikeExpression<'a, 'b> {
         f: &JsFormatter<'_, 'a>,
     ) -> bool {
         match parent {
+            // A JSX container (one, or an embedded expression's root laid out as one): an attribute's indents it
+            parent if let Some(child) = f.context().reads_as_jsx_container(parent) => !child,
             // An embedded expression's root, which the host's delimiters indent (apps/oxfmt/DIVERGENCES.md#js-in-vue-bitwise-or),
             // but for a pipe chain, which indents its pipes as Prettier does
             parent if f.context().is_embedded_root(parent) => !self.is_pipe(f),
@@ -185,9 +189,6 @@ impl<'a, 'b> BinaryLikeExpression<'a, 'b> {
             | AstNodes::ForStatement(_)
             | AstNodes::TemplateLiteral(_)
             | AstNodes::ArrowFunctionExpression(_) => true,
-            AstNodes::JSXExpressionContainer(container) => {
-                matches!(container.parent(), AstNodes::JSXAttribute(_))
-            }
             AstNodes::ConditionalExpression(conditional) => !matches!(
                 conditional.parent(),
                 AstNodes::ReturnStatement(_)
@@ -493,6 +494,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                 }
 
                 let right = binary_like_expression.right();
+                let format_right = format_with(|f| {
+                    let parens = |f: &JsFormatter<'_, 'a>| match binary_like_expression {
+                        BinaryLikeExpression::LogicalExpression(node) => node.needs_parentheses(f),
+                        BinaryLikeExpression::BinaryExpression(node) => node.needs_parentheses(f),
+                    };
+                    let span = binary_like_expression.span();
+                    write_right_edge(&right, span, parens, &right, &right, f);
+                });
 
                 let operator_and_right_expression = format_with(|f| {
                     if binary_like_expression.is_pipe(f) {
@@ -504,7 +513,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                         if !right.is_jsx()
                             && f.comments().has_leading_own_line_comment(right.span().start)
                         {
-                            return write!(f, soft_line_indent_or_space(&right));
+                            return write!(f, soft_line_indent_or_space(&format_right));
                         }
                     } else {
                         format_operator_and_break(
@@ -514,7 +523,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                         );
                     }
 
-                    write!(f, &right);
+                    write!(f, format_right);
                 });
 
                 let left_kind = binary_like_expression.left().as_kind();

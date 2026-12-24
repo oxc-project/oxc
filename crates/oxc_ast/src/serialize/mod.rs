@@ -110,8 +110,8 @@ impl Program<'_> {
 
     if (!LINTER) program.hashbang = DESER[Option<Hashbang>](POS_OFFSET.hashbang);
 
-    const body = program.body = DESER[Vec<Directive>](POS_OFFSET.directives);
-    DESER[Vec<Statement>](POS_OFFSET.body, body);
+    const body = DESER[Vec<Directive>](POS_OFFSET.directives);
+    program.body = DESER[Vec<Statement>](POS_OFFSET.body, body);
 
     if (PARENT) parent = null;
 

@@ -87,12 +87,20 @@ pub struct Niche {
     pub count_start: u32,
     /// Number of values at end of range
     pub count_end: u32,
+    /// `true` if niche is a non-null pointer (e.g. `NonNull`, `Box`, `Vec`, `&str`).
+    /// The only invalid value of a pointer is 0 (null).
+    pub is_pointer: bool,
 }
 
 impl Niche {
-    /// Create new [`Niche`].
+    /// Create new [`Niche`], which is not a pointer.
     pub fn new(offset: u32, size: u32, count_start: u32, count_end: u32) -> Self {
-        Self { offset, size, count_start, count_end }
+        Self { offset, size, count_start, count_end, is_pointer: false }
+    }
+
+    /// Create new [`Niche`] for a non-null pointer.
+    pub fn new_pointer(offset: u32, size: u32) -> Self {
+        Self { offset, size, count_start: 1, count_end: 0, is_pointer: true }
     }
 
     /// Get size of largest niche range (start or end)
