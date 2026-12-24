@@ -176,6 +176,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for LegacyDecorator<'a> {
 
     #[inline]
     fn enter_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
+        // Legacy decorators don't run on class expressions. Drop member decorators before
+        // generating metadata, while their expressions still contain only the original reads.
+        if class.is_expression() && ctx.scoping().has_decorators_or_auto_accessors() {
+            Self::discard_member_decorators(class, ctx);
+        }
+
         // Lower `accessor` properties to private backing fields + get/set pairs.
         // Must run before `enter_class_body` so that es2022 class-properties can
         // transform the newly created private backing fields.
@@ -344,6 +350,37 @@ impl<'a> Traverse<'a, TransformState<'a>> for LegacyDecorator<'a> {
 }
 
 impl<'a> LegacyDecorator<'a> {
+    fn discard_member_decorators(class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
+        let mut discard = |decorators: &mut ArenaVec<'a, Decorator<'a>>| {
+            if decorators.is_empty() {
+                return;
+            }
+            if ctx.state.source_type.is_typescript() {
+                crate::typescript::EraseReferences(ctx.scoping_mut()).visit_decorators(decorators);
+            } else {
+                RemoveDecoratorReferences(ctx).visit_decorators(decorators);
+            }
+            decorators.clear();
+        };
+
+        for element in &mut class.body.body {
+            match element {
+                ClassElement::MethodDefinition(method) => {
+                    discard(&mut method.decorators);
+                    for param in &mut method.value.params.items {
+                        discard(&mut param.decorators);
+                    }
+                    if let Some(rest) = &mut method.value.params.rest {
+                        discard(&mut rest.decorators);
+                    }
+                }
+                ClassElement::PropertyDefinition(prop) => discard(&mut prop.decorators),
+                ClassElement::AccessorProperty(prop) => discard(&mut prop.decorators),
+                _ => {}
+            }
+        }
+    }
+
     fn lower_accessor_properties(class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
         if class.declare || !class_body_has_auto_accessors(&class.body) {
             return;
@@ -936,10 +973,10 @@ impl<'a> LegacyDecorator<'a> {
             self.get_all_decorators_of_class_method(constructor, ctx)
                 .expect("At least one decorator")
         } else {
-            debug_assert!(
-                !self.emit_decorator_metadata || self.metadata.pop_constructor_metadata().is_none(),
-                "`pop_constructor_metadata` should be `None` because there is no `constructor`, so no metadata was generated."
-            );
+            if self.emit_decorator_metadata {
+                let metadata = self.metadata.pop_constructor_metadata();
+                debug_assert!(metadata.is_none());
+            }
             Self::convert_decorators_to_array_expression(class.decorators.drain(..), ctx)
         };
 
@@ -1004,11 +1041,13 @@ impl<'a> LegacyDecorator<'a> {
         params: &mut FormalParameters<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        for (index, param) in &mut params.items.iter_mut().enumerate() {
-            if param.decorators.is_empty() {
-                continue;
-            }
-            decorations.extend(param.decorators.drain(..).map(|decorator| {
+        let decorators = params
+            .items
+            .iter_mut()
+            .map(|param| &mut param.decorators)
+            .chain(params.rest.iter_mut().map(|rest| &mut rest.decorators));
+        for (index, decorators) in decorators.enumerate() {
+            decorations.extend(decorators.drain(..).map(|decorator| {
                 // (index, decorator)
                 let index = Expression::new_numeric_literal(SPAN, index as f64, None, ctx);
                 let arguments = ArenaVec::from_array_in(
@@ -1070,22 +1109,18 @@ impl<'a> LegacyDecorator<'a> {
     ) -> Option<Expression<'a>> {
         let params = &mut method.value.params;
         let param_decoration_count =
-            params.items.iter().fold(0, |acc, param| acc + param.decorators.len());
+            params.items.iter().map(|param| param.decorators.len()).sum::<usize>()
+                + params.rest.as_ref().map_or(0, |rest| rest.decorators.len());
         let method_decoration_count = method.decorators.len() + param_decoration_count;
 
         if method_decoration_count == 0 {
             if self.emit_decorator_metadata {
-                if method.kind.is_constructor() {
-                    debug_assert!(
-                        self.metadata.pop_constructor_metadata().is_none(),
-                        "No method decorators, so `pop_constructor_metadata` should be `None`"
-                    );
+                let empty = if method.kind.is_constructor() {
+                    self.metadata.pop_constructor_metadata().is_none()
                 } else {
-                    debug_assert!(
-                        self.metadata.pop_method_metadata().is_none(),
-                        "No method decorators, so `pop_method_metadata` should be `None`"
-                    );
-                }
+                    self.metadata.pop_method_metadata().is_none()
+                };
+                debug_assert!(empty);
             }
             return None;
         }
@@ -1340,5 +1375,13 @@ impl<'a> VisitMut<'a> for ClassReferenceChanger<'a, '_> {
             VarDeclarationsStore::create_uid_var(&self.class_name, self.ctx)
         });
         self.ctx.rebind_identifier_reference(ident, target);
+    }
+}
+
+struct RemoveDecoratorReferences<'s, 'a>(&'s mut TraverseCtx<'a>);
+
+impl<'a> VisitJs<'a> for RemoveDecoratorReferences<'_, 'a> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        self.0.delete_reference_for_identifier(ident);
     }
 }
