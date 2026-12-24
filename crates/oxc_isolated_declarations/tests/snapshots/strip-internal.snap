@@ -12,3 +12,7 @@ export type StripInternalTypeSignatures = {};
 export declare namespace StripInternalNamespaceInner {
 	export {};
 }
+export declare const keptEmptyComment = 1;
+export declare const keptNoAtSign = 1;
+export declare const keptPartialTag = 1;
+export declare const keptOtherAtSigns = 1;
