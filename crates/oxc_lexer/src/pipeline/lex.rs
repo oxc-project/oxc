@@ -1,7 +1,6 @@
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
-use oxc_span::Span;
 
-use crate::{error::DiagCode, options::LexOptions, token::TokenKind};
+use crate::{error::DiagCode, options::LexOptions};
 
 use crate::pipeline::{
     bitmap::Bitmaps,
@@ -10,7 +9,6 @@ use crate::pipeline::{
     kinds::Kinds,
     lanes::Lanes,
     source::Source,
-    unicode_leads::resolve_unicode_leads,
 };
 
 /// One lex as the stages see it: the source, the options and the per-block buffers.
@@ -26,8 +24,11 @@ pub(super) struct Lex<'a> {
 pub(super) struct LexState {
     /// What the disambiguation questions learn across the lex.
     pub disambiguate: DisambiguateState,
-    /// Non-ASCII lead bytes, checked as identifier chars once the tokens are known.
-    pub unicode_leads: Vec<u32>,
+    /// Blocks with non-ASCII chars and the bits of their first bytes, checked as identifier chars once
+    /// the tokens are known.
+    pub unicode_leads: Vec<(u32, u64)>,
+    /// Backslashes of Unicode escapes right after a word char, which may go on an identifier.
+    pub joined_escapes: Vec<u32>,
     /// Ranges lexed content-blind (the tsx type-argument skip), whose diagnostics are dropped.
     pub diag_suppress: Vec<(u32, u32)>,
     /// Carve's nesting stacks.
@@ -43,6 +44,7 @@ impl LexState {
         Self {
             disambiguate: DisambiguateState::new(cpu),
             unicode_leads: Vec::new(),
+            joined_escapes: Vec::new(),
             diag_suppress: Vec::new(),
             substitutions: Substitutions::default(),
             jsx_stack: Vec::new(),
@@ -55,16 +57,14 @@ impl LexState {
     pub fn begin(&mut self, n: usize, options: &LexOptions, html_comments: bool, cpu: impl Cpu) {
         self.disambiguate.begin(n, options.ts, options.source_type_module, cpu);
         self.unicode_leads.clear();
+        self.joined_escapes.clear();
         self.diag_suppress.clear();
         self.html_comments = html_comments;
     }
 
-    /// Resolve the unicode leads, and drop diagnostics in suppressed ranges.
+    /// Drop diagnostics in suppressed ranges.
     #[cpu_version(Generic)]
-    pub fn finish(&mut self, src: &[u8], kinds: &[TokenKind], spans: &[Span], lanes: &mut Lanes) {
-        if !self.unicode_leads.is_empty() && !kinds.is_empty() {
-            resolve_unicode_leads(&mut self.unicode_leads, lanes, src, kinds, spans);
-        }
+    pub fn finish(&self, lanes: &mut Lanes) {
         if !self.diag_suppress.is_empty() {
             // InvalidUtf8 survives a dropped range, or invalid UTF-8 could lex with no diagnostic.
             let ranges = &self.diag_suppress;

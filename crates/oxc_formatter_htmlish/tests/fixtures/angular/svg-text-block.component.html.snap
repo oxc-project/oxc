@@ -1,0 +1,58 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<svg><text><tspan>1</tspan>@if (a) {<tspan>2</tspan>}<tspan>3</tspan></text></svg>
+<svg><text>@if (a) {<tspan>1</tspan><tspan>2</tspan>} @else {<tspan>3</tspan><tspan>4</tspan>}</text></svg>
+<svg><g>@if (a) {<rect /><circle />}</g></svg>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<svg>
+  <text>
+    <tspan>1</tspan>@if (a) {<tspan>2</tspan>}<tspan>3</tspan>
+  </text>
+</svg>
+<svg>
+  <text>
+    @if (a) {
+      <tspan>1</tspan><tspan>2</tspan>} @else {<tspan>3</tspan><tspan>4</tspan>
+    }
+  </text>
+</svg>
+<svg>
+  <g>
+    @if (a) {
+      <rect />
+      <circle />
+    }
+  </g>
+</svg>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<svg>
+  <text>
+    <tspan>1</tspan>@if (a) {<tspan>2</tspan>}<tspan>3</tspan>
+  </text>
+</svg>
+<svg>
+  <text>
+    @if (a) {
+      <tspan>1</tspan><tspan>2</tspan>} @else {<tspan>3</tspan><tspan>4</tspan>
+    }
+  </text>
+</svg>
+<svg>
+  <g>
+    @if (a) {
+      <rect />
+      <circle />
+    }
+  </g>
+</svg>
+
+===================== End =====================

@@ -315,7 +315,7 @@ impl ControlFlowGraph {
                 .instructions()
                 .iter()
                 .exactly_one()
-                .map_or_else(|_| EvalConstConditionResult::NotFound, try_eval_const_condition),
+                .map_or(EvalConstConditionResult::NotFound, try_eval_const_condition),
             EvalConstConditionResult::Eval(true)
         ) {
             get_jump_target(&self.graph, node).map(|it| (node, it))

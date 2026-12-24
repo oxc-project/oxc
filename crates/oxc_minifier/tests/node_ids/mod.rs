@@ -256,11 +256,15 @@ export function compute(input) {
 }
 
 #[test]
-fn compressor_without_clone_in_allocates_only_non_dummy_node_ids() {
+fn compressor_allocates_unique_non_dummy_node_ids() {
     let allocator = Allocator::default();
     let source = "
 /* unused */
 const folded = 1 + 2;
+function read(x) { return x.value & 1; }
+use(read(a()), read(b()));
+function pick(x,y) { return x[y] ? 1 : 2; }
+use(pick(a(b), c.d), pick(e, g(h)));
 /* keep */
 export function select(flag) {
     if (false) {

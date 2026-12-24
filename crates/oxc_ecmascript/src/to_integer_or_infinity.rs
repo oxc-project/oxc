@@ -12,16 +12,11 @@ pub trait ToIntegerOrInfinity {
         match res {
             f64::INFINITY => ToIntegerOrInfinityResult::Infinity,
             f64::NEG_INFINITY => ToIntegerOrInfinityResult::NegativeInfinity,
-            _ => res.to_i64().map_or_else(
-                || {
-                    if res >= 0.0 {
-                        ToIntegerOrInfinityResult::Infinity
-                    } else {
-                        ToIntegerOrInfinityResult::NegativeInfinity
-                    }
-                },
-                ToIntegerOrInfinityResult::Value,
-            ),
+            _ => match res.to_i64() {
+                Some(value) => ToIntegerOrInfinityResult::Value(value),
+                None if res >= 0.0 => ToIntegerOrInfinityResult::Infinity,
+                None => ToIntegerOrInfinityResult::NegativeInfinity,
+            },
         }
     }
 }

@@ -21,7 +21,7 @@ use super::{
     },
     common::{
         OPENER_BYTES, OPENER8_BYTES, is_unicode_escape_brace, lex_hashbang,
-        lex_jsx_attribute_string, lex_slash, lex_string, lex_template_segment, mark_token,
+        lex_jsx_attribute_string, lex_slash, lex_string, lex_template_segments, mark_token,
         skip_unicode_brace_escape,
     },
 };
@@ -246,7 +246,7 @@ impl JsxCarve<'_> {
         let Lex { src, kinds, .. } = self.lex;
         let token_start = self.bitmaps.token_start;
         let (end, opened) =
-            lex_template_segment(src, token_start, kinds, s, head, flat, self.lanes, cpu);
+            lex_template_segments(src, token_start, kinds, s, head, flat, self.lanes, cpu);
         if opened {
             self.open(JsxFrameKind::TemplateSub, s, 0);
         }
@@ -259,7 +259,7 @@ impl JsxCarve<'_> {
         let Lex { src, kinds, .. } = self.lex;
         let Bitmaps { token_start, op_char, .. } = self.bitmaps;
         while self.mode == JsxMode::Tag {
-            let s = tag_stop_at(src, stops.next::<TAG>(i, cpu), cpu);
+            let s = tag_stop_at(src, kinds, stops.next::<TAG>(i, cpu), cpu);
             if s >= src.len() {
                 return None;
             }
@@ -363,7 +363,7 @@ impl JsxCarve<'_> {
     #[inline(always)]
     fn text(&mut self, stops: &mut Stops, mut i: usize, cpu: impl Cpu) -> Option<usize> {
         let Lex { src, kinds, .. } = self.lex;
-        let Bitmaps { token_start, word, keyword_initial, op_char, digit, dot, .. } = self.bitmaps;
+        let Bitmaps { token_start, word, keyword_initial, op_char, digit_dot, .. } = self.bitmaps;
         while self.mode == JsxMode::Text {
             let s = stops.next::<TEXT>(i, cpu);
             let run_end = if s < src.len() { s } else { src.len() };
@@ -372,8 +372,7 @@ impl JsxCarve<'_> {
                 // One text token for the run, its start byte cleared of everything coalesce reads.
                 token_start.set(start, cpu);
                 op_char.clear(start, cpu);
-                digit.clear(start, cpu);
-                dot.clear(start, cpu);
+                digit_dot.clear(start, cpu);
                 keyword_initial.clear(start, cpu);
                 mark_token(token_start, kinds, start, run_end, TokenKind::JsxText, cpu);
             }
@@ -534,6 +533,16 @@ fn next_js_stop_in_html(src: Source, i: usize, is_braced: bool, cpu: impl Cpu) -
     }
 }
 
+/// Give the quotes and backticks between from and to a kind, as no literal is lexed there.
+#[cpu_version(Generic)]
+fn mark_stray_quotes(src: Source, kinds: Kinds, from: usize, to: usize) {
+    for i in from..to {
+        if matches!(src[i], b'"' | b'\'' | b'`') {
+            kinds.set(i, TokenKind::Invalid);
+        }
+    }
+}
+
 /// The > of the closing tag whose slash is before i, or the end. Lexes comments in the tag.
 #[cpu_multiversion]
 #[cold]
@@ -541,7 +550,9 @@ fn next_js_stop_in_html(src: Source, i: usize, is_braced: bool, cpu: impl Cpu) -
 fn closing_tag_end(lex: Lex, mut i: usize, lanes: &mut Lanes, cpu: impl Cpu) -> usize {
     let Lex { src, bitmaps, kinds, .. } = lex;
     loop {
+        let from = i;
         i = find(src, i, [b'>', b'/'], cpu);
+        mark_stray_quotes(src, kinds, from, i);
         if i >= src.len() || src[i] == b'>' {
             return i;
         }

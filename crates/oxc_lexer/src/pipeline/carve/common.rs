@@ -175,13 +175,70 @@ fn mark_string(
     (end, be)
 }
 
+/// [`lex_template_segment`], and then the short substitutions after it, each with its segment.
+#[cpu_multiversion]
+#[inline(always)]
+pub(super) fn lex_template_segments(
+    src: Source,
+    token_start: Bitmap,
+    kinds: Kinds,
+    s: usize,
+    head_kind: TokenKind,
+    flat_kind: TokenKind,
+    lanes: &mut Lanes,
+    cpu: impl Cpu,
+) -> (usize, bool) {
+    let (mut end, mut opened) =
+        lex_template_segment(src, token_start, kinds, s, head_kind, flat_kind, lanes, cpu);
+    while opened {
+        let brace = end + len_before32(src.window(end), &OPENER8_BYTES, [], cpu);
+        if src[brace] != b'}' {
+            break;
+        }
+        let (middle, tail) = (TokenKind::TemplateMiddle, TokenKind::TemplateTail);
+        (end, opened) =
+            lex_template_segment(src, token_start, kinds, brace, middle, tail, lanes, cpu);
+    }
+    (end, opened)
+}
+
 /// Lex the template text segment starting at `s` (a backtick or a
 /// substitution-closing `}`): `head_kind` if it ends in `${`, `flat_kind` if
 /// it closes or runs to EOF. Returns `(resume index, substitution opened)`;
 /// the caller pushes its own nesting frame.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn lex_template_segment(
+fn lex_template_segment(
+    src: Source,
+    token_start: Bitmap,
+    kinds: Kinds,
+    s: usize,
+    head_kind: TokenKind,
+    flat_kind: TokenKind,
+    lanes: &mut Lanes,
+    cpu: impl Cpu,
+) -> (usize, bool) {
+    // Most segments have less than 64 bytes, without an escape or a carriage return.
+    let window = src.window::<64>(s + 1);
+    let len = len_before64(window, &TEMPLATE_STOP_BYTES, [], cpu);
+    // A dollar sign at the end of the window needs the byte after it.
+    let (stop, after) = if len < 63 { (window[len], window[len + 1]) } else { (0, 0) };
+    // The padding is zero, so neither is past the end of the source.
+    let opens_substitution = stop == b'$' && after == b'{';
+    if opens_substitution || stop == b'`' {
+        kinds.set(s, if opens_substitution { head_kind } else { flat_kind });
+        let end = s + 2 + len + usize::from(opens_substitution);
+        token_start.clear_short(s + 1, end - 1, cpu);
+        lanes.push_short_template(window, len, cpu);
+        return (end, opens_substitution);
+    }
+    lex_any_template_segment(src, token_start, kinds, s, head_kind, flat_kind, lanes, cpu)
+}
+
+/// [`lex_template_segment`] for a segment of any length, with escapes, carriage returns or no end.
+#[cpu_multiversion]
+#[inline(never)]
+fn lex_any_template_segment(
     src: Source,
     token_start: Bitmap,
     kinds: Kinds,
@@ -201,6 +258,9 @@ pub(super) fn lex_template_segment(
     lanes.push_template(src.padded(), s + 1, end - ended_by.delimiter_len(), cpu);
     (end, opens_substitution)
 }
+
+/// What ends a template segment, or needs a closer look.
+const TEMPLATE_STOP_BYTES: ByteSet<4> = ByteSet::new([b'`', b'\\', b'$', b'\r']);
 
 /// The template substitutions open at the carve position, innermost last, with their open braces.
 #[derive(Default)]
@@ -229,7 +289,7 @@ impl Substitutions {
     ) -> usize {
         let (head, flat) = (TokenKind::TemplateHead, TokenKind::TemplateNoSub);
         let (end, opened) =
-            lex_template_segment(src, token_start, kinds, s, head, flat, lanes, cpu);
+            lex_template_segments(src, token_start, kinds, s, head, flat, lanes, cpu);
         if opened {
             self.0.push(0);
         }
@@ -261,7 +321,7 @@ impl Substitutions {
         self.0.pop();
         let (middle, tail) = (TokenKind::TemplateMiddle, TokenKind::TemplateTail);
         let (end, opened) =
-            lex_template_segment(src, token_start, kinds, s, middle, tail, lanes, cpu);
+            lex_template_segments(src, token_start, kinds, s, middle, tail, lanes, cpu);
         if opened {
             self.0.push(0);
         }

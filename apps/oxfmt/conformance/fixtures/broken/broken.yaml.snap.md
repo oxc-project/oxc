@@ -12,5 +12,5 @@ a: [1, 2
 ### Errors
 
 `````
-Syntax error: expected a node
+Syntax error: unexpected token after a flow collection entry, expected `,` or the closing bracket
 `````

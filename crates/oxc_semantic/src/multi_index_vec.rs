@@ -59,7 +59,6 @@ macro_rules! multi_index_vec {
             $( $fty: Sync, )*
         {}
 
-        #[expect(clippy::allow_attributes, reason = "macro-generated methods may not all be used")]
         impl $name {
             /// Maximum number of elements this table can hold while still being
             /// representable by the index type.

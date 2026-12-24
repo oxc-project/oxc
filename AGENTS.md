@@ -29,6 +29,8 @@ Rust workspace with key directories:
 
 Avoid editing `generated` subdirectories.
 
+`crates/oxc_react_compiler/` mirrors [react/compiler](https://github.com/react/compiler), which owns the compiler, `oxc-transform-react` and Sprout. Make compiler changes there. Edit the mirror here only to adapt it to oxc AST/API changes. See [its guide](crates/oxc_react_compiler/AGENTS.md).
+
 ### Core Crates
 
 - `oxc_parser` - JS/TS parser
@@ -49,7 +51,7 @@ Avoid editing `generated` subdirectories.
 
 ## Development Commands
 
-Prerequisites: Rust (MSRV: 1.98), Node.js, pnpm, just
+Prerequisites: Rust (MSRV: 1.99), Node.js, pnpm, just
 
 **Setup Notes:**
 
@@ -140,7 +142,7 @@ Follow the [Insta snapshot skill](.agents/skills/insta-snapshots/SKILL.md) to re
 | Formatter             | `tests/fixtures/` in the formatter crate |
 | Minifier              | [Test suites and size checks][minifier]  |
 | Transformer           | [Fixtures and API tests][transformer]    |
-| React Compiler        | [Fixtures and Oxlint rules][react]       |
+| React Compiler        | [react/compiler; Oxlint fixtures][react] |
 | Codegen               | [Printer tests][codegen]                 |
 | Isolated Declarations | [Snapshot fixtures][declarations]        |
 | Semantic              | [Fixtures and API tests][semantic]       |

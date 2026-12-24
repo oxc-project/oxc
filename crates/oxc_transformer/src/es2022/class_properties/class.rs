@@ -240,7 +240,7 @@ impl<'a> ClassProperties<'a> {
 
         let class_brand_binding = has_instance_private_method.then(|| {
             // `_Class_brand`
-            let name = class_name_binding.as_ref().map_or_else(|| "Class", |binding| &binding.name);
+            let name = class_name_binding.as_ref().map_or("Class", |binding| &binding.name);
             let name = &format!("_{name}_brand");
             temps.create_binding(name, ctx)
         });
