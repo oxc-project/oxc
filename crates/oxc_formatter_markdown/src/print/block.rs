@@ -405,9 +405,10 @@ fn write_html_block<'a>(
 fn write_math_block<'a>(math: &'a MathBlock<'a>, f: &mut MarkdownFormatter<'_, 'a>) {
     // Longer only where a line of the content would close it
     let content = join_pieces(&math.lines, f);
+    let code_indented = f.context().constructs().code_indented;
     let closing_run = content
         .split('\n')
-        .filter(|line| !line.starts_with("    "))
+        .filter(|line| !(code_indented && line.starts_with("    ")))
         .map(|line| line.trim_matches([' ', '\t']))
         .filter(|line| line.len() > 1 && line.bytes().all(|b| b == b'$'))
         .map(str::len)

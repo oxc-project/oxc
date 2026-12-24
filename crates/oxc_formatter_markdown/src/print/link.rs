@@ -11,7 +11,7 @@ use oxc_formatter_core::{
     write,
 };
 use oxc_markdown_parser::{
-    Constructs, Segment,
+    Segment,
     ast::{Definition, Image, Inline, Link, LinkKind, ReferenceKind},
     decode, lexical,
 };
@@ -140,7 +140,7 @@ pub fn write_definition<'a>(definition: &'a Definition<'a>, f: &mut MarkdownForm
         .map(|cooked| print_title(&cooked, f));
     // A destination wrapped to its own line must not open a block there (`:::x`, `<div>`)
     let always = f.options().prose_wrap == ProseWrap::Always
-        && lexical::line_start(&Constructs::markdown(), url, false).is_none();
+        && lexical::line_start(f.context().constructs(), url, false).is_none();
     let line_or_space = format_with(move |f| {
         if always {
             write!(f, soft_line_break_or_space());
