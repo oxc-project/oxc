@@ -1603,7 +1603,7 @@ impl Gen for BindingIdentifier<'_> {
 
 impl Gen for LabelIdentifier<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        p.print_inline_leading_comments(self.node_id());
+        p.print_leading_comments_before_token(self.node_id());
         let name = p.get_label_name(self);
         p.print_space_before_identifier();
         p.add_source_mapping_for_name(self.span, name);

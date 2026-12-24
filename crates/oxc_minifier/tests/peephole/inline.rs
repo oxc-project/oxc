@@ -923,7 +923,7 @@ fn readonly_var_only_reachable_after_initialization() {
     );
     test_smallest(
         "setup(); var state = 1; function read() { return state; } function call() { return read() + read(); } use(call, call, state);",
-        "function read() { return 1; } function call() { return read() + read(); } setup(), use(call, call, 1);",
+        "function call() { return 2; } setup(), use(call, call, 1);",
     );
     test_smallest(
         "setup(); var state = 1; function read(n) { return n ? read(n - 1) : state; } use(read);",

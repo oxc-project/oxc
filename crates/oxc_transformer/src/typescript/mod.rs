@@ -113,7 +113,6 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         } else {
             program.source_type = program.source_type.with_javascript(true);
             self.namespace.enter_program(program, ctx);
-            self.module.enter_program(program, ctx);
         }
     }
 
@@ -286,6 +285,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        self.module.finish_import_equals(stmts, &self.annotations, ctx);
         self.r#enum.exit_statements(stmts, ctx);
     }
 
@@ -408,7 +408,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
 
 /// Mark reads in discarded expressions for the same bulk removal as type references.
 /// VisitJs skips type annotations, which already have the right flags.
-struct EraseReferences<'s>(&'s mut Scoping);
+pub struct EraseReferences<'s>(pub &'s mut Scoping);
 
 impl<'a> VisitJs<'a> for EraseReferences<'_> {
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
