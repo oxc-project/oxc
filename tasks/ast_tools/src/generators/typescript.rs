@@ -467,9 +467,30 @@ fn get_single_field<'s>(struct_def: &'s StructDef, schema: &Schema) -> Option<&'
 
 /// Amend version of types for usages other than Oxlint.
 fn amend_standard_types(code: &str) -> String {
-    // Remove comments on parent fields
+    // Include hand-written node definitions as well as generated ones.
     #[expect(clippy::disallowed_methods)]
-    code.replace("/* IF !LINTER */?/* END IF */", "?")
+    let mut code =
+        code.replace("parent/* IF !LINTER */?/* END IF */", "comment?: Comments | null; parent?");
+    code.push_str(
+        "
+        /** A comment attached to an AST node. The value excludes the delimiters. */
+        export interface NodeComment extends Span {
+            type: 'Line' | 'Block';
+            value: string;
+            precededByNewline: boolean;
+            followedByNewline: boolean;
+        }
+
+        /** Comments in source order within each placement. */
+        export interface Comments {
+            leading: NodeComment[];
+            trailing: NodeComment[];
+            dangling: NodeComment[];
+            annotation: NodeComment[];
+        }
+        ",
+    );
+    code
 }
 
 /// Amend version of types for Oxlint.

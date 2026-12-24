@@ -6,6 +6,7 @@ export interface Program extends Span {
   body: Array<Directive | Statement>;
   sourceType: ModuleKind;
   hashbang: Hashbang | null;
+  comment?: Comments | null;
   parent?: null;
 }
 
@@ -58,6 +59,7 @@ export interface IdentifierName extends Span {
   name: string;
   optional?: false;
   typeAnnotation?: null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -67,6 +69,7 @@ export interface IdentifierReference extends Span {
   name: string;
   optional?: false;
   typeAnnotation?: null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -76,6 +79,7 @@ export interface BindingIdentifier extends Span {
   name: string;
   optional?: false;
   typeAnnotation?: TSTypeAnnotation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -85,17 +89,20 @@ export interface LabelIdentifier extends Span {
   name: string;
   optional?: false;
   typeAnnotation?: null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface ThisExpression extends Span {
   type: "ThisExpression";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface ArrayExpression extends Span {
   type: "ArrayExpression";
   elements: Array<ArrayExpressionElement>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -104,6 +111,7 @@ export type ArrayExpressionElement = SpreadElement | null | Expression;
 export interface ObjectExpression extends Span {
   type: "ObjectExpression";
   properties: Array<ObjectPropertyKind>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -118,6 +126,7 @@ export interface ObjectProperty extends Span {
   shorthand: boolean;
   computed: boolean;
   optional?: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -130,6 +139,7 @@ export interface ObjectMethodProperty extends Span {
   shorthand: false;
   computed: boolean;
   optional?: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -147,6 +157,7 @@ export interface TemplateLiteral extends Span {
   type: "TemplateLiteral";
   quasis: Array<TemplateElement>;
   expressions: Array<Expression>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -155,6 +166,7 @@ export interface TaggedTemplateExpression extends Span {
   tag: Expression;
   typeArguments?: TSTypeParameterInstantiation | null;
   quasi: TemplateLiteral;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -162,6 +174,7 @@ export interface TemplateElement extends Span {
   type: "TemplateElement";
   value: TemplateElementValue;
   tail: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -181,6 +194,7 @@ export interface ComputedMemberExpression extends Span {
   property: Expression;
   optional: boolean;
   computed: true;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -190,6 +204,7 @@ export interface StaticMemberExpression extends Span {
   property: IdentifierName;
   optional: boolean;
   computed: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -199,6 +214,7 @@ export interface PrivateFieldExpression extends Span {
   property: PrivateIdentifier;
   optional: boolean;
   computed: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -208,6 +224,7 @@ export interface CallExpression extends Span {
   typeArguments?: TSTypeParameterInstantiation | null;
   arguments: Array<Argument>;
   optional: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -216,6 +233,7 @@ export interface NewExpression extends Span {
   callee: Expression;
   typeArguments?: TSTypeParameterInstantiation | null;
   arguments: Array<Argument>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -223,12 +241,14 @@ export interface MetaProperty extends Span {
   type: "MetaProperty";
   meta: IdentifierName;
   property: IdentifierName;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface SpreadElement extends Span {
   type: "SpreadElement";
   argument: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -239,6 +259,7 @@ export interface UpdateExpression extends Span {
   operator: UpdateOperator;
   prefix: boolean;
   argument: SimpleAssignmentTarget;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -247,6 +268,7 @@ export interface UnaryExpression extends Span {
   operator: UnaryOperator;
   argument: Expression;
   prefix: true;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -255,6 +277,7 @@ export interface BinaryExpression extends Span {
   left: Expression;
   operator: BinaryOperator;
   right: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -263,6 +286,7 @@ export interface PrivateInExpression extends Span {
   left: PrivateIdentifier;
   operator: "in";
   right: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -271,6 +295,7 @@ export interface LogicalExpression extends Span {
   left: Expression;
   operator: LogicalOperator;
   right: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -279,6 +304,7 @@ export interface ConditionalExpression extends Span {
   test: Expression;
   consequent: Expression;
   alternate: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -287,6 +313,7 @@ export interface AssignmentExpression extends Span {
   operator: AssignmentOperator;
   left: AssignmentTarget;
   right: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -308,6 +335,7 @@ export interface ArrayAssignmentTarget extends Span {
   elements: Array<ArrayAssignmentTargetElement | AssignmentTargetRest>;
   optional?: false;
   typeAnnotation?: null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -317,6 +345,7 @@ export interface ObjectAssignmentTarget extends Span {
   properties: Array<AssignmentTargetProperty | AssignmentTargetRest>;
   optional?: false;
   typeAnnotation?: null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -327,6 +356,7 @@ export interface AssignmentTargetRest extends Span {
   optional?: false;
   typeAnnotation?: null;
   value?: null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -341,6 +371,7 @@ export interface AssignmentTargetWithDefault extends Span {
   right: Expression;
   optional?: false;
   typeAnnotation?: null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -357,6 +388,7 @@ export interface AssignmentTargetPropertyIdentifier extends Span {
   shorthand: true;
   computed: false;
   optional?: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -369,29 +401,34 @@ export interface AssignmentTargetPropertyProperty extends Span {
   shorthand: false;
   computed: boolean;
   optional?: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface SequenceExpression extends Span {
   type: "SequenceExpression";
   expressions: Array<Expression>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface Super extends Span {
   type: "Super";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface AwaitExpression extends Span {
   type: "AwaitExpression";
   argument: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface ChainExpression extends Span {
   type: "ChainExpression";
   expression: ChainElement;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -400,6 +437,7 @@ export type ChainElement = CallExpression | TSNonNullExpression | MemberExpressi
 export interface ParenthesizedExpression extends Span {
   type: "ParenthesizedExpression";
   expression: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -429,18 +467,21 @@ export interface Directive extends Span {
   type: "ExpressionStatement";
   expression: StringLiteral;
   directive: string;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface Hashbang extends Span {
   type: "Hashbang";
   value: string;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface BlockStatement extends Span {
   type: "BlockStatement";
   body: Array<Statement>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -460,6 +501,7 @@ export interface VariableDeclaration extends Span {
   kind: VariableDeclarationKind;
   declarations: Array<VariableDeclarator>;
   declare?: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -470,11 +512,13 @@ export interface VariableDeclarator extends Span {
   id: BindingPattern;
   init: Expression | null;
   definite?: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface EmptyStatement extends Span {
   type: "EmptyStatement";
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -482,6 +526,7 @@ export interface ExpressionStatement extends Span {
   type: "ExpressionStatement";
   expression: Expression;
   directive?: string | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -490,6 +535,7 @@ export interface IfStatement extends Span {
   test: Expression;
   consequent: Statement;
   alternate: Statement | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -497,6 +543,7 @@ export interface DoWhileStatement extends Span {
   type: "DoWhileStatement";
   body: Statement;
   test: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -504,6 +551,7 @@ export interface WhileStatement extends Span {
   type: "WhileStatement";
   test: Expression;
   body: Statement;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -513,6 +561,7 @@ export interface ForStatement extends Span {
   test: Expression | null;
   update: Expression | null;
   body: Statement;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -523,6 +572,7 @@ export interface ForInStatement extends Span {
   left: ForStatementLeft;
   right: Expression;
   body: Statement;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -534,24 +584,28 @@ export interface ForOfStatement extends Span {
   left: ForStatementLeft;
   right: Expression;
   body: Statement;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface ContinueStatement extends Span {
   type: "ContinueStatement";
   label: LabelIdentifier | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface BreakStatement extends Span {
   type: "BreakStatement";
   label: LabelIdentifier | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface ReturnStatement extends Span {
   type: "ReturnStatement";
   argument: Expression | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -559,6 +613,7 @@ export interface WithStatement extends Span {
   type: "WithStatement";
   object: Expression;
   body: Statement;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -566,6 +621,7 @@ export interface SwitchStatement extends Span {
   type: "SwitchStatement";
   discriminant: Expression;
   cases: Array<SwitchCase>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -573,6 +629,7 @@ export interface SwitchCase extends Span {
   type: "SwitchCase";
   test: Expression | null;
   consequent: Array<Statement>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -580,12 +637,14 @@ export interface LabeledStatement extends Span {
   type: "LabeledStatement";
   label: LabelIdentifier;
   body: Statement;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface ThrowStatement extends Span {
   type: "ThrowStatement";
   argument: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -594,6 +653,7 @@ export interface TryStatement extends Span {
   block: BlockStatement;
   handler: CatchClause | null;
   finalizer: BlockStatement | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -601,11 +661,13 @@ export interface CatchClause extends Span {
   type: "CatchClause";
   param: BindingPattern | null;
   body: BlockStatement;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface DebuggerStatement extends Span {
   type: "DebuggerStatement";
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -618,6 +680,7 @@ export interface AssignmentPattern extends Span {
   right: Expression;
   optional?: false;
   typeAnnotation?: null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -627,6 +690,7 @@ export interface ObjectPattern extends Span {
   properties: Array<BindingProperty | BindingRestElement>;
   optional?: false;
   typeAnnotation?: TSTypeAnnotation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -639,6 +703,7 @@ export interface BindingProperty extends Span {
   shorthand: boolean;
   computed: boolean;
   optional?: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -648,6 +713,7 @@ export interface ArrayPattern extends Span {
   elements: Array<ArrayPatternElement | BindingRestElement>;
   optional?: false;
   typeAnnotation?: TSTypeAnnotation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -660,6 +726,7 @@ export interface BindingRestElement extends Span {
   optional?: false;
   typeAnnotation?: TSTypeAnnotation | null;
   value?: null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -674,6 +741,7 @@ export interface Function extends Span {
   returnType?: TSTypeAnnotation | null;
   body: FunctionBody | null;
   expression: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -692,6 +760,7 @@ export interface FormalParameterRest extends Span {
   optional?: boolean;
   typeAnnotation?: TSTypeAnnotation | null;
   value?: null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -707,12 +776,14 @@ export interface TSParameterProperty extends Span {
   parameter: FormalParameter;
   readonly: boolean;
   static: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface FunctionBody extends Span {
   type: "BlockStatement";
   body: Array<Directive | Statement>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -726,6 +797,7 @@ export interface ArrowFunctionExpression extends Span {
   body: FunctionBody | Expression;
   id: null;
   generator: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -733,6 +805,7 @@ export interface YieldExpression extends Span {
   type: "YieldExpression";
   delegate: boolean;
   argument: Expression | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -747,6 +820,7 @@ export interface Class extends Span {
   body: ClassBody;
   abstract?: boolean;
   declare?: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -755,6 +829,7 @@ export type ClassType = "ClassDeclaration" | "ClassExpression";
 export interface ClassBody extends Span {
   type: "ClassBody";
   body: Array<ClassElement>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -776,6 +851,7 @@ export interface MethodDefinition extends Span {
   override?: boolean;
   optional?: boolean;
   accessibility?: TSAccessibility | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -795,6 +871,7 @@ export interface PropertyDefinition extends Span {
   definite?: boolean;
   readonly?: boolean;
   accessibility?: TSAccessibility | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -805,12 +882,14 @@ export type MethodDefinitionKind = "constructor" | "method" | "get" | "set";
 export interface PrivateIdentifier extends Span {
   type: "PrivateIdentifier";
   name: string;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface StaticBlock extends Span {
   type: "StaticBlock";
   body: Array<Statement>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -838,6 +917,7 @@ export interface AccessorProperty extends Span {
   declare?: false;
   optional?: false;
   readonly?: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -846,6 +926,7 @@ export interface ImportExpression extends Span {
   source: Expression;
   options: Expression | null;
   phase: ImportPhase | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -856,6 +937,7 @@ export interface ImportDeclaration extends Span {
   phase: ImportPhase | null;
   attributes: Array<ImportAttribute>;
   importKind?: ImportOrExportKind;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -871,18 +953,21 @@ export interface ImportSpecifier extends Span {
   imported: ModuleExportName;
   local: BindingIdentifier;
   importKind?: ImportOrExportKind;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface ImportDefaultSpecifier extends Span {
   type: "ImportDefaultSpecifier";
   local: BindingIdentifier;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface ImportNamespaceSpecifier extends Span {
   type: "ImportNamespaceSpecifier";
   local: BindingIdentifier;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -890,6 +975,7 @@ export interface ImportAttribute extends Span {
   type: "ImportAttribute";
   key: ImportAttributeKey;
   value: StringLiteral;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -902,6 +988,7 @@ export interface ExportNamedDeclaration extends Span {
   source: StringLiteral | null;
   exportKind?: ImportOrExportKind;
   attributes: Array<ImportAttribute>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -909,6 +996,7 @@ export interface ExportDefaultDeclaration extends Span {
   type: "ExportDefaultDeclaration";
   declaration: ExportDefaultDeclarationKind;
   exportKind?: "value";
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -918,6 +1006,7 @@ export interface ExportAllDeclaration extends Span {
   source: StringLiteral;
   attributes: Array<ImportAttribute>;
   exportKind?: ImportOrExportKind;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -926,6 +1015,7 @@ export interface ExportSpecifier extends Span {
   local: ModuleExportName;
   exported: ModuleExportName;
   exportKind?: ImportOrExportKind;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -937,6 +1027,7 @@ export interface V8IntrinsicExpression extends Span {
   type: "V8IntrinsicExpression";
   name: IdentifierName;
   arguments: Array<Argument>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -944,6 +1035,7 @@ export interface BooleanLiteral extends Span {
   type: "Literal";
   value: boolean;
   raw: string | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -951,6 +1043,7 @@ export interface NullLiteral extends Span {
   type: "Literal";
   value: null;
   raw: "null" | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -958,6 +1051,7 @@ export interface NumericLiteral extends Span {
   type: "Literal";
   value: number;
   raw: string | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -965,6 +1059,7 @@ export interface StringLiteral extends Span {
   type: "Literal";
   value: string;
   raw: string | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -973,6 +1068,7 @@ export interface BigIntLiteral extends Span {
   value: bigint;
   raw: string | null;
   bigint: string;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -981,6 +1077,7 @@ export interface RegExpLiteral extends Span {
   value: RegExp | null;
   raw: string | null;
   regex: { pattern: string; flags: string };
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -989,6 +1086,7 @@ export interface JSXElement extends Span {
   openingElement: JSXOpeningElement;
   children: Array<JSXChild>;
   closingElement: JSXClosingElement | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -998,12 +1096,14 @@ export interface JSXOpeningElement extends Span {
   typeArguments?: TSTypeParameterInstantiation | null;
   attributes: Array<JSXAttributeItem>;
   selfClosing: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface JSXClosingElement extends Span {
   type: "JSXClosingElement";
   name: JSXElementName;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1012,6 +1112,7 @@ export interface JSXFragment extends Span {
   openingFragment: JSXOpeningFragment;
   children: Array<JSXChild>;
   closingFragment: JSXClosingFragment;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1019,11 +1120,13 @@ export interface JSXOpeningFragment extends Span {
   type: "JSXOpeningFragment";
   attributes?: [];
   selfClosing?: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface JSXClosingFragment extends Span {
   type: "JSXClosingFragment";
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1033,6 +1136,7 @@ export interface JSXNamespacedName extends Span {
   type: "JSXNamespacedName";
   namespace: JSXIdentifier;
   name: JSXIdentifier;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1040,6 +1144,7 @@ export interface JSXMemberExpression extends Span {
   type: "JSXMemberExpression";
   object: JSXMemberExpressionObject;
   property: JSXIdentifier;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1048,6 +1153,7 @@ export type JSXMemberExpressionObject = JSXIdentifier | JSXMemberExpression;
 export interface JSXExpressionContainer extends Span {
   type: "JSXExpressionContainer";
   expression: JSXExpression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1055,6 +1161,7 @@ export type JSXExpression = JSXEmptyExpression | Expression;
 
 export interface JSXEmptyExpression extends Span {
   type: "JSXEmptyExpression";
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1064,12 +1171,14 @@ export interface JSXAttribute extends Span {
   type: "JSXAttribute";
   name: JSXAttributeName;
   value: JSXAttributeValue | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface JSXSpreadAttribute extends Span {
   type: "JSXSpreadAttribute";
   argument: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1080,6 +1189,7 @@ export type JSXAttributeValue = StringLiteral | JSXExpressionContainer | JSXElem
 export interface JSXIdentifier extends Span {
   type: "JSXIdentifier";
   name: string;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1088,6 +1198,7 @@ export type JSXChild = JSXText | JSXElement | JSXFragment | JSXExpressionContain
 export interface JSXSpreadChild extends Span {
   type: "JSXSpreadChild";
   expression: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1095,6 +1206,7 @@ export interface JSXText extends Span {
   type: "JSXText";
   value: string;
   raw: string | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1104,6 +1216,7 @@ export interface TSThisParameter extends Span {
   name: "this";
   optional: false;
   typeAnnotation: TSTypeAnnotation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1113,12 +1226,14 @@ export interface TSEnumDeclaration extends Span {
   body: TSEnumBody;
   const: boolean;
   declare: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSEnumBody extends Span {
   type: "TSEnumBody";
   members: Array<TSEnumMember>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1127,6 +1242,7 @@ export interface TSEnumMember extends Span {
   id: TSEnumMemberName;
   initializer: Expression | null;
   computed: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1135,12 +1251,14 @@ export type TSEnumMemberName = IdentifierName | StringLiteral | TemplateLiteral;
 export interface TSTypeAnnotation extends Span {
   type: "TSTypeAnnotation";
   typeAnnotation: TSType;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSLiteralType extends Span {
   type: "TSLiteralType";
   literal: TSLiteral;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1197,24 +1315,28 @@ export interface TSConditionalType extends Span {
   extendsType: TSType;
   trueType: TSType;
   falseType: TSType;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSUnionType extends Span {
   type: "TSUnionType";
   types: Array<TSType>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSIntersectionType extends Span {
   type: "TSIntersectionType";
   types: Array<TSType>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSParenthesizedType extends Span {
   type: "TSParenthesizedType";
   typeAnnotation: TSType;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1222,6 +1344,7 @@ export interface TSTypeOperator extends Span {
   type: "TSTypeOperator";
   operator: TSTypeOperatorOperator;
   typeAnnotation: TSType;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1230,6 +1353,7 @@ export type TSTypeOperatorOperator = "keyof" | "unique" | "readonly";
 export interface TSArrayType extends Span {
   type: "TSArrayType";
   elementType: TSType;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1237,12 +1361,14 @@ export interface TSIndexedAccessType extends Span {
   type: "TSIndexedAccessType";
   objectType: TSType;
   indexType: TSType;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSTupleType extends Span {
   type: "TSTupleType";
   elementTypes: Array<TSTupleElement>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1251,18 +1377,21 @@ export interface TSNamedTupleMember extends Span {
   label: IdentifierName;
   elementType: TSTupleElement;
   optional: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSOptionalType extends Span {
   type: "TSOptionalType";
   typeAnnotation: TSType;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSRestType extends Span {
   type: "TSRestType";
   typeAnnotation: TSType;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1270,71 +1399,85 @@ export type TSTupleElement = TSOptionalType | TSRestType | TSType;
 
 export interface TSAnyKeyword extends Span {
   type: "TSAnyKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSStringKeyword extends Span {
   type: "TSStringKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSBooleanKeyword extends Span {
   type: "TSBooleanKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSNumberKeyword extends Span {
   type: "TSNumberKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSNeverKeyword extends Span {
   type: "TSNeverKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSIntrinsicKeyword extends Span {
   type: "TSIntrinsicKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSUnknownKeyword extends Span {
   type: "TSUnknownKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSNullKeyword extends Span {
   type: "TSNullKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSUndefinedKeyword extends Span {
   type: "TSUndefinedKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSVoidKeyword extends Span {
   type: "TSVoidKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSSymbolKeyword extends Span {
   type: "TSSymbolKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSThisType extends Span {
   type: "TSThisType";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSObjectKeyword extends Span {
   type: "TSObjectKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSBigIntKeyword extends Span {
   type: "TSBigIntKeyword";
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1342,6 +1485,7 @@ export interface TSTypeReference extends Span {
   type: "TSTypeReference";
   typeName: TSTypeName;
   typeArguments: TSTypeParameterInstantiation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1351,12 +1495,14 @@ export interface TSQualifiedName extends Span {
   type: "TSQualifiedName";
   left: TSTypeName;
   right: IdentifierName;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSTypeParameterInstantiation extends Span {
   type: "TSTypeParameterInstantiation";
   params: Array<TSType>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1368,12 +1514,14 @@ export interface TSTypeParameter extends Span {
   in: boolean;
   out: boolean;
   const: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSTypeParameterDeclaration extends Span {
   type: "TSTypeParameterDeclaration";
   params: Array<TSTypeParameter>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1383,6 +1531,7 @@ export interface TSTypeAliasDeclaration extends Span {
   typeParameters: TSTypeParameterDeclaration | null;
   typeAnnotation: TSType;
   declare: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1392,6 +1541,7 @@ export interface TSClassImplements extends Span {
   type: "TSClassImplements";
   expression: IdentifierReference | ThisExpression | MemberExpression;
   typeArguments: TSTypeParameterInstantiation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1402,12 +1552,14 @@ export interface TSInterfaceDeclaration extends Span {
   extends: Array<TSInterfaceHeritage>;
   body: TSInterfaceBody;
   declare: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSInterfaceBody extends Span {
   type: "TSInterfaceBody";
   body: Array<TSSignature>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1420,6 +1572,7 @@ export interface TSPropertySignature extends Span {
   typeAnnotation: TSTypeAnnotation | null;
   accessibility: null;
   static: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1437,6 +1590,7 @@ export interface TSIndexSignature extends Span {
   readonly: boolean;
   static: boolean;
   accessibility: null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1445,6 +1599,7 @@ export interface TSCallSignatureDeclaration extends Span {
   typeParameters: TSTypeParameterDeclaration | null;
   params: ParamPattern[];
   returnType: TSTypeAnnotation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1462,6 +1617,7 @@ export interface TSMethodSignature extends Span {
   accessibility: null;
   readonly: false;
   static: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1470,6 +1626,7 @@ export interface TSConstructSignatureDeclaration extends Span {
   typeParameters: TSTypeParameterDeclaration | null;
   params: ParamPattern[];
   returnType: TSTypeAnnotation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1479,6 +1636,7 @@ export interface TSIndexSignatureName extends Span {
   name: string;
   optional: false;
   typeAnnotation: TSTypeAnnotation;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1486,6 +1644,7 @@ export interface TSInterfaceHeritage extends Span {
   type: "TSInterfaceHeritage";
   expression: Expression;
   typeArguments: TSTypeParameterInstantiation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1494,6 +1653,7 @@ export interface TSTypePredicate extends Span {
   parameterName: TSTypePredicateName;
   asserts: boolean;
   typeAnnotation: TSTypeAnnotation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1509,6 +1669,7 @@ export interface TSModuleDeclaration extends Span {
   kind: TSModuleDeclarationKind;
   declare: boolean;
   global: false;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1519,24 +1680,28 @@ export interface TSGlobalDeclaration extends Span {
   kind: "global";
   declare: boolean;
   global: true;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSModuleBlock extends Span {
   type: "TSModuleBlock";
   body: Array<Directive | Statement>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSTypeLiteral extends Span {
   type: "TSTypeLiteral";
   members: Array<TSSignature>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSInferType extends Span {
   type: "TSInferType";
   typeParameter: TSTypeParameter;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1544,6 +1709,7 @@ export interface TSTypeQuery extends Span {
   type: "TSTypeQuery";
   exprName: TSTypeQueryExprName;
   typeArguments: TSTypeParameterInstantiation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1555,6 +1721,7 @@ export interface TSImportType extends Span {
   options: ObjectExpression | null;
   qualifier: TSImportTypeQualifier | null;
   typeArguments: TSTypeParameterInstantiation | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1564,6 +1731,7 @@ export interface TSImportTypeQualifiedName extends Span {
   type: "TSQualifiedName";
   left: TSImportTypeQualifier;
   right: IdentifierName;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1572,6 +1740,7 @@ export interface TSFunctionType extends Span {
   typeParameters: TSTypeParameterDeclaration | null;
   params: ParamPattern[];
   returnType: TSTypeAnnotation;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1581,6 +1750,7 @@ export interface TSConstructorType extends Span {
   typeParameters: TSTypeParameterDeclaration | null;
   params: ParamPattern[];
   returnType: TSTypeAnnotation;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1592,6 +1762,7 @@ export interface TSMappedType extends Span {
   typeAnnotation: TSType | null;
   optional: TSMappedTypeModifierOperator | false;
   readonly: TSMappedTypeModifierOperator | null;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1601,6 +1772,7 @@ export interface TSTemplateLiteralType extends Span {
   type: "TSTemplateLiteralType";
   quasis: Array<TemplateElement>;
   types: Array<TSType>;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1608,6 +1780,7 @@ export interface TSAsExpression extends Span {
   type: "TSAsExpression";
   expression: Expression;
   typeAnnotation: TSType;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1615,6 +1788,7 @@ export interface TSSatisfiesExpression extends Span {
   type: "TSSatisfiesExpression";
   expression: Expression;
   typeAnnotation: TSType;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1622,6 +1796,7 @@ export interface TSTypeAssertion extends Span {
   type: "TSTypeAssertion";
   typeAnnotation: TSType;
   expression: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1630,6 +1805,7 @@ export interface TSImportEqualsDeclaration extends Span {
   id: BindingIdentifier;
   moduleReference: TSModuleReference;
   importKind: ImportOrExportKind;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1638,30 +1814,35 @@ export type TSModuleReference = TSExternalModuleReference | IdentifierReference 
 export interface TSExternalModuleReference extends Span {
   type: "TSExternalModuleReference";
   expression: StringLiteral;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSNonNullExpression extends Span {
   type: "TSNonNullExpression";
   expression: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface Decorator extends Span {
   type: "Decorator";
   expression: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSExportAssignment extends Span {
   type: "TSExportAssignment";
   expression: Expression;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface TSNamespaceExportDeclaration extends Span {
   type: "TSNamespaceExportDeclaration";
   id: IdentifierName;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1669,6 +1850,7 @@ export interface TSInstantiationExpression extends Span {
   type: "TSInstantiationExpression";
   expression: Expression;
   typeArguments: TSTypeParameterInstantiation;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1678,6 +1860,7 @@ export interface JSDocNullableType extends Span {
   type: "TSJSDocNullableType";
   typeAnnotation: TSType;
   postfix: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1685,11 +1868,13 @@ export interface JSDocNonNullableType extends Span {
   type: "TSJSDocNonNullableType";
   typeAnnotation: TSType;
   postfix: boolean;
+  comment?: Comments | null;
   parent?: Node;
 }
 
 export interface JSDocUnknownType extends Span {
   type: "TSJSDocUnknownType";
+  comment?: Comments | null;
   parent?: Node;
 }
 
@@ -1934,3 +2119,19 @@ export type Node =
   | JSDocNonNullableType
   | JSDocUnknownType
   | ParamPattern;
+
+/** A comment attached to an AST node. The value excludes the delimiters. */
+export interface NodeComment extends Span {
+  type: "Line" | "Block";
+  value: string;
+  precededByNewline: boolean;
+  followedByNewline: boolean;
+}
+
+/** Comments in source order within each placement. */
+export interface Comments {
+  leading: NodeComment[];
+  trailing: NodeComment[];
+  dangling: NodeComment[];
+  annotation: NodeComment[];
+}
