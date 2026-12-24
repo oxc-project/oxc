@@ -2,8 +2,10 @@ use oxc_ast::ast::*;
 use oxc_str::JSStr;
 
 use crate::{
-    DetermineValueType, ToBigInt, ToIntegerIndex, ToNumber, ValueType, to_numeric::ToNumeric,
-    to_primitive::ToPrimitive, value_type::string_method_value_type,
+    DetermineValueType, ToBigInt, ToIntegerIndex, ToNumber, ValueType,
+    to_numeric::{ToNumeric, ToNumericResult},
+    to_primitive::{ToPrimitive, ToPrimitiveResult},
+    value_type::string_method_value_type,
 };
 
 use super::known_globals::{
@@ -174,8 +176,15 @@ impl<'a> MayHaveSideEffects<'a> for BinaryExpression<'a> {
                 true
             }
             BinaryOperator::Addition => {
-                let left = self.left.to_primitive(ctx);
+                // An operand of unknown type may be a Symbol, or a BigInt mixed with a Number, so
+                // the addition may throw whatever the other operand is. Check the right operand
+                // first: long chains nest on the left, and walking them again for every operator
+                // takes quadratic time.
                 let right = self.right.to_primitive(ctx);
+                if right == ToPrimitiveResult::Undetermined {
+                    return true;
+                }
+                let left = self.left.to_primitive(ctx);
                 if left.is_string() == Some(true) || right.is_string() == Some(true) {
                     // If either side is a string, ToString is called for both sides.
                     let other_side = if left.is_string() == Some(true) { right } else { left };
@@ -206,8 +215,12 @@ impl<'a> MayHaveSideEffects<'a> for BinaryExpression<'a> {
             | BinaryOperator::BitwiseAnd
             | BinaryOperator::Exponential
             | BinaryOperator::ShiftRightZeroFill => {
-                let left_to_numeric_type = self.left.to_numeric(ctx);
+                // As for addition, check the right operand first.
                 let right_to_numeric_type = self.right.to_numeric(ctx);
+                if right_to_numeric_type == ToNumericResult::Undetermined {
+                    return true;
+                }
+                let left_to_numeric_type = self.left.to_numeric(ctx);
                 if left_to_numeric_type.is_bigint() && right_to_numeric_type.is_bigint() {
                     if self.operator == BinaryOperator::ShiftRightZeroFill {
                         true
