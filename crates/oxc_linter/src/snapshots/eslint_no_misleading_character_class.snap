@@ -164,7 +164,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:15]
+   ╭─[no_misleading_character_class.tsx:1:13]
  1 │ var r = /[👶🏻]/
    ·             ─
    ╰────
@@ -206,7 +206,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:15]
+   ╭─[no_misleading_character_class.tsx:1:13]
  1 │ var r = /[🇯🇵]/
    ·            ─
    ╰────
@@ -220,7 +220,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:15]
+   ╭─[no_misleading_character_class.tsx:1:13]
  1 │ var r = /[🇯🇵]/i
    ·            ─
    ╰────
@@ -248,14 +248,14 @@ source: crates/oxc_linter/src/tester.rs
   help: Use Unicode code point escapes (e.g., \u{1F1EF} for the regional indicator symbol for 'J') instead of regional indicator symbol pairs in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:15]
+   ╭─[no_misleading_character_class.tsx:1:13]
  1 │ var r = /[👨‍👩‍👦]/
    ·             ─
    ╰────
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:22]
+   ╭─[no_misleading_character_class.tsx:1:16]
  1 │ var r = /[👨‍👩‍👦]/
    ·             ─
    ╰────
@@ -269,14 +269,14 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:18]
+   ╭─[no_misleading_character_class.tsx:1:14]
  1 │ var r = /[👨‍👩‍👦]/
    ·             ─
    ╰────
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:25]
+   ╭─[no_misleading_character_class.tsx:1:17]
  1 │ var r = /[👨‍👩‍👦]/
    ·             ─
    ╰────
@@ -290,7 +290,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:18]
+   ╭─[no_misleading_character_class.tsx:1:14]
  1 │ var r = /[👨‍👩‍👦]/u
    ·             ─
    ╰────
@@ -311,7 +311,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:24]
+   ╭─[no_misleading_character_class.tsx:1:18]
  1 │ var r = /[👩‍👦][👩‍👦]/u
    ·               ──
    ╰────
@@ -325,21 +325,21 @@ source: crates/oxc_linter/src/tester.rs
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:18]
+   ╭─[no_misleading_character_class.tsx:1:14]
  1 │ var r = /[👨‍👩‍👦]foo[👨‍👩‍👦]/u
    ·             ─
    ╰────
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:34]
+   ╭─[no_misleading_character_class.tsx:1:24]
  1 │ var r = /[👨‍👩‍👦]foo[👨‍👩‍👦]/u
    ·                  ──
    ╰────
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:41]
+   ╭─[no_misleading_character_class.tsx:1:27]
  1 │ var r = /[👨‍👩‍👦]foo[👨‍👩‍👦]/u
    ·                    ─
    ╰────
@@ -353,14 +353,14 @@ source: crates/oxc_linter/src/tester.rs
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:18]
+   ╭─[no_misleading_character_class.tsx:1:14]
  1 │ var r = /[👨‍👩‍👦👩‍👦]/u
    ·             ─
    ╰────
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:29]
+   ╭─[no_misleading_character_class.tsx:1:19]
  1 │ var r = /[👨‍👩‍👦👩‍👦]/u
    ·             ──
    ╰────
@@ -510,7 +510,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:28]
+   ╭─[no_misleading_character_class.tsx:1:26]
  1 │ var r = RegExp("\t\t\t👍[👍]")
    ·                          ──
    ╰────
@@ -524,14 +524,14 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:40]
+   ╭─[no_misleading_character_class.tsx:1:38]
  1 │ var r = new RegExp("\\u1234\\u5678👎[👍]")
    ·                                      ──
    ╰────
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:40]
+   ╭─[no_misleading_character_class.tsx:1:38]
  1 │ var r = new RegExp("\\u1234\\u5678👍[👍]")
    ·                                      ──
    ╰────
@@ -678,7 +678,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:26]
+   ╭─[no_misleading_character_class.tsx:1:24]
  1 │ var r = new RegExp("[👶🏻]", "")
    ·                        ─
    ╰────
@@ -706,14 +706,14 @@ source: crates/oxc_linter/src/tester.rs
   help: Use Unicode code point escapes (e.g., \u{1F3FB} for the light skin tone modifier) instead of emoji modifier sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:25]
+   ╭─[no_misleading_character_class.tsx:1:23]
  1 │ var r = RegExp(`            👍[👍]`)
    ·                             ─
    ╰────
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:28]
+   ╭─[no_misleading_character_class.tsx:1:26]
  1 │ var r = RegExp(`\t\t\t👍[👍]`)
    ·                          ──
    ╰────
@@ -727,7 +727,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:26]
+   ╭─[no_misleading_character_class.tsx:1:24]
  1 │ var r = new RegExp("[🇯🇵]", "")
    ·                       ─
    ╰────
@@ -741,7 +741,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:26]
+   ╭─[no_misleading_character_class.tsx:1:24]
  1 │ var r = new RegExp("[🇯🇵]", "i")
    ·                       ─
    ╰────
@@ -755,7 +755,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:26]
+   ╭─[no_misleading_character_class.tsx:1:24]
  1 │ var r = new RegExp('[🇯🇵]', `i`)
    ·                       ─
    ╰────
@@ -769,7 +769,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:26]
+   ╭─[no_misleading_character_class.tsx:1:24]
  1 │ var r = new RegExp("[🇯🇵]")
    ·                       ─
    ╰────
@@ -783,7 +783,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:26]
+   ╭─[no_misleading_character_class.tsx:1:24]
  1 │ var r = new RegExp("[🇯🇵]",)
    ·                       ─
    ╰────
@@ -797,7 +797,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:27]
+   ╭─[no_misleading_character_class.tsx:1:25]
  1 │ var r = new RegExp(("[🇯🇵]"))
    ·                        ─
    ╰────
@@ -811,7 +811,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:28]
+   ╭─[no_misleading_character_class.tsx:1:26]
  1 │ var r = new RegExp((("[🇯🇵]")))
    ·                         ─
    ╰────
@@ -825,7 +825,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:27]
+   ╭─[no_misleading_character_class.tsx:1:25]
  1 │ var r = new RegExp(("[🇯🇵]"),)
    ·                        ─
    ╰────
@@ -853,14 +853,14 @@ source: crates/oxc_linter/src/tester.rs
   help: Use Unicode code point escapes (e.g., \u{1F1EF} for the regional indicator symbol for 'J') instead of regional indicator symbol pairs in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:26]
+   ╭─[no_misleading_character_class.tsx:1:24]
  1 │ var r = new RegExp("[👨‍👩‍👦]", "")
    ·                        ─
    ╰────
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:33]
+   ╭─[no_misleading_character_class.tsx:1:27]
  1 │ var r = new RegExp("[👨‍👩‍👦]", "")
    ·                        ─
    ╰────
@@ -874,14 +874,14 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:29]
+   ╭─[no_misleading_character_class.tsx:1:25]
  1 │ var r = new RegExp("[👨‍👩‍👦]", "")
    ·                        ─
    ╰────
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:36]
+   ╭─[no_misleading_character_class.tsx:1:28]
  1 │ var r = new RegExp("[👨‍👩‍👦]", "")
    ·                        ─
    ╰────
@@ -895,7 +895,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:29]
+   ╭─[no_misleading_character_class.tsx:1:25]
  1 │ var r = new RegExp("[👨‍👩‍👦]", "u")
    ·                        ─
    ╰────
@@ -916,7 +916,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:35]
+   ╭─[no_misleading_character_class.tsx:1:29]
  1 │ var r = new RegExp("[👩‍👦][👩‍👦]", "u")
    ·                          ──
    ╰────
@@ -930,21 +930,21 @@ source: crates/oxc_linter/src/tester.rs
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:29]
+   ╭─[no_misleading_character_class.tsx:1:25]
  1 │ var r = new RegExp("[👨‍👩‍👦]foo[👨‍👩‍👦]", "u")
    ·                        ─
    ╰────
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:45]
+   ╭─[no_misleading_character_class.tsx:1:35]
  1 │ var r = new RegExp("[👨‍👩‍👦]foo[👨‍👩‍👦]", "u")
    ·                             ──
    ╰────
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:52]
+   ╭─[no_misleading_character_class.tsx:1:38]
  1 │ var r = new RegExp("[👨‍👩‍👦]foo[👨‍👩‍👦]", "u")
    ·                               ─
    ╰────
@@ -958,14 +958,14 @@ source: crates/oxc_linter/src/tester.rs
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:29]
+   ╭─[no_misleading_character_class.tsx:1:25]
  1 │ var r = new RegExp("[👨‍👩‍👦👩‍👦]", "u")
    ·                        ─
    ╰────
   help: Use Unicode code point escapes (e.g., \u{1F468}\u200D\u{1F469} for '👨‍👩') instead of zero-width joiner sequences in character classes.
 
   ⚠ eslint(no-misleading-character-class): Unexpected joined character sequence in character class.
-   ╭─[no_misleading_character_class.tsx:1:40]
+   ╭─[no_misleading_character_class.tsx:1:30]
  1 │ var r = new RegExp("[👨‍👩‍👦👩‍👦]", "u")
    ·                        ──
    ╰────
@@ -1021,7 +1021,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Add the Unicode flag 'u'.
 
   ⚠ eslint(no-misleading-character-class): Unexpected surrogate pair in character class.
-   ╭─[no_misleading_character_class.tsx:1:37]
+   ╭─[no_misleading_character_class.tsx:1:35]
  1 │ var r = new globalThis.RegExp("[🇯🇵]", "")
    ·                                  ─
    ╰────
@@ -1245,14 +1245,14 @@ source: crates/oxc_linter/src/tester.rs
   help: Replace the character with its normalized form (NFC) or use Unicode code point escapes instead of combining sequences.
 
   ⚠ eslint(no-misleading-character-class): Unexpected combining class in character class.
-   ╭─[no_misleading_character_class.tsx:1:9]
+   ╭─[no_misleading_character_class.tsx:1:5]
  1 │ /[नमस्ते]/
    ·     ─
    ╰────
   help: Replace the character with its normalized form (NFC) or use Unicode code point escapes instead of combining sequences.
 
   ⚠ eslint(no-misleading-character-class): Unexpected combining class in character class.
-   ╭─[no_misleading_character_class.tsx:1:15]
+   ╭─[no_misleading_character_class.tsx:1:7]
  1 │ /[नमस्ते]/
    ·      ─
    ╰────
