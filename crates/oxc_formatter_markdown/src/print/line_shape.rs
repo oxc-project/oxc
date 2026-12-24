@@ -13,7 +13,9 @@ use oxc_markdown_parser::{Constructs, ast::Inline, lexical};
 
 use crate::{context::Raw, options::ProseWrap};
 
-use super::{HTML_WHITESPACE, MarkdownFormatter, inline::print_code_span, is_split_whitespace};
+use super::{
+    HTML_WHITESPACE, MarkdownFormatter, inline::print_code_span, is_split_whitespace, mdx,
+};
 
 /// HTML whitespace: `\t\n\f\r` and space.
 /// Dialect line shapes (see AGENTS.md "Dialects"):
@@ -52,9 +54,10 @@ pub fn line_shape<'a>(
 /// (the fence is recomputed, so ```` ```x``` ```` prints as `` `x` ``,
 /// and next to stray backticks `` `x` `` as ```` ```x```` ````), the rest as in the source.
 ///
-/// A code span is the only inline whose printed form can open a block where its source does not (or the reverse),
-/// so this is the one substitution the source-based guards need.
-/// Should a second one ever be needed, run the guards over the collected `Parts` instead
+/// A code span and an MDX tag over several lines (a line of it could open a block, printed on one it does not)
+/// are the only inlines whose printed form can open a block where its source does not (or the reverse),
+/// so these are the substitutions the source-based guards need.
+/// Should a third one ever be needed, run the guards over the collected `Parts` instead
 /// (the printed text, as `pairing::consistent` already does) rather than splicing again here.
 pub struct PrintedLine<'a> {
     /// Source offset of the line's first byte.
@@ -110,14 +113,16 @@ pub fn printed_line_at<'a>(
     f: &MarkdownFormatter<'_, 'a>,
 ) -> PrintedLine<'a> {
     let node = &children[j];
-    let replace = match node {
+    let start = node.span().start;
+    let (start, replace) = match node {
         Inline::CodeSpan(code) => {
             let printed = print_code_span(code, f);
-            Some((printed.split('\n').next().unwrap_or(printed), code.span.end))
+            (start, Some((printed.split('\n').next().unwrap_or(printed), code.span.end)))
         }
-        _ => None,
+        Inline::MdxJsx(element) => mdx::joined_tag(&element.opening, f).unwrap_or((start, None)),
+        _ => (start, None),
     };
-    line_from(children, node.span().start, replace, f)
+    line_from(children, start, replace, f)
 }
 
 /// The source line starting at offset `start` (nodes after it on the line included),
@@ -161,12 +166,15 @@ pub fn line_prefix_opens_block(
         return false;
     }
     let constructs = f.context().constructs();
-    // A prefix that is exactly a leading liquid tag: the whitespace after it never breaks
+    // A prefix that is exactly a leading liquid tag, or MDX tags and expressions: the whitespace after it never breaks
     let glued_tag = |prefix: &str| {
         let tag = prefix.trim_end_matches(is_split_whitespace);
-        (tag.ends_with("%}") || tag.ends_with("}}"))
-            && lexical::line_start(constructs, tag, in_paragraph)
-                == Some(lexical::LineStart::Liquid)
+        (tag.ends_with('}') || (constructs.mdx_jsx_text && tag.ends_with('>')))
+            && match lexical::line_start(constructs, tag, in_paragraph) {
+                Some(lexical::LineStart::Liquid) => tag.ends_with("%}") || tag.ends_with("}}"),
+                Some(lexical::LineStart::MdxJsxOrExpression) => true,
+                _ => false,
+            }
     };
     let opaque = f.context().opaque_spans().borrow();
     text.match_indices(is_split_whitespace).any(|(at, _)| {
@@ -268,7 +276,13 @@ pub fn printed_line_opens_block<'a>(
 /// A bare `:::` run only closes, and a `|` row is inert without a table.
 pub fn line_opens_block(constructs: &Constructs, line: &str, in_paragraph: bool) -> bool {
     match lexical::line_start(constructs, line, in_paragraph) {
-        None | Some(lexical::LineStart::TableRow | lexical::LineStart::DirectiveCloser) => false,
+        None
+        | Some(
+            lexical::LineStart::TableRow
+            | lexical::LineStart::DirectiveCloser
+            // Only at the left edge, which the line does not say: `mdx::write_space_before_esm`
+            | lexical::LineStart::MdxEsm,
+        ) => false,
         Some(_) => true,
     }
 }
@@ -332,8 +346,11 @@ pub fn is_line_shape_start(constructs: &Constructs, line: &str) -> bool {
     (line.starts_with(":::")
         && lexical::line_start(constructs, line, false)
             != Some(lexical::LineStart::DirectiveOpener))
-        || line.starts_with("<<<")
-        || is_component_tag(line)
+        || if constructs.mdx_jsx_text {
+            mdx::is_leaf_directive(line)
+        } else {
+            line.starts_with("<<<") || is_component_tag(line)
+        }
 }
 
 fn is_component_tag(raw: &str) -> bool {

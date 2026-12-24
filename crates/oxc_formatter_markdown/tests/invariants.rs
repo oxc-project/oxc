@@ -12,8 +12,10 @@
 #![expect(clippy::print_stderr)] // the failure reports
 
 use oxc_allocator::Allocator;
-use oxc_formatter_core::{IndentWidth, LineWidth};
-use oxc_formatter_markdown::{MarkdownFormatOptions, ProseWrap, format, parse_for_format};
+use oxc_formatter_core::{IndentStyle, IndentWidth, LineWidth};
+use oxc_formatter_markdown::{
+    MarkdownFormatOptions, MarkdownVariant, ProseWrap, format, parse_for_format,
+};
 
 #[path = "fixtures/fingerprint.rs"]
 mod fingerprint;
@@ -163,6 +165,54 @@ const TOKENS: &[&str] = &[
     "2. ",
 ];
 
+/// What MDX has of its own.
+/// Of `TOKENS` it takes those without a brace or a `<`, which would be a syntax error in nearly every document.
+const MDX_TOKENS: &[&str] = &[
+    "\nimport a from 'a'\n\n",
+    "import ",
+    "\nexport const b = {\n\n  c: `\n\n# d`\n}\n",
+    "<B/>",
+    "\n<B />\n",
+    "<A>x</A>",
+    "<A>x y</A> ",
+    "\n<A>\n\nx\n\n</A>\n",
+    "\n<A>\n- x\n</A>\n",
+    "\n<A>\n",
+    "\n</A>\n",
+    "<li>a</li>\n<li>b</li>",
+    "<a b='&lt;\n   c \"' d:e>x</a>",
+    "<a\n  b={`\n    }`} {...c}\n/>",
+    "<a b={1} c='d' {...e} f>*y* z</a>",
+    "<></>",
+    "\n<A>{a}</A>{a}<B/> \n",
+    "\n> <A>\n> x\n> </A>\n",
+    "\\<",
+    "< ",
+    "{a}",
+    "\n{a}\n",
+    "{'}'}",
+    "{`}\n    b\n\tc`}",
+    "{\n\n   a\n}",
+    "\n   {a(\n     b,\n  c)}\n",
+    "\n> {a\n>    + b}\n",
+    "{a\n- b}",
+    "{/* }\n */}",
+    "{a  //  }\n}",
+    "\n{/* prettier-ignore */}\n",
+    "\\{",
+    "}",
+    ":a{b}",
+    "\n::a[b]{c=d}\n",
+    ":a{b='c\n   d'}",
+    "\n      ",
+    "\n    - a",
+    "\n     1. ",
+    "\n    # h\n",
+    "\n    ===\n",
+    "\n      | - | - |\n",
+    "\n    [^1]: n",
+];
+
 // The default corpus (seed 0, 3000 documents) fails exactly on these documents.
 // Any failure is a regression; a new known class goes here with its description.
 // Other seeds are close to 0 too; what remains there is a lazy line inside a liquid tag
@@ -187,8 +237,8 @@ impl Rng {
         lo + usize::try_from(n).unwrap()
     }
 
-    fn soup(&mut self, n: usize) -> String {
-        std::iter::repeat_with(|| TOKENS[self.int(0, TOKENS.len() - 1)]).take(n).collect()
+    fn soup(&mut self, tokens: &[&str], n: usize) -> String {
+        std::iter::repeat_with(|| tokens[self.int(0, tokens.len() - 1)]).take(n).collect()
     }
 }
 
@@ -197,10 +247,11 @@ fn format_source(source: &str, options: MarkdownFormatOptions) -> Option<String>
     Some(format(&allocator, source, options).ok()?.print().ok()?.into_code())
 }
 
-fn fingerprint_of(source: &str) -> String {
+/// `None`: a syntax error, which only MDX has.
+fn fingerprint_of(source: &str, variant: MarkdownVariant) -> Option<String> {
     let allocator = Allocator::default();
-    let parsed = parse_for_format(&allocator, source).expect("source should parse");
-    fingerprint::fingerprint(parsed.source, parsed.root)
+    let parsed = parse_for_format(&allocator, source, variant).ok()?;
+    Some(fingerprint::fingerprint(parsed.source, parsed.root))
 }
 
 fn first_difference<'a>(before: &'a str, after: &'a str) -> (&'a str, &'a str) {
@@ -221,6 +272,11 @@ fn first_difference<'a>(before: &'a str, after: &'a str) -> (&'a str, &'a str) {
 fn single_file() {
     let Ok(path) = std::env::var("MD_FUZZ_FILE") else { return };
     let source = std::fs::read_to_string(path).unwrap();
+    let variant = if std::env::var("MD_FUZZ_MDX").is_ok() {
+        MarkdownVariant::Mdx
+    } else {
+        MarkdownVariant::Markdown
+    };
     let env = |name: &str, default: u16| -> u16 {
         std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
     };
@@ -232,14 +288,15 @@ fn single_file() {
             prose_wrap,
             line_width,
             indent_width,
+            variant,
             ..MarkdownFormatOptions::default()
         };
         let once = format_source(&source, options).unwrap();
         let twice = format_source(&once, options).unwrap();
         eprintln!(
             "=== {prose_wrap:?}\n--- once\n{once}--- before\n{}--- after\n{}--- idempotent: {}",
-            fingerprint_of(&source),
-            fingerprint_of(&once),
+            fingerprint_of(&source, variant).unwrap(),
+            fingerprint_of(&once, variant).unwrap_or("syntax error".to_string()),
             once == twice
         );
     }
@@ -247,26 +304,46 @@ fn single_file() {
 
 #[test]
 fn fuzzed_invariants() {
+    fuzz(MarkdownVariant::Markdown, TOKENS);
+}
+
+#[test]
+fn fuzzed_mdx_invariants() {
+    let shared = TOKENS.iter().filter(|token| !token.contains(['<', '{', '}']));
+    let tokens: Vec<_> = shared.chain(MDX_TOKENS).copied().collect();
+    fuzz(MarkdownVariant::Mdx, &tokens);
+}
+
+fn fuzz(variant: MarkdownVariant, tokens: &[&str]) {
     let count: usize =
         std::env::var("MD_FUZZ_COUNT").ok().and_then(|v| v.parse().ok()).unwrap_or(3000);
     let seed: u32 = std::env::var("MD_FUZZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let use_tabs = std::env::var("MD_FUZZ_USE_TABS").is_ok();
     let mut rng = Rng(seed);
     let mut failures: Vec<((usize, ProseWrap), String)> = Vec::new();
+    let mut compared = 0;
     for i in 0..count {
-        let n = rng.int(2, 40);
-        let source = rng.soup(n).trim_end_matches('\n').to_string() + "\n";
+        // The longer an MDX document, the less likely it has no syntax error
+        let n = rng.int(2, if variant == MarkdownVariant::Mdx { 16 } else { 40 });
+        let source = rng.soup(tokens, n).trim_end_matches('\n').to_string() + "\n";
+        let Some(before) = fingerprint_of(&source, variant) else {
+            assert_eq!(variant, MarkdownVariant::Mdx, "Markdown has no syntax errors: {source:?}");
+            continue;
+        };
+        compared += 1;
         for prose_wrap in [ProseWrap::Preserve, ProseWrap::Always, ProseWrap::Never] {
             let options = MarkdownFormatOptions {
                 prose_wrap,
                 line_width: LineWidth::try_from(40).unwrap(),
+                indent_style: if use_tabs { IndentStyle::Tab } else { IndentStyle::Space },
+                variant,
                 ..MarkdownFormatOptions::default()
             };
             let Some(once) = format_source(&source, options) else {
                 failures.push(((i, prose_wrap), format!("format failed\n{source:?}")));
                 continue;
             };
-            let before = fingerprint_of(&source);
-            let after = fingerprint_of(&once);
+            let after = fingerprint_of(&once, variant).unwrap_or("syntax error".to_string());
             if before != after {
                 let (b, a) = first_difference(&before, &after);
                 failures.push((
@@ -298,6 +375,10 @@ fn fuzzed_invariants() {
             failures.len(),
             report.join("\n\n")
         );
+    }
+    if variant == MarkdownVariant::Mdx {
+        eprintln!("MDX: {compared} of {count} documents without a syntax error");
+        assert!(compared > count / 2, "too few documents are compared");
     }
     assert_eq!(failed, known, "failures on seed {seed} differ from the known ones");
 }

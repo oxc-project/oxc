@@ -6,11 +6,11 @@ use oxc_formatter_core::{
     spec::{FrontMatter, blank_front_matter, parse_front_matter},
     write, write_front_matter,
 };
-use oxc_markdown_parser::{Parser, Span, ast::Root};
+use oxc_markdown_parser::{Parser, ParserOptions, Span, ast::Root};
 
 use crate::{
     context::MarkdownFormatContext,
-    options::MarkdownFormatOptions,
+    options::{MarkdownFormatOptions, MarkdownVariant},
     print::{self, MarkdownFormatter},
 };
 
@@ -18,8 +18,7 @@ use crate::{
 ///
 /// # Errors
 /// Returns an [`OxcDiagnostic`] when the parser reports a diagnostic.
-/// CommonMark has no syntax errors, so markdown mode only fails on input-level limits;
-/// MDX mode (not wired yet) will add real syntax errors.
+/// CommonMark has no syntax errors, so only MDX fails on more than input-level limits.
 pub fn format<'a>(
     allocator: &'a Allocator,
     source_text: &'a str,
@@ -52,7 +51,7 @@ pub fn format_with_session<'a>(
         session.input_kind() == InputKind::PhysicalFile,
         "format_with_session is the physical-root entry; embedded inputs go through format_to_ir"
     );
-    let parsed = parse_for_format(session.allocator(), source_text)?;
+    let parsed = parse_for_format(session.allocator(), source_text, options.variant)?;
 
     let context = MarkdownFormatContext::new(options, parsed.source, parsed.blanks, false);
     // A root `Document` owns a fresh Tailwind class scope (a fenced code block's classes join it)
@@ -97,9 +96,10 @@ pub struct ParsedMarkdown<'a> {
 pub fn parse_for_format<'a>(
     allocator: &'a Allocator,
     source_text: &'a str,
+    variant: MarkdownVariant,
 ) -> Result<ParsedMarkdown<'a>, OxcDiagnostic> {
     let (has_bom, stripped) = oxc_formatter_core::spec::split_bom(source_text);
-    parse_root(allocator, stripped, has_bom).map_err(|mut err| {
+    parse_root(allocator, stripped, has_bom, variant).map_err(|mut err| {
         oxc_formatter_core::rebase_labels(&mut err.labels, source_text, stripped);
         err
     })
@@ -124,7 +124,7 @@ pub fn format_to_ir<'a>(
 ) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
     let allocator = session.allocator();
     // `FormatSession::dispatch` never hands a BOM-headed input to an embedded part
-    let parsed = parse_root(allocator, source_text, false)?;
+    let parsed = parse_root(allocator, source_text, false, options.variant)?;
     if parsed.front_matter.is_some() && !session.input_kind().owns_front_matter() {
         // A fragment (a JSDoc fence) never acquires file envelope semantics:
         // refuse the whole child instead of partially treating its head as front matter.
@@ -149,6 +149,7 @@ fn parse_root<'a>(
     allocator: &'a Allocator,
     source_text: &'a str,
     has_bom: bool,
+    variant: MarkdownVariant,
 ) -> Result<ParsedMarkdown<'a>, OxcDiagnostic> {
     // Normalize line endings BEFORE parsing:
     // the printer slices verbatim text from the source in many places (html, code, liquid, math),
@@ -168,7 +169,8 @@ fn parse_root<'a>(
         None => unblanked,
     };
 
-    let ret = Parser::new(allocator, source).parse();
+    let parser_options = ParserOptions { constructs: variant.constructs() };
+    let ret = Parser::with_options(allocator, source, parser_options).parse();
     if let Some(diagnostic) = ret.diagnostics.first() {
         return Err(OxcDiagnostic::error(format!("Syntax error: {diagnostic}"))
             .with_label(oxc_span::Span::new(diagnostic.span.start, diagnostic.span.end)));

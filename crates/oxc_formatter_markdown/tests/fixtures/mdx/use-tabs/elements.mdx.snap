@@ -1,0 +1,95 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<A>
+<B a="A long value, so that this tag goes over lines" c="A long value, so that this tag goes over lines">
+
+- item
+
+  text
+
+</B>
+</A>
+
+1. item
+
+   <A>
+   <B a={{
+		b: 1
+   }}>
+   text
+   </B>
+   </A>
+
+<Multi
+	a={{
+		b: `
+			c`
+	}}
+/>
+
+==================== Output ====================
+---------------------------------
+{ printWidth: 80, useTabs: true }
+---------------------------------
+<A>
+	<B
+		a="A long value, so that this tag goes over lines"
+		c="A long value, so that this tag goes over lines"
+	>
+		- item
+
+		  text
+	</B>
+</A>
+
+1. item
+
+   <A>
+   	<B a={{
+   	     b: 1
+   	}}>
+   		text
+   	</B>
+   </A>
+
+<Multi
+	a={{
+		b: `
+			c`
+	}}
+/>
+
+----------------------------------
+{ printWidth: 100, useTabs: true }
+----------------------------------
+<A>
+	<B
+		a="A long value, so that this tag goes over lines"
+		c="A long value, so that this tag goes over lines"
+	>
+		- item
+
+		  text
+	</B>
+</A>
+
+1. item
+
+   <A>
+   	<B a={{
+   	     b: 1
+   	}}>
+   		text
+   	</B>
+   </A>
+
+<Multi
+	a={{
+		b: `
+			c`
+	}}
+/>
+
+===================== End =====================

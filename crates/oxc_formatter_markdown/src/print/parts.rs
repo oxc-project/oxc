@@ -22,6 +22,8 @@ enum Atom<'a> {
     /// A line break inside a verbatim inline construct (HTML, liquid, code span):
     /// the next line resumes at the container's content column, the only indention the parser strips.
     VerbatimLine,
+    /// The same inside JavaScript that moves with its first line: the next line resumes at the current indention.
+    MovedLine,
 }
 
 impl<'a> Format<'a, MarkdownFormatContext<'a>> for Atom<'a> {
@@ -31,6 +33,7 @@ impl<'a> Format<'a, MarkdownFormatContext<'a>> for Atom<'a> {
             // Containers mark their content column as root; a list item's extra alignment
             // (checkbox, tab width) is not stripped by the parser and must not be printed here
             Atom::VerbatimLine => write!(f, dedent_to_root(&hard_line_break())),
+            Atom::MovedLine => write!(f, hard_line_break()),
         }
     }
 }
@@ -72,6 +75,9 @@ pub struct Parts<'a> {
     len: u32,
     /// The delimiter nodes, opaque text and link texts pushed, by printed offset (`pairing`).
     pub marks: Vec<Mark>,
+    /// Whether there is more than whitespace since the last kept break, wherever the lines wrap.
+    /// MDX tags and expressions do not count (`mdx/inline.rs` puts it back after one).
+    pub line_has_word: bool,
 }
 
 impl<'a> Item<'a> {
@@ -87,7 +93,13 @@ impl<'a> Item<'a> {
 
 impl<'a> Parts<'a> {
     pub fn new(allocator: &'a Allocator, source: &'a str) -> Self {
-        Self { items: ArenaVec::new_in(&allocator), source, len: 0, marks: Vec::new() }
+        Self {
+            items: ArenaVec::new_in(&allocator),
+            source,
+            len: 0,
+            marks: Vec::new(),
+            line_has_word: false,
+        }
     }
 
     pub fn len(&self) -> u32 {
@@ -108,6 +120,7 @@ impl<'a> Parts<'a> {
 
     /// Adjacent separators collapse to the strongest (a text edge next to a soft break).
     pub fn push_sep(&mut self, sep: Sep) {
+        self.line_has_word &= sep == Sep::Line;
         if let Some(Item::Sep(existing)) = self.items.last_mut() {
             *existing = (*existing).max(sep);
         } else {
@@ -117,6 +130,11 @@ impl<'a> Parts<'a> {
 
     fn push(&mut self, item: Item<'a>) {
         self.len += u32::try_from(item.flat().len()).unwrap_or(u32::MAX);
+        if !self.line_has_word
+            && let Item::Atom(Atom::Str(s)) = item
+        {
+            self.line_has_word = s.bytes().any(|b| !matches!(b, b' ' | b'\t'));
+        }
         // Words and the spaces between them as written print as one text
         if let Item::Atom(Atom::Str(s)) = item
             && let Some(Item::Atom(Atom::Str(last))) = self.items.last_mut()
@@ -175,6 +193,11 @@ impl<'a> Parts<'a> {
             }
             self.push_str(line);
         }
+    }
+
+    /// A line break inside of a node. `moves`: the next line resumes at the current indention, not at the container's.
+    pub fn push_line_break(&mut self, moves: bool) {
+        self.push_atom(if moves { Atom::MovedLine } else { Atom::VerbatimLine });
     }
 
     /// The content on one line (table cells): every separator is a space.

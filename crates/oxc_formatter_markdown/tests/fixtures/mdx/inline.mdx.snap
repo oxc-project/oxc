@@ -1,0 +1,140 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+## Title <Badge   text="new"/>
+
+# {title}
+
+Setext <B/>
+===
+
+| a | b |
+|--|--|
+| <A  b='1' /> | {x} |
+
+<Table>
+| a | b |
+|--|--|
+| 1 | 2 |
+</Table>
+
+**<A />** and _{x}_ and *a<B/>*
+
+<B> x </B> text
+
+Some text
+<a
+  href="x">link</a> more
+
+Use \<
+
+<Outer><Inner title="A title that is long enough" description="A description that is long enough" /></Outer>
+
+- item
+<Component title="A title that is long enough" description="A description that is long enough" />
+
+{a
+  && 1} and {b
+  && 2} and
+the rest
+
+      $$
+      a
+          $$
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+## Title <Badge text="new" />
+
+# {title}
+
+Setext <B />
+===
+
+| a           | b   |
+| ----------- | --- |
+| <A b="1" /> | {x} |
+
+<Table>
+  | a   | b   |
+  | --- | --- |
+  | 1   | 2   |
+</Table>
+
+**<A />** and _{x}_ and _a<B />_
+
+<B> x </B> text
+
+Some text
+<a href="x">link</a> more
+
+Use \<
+
+<Outer>
+  <Inner
+    title="A title that is long enough"
+    description="A description that is long enough"
+  />
+</Outer>
+
+- item
+<Component title="A title that is long enough" description="A description that is long enough" />
+
+{a
+  && 1} and {b
+  && 2} and
+the rest
+
+$$
+a
+$$
+
+-------------------
+{ printWidth: 100 }
+-------------------
+## Title <Badge text="new" />
+
+# {title}
+
+Setext <B />
+===
+
+| a           | b   |
+| ----------- | --- |
+| <A b="1" /> | {x} |
+
+<Table>
+  | a   | b   |
+  | --- | --- |
+  | 1   | 2   |
+</Table>
+
+**<A />** and _{x}_ and _a<B />_
+
+<B> x </B> text
+
+Some text
+<a href="x">link</a> more
+
+Use \<
+
+<Outer>
+  <Inner title="A title that is long enough" description="A description that is long enough" />
+</Outer>
+
+- item
+<Component title="A title that is long enough" description="A description that is long enough" />
+
+{a
+  && 1} and {b
+  && 2} and
+the rest
+
+$$
+a
+$$
+
+===================== End =====================

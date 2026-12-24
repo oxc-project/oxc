@@ -71,6 +71,23 @@ Known limits (not handled, by decision):
 - 4-space nested lists re-indented to 2 (`tabWidth: 4` keeps them)
 - Pandoc simple / grid tables, Python-Markdown admonitions without a blank line before them
 
+## MDX
+
+`MarkdownVariant::Mdx` reads MDX v3 (`Constructs::mdx()`), printed by `print/mdx/`.
+Prettier has v1 only, so the fixtures in `tests/fixtures/mdx/` are the reference for the MDX parts, and Markdown prints as in `.md`.
+
+The logic only MDX has lives there. The Markdown printer calls it by name (`mdx::double_gap`, `mdx::collect_element`); for `.md`, these calls change nothing, or the caller asks `is_mdx` first.
+Where only the grammar differs (no indented code, other line starts), the printer asks `context.constructs()`, not the variant.
+
+- Tags are printed from the AST; JavaScript (expressions, ESM) is as written
+- JSX is no container to the parser: an element's children are indented, but never `mark_as_root`.
+  They are not indented when one has to stay in the container's column (`needs_container_column`)
+- Siblings with an element or an expression keep having no blank line, one or more become one
+- An expression, or a tag with a value, over several lines is as written, and so are the lines of the paragraph it is in.
+  Its lines move with the first one, but for those that start inside a string or a template literal (`mdx/raw.rs`)
+- There is no indented code: where Markdown keeps a block-start-looking line with 4 spaces, MDX needs a `\`
+- What `import ` / `export ` starts at the left edge is ESM: a paragraph keeps a space before it
+
 ## Verification
 
 ```sh
@@ -86,4 +103,5 @@ node -e 'const p=require("./apps/oxfmt/node_modules/prettier");p.__debug.printTo
 ### Fuzzed invariants
 
 `tests/invariants.rs` formats a deterministic token-soup corpus (the parser repo's differential generator) under every `proseWrap` and checks the fingerprint (`tests/fixtures/fingerprint.rs`) and idempotency.
+It runs once for Markdown and once for MDX, whose documents with a syntax error are skipped.
 The default corpus must fail exactly on `KNOWN_FAILURES`, any other failure is a regression (see the file for the known classes and the `MD_FUZZ_*` knobs).

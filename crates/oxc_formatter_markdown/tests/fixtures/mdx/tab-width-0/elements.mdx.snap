@@ -1,0 +1,42 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+	{
+	foo
+}
+
+<Box>
+  export const x = 1
+
+  text
+</Box>
+
+==================== Output ====================
+-------------------------------
+{ printWidth: 80, tabWidth: 0 }
+-------------------------------
+{
+foo
+}
+
+<Box>
+ export const x = 1
+
+text
+</Box>
+
+--------------------------------
+{ printWidth: 100, tabWidth: 0 }
+--------------------------------
+{
+foo
+}
+
+<Box>
+ export const x = 1
+
+text
+</Box>
+
+===================== End =====================

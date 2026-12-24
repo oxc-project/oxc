@@ -1,0 +1,174 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+- item
+  <A>
+  text
+  </A>
+
+[^1]: note
+
+    <A>
+    text
+
+    - list
+    </A>
+
+<A>
+[^2]: definition
+
+after
+</A>
+
+- a
+<B>
+{b
+}
+</B>
+
+> quote
+
+{
+  after
+}
+
+    not code
+
+- one
+    - nested
+
+:::note
+<A>
+text
+</A>
+:::
+
+> [See <Card
+>  foo='x' />]
+
+[See <Card foo='x' />]: /url
+
+<Box>
+:::note
+{`first
+second`}
+:::
+</Box>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+- item
+  <A>
+    text
+  </A>
+
+[^1]: note
+
+    <A>
+      text
+
+      - list
+    </A>
+
+<A>
+[^2]: definition
+
+after
+</A>
+
+- a
+<B>
+  {b
+  }
+</B>
+
+> quote
+
+{
+  after
+}
+
+not code
+
+- one
+  - nested
+
+:::note
+<A>
+  text
+</A>
+:::
+
+> [See <Card
+>  foo='x' />]
+
+[See <Card foo='x' />]: /url
+
+<Box>
+  :::note
+  {`first
+    second`}
+  :::
+</Box>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+- item
+  <A>
+    text
+  </A>
+
+[^1]: note
+
+    <A>
+      text
+
+      - list
+    </A>
+
+<A>
+[^2]: definition
+
+after
+</A>
+
+- a
+<B>
+  {b
+  }
+</B>
+
+> quote
+
+{
+  after
+}
+
+not code
+
+- one
+  - nested
+
+:::note
+<A>
+  text
+</A>
+:::
+
+> [See <Card
+>  foo='x' />]
+
+[See <Card foo='x' />]: /url
+
+<Box>
+  :::note
+  {`first
+    second`}
+  :::
+</Box>
+
+===================== End =====================

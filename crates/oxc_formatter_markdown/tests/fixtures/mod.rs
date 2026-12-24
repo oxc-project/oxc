@@ -2,7 +2,7 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter_markdown::{
-    MarkdownFormatOptions, ProseWrap, QuoteStyle, format, parse_for_format,
+    MarkdownFormatOptions, MarkdownVariant, ProseWrap, QuoteStyle, format, parse_for_format,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 
@@ -31,6 +31,22 @@ impl FixtureFormatter for MarkdownHarness {
                     options.quote_style = if b { QuoteStyle::Single } else { QuoteStyle::Double };
                 }
             }
+            "jsxSingleQuote" => {
+                if let Some(b) = value.as_bool() {
+                    options.jsx_quote_style =
+                        if b { QuoteStyle::Single } else { QuoteStyle::Double };
+                }
+            }
+            "bracketSameLine" => {
+                if let Some(b) = value.as_bool() {
+                    options.bracket_same_line = b;
+                }
+            }
+            "singleAttributePerLine" => {
+                if let Some(b) = value.as_bool() {
+                    options.single_attribute_per_line = b;
+                }
+            }
             _ => return false,
         }
         true
@@ -38,17 +54,27 @@ impl FixtureFormatter for MarkdownHarness {
 
     fn format(
         source: &str,
-        _path: &Path,
+        path: &Path,
         options: &Self::Options,
     ) -> Result<String, Box<dyn std::error::Error>> {
         let allocator = Allocator::default();
-        Ok(format(&allocator, source, *options)?.print()?.into_code())
+        let options = MarkdownFormatOptions { variant: variant_of(path), ..*options };
+        Ok(format(&allocator, source, options)?.print()?.into_code())
     }
 
-    fn fingerprint(source: &str, _path: &Path, _options: &Self::Options) -> String {
+    fn fingerprint(source: &str, path: &Path, _options: &Self::Options) -> String {
         let allocator = Allocator::default();
-        let parsed = parse_for_format(&allocator, source).expect("source should parse");
+        let parsed =
+            parse_for_format(&allocator, source, variant_of(path)).expect("source should parse");
         fingerprint::fingerprint(parsed.source, parsed.root)
+    }
+}
+
+fn variant_of(path: &Path) -> MarkdownVariant {
+    if path.extension().is_some_and(|extension| extension == "mdx") {
+        MarkdownVariant::Mdx
+    } else {
+        MarkdownVariant::Markdown
     }
 }
 
