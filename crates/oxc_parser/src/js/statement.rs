@@ -150,6 +150,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         (directives, statements)
     }
 
+    /// Parse the statements of a function body which has no directives, up to its `}`.
+    pub(crate) fn parse_statement_list(&mut self) -> ArenaVec<'a, Statement<'a>> {
+        self.parse_braced_list_elements::<false, _>(|p| {
+            p.parse_statement_list_item(StatementContext::StatementList)
+        })
+    }
+
     /// Parse a statement in a statement list, and assign comments in and before it.
     #[expect(clippy::inline_always)]
     #[inline(always)]

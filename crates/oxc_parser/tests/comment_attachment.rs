@@ -176,6 +176,9 @@ fn comment_attachment() {
 
     cases.group("list_boundaries");
     cases.add("function f() { 'use strict'; // c\n}", SourceType::mjs());
+    cases.add("function f() { /* a */ x; /* b */ }", SourceType::mjs());
+    cases.add("function f() { /* a */ 'use strict'; /* b */ x; /* c */ }", SourceType::mjs());
+    cases.add("function f() { x; /* a */ 'not a directive'; /* b */ }", SourceType::mjs());
     cases.add("{ foo(); /* c */ }", SourceType::mjs());
     cases.add("function f() { return /* c */ (a); }", SourceType::mjs());
     cases.add("var x = /** @class */ (function () {})();", SourceType::mjs());

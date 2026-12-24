@@ -434,6 +434,25 @@ function f() { 'use strict'; // c
 // c -> Trailing Directive `'use strict';`
 
 === js ===
+function f() { /* a */ x; /* b */ }
+---
+/* a */ -> Leading ExpressionStatement `x;`
+/* b */ -> Trailing ExpressionStatement `x;`
+
+=== js ===
+function f() { /* a */ 'use strict'; /* b */ x; /* c */ }
+---
+/* a */ -> Leading Directive `'use strict';`
+/* b */ -> Leading ExpressionStatement `x;`
+/* c */ -> Trailing ExpressionStatement `x;`
+
+=== js ===
+function f() { x; /* a */ 'not a directive'; /* b */ }
+---
+/* a */ -> Leading ExpressionStatement `'not a directive';`
+/* b */ -> Trailing ExpressionStatement `'not a directive';`
+
+=== js ===
 { foo(); /* c */ }
 ---
 /* c */ -> Trailing ExpressionStatement `foo();`

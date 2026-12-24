@@ -113,10 +113,22 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline(always)]
     pub(crate) fn parse_braced_list<const SKIP_SEMICOLONS: bool, T: ListElement<'a>>(
         &mut self,
-        mut parse_element: impl FnMut(&mut Self) -> T,
+        parse_element: impl FnMut(&mut Self) -> T,
     ) -> ArenaVec<'a, T> {
         let opening_span = self.cur_token().span();
         self.expect(Kind::LCurly);
+        let list = self.parse_braced_list_elements::<SKIP_SEMICOLONS, T>(parse_element);
+        self.expect_closing(Kind::RCurly, opening_span);
+        list
+    }
+
+    /// Parse the elements of [`Self::parse_braced_list`], up to the closing `}`.
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub(crate) fn parse_braced_list_elements<const SKIP_SEMICOLONS: bool, T: ListElement<'a>>(
+        &mut self,
+        mut parse_element: impl FnMut(&mut Self) -> T,
+    ) -> ArenaVec<'a, T> {
         let mut list_comments = self.start_list_comments();
         let list = self.collect_list(|p| {
             loop {
@@ -136,7 +148,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
         });
         self.attach_comments_after_last(&list, Kind::RCurly);
-        self.expect_closing(Kind::RCurly, opening_span);
         list
     }
 
