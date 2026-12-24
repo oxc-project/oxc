@@ -34,7 +34,8 @@ console.log(code);
 
 To preserve comments, enable `experimentalComments` when parsing. The printer uses the
 `comment` groups on the nodes, so moving a statement also moves its attached comments.
-The parser's separate `comments` array is not needed.
+Pass the original `sourceText` to preserve line breaks around block comments. Without it,
+the printer still emits the comments and chooses spacing from their placement.
 
 ```js
 const { program } = parseSync("input.js", "// answer\nconst answer=6*7", {
@@ -131,7 +132,7 @@ an empty `mappings` string.
 | `ts`                  | `boolean` | `false` | Select the printer that supports TypeScript nodes                |
 | `sourcemap`           | `boolean` | `false` | Return a Source Map v3 object in `map`                           |
 | `sourceFilename`      | `string`  | `""`    | Original source filename recorded in the source map              |
-| `sourceText`          | `string`  | -       | Original text required for source-map mappings and content       |
+| `sourceText`          | `string`  | -       | Original text for comment layout, required for source maps       |
 
 ## Why pure JavaScript?
 

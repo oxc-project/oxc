@@ -3,6 +3,7 @@
 import { printIdentifier } from "./identifier.ts";
 import {
   containsLineBreak,
+  hasPending,
   printAfterToken,
   splitComments,
   printLeading,
@@ -1038,8 +1039,7 @@ function printTSMappedType(node: ESTree.TSMappedType, state: State): void {
 
   if (tail?.length) {
     write(state, ";", CAT_OTHER);
-    if (tail[0].precededByNewline) printDangling(tail, state);
-    else printTrailing(tail, state);
+    printAfterToken(tail, state);
   }
   write(state, endsWithLine(tail) ? "}" : " }", CAT_OTHER);
 }
@@ -1604,7 +1604,7 @@ export function printTSPostfixOperand(
   const { expression } = node;
   const wrap =
     node.comment?.dangling.some(containsLineBreak)
-    || expression.comment?.leading.length
+    || hasPending(expression.comment?.leading, state)
     || expression.comment?.trailing.some(containsLineBreak);
   if (wrap) write(state, "(", CAT_OTHER);
   printExpression(expression, state, wrap ? PREC_LOWEST : precedence, ctx);

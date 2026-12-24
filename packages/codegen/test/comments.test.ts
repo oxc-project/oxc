@@ -30,6 +30,9 @@ describe("comment conformance", () => {
     "let obj = { /* p */ a: 1, // t\n b: /* v */ 2 };",
     "/* #__PURE__ */ foo(); const x = /* @__PURE__ */ new A();",
     "/*#__NO_SIDE_EFFECTS__*/function f() {}",
+    "{ /* @__PURE__ */ (function() {})(); }",
+    "const x = /* before */ /*#__PURE__*/ /* after */ f();",
+    "const x =\r\n /* one */\u2028 /* two */\n f();",
     "class C { /* foo */ x = 1; // y\n m() { /* inner */ } }",
     'import { /* hi */ x, y } from "foo";',
     "let x = a /* first */ + /* second */ b;",
@@ -173,4 +176,14 @@ test("prints nested comments once when a new root omits comment metadata", () =>
   });
   delete program.comment;
   expect(printSync(program).code).toBe("const a = [\n\t/* one */ 1,\n\t2,\n\t3\n];\n");
+});
+
+test("prints attached comments without source text and uses it for block comment layout", () => {
+  const sourceText = "const x =\n  /* before */\n  /*#__PURE__*/ f();";
+  const { program } = parseSync("input.js", sourceText, { experimentalComments: true });
+  expect(printSync(program).code).toBe("const x = /* before */ /*#__PURE__*/ f();\n");
+  expect(printSync(program, { sourceText }).code).toBe(
+    "const x = \n/* before */\n/*#__PURE__*/ f();\n",
+  );
+  expect(printSync(program).code).toBe("const x = /* before */ /*#__PURE__*/ f();\n");
 });

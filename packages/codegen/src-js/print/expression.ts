@@ -125,21 +125,24 @@ export function printExpression(
   let wrapAnnotation = false;
   if (node.comment) {
     if (isNoInline(node.comment.leading)) printNoInline(node.comment.leading, state);
-    if (
-      node.comment.annotation.length
-      && (node.type === "CallExpression" || node.type === "NewExpression")
-    ) {
-      wrapAnnotation =
-        precedence >= PREC_POSTFIX || node.comment.annotation.some(containsLineBreak);
+    const annotations = state.annotatedGroups?.get(node.comment.leading)?.annotations;
+    if (annotations && (node.type === "CallExpression" || node.type === "NewExpression")) {
+      wrapAnnotation = precedence >= PREC_POSTFIX || annotations.some(containsLineBreak);
       if (wrapAnnotation) {
         if (state.restrictedStart !== state.spilledOutputLength + state.output.length) {
           printBefore(node.comment.leading, state);
         }
         write(state, "(", CAT_OTHER);
       }
-      if (node.type === "CallExpression") markMapStart(state, node.start, node.end, node);
     }
-    printLeading(node.comment, state);
+    // Rust maps a pure call at the start of the annotation, or just inside
+    // the opening paren when the call needs wrapping.
+    if (!wrapAnnotation) printLeading(node.comment, state);
+    if (annotations && node.type === "CallExpression") {
+      markMapStart(state, node.start, node.end, node);
+    }
+    if (wrapAnnotation) printLeading(node.comment, state);
+    if (annotations) printAnnotation(annotations, state);
   }
   // Arms are ordered roughly in order of most common nodes.
   // V8 turns this into (essentially) as chain of `if ... else if ... else if...`,
@@ -250,7 +253,10 @@ export function printExpression(
       const { expression } = node;
       const inner = withoutParens(expression);
       if (inner.type === "FunctionExpression" || inner.type === "ArrowFunctionExpression") {
-        if (inner.comment) printAnnotation(inner.comment, state);
+        if (inner.comment) {
+          const annotations = state.annotatedGroups?.get(inner.comment.leading)?.annotations;
+          if (annotations) printAnnotation(annotations, state);
+        }
         write(state, "(", CAT_OTHER);
         printExpression(inner, state, PREC_LOWEST, CTX_NONE);
         write(state, ")", CAT_CLOSE_BRACKET);
@@ -490,7 +496,7 @@ function printArguments(
     || (node.comment !== undefined
       && args.some(
         (arg, i) =>
-          (arg.comment?.leading.length && !isNoInline(arg.comment.leading))
+          (hasPending(arg.comment?.leading, state) && !isNoInline(arg.comment?.leading))
           || (arg.comment?.trailing.length && !nextCallAnnotation(args, i)),
       ));
   if (multiline) {

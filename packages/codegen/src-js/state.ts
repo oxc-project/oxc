@@ -62,6 +62,10 @@ export class State {
   declare restrictedStart: number;
   declare printedComments: Set<NodeComment[]> | null;
   declare pendingComments: Set<NodeComment[]> | null;
+  declare annotatedGroups: Map<
+    NodeComment[],
+    { leading: NodeComment[]; annotations: NodeComment[] }
+  > | null;
 
   // Current output.
   // A string which is appended to as the printing process proceeds.
@@ -118,11 +122,12 @@ export class State {
   declare mapPositionsLen: number;
   declare mapNames: (number | string)[] | null;
 
-  // Original source text, used to preserve names in source maps when the caller provides it.
+  // Original source text for comment layout and source map names.
   declare sourceText: string | null;
 
   constructor(options: Options) {
     this.pendingComments = null;
+    this.annotatedGroups = null;
     this.printedComments = null;
     this.output = "";
     this.outputChunks = null;
@@ -180,7 +185,7 @@ export class State {
     // `writeWithMap*` functions record the output offset and original position of every mapped node,
     // and `generateSourceMap` encodes them in one pass at the end
     if (options.sourcemap !== true) {
-      this.sourceText = null;
+      this.sourceText = options.sourceText ?? null;
       this.mapPositions = null;
       this.mapNames = null;
     } else {

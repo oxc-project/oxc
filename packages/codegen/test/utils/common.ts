@@ -136,7 +136,7 @@ export function checkFixture(
     // rather than a printer one, and saying so is more use than a diff of printed output.
     expect(errors, "Rust parsed this fixture cleanly but `oxc-parser` did not").toEqual([]);
 
-    const { code: actual } = printSync(program, { ts, jsx });
+    const { code: actual } = printSync(program, { ts, jsx, sourceText });
     expect(actual, `preserveParens: ${preserveParens}`).toBe(expected.code);
 
     // Source maps use the maps-enabled build, which is compiled separately from the normal printer.

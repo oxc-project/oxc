@@ -64,6 +64,9 @@ The conformance suites check this on every fixture. It is what makes the two pri
 Comments are opt-in through the parser's `experimentalComments` option. The printer tracks
 unprinted comment groups for the duration of one print. This lets an enclosing list handle
 punctuation before a trailing line comment and allows the same AST to be printed again.
+The printer separates pure and no-side-effects annotations from other leading comments so
+they stay next to their target. When `sourceText` is available, comment offsets let the printer
+check the surrounding whitespace for line breaks.
 ESTree represents array holes as `null` and parameter lists as arrays. Comments attached
 to those constructs in Rust belong to the enclosing ESTree node, so their exact position
 can differ. Any groups left over after printing normalized syntax are emitted at the end in

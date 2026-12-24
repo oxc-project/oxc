@@ -49,7 +49,8 @@ export interface Options {
   sourcemap?: boolean;
 
   /**
-   * Original source text. Required when `sourcemap` is `true`.
+   * Original source text. Used to preserve line breaks around comments.
+   * Required when `sourcemap` is `true`.
    */
   sourceText?: string;
 

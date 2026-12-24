@@ -2,6 +2,7 @@
 // Port of `gen.rs` JSX section.
 
 import {
+  startsOnNewLine,
   printExpressionComments,
   printBefore,
   endsWithLine,
@@ -325,6 +326,6 @@ function printJSXExpression(node: ESTree.Expression, state: State): void {
 }
 
 function printJSXSeparator(comments: ESTree.Comments, state: State): void {
-  if (!comments.dangling[0].precededByNewline) writeNoLast(state, " ");
+  if (!startsOnNewLine(comments.dangling[0], state)) writeNoLast(state, " ");
   printBefore(comments.dangling, state);
 }

@@ -22,10 +22,16 @@ export function collectComments(node: Node, state: State): void {
   while (stack.length > 0) {
     const current = stack.pop()!;
     if (current.comment) {
-      const { leading, trailing, annotation, dangling } = current.comment;
-      if (leading.length) pending.add(leading);
+      const { leading, trailing, dangling } = current.comment;
+      if (leading.length) {
+        const groups = splitAnnotations(current, leading);
+        if (groups) {
+          (state.annotatedGroups ??= new Map()).set(leading, groups);
+          if (groups.leading.length) pending.add(groups.leading);
+          pending.add(groups.annotations);
+        } else pending.add(leading);
+      }
       if (trailing.length) pending.add(trailing);
-      if (annotation.length) pending.add(annotation);
       if (dangling.length) pending.add(dangling);
     }
     for (const key of Object.keys(current)) {
@@ -38,6 +44,38 @@ export function collectComments(node: Node, state: State): void {
       }
     }
   }
+}
+
+// A parent may print a child's leading comments before opening parentheses.
+// Keep annotations with their target, without changing the caller's AST.
+function splitAnnotations(
+  node: Node,
+  comments: Group,
+): { leading: Group; annotations: Group } | undefined {
+  let marker;
+  switch (node.type) {
+    case "CallExpression":
+    case "NewExpression":
+      marker = /^\s*[@#]__PURE__/u;
+      break;
+    case "FunctionExpression":
+    case "ArrowFunctionExpression":
+    case "FunctionDeclaration":
+      marker = /^\s*[@#]__NO_SIDE_EFFECTS__/u;
+      break;
+    default:
+      return;
+  }
+  const first = comments.findIndex((comment) => marker.test(comment.value));
+  if (first < 0) return;
+  const leading = comments.slice(0, first);
+  const annotations = [comments[first]];
+  for (let i = first + 1; i < comments.length; i++) {
+    const comment = comments[i];
+    if (marker.test(comment.value)) annotations.push(comment);
+    else leading.push(comment);
+  }
+  return { leading, annotations };
 }
 
 // Keep comments even on children omitted by a shorthand or another ESTree normalization.
@@ -55,7 +93,10 @@ export function printRemainingComments(state: State): void {
 
 function take(group: Group | undefined, state: State): Group | undefined {
   if (!group?.length) return;
-  if (state.pendingComments) return state.pendingComments.delete(group) ? group : undefined;
+  if (state.pendingComments) {
+    const pending = state.annotatedGroups?.get(group)?.leading ?? group;
+    return state.pendingComments.delete(pending) ? pending : undefined;
+  }
   // A hand-built root can omit `comment` even when some descendants have it.
   const printed = (state.printedComments ??= new Set<Group>());
   if (printed.has(group)) return;
@@ -124,12 +165,29 @@ export function containsLineBreak(comment: NodeComment): boolean {
   return comment.type === "Line" || LINE_BREAK.test(comment.value);
 }
 
-function breaksAfter(comment: NodeComment): boolean {
-  return comment.type === "Line" || comment.followedByNewline;
+// Offsets are UTF-16 indices into the original source. Only inspect whitespace
+// immediately adjacent to this comment, so neighboring comments stay independent.
+function adjacentLineBreak(source: string | null, index: number, step: number): boolean {
+  if (!source) return false;
+  for (; index >= 0 && index < source.length; index += step) {
+    const char = source.charCodeAt(index);
+    if (char === 32 || char === 9) continue;
+    if (char === 10 || char === 13 || char === 0x2028 || char === 0x2029) return true;
+    if (!/\s/u.test(source[index])) return false;
+  }
+  return false;
 }
 
-function breaksBefore(comment: NodeComment): boolean {
-  return comment.precededByNewline || /^!|@license|@preserve/u.test(comment.value);
+export function startsOnNewLine(comment: NodeComment, state: State): boolean {
+  return adjacentLineBreak(state.sourceText, comment.start - 1, -1);
+}
+
+function breaksAfter(comment: NodeComment, state: State): boolean {
+  return comment.type === "Line" || adjacentLineBreak(state.sourceText, comment.end, 1);
+}
+
+function breaksBefore(comment: NodeComment, state: State): boolean {
+  return startsOnNewLine(comment, state) || /^!|@license|@preserve/u.test(comment.value);
 }
 
 function printGroup(group: Group, state: State): boolean {
@@ -137,7 +195,7 @@ function printGroup(group: Group, state: State): boolean {
   for (let i = 0; i < group.length; i++) {
     const comment = group[i];
     const more = i + 1 < group.length;
-    const newline = breaksAfter(comment) || (more && breaksBefore(group[i + 1]));
+    const newline = breaksAfter(comment, state) || (more && breaksBefore(group[i + 1], state));
     printComment(comment, state, newline, midLine);
     midLine = !newline;
     if (!more) return newline;
@@ -167,32 +225,39 @@ export function printStatementLeading(
     if (dangling) leading = leading ? leading.concat(dangling) : dangling;
   }
   if (leading) {
-    if (state.pendingIndentAsSpace && (leading[0].precededByNewline || leading.some(breaksAfter))) {
+    if (
+      state.pendingIndentAsSpace
+      && (startsOnNewLine(leading[0], state)
+        || leading.some((comment) => breaksAfter(comment, state)))
+    ) {
       state.pendingIndentAsSpace = false;
       write(state, "\n", CAT_OTHER);
     }
     printIndent(state);
     state.pendingIndentAsSpace = !printGroup(leading, state);
   }
-  printStandalone(comments.annotation, state);
+  printStandalone(state.annotatedGroups?.get(comments.leading)?.annotations, state);
 }
 
 export function hasPending(group: Group | undefined, state: State): boolean {
   return (
     !!group?.length
     && (state.pendingComments
-      ? state.pendingComments.has(group)
+      ? state.pendingComments.has(state.annotatedGroups?.get(group)?.leading ?? group)
       : !state.printedComments?.has(group))
   );
 }
 
-function startsNewLine(group: Group): boolean {
-  if (group[0].precededByNewline) return true;
+function startsNewLine(group: Group, state: State): boolean {
+  if (startsOnNewLine(group[0], state)) return true;
   let onlyKeys = true;
   for (let i = 0; i < group.length; i++) {
     const comment = group[i];
     if (onlyKeys && !/^\s*[@#]__KEY__\s*$/u.test(comment.value)) onlyKeys = false;
-    if (breaksAfter(comment) || (i + 1 < group.length && breaksBefore(group[i + 1]))) {
+    if (
+      breaksAfter(comment, state)
+      || (i + 1 < group.length && breaksBefore(group[i + 1], state))
+    ) {
       return !onlyKeys;
     }
   }
@@ -218,7 +283,7 @@ function printInlineGroup(
   indentAfter = true,
 ): void {
   protectRestrictedArgument(state);
-  if (!lineStart && startsNewLine(group)) {
+  if (!lineStart && startsNewLine(group, state)) {
     write(state, "\n", CAT_OTHER);
     printIndent(state);
   } else if (space) write(state, " ", CAT_OTHER);
@@ -253,14 +318,16 @@ export function printExpressionComments(
   else if (space) write(state, " ", CAT_OTHER);
 }
 
-export function printAnnotation(comments: Comments, state: State): void {
-  const annotation = take(comments.annotation, state);
+export function printAnnotation(group: Group, state: State): void {
+  const annotation = take(group, state);
   if (!annotation) return;
+  const { last } = state;
   if (annotation.some(containsLineBreak)) protectRestrictedArgument(state);
   for (const comment of annotation) {
     printComment(comment, state, false);
     if (comment.type !== "Line") write(state, " ", CAT_OTHER);
   }
+  if (last >= CAT_START_OF_DEFAULT_EXPORT && last <= CAT_START_OF_ARROW_EXPR) state.last = last;
 }
 
 export function printLeading(
@@ -272,7 +339,6 @@ export function printLeading(
   const { last } = state;
   const leading = take(comments.leading, state);
   if (leading) printInlineGroup(leading, state, lineStart, false, indentAfter);
-  printAnnotation(comments, state);
   // Comments aren't the first token of a statement, arrow body or default export.
   if (last >= CAT_START_OF_DEFAULT_EXPORT && last <= CAT_START_OF_ARROW_EXPR) state.last = last;
 }
@@ -282,7 +348,7 @@ export function endsWithLine(group: Group | undefined): boolean {
 }
 
 export function printAfterToken(group: Group, state: State): void {
-  if (group[0]?.precededByNewline) printDangling(group, state);
+  if (group.length && startsOnNewLine(group[0], state)) printDangling(group, state);
   else printTrailing(group, state);
 }
 
@@ -307,7 +373,8 @@ export function printDangling(
 ): void {
   const dangling = take(group, state);
   if (!dangling) return;
-  const multiline = dangling[0].precededByNewline || dangling.some(breaksAfter);
+  const multiline =
+    startsOnNewLine(dangling[0], state) || dangling.some((comment) => breaksAfter(comment, state));
   if (multiline) {
     write(state, "\n", CAT_OTHER);
     if (block) state.indentLevel++;
