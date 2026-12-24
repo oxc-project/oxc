@@ -367,6 +367,8 @@ impl<'a> PeepholeOptimizations {
                     || len == pending.len()
                     || symbols.seen_references.has_bit(owner.index())
                     || symbols.is_implicitly_observable(owner)
+                    || (!ctx.current_scope_flags().is_strict_mode()
+                        && Self::has_sloppy_alias_hazard(owner, ctx))
                     || scoping.symbol_scope_id(owner) != body
                     || !scoping.symbol_redeclarations(owner).is_empty()
                 {
