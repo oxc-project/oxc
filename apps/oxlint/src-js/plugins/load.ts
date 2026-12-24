@@ -115,6 +115,9 @@ interface PluginDetails {
   offset: number;
   // Names of rules within this plugin, in same order as in `registeredRules`
   ruleNames: string[];
+  // Normalized `meta.name` of the plugin, or `null` if it does not define one.
+  // With an alias, this can differ from `name`. Disable directives can use either name.
+  metaName: string | null;
 }
 
 /**
@@ -165,6 +168,7 @@ export function registerPlugin(
   // TODO: Use a validation library to assert the shape of the plugin, and of rules
 
   pluginName = getPluginName(plugin, pluginName, pluginNameIsAlias);
+  const metaName = pluginNameIsAlias ? getPluginMetaName(plugin) : null;
 
   // Switch to requested workspace.
   // In CLI, `workspaceUri` is `null`, and there's only 1 workspace, so no need to switch.
@@ -325,7 +329,20 @@ export function registerPlugin(
 
   registeredPluginNames.add(pluginName);
 
-  return { name: pluginName, offset, ruleNames };
+  return { name: pluginName, offset, ruleNames, metaName };
+}
+
+/**
+ * Get the normalized name that a plugin defines in `meta.name`.
+ *
+ * @param plugin - Plugin object
+ * @returns Normalized plugin name, or `null` if `plugin.meta.name` is not a non-empty string
+ */
+function getPluginMetaName(plugin: Plugin): string | null {
+  const pluginMetaName = plugin.meta?.name;
+  if (typeof pluginMetaName !== "string") return null;
+  const normalized = normalizePluginName(pluginMetaName);
+  return normalized.length === 0 ? null : normalized;
 }
 
 /**

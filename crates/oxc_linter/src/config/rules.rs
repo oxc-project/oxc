@@ -39,6 +39,10 @@ pub enum OverrideRulesError {
         plugin_name: String,
         /// The missing rule name
         rule_name: String,
+        /// The `(alias, canonical_name)` of a JS plugin that has the rule and whose own name
+        /// matches `plugin_name`. For example, `("vuejs", "vue")` for `vue/no-v-html` if
+        /// `eslint-plugin-vue` is loaded as `vuejs`.
+        alias: Option<(String, String)>,
     },
     /// Error looking up an external rule
     ExternalRuleLookup(ExternalRuleLookupError),
@@ -54,8 +58,15 @@ pub enum OverrideRulesError {
 impl fmt::Display for OverrideRulesError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            OverrideRulesError::RuleNotFound { plugin_name, rule_name } => {
-                write!(f, "Rule '{rule_name}' not found in plugin '{plugin_name}'")
+            OverrideRulesError::RuleNotFound { plugin_name, rule_name, alias } => {
+                write!(f, "Rule '{rule_name}' not found in plugin '{plugin_name}'")?;
+                if let Some((alias, js_plugin_name)) = alias {
+                    write!(
+                        f,
+                        ". Did you mean '{alias}/{rule_name}'? The JS plugin '{js_plugin_name}' is loaded under the alias '{alias}'."
+                    )?;
+                }
+                Ok(())
             }
             OverrideRulesError::ExternalRuleLookup(e) => write!(f, "{e}"),
             OverrideRulesError::RuleConfiguration { rule_name, message } => {
@@ -242,9 +253,20 @@ impl OxlintRules {
                         // is disabled. Preserve the historical behavior of ignoring it rather than
                         // treating the config as invalid.
                     } else {
+                        let (rule_name, alias) = if let Some(found) =
+                            external_plugin_store.find_alias_of_rule(plugin_name, rule_name)
+                        {
+                            (
+                                found.rule_name.into_owned(),
+                                Some((found.alias.to_string(), found.canonical_name.to_string())),
+                            )
+                        } else {
+                            (rule_name.to_string(), None)
+                        };
                         errors.push(OverrideRulesError::RuleNotFound {
                             plugin_name: plugin_name.to_string(),
-                            rule_name: rule_name.to_string(),
+                            rule_name,
+                            alias,
                         });
                     }
                 } else {
@@ -265,7 +287,21 @@ impl OxlintRules {
                                     .or_insert((options_id, severity));
                             }
                             Err(e) => {
-                                let error = OverrideRulesError::ExternalRuleLookup(e);
+                                // If the plugin is loaded under an alias, suggest the alias.
+                                let error = if let Some(found) =
+                                    external_plugin_store.find_alias_of_rule(plugin_name, rule_name)
+                                {
+                                    OverrideRulesError::RuleNotFound {
+                                        plugin_name: found.canonical_name.to_string(),
+                                        rule_name: found.rule_name.into_owned(),
+                                        alias: Some((
+                                            found.alias.to_string(),
+                                            found.canonical_name.to_string(),
+                                        )),
+                                    }
+                                } else {
+                                    OverrideRulesError::ExternalRuleLookup(e)
+                                };
                                 if !errors.contains(&error) {
                                     errors.push(error);
                                 }
@@ -725,22 +761,24 @@ pub fn normalize_rule_name(name: &str) -> String {
     if plugin_name == "eslint" { rule_name } else { format!("{plugin_name}/{rule_name}") }
 }
 
-pub(super) fn unalias_plugin_name(plugin_name: &str, rule_name: &str) -> (String, String) {
+pub fn unalias_plugin_prefix(plugin_name: &str) -> Cow<'_, str> {
     let normalized = super::plugins::normalize_plugin_name(plugin_name);
-    let plugin_name = match normalized.as_ref() {
+    match normalized.as_ref() {
         // e.g. "@next/google-font-display", "@next/next/google-font-display"
-        "@next" | "@next/next" => "nextjs".to_string(),
+        "@next" | "@next/next" => Cow::Borrowed("nextjs"),
         plugin_name => match LintPlugins::try_from(plugin_name) {
-            Ok(LintPlugins::ESLINT) => "eslint".to_string(),
+            Ok(LintPlugins::ESLINT) => Cow::Borrowed("eslint"),
             Ok(plugin) => {
-                let plugin_name: &str = plugin.into();
-                plugin_name.cow_replace('-', "_").into_owned()
+                let plugin_name: &'static str = plugin.into();
+                plugin_name.cow_replace('-', "_")
             }
-            Err(()) => normalized.into_owned(),
+            Err(()) => normalized,
         },
-    };
+    }
+}
 
-    (plugin_name, rule_name.to_string())
+pub(super) fn unalias_plugin_name(plugin_name: &str, rule_name: &str) -> (String, String) {
+    (unalias_plugin_prefix(plugin_name).into_owned(), rule_name.to_string())
 }
 
 fn parse_rule_value(
@@ -1120,6 +1158,7 @@ mod test {
         store.register_plugin(
             PathBuf::from("path/to/custom-plugin"),
             "custom".to_string(),
+            None,
             0,
             vec!["my-rule".to_string()],
         );
@@ -1323,6 +1362,82 @@ mod test {
         assert!(
             builtin_rules.iter().any(|(r, _)| r.name() == "forbid-dom-props"),
             "forbid-dom-props should be in the rule set"
+        );
+    }
+
+    #[test]
+    fn test_override_rules_suggests_aliased_js_plugin() {
+        let mut store = ExternalPluginStore::new(true);
+        store.register_plugin(
+            PathBuf::from("path/to/vue"),
+            "vuejs".to_string(),
+            Some("vue".to_string()),
+            0,
+            vec!["no-v-html".to_string()],
+        );
+        store.register_plugin(
+            PathBuf::from("path/to/ts"),
+            "ts-eslint".to_string(),
+            Some("@typescript-eslint".to_string()),
+            1,
+            vec!["naming-convention".to_string()],
+        );
+        store.register_plugin(
+            PathBuf::from("path/to/a11y"),
+            "a11y-js".to_string(),
+            Some("jsx-a11y".to_string()),
+            2,
+            vec!["custom-a11y".to_string()],
+        );
+        store.register_plugin(
+            PathBuf::from("path/to/foo"),
+            "foo".to_string(),
+            None,
+            3,
+            vec!["existing-rule".to_string()],
+        );
+        store.register_plugin(
+            PathBuf::from("path/to/foo-v2"),
+            "foojs".to_string(),
+            Some("foo".to_string()),
+            4,
+            vec!["my-rule".to_string()],
+        );
+        store.register_plugin(
+            PathBuf::from("path/to/eslint-react"),
+            "react-x".to_string(),
+            Some("@eslint-react".to_string()),
+            5,
+            vec!["dom/no-missing-button-type".to_string()],
+        );
+
+        let rules_config = OxlintRules::deserialize(&json!({
+            "vue/no-v-html": "error",
+            "@typescript-eslint/naming-convention": "error",
+            "jsx-a11y/custom-a11y": "error",
+            "foo/my-rule": "error",
+            "@eslint-react/dom/no-missing-button-type": "error",
+            "vue/no-such-rule": "error",
+        }))
+        .unwrap();
+
+        let mut builtin_rules = RuleSet::default();
+        let mut external_rules = FxHashMap::default();
+        let errors = rules_config
+            .override_rules(&mut builtin_rules, &mut external_rules, &RULES, &mut store)
+            .unwrap_err();
+        let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+
+        assert_eq!(
+            messages,
+            vec![
+                "Rule 'custom-a11y' not found in plugin 'jsx_a11y'. Did you mean 'a11y-js/custom-a11y'? The JS plugin 'jsx-a11y' is loaded under the alias 'a11y-js'.",
+                "Rule 'dom/no-missing-button-type' not found in plugin '@eslint-react'. Did you mean 'react-x/dom/no-missing-button-type'? The JS plugin '@eslint-react' is loaded under the alias 'react-x'.",
+                "Rule 'my-rule' not found in plugin 'foo'. Did you mean 'foojs/my-rule'? The JS plugin 'foo' is loaded under the alias 'foojs'.",
+                "Rule 'naming-convention' not found in plugin 'typescript'. Did you mean 'ts-eslint/naming-convention'? The JS plugin '@typescript-eslint' is loaded under the alias 'ts-eslint'.",
+                "Rule 'no-such-rule' not found in plugin 'vue'",
+                "Rule 'no-v-html' not found in plugin 'vue'. Did you mean 'vuejs/no-v-html'? The JS plugin 'vue' is loaded under the alias 'vuejs'.",
+            ]
         );
     }
 }
