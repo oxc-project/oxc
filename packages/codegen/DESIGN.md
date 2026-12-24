@@ -120,6 +120,12 @@ The rope is flattened once, at the end. Whatever the caller does with the return
 A large output is flattened in chunks along the way rather than all at once at the end -
 see `print/flatten.ts` for the two reasons.
 
+When the printer is already chunking, it also starts a fresh chunk after a long comment.
+Raw transfer slices comment text from the source. A slice can keep V8's two-byte representation
+even if every character in the comment is ASCII. Appending one such slice to a run of one-byte
+tokens makes the entire run more expensive to flatten. We also spill before the comment when
+the preceding run exceeds 128 code units, so a short indent can stay with its comment.
+
 ### The answer: A category, not a character
 
 It turns out the functions which decide whether spaces need to be inserted between keywords / identifiers

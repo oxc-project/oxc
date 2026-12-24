@@ -4,6 +4,7 @@ import {
   CAT_START_OF_DEFAULT_EXPORT,
   CAT_START_OF_ARROW_EXPR,
 } from "./categories.ts";
+import { spillOutputChunk } from "./flatten.ts";
 import { printIndent } from "./indent.ts";
 import { escapeScriptCloseTag } from "./string.ts";
 import { write } from "./write.ts";
@@ -100,23 +101,31 @@ const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/u;
 
 function printComment(comment: NodeComment, state: State, newline: boolean, midLine = false): void {
   const { value } = comment;
+  // A slice of a two-byte source can widen the entire output rope even when the
+  // comment itself is ASCII. V8 can retain slices from 13 code units onwards.
+  // Once chunking, keep these comments apart from long runs of ordinary code.
+  const separate = state.outputChunks !== null && value.length >= 13;
+  if (separate && state.output.length > 128) spillOutputChunk(state);
+
   if (comment.type === "Line") {
     // HTML close comments are only valid at line start. After another token use //.
     const width = comment.end - comment.start - value.length;
     const prefix = width === 4 ? "<!--" : width === 3 && !midLine ? "-->" : "//";
     write(state, prefix + escapeScriptCloseTag(value) + "\n", CAT_OTHER);
-    return;
+  } else {
+    let text = "/*" + escapeScriptCloseTag(value) + "*/";
+    if (LINE_BREAK.test(value)) {
+      const indent = "\n" + state.indentString.repeat(state.indentLevel);
+      text = text
+        .split(LINE_BREAK)
+        .map((line) => line.trimStart())
+        .join(indent);
+    }
+    if (newline) write(state, text + "\n", CAT_OTHER);
+    else write(state, text, CAT_REGEX_SLASH);
   }
-  let text = escapeScriptCloseTag("/*" + value + "*/");
-  if (LINE_BREAK.test(text)) {
-    const indent = "\n" + state.indentString.repeat(state.indentLevel);
-    text = text
-      .split(LINE_BREAK)
-      .map((line) => line.trimStart())
-      .join(indent);
-  }
-  if (newline) write(state, text + "\n", CAT_OTHER);
-  else write(state, text, CAT_REGEX_SLASH);
+
+  if (separate) spillOutputChunk(state);
 }
 
 export function containsLineBreak(comment: NodeComment): boolean {

@@ -26,7 +26,7 @@
 // * `indexOf("")` / `includes("")` - they early return without flattening.
 //
 // A large output is not left to grow into one rope and flattened at the end. It is flattened in chunks along the way -
-// see `OUTPUT_CHUNK_LENGTH` for why, and `printIndent` in `indent.ts` for where.
+// see `OUTPUT_CHUNK_LENGTH` for why. Both `printIndent` and `printComment` can start a new chunk.
 
 import type { State } from "../state.ts";
 
@@ -90,7 +90,7 @@ export function spillOutputChunk(state: State): void {
   const { output } = state;
   state.output = "";
 
-  // Only sourcemap builds need this
+  // Source maps and restricted productions both track absolute output offsets.
   state.spilledOutputLength += output.length;
 
   flattenString(output);

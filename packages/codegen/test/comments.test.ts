@@ -5,6 +5,16 @@ import { printSync } from "../dist/index.js";
 import { checkFixture } from "./utils/common.ts";
 
 describe("comment conformance", () => {
+  test("preserves mappings and return arguments across comment chunks", () => {
+    const source = `log("${"a".repeat(16384)}");
+log("${"b".repeat(256)}");
+// text sliced from a two-byte source
+function f() { return (// keep this expression 🦊
+  x + y); }
+/* another long comment */ f();`;
+    expect(checkFixture("test.js", source, "js", "module", undefined, true)).toBe(true);
+  });
+
   test.each([
     "const a = [\n// first\n1,\n// second\n2,\n// third\n3\n]",
     "// lead\nexport default /* x */ function foo() { /* body */ }",
