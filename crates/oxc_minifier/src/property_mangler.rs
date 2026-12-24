@@ -8,7 +8,7 @@
 //!
 //! Keeping these steps separate lets bundlers share one mapping across programs.
 
-use oxc_allocator::{Allocator, TakeIn};
+use oxc_allocator::{Allocator, CloneIn, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_ast_visit::{Visit, VisitMut, walk, walk_mut};
 use oxc_ecmascript::StringToNumber;
@@ -877,17 +877,19 @@ impl<'a> PropertyMangler<'a> {
     /// Do not apply this mapping to already-rewritten code. Cache targets are allowed to equal
     /// other cache keys, so a second application can incorrectly follow a mapping chain.
     pub fn rewrite(&self, program: &mut Program<'a>) {
-        if self.mapping.is_empty() {
-            return;
-        }
-        let key_annotated = key_annotated_spans(program);
-        let mut rewriter = PropertyRewriter {
-            mapping: &self.mapping,
+        rewrite(&self.mapping, self.options.mangle_quoted, program, self.allocator);
+    }
+
+    /// Copy the assigned mapping into `allocator` so it no longer borrows the collected programs.
+    pub fn shared_mapping_in<'b>(&self, allocator: &'b Allocator) -> SharedPropertyMapping<'b> {
+        let names = self
+            .mapping
+            .iter()
+            .map(|(original, target)| (original.clone_in(allocator), target.clone_in(allocator)));
+        SharedPropertyMapping {
+            mapping: PropertyMapping::from_iter_in(names, allocator),
             mangle_quoted: self.options.mangle_quoted,
-            key_annotated: &key_annotated,
-            ast: AstBuilder::from_program(self.allocator, program),
-        };
-        rewriter.visit_program(program);
+        }
     }
 
     pub fn mapping(&self) -> &PropertyMapping<'a> {
@@ -901,6 +903,39 @@ impl<'a> PropertyMangler<'a> {
     pub fn into_cache(self) -> ManglePropertyCache {
         self.cache
     }
+}
+
+/// An assigned mapping that can rewrite programs in other allocators, from any thread.
+#[derive(Debug)]
+pub struct SharedPropertyMapping<'a> {
+    mapping: PropertyMapping<'a>,
+    mangle_quoted: bool,
+}
+
+impl SharedPropertyMapping<'_> {
+    /// Rewrite every selected occurrence once, allocating new nodes in the program's allocator.
+    pub fn rewrite<'a>(&self, program: &mut Program<'a>, allocator: &'a Allocator) {
+        rewrite(&self.mapping, self.mangle_quoted, program, allocator);
+    }
+}
+
+fn rewrite<'a>(
+    mapping: &PropertyMapping<'_>,
+    mangle_quoted: bool,
+    program: &mut Program<'a>,
+    allocator: &'a Allocator,
+) {
+    if mapping.is_empty() {
+        return;
+    }
+    let key_annotated = key_annotated_spans(program);
+    let mut rewriter = PropertyRewriter {
+        mapping,
+        mangle_quoted,
+        key_annotated: &key_annotated,
+        ast: AstBuilder::from_program(allocator, program),
+    };
+    rewriter.visit_program(program);
 }
 
 #[cfg(test)]
