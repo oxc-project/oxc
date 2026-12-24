@@ -1,63 +1,26 @@
 //! Convert UTF-8 span offsets to UTF-16.
 
 use oxc_ast::ast::{Comment, Program};
+use oxc_data_structures::non_ascii_index::NonAsciiIndex;
 use oxc_span::Span;
 use oxc_syntax::module_record::{ModuleRecord, VisitMutModuleRecord};
 
 mod converter;
-mod translation;
 mod visit;
 pub use converter::Utf8ToUtf16Converter;
-use translation::{Translation, build_translations, first_non_ascii};
 
 /// Conversion table of UTF-8 span offsets to UTF-16.
 pub struct Utf8ToUtf16 {
-    translations: Vec<Translation>,
-    /// Offset of first non-ASCII byte in source text, relative to start of source text.
-    /// Length of source text if it's all ASCII.
-    first_non_ascii_offset: u32,
-    /// Offset of end of last non-ASCII character in source text, relative to start of source text.
-    /// 0 if source text is all ASCII.
-    last_non_ascii_char_end_offset: u32,
+    index: NonAsciiIndex,
 }
 
 impl Utf8ToUtf16 {
     /// Create new [`Utf8ToUtf16`] conversion table from source text.
+    ///
+    /// # Panics
+    /// Panics if `source_text.len() + 2` does not fit in a `u32`.
     pub fn new(source_text: &str) -> Self {
-        let mut translations = Vec::with_capacity(16);
-
-        translations.push(Translation { utf8_offset: 0, utf16_difference: 0 });
-
-        build_translations(source_text, &mut translations, 0);
-
-        // If no translations have been added after the first `0, 0` dummy, then source is entirely ASCII.
-        // Remove the dummy entry.
-        // Therefore, `translations` always has at least 2 entries, if it has any.
-        let (first_non_ascii_offset, last_non_ascii_char_end_offset) = if translations.len() == 1 {
-            // In conformance tests, force offset conversion to happen on all inputs,
-            // even if they are pure ASCII
-            if cfg!(feature = "conformance") {
-                translations.push(Translation { utf8_offset: u32::MAX, utf16_difference: 0 });
-            } else {
-                translations.clear();
-            }
-
-            // Cannot truncate because source text is less than `u32::MAX` bytes long
-            // (bounded by `MAX_LEN`, defined in `oxc_parser`)
-            #[expect(clippy::cast_possible_truncation)]
-            let source_len = source_text.len() as u32;
-            (source_len, 0)
-        } else {
-            // 1st translation after the dummy is for the first non-ASCII character.
-            // Last translation is for the last non-ASCII character, and its `utf8_offset`
-            // is the end of that character.
-            let first_non_ascii_offset = first_non_ascii(source_text, translations[1].utf8_offset);
-            #[expect(clippy::missing_panics_doc, reason = "infallible")]
-            let last_non_ascii_char_end_offset = translations.last().unwrap().utf8_offset;
-            (first_non_ascii_offset, last_non_ascii_char_end_offset)
-        };
-
-        Self { translations, first_non_ascii_offset, last_non_ascii_char_end_offset }
+        Self { index: NonAsciiIndex::build(source_text, 0) }
     }
 
     /// Create new [`Utf8ToUtf16`] conversion table from source text with an offset.
@@ -68,31 +31,11 @@ impl Utf8ToUtf16 {
     ///
     /// If file starts with a BOM and UTF-16 offsets should be for the source text without the BOM,
     /// pass `source_text` with the BOM trimmed from the start, and `offset` as 3 (length of BOM in UTF-8 bytes).
+    ///
+    /// # Panics
+    /// Panics if `offset + source_text.len() + 2` does not fit in a `u32`.
     pub fn new_with_offset(source_text: &str, offset: u32) -> Self {
-        let mut translations = Vec::with_capacity(16);
-
-        translations.push(Translation { utf8_offset: 0, utf16_difference: 0 });
-        translations.push(Translation { utf8_offset: offset, utf16_difference: offset });
-
-        build_translations(source_text, &mut translations, offset);
-
-        let first_non_ascii_offset = match translations.get(2) {
-            // 1st translation after the 2 above is for the first non-ASCII character
-            Some(translation) => first_non_ascii(source_text, translation.utf8_offset - offset),
-            // No translations added, so source text is all ASCII.
-            // Cannot truncate because source text is less than `u32::MAX` bytes long
-            // (bounded by `MAX_LEN`, defined in `oxc_parser`).
-            #[expect(clippy::cast_possible_truncation)]
-            None => source_text.len() as u32,
-        };
-
-        // Last translation is for the last non-ASCII character, and its `utf8_offset` is the end
-        // of that character. If source text is all ASCII, last translation is the `offset, offset`
-        // entry added above, so this is 0.
-        #[expect(clippy::missing_panics_doc, reason = "infallible")]
-        let last_non_ascii_char_end_offset = translations.last().unwrap().utf8_offset - offset;
-
-        Self { translations, first_non_ascii_offset, last_non_ascii_char_end_offset }
+        Self { index: NonAsciiIndex::build(source_text, offset) }
     }
 
     /// Get offsets of the first non-ASCII byte in source text, and of the end of the last
@@ -108,7 +51,7 @@ impl Utf8ToUtf16 {
     /// [`new_with_offset`]: Self::new_with_offset
     #[inline]
     pub fn non_ascii_offsets(&self) -> (u32, u32) {
-        (self.first_non_ascii_offset, self.last_non_ascii_char_end_offset)
+        self.index.non_ascii_offsets()
     }
 
     /// Create a [`Utf8ToUtf16Converter`] converter, to convert offsets from UTF-8 to UTF-16.
@@ -118,12 +61,12 @@ impl Utf8ToUtf16 {
     ///
     /// Returns `None` if the source text is entirely ASCII, and so requires no conversion.
     pub fn converter(&self) -> Option<Utf8ToUtf16Converter<'_>> {
-        if self.translations.is_empty() {
+        // In conformance tests, force offset conversion to happen on all inputs,
+        // even if they are pure ASCII
+        if self.index.is_ascii_only() && !cfg!(feature = "conformance") {
             None
         } else {
-            // SAFETY: `translations` contains at least 2 entries if it's not empty.
-            // We just checked it's not empty.
-            Some(unsafe { Utf8ToUtf16Converter::new(&self.translations, false) })
+            Some(Utf8ToUtf16Converter::new(&self.index, false))
         }
     }
 
@@ -151,10 +94,7 @@ impl Utf8ToUtf16 {
     /// Panics if offsets are converted out of order.
     #[cfg(feature = "conformance")]
     pub fn convert_program_with_ascending_order_checks(&self, program: &mut Program<'_>) {
-        assert!(self.translations.len() >= 2);
-
-        // SAFETY: We just checked `translations` contains at least 2 entries
-        let mut converter = unsafe { Utf8ToUtf16Converter::new(&self.translations, true) };
+        let mut converter = Utf8ToUtf16Converter::new(&self.index, true);
         converter.convert_program(program);
     }
 
@@ -234,8 +174,11 @@ mod test {
         );
 
         let span_converter = Utf8ToUtf16::new(program.source_text);
-        span_converter.convert_program(&mut program);
-        span_converter.convert_comments(&mut program.comments);
+        let mut comments = [Comment::new(8, 15, CommentKind::Line)];
+        span_converter.convert_comments(&mut comments);
+        assert_eq!(comments[0].span, Span::new(6, 11));
+
+        span_converter.convert_program_and_comments(&mut program);
 
         assert_eq!(program.span, Span::new(0, 11));
         assert_eq!(program.body[1].span(), Span::new(1, 5));
@@ -313,10 +256,9 @@ mod test {
         // Generate more test cases for each of the defined cases repeated 99 times.
         // Each case references a slice of the large `texts` string.
         // Reason we do that is so that these string slices have uneven alignments, to exercise all parts
-        // of `build_translations`, which handles unaligned header/tail differently from the main body
-        // of the source text.
+        // of the index builder, which processes the source text in blocks and chunks.
         // The number of repeats is 99, for the same reason - to ensure each string slice begins at
-        // a memory address which is not evenly aligned.
+        // a different position.
         let mut offset = 0;
         for &(text, translations) in cases {
             let end_offset = offset + text.len() * (repeats as usize);
@@ -351,6 +293,13 @@ mod test {
 
                 // Iterate in backwards order
                 for &(utf8_offset, expected_utf16_offset) in translations.iter().rev() {
+                    let mut utf16_offset = utf8_offset;
+                    converter.convert_offset(&mut utf16_offset);
+                    assert_eq!(utf16_offset, expected_utf16_offset);
+                }
+
+                converter.reset();
+                for &(utf8_offset, expected_utf16_offset) in &translations {
                     let mut utf16_offset = utf8_offset;
                     converter.convert_offset(&mut utf16_offset);
                     assert_eq!(utf16_offset, expected_utf16_offset);
@@ -406,10 +355,8 @@ mod test {
         const TRIMMED_LENS: [u32; 3] = [1, 2, 3];
 
         let sources = [
-            // Non-ASCII character at offset 0, and 1 byte in. These produce a table entry whose
-            // `utf8_offset` is lower than its `utf16_difference` if the trimmed prefix is not added
-            // back on, which makes `convert_offset_slow` underflow - a panic in debug builds, and a
-            // `u32::MAX` offset in release builds.
+            // Non-ASCII character at offset 0, and 1 byte in. These catch the trimmed prefix not being
+            // added back on to offsets, which would cause an underflow.
             "£abcd",
             "ऊabcd",
             "🤨abcd",
@@ -419,17 +366,14 @@ mod test {
             // string's start offset are the same offset, which is why the original bug report saw
             // this on comments.
             "/*x*/'£';",
-            // 2-byte, 3-byte and 4-byte characters in one source. An error of up to 3 bytes in the
-            // table is invisible if all the non-ASCII characters are 4 bytes wide, because every
-            // offset it corrupts then falls inside a character, and so is never the start or end of
-            // a span.
+            // 2-byte, 3-byte and 4-byte characters in one source. An error of up to 3 bytes is invisible
+            // if all the non-ASCII characters are 4 bytes wide, because every offset it corrupts then
+            // falls inside a character, and so is never the start or end of a span.
             "_£_ऊ_🤨_",
         ];
 
-        // Also test each source repeated, as a slice of one long string. The slices have uneven
-        // alignments and are longer than a chunk, so between them they exercise the unaligned head,
-        // the aligned body, and the tail of `build_translations`. Same trick as `translate_offsets`,
-        // for the same reason.
+        // Also test each source repeated, as a slice of one long string, to move the non-ASCII
+        // characters to different positions. Same trick as `translate_offsets`.
         let repeats = 9;
         let mut texts = String::new();
         for source_text in sources {
@@ -470,8 +414,7 @@ mod test {
                     );
                 }
 
-                // Descending order, through the same converter. Takes `find_range_before`, which
-                // relies on the table being sorted by `utf8_offset`.
+                // Descending order, through the same converter. Exercises seeking backwards.
                 for utf8_offset in boundaries().rev() {
                     let mut offset = utf8_offset as u32 + trimmed_len;
                     converter.convert_offset(&mut offset);
@@ -527,7 +470,7 @@ mod test {
         // Between them, these slices have the first non-ASCII character at every offset from 0 to 100,
         // and the first and last non-ASCII characters of each width. They start at every alignment,
         // and include slices which are all ASCII.
-        // So they exercise the unaligned head, the aligned body, and the tail of `build_translations`.
+        // So they exercise a range of positions within the chunks which the index builder processes.
         let boundaries = || (0..=text.len()).filter(|&offset| text.is_char_boundary(offset));
         for start in boundaries() {
             for end in boundaries().filter(|&end| end >= start) {
@@ -557,7 +500,7 @@ mod test {
     }
 
     // Check assumptions about how many UTF-16 chars result from different UTF-8 character sequences,
-    // which are relied on by `build_table`
+    // which are relied on by `NonAsciiIndex::build`
     #[test]
     fn char_lengths() {
         macro_rules! assert_utf8_bytes_eq {
