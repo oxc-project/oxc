@@ -235,9 +235,11 @@ fn is_identifier_byte(byte: u8) -> bool {
 
 // Construction and the printed cursor / view state
 impl<'a> Comments<'a> {
+    /// `code_start`: where the code starts in `source_text`, behind the wrapper an embedded expression parses in.
     pub fn new(
         source_text: SourceText<'a>,
         comments: &'a [Comment],
+        code_start: u32,
         allocator: &'a Allocator,
     ) -> Self {
         let mut this = Comments {
@@ -252,7 +254,7 @@ impl<'a> Comments<'a> {
             comment_may_wait: false,
             view_limit: None,
         };
-        this.inner = this.drop_layout_breaks(allocator);
+        this.inner = this.drop_layout_breaks(code_start, allocator);
         this
     }
 
@@ -264,10 +266,10 @@ impl<'a> Comments<'a> {
     /// ```
     /// Decided here once, so that what prints it and what decides the layout around it never disagree.
     /// Copies only for a file having one.
-    fn drop_layout_breaks(&self, allocator: &'a Allocator) -> &'a [Comment] {
+    fn drop_layout_breaks(&self, code_start: u32, allocator: &'a Allocator) -> &'a [Comment] {
         let mut resolved: Option<ArenaVec<'a, Comment>> = None;
         for index in 0..self.inner.len() {
-            if self.is_break_of_layout(index) {
+            if self.is_break_of_layout(index, code_start) {
                 resolved.get_or_insert_with(|| {
                     ArenaVec::from_iter_in(self.inner.iter().cloned(), &allocator)
                 })[index]
@@ -279,7 +281,7 @@ impl<'a> Comments<'a> {
 
     /// Whether the line break behind the comment at `index` is the layout's:
     /// a block one, on the line of a token an operand follows, with that operand behind it.
-    fn is_break_of_layout(&self, index: usize) -> bool {
+    fn is_break_of_layout(&self, index: usize, code_start: u32) -> bool {
         let comment = &self.inner[index];
         if !comment.is_block() || !comment.followed_by_newline() || comment.preceded_by_newline() {
             return false;
@@ -307,7 +309,8 @@ impl<'a> Comments<'a> {
         if run.iter().any(Comment::preceded_by_newline) {
             return false;
         }
-        let text = self.source_text.bytes_range(0, run[0].span.start).trim_ascii_end();
+        // Nothing before the first one of an embedded expression: it may be alone on its line in the host
+        let text = self.source_text.bytes_range(code_start, run[0].span.start).trim_ascii_end();
         ends_with_token_before_operand(text)
             // Behind a `,`, only a cast is for the next element (`Self::comments_behind_comma`)
             || (text.ends_with(b",") && run.iter().any(|comment| self.is_type_cast_comment(comment)))

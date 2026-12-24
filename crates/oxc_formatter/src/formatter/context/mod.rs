@@ -136,6 +136,7 @@ impl<'ast> JsFormatContext<'ast> {
         source_type: SourceType,
         comments: &'ast [Comment],
         options: JsFormatOptions,
+        code_start: u32,
         allocator: &'ast Allocator,
     ) -> Self {
         let source_text = SourceText::new(source_text);
@@ -143,7 +144,7 @@ impl<'ast> JsFormatContext<'ast> {
             options,
             source_text,
             source_type,
-            comments: Comments::new(source_text, comments, allocator),
+            comments: Comments::new(source_text, comments, code_start, allocator),
             cached_elements: FxHashMap::default(),
             arrow_assignment_layout: None,
             quote_needed_stack: Vec::new(),
