@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator, ReplaceWith};
+use oxc_allocator::{ArenaBox, ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, SPAN};
 use oxc_str::{Ident, Str};
@@ -13,8 +13,8 @@ impl<'a> IsolatedDeclarations<'a> {
     ) -> ArenaBox<'a, ExportAllDeclaration<'a>> {
         let declaration = ExportAllDeclaration::boxed(
             prev_decl.span,
-            prev_decl.exported.clone_in_with_semantic_ids(self.allocator()),
-            prev_decl.source.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&prev_decl.exported),
+            self.clone_node(&prev_decl.source),
             None,
             prev_decl.export_kind,
             self,
@@ -29,8 +29,8 @@ impl<'a> IsolatedDeclarations<'a> {
     ) -> ArenaBox<'a, ExportFromDeclaration<'a>> {
         let declaration = ExportFromDeclaration::boxed(
             prev_decl.span,
-            prev_decl.specifiers.clone_in_with_semantic_ids(self.allocator()),
-            prev_decl.source.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&prev_decl.specifiers),
+            self.clone_node(&prev_decl.source),
             prev_decl.export_kind,
             None,
             self,
@@ -77,7 +77,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 ),
             )),
             ExportDefaultDeclarationKind::TSInterfaceDeclaration(_) => {
-                Some((None, decl.declaration.clone_in_with_semantic_ids(self.allocator())))
+                Some((None, self.clone_node(&decl.declaration)))
             }
             declaration @ match_expression!(ExportDefaultDeclarationKind) => self
                 .transform_export_expression(decl.span, decl.node_id(), declaration.to_expression())
@@ -172,7 +172,7 @@ impl<'a> IsolatedDeclarations<'a> {
         specifiers.iter().for_each(|specifier| {
             let is_referenced = self.scope.has_reference(specifier.name());
             if is_referenced {
-                new_specifiers.push(specifier.clone_in_with_semantic_ids(self.allocator()));
+                new_specifiers.push(self.clone_node(specifier));
             }
         });
 
@@ -185,7 +185,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 Some(new_specifiers),
                 decl.source.clone(),
                 None,
-                decl.with_clause.clone_in_with_semantic_ids(self.allocator()),
+                self.clone_node(&decl.with_clause),
                 decl.import_kind,
                 self,
             );

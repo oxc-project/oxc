@@ -9,7 +9,9 @@ use std::{cell::RefCell, iter::repeat_with, mem};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_allocator::{Allocator, ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::{
+    Allocator, ArenaVec, CloneIn, CloneInOptions, CloneInSemanticIds, GetAllocator,
+};
 use oxc_ast::{
     ast::*,
     builder::{AstBuilder, GetAstBuilder},
@@ -63,6 +65,9 @@ pub struct IsolatedDeclarationsReturn<'a> {
 pub struct IsolatedDeclarations<'a> {
     ast: AstBuilder<'a>,
 
+    /// Options for [`Self::clone_node`].
+    clone_options: CloneInOptions<'a, 'a>,
+
     // state
     scope: ScopeTree<'a>,
     errors: RefCell<Diagnostics>,
@@ -81,6 +86,7 @@ impl<'a> IsolatedDeclarations<'a> {
         let strip_internal = options.strip_internal;
         Self {
             ast: AstBuilder::new_fresh(allocator),
+            clone_options: CloneInOptions::new(CloneInSemanticIds::With),
             strip_internal,
             internal_annotations: FxHashSet::default(),
             scope: ScopeTree::new(),
@@ -98,6 +104,7 @@ impl<'a> IsolatedDeclarations<'a> {
         } else {
             FxHashSet::default()
         };
+        self.clone_options = self.clone_options.share_source_uncloned(program.source_text);
         let source_type = SourceType::d_ts();
         self.ast.counter().set(program.next_node_id.get());
         let stmts = self.transform_program(program);
@@ -120,6 +127,12 @@ impl<'a> IsolatedDeclarations<'a> {
             result.push(comment.clone());
         }
         result
+    }
+
+    /// Clone `node` and its semantic IDs, sharing strings which are slices of the source text
+    /// instead of copying them. The output `Program` borrows the source text anyway.
+    fn clone_node<T: CloneIn<'a>>(&self, node: &T) -> T::Cloned {
+        node.clone_in_with_options(&self.clone_options, self.allocator())
     }
 
     fn take_errors(&self) -> Diagnostics {
@@ -186,7 +199,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 if let Some(new_decl) = self.transform_declaration(stmt.to_declaration(), false) {
                     Statement::from(new_decl)
                 } else {
-                    stmt.clone_in_with_semantic_ids(allocator)
+                    self.clone_node(*stmt)
                 }
             }),
             &allocator,
@@ -230,7 +243,7 @@ impl<'a> IsolatedDeclarations<'a> {
                     if let Statement::TSExternalModuleDeclaration(decl) = stmt {
                         // `declare module "foo" { ... }`
                         // We need to emit it anyway
-                        let mut decl = decl.clone_in_with_semantic_ids(self.allocator());
+                        let mut decl = self.clone_node(decl);
                         // Remove export keyword from all statements in `declare module "xxx" { ... }`
                         if let Some(body) = &mut decl.body {
                             self.strip_export_keyword(&mut body.body);
@@ -244,7 +257,7 @@ impl<'a> IsolatedDeclarations<'a> {
                     } else if let Statement::TSGlobalDeclaration(decl) = stmt {
                         // `declare global { ... }`
                         // We need to emit it anyway
-                        let decl = decl.clone_in_with_semantic_ids(self.allocator());
+                        let decl = self.clone_node(decl);
                         // We need to visit the module declaration to collect all references
                         self.scope.visit_ts_global_declaration(decl.as_ref());
 
@@ -267,8 +280,7 @@ impl<'a> IsolatedDeclarations<'a> {
                                 transformed_stmts[idx] = Some(new_decl);
                             } else {
                                 self.scope.visit_ts_export_assignment(decl);
-                                transformed_stmts[idx] =
-                                    Some(stmt.clone_in_with_semantic_ids(self.allocator()));
+                                transformed_stmts[idx] = Some(self.clone_node(stmt));
                             }
                             transformed_count += 1;
                             need_empty_export_marker = false;
@@ -286,8 +298,7 @@ impl<'a> IsolatedDeclarations<'a> {
                                 transformed_stmts[idx] = Some(new_decl);
                             } else {
                                 self.scope.visit_export_default_declaration(decl);
-                                transformed_stmts[idx] =
-                                    Some(stmt.clone_in_with_semantic_ids(self.allocator()));
+                                transformed_stmts[idx] = Some(self.clone_node(stmt));
                             }
                             transformed_count += 1;
                             need_empty_export_marker = false;
@@ -308,16 +319,14 @@ impl<'a> IsolatedDeclarations<'a> {
                                     Some(Statement::ExportDeclaration(new_decl));
                             } else {
                                 self.scope.visit_export_declaration(decl);
-                                transformed_stmts[idx] =
-                                    Some(stmt.clone_in_with_semantic_ids(self.allocator()));
+                                transformed_stmts[idx] = Some(self.clone_node(stmt));
                             }
                             transformed_count += 1;
                         }
                         ModuleDeclaration::ExportNamedDeclaration(decl) => {
                             need_empty_export_marker = false;
                             self.scope.visit_export_named_declaration(decl);
-                            transformed_stmts[idx] =
-                                Some(stmt.clone_in_with_semantic_ids(self.allocator()));
+                            transformed_stmts[idx] = Some(self.clone_node(stmt));
                             transformed_count += 1;
                         }
                         ModuleDeclaration::ExportFromDeclaration(decl) => {
@@ -333,8 +342,7 @@ impl<'a> IsolatedDeclarations<'a> {
                         }
                         module_declaration @ ModuleDeclaration::TSNamespaceExportDeclaration(_) => {
                             self.scope.visit_module_declaration(module_declaration);
-                            transformed_stmts[idx] =
-                                Some(stmt.clone_in_with_semantic_ids(self.allocator()));
+                            transformed_stmts[idx] = Some(self.clone_node(stmt));
                             transformed_count += 1;
                         }
                     }
@@ -422,7 +430,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 Statement::ImportDeclaration(decl) => {
                     // We must transform this in the end, because we need to know all references
                     if decl.specifiers.is_none() {
-                        new_stmts.push(stmt.clone_in_with_semantic_ids(self.allocator()));
+                        new_stmts.push(self.clone_node(stmt));
                     } else if let Some(new_decl) = self.transform_import_declaration(decl) {
                         new_stmts.push(Statement::ImportDeclaration(new_decl));
                     }
