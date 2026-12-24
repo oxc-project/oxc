@@ -2,6 +2,7 @@ use std::ops::Deref;
 
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
+use oxc_syntax::line_terminator::is_line_terminator;
 
 use crate::{
     Format,
@@ -179,8 +180,7 @@ fn format_trailing_comments<'a>(
                 return &comments[..index];
             }
             let gap = source_text.slice_range(start, comment.span.start);
-            let line_start = gap.rfind(')').map_or(start, |paren| start + paren as u32);
-            if source_text.contains_newline_between(line_start, comment.span.start) {
+            if gap.chars().rev().take_while(|&c| c != ')').any(is_line_terminator) {
                 return &comments[..index];
             }
             // Store the index of the first comment behind the operator:
