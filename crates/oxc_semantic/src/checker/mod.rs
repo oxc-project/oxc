@@ -24,14 +24,22 @@ pub fn check<'a>(kind: AstKind<'a>, ctx: &SemanticBuilder<'a>) {
             ts::check_ts_export_assignment_in_program(program, ctx);
         }
         AstKind::BindingIdentifier(ident) => {
-            js::check_identifier(&ident.name, ident.span, ctx);
-            js::check_binding_identifier(ident, ctx);
+            if js::may_be_restricted_name(&ident.name) {
+                js::check_identifier(&ident.name, ident.span, ctx);
+                js::check_binding_identifier(ident, ctx);
+            }
         }
         AstKind::IdentifierReference(ident) => {
-            js::check_identifier(&ident.name, ident.span, ctx);
-            js::check_identifier_reference(ident, ctx);
+            if js::may_be_restricted_name(&ident.name) {
+                js::check_identifier(&ident.name, ident.span, ctx);
+                js::check_identifier_reference(ident, ctx);
+            }
         }
-        AstKind::LabelIdentifier(ident) => js::check_identifier(&ident.name, ident.span, ctx),
+        AstKind::LabelIdentifier(ident) => {
+            if js::may_be_restricted_name(&ident.name) {
+                js::check_identifier(&ident.name, ident.span, ctx);
+            }
+        }
         AstKind::TSIndexSignatureName(ident) => js::check_index_signature_name(ident, ctx),
         AstKind::PrivateIdentifier(ident) => js::check_private_identifier_outside_class(ident, ctx),
         AstKind::NumericLiteral(lit) => js::check_number_literal(lit, ctx),
