@@ -1,4 +1,4 @@
-use oxc_simd::VecData128;
+use oxc_simd::{VecData128, cpu_version};
 
 use crate::pipeline::keywords::{is_kw_init, is_kw_init_ts};
 
@@ -17,9 +17,10 @@ use crate::pipeline::keywords::{is_kw_init, is_kw_init_ts};
 ///
 /// Dot is the top bit, so a movemask extracts it without a compare.
 ///
-/// AVX2 detects operator chars with a signed `> KWINIT_MASK`, then adds `.` from the dot bit.
-/// Neon detects them with an unsigned `> KWINIT_MASK`, which includes `.`.
-/// Both rely on bit 6 staying unused.
+/// AVX2 only tests whether any bit is set, and tells operator chars from keyword starts
+/// by whether the byte is an identifier char.
+/// Neon and SIMD128 detect operator chars with an unsigned `> KWINIT_MASK`, which includes `.`.
+/// All of them rely on bit 6 staying unused.
 ///
 /// Each bit covers only one row of 16 bytes which share a high nibble.
 /// `hi[h]` sets the bits whose row is `h`, and `lo[l]` sets a bit if byte `(h << 4) | l`
@@ -42,7 +43,7 @@ pub(super) struct MergedLuts {
 pub(super) const KWINIT_MASK: u8 = 0b_0000_0011;
 /// Bits of a [`MERGED_LUTS`] lookup which are set if a byte is an operator char.
 ///
-/// Only used in tests. AVX2, Neon, and SIMD128 compare against [`KWINIT_MASK`] instead.
+/// Only used in tests. No SIMD implementation needs it (see [`MergedLuts`]).
 #[cfg(test)]
 pub(super) const OPCH_MASK: u8 = 0b_0011_1100;
 /// Bit of a [`MERGED_LUTS`] lookup which is set if a byte is `.`.
@@ -106,10 +107,10 @@ pub(super) const MERGED_LUTS: MergedLuts = {
 /// Works the same way as [`MergedLuts`].
 /// For an ASCII byte `b`, `lo[b & 15] & hi[b >> 4]` has these bits set:
 ///
-/// - Bits 0-4: Identifier chars, including digits (a-z, A-Z, 0-9, _, $).
-/// - Bit  1:   Digits (0-9).
-/// - Bits 5-7: ASCII whitespace (space, tab, LF, CR, VT, FF).
-/// - Bit  7:   Irregular ASCII whitespace (VT, FF).
+/// - Bits 0-3: Identifier chars (a-z, A-Z, _, $).
+/// - Bit  4:   Irregular ASCII whitespace (VT, FF).
+/// - Bits 4-6: ASCII whitespace (space, tab, LF, CR, VT, FF).
+/// - Bit  7:   Digits (0-9), which are identifier chars too.
 ///
 /// Non-ASCII bytes (>= 0x80) get no bits.
 /// The SIMD implementations of `classify` count them as identifier chars separately.
@@ -119,24 +120,31 @@ pub(super) struct WordLuts {
 }
 
 /// Bits of a [`WORD_LUTS`] lookup which are set if a byte is an identifier char.
-pub(super) const WORD_MASK: u8 = 0b_0001_1111;
+pub(super) const WORD_MASK: u8 = 0b_1000_1111;
 /// Bit of a [`WORD_LUTS`] lookup which is set if a byte is a digit.
-pub(super) const DIGIT_MASK: u8 = 0b_0000_0010;
+pub(super) const DIGIT_MASK: u8 = 0b_1000_0000;
 /// Bits of a [`WORD_LUTS`] lookup which are set if a byte is whitespace.
-pub(super) const WS_MASK: u8 = 0b_1110_0000;
+pub(super) const WS_MASK: u8 = 0b_0111_0000;
 /// Bit of a [`WORD_LUTS`] lookup which is set if a byte is vertical tab or form feed.
-pub(super) const VT_FF_MASK: u8 = 0b_1000_0000;
+pub(super) const VT_FF_MASK: u8 = 0b_0001_0000;
 
 /// [`WORD_LUTS`]'s `hi` for SIMD128, whose rows 8-15 make every byte >= 0x80 a word byte.
-pub(super) const WORD_HI_SIMD128: VecData128 = {
+pub(super) const WORD_HI_SIMD128: VecData128 = word_hi_with_non_ascii(0b_0000_0110);
+
+/// [`WORD_LUTS`]'s `hi` for AVX2, whose rows 8-15 give every byte >= 0x80 the bit of VT and FF.
+pub(super) const WORD_HI_AVX2: VecData128 = word_hi_with_non_ascii(VT_FF_MASK);
+
+/// [`WORD_LUTS`]'s `hi` with `bits` in rows 8-15.
+#[cpu_version(Generic)]
+const fn word_hi_with_non_ascii(bits: u8) -> VecData128 {
     let mut hi = *WORD_LUTS.hi.as_bytes();
     let mut row = 8;
     while row < 16 {
-        hi[row] = 0b_0000_1100;
+        hi[row] = bits;
         row += 1;
     }
     VecData128::from_bytes(hi)
-};
+}
 
 pub(super) const WORD_LUTS: WordLuts = {
     const VT: u8 = 0xB;
@@ -149,20 +157,18 @@ pub(super) const WORD_LUTS: WordLuts = {
     while b < 128 {
         let bit_index = match b {
             // Word bits.
-            // A-O and a-o share bit 2, which stays exact because their low nibbles are the same.
+            // A-O and a-o share bit 1, which stays exact because their low nibbles are the same.
             b'$' => Some(0),               // Row 2
-            b'0'..=b'9' => Some(1),        // Row 3
-            b'A'..=b'O' => Some(2),        // Row 4
-            b'a'..=b'o' => Some(2),        // Row 6
-            b'P'..=b'Z' | b'_' => Some(3), // Row 5
-            b'p'..=b'z' => Some(4),        // Row 7
+            b'0'..=b'9' => Some(7),        // Row 3
+            b'A'..=b'O' => Some(1),        // Row 4
+            b'a'..=b'o' => Some(1),        // Row 6
+            b'P'..=b'Z' | b'_' => Some(2), // Row 5
+            b'p'..=b'z' => Some(3),        // Row 7
 
             // Whitespace bits.
             // Space is in a different row from the others, so needs its own bit.
-            // VT and FF have their own bit, for `VT_FF_MASK`.
-            b' ' => Some(5),                  // Row 2
-            b'\t' | b'\n' | b'\r' => Some(6), // Row 0
-            VT | FF => Some(7),               // Row 0
+            b' ' => Some(5),                            // Row 2
+            b'\t' | b'\n' | b'\r' | VT | FF => Some(6), // Row 0
 
             _ => None,
         };
@@ -171,6 +177,11 @@ pub(super) const WORD_LUTS: WordLuts = {
             let bits = 1 << bit_index;
             lo[(b & 15) as usize] |= bits;
             hi[(b >> 4) as usize] |= bits;
+        }
+        // VT and FF have a bit of their own as well.
+        if matches!(b, VT | FF) {
+            lo[(b & 15) as usize] |= VT_FF_MASK;
+            hi[(b >> 4) as usize] |= VT_FF_MASK;
         }
 
         b += 1;

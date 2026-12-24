@@ -1283,6 +1283,23 @@ fn test_flatten_array_spread_elements() {
 }
 
 #[test]
+fn test_return_array_sequences() {
+    test_smallest(
+        "export function run(a,b,c){return [(c(),a),(c(),b)]}",
+        "export function run(a,b,c){return c(),c(),[a,b]}",
+    );
+    test_smallest(
+        "export function run(a,b,c){return [(c(),a),(c(a=1),b)]}",
+        "export function run(a,b,c){return c(),[a,(c(a=1),b)]}",
+    );
+    test_smallest(
+        "export function run(a,b,c){return [(c(),a.v),(c(),b)]}",
+        "export function run(a,b,c){return c(),[a.v,(c(),b)]}",
+    );
+    test_same_smallest("export function run(a,b,c){return [...a,(c(),b)]}");
+}
+
+#[test]
 fn test_fold_sequence_expression() {
     test("(a(), b) + c", "a(), b + c");
     test("(a(), b, c) + d", "a(), b, c + d");

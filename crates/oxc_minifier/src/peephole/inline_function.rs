@@ -961,7 +961,7 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
                 }
             }
         }
-        PeepholeOptimizations::rename_local_references(&renames, it, self.ctx);
+        PeepholeOptimizations::rename_local_references(&renames, &mut it.statements, self.ctx);
     }
 
     fn visit_class(&mut self, it: &mut Class<'a>) {

@@ -188,7 +188,7 @@ impl Walker<'_> {
                 self.line(&format!("mdx-expression {raw:?}"));
             }
             Block::MdxJsx(j) => {
-                let opening = self.raw(j.opening);
+                let opening = self.raw(j.opening.span);
                 self.line(&format!("mdx-jsx {opening:?}"));
                 self.nested(|w| w.blocks(&j.children));
             }
@@ -276,8 +276,9 @@ impl Walker<'_> {
             Inline::WikiLink(w) => out.push_str(self.raw(w.span)),
             Inline::Liquid(l) => out.push_str(&self.joined(&l.pieces)),
             Inline::MdxExpression(n) => out.push_str(self.raw(n.span)),
+            Inline::MdxDirectiveAttributes(n) => out.push_str(self.raw(n.span)),
             Inline::MdxJsx(j) => {
-                out.push_str(self.raw(j.opening));
+                out.push_str(self.raw(j.opening.span));
                 for child in &j.children {
                     self.inline(child, out);
                 }

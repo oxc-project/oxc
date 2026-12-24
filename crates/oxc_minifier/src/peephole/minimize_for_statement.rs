@@ -1,4 +1,3 @@
-use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_semantic::{ScopeId, Scoping};
@@ -71,37 +70,52 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let span = for_stmt.body.span();
-        let (first, body) = match for_stmt.body.take_in(ctx) {
-            Statement::BlockStatement(mut block_stmt) => (
-                block_stmt.body.get_mut(0).unwrap().take_in(ctx),
-                Some(Statement::BlockStatement(block_stmt)),
-            ),
-            stmt => (stmt, None),
+        let keep_branch = kept_branch.is_some();
+        let mut fold = |first: Statement<'a>, ctx: &mut TraverseCtx<'a>| {
+            let Statement::IfStatement(if_stmt) = first else { unreachable!() };
+            let IfStatement { test, consequent, alternate, .. } = if_stmt.unbox();
+            let (expr, replacement) = if negate {
+                (Self::minimize_not(test.span(), test, ctx, true), alternate)
+            } else {
+                (test, Some(consequent))
+            };
+
+            if let Some(left) = for_stmt.test.take() {
+                for_stmt.test = Some(Self::join_with_left_associative_op(
+                    left.span(),
+                    LogicalOperator::And,
+                    left,
+                    expr,
+                    ctx,
+                ));
+            } else {
+                for_stmt.test = Some(expr);
+            }
+
+            replacement
         };
 
-        let Statement::IfStatement(if_stmt) = first else { unreachable!() };
-        let IfStatement { test, consequent, alternate, .. } = if_stmt.unbox();
-        let (expr, replacement) = if negate {
-            (Self::minimize_not(test.span(), test, ctx, true), alternate)
+        if let Statement::BlockStatement(block) = &mut for_stmt.body {
+            if keep_branch {
+                ctx.replace_statement_with(&mut block.body[0], |first, ctx| {
+                    fold(first, ctx).unwrap()
+                });
+            } else {
+                let first = block.body.remove(0);
+                fold(first, ctx);
+                if block.body.len() == 1 && !Self::statement_cares_about_scope(&block.body[0]) {
+                    let only = block.body.pop().unwrap();
+                    ctx.replace_statement(&mut for_stmt.body, only);
+                } else {
+                    ctx.notice_change();
+                }
+            }
         } else {
-            (test, Some(consequent))
-        };
-
-        if let Some(left) = for_stmt.test.take() {
-            for_stmt.test = Some(Self::join_with_left_associative_op(
-                left.span(),
-                LogicalOperator::And,
-                left,
-                expr,
-                ctx,
-            ));
-        } else {
-            for_stmt.test = Some(expr);
+            ctx.replace_statement_with(&mut for_stmt.body, |first, ctx| {
+                let span = first.span();
+                fold(first, ctx).unwrap_or_else(|| Statement::new_empty_statement(span, ctx))
+            });
         }
-
-        let new_body = Self::drop_first_statement(span, body, replacement, ctx);
-        ctx.replace_statement(&mut for_stmt.body, new_body);
     }
 
     fn statement_has_function_declaration(stmt: &Statement<'a>) -> bool {
@@ -111,29 +125,6 @@ impl<'a> PeepholeOptimizations {
                 Self::statement_has_function_declaration(&label.body)
             }
             _ => false,
-        }
-    }
-
-    fn drop_first_statement(
-        span: Span,
-        body: Option<Statement<'a>>,
-        replace: Option<Statement<'a>>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Statement<'a> {
-        match body {
-            Some(Statement::BlockStatement(mut block_stmt)) if !block_stmt.body.is_empty() => {
-                if let Some(replace) = replace {
-                    block_stmt.body[0] = replace;
-                } else if block_stmt.body.len() == 2
-                    && !Self::statement_cares_about_scope(&block_stmt.body[1])
-                {
-                    return block_stmt.body.pop().unwrap();
-                } else {
-                    block_stmt.body.remove(0);
-                }
-                Statement::BlockStatement(block_stmt)
-            }
-            _ => replace.unwrap_or_else(|| Statement::new_empty_statement(span, ctx)),
         }
     }
 }

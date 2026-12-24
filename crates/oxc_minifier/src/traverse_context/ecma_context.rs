@@ -662,21 +662,21 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         name
     }
 
-    pub(crate) fn new_iife_assignment(
+    pub(crate) fn new_local_assignment(
         &mut self,
-        id: &BindingIdentifier<'a>,
+        span: Span,
         name: Ident<'a>,
+        symbol_id: SymbolId,
         value: Expression<'a>,
     ) -> Expression<'a> {
-        let symbol_id = id.symbol_id();
         let reference_id = self.create_reference(name, Some(symbol_id), ReferenceFlags::Write);
         let target = AssignmentTarget::new_assignment_target_identifier_with_reference_id(
-            id.span,
+            span,
             name,
             reference_id,
             self,
         );
-        self.new_assignment_expression(id.span, AssignmentOperator::Assign, target, value)
+        self.new_assignment_expression(span, AssignmentOperator::Assign, target, value)
     }
 
     #[cfg_attr(debug_assertions, track_caller)]
@@ -734,6 +734,20 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         let ctx = &mut *self;
         slot.replace_with(|old| replacer(old, ctx));
         self.state.record_ast_change();
+    }
+
+    /// Rewrite a known conditional, moving its branches without building dummy expressions.
+    /// As with [`Self::replace_expression_with`], report only the discarded subtrees.
+    #[inline]
+    pub fn replace_conditional_with(
+        &mut self,
+        slot: &mut Expression<'a>,
+        replacer: impl FnOnce(ConditionalExpression<'a>, &mut Self) -> Expression<'a>,
+    ) {
+        self.replace_expression_with(slot, |old, ctx| {
+            let Expression::ConditionalExpression(cond) = old else { unreachable!() };
+            replacer(cond.unbox(), ctx)
+        });
     }
 
     /// Replace a statement slot. Marks the pass as having mutated the AST.
@@ -821,6 +835,14 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// replacement.
     #[inline]
     pub fn notice_change(&mut self) {
+        self.state.record_ast_change();
+    }
+
+    /// Discard the write side of an assignment whose value is retained.
+    #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn drop_assignment_target(&mut self, target: &AssignmentTarget<'a>) {
+        self.dropped_subtree_collector().visit_assignment_target(target);
         self.state.record_ast_change();
     }
 

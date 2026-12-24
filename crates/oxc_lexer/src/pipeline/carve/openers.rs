@@ -4,59 +4,74 @@ use oxc_simd::{Cpu, cpu_multiversion};
 
 use crate::pipeline::bitmap::Bitmap;
 
-/// Finds the next opener without an unpredictable loop: `some` tells which blocks have one.
+/// Takes the openers in order, keeping its place in registers.
 pub(super) struct Openers<'a> {
     openers: Bitmap<'a>,
-    /// Which run of 64 blocks `some` is for.
-    chunk: usize,
-    /// Bit `b` is set if block `b` of the chunk has an opener.
+    /// The block of the last opener taken, and its openers after that one.
+    block: usize,
+    bits: u64,
+    /// Which blocks of the run of 64 around `block` have an opener.
     some: u64,
+    /// Those of them after `block`.
+    later: u64,
 }
 
 impl<'a> Openers<'a> {
     #[cpu_multiversion]
     #[inline(always)]
-    pub(super) fn new(openers: Bitmap<'a>, cpu: impl Cpu) -> Self {
-        Self { openers, chunk: 0, some: openers.nonzero_blocks(0, cpu) }
+    pub(super) fn new(openers: Bitmap<'a>, i: usize, cpu: impl Cpu) -> Self {
+        let some = openers.nonzero_blocks((i >> 12) << 6, cpu);
+        let mut cursor = Self { openers, block: i >> 6, bits: 0, some, later: 0 };
+        cursor.seek(i, cpu);
+        cursor
     }
 
-    /// First opener at or after i, or a position past the source if there is none.
+    /// Continue at i.
     #[cpu_multiversion]
     #[inline(always)]
-    pub(super) fn next(&mut self, i: usize, cpu: impl Cpu) -> usize {
+    pub(super) fn seek(&mut self, i: usize, cpu: impl Cpu) {
         let block = i >> 6;
-        if block >> 6 != self.chunk {
-            self.chunk = block >> 6;
-            self.some = self.openers.nonzero_blocks(self.chunk << 6, cpu);
+        if block >> 6 != self.block >> 6 {
+            self.some = self.openers.nonzero_blocks((block >> 6) << 6, cpu);
         }
-        let here = self.openers.block(block, cpu) & (!0u64 << (i & 63));
-        let later = self.some & (!1u64 << (block & 63));
-        if (here | later) == 0 {
-            let is_last_chunk = (self.chunk + 1) << 6 >= self.openers.len();
-            return if is_last_chunk { usize::MAX } else { self.next_chunk(cpu) };
-        }
-        // Whether the opener is in this block or a later one is hard to predict too.
-        let later_block = (self.chunk << 6) + (later.trailing_zeros() & 63) as usize;
-        let there = self.openers.block(later_block, cpu);
-        let found_block = select_unpredictable(here != 0, block, later_block);
-        let bits = select_unpredictable(here != 0, here, there);
-        (found_block << 6) + bits.trailing_zeros() as usize
+        self.block = block;
+        self.bits = self.openers.block(block, cpu) & (!0u64 << (i & 63));
+        self.later = self.some & (!1u64 << (block & 63));
     }
 
-    /// First opener in a later chunk, or a position past the source if there is none.
+    /// Take the next opener. A position past the source if there is none.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(super) fn take(&mut self, cpu: impl Cpu) -> usize {
+        if (self.bits | self.later) == 0 && !self.next_chunk(cpu) {
+            return usize::MAX;
+        }
+        // Whether the opener is in this block or a later one is hard to predict.
+        let next = (self.block & !63) + (self.later.trailing_zeros() & 63) as usize;
+        let there = self.openers.block(next, cpu);
+        let is_here = self.bits != 0;
+        let bits = select_unpredictable(is_here, self.bits, there);
+        self.block = select_unpredictable(is_here, self.block, next);
+        let later = self.later & self.later.wrapping_sub(1);
+        self.later = select_unpredictable(is_here, self.later, later);
+        self.bits = bits & bits.wrapping_sub(1);
+        (self.block << 6) + bits.trailing_zeros() as usize
+    }
+
+    /// Move to the next run of blocks with an opener, if there is one.
     #[cpu_multiversion]
     #[inline(never)]
-    fn next_chunk(&mut self, cpu: impl Cpu) -> usize {
+    fn next_chunk(&mut self, cpu: impl Cpu) -> bool {
+        let mut first = self.block & !63;
         loop {
-            self.chunk += 1;
-            let first = self.chunk << 6;
+            first += 64;
             if first >= self.openers.len() {
-                return usize::MAX;
+                return false;
             }
             self.some = self.openers.nonzero_blocks(first, cpu);
             if self.some != 0 {
-                let block = first + self.some.trailing_zeros() as usize;
-                return (block << 6) + self.openers.block(block, cpu).trailing_zeros() as usize;
+                (self.block, self.later) = (first, self.some);
+                return true;
             }
         }
     }

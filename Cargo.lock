@@ -1668,9 +1668,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-markdown-parser"
-version = "0.0.7"
+version = "0.0.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef1e39ae35c70681be2a2fa16e09f48e198f4bfc14006af7d0561e8eb2a24568"
+checksum = "3746efb9bc56dc4c5a084e671b15174f298bcce002f804370a68fe1630615f19"
 dependencies = [
  "memchr",
  "oxc_allocator",
@@ -1698,9 +1698,9 @@ checksum = "f137e7a0d5b6c4086d78375fdb706dfb437524ecb507867471696894845c3c1c"
 
 [[package]]
 name = "oxc-yaml-parser"
-version = "0.0.9"
+version = "0.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc01004cb7510c55ca63cacff6222877f1a9e57af40f2bf08a1b125f887504ee"
+checksum = "adf58dd0ffc110bc2b3addfe2dc3bb7c0220c40a231a0afeaa21562c01df9540"
 dependencies = [
  "oxc_allocator",
 ]

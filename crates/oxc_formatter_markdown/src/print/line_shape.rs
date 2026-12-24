@@ -39,10 +39,13 @@ pub fn line_shape<'a>(
     // a wrap inside it would leave the block behind.
     // (A first line that opens a block as a whole is escaped instead, or printed after its definition;
     // a continuation line's start is guarded where it stays, after a kept break.)
-    is_line_shape_start(raw)
+    let constructs = f.context().constructs();
+    is_line_shape_start(constructs, raw)
         || (alert && raw.starts_with("[!"))
-        || is_unfinished_block_shape(raw, matches!(inline, Inline::Text(_)), first_line)
-        || (first_line && !line_opens_block(raw, false) && line_prefix_opens_block(&line, false, f))
+        || is_unfinished_block_shape(constructs, raw, matches!(inline, Inline::Text(_)), first_line)
+        || (first_line
+            && !line_opens_block(constructs, raw, false)
+            && line_prefix_opens_block(&line, false, f))
 }
 
 /// A source line as it prints: a code span at its start in its printed form
@@ -138,7 +141,8 @@ pub fn line_or_prefix_opens_block(
     in_paragraph: bool,
     f: &MarkdownFormatter<'_, '_>,
 ) -> bool {
-    line_opens_block(&line.text, in_paragraph) || line_prefix_opens_block(line, in_paragraph, f)
+    line_opens_block(f.context().constructs(), &line.text, in_paragraph)
+        || line_prefix_opens_block(line, in_paragraph, f)
 }
 
 /// Whether a proper prefix of the line, cut at a whitespace wrapping may break
@@ -156,11 +160,12 @@ pub fn line_prefix_opens_block(
     {
         return false;
     }
+    let constructs = f.context().constructs();
     // A prefix that is exactly a leading liquid tag: the whitespace after it never breaks
     let glued_tag = |prefix: &str| {
         let tag = prefix.trim_end_matches(is_split_whitespace);
         (tag.ends_with("%}") || tag.ends_with("}}"))
-            && lexical::line_start(&Constructs::markdown(), tag, in_paragraph)
+            && lexical::line_start(constructs, tag, in_paragraph)
                 == Some(lexical::LineStart::Liquid)
     };
     let opaque = f.context().opaque_spans().borrow();
@@ -168,7 +173,7 @@ pub fn line_prefix_opens_block(
         let offset = line.offset(at);
         !opaque.iter().any(|(span, _)| span.contains(offset))
             && !glued_tag(&text[..at])
-            && line_opens_block(&text[..at], in_paragraph)
+            && line_opens_block(constructs, &text[..at], in_paragraph)
     })
 }
 
@@ -179,7 +184,10 @@ pub fn line_prefix_opens_block(
 pub fn first_line_opens_block(children: &[Inline<'_>], f: &MarkdownFormatter<'_, '_>) -> bool {
     match children.first() {
         None | Some(Inline::Text(_)) => false,
-        Some(first) => line_opens_block(source_line_at(children, first.span().start, f).1, false),
+        Some(first) => {
+            let line = source_line_at(children, first.span().start, f).1;
+            line_opens_block(f.context().constructs(), line, false)
+        }
     }
 }
 
@@ -204,7 +212,7 @@ pub fn printed_line_opens_block<'a>(
     }
     let prose_wrap = f.options().prose_wrap;
     if prose_wrap == ProseWrap::Preserve || f.context().raw_text().get() != Raw::No {
-        return line_opens_block(&line.text, true);
+        return line_opens_block(f.context().constructs(), &line.text, true);
     }
     let start = children[i].span().start;
     let end = children
@@ -250,7 +258,7 @@ pub fn printed_line_opens_block<'a>(
     if prose_wrap == ProseWrap::Always {
         line_or_prefix_opens_block(&line, true, f)
     } else {
-        line_opens_block(&line.text, true)
+        line_opens_block(f.context().constructs(), &line.text, true)
     }
 }
 
@@ -258,8 +266,8 @@ pub fn printed_line_opens_block<'a>(
 /// as a paragraph continuation (`in_paragraph`, where setext underlines and table delimiter rows also count)
 /// or as a paragraph's first line.
 /// A bare `:::` run only closes, and a `|` row is inert without a table.
-pub fn line_opens_block(line: &str, in_paragraph: bool) -> bool {
-    match lexical::line_start(&Constructs::markdown(), line, in_paragraph) {
+pub fn line_opens_block(constructs: &Constructs, line: &str, in_paragraph: bool) -> bool {
+    match lexical::line_start(constructs, line, in_paragraph) {
         None | Some(lexical::LineStart::TableRow | lexical::LineStart::DirectiveCloser) => false,
         Some(_) => true,
     }
@@ -279,9 +287,10 @@ pub fn line_above<'a>(
         .rposition(|c| matches!(c, Inline::SoftBreak(_) | Inline::HardBreak(_)))
         .map_or(0, |k| k + 1);
     let (base, line) = source_line_at(children, children[start..brk].first()?.span().start, f);
+    let constructs = f.context().constructs();
     (base as usize + line.len() >= children[brk - 1].span().end as usize
-        && !line_opens_block(line, true)
-        && !is_line_shape_start(line))
+        && !line_opens_block(constructs, line, true)
+        && !is_line_shape_start(constructs, line))
     .then_some(line)
 }
 
@@ -290,7 +299,12 @@ pub fn line_above<'a>(
 /// a liquid tag not closed on the line (a later line may close it; one closed here with text after it is paragraph text),
 /// and on a paragraph's first line a definition (`[label]: dest text`; one cannot interrupt).
 /// `is_text`: the line starts with text (a code span or math span is one atom and never wraps inside).
-fn is_unfinished_block_shape(raw: &str, is_text: bool, first_line: bool) -> bool {
+fn is_unfinished_block_shape(
+    constructs: &Constructs,
+    raw: &str,
+    is_text: bool,
+    first_line: bool,
+) -> bool {
     (is_text
         && ((first_line
             && raw.starts_with('[')
@@ -299,8 +313,7 @@ fn is_unfinished_block_shape(raw: &str, is_text: bool, first_line: bool) -> bool
             || raw.starts_with("~~~")
             || raw.starts_with("$$")))
         || ((raw.starts_with("{%") || raw.starts_with("{{"))
-            && lexical::line_start(&Constructs::markdown(), raw, false)
-                == Some(lexical::LineStart::Liquid))
+            && lexical::line_start(constructs, raw, false) == Some(lexical::LineStart::Liquid))
 }
 
 /// Every block start (and line shape) begins with one of these bytes.
@@ -315,9 +328,9 @@ pub fn may_open_block(first: u8) -> bool {
 /// Dialect line shapes (see AGENTS.md "Dialects") that a line may start with:
 /// a `:::` run that is not a directive opener (a bare closer, `:::)`), a VitePress `<<<` snippet import,
 /// a component tag (`<Badge />`, `<my-element>`: uppercase or hyphenated names, which are not HTML).
-pub fn is_line_shape_start(line: &str) -> bool {
+pub fn is_line_shape_start(constructs: &Constructs, line: &str) -> bool {
     (line.starts_with(":::")
-        && lexical::line_start(&Constructs::markdown(), line, false)
+        && lexical::line_start(constructs, line, false)
             != Some(lexical::LineStart::DirectiveOpener))
         || line.starts_with("<<<")
         || is_component_tag(line)

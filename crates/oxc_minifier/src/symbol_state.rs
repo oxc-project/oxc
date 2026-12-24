@@ -2,7 +2,7 @@
 
 use rustc_hash::FxHashMap;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet};
+use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, BitSet};
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
@@ -10,7 +10,7 @@ use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
 
 use crate::{
     CompressOptions,
-    peephole::ObjectReads,
+    peephole::{InlineFunction, ObjectReads},
     symbol_liveness::SymbolLiveness,
     symbol_metadata::{FunctionSummary, MemberWriteEffect, PersistentSymbolMetadata},
     symbol_value::{ReferenceCounts, SymbolValue},
@@ -41,6 +41,7 @@ pub struct SymbolState<'a> {
     /// symbols, so indexed writes intentionally panic if that contract changes.
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
+    pub(crate) inline_functions: ArenaHashMap<'a, SymbolId, InlineFunction<'a>>,
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
     persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
@@ -70,6 +71,7 @@ impl<'a> SymbolState<'a> {
             usage,
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
+            inline_functions: ArenaHashMap::new_in(allocator),
             object_reads: FxHashMap::default(),
             persistent: ArenaVec::from_iter_in(
                 scoping.symbol_ids().map(|_| PersistentSymbolMetadata::default()),

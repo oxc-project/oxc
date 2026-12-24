@@ -32,15 +32,24 @@ pub(super) fn carve_js(lex: Lex, state: &mut LexState, lanes: &mut Lanes, cpu: i
     if state.html_comments {
         i = carve_find::<true>(lex, i, &mut subs, state, lanes, cpu);
     }
-    let mut openers = Openers::new(opener, cpu);
+    let mut openers = Openers::new(opener, i, cpu);
     loop {
-        let s = openers.next(i, cpu);
+        let s = openers.take(cpu);
         if s >= src.len() {
             break;
         }
         let c = src[s];
         i = match c {
-            b'"' | b'\'' => lex_string(src, token_start, kinds, s, c, lanes, cpu),
+            b'"' | b'\'' => {
+                // The next opener nearly always is the closing quote. Guessing so means the next
+                // string needn't wait for this one's length.
+                let next = openers.take(cpu);
+                let end = lex_string(src, token_start, kinds, s, c, lanes, cpu);
+                if end == next.wrapping_add(1) {
+                    continue;
+                }
+                end
+            }
             b'/' => lex_slash(lex, s, lanes, &mut state.disambiguate, cpu),
             _ => {
                 let end = subs.lex_template(src, token_start, kinds, s, lanes, cpu);
@@ -51,6 +60,7 @@ pub(super) fn carve_js(lex: Lex, state: &mut LexState, lanes: &mut Lanes, cpu: i
                 }
             }
         };
+        openers.seek(i, cpu);
     }
     state.substitutions = subs;
 }

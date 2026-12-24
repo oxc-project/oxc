@@ -1,15 +1,19 @@
 use oxc_simd::{Const, cpu_version};
 
-use crate::{options::LexOptions, token::tk};
+use crate::{
+    options::LexOptions,
+    token::{OP_KIND_BASE, TokenKind, tk},
+};
 
 use crate::pipeline::{
     bytes::{is_digit, is_word, is_ws},
     find::{JSX_OPENERS, OPENERS},
     keywords::{is_kw_init, is_kw_init_ts},
+    kinds::NOT_OUTPUT,
     operators::is_op_char,
 };
 
-use super::{Planes, mask_tail, punct::PUNCT_CHARS};
+use super::{Planes, mask_tail};
 
 /// For each byte, the bitmaps it has a bit in, as one byte per bitmap that is 1 or 0.
 static BITMAPS_JS: [u64; 256] = bitmaps_of(false, false);
@@ -19,6 +23,16 @@ static BITMAPS_TSX: [u64; 256] = bitmaps_of(true, true);
 
 /// Kind of a token that starts with the byte.
 static KINDS: [u8; 256] = kinds();
+
+// `Kinds` relies on this. The other kernels write the same kinds, which the tests check.
+const _: () = {
+    let kinds = kinds();
+    let mut i = 0;
+    while i < 256 {
+        assert!(TokenKind::from_u8(kinds[i], Const).is_some() || NOT_OUTPUT.contains(kinds[i]));
+        i += 1;
+    }
+};
 
 /// Only called at compile time.
 const fn bitmaps_of(ts: bool, jsx: bool) -> [u64; 256] {
@@ -33,10 +47,10 @@ const fn bitmaps_of(ts: bool, jsx: bool) -> [u64; 256] {
             is_ws(b, Const) as u8,
             keyword_initial as u8,
             is_op_char(b, Const) as u8,
-            is_digit(b, Const) as u8,
-            (b == b'.') as u8,
+            (is_digit(b, Const) || b == b'.') as u8,
             (b == b'#' || b == b'\\' || b >= 0x80 || b == 0x0b || b == 0x0c) as u8,
             opener as u8,
+            0,
         ]);
         i += 1;
     }
@@ -47,11 +61,6 @@ const fn bitmaps_of(ts: bool, jsx: bool) -> [u64; 256] {
 const fn kinds() -> [u8; 256] {
     let mut out = [tk!(Invalid); 256];
     let mut i = 0;
-    while i < PUNCT_CHARS.len() {
-        out[PUNCT_CHARS[i].byte as usize] = PUNCT_CHARS[i].kind as u8;
-        i += 1;
-    }
-    let mut i = 0;
     while i < 256 {
         let b = i as u8;
         if is_ws(b, Const) {
@@ -60,6 +69,8 @@ const fn kinds() -> [u8; 256] {
             out[i] = tk!(Number);
         } else if is_word(b, Const) {
             out[i] = tk!(Ident);
+        } else if b >= OP_KIND_BASE {
+            out[i] = b;
         }
         i += 1;
     }
@@ -82,8 +93,7 @@ pub(super) fn classify_generic(options: &LexOptions, src: &[[u8; 64]], n: usize,
         word,
         keyword_initial: kwinit,
         op_char: opch,
-        digit,
-        dot,
+        digit_dot,
         misc,
         opener,
         kinds: kind,
@@ -100,7 +110,7 @@ pub(super) fn classify_generic(options: &LexOptions, src: &[[u8; 64]], n: usize,
                 kind[b][g * 8 + j] = KINDS[c];
             }
         }
-        let [mw, ms, mkw, mop, mdg, mdt, mmi, mon] = transpose(rows);
+        let [mw, ms, mkw, mop, mdd, mmi, mon, _] = transpose(rows);
         let wprev = (mw << 1) | cw;
         let sprev = (ms << 1) | cs;
         // A byte starts a token unless it continues a whitespace or word run
@@ -110,13 +120,12 @@ pub(super) fn classify_generic(options: &LexOptions, src: &[[u8; 64]], n: usize,
         word[b] = mw;
         kwinit[b] = mkw;
         opch[b] = mop;
-        digit[b] = mdg;
-        dot[b] = mdt;
+        digit_dot[b] = mdd;
         misc[b] = mmi;
         opener[b] = mon;
     }
     // The last block is classified whole, padding included, like the vector kernels do.
-    mask_tail([st, word, kwinit, opch, digit, dot, misc, opener], n);
+    mask_tail([st, word, kwinit, opch, digit_dot, misc, opener], n);
 }
 
 /// Transpose the 8x8 bytes of rows, so that byte p of row g becomes byte g of row p.

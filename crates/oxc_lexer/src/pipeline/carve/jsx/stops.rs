@@ -3,10 +3,11 @@ use oxc_simd::{Cpu, cpu_multiversion};
 use crate::pipeline::{
     bitmap::{Bitmaps, bits_from},
     find::{ByteSet, find_set, hits64},
+    kinds::Kinds,
     source::Source,
 };
 
-use super::super::openers::Openers;
+use super::{super::openers::Openers, mark_stray_quotes};
 
 /// What ends a run of JSX text.
 const TEXT_BYTES: ByteSet<4> = ByteSet::new([b'<', b'>', b'{', b'}']);
@@ -29,9 +30,9 @@ const TAG_BYTES: ByteSet<6> = ByteSet::new([b'"', b'\'', b'/', b'<', b'>', b'{']
 /// First stop of a tag at or after s. Only a malformed tag has a stray backtick or brace.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn tag_stop_at(src: Source, s: usize, cpu: impl Cpu) -> usize {
+pub(super) fn tag_stop_at(src: Source, kinds: Kinds, s: usize, cpu: impl Cpu) -> usize {
     if s < src.len() && matches!(src[s], b'`' | b'}') {
-        return find_tag_stop(src, s, cpu);
+        return find_tag_stop(src, kinds, s, cpu);
     }
     s
 }
@@ -39,8 +40,10 @@ pub(super) fn tag_stop_at(src: Source, s: usize, cpu: impl Cpu) -> usize {
 #[cpu_multiversion]
 #[cold]
 #[inline(never)]
-fn find_tag_stop(src: Source, s: usize, cpu: impl Cpu) -> usize {
-    find_set(src, s, &TAG_BYTES, [], cpu)
+fn find_tag_stop(src: Source, kinds: Kinds, s: usize, cpu: impl Cpu) -> usize {
+    let stop = find_set(src, s, &TAG_BYTES, [], cpu);
+    mark_stray_quotes(src, kinds, s, stop);
+    stop
 }
 
 /// Finds the next stop of each JSX carve mode, nearly always within 64 bytes.
@@ -61,7 +64,7 @@ impl<'a> Stops<'a> {
         Self {
             src,
             bitmaps: *bitmaps,
-            openers: Openers::new(bitmaps.opener, cpu),
+            openers: Openers::new(bitmaps.opener, 0, cpu),
             stops: [[0; CHUNK + 1]; 3],
             chunk: usize::MAX,
         }
@@ -71,7 +74,8 @@ impl<'a> Stops<'a> {
     #[cpu_multiversion]
     #[inline(always)]
     pub(super) fn opener(&mut self, i: usize, cpu: impl Cpu) -> usize {
-        self.openers.next(i, cpu)
+        self.openers.seek(i, cpu);
+        self.openers.take(cpu)
     }
 
     /// First stop of MODE at or after i, or a position past the source if there is none.

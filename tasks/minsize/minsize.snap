@@ -1,8 +1,8 @@
 Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 ------------------------------------------------------------------------------------------
-72.14 kB    | 22,228 B    | 7,961 B     | 6,988 B     |           2 | react.development.js
+72.14 kB    | 22,221 B    | 7,956 B     | 6,978 B     |           2 | react.development.js
 
-173.90 kB   | 54,525 B    | 18,115 B    | 16,490 B    |           2 | moment.js
+173.90 kB   | 54,493 B    | 18,097 B    | 16,450 B    |           2 | moment.js
 
 287.63 kB   | 88,833 B    | 30,707 B    | 27,905 B    |           2 | jquery.js
 
@@ -10,17 +10,17 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 544.10 kB   | 68,527 B    | 24,375 B    | 21,751 B    |           3 | lodash.js
 
-555.77 kB   | 260,133 B   | 86,394 B    | 73,046 B    |           3 | d3.js
+555.77 kB   | 260,112 B   | 86,386 B    | 73,013 B    |           3 | d3.js
 
 1.01 MB     | 435,165 B   | 121,437 B   | 105,324 B   |           2 | bundle.min.js
 
 1.25 MB     | 631,807 B   | 156,672 B   | 127,699 B   |           3 | three.js
 
-2.14 MB     | 702,577 B   | 156,718 B   | 122,223 B   |           3 | victory.js
+2.14 MB     | 702,538 B   | 156,698 B   | 122,292 B   |           3 | victory.js
 
-3.20 MB     | 952,797 B   | 313,940 B   | 255,140 B   |           3 | echarts.js
+3.20 MB     | 952,513 B   | 313,710 B   | 255,028 B   |           3 | echarts.js
 
-6.69 MB     | 2,116,631 B | 451,194 B   | 354,497 B   |           3 | antd.js
+6.69 MB     | 2,116,596 B | 451,172 B   | 354,177 B   |           3 | antd.js
 
-10.95 MB    | 3,280,823 B | 837,217 B   | 627,157 B   |           4 | typescript.js
+10.95 MB    | 3,280,611 B | 837,133 B   | 627,496 B   |           4 | typescript.js
 

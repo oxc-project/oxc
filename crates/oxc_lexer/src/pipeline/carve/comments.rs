@@ -408,7 +408,7 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
         || rest.starts_with(b"#__KEY__")
         || rest.starts_with(b"@__NOINLINE__")
         || rest.starts_with(b"#__NOINLINE__")
-        || !rest[0].is_ascii()
+        || starts_with_unicode_ws(rest, cpu)
     {
         let trimmed = rest.trim_ascii_end();
         // ASCII trimming excludes vertical tabs. Match str::trim for those and Unicode whitespace.
@@ -486,6 +486,13 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
 }
 
 #[cpu_multiversion]
+#[inline(always)]
+fn starts_with_unicode_ws(bytes: &[u8], cpu: impl Cpu) -> bool {
+    let byte = |i: usize| bytes.get(i).copied().unwrap_or(0);
+    unicode_ws_len(byte(0), byte(1), byte(2), cpu) != 0
+}
+
+#[cpu_multiversion]
 #[cold]
 fn trim_unicode(bytes: &[u8], _cpu: impl Cpu) -> &[u8] {
     std::str::from_utf8(bytes).map_or(&[], |text| text.trim().as_bytes())
@@ -518,7 +525,7 @@ fn has_newline(src: Source, i: usize, len: usize, cpu: impl Cpu) -> bool {
 }
 
 #[cpu_multiversion]
-#[inline]
+#[inline(always)]
 fn push_comment_record(
     src: Source,
     start: u32,

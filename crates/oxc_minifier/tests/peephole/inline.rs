@@ -923,7 +923,7 @@ fn readonly_var_only_reachable_after_initialization() {
     );
     test_smallest(
         "setup(); var state = 1; function read() { return state; } function call() { return read() + read(); } use(call, call, state);",
-        "function read() { return 1; } function call() { return read() + read(); } setup(), use(call, call, 1);",
+        "function call() { return 2; } setup(), use(call, call, 1);",
     );
     test_smallest(
         "setup(); var state = 1; function read(n) { return n ? read(n - 1) : state; } use(read);",
@@ -1156,6 +1156,15 @@ fn readonly_var_in_function_body() {
     test_smallest(
         "function outer() { var flag = false; function inner() { return flag ? 1 : 2; } return inner(); } log(outer());",
         "log(2);",
+    );
+}
+
+#[test]
+fn mapped_arguments_can_call_a_hoisted_function_before_initialization() {
+    test_same_options_source_type(
+        "console.log(arguments[0]()); var flag = 1; function exports() { return flag; } console.log(exports(), exports());",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
     );
 }
 

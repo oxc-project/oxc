@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 467/523
+Passed: 474/527
 
 # All Passed:
 * babel-plugin-transform-explicit-resource-management
@@ -128,37 +128,9 @@ x Output mismatch
 x Output mismatch
 
 
-# legacy-decorators (100/126)
+# legacy-decorators (107/130)
 * oxc/accessor/input.ts
 x Output mismatch
-
-* oxc/metadata/class-expression-via-const/input.ts
-Symbol reference IDs mismatch for "C":
-after transform: SymbolId(0): []
-rebuilt        : SymbolId(0): [ReferenceId(3), ReferenceId(5)]
-Reference symbol mismatch for "C":
-after transform: <None>
-rebuilt        : SymbolId(0) "C"
-Reference flags mismatch for "C":
-after transform: ReferenceId(2): ReferenceFlags(Read | Type)
-rebuilt        : ReferenceId(3): ReferenceFlags(Read)
-Reference symbol mismatch for "C":
-after transform: <None>
-rebuilt        : SymbolId(0) "C"
-Reference flags mismatch for "C":
-after transform: ReferenceId(3): ReferenceFlags(Read | Type)
-rebuilt        : ReferenceId(5): ReferenceFlags(Read)
-Unresolved references mismatch:
-after transform: ["C", "Object", "babelHelpers", "dec"]
-rebuilt        : ["Object", "babelHelpers", "dec"]
-
-* oxc/metadata/nullable-union/input.ts
-Unresolved reference IDs mismatch for "String":
-after transform: [ReferenceId(5), ReferenceId(20)]
-rebuilt        : [ReferenceId(3)]
-Unresolved reference IDs mismatch for "Number":
-after transform: [ReferenceId(9), ReferenceId(21)]
-rebuilt        : [ReferenceId(8)]
 
 * oxc/metadata/typescript-syntax/input.ts
 
@@ -172,14 +144,6 @@ rebuilt        : [ReferenceId(8)]
    `----
   help: Move this after all the overloads
 
-
-* oxc/metadata/unbound-type-reference/input.ts
-Reference flags mismatch for "UnboundTypeReference":
-after transform: ReferenceId(2): ReferenceFlags(Read | Type)
-rebuilt        : ReferenceId(5): ReferenceFlags(Read)
-Reference flags mismatch for "UnboundTypeReference":
-after transform: ReferenceId(3): ReferenceFlags(Read | Type)
-rebuilt        : ReferenceId(7): ReferenceFlags(Read)
 
 * typescript/accessor/decoratorOnClassAccessor3/input.ts
 

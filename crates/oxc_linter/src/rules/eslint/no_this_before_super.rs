@@ -235,8 +235,8 @@ impl NoThisBeforeSuper {
             DefinitelyCallsThisBeforeSuper::Maybe(id) => cfg.graph.edges(id).any(|edge| {
                 let weight = edge.weight();
                 let is_explicit_error = matches!(weight, EdgeType::Error(ErrorEdgeKind::Explicit));
-                if is_explicit_error || matches!(weight, EdgeType::Finalize) {
-                    Self::check_for_violation(
+                (is_explicit_error || matches!(weight, EdgeType::Finalize))
+                    && Self::check_for_violation(
                         cfg,
                         Self::analyze(
                             cfg,
@@ -248,9 +248,6 @@ impl NoThisBeforeSuper {
                         basic_blocks_with_super_called,
                         basic_blocks_with_local_violations,
                     )
-                } else {
-                    false
-                }
             }),
         })
     }

@@ -403,19 +403,33 @@ fn write_html_block<'a>(
 
 /// `$$` fences are normalized; the content is verbatim.
 fn write_math_block<'a>(math: &'a MathBlock<'a>, f: &mut MarkdownFormatter<'_, 'a>) {
-    write!(f, token("$$"));
+    // Longer only where a line of the content would close it
+    let content = join_pieces(&math.lines, f);
+    let code_indented = f.context().constructs().code_indented;
+    let closing_run = content
+        .split('\n')
+        .filter(|line| !(code_indented && line.starts_with("    ")))
+        .map(|line| line.trim_matches([' ', '\t']))
+        .filter(|line| line.len() > 1 && line.bytes().all(|b| b == b'$'))
+        .map(str::len)
+        .max();
+    let fence: &'a str = match closing_run {
+        None => "$$",
+        Some(len) => f.allocator().alloc_str(&"$".repeat(len + 1)),
+    };
+    write!(f, text(fence));
     if let Some(meta) = math.meta {
         let raw = f.context().slice(meta);
         write!(f, [token(" "), text(raw)]);
     }
     write!(f, hard_line_break());
     if !math.lines.is_empty() {
-        write_indented_lines(join_pieces(&math.lines, f), f);
+        write_indented_lines(content, f);
         // As for code: a trailing blank line must survive
         // (`hard_line_break` would print nothing after it)
         write!(f, exact_line_breaks(1));
     }
-    write!(f, token("$$"));
+    write!(f, text(fence));
 }
 
 /// A `{% %}` / `{{ }}` tag standing alone is verbatim, line by line.

@@ -169,11 +169,8 @@ impl<'a, 'b> MemberChain<'a, 'b> {
     fn last_call_breaks(&self, f: &JsFormatter<'_, 'a>) -> bool {
         let last_group = self.last_group();
 
-        if matches!(last_group.members().last(), Some(ChainMember::CallExpression { .. })) {
-            last_group.will_break(f)
-        } else {
-            false
-        }
+        matches!(last_group.members().last(), Some(ChainMember::CallExpression { .. }))
+            && last_group.will_break(f)
     }
 
     fn last_group(&self) -> &MemberChainGroup<'a, 'b> {

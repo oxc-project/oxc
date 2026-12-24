@@ -440,15 +440,15 @@ impl<'a> ModuleRecordBuilder<'a> {
                 ExportLocalName::Default(NameSpan::new(ident.name.into(), ident.span))
             }
             ExportDefaultDeclarationKind::FunctionDeclaration(func) => {
-                func.id.as_ref().map_or_else(
-                    || ExportLocalName::Null,
-                    |id| ExportLocalName::Name(NameSpan::new(id.name.into(), id.span)),
-                )
+                func.id.as_ref().map_or(ExportLocalName::Null, |id| {
+                    ExportLocalName::Name(NameSpan::new(id.name.into(), id.span))
+                })
             }
-            ExportDefaultDeclarationKind::ClassDeclaration(class) => class.id.as_ref().map_or_else(
-                || ExportLocalName::Null,
-                |id| ExportLocalName::Name(NameSpan::new(id.name.into(), id.span)),
-            ),
+            ExportDefaultDeclarationKind::ClassDeclaration(class) => {
+                class.id.as_ref().map_or(ExportLocalName::Null, |id| {
+                    ExportLocalName::Name(NameSpan::new(id.name.into(), id.span))
+                })
+            }
             ExportDefaultDeclarationKind::TSInterfaceDeclaration(t) => {
                 ExportLocalName::Name(NameSpan::new(t.id.name.into(), t.id.span))
             }

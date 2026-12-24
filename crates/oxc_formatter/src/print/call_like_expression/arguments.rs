@@ -1020,8 +1020,8 @@ fn is_commonjs_or_amd_call(
             // as a normal call. (oxc used to accept it, because concise bodies were wrapped in a
             // synthetic `ExpressionStatement` before `ArrowFunctionBody` existed.)
             let in_statement = matches!(call.parent(), AstNodes::ExpressionStatement(_));
-            if in_statement {
-                match arguments.len() {
+            in_statement
+                && match arguments.len() {
                     1 => true,
                     2 => matches!(arguments.first(), Some(Argument::ArrayExpression(_))),
                     3 => {
@@ -1035,9 +1035,6 @@ fn is_commonjs_or_amd_call(
                     }
                     _ => false,
                 }
-            } else {
-                false
-            }
         }
         _ => false,
     }
