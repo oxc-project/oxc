@@ -1,0 +1,11 @@
+{
+  "jsPlugins": ["./plugin.ts"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "error-plugin/error": "error",
+    "error-plugin/no-foo": "error"
+  },
+  "options": {
+    "reportUnusedDisableDirectives": "warn"
+  }
+}

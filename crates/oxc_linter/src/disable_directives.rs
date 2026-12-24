@@ -365,6 +365,13 @@ impl DisableDirectives {
         self.used_disable_comments.borrow_mut().push(disable_directive);
     }
 
+    /// Mark every disable directive as used, so that none are reported or removed as unused.
+    pub fn mark_all_disable_directives_used(&self) {
+        self.used_disable_comments
+            .borrow_mut()
+            .extend(self.intervals.iter().map(|interval| interval.val.clone()));
+    }
+
     pub fn contains(&self, rule_name: &str, span: Span) -> bool {
         // For `eslint-disable-next-line` and `eslint-disable-line` directives, we only check
         // if the diagnostic's starting position falls within the disabled interval.
