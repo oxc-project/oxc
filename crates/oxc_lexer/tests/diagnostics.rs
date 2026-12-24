@@ -444,6 +444,8 @@ fn valid_input_emits_nothing(cpu: DynCpu) {
 fn invalid_unicode_character(cpu: DynCpu) {
     // The char in the comment is skipped, but not the one after it in the same 64 bytes.
     assert_eq!(codes("/* é */ ×", cpu), [DiagCode::UnexpectedCharacter]);
+    let literals = format!("'é'×'é' /*{}é*/ ×.#× #é×", "é ".repeat(100));
+    assert_eq!(codes(&literals, cpu), [DiagCode::UnexpectedCharacter; 4]);
     // Chars that are neither whitespace nor ID_Start/ID_Continue at code
     // level: U+2E2F vertical tilde, U+180E Mongolian vowel separator, emoji.
     let d = diags("var x\u{2E2F} = 1;", cpu);
