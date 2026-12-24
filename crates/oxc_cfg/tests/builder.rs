@@ -1,4 +1,4 @@
-use oxc_cfg::{ControlFlowGraphBuilder, CtxCursor};
+use oxc_cfg::{ControlFlowGraphBuilder, CtxCursor, EdgeType};
 use oxc_syntax::node::NodeId;
 /// same as but just the skeleton
 /// ```js
@@ -81,4 +81,21 @@ fn stacked_loop_labels_share_continue_target() {
                 .any(|edge| matches!(edge.weight(), oxc_cfg::EdgeType::Jump))
         );
     }
+}
+
+#[test]
+fn edge_from_reachable_block_updates_target_reachability() {
+    let mut cfg = ControlFlowGraphBuilder::default();
+    cfg.attach_error_harness(oxc_cfg::ErrorEdgeKind::Implicit);
+    let source = cfg.new_basic_block_normal();
+
+    let target = cfg.new_basic_block_normal();
+    cfg.basic_block_mut(target).mark_as_unreachable();
+    cfg.add_edge(source, target, EdgeType::Normal);
+    assert!(!cfg.basic_block(target).is_unreachable());
+
+    cfg.append_unreachable();
+    let target = cfg.current_node_ix;
+    cfg.add_edge(source, target, EdgeType::Normal);
+    assert!(cfg.basic_block(target).is_unreachable());
 }
