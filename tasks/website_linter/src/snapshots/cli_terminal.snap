@@ -103,7 +103,8 @@ Inline Configuration Comments
                               can be used at a time.
 
 Available positional items:
-    PATH                      Files, directories, or quoted glob patterns
+    PATH                      Files, directories, or quoted glob patterns. Extglobs like `@(a|b)`
+                              are not supported, use `{a,b}` instead.
 
 Available options:
         --rules               List all the rules that are currently registered

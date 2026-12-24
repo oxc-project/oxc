@@ -154,7 +154,7 @@ Arguments:
 
 ## Available positional items:
 - _`PATH`_ &mdash; 
-  Files, directories, or quoted glob patterns
+  Files, directories, or quoted glob patterns. Extglobs like `@(a|b)` are not supported, use `{a,b}` instead.
 
 
 

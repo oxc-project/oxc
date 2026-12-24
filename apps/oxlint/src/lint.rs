@@ -1278,10 +1278,9 @@ mod test {
             (vec!["src/**/*.{ts,tsx}"], "src/a.ts\nsrc/sub/b.tsx\n"),
             (vec!["./src/*.ts"], "src/a.ts\n"),
             (vec![absolute_glob.as_str()], "src/a.ts\n"),
-            // Without a `/`, matches at any depth
-            (vec!["*.ts"], "app/[id].ts\napp/i.ts\nindex.ts\nsrc/a.ts\n"),
-            // With `./`, matches only in the current directory
+            (vec!["*.ts"], "index.ts\n"),
             (vec!["./*.ts"], "index.ts\n"),
+            (vec!["**/*.ts"], "app/[id].ts\napp/i.ts\nindex.ts\nsrc/a.ts\n"),
             // Files selected more than once are listed once
             (
                 vec!["src", "**/*.ts", "src/a.ts"],

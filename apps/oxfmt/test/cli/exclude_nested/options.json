@@ -16,6 +16,6 @@
   { "args": ["--check", "./foo", "!**/bar/*"] },
   { "args": ["--check", "./foo", "!foo/bar/error.js"] },
   { "args": ["--check", "./foo", "!foo/bar"] },
-  { "args": ["--check", "*", "!**/error.js"] },
+  { "args": ["--check", "**/*", "!**/error.js"] },
   { "args": ["--check", "foo/**/*.js", "!**/bar/*"] }
 ]

@@ -1,1 +1,5 @@
-[{ "args": ["nested/test.js", "src/test.ts", "src/nested/test.ts", "test.mjs"] }]
+[
+  { "args": ["nested/test.js", "src/test.ts", "src/nested/test.ts", "test.mjs"] },
+  { "args": ["--list-different", "*.ts"], "cwd": "src" },
+  { "args": ["--list-different", "**/*.ts"], "cwd": "src" }
+]

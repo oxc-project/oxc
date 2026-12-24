@@ -25,7 +25,12 @@ impl PathGlob {
             return Ok(None);
         }
         validate_glob_pattern(stripped)?;
-        let (base, mut pattern) = split_glob_base(cwd, arg);
+        let path = Path::new(arg);
+        let (base, mut pattern) = if path.is_absolute() {
+            split_absolute_glob_base(path)
+        } else {
+            (cwd.to_path_buf(), stripped.to_string())
+        };
         // A leading `!` is part of the file name here, as in `./!foo*.js`.
         // Without the escape, `glob_match` would match every other file.
         if pattern.starts_with('!') {
@@ -63,23 +68,9 @@ fn has_glob_chars(s: &str) -> bool {
     s.contains(['*', '?', '[', '{'])
 }
 
-/// Split a glob pattern into the directory to walk and the pattern to match paths relative to it.
-/// - Relative patterns are matched from `cwd`.
-///   Patterns without `/` are prefixed with `**/` to match at any depth (gitignore/prettier semantics).
-///   e.g. `*.js` → (`cwd`, `**/*.js`), `./*.js` → (`cwd`, `*.js`), `foo/**/*.js` stays as-is
-/// - Absolute patterns are matched from their leading components without glob characters.
-///   e.g. `/a/b/*.js` → (`/a/b`, `*.js`)
-fn split_glob_base(cwd: &Path, pattern: &str) -> (PathBuf, String) {
-    let path = Path::new(pattern);
-    if !path.is_absolute() {
-        let pattern = if pattern.contains('/') {
-            strip_dot_slash(pattern).to_string()
-        } else {
-            format!("**/{pattern}")
-        };
-        return (cwd.to_path_buf(), pattern);
-    }
-
+/// Split an absolute glob into the directory to walk and the remaining pattern.
+/// For example, `/a/b/*.js` becomes (`/a/b`, `*.js`).
+fn split_absolute_glob_base(path: &Path) -> (PathBuf, String) {
     let mut base = PathBuf::new();
     let mut rest = vec![];
     for component in path.components() {
