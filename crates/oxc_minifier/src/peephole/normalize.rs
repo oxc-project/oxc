@@ -10,7 +10,7 @@ use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 
-use super::PeepholeOptimizations;
+use super::{InlineFunction, PeepholeOptimizations};
 use crate::{
     ReusableTraverseCtx, Traverse, TraverseCtx, minifier_traverse::traverse_mut_with_ctx,
     symbol_liveness, symbol_metadata::MemberWriteEffect,
@@ -59,7 +59,8 @@ impl<'a> Normalize {
 }
 
 impl<'a> Traverse<'a> for Normalize {
-    fn exit_program(&mut self, node: &mut Program<'a>, _ctx: &mut TraverseCtx<'a>) {
+    fn exit_program(&mut self, node: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
+        InlineFunction::finish_pass(ctx);
         if self.options.remove_unnecessary_use_strict && node.source_type.is_module() {
             node.directives.drain_filter(|d| d.is_use_strict());
         }
@@ -111,6 +112,7 @@ impl<'a> Traverse<'a> for Normalize {
         ctx: &mut TraverseCtx<'a>,
     ) {
         ctx.state.preserved_comments.record_list(ctx.ancestry.parent(), stmts);
+        InlineFunction::preview(stmts, ctx);
     }
 
     fn exit_statements(
@@ -172,6 +174,10 @@ impl<'a> Traverse<'a> for Normalize {
             return;
         }
         if let Some(e) = match expr {
+            Expression::CallExpression(call) => {
+                InlineFunction::preview_call(call, ctx);
+                None
+            }
             Expression::Identifier(ident) => Self::try_compress_identifier(ident, ctx),
             Expression::UnaryExpression(e) if e.operator.is_void() => {
                 Self::fold_void_ident(e, ctx);

@@ -782,6 +782,15 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    /// Returning an anonymous argument through a call suppresses NamedEvaluation.
+    /// Even a class's own static initializer can observe a newly inferred name.
+    /// With keep_names, preserve_indirect_access_if_needed already adds (0, ...).
+    pub(super) fn would_infer_argument_name(arg: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        arg.is_anonymous_function_definition()
+            && !ctx.is_expression_whose_name_needs_to_be_kept(arg)
+            && Self::is_named_evaluation_position(ctx)
+    }
+
     /// Whether an anonymous function or class in the current position would be
     /// named by NamedEvaluation, e.g. `x = class {}` names the class `x`.
     ///
