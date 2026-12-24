@@ -610,3 +610,45 @@ source: crates/oxc_linter/src/tester.rs
    ·      ──
    ╰────
   help: Try to remove the irregular whitespace
+
+  ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
+   ╭─[no_irregular_whitespace.tsx:1:5]
+ 1 │ // ab
+   ·     ─
+   ╰────
+  help: Try to remove the irregular whitespace
+
+  ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
+   ╭─[no_irregular_whitespace.tsx:1:5]
+ 1 │ /* ab */
+   ·     ─
+   ╰────
+  help: Try to remove the irregular whitespace
+
+  ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
+   ╭─[no_irregular_whitespace.tsx:1:6]
+ 1 │ /* é  ᠎ */
+   ·     ─
+   ╰────
+  help: Try to remove the irregular whitespace
+
+  ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
+   ╭─[no_irregular_whitespace.tsx:1:8]
+ 1 │ /* é  ᠎ */
+   ·      ─
+   ╰────
+  help: Try to remove the irregular whitespace
+
+  ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
+   ╭─[no_irregular_whitespace.tsx:1:11]
+ 1 │ /* é  ᠎ */
+   ·       ─
+   ╰────
+  help: Try to remove the irregular whitespace
+
+  ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
+   ╭─[no_irregular_whitespace.tsx:1:2]
+ 1 │ '';
+   ·  ─
+   ╰────
+  help: Try to remove the irregular whitespace

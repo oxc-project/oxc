@@ -1,5 +1,6 @@
 use std::ops::Deref;
 
+use memchr::memchr2;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -112,6 +113,10 @@ fn is_lint_irregular_whitespace(c: char) -> bool {
 fn report_irregular_whitespace_in_span(ctx: &LintContext, source_text: &str, span: Span) {
     let start = span.start as usize;
     let slice = &source_text[start..span.end as usize];
+    // U+000B and U+000C are the only ASCII characters that `is_lint_irregular_whitespace` accepts.
+    if slice.is_ascii() && memchr2(0x0B, 0x0C, slice.as_bytes()).is_none() {
+        return;
+    }
     for (i, c) in slice.char_indices() {
         if is_lint_irregular_whitespace(c) {
             #[expect(clippy::cast_possible_truncation)]
@@ -360,6 +365,8 @@ fn test() {
         ("﻿console.log('hello BOM');", None),
         ("var any = /　/, other = //;", None),
         ("var any = `　`, other = ``;", None), // { "ecmaVersion": 6 },
+        ("/**/ // café 日本語", None),
+        ("/* a\tb\r\n */", None),
     ];
 
     let fail = vec![
@@ -473,6 +480,10 @@ fn test() {
         ("var any = /　/, other = /​/;", Some(serde_json::json!([{ "skipRegExps": false }]))),
         ("var any = `　`, other = `​`;", Some(serde_json::json!([{ "skipTemplates": false }]))),
         ("<div>　</div>;", Some(serde_json::json!([{ "skipJSXText": false }]))),
+        ("// a\u{000B}b", None),
+        ("/* a\u{000C}b */", None),
+        ("/* é\u{00A0}\u{2028}\u{180E} */", None),
+        ("'\u{000B}';", Some(serde_json::json!([{ "skipStrings": false }]))),
     ];
 
     Tester::new(NoIrregularWhitespace::NAME, NoIrregularWhitespace::PLUGIN, pass, fail)
