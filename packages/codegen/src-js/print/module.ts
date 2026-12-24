@@ -60,7 +60,7 @@ export function printImportDeclaration(node: ESTree.ImportDeclaration, state: St
     // `import "source";`
     write(state, " ", CAT_OTHER);
     printModuleString(node.source, state);
-    printImportAttributes(node.attributes, state, node.comment);
+    printImportAttributes(node.attributes, state, COMMENTS ? node.comment : undefined);
     write(state, ";\n", CAT_OTHER);
     return;
   }
@@ -80,7 +80,7 @@ export function printImportDeclaration(node: ESTree.ImportDeclaration, state: St
         }
 
         printSpaceBeforeIdentifier(state);
-        if (specifier.comment) printLeading(specifier.comment, state);
+        if (COMMENTS && specifier.comment) printLeading(specifier.comment, state);
         printIdentifier(specifier.local, state);
 
         break;
@@ -94,9 +94,9 @@ export function printImportDeclaration(node: ESTree.ImportDeclaration, state: St
           write(state, ", ", CAT_OTHER);
         }
 
-        if (specifier.comment) printLeading(specifier.comment, state);
+        if (COMMENTS && specifier.comment) printLeading(specifier.comment, state);
         write(state, "*", CAT_OTHER);
-        if (specifier.comment) printTrailing(specifier.comment.dangling, state);
+        if (COMMENTS && specifier.comment) printTrailing(specifier.comment.dangling, state);
         write(state, " as ", CAT_OTHER);
         printIdentifier(specifier.local, state);
         break;
@@ -112,35 +112,41 @@ export function printImportDeclaration(node: ESTree.ImportDeclaration, state: St
           write(state, " { ", CAT_OTHER);
         }
 
-        if (specifier.comment) printLeading(specifier.comment, state);
+        if (COMMENTS && specifier.comment) printLeading(specifier.comment, state);
         if (TS && specifier.importKind === "type") write(state, "type ", CAT_OTHER);
 
         const { imported, local } = specifier;
         if (
           imported.type === "Literal"
           && imported.value === local.name
-          && !hasOuterComments(imported)
-          && !hasOuterComments(local)
+          && (!COMMENTS || (!hasOuterComments(imported) && !hasOuterComments(local)))
         ) {
           printSpaceBeforeIdentifier(state);
           printIdentifier(local, state);
           break;
         }
         const importedName = moduleExportName(imported, state);
-        if (importedName !== local.name || hasOuterComments(local) || hasOuterComments(imported)) {
-          write(state, endsWithLine(imported.comment?.trailing) ? "as " : " as ", CAT_OTHER);
+        if (
+          importedName !== local.name
+          || (COMMENTS && (hasOuterComments(local) || hasOuterComments(imported)))
+        ) {
+          write(
+            state,
+            COMMENTS && endsWithLine(imported.comment?.trailing) ? "as " : " as ",
+            CAT_OTHER,
+          );
           printIdentifier(local, state);
         }
         break;
       }
     }
-    if (specifier.comment) printTrailing(specifier.comment.trailing, state);
+    if (COMMENTS && specifier.comment) printTrailing(specifier.comment.trailing, state);
   }
 
-  if (!endsWithLine(specifiers[length - 1].comment?.trailing)) writeNoLast(state, " ");
+  if (!COMMENTS || !endsWithLine(specifiers[length - 1].comment?.trailing)) writeNoLast(state, " ");
   write(state, inBlock ? "} from " : "from ", CAT_OTHER);
   printModuleString(node.source, state);
-  printImportAttributes(node.attributes, state, node.comment);
+  printImportAttributes(node.attributes, state, COMMENTS ? node.comment : undefined);
   write(state, ";\n", CAT_OTHER);
 }
 
@@ -167,19 +173,19 @@ function printImportAttributes(
   // to the first attribute, which is the first location both representations carry.
   writeNoLast(state, " ");
   writeWithMap(state, "with ", CAT_OTHER, attributes[0].start, attributes[0].end, attributes[0]);
-  if (comments) printBefore(comments.dangling, state);
+  if (COMMENTS && comments) printBefore(comments.dangling, state);
   write(state, "{ ", CAT_OTHER);
 
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);
 
     const attribute = attributes[i];
-    if (attribute.comment) printLeading(attribute.comment, state);
+    if (COMMENTS && attribute.comment) printLeading(attribute.comment, state);
     const { key } = attribute;
     if (key.type === "Identifier") {
-      if (key.comment) printLeading(key.comment, state);
+      if (COMMENTS && key.comment) printLeading(key.comment, state);
       writeIdent(state, key.name);
-      if (key.comment) printTrailing(key.comment.trailing, state);
+      if (COMMENTS && key.comment) printTrailing(key.comment.trailing, state);
     } else {
       printModuleString(key, state);
     }
@@ -187,10 +193,14 @@ function printImportAttributes(
     write(state, ": ", CAT_OTHER);
 
     printModuleString(attribute.value, state);
-    if (attribute.comment) printTrailing(attribute.comment.trailing, state);
+    if (COMMENTS && attribute.comment) printTrailing(attribute.comment.trailing, state);
   }
 
-  write(state, endsWithLine(attributes[length - 1].comment?.trailing) ? "}" : " }", CAT_OTHER);
+  write(
+    state,
+    COMMENTS && endsWithLine(attributes[length - 1].comment?.trailing) ? "}" : " }",
+    CAT_OTHER,
+  );
 }
 
 /**
@@ -231,7 +241,7 @@ export function printExportNamedDeclaration(
 
   const { declaration } = node;
   if (declaration != null) {
-    if (declaration.comment) printLeading(declaration.comment, state);
+    if (COMMENTS && declaration.comment) printLeading(declaration.comment, state);
     switch (declaration.type) {
       case "VariableDeclaration":
         printVariableDeclaration(declaration, state, CTX_NONE);
@@ -298,7 +308,7 @@ export function printExportNamedDeclaration(
     for (let i = 0; i < length; i++) {
       if (i > 0) write(state, ", ", CAT_OTHER);
       const specifier = specifiers[i];
-      if (specifier.comment) printLeading(specifier.comment, state);
+      if (COMMENTS && specifier.comment) printLeading(specifier.comment, state);
       if (TS && specifier.exportKind === "type") {
         write(state, "type ", CAT_OTHER);
       }
@@ -309,18 +319,21 @@ export function printExportNamedDeclaration(
           : specifier.exported.value;
       if (
         localName !== exportedName
-        || hasOuterComments(specifier.exported)
-        || hasOuterComments(specifier.local)
+        || (COMMENTS && (hasOuterComments(specifier.exported) || hasOuterComments(specifier.local)))
       ) {
-        write(state, endsWithLine(specifier.local.comment?.trailing) ? "as " : " as ", CAT_OTHER);
+        write(
+          state,
+          COMMENTS && endsWithLine(specifier.local.comment?.trailing) ? "as " : " as ",
+          CAT_OTHER,
+        );
         moduleExportName(specifier.exported, state);
       }
-      if (specifier.comment) printTrailing(specifier.comment.trailing, state);
+      if (COMMENTS && specifier.comment) printTrailing(specifier.comment.trailing, state);
     }
     write(state, " ", CAT_OTHER);
   }
 
-  if (node.comment?.dangling.length) {
+  if (COMMENTS && node.comment?.dangling.length) {
     printTrailing(node.comment.dangling, state);
     if (!endsWithLine(node.comment.dangling)) write(state, " ", CAT_OTHER);
   }
@@ -329,7 +342,7 @@ export function printExportNamedDeclaration(
   if (node.source != null) {
     write(state, " from ", CAT_OTHER);
     printModuleString(node.source, state);
-    printImportAttributes(node.attributes, state, node.comment);
+    printImportAttributes(node.attributes, state, COMMENTS ? node.comment : undefined);
   }
 
   write(state, ";\n", CAT_OTHER);
@@ -353,7 +366,7 @@ export function printExportAllDeclaration(node: ESTree.ExportAllDeclaration, sta
     node,
   );
 
-  if (node.comment) printTrailing(node.comment.dangling, state);
+  if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
   if (node.exported != null) {
     write(state, " as ", CAT_OTHER);
     moduleExportName(node.exported, state);
@@ -361,7 +374,7 @@ export function printExportAllDeclaration(node: ESTree.ExportAllDeclaration, sta
 
   write(state, " from ", CAT_OTHER);
   printModuleString(node.source, state);
-  printImportAttributes(node.attributes, state, node.comment);
+  printImportAttributes(node.attributes, state, COMMENTS ? node.comment : undefined);
   write(state, ";\n", CAT_OTHER);
 }
 
@@ -388,18 +401,18 @@ export function printExportDefaultDeclaration(
     /* IF TS */
     case "TSDeclareFunction":
       /* END_IF */
-      if (declaration.comment) printLeading(declaration.comment, state);
+      if (COMMENTS && declaration.comment) printLeading(declaration.comment, state);
       printFunction(declaration, state);
       write(state, "\n", CAT_OTHER);
       break;
     case "ClassDeclaration":
-      if (declaration.comment) printLeading(declaration.comment, state);
+      if (COMMENTS && declaration.comment) printLeading(declaration.comment, state);
       printClass(declaration, state);
       write(state, "\n", CAT_OTHER);
       break;
     /* IF TS */
     case "TSInterfaceDeclaration":
-      if (declaration.comment) printLeading(declaration.comment, state);
+      if (COMMENTS && declaration.comment) printLeading(declaration.comment, state);
       printTSInterfaceDeclaration(declaration, state);
       write(state, "\n", CAT_OTHER);
       break;
@@ -413,7 +426,7 @@ export function printExportDefaultDeclaration(
 }
 
 function printModuleString(node: ESTree.StringLiteral, state: State): void {
-  if (node.comment) printLeading(node.comment, state);
+  if (COMMENTS && node.comment) printLeading(node.comment, state);
   printString(state, node.value, node.start, node.end, node);
-  if (node.comment) printTrailing(node.comment.trailing, state);
+  if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
 }

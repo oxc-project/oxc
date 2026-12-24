@@ -1,5 +1,8 @@
 // Global constants defined at build time by TSDown.
 
+// `true` if build prints attached comments.
+declare const COMMENTS: boolean;
+
 // `true` if build emits source maps
 declare const SOURCEMAPS: boolean;
 

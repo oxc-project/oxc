@@ -121,7 +121,7 @@ export function printFunction(node: ESTree.Function, state: State): void {
 
   if (TS) printTypeParameters(node.typeParameters, state);
 
-  printParenParams(node.params, state, node.comment);
+  printParenParams(node.params, state, COMMENTS ? node.comment : undefined);
 
   if (TS && node.returnType != null) printTypeAnnotation(node.returnType, state);
 
@@ -147,14 +147,14 @@ export function printParenParams(
   comments?: ESTree.Comments | null,
 ): void {
   // `(params)`, as a single write when there are none
-  if (params.length === 0 && !comments?.dangling.length) {
+  if (params.length === 0 && (!COMMENTS || !comments?.dangling.length)) {
     write(state, "()", CAT_CLOSE_BRACKET);
     return;
   }
 
   write(state, "(", CAT_OTHER);
   printParams(params, state);
-  if (comments) {
+  if (COMMENTS && comments) {
     if (params.length === 0) printDangling(comments.dangling, state);
     else printTrailing(comments.dangling, state);
   }
@@ -179,7 +179,7 @@ function printParams(params: ESTree.ParamPattern[], state: State): void {
     if (i > 0) write(state, ", ", CAT_OTHER);
 
     const param = params[i];
-    if (param.comment) printLeading(param.comment, state);
+    if (COMMENTS && param.comment) printLeading(param.comment, state);
     // In TS builds `param` can be any of several node types, so its `type` is a megamorphic load.
     // Read it only once, and avoid reading it at all in JS builds.
     const paramType = TS ? param.type : null;
@@ -222,7 +222,7 @@ function printParams(params: ESTree.ParamPattern[], state: State): void {
         writeNoLast(state, " ");
       }
 
-      if (param.comment) printBefore(param.comment.dangling, state);
+      if (COMMENTS && param.comment) printBefore(param.comment.dangling, state);
       if (param.override) writeNoLast(state, "override ");
       if (param.readonly) writeNoLast(state, "readonly ");
 
@@ -232,12 +232,12 @@ function printParams(params: ESTree.ParamPattern[], state: State): void {
     } else {
       // The `TS &&` above defeats narrowing; `TSParameterProperty` was excluded by the check
       typeAssertIs<Exclude<typeof param, ESTree.TSParameterProperty>>(param);
-      if (param.comment && param.type === "AssignmentPattern") {
+      if (COMMENTS && param.comment && param.type === "AssignmentPattern") {
         printBefore(param.comment.dangling, state);
       }
       printBindingPattern(param, state);
     }
-    if (param.comment) printTrailing(param.comment.trailing, state);
+    if (COMMENTS && param.comment) printTrailing(param.comment.trailing, state);
   }
 }
 
@@ -252,11 +252,11 @@ function printParams(params: ESTree.ParamPattern[], state: State): void {
  */
 export function printFunctionBody(body: ESTree.FunctionBody, state: State): void {
   // `body` is a BlockStatement holding directives + statements.
-  if (body.comment) printLeading(body.comment, state);
+  if (COMMENTS && body.comment) printLeading(body.comment, state);
   const statements = body.body;
   if (statements.length === 0) {
     writeWithMapNoLast(state, "{", body.start, body.end, body);
-    if (body.comment) printDangling(body.comment.dangling, state, true);
+    if (COMMENTS && body.comment) printDangling(body.comment.dangling, state, true);
     writeWithMapEnd(state, "}", CAT_OTHER, body.start, body.end, body);
     return;
   }
@@ -284,14 +284,14 @@ export function printParenParamsArrow(
   comments?: ESTree.Comments | null,
 ): void {
   // `(params) => `, as a single write when there are none
-  if (params.length === 0 && !comments?.dangling.length) {
+  if (params.length === 0 && (!COMMENTS || !comments?.dangling.length)) {
     write(state, "() => ", CAT_OTHER);
     return;
   }
 
   write(state, "(", CAT_OTHER);
   printParams(params, state);
-  if (comments) {
+  if (COMMENTS && comments) {
     if (params.length === 0) printDangling(comments.dangling, state);
     else printTrailing(comments.dangling, state);
   }

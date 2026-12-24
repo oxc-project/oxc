@@ -1,12 +1,12 @@
 // Printer state.
 //
 // One object, created here and handed to whichever printer build `index.ts` selects.
-// It is deliberately outside `print/`, so that all 4 builds share this one class and therefore one
+// It is deliberately outside `print/`, so that all builds share this one class and therefore one
 // object shape - a build-time flag must never add or remove a field, or the printers would each
 // see a different hidden class for the object they thread through every function.
 //
 // The printers only ever receive it, so they import it as a type.
-// Nothing in `print/` constructs one, and none of the 4 printer builds bundles this file.
+// Nothing in `print/` constructs one, and none of the printer builds bundles this file.
 
 import { CAT_OTHER } from "./print/categories.ts";
 import { debugAssert } from "./asserts.ts";
@@ -23,7 +23,7 @@ let indentString = "\t";
 /**
  * Indentation cache, holding the string for each level - `indents[2]` is two levels' worth.
  *
- * There is one per process, and every `State` carries it, so all 4 printer builds grow and read
+ * There is one per process, and every `State` carries it, so all printer builds grow and read
  * the same array - the cache a build fills is there for the next build to use.
  *
  * It survives across prints and is discarded only when `indentString` changes.
@@ -58,10 +58,6 @@ debugAssert(
 let mapPositions = new Int32Array(MIN_MAP_POSITIONS_LENGTH);
 
 export class State {
-  // The parser sets comment to null on unannotated nodes in a comments-enabled tree.
-  // A transform can also insert such a subtree under a root with no comment field.
-  declare hasComments: boolean;
-
   // Output offset immediately after return, throw or yield, until its argument finishes.
   declare restrictedStart: number;
   declare printedComments: Set<NodeComment[]> | null;
@@ -126,7 +122,6 @@ export class State {
   declare sourceText: string | null;
 
   constructor(options: Options) {
-    this.hasComments = false;
     this.annotatedGroups = null;
     this.printedComments = null;
     this.output = "";

@@ -46,7 +46,7 @@ type BindingPatternNode =
  * @param state - Printer state
  */
 export function printBindingPattern(node: BindingPatternNode, state: State): void {
-  if (node.comment) printLeading(node.comment, state);
+  if (COMMENTS && node.comment) printLeading(node.comment, state);
   switch (node.type) {
     case "Identifier":
       printSpaceBeforeIdentifier(state);
@@ -77,7 +77,7 @@ export function printBindingPattern(node: BindingPatternNode, state: State): voi
     default:
       throwUnknownNode(node, "binding pattern");
   }
-  if (node.comment) printTrailing(node.comment.trailing, state);
+  if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
 }
 
 /**
@@ -92,7 +92,7 @@ function printObjectBindingPattern(node: ESTree.ObjectPattern, state: State): vo
 
   if (length === 0) {
     writeWithMap(state, "{", CAT_OTHER, node.start, node.end, node);
-    if (node.comment?.dangling.length) {
+    if (COMMENTS && node.comment?.dangling.length) {
       write(state, " ", CAT_OTHER);
       printDangling(node.comment.dangling, state);
       if (!endsWithLine(node.comment.dangling)) write(state, " ", CAT_OTHER);
@@ -106,18 +106,22 @@ function printObjectBindingPattern(node: ESTree.ObjectPattern, state: State): vo
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);
     const property = properties[i];
-    if (property.comment) printLeading(property.comment, state);
+    if (COMMENTS && property.comment) printLeading(property.comment, state);
     if (property.type === "RestElement") {
       writeWithMap(state, "...", CAT_OTHER, property.start, property.end, property);
       printBindingPattern(property.argument, state);
     } else {
       printBindingProperty(property, state);
     }
-    if (property.comment) printTrailing(property.comment.trailing, state);
+    if (COMMENTS && property.comment) printTrailing(property.comment.trailing, state);
   }
 
-  if (node.comment) printTrailing(node.comment.dangling, state);
-  write(state, endsWithLine(properties[length - 1].comment?.trailing) ? "}" : " }", CAT_OTHER);
+  if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
+  write(
+    state,
+    COMMENTS && endsWithLine(properties[length - 1].comment?.trailing) ? "}" : " }",
+    CAT_OTHER,
+  );
 }
 
 /**
@@ -143,7 +147,10 @@ function printBindingProperty(node: ESTree.BindingProperty, state: State): void 
     }
   }
 
-  if (!shorthand || hasOuterComments(key) || (!node.shorthand && hasOuterComments(value))) {
+  if (
+    !shorthand
+    || (COMMENTS && (hasOuterComments(key) || (!node.shorthand && hasOuterComments(value))))
+  ) {
     if (node.computed) {
       write(state, "[", CAT_OTHER);
       typeAssertIs<ESTree.Expression>(key);
@@ -152,7 +159,7 @@ function printBindingProperty(node: ESTree.BindingProperty, state: State): void 
     } else {
       printPropertyKey(key, state);
     }
-    if (node.comment) printTrailing(node.comment.dangling, state);
+    if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
     write(state, ": ", CAT_OTHER);
   }
 
@@ -170,7 +177,7 @@ function printBindingProperty(node: ESTree.BindingProperty, state: State): void 
  * @param method - Keep leading comments inline with method modifiers
  */
 export function printPropertyKey(key: ESTree.PropertyKey, state: State, method = false): void {
-  if (key.comment) {
+  if (COMMENTS && key.comment) {
     if (method) printBeforeToken(key.comment.leading, state);
     else printLeading(key.comment, state);
   }
@@ -192,7 +199,7 @@ export function printPropertyKey(key: ESTree.PropertyKey, state: State, method =
     default:
       printExpression(key, state, PREC_COMMA, CTX_NONE);
   }
-  if (key.comment) printTrailing(key.comment.trailing, state);
+  if (COMMENTS && key.comment) printTrailing(key.comment.trailing, state);
 }
 
 /**
@@ -218,14 +225,14 @@ function printArrayBindingPattern(node: ESTree.ArrayPattern, state: State): void
       }
 
       // Print `RestElement`
-      if (lastElement.comment) printLeading(lastElement.comment, state);
+      if (COMMENTS && lastElement.comment) printLeading(lastElement.comment, state);
       writeWithMap(state, "...", CAT_OTHER, lastElement.start, lastElement.end, lastElement);
       printBindingPattern(lastElement.argument, state);
       if (TS) {
         const { typeAnnotation } = lastElement;
         if (typeAnnotation != null) printTypeAnnotation(typeAnnotation, state);
       }
-      if (lastElement.comment) printTrailing(lastElement.comment.trailing, state);
+      if (COMMENTS && lastElement.comment) printTrailing(lastElement.comment.trailing, state);
     } else {
       // No `RestElement` - print all elements
       const firstElement = elements[0];
@@ -243,8 +250,13 @@ function printArrayBindingPattern(node: ESTree.ArrayPattern, state: State): void
     }
   }
 
-  if (node.comment) printTrailing(node.comment.dangling, state);
-  if (!length && node.comment?.dangling.length && !endsWithLine(node.comment.dangling)) {
+  if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
+  if (
+    COMMENTS
+    && !length
+    && node.comment?.dangling.length
+    && !endsWithLine(node.comment.dangling)
+  ) {
     write(state, " ", CAT_OTHER);
   }
   write(state, "]", CAT_CLOSE_BRACKET);

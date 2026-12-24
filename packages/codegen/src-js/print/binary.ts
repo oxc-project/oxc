@@ -105,8 +105,7 @@ export function printBinaryish(
     }
 
     binCheckAndPrepare(v, state, left, leftType);
-    const leftComment = v.e.left.comment;
-    if (leftComment !== undefined) state.hasComments = true;
+    const leftComment = COMMENTS ? v.e.left.comment : undefined;
     if (
       leftComment
       && v.e.left === left
@@ -146,11 +145,8 @@ export function printBinaryish(
       break;
     }
 
-    const leftCtx: number = v.e.left === left ? v.ctx : openLeftWrappers(v, state);
-    if (left.comment) {
-      state.hasComments = true;
-      printLeading(left.comment, state);
-    }
+    const leftCtx: number = COMMENTS && v.e.left !== left ? openLeftWrappers(v, state) : v.ctx;
+    if (COMMENTS && left.comment) printLeading(left.comment, state);
     v = {
       e: left,
       precedence: v.leftPrecedence,
@@ -296,20 +292,19 @@ function isLogicalOperator(operator: string): boolean {
  * @param state - Printer state
  */
 function binVisitRightAndFinish(v: BinaryVisitor, state: State): void {
+  const operator = PADDED_BIN_OPERATORS[v.operator];
+  if (!COMMENTS) {
+    write(state, operator, CAT_OTHER);
+    printExpressionInner(v.e.right, state, v.rightPrecedence, v.ctx);
+    if (v.wrap) write(state, ")", CAT_CLOSE_BRACKET);
+    return;
+  }
   if (v.wrapLeft === true) write(state, ")", CAT_CLOSE_BRACKET);
   else if (v.wrapLeft) {
     for (let wrapper: LeftWrapper | null = v.wrapLeft; wrapper; wrapper = wrapper.parent) {
       if (wrapper.wrap) write(state, ")", CAT_CLOSE_BRACKET);
       if (wrapper.node.comment) printTrailing(wrapper.node.comment.trailing, state);
     }
-  }
-  const operator = PADDED_BIN_OPERATORS[v.operator];
-  // A transformed tree can introduce its first commented node on the right.
-  if (!state.hasComments && !v.wrapLeft && v.e.right.comment === undefined) {
-    write(state, operator, CAT_OTHER);
-    printExpressionInner(v.e.right, state, v.rightPrecedence, v.ctx);
-    if (v.wrap) write(state, ")", CAT_CLOSE_BRACKET);
-    return;
   }
   write(
     state,

@@ -194,12 +194,40 @@ test.each([false, true])(
   },
 );
 
-test("prints nested comments once when a new root omits comment metadata", () => {
+test.each([
+  { ts: false, sourcemap: false },
+  { ts: true, sourcemap: false },
+  { ts: false, sourcemap: true },
+  { ts: true, sourcemap: true },
+])("selects comment support once per print (ts=$ts, sourcemap=$sourcemap)", ({ ts, sourcemap }) => {
+  const filename = ts ? "input.ts" : "input.js";
+  const sourceText = ts ? "const x: number = /* keep */ a + b;" : "const x = /* keep */ a + b;";
+  const options = { ts, sourcemap, sourceText };
+  const { program } = parseSync(filename, sourceText, { experimentalComments: true });
+  const plain = parseSync(filename, sourceText).program;
+
+  expect(program.comment).toBeNull();
+  expect(printSync(program, options).code).toContain("/* keep */");
+  expect(printSync(program, { ...options, comments: false })).toEqual(printSync(plain, options));
+  expect(printSync(program, options).code).toContain("/* keep */");
+
+  Object.defineProperty(plain.body[0], "comment", {
+    get() {
+      throw new Error("read comment metadata in a plain printer");
+    },
+  });
+  expect(printSync(plain, options).code).toContain("a + b;");
+});
+
+test("prints nested comments with an explicit opt-in when a new root omits metadata", () => {
   const { program } = parseSync("input.js", "const a = [/* one */ 1, 2, 3];", {
     experimentalComments: true,
   });
   delete program.comment;
-  expect(printSync(program).code).toBe("const a = [\n\t/* one */ 1,\n\t2,\n\t3\n];\n");
+  expect(printSync(program).code).toBe("const a = [\n\t1,\n\t2,\n\t3\n];\n");
+  expect(printSync(program, { comments: true }).code).toBe(
+    "const a = [\n\t/* one */ 1,\n\t2,\n\t3\n];\n",
+  );
 });
 
 test("prints attached comments without source text and uses it for block comment layout", () => {
@@ -281,7 +309,7 @@ test("preserves an inline annotation introduced midway through a plain argument 
     trailing: [{ type: "Block", value: " @__NOINLINE__ ", start: 8, end: 27 }],
     dangling: [],
   };
-  expect(printSync(program).code).toBe("use(a, b, /* @__NOINLINE__ */ f());\n");
+  expect(printSync(program, { comments: true }).code).toBe("use(a, b, /* @__NOINLINE__ */ f());\n");
 });
 
 test("keeps the first attached comment on a nested binary operand", () => {
@@ -298,5 +326,5 @@ test("keeps the first attached comment on a nested binary operand", () => {
     trailing: [],
     dangling: [],
   };
-  expect(printSync(program).code).toBe("a + /* keep */ b;\n");
+  expect(printSync(program, { comments: true }).code).toBe("a + /* keep */ b;\n");
 });

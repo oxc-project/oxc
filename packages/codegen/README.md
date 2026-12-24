@@ -46,6 +46,11 @@ console.log(printSync(program).code);
 // const answer = 6 * 7;
 ```
 
+By default, `printSync` checks `node.comment` once on the program or statement you pass in.
+The parser sets this field to `null` when comment attachment is enabled and the root has no
+comments of its own. If you construct a new root without this field and only its descendants
+have comments, pass `{ comments: true }`. Pass `{ comments: false }` to omit attached comments.
+
 You can also print a manually constructed AST:
 
 ```js
@@ -130,6 +135,7 @@ an empty `mappings` string.
 | `startingIndentLevel` | `number`  | `0`     | Starting indent level, from `0` to `1000`                        |
 | `jsx`                 | `boolean` | `false` | Enable TSX-safe printing for ambiguous TypeScript syntax         |
 | `ts`                  | `boolean` | `false` | Select the printer that supports TypeScript nodes                |
+| `comments`            | `boolean` | auto    | Print attached comments, detected from the root by default       |
 | `sourcemap`           | `boolean` | `false` | Return a Source Map v3 object in `map`                           |
 | `sourceFilename`      | `string`  | `""`    | Original source filename recorded in the source map              |
 | `sourceText`          | `string`  | -       | Original text for comment layout, required for source maps       |

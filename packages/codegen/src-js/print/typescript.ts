@@ -85,7 +85,7 @@ export function printTSAsOrSatisfiesExpression(
   if (wrapType) write(state, "(", CAT_OTHER);
   printTSType(typeAnnotation, state);
   if (wrapType) write(state, ")", CAT_CLOSE_BRACKET);
-  if (wrap && node.comment) printTrailing(node.comment.trailing, state);
+  if (COMMENTS && wrap && node.comment) printTrailing(node.comment.trailing, state);
 
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
 }
@@ -104,7 +104,7 @@ export function printTSAsOrSatisfiesExpression(
  * @param state - Printer state
  */
 function printTSType(node: ESTree.TSTupleElement | ESTree.TSQualifiedName, state: State): void {
-  if (node.comment) {
+  if (COMMENTS && node.comment) {
     if (node.type === "TSUnionType" || node.type === "TSIntersectionType") {
       printTypeMemberComments(node.comment.leading, node.types[0], state);
     } else printLeading(node.comment, state);
@@ -184,7 +184,7 @@ function printTSType(node: ESTree.TSTupleElement | ESTree.TSQualifiedName, state
       if (wrap) write(state, "(", CAT_OTHER);
       printTSType(node.elementType, state);
       if (wrap) writeNoLast(state, ")");
-      if (node.comment?.dangling.length) {
+      if (COMMENTS && node.comment?.dangling.length) {
         write(state, "[", CAT_OTHER);
         printDangling(node.comment.dangling, state);
         write(state, "]", CAT_CLOSE_BRACKET);
@@ -199,7 +199,7 @@ function printTSType(node: ESTree.TSTupleElement | ESTree.TSQualifiedName, state
       break;
     case "TSConstructorType":
       if (node.abstract) write(state, "abstract ", CAT_OTHER);
-      if (node.abstract && node.comment && !node.typeParameters) {
+      if (COMMENTS && node.abstract && node.comment && !node.typeParameters) {
         printBefore(node.comment.dangling, state, true);
       }
       write(state, "new ", CAT_OTHER);
@@ -209,8 +209,8 @@ function printTSType(node: ESTree.TSTupleElement | ESTree.TSQualifiedName, state
       write(state, "[", CAT_OTHER);
       const { elementTypes } = node;
       const { length } = elementTypes;
-      const dangling = node.comment?.dangling;
-      if (dangling?.length && length > 0) {
+      const dangling = COMMENTS ? node.comment?.dangling : undefined;
+      if (COMMENTS && dangling?.length && length > 0) {
         write(state, "\n", CAT_OTHER);
         state.indentLevel++;
         for (const element of elementTypes) {
@@ -227,11 +227,11 @@ function printTSType(node: ESTree.TSTupleElement | ESTree.TSQualifiedName, state
         for (let i = 0; i < length; i++) {
           if (i > 0) write(state, ", ", CAT_OTHER);
           const element = elementTypes[i];
-          if (element.comment) printLeading(element.comment, state);
+          if (COMMENTS && element.comment) printLeading(element.comment, state);
           printTSTupleElement(element, state);
-          if (element.comment) printTrailing(element.comment.trailing, state);
+          if (COMMENTS && element.comment) printTrailing(element.comment.trailing, state);
         }
-        if (dangling) printDangling(dangling, state);
+        if (COMMENTS && dangling) printDangling(dangling, state);
       }
       write(state, "]", CAT_CLOSE_BRACKET);
       break;
@@ -334,7 +334,7 @@ function printTSType(node: ESTree.TSTupleElement | ESTree.TSQualifiedName, state
     default:
       throwUnknownNode(node, "TS type");
   }
-  if (node.comment) printTrailing(node.comment.trailing, state);
+  if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
 }
 
 /**
@@ -354,9 +354,9 @@ function printTSTypeName(
     printTSTypeName(node.left, state);
     write(state, ".", CAT_OTHER);
     // ESTree folds nested namespaces into the qualified name of the outer declaration.
-    if (node.comment) printLeading(node.comment, state);
+    if (COMMENTS && node.comment) printLeading(node.comment, state);
     printIdentifier(node.right, state);
-    if (node.comment) printTrailing(node.comment.trailing, state);
+    if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
   } else if (node.type === "ThisExpression") {
     printSpaceBeforeIdentifier(state);
     writeWithMap(state, "this", CAT_IDENT, node.start, node.end, node);
@@ -379,7 +379,7 @@ export function printTypeArguments(
   state: State,
 ): void {
   if (typeArguments == null) return;
-  if (typeArguments.comment) printAfterToken(typeArguments.comment.leading, state);
+  if (COMMENTS && typeArguments.comment) printAfterToken(typeArguments.comment.leading, state);
 
   write(state, "<", CAT_LT);
 
@@ -391,7 +391,7 @@ export function printTypeArguments(
   }
 
   write(state, ">", CAT_OTHER);
-  if (typeArguments.comment) printTrailing(typeArguments.comment.trailing, state);
+  if (COMMENTS && typeArguments.comment) printTrailing(typeArguments.comment.trailing, state);
 }
 
 /**
@@ -433,7 +433,7 @@ function printTSUnionType(node: ESTree.TSUnionType, state: State): void {
     if (i > 0) write(state, " | ", CAT_OTHER);
 
     const wrap = parenthesizeTypeOfUnionType(types[i]);
-    if (i > 0 && node.comment?.dangling.length) {
+    if (COMMENTS && i > 0 && node.comment?.dangling.length) {
       if (wrap) printBefore(node.comment.dangling, state);
       else printTypeMemberComments(node.comment.dangling, types[i], state);
     }
@@ -482,7 +482,7 @@ function printTSIntersectionType(node: ESTree.TSIntersectionType, state: State):
     if (i > 0) write(state, " & ", CAT_OTHER);
 
     const wrap = parenthesizeTypeOfIntersectionType(types[i]);
-    if (i > 0 && node.comment?.dangling.length) {
+    if (COMMENTS && i > 0 && node.comment?.dangling.length) {
       if (wrap) printBefore(node.comment.dangling, state);
       else printTypeMemberComments(node.comment.dangling, types[i], state);
     }
@@ -538,7 +538,7 @@ function printTSTypeLiteral(node: ESTree.TSTypeLiteral, state: State): void {
   const { length } = members;
   if (length === 0) {
     writeWithMapNoLast(state, "{", node.start, node.end, node);
-    if (node.comment) printDangling(node.comment.dangling, state, true);
+    if (COMMENTS && node.comment) printDangling(node.comment.dangling, state, true);
     writeWithMapEnd(state, "}", CAT_OTHER, node.start, node.end, node);
     return;
   }
@@ -586,18 +586,18 @@ function printTSSignature(node: ESTree.TSSignature, state: State, ctx: number): 
 
       printCommentedSignatureKey(node, state, ctx);
       printTypeParameters(node.typeParameters, state);
-      printParenParams(node.params, state, node.comment);
+      printParenParams(node.params, state, COMMENTS ? node.comment : undefined);
       if (node.returnType != null) printTypeAnnotation(node.returnType, state);
       break;
     case "TSCallSignatureDeclaration":
       printTypeParameters(node.typeParameters, state);
-      printParenParams(node.params, state, node.comment);
+      printParenParams(node.params, state, COMMENTS ? node.comment : undefined);
       if (node.returnType != null) printTypeAnnotation(node.returnType, state);
       break;
     case "TSConstructSignatureDeclaration":
       write(state, "new ", CAT_OTHER);
       printTypeParameters(node.typeParameters, state);
-      printParenParams(node.params, state, node.comment);
+      printParenParams(node.params, state, COMMENTS ? node.comment : undefined);
       if (node.returnType != null) printTypeAnnotation(node.returnType, state);
       break;
     default:
@@ -644,11 +644,11 @@ function printSignatureKey(key: ESTree.PropertyKey, state: State, ctx: number): 
  * @param state - Printer state
  */
 export function printTypeAnnotation(annotation: ESTree.TSTypeAnnotation, state: State): void {
-  if (annotation.comment) printAfterToken(annotation.comment.leading, state);
+  if (COMMENTS && annotation.comment) printAfterToken(annotation.comment.leading, state);
   write(state, ": ", CAT_OTHER);
-  if (annotation.comment) printBefore(annotation.comment.dangling, state);
+  if (COMMENTS && annotation.comment) printBefore(annotation.comment.dangling, state);
   printTSType(tsTypeAnnotationOf(annotation), state);
-  if (annotation.comment) printTrailing(annotation.comment.trailing, state);
+  if (COMMENTS && annotation.comment) printTrailing(annotation.comment.trailing, state);
 }
 
 /**
@@ -676,15 +676,15 @@ export function printTSIndexSignature(node: ESTree.TSIndexSignature, state: Stat
   if (node.static) write(state, "static ", CAT_OTHER);
   if (node.readonly) write(state, "readonly ", CAT_OTHER);
 
-  if (node.comment) printBefore(node.comment.dangling, state);
+  if (COMMENTS && node.comment) printBefore(node.comment.dangling, state);
   write(state, "[", CAT_OTHER);
 
   const parameter = node.parameters[0];
-  if (parameter.comment) printLeading(parameter.comment, state);
+  if (COMMENTS && parameter.comment) printLeading(parameter.comment, state);
   writeIdent(state, parameter.name);
 
   printTypeAnnotation(parameter.typeAnnotation, state);
-  if (parameter.comment) printTrailing(parameter.comment.trailing, state);
+  if (COMMENTS && parameter.comment) printTrailing(parameter.comment.trailing, state);
   write(state, "]", CAT_CLOSE_BRACKET);
   printTypeAnnotation(node.typeAnnotation, state);
 }
@@ -706,7 +706,7 @@ export function printTypeParameters(
 
   const { params } = typeParameters;
   const { length } = params;
-  const dangling = typeParameters.comment?.dangling;
+  const dangling = COMMENTS ? typeParameters.comment?.dangling : undefined;
   const isMultiLine = length >= 2 || !!dangling?.length;
 
   write(state, "<", CAT_LT);
@@ -718,21 +718,25 @@ export function printTypeParameters(
       write(state, i !== 0 ? ",\n" : "\n", CAT_OTHER);
       printIndent(state);
       const param = params[i];
-      if (param.comment) printLeading(param.comment, state, true);
+      if (COMMENTS && param.comment) printLeading(param.comment, state, true);
       printTSTypeParameter(param, state);
-      if (i + 1 < length || !dangling?.length) printTrailing(param.comment?.trailing, state);
+      if (COMMENTS && (i + 1 < length || !dangling?.length)) {
+        printTrailing(param.comment?.trailing, state);
+      }
     }
 
     write(state, dangling?.length ? ",\n" : "\n", CAT_OTHER);
-    if (dangling?.length && length) printStandalone(params[length - 1].comment?.trailing, state);
-    printStandalone(dangling, state);
+    if (COMMENTS && dangling?.length && length) {
+      printStandalone(params[length - 1].comment?.trailing, state);
+    }
+    if (COMMENTS) printStandalone(dangling, state);
     state.indentLevel--;
     printIndent(state);
   } else {
     for (let i = 0; i < length; i++) {
       if (i > 0) write(state, ", ", CAT_OTHER);
       printTSTypeParameter(params[i], state);
-      printTrailing(params[i].comment?.trailing, state);
+      if (COMMENTS) printTrailing(params[i].comment?.trailing, state);
     }
 
     // `<T,>() => {}` - the comma stops it parsing as a JSX element
@@ -772,7 +776,7 @@ function printTSInferType(node: ESTree.TSInferType, state: State): void {
  * @param state - Printer state
  */
 function printTSTypeParameter(node: ESTree.TSTypeParameter, state: State): void {
-  if (node.comment) {
+  if (COMMENTS && node.comment) {
     printBefore(node.comment.leading, state, false, node.comment.dangling);
   }
   // No `printSpaceBeforeIdentifier` needed, either here or before the name.
@@ -815,12 +819,12 @@ function printTSFunctionType(
   state: State,
 ): void {
   printTypeParameters(node.typeParameters, state);
-  if (node.comment && node.typeParameters) printTrailing(node.comment.dangling, state);
-  if (node.returnType.comment?.leading.length) {
+  if (COMMENTS && node.comment && node.typeParameters) printTrailing(node.comment.dangling, state);
+  if (COMMENTS && node.returnType.comment?.leading.length) {
     printParenParams(node.params, state, node.comment);
     printTrailing(node.returnType.comment.leading, state);
     write(state, " => ", CAT_OTHER);
-  } else printParenParamsArrow(node.params, state, node.comment);
+  } else printParenParamsArrow(node.params, state, COMMENTS ? node.comment : undefined);
   printTSType(tsTypeAnnotationOf(node.returnType), state);
 }
 
@@ -850,7 +854,7 @@ function printTSTupleElement(node: ESTree.TSTupleElement, state: State): void {
     case "TSNamedTupleMember":
       printIdentifier(node.label, state);
       if (node.optional) write(state, "?", CAT_QUESTION);
-      if (node.comment) printTrailing(node.comment.dangling, state);
+      if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
       write(state, ": ", CAT_OTHER);
       printTSType(node.elementType, state);
       break;
@@ -871,7 +875,7 @@ function printTSConditionalType(node: ESTree.TSConditionalType, state: State): v
   const { checkType, extendsType } = node;
   const checkTypeType = checkType.type;
   const checkWrap =
-    endsWithLine(checkType.comment?.trailing)
+    (COMMENTS && endsWithLine(checkType.comment?.trailing))
     || checkTypeType === "TSFunctionType"
     || checkTypeType === "TSConstructorType"
     || checkTypeType === "TSConditionalType"
@@ -883,7 +887,7 @@ function printTSConditionalType(node: ESTree.TSConditionalType, state: State): v
 
   write(state, " extends ", CAT_OTHER);
 
-  if (node.comment) printBefore(node.comment.dangling, state);
+  if (COMMENTS && node.comment) printBefore(node.comment.dangling, state);
   const extendsWrapped = extendsType.type === "TSConditionalType";
 
   if (extendsWrapped) write(state, "(", CAT_OTHER);
@@ -999,10 +1003,11 @@ function printTSMappedType(node: ESTree.TSMappedType, state: State): void {
     writeNoLast(state, "-readonly ");
   }
 
-  const groups = node.comment?.dangling.length
-    ? splitComments(node.comment.dangling, node.key.start, state)
-    : null;
-  if (groups) printBefore(groups[0], state, true);
+  const groups =
+    COMMENTS && node.comment?.dangling.length
+      ? splitComments(node.comment.dangling, node.key.start, state)
+      : null;
+  if (COMMENTS && groups) printBefore(groups[0], state, true);
   writeNoLast(state, "[");
   printIdentifier(node.key, state);
   write(state, " in ", CAT_OTHER);
@@ -1032,7 +1037,7 @@ function printTSMappedType(node: ESTree.TSMappedType, state: State): void {
 
   let tail = groups?.[1];
   if (node.typeAnnotation != null) {
-    if (tail?.length) {
+    if (COMMENTS && tail?.length) {
       const [before, after] = splitComments(tail, node.typeAnnotation.start, state);
       printTrailing(before, state);
       tail = after;
@@ -1041,11 +1046,11 @@ function printTSMappedType(node: ESTree.TSMappedType, state: State): void {
     printTSType(tsTypeAnnotationOf(node.typeAnnotation), state);
   }
 
-  if (tail?.length) {
+  if (COMMENTS && tail?.length) {
     write(state, ";", CAT_OTHER);
     printAfterToken(tail, state);
   }
-  write(state, endsWithLine(tail) ? "}" : " }", CAT_OTHER);
+  write(state, COMMENTS && endsWithLine(tail) ? "}" : " }", CAT_OTHER);
 }
 
 /**
@@ -1061,7 +1066,7 @@ function printTSTypeOperator(node: ESTree.TSTypeOperator, state: State): void {
 
   write(state, " ", CAT_OTHER);
 
-  if (node.comment) printBefore(node.comment.dangling, state);
+  if (COMMENTS && node.comment) printBefore(node.comment.dangling, state);
   const ty = tsTypeAnnotationOf(node.typeAnnotation);
   const tyType = ty.type;
   const wrap =
@@ -1096,7 +1101,7 @@ function printTSTypePredicate(node: ESTree.TSTypePredicate, state: State): void 
 
   if (node.typeAnnotation != null) {
     write(state, " is ", CAT_OTHER);
-    if (node.typeAnnotation.comment) printLeading(node.typeAnnotation.comment, state);
+    if (COMMENTS && node.typeAnnotation.comment) printLeading(node.typeAnnotation.comment, state);
     printTSType(tsTypeAnnotationOf(node.typeAnnotation), state);
   }
 }
@@ -1224,22 +1229,27 @@ export function printTSModuleDeclaration(
     write(state, " ", CAT_OTHER);
     const { id } = node;
     if (id.type === "Literal") {
-      if (id.comment) printLeading(id.comment, state);
+      if (COMMENTS && id.comment) printLeading(id.comment, state);
       printString(state, id.value, id.start, id.end, id);
-      if (id.comment) printTrailing(id.comment.trailing, state);
+      if (COMMENTS && id.comment) printTrailing(id.comment.trailing, state);
     } else {
       printTSTypeName(id, state);
     }
   }
 
   if (kind === "module" && node.attributes != null) {
-    write(state, endsWithLine(node.id.comment?.trailing) ? "with " : " with ", CAT_OTHER);
-    const groups =
-      node.comment?.dangling.length && node.attributes.length
-        ? splitComments(node.comment.dangling, node.attributes[0].start, state)
-        : null;
-    if (groups) printBefore(groups[0], state);
-    printTSModuleAttributes(node.attributes, state, groups ? groups[1] : node.comment?.dangling);
+    write(
+      state,
+      COMMENTS && endsWithLine(node.id.comment?.trailing) ? "with " : " with ",
+      CAT_OTHER,
+    );
+    let dangling = COMMENTS ? node.comment?.dangling : undefined;
+    if (COMMENTS && dangling?.length && node.attributes.length) {
+      const [before, after] = splitComments(dangling, node.attributes[0].start, state);
+      printBefore(before, state);
+      dangling = after;
+    }
+    printTSModuleAttributes(node.attributes, state, dangling);
   }
 
   const { body } = node;
@@ -1250,9 +1260,9 @@ export function printTSModuleDeclaration(
 
   write(state, " ", CAT_OTHER);
 
-  if (body.comment) printLeading(body.comment, state);
+  if (COMMENTS && body.comment) printLeading(body.comment, state);
   printModuleBlock(body, state);
-  if (body.comment) printTrailing(body.comment.trailing, state);
+  if (COMMENTS && body.comment) printTrailing(body.comment.trailing, state);
 }
 
 /**
@@ -1271,7 +1281,7 @@ function printTSModuleAttributes(
 ): void {
   const { length } = attributes;
   if (length === 0) {
-    if (dangling?.length) {
+    if (COMMENTS && dangling?.length) {
       write(state, "{", CAT_OTHER);
       printDangling(dangling, state, true);
       write(state, "}", CAT_OTHER);
@@ -1285,23 +1295,24 @@ function printTSModuleAttributes(
   state.indentLevel++;
   for (let i = 0; i < length; i++) {
     printIndent(state);
-    const { key, value, comment } = attributes[i];
+    const { key, value } = attributes[i];
+    const comment = COMMENTS ? attributes[i].comment : undefined;
     if (comment) printLeading(comment, state, true);
-    if (key.comment) printLeading(key.comment, state, true);
+    if (COMMENTS && key.comment) printLeading(key.comment, state, true);
     if (key.type === "Identifier") {
       writeIdent(state, key.name);
     } else {
       printString(state, key.value, key.start, key.end, key);
     }
-    if (key.comment) printTrailing(key.comment.trailing, state);
+    if (COMMENTS && key.comment) printTrailing(key.comment.trailing, state);
     write(state, ": ", CAT_OTHER);
-    if (value.comment) printLeading(value.comment, state, true);
+    if (COMMENTS && value.comment) printLeading(value.comment, state, true);
     printString(state, value.value, value.start, value.end, value);
-    if (value.comment) printTrailing(value.comment.trailing, state);
+    if (COMMENTS && value.comment) printTrailing(value.comment.trailing, state);
     if (comment) printTrailing(comment.trailing, state);
     write(state, ";\n", CAT_OTHER);
   }
-  printStandalone(dangling, state);
+  if (COMMENTS) printStandalone(dangling, state);
   state.indentLevel--;
   printIndent(state);
   writeWithMapEnd(state, "}", CAT_OTHER, last.start, last.end, last);
@@ -1316,7 +1327,7 @@ function printTSModuleAttributes(
  */
 function printModuleBlock(body: ESTree.TSModuleBlock, state: State): void {
   const statements = body.body;
-  if (statements.length === 0 && !body.comment?.dangling.length) {
+  if (statements.length === 0 && (!COMMENTS || !body.comment?.dangling.length)) {
     writeWithMapNoLast(state, "{", body.start, body.end, body);
     writeWithMapEnd(state, "}", CAT_OTHER, body.start, body.end, body);
     return;
@@ -1325,7 +1336,7 @@ function printModuleBlock(body: ESTree.TSModuleBlock, state: State): void {
   writeWithMap(state, "{\n", CAT_OTHER, body.start, body.end, body);
 
   state.indentLevel++;
-  printStandalone(body.comment?.dangling, state);
+  if (COMMENTS) printStandalone(body.comment?.dangling, state);
   printDirectivesAndStatements(statements, state);
   state.indentLevel--;
 
@@ -1358,7 +1369,9 @@ export function printTSInterfaceDeclaration(
 
   printTypeParameters(node.typeParameters, state);
 
-  if (node.typeParameters?.comment) printTrailing(node.typeParameters.comment.trailing, state);
+  if (COMMENTS && node.typeParameters?.comment) {
+    printTrailing(node.typeParameters.comment.trailing, state);
+  }
   const extendsClauses = node.extends;
   if (extendsClauses != null && extendsClauses.length > 0) {
     write(state, " extends ", CAT_OTHER);
@@ -1367,22 +1380,26 @@ export function printTSInterfaceDeclaration(
     for (let i = 0; i < length; i++) {
       if (i > 0) write(state, ", ", CAT_OTHER);
       const clause = extendsClauses[i];
-      if (clause.comment) printLeading(clause.comment, state);
+      if (COMMENTS && clause.comment) printLeading(clause.comment, state);
       printExpression(clause.expression, state, PREC_CALL, CTX_NONE);
       printTypeArguments(clause.typeArguments, state);
-      if (clause.comment) printTrailing(clause.comment.trailing, state);
+      if (COMMENTS && clause.comment) printTrailing(clause.comment.trailing, state);
     }
   }
 
-  const last = extendsClauses?.at(-1) ?? node.typeParameters;
-  if (!endsWithLine(last?.comment?.trailing)) write(state, " ", CAT_OTHER);
+  if (
+    !COMMENTS
+    || !endsWithLine((extendsClauses?.at(-1) ?? node.typeParameters)?.comment?.trailing)
+  ) {
+    write(state, " ", CAT_OTHER);
+  }
 
-  if (node.body.comment) printLeading(node.body.comment, state);
+  if (COMMENTS && node.body.comment) printLeading(node.body.comment, state);
   const members = node.body.body;
   const { length } = members;
   if (length === 0) {
     writeWithMapNoLast(state, "{", node.body.start, node.body.end, node.body);
-    if (node.body.comment) printDangling(node.body.comment.dangling, state, true);
+    if (COMMENTS && node.body.comment) printDangling(node.body.comment.dangling, state, true);
     writeWithMapEnd(state, "}", CAT_OTHER, node.body.start, node.body.end, node.body);
     return;
   }
@@ -1490,10 +1507,10 @@ export function printTSEnumDeclaration(node: ESTree.TSEnumDeclaration, state: St
   write(state, " ", CAT_OTHER);
 
   const { body } = node;
-  if (body.comment) printLeading(body.comment, state);
+  if (COMMENTS && body.comment) printLeading(body.comment, state);
   const { members } = body;
   const { length } = members;
-  if (length === 0 && !body.comment?.dangling.length) {
+  if (length === 0 && (!COMMENTS || !body.comment?.dangling.length)) {
     writeWithMapNoLast(state, "{", body.start, body.end, body);
     writeWithMapEnd(state, "}", CAT_OTHER, body.start, body.end, body);
     return;
@@ -1506,13 +1523,15 @@ export function printTSEnumDeclaration(node: ESTree.TSEnumDeclaration, state: St
   for (let i = 0; i < length; i++) {
     printIndent(state);
     const member = members[i];
-    if (member.comment) printLeading(member.comment, state, true);
+    if (COMMENTS && member.comment) printLeading(member.comment, state, true);
     printTSEnumMember(member, state);
-    if (i !== lastIndex || body.comment?.dangling.length) write(state, ",", CAT_OTHER);
-    if (member.comment) printTrailing(member.comment.trailing, state, false);
-    if (!endsWithLine(member.comment?.trailing)) write(state, "\n", CAT_OTHER);
+    if (i !== lastIndex || (COMMENTS && body.comment?.dangling.length)) {
+      write(state, ",", CAT_OTHER);
+    }
+    if (COMMENTS && member.comment) printTrailing(member.comment.trailing, state, false);
+    if (!COMMENTS || !endsWithLine(member.comment?.trailing)) write(state, "\n", CAT_OTHER);
   }
-  printStandalone(body.comment?.dangling, state);
+  if (COMMENTS) printStandalone(body.comment?.dangling, state);
 
   state.indentLevel--;
   printIndent(state);
@@ -1529,7 +1548,7 @@ export function printTSEnumDeclaration(node: ESTree.TSEnumDeclaration, state: St
  */
 function printTSEnumMember(node: ESTree.TSEnumMember, state: State): void {
   const { id } = node;
-  if (node.computed && id.comment) {
+  if (COMMENTS && node.computed && id.comment) {
     write(state, "[", CAT_OTHER);
     typeAssertIs<ESTree.StringLiteral | ESTree.TemplateLiteral>(id);
     printExpression(id, state, PREC_COMMA, CTX_NONE);
@@ -1538,9 +1557,9 @@ function printTSEnumMember(node: ESTree.TSEnumMember, state: State): void {
     printSpaceBeforeIdentifier(state);
     printIdentifier(id, state);
   } else if (id.type === "Literal") {
-    if (id.comment) printLeading(id.comment, state);
+    if (COMMENTS && id.comment) printLeading(id.comment, state);
     printString(state, id.value, id.start, id.end, id);
-    if (id.comment) printTrailing(id.comment.trailing, state);
+    if (COMMENTS && id.comment) printTrailing(id.comment.trailing, state);
   } else {
     // Computed string/template member name
     if (id.type === "TemplateLiteral") {
@@ -1556,7 +1575,7 @@ function printTSEnumMember(node: ESTree.TSEnumMember, state: State): void {
   }
 
   if (node.initializer != null) {
-    write(state, endsWithLine(id.comment?.trailing) ? "= " : " = ", CAT_OTHER);
+    write(state, COMMENTS && endsWithLine(id.comment?.trailing) ? "= " : " = ", CAT_OTHER);
     printExpression(node.initializer, state, PREC_COMMA, CTX_NONE);
   }
 }
@@ -1611,12 +1630,13 @@ export function printTSPostfixOperand(
 ): void {
   const { expression } = node;
   const wrap =
-    node.comment?.dangling.some(containsLineBreak)
-    || hasPending(getComments(expression, state)?.leading, state)
-    || expression.comment?.trailing.some(containsLineBreak);
+    COMMENTS
+    && (node.comment?.dangling.some(containsLineBreak)
+      || hasPending(getComments(expression, state)?.leading, state)
+      || expression.comment?.trailing.some(containsLineBreak));
   if (wrap) write(state, "(", CAT_OTHER);
   printExpression(expression, state, wrap ? PREC_LOWEST : precedence, ctx);
-  if (node.comment) printTrailing(node.comment.dangling, state);
+  if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
 }
 
@@ -1640,10 +1660,11 @@ function printCommentedSignatureKey(
   state: State,
   ctx: number,
 ): void {
-  const groups = node.comment?.dangling.length
-    ? splitComments(node.comment.dangling, node.key.start, state)
-    : null;
-  if (groups) printBefore(groups[0], state);
+  const groups =
+    COMMENTS && node.comment?.dangling.length
+      ? splitComments(node.comment.dangling, node.key.start, state)
+      : null;
+  if (COMMENTS && groups) printBefore(groups[0], state);
   if (node.computed) {
     write(state, "[", CAT_OTHER);
     typeAssertIs<ESTree.Expression>(node.key);
@@ -1653,19 +1674,19 @@ function printCommentedSignatureKey(
     printSignatureKey(node.key, state, ctx);
   }
   if (node.optional && !node.computed) write(state, "?", CAT_QUESTION);
-  if (groups) printTrailing(groups[1], state);
+  if (COMMENTS && groups) printTrailing(groups[1], state);
   if (node.optional && node.computed) write(state, "?", CAT_QUESTION);
 }
 
 function printMember(node: ESTree.TSSignature, state: State, ctx: number): void {
-  if (node.comment) {
+  if (COMMENTS && node.comment) {
     printLeading(node.comment, state, true);
     if (node.type === "TSIndexSignature" && node.comment.dangling.some((c) => c.type === "Line")) {
       printBefore(node.comment.dangling, state, true);
     }
   }
   printTSSignature(node, state, ctx);
-  if (node.comment?.trailing.length) {
+  if (COMMENTS && node.comment?.trailing.length) {
     write(state, ";", CAT_OTHER);
     printTrailing(node.comment.trailing, state, false);
     if (endsWithLine(node.comment.trailing)) return;

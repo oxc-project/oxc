@@ -47,13 +47,13 @@ export function printJSXElement(node: ESTree.JSXElement, state: State): void {
 
   const { attributes } = openingElement;
   const { length } = attributes;
-  let newLine = endsWithLine(openingElement.name.comment?.trailing);
+  let newLine = COMMENTS && endsWithLine(openingElement.name.comment?.trailing);
   for (let i = 0; i < length; i++) {
     if (!newLine) writeNoLast(state, " ");
     const attribute = attributes[i];
-    if (attribute.comment) printLeading(attribute.comment, state);
+    if (COMMENTS && attribute.comment) printLeading(attribute.comment, state);
     if (attribute.type === "JSXSpreadAttribute") {
-      if (attribute.comment?.dangling.length) {
+      if (COMMENTS && attribute.comment?.dangling.length) {
         writeWithMap(state, "{", CAT_OTHER, attribute.start, attribute.end, attribute);
         printBefore(attribute.comment.dangling, state);
         write(state, "...", CAT_OTHER);
@@ -63,13 +63,13 @@ export function printJSXElement(node: ESTree.JSXElement, state: State): void {
     } else {
       printJSXAttribute(attribute, state);
     }
-    if (attribute.comment) printTrailing(attribute.comment.trailing, state);
-    newLine = endsWithLine(attribute.comment?.trailing);
+    if (COMMENTS && attribute.comment) printTrailing(attribute.comment.trailing, state);
+    newLine = COMMENTS && endsWithLine(attribute.comment?.trailing);
   }
 
   const { closingElement } = node;
   if (closingElement == null) {
-    if (openingElement.comment?.dangling.length) {
+    if (COMMENTS && openingElement.comment?.dangling.length) {
       write(state, newLine ? "/" : " /", CAT_REGEX_SLASH);
       printJSXSeparator(openingElement.comment, state);
       write(state, ">", CAT_OTHER);
@@ -85,7 +85,7 @@ export function printJSXElement(node: ESTree.JSXElement, state: State): void {
     printJSXChild(children[i], state);
   }
 
-  if (closingElement.comment?.dangling.length) {
+  if (COMMENTS && closingElement.comment?.dangling.length) {
     writeWithMapNoLast(state, "<", closingElement.start, closingElement.end, closingElement);
     printJSXSeparator(closingElement.comment, state);
     writeNoLast(state, "/");
@@ -104,7 +104,7 @@ function printJSXElementName(
   node: ESTree.JSXElementName | ESTree.ThisExpression,
   state: State,
 ): void {
-  if (node.comment?.leading.length) {
+  if (COMMENTS && node.comment?.leading.length) {
     writeNoLast(state, " ");
     printLeading(node.comment, state);
   }
@@ -128,7 +128,7 @@ function printJSXElementName(
     default:
       throwUnknownNode(node, "JSX name");
   }
-  if (node.comment) printTrailing(node.comment.trailing, state);
+  if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
 }
 
 /**
@@ -143,12 +143,12 @@ function printJSXAttribute(node: ESTree.JSXAttribute, state: State): void {
   const { value } = node;
   if (value != null) {
     writeNoLast(state, "=");
-    if (value.comment?.leading.length) {
+    if (COMMENTS && value.comment?.leading.length) {
       writeNoLast(state, " ");
       printLeading(value.comment, state);
     }
     printJSXAttributeValue(value, state);
-    if (value.comment) printTrailing(value.comment.trailing, state);
+    if (COMMENTS && value.comment) printTrailing(value.comment.trailing, state);
   }
 }
 
@@ -206,7 +206,7 @@ function printJSXExpressionContainer(node: ESTree.JSXExpressionContainer, state:
 
   if (node.expression.type !== "JSXEmptyExpression") {
     printJSXExpression(node.expression, state);
-  } else if (node.expression.comment) {
+  } else if (COMMENTS && node.expression.comment) {
     printDangling(node.expression.comment.dangling, state, false, false);
   }
 
@@ -223,7 +223,7 @@ function printJSXExpressionContainer(node: ESTree.JSXExpressionContainer, state:
  * @param state - Printer state
  */
 export function printJSXFragment(node: ESTree.JSXFragment, state: State): void {
-  if (node.openingFragment.comment?.dangling.length) {
+  if (COMMENTS && node.openingFragment.comment?.dangling.length) {
     writeWithMapNoLast(
       state,
       "<",
@@ -249,7 +249,7 @@ export function printJSXFragment(node: ESTree.JSXFragment, state: State): void {
     printJSXChild(children[i], state);
   }
 
-  if (node.closingFragment.comment?.dangling.length) {
+  if (COMMENTS && node.closingFragment.comment?.dangling.length) {
     writeWithMapNoLast(
       state,
       "</",
@@ -301,7 +301,7 @@ function printJSXChild(node: ESTree.JSXChild, state: State): void {
       printJSXFragment(node, state);
       break;
     case "JSXSpreadChild":
-      if (node.comment?.dangling.length) {
+      if (COMMENTS && node.comment?.dangling.length) {
         write(state, "{", CAT_OTHER);
         printJSXSeparator(node.comment, state);
         write(state, "...", CAT_OTHER);
@@ -315,7 +315,7 @@ function printJSXChild(node: ESTree.JSXChild, state: State): void {
 }
 
 function printJSXExpression(node: ESTree.Expression, state: State): void {
-  if (node.comment !== undefined) {
+  if (COMMENTS && node.comment !== undefined) {
     if (node.type === "SequenceExpression" && node.comment?.leading.length) {
       printParenthesized(node, state);
       return;

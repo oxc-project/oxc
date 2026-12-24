@@ -11,7 +11,7 @@ type Identifier =
   | ESTree.LabelIdentifier;
 
 export function printIdentifier(node: Identifier, state: State): void {
-  if (node.comment) printLeading(node.comment, state);
+  if (COMMENTS && node.comment) printLeading(node.comment, state);
   writeWithMapNamed(state, node.name, node.start, node.end, node);
-  if (node.comment) printTrailing(node.comment.trailing, state);
+  if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
 }
