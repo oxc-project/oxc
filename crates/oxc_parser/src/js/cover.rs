@@ -797,7 +797,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // target drops them in `((a)) = b`.
         self.state.cover_parenthesized.truncate(parenthesized_base);
         if self.state.cover_depth > 0 {
-            self.state.cover_parenthesized.push(expression.without_parentheses().span().start);
+            let start = expression.without_parentheses().span_in(self.row_context()).start;
+            self.state.cover_parenthesized.push(start);
         }
 
         if self.options.preserve_parens {
@@ -807,10 +808,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 Expression::ArrayExpression(_) | Expression::ObjectExpression(_) => {
                     Some(self.end_span(start))
                 }
-                Expression::AssignmentExpression(assignment) => Some(assignment.span),
+                Expression::AssignmentExpression(assignment) => {
+                    Some(self.row_context().read(assignment).span)
+                }
                 _ => None,
             };
-            let expression_start = expression.span().start;
+            let expression_start = expression.span_in(self.row_context()).start;
             let targets = &mut self.state.parenthesized_targets;
             while targets.last().is_some_and(|&(start, _)| start > expression_start) {
                 targets.pop();

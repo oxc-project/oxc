@@ -397,7 +397,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             return self.fatal_error(diagnostics::expect_function_body(self.end_span(start)));
         }
         if body.is_none() {
-            self.check_signature_parameters(&params.items);
+            self.check_signature_parameters(&self.row_context().read(&params).items);
         }
         let function_type = match func_kind {
             FunctionKind::Declaration | FunctionKind::DefaultExport => {

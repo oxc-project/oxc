@@ -43,7 +43,7 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
         }
 
         if kind.is_lexical() {
-            self.id.bound_names(&mut |ident| {
+            self.id.bound_names_in(builder.rows, &mut |ident| {
                 let symbol_id = builder.declare_symbol(ident.span, ident.name, includes, excludes);
                 ident.symbol_id.set(Some(symbol_id));
             });
@@ -65,7 +65,7 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
                 var_scope_ids.push(scope_id);
             }
 
-            self.id.bound_names(&mut |ident| {
+            self.id.bound_names_in(builder.rows, &mut |ident| {
                 let span = ident.span;
                 let name = ident.name;
                 let mut declared_symbol_id = None;
@@ -139,11 +139,11 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
 
         // Save `@__NO_SIDE_EFFECTS__` for function initializers.
         if let BindingPattern::BindingIdentifier(id) = &self.id
-            && let Some(symbol_id) = id.symbol_id.get()
+            && let Some(symbol_id) = builder.rows.read(id).symbol_id.get()
             && let Some(init) = &self.init
             && match init {
-                Expression::FunctionExpression(func) => func.pure,
-                Expression::ArrowFunctionExpression(func) => func.pure,
+                Expression::FunctionExpression(func) => builder.rows.read(func).pure,
+                Expression::ArrowFunctionExpression(func) => builder.rows.read(func).pure,
                 _ => false,
             }
         {
@@ -271,7 +271,7 @@ impl<'a> Binder<'a> for BindingRestElement<'a> {
         let includes = SymbolFlags::FunctionScopedVariable;
         let excludes =
             SymbolFlags::FunctionScopedVariable | SymbolFlags::FunctionScopedVariableExcludes;
-        self.bound_names(&mut |ident| {
+        self.bound_names_in(builder.rows, &mut |ident| {
             let symbol_id = builder.declare_symbol(ident.span, ident.name, includes, excludes);
             ident.symbol_id.set(Some(symbol_id));
         });
@@ -284,7 +284,7 @@ impl<'a> Binder<'a> for FormalParameter<'a> {
         let includes = SymbolFlags::FunctionScopedVariable;
         let excludes = builder.formal_parameter_excludes;
 
-        self.bound_names(&mut |ident| {
+        self.bound_names_in(builder.rows, &mut |ident| {
             let symbol_id = builder.declare_symbol(ident.span, ident.name, includes, excludes);
             ident.symbol_id.set(Some(symbol_id));
         });
@@ -300,7 +300,7 @@ impl<'a> Binder<'a> for FormalParameterRest<'a> {
         let excludes =
             SymbolFlags::FunctionScopedVariable | SymbolFlags::FunctionScopedVariableExcludes;
 
-        self.rest.argument.bound_names(&mut |ident| {
+        self.rest.argument.bound_names_in(builder.rows, &mut |ident| {
             let symbol_id = builder.declare_symbol(ident.span, ident.name, includes, excludes);
             ident.symbol_id.set(Some(symbol_id));
         });
@@ -315,11 +315,15 @@ impl<'a> Binder<'a> for CatchParameter<'a> {
         // unless CatchParameter is CatchParameter : BindingIdentifier
         if let BindingPattern::BindingIdentifier(ident) = &self.pattern {
             let includes = SymbolFlags::FunctionScopedVariable | SymbolFlags::CatchVariable;
-            let symbol_id =
-                builder.declare_shadow_symbol(ident.name, ident.span, current_scope_id, includes);
-            ident.symbol_id.set(Some(symbol_id));
+            let symbol_id = builder.declare_shadow_symbol(
+                builder.rows.read(ident).name,
+                builder.rows.read(ident).span,
+                current_scope_id,
+                includes,
+            );
+            builder.rows.read(ident).symbol_id.set(Some(symbol_id));
         } else {
-            self.pattern.bound_names(&mut |ident| {
+            self.pattern.bound_names_in(builder.rows, &mut |ident| {
                 let symbol_id = builder.declare_symbol(
                     ident.span,
                     ident.name,
@@ -430,14 +434,14 @@ impl<'a> Binder<'a> for TSEnumMember<'a> {
     fn bind(&self, builder: &mut SemanticBuilder<'a>) {
         // Extract Ident directly from Identifier variant to preserve precomputed hash.
         let name = if let TSEnumMemberName::Identifier(ident) = &self.id {
-            ident.name
+            builder.rows.read(ident).name
         } else {
             // Enum bindings currently store UTF-8 names.
             let Some(name) = self.id.static_name().as_str() else { return };
             Ident::from(name)
         };
         builder.declare_symbol(
-            self.id.span(),
+            self.id.span_in(builder.rows),
             name,
             SymbolFlags::EnumMember,
             SymbolFlags::EnumMemberExcludes,
@@ -506,10 +510,10 @@ fn get_module_instance_state_impl<'a, 'b>(
     // A module is uninstantiated if it contains only specific declarations
     let state = match &decl.body {
         TSNamespaceDeclarationBody::TSModuleBlock(block) => {
-            module_declaration_stmts.extend(block.body.iter());
+            module_declaration_stmts.extend(builder.rows.read(block).body.iter());
 
             let mut child_state = ModuleInstanceState::NonInstantiated;
-            for stmt in &block.body {
+            for stmt in &builder.rows.read(block).body {
                 child_state = get_module_instance_state_for_statement(
                     builder,
                     stmt,
@@ -523,7 +527,7 @@ fn get_module_instance_state_impl<'a, 'b>(
             child_state
         }
         TSNamespaceDeclarationBody::TSNamespaceDeclaration(namespace) => {
-            get_module_instance_state(builder, namespace, current_node_id)
+            get_module_instance_state(builder, builder.rows.read(namespace), current_node_id)
         }
     };
 
@@ -547,9 +551,9 @@ fn get_external_module_instance_state_impl<'a, 'b>(
         return ModuleInstanceState::Instantiated;
     };
 
-    module_declaration_stmts.extend(block.body.iter());
+    module_declaration_stmts.extend(builder.rows.read(block).body.iter());
     let mut state = ModuleInstanceState::NonInstantiated;
-    for stmt in &block.body {
+    for stmt in &builder.rows.read(block).body {
         state = get_module_instance_state_for_statement(
             builder,
             stmt,
@@ -586,7 +590,7 @@ fn get_module_instance_state_for_statement<'a, 'b>(
             }
             // 2. const enum declarations
             Statement::TSEnumDeclaration(enum_decl) => {
-                if enum_decl.r#const {
+                if builder.rows.read(enum_decl).r#const {
                     ModuleInstanceState::ConstEnumOnly
                 } else {
                     ModuleInstanceState::Instantiated
@@ -600,12 +604,12 @@ fn get_module_instance_state_for_statement<'a, 'b>(
                 }
             }
             Statement::ExportDeclaration(export_decl) => {
-                match &export_decl.declaration {
+                match &builder.rows.read(export_decl).declaration {
                     Declaration::TSExternalModuleDeclaration(module_decl) => {
-                        get_external_module_instance_state_impl(builder, module_decl, current_node_id, module_declaration_stmts)
+                        get_external_module_instance_state_impl(builder, builder.rows.read(module_decl), current_node_id, module_declaration_stmts)
                     }
                     Declaration::TSNamespaceDeclaration(namespace_decl) => {
-                        get_module_instance_state_impl(builder, namespace_decl, current_node_id, module_declaration_stmts)
+                        get_module_instance_state_impl(builder, builder.rows.read(namespace_decl), current_node_id, module_declaration_stmts)
                     }
                     decl => if decl.is_type() {
                         ModuleInstanceState::NonInstantiated
@@ -617,7 +621,7 @@ fn get_module_instance_state_for_statement<'a, 'b>(
             // 4. Export alias declarations pointing at uninstantiated modules
             Statement::ExportNamedDeclaration(export_decl) => {
                 let mut export_state = ModuleInstanceState::NonInstantiated;
-                for specifier in &export_decl.specifiers {
+                for specifier in &builder.rows.read(export_decl).specifiers {
                     export_state = get_module_instance_state_for_alias_target(builder, specifier, current_node_id, module_declaration_stmts.as_slice());
                     if export_state.is_instantiated() {
                         break;
@@ -627,10 +631,10 @@ fn get_module_instance_state_for_statement<'a, 'b>(
             }
             // 5. other module declarations
             Statement::TSNamespaceDeclaration(namespace_decl) => {
-                get_module_instance_state_impl(builder, namespace_decl, current_node_id, module_declaration_stmts)
+                get_module_instance_state_impl(builder, builder.rows.read(namespace_decl), current_node_id, module_declaration_stmts)
             }
             Statement::TSExternalModuleDeclaration(module_decl) => {
-                get_external_module_instance_state_impl(builder, module_decl, current_node_id, module_declaration_stmts)
+                get_external_module_instance_state_impl(builder, builder.rows.read(module_decl), current_node_id, module_declaration_stmts)
             }
             // Any other type of statement means the module is instantiated
             _ => ModuleInstanceState::Instantiated,
@@ -662,7 +666,7 @@ fn get_module_instance_state_for_alias_target<'a>(
         for stmt in &current_block_stmts {
             match stmt {
                 Statement::VariableDeclaration(decl) => {
-                    decl.bound_names(&mut |id| {
+                    decl.bound_names_in(builder.rows, &mut |id| {
                         if id.name == name {
                             found = true;
                         }
@@ -673,9 +677,9 @@ fn get_module_instance_state_for_alias_target<'a>(
                         found = true;
                     }
                 }
-                Statement::ExportDeclaration(decl) => match &decl.declaration {
+                Statement::ExportDeclaration(decl) => match &builder.rows.read(decl).declaration {
                     Declaration::VariableDeclaration(decl) => {
-                        decl.bound_names(&mut |id| {
+                        decl.bound_names_in(builder.rows, &mut |id| {
                             if id.name == name {
                                 found = true;
                             }
@@ -687,24 +691,36 @@ fn get_module_instance_state_for_alias_target<'a>(
                         }
                     }
                 },
-                Statement::ExportDefaultDeclaration(decl) => match &decl.declaration {
-                    ExportDefaultDeclarationKind::FunctionDeclaration(decl)
-                        if decl.id.as_ref().is_some_and(|id| id.name == name) =>
-                    {
-                        found = true;
+                Statement::ExportDefaultDeclaration(decl) => {
+                    match &builder.rows.read(decl).declaration {
+                        ExportDefaultDeclarationKind::FunctionDeclaration(decl)
+                            if builder
+                                .rows
+                                .read(decl)
+                                .id
+                                .as_ref()
+                                .is_some_and(|id| id.name == name) =>
+                        {
+                            found = true;
+                        }
+                        ExportDefaultDeclarationKind::ClassDeclaration(decl)
+                            if builder
+                                .rows
+                                .read(decl)
+                                .id
+                                .as_ref()
+                                .is_some_and(|id| id.name == name) =>
+                        {
+                            found = true;
+                        }
+                        ExportDefaultDeclarationKind::TSInterfaceDeclaration(decl)
+                            if builder.rows.read(decl).id.name == name =>
+                        {
+                            found = true;
+                        }
+                        _ => {}
                     }
-                    ExportDefaultDeclarationKind::ClassDeclaration(decl)
-                        if decl.id.as_ref().is_some_and(|id| id.name == name) =>
-                    {
-                        found = true;
-                    }
-                    ExportDefaultDeclarationKind::TSInterfaceDeclaration(decl)
-                        if decl.id.name == name =>
-                    {
-                        found = true;
-                    }
-                    _ => {}
-                },
+                }
                 _ => {}
             }
 

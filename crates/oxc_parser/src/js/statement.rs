@@ -622,7 +622,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Statement<'a> {
         let kind = self.cur_kind();
         if matches!(kind, Kind::In | Kind::Of) {
-            self.check_for_in_or_of_variable_declaration(&init_declaration, kind);
+            self.check_for_in_or_of_variable_declaration(
+                self.row_context().read(&init_declaration),
+                kind,
+            );
         }
 
         match kind {
@@ -686,8 +689,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Statement<'a> {
         self.expect(Kind::Semicolon);
         if let Some(ForStatementInit::VariableDeclaration(decl)) = &init {
-            for d in &decl.declarations {
-                self.check_missing_initializer(d, decl.kind);
+            for d in &self.row_context().read(decl).declarations {
+                self.check_missing_initializer(d, self.row_context().read(decl).kind);
             }
         }
         let test = if matches!(self.cur_kind(), Kind::Semicolon | Kind::RParen) {
@@ -814,9 +817,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut reported_duplicate = false;
         let cases = self.parse_braced_list::<false, _>(|p| {
             let case = p.parse_switch_case();
-            if case.test.is_none() {
+            if p.row_context().read(&case).test.is_none() {
                 match first_default {
-                    None => first_default = Some(case.span),
+                    None => first_default = Some(p.row_context().read(&case).span),
                     Some(first_span) if !reported_duplicate => {
                         p.error(diagnostics::switch_multiple_default_clause(first_span, case.span));
                         reported_duplicate = true;
@@ -860,7 +863,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             let stmt =
                 p.parse_statement_in_list(StatementContext::StatementList, &mut list_comments);
             if let Statement::VariableDeclaration(var_decl) = &stmt
-                && var_decl.kind.is_using()
+                && p.row_context().read(var_decl).kind.is_using()
             {
                 // It is a Syntax Error if UsingDeclaration is contained directly within the StatementList of either a CaseClause or DefaultClause.
                 // It is a Syntax Error if AwaitUsingDeclaration is contained directly within the StatementList of either a CaseClause or DefaultClause.
@@ -931,8 +934,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let param = pattern.map(|(pattern, type_annotation)| {
             CatchParameter::new(
                 Span::new(
-                    pattern.span().start,
-                    type_annotation.as_ref().map_or(pattern.span().end, |ta| ta.span.end),
+                    pattern.span_in(self.row_context()).start,
+                    type_annotation
+                        .as_ref()
+                        .map_or(pattern.span_in(self.row_context()).end, |ta| ta.span.end),
                 ),
                 pattern,
                 type_annotation,

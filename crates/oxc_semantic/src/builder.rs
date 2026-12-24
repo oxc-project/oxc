@@ -70,7 +70,7 @@ macro_rules! control_flow {
 ///
 /// [`build`]: SemanticBuilder::build
 pub struct SemanticBuilder<'a> {
-    rows: oxc_allocator::RowContext<'a>,
+    pub(crate) rows: oxc_allocator::RowContext<'a>,
     /// source code of the parsed program
     pub(crate) source_text: &'a str,
 
@@ -1141,7 +1141,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         }
 
         if let Some(type_parameters) = &class.type_parameters {
-            self.visit_ts_type_parameter_declaration(type_parameters);
+            self.visit_ts_type_parameter_declaration(self.rows.read(type_parameters));
         }
         if let Some(heritage) = &class.heritage {
             if self.in_ambient_context() {
@@ -1150,11 +1150,11 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             self.visit_expression(&heritage.expression);
             self.current_reference_flags = ReferenceFlags::empty();
             if let Some(super_type_parameters) = &heritage.type_arguments {
-                self.visit_ts_type_parameter_instantiation(super_type_parameters);
+                self.visit_ts_type_parameter_instantiation(self.rows.read(super_type_parameters));
             }
         }
         self.visit_ts_class_implements_list(&class.implements);
-        self.visit_class_body(&class.body);
+        self.visit_class_body(self.rows.read(&class.body));
 
         self.leave_scope();
         self.leave_node(kind);
@@ -1840,7 +1840,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         for case in &stmt.cases {
             #[cfg(feature = "cfg")]
             let before_case_graph_ix = control_flow!(self, |cfg| cfg.new_basic_block_normal());
-            self.visit_switch_case(case);
+            self.visit_switch_case(self.rows.read(case));
             #[cfg(feature = "cfg")]
             if case.is_default_case() {
                 have_default_case = true;
@@ -1973,7 +1973,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         });
         /* cfg */
 
-        self.visit_block_statement(&stmt.block);
+        self.visit_block_statement(self.rows.read(&stmt.block));
 
         /* cfg */
         #[cfg(feature = "cfg")]
@@ -2004,7 +2004,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
 
         #[cfg(not(feature = "cfg"))]
         if let Some(handler) = &stmt.handler {
-            self.visit_catch_clause(handler);
+            self.visit_catch_clause(self.rows.read(handler));
         }
 
         #[cfg(feature = "cfg")]
@@ -2031,7 +2031,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
 
         #[cfg(not(feature = "cfg"))]
         if let Some(finalizer) = &stmt.finalizer {
-            self.visit_block_statement(finalizer);
+            self.visit_block_statement(self.rows.read(finalizer));
         }
 
         /* cfg */
@@ -2220,14 +2220,14 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         let unresolved_start = self.unresolved_references.len();
 
         if let Some(type_parameters) = &func.type_parameters {
-            self.visit_ts_type_parameter_declaration(type_parameters);
+            self.visit_ts_type_parameter_declaration(self.rows.read(type_parameters));
         }
         if let Some(this_param) = &func.this_param {
-            self.visit_ts_this_parameter(this_param);
+            self.visit_ts_this_parameter(self.rows.read(this_param));
         }
-        self.visit_formal_parameters(&func.params);
+        self.visit_formal_parameters(self.rows.read(&func.params));
         if let Some(return_type) = &func.return_type {
-            self.visit_ts_type_annotation(return_type);
+            self.visit_ts_type_annotation(self.rows.read(return_type));
         }
 
         // `function foo({bar: identifier_reference}) {}`
@@ -2243,7 +2243,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.resolve_references_for_current_scope(unresolved_start);
 
         if let Some(body) = &func.body {
-            self.visit_function_body(body);
+            self.visit_function_body(self.rows.read(body));
         }
 
         /* cfg */
@@ -2314,10 +2314,10 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         let unresolved_start = self.unresolved_references.len();
 
         if let Some(parameters) = &expr.type_parameters {
-            self.visit_ts_type_parameter_declaration(parameters);
+            self.visit_ts_type_parameter_declaration(self.rows.read(parameters));
         }
 
-        self.visit_formal_parameters(&expr.params);
+        self.visit_formal_parameters(self.rows.read(&expr.params));
 
         /* cfg */
         control_flow!(self, |cfg| cfg.add_edge(
@@ -2328,7 +2328,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         /* cfg */
 
         if let Some(return_type) = &expr.return_type {
-            self.visit_ts_type_annotation(return_type);
+            self.visit_ts_type_annotation(self.rows.read(return_type));
         }
 
         // `let foo = ({bar: identifier_reference}) => {};`
@@ -2467,19 +2467,19 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
 
         match it {
             SimpleAssignmentTarget::AssignmentTargetIdentifier(it) => {
-                self.visit_identifier_reference(it);
+                self.visit_identifier_reference(self.rows.read(it));
             }
             SimpleAssignmentTarget::TSAsExpression(it) => {
-                self.visit_ts_as_expression(it);
+                self.visit_ts_as_expression(self.rows.read(it));
             }
             SimpleAssignmentTarget::TSSatisfiesExpression(it) => {
-                self.visit_ts_satisfies_expression(it);
+                self.visit_ts_satisfies_expression(self.rows.read(it));
             }
             SimpleAssignmentTarget::TSNonNullExpression(it) => {
-                self.visit_ts_non_null_expression(it);
+                self.visit_ts_non_null_expression(self.rows.read(it));
             }
             SimpleAssignmentTarget::TSTypeAssertion(it) => {
-                self.visit_ts_type_assertion(it);
+                self.visit_ts_type_assertion(self.rows.read(it));
             }
             match_member_expression!(SimpleAssignmentTarget) => {
                 self.visit_member_expression(it.to_member_expression());
@@ -2505,17 +2505,19 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         match it {
             ExportDefaultDeclarationKind::FunctionDeclaration(it) => {
                 let flags = ScopeFlags::Function;
-                self.visit_function(it, flags);
+                self.visit_function(self.rows.read(it), flags);
             }
-            ExportDefaultDeclarationKind::ClassDeclaration(it) => self.visit_class(it),
+            ExportDefaultDeclarationKind::ClassDeclaration(it) => {
+                self.visit_class(self.rows.read(it))
+            }
             ExportDefaultDeclarationKind::TSInterfaceDeclaration(it) => {
-                self.visit_ts_interface_declaration(it);
+                self.visit_ts_interface_declaration(self.rows.read(it));
             }
             ExportDefaultDeclarationKind::Identifier(it) => {
                 // `export default ident`
                 //                 ^^^^^ -> can reference both type/value symbols
                 self.current_reference_flags = ReferenceFlags::Read | ReferenceFlags::Type;
-                self.visit_identifier_reference(it);
+                self.visit_identifier_reference(self.rows.read(it));
             }
             match_expression!(ExportDefaultDeclarationKind) => {
                 self.visit_expression(it.to_expression());
@@ -2590,7 +2592,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_span(&ty.span);
         self.visit_ts_type_query_expr_name(&ty.expr_name);
         if let Some(type_arguments) = &ty.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.rows.read(type_arguments));
         }
         self.current_reference_flags = ReferenceFlags::empty();
         self.leave_node(kind);
@@ -2607,7 +2609,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_span(&sig.span);
         self.visit_property_key(&sig.key);
         if let Some(type_annotation) = &sig.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.rows.read(type_annotation));
         }
         self.current_reference_flags = ReferenceFlags::empty();
         self.leave_node(kind);
@@ -2626,14 +2628,14 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.current_reference_flags = ReferenceFlags::empty();
         self.enter_scope(ScopeFlags::empty(), &sig.scope_id);
         if let Some(type_parameters) = &sig.type_parameters {
-            self.visit_ts_type_parameter_declaration(type_parameters);
+            self.visit_ts_type_parameter_declaration(self.rows.read(type_parameters));
         }
         if let Some(this_param) = &sig.this_param {
-            self.visit_ts_this_parameter(this_param);
+            self.visit_ts_this_parameter(self.rows.read(this_param));
         }
-        self.visit_formal_parameters(&sig.params);
+        self.visit_formal_parameters(self.rows.read(&sig.params));
         if let Some(return_type) = &sig.return_type {
-            self.visit_ts_type_annotation(return_type);
+            self.visit_ts_type_annotation(self.rows.read(return_type));
         }
         self.leave_scope();
         self.leave_node(kind);
@@ -2651,7 +2653,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         }
         self.visit_property_key(&method.key);
         self.current_reference_flags = ReferenceFlags::empty();
-        self.visit_function(&method.value, method.kind.scope_flags());
+        self.visit_function(self.rows.read(&method.value), method.kind.scope_flags());
         self.leave_node(kind);
     }
 
@@ -2679,7 +2681,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_property_key(&prop.key);
         self.current_reference_flags = ReferenceFlags::empty();
         if let Some(type_annotation) = &prop.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.rows.read(type_annotation));
         }
         if let Some(value) = &prop.value {
             self.visit_expression(value);
@@ -2736,14 +2738,14 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_ts_module_reference(&mut self, module_reference: &TSModuleReference<'a>) {
         match module_reference {
             TSModuleReference::ExternalModuleReference(reference) => {
-                self.visit_ts_external_module_reference(reference);
+                self.visit_ts_external_module_reference(self.rows.read(reference));
             }
             TSModuleReference::IdentifierReference(reference) => {
                 self.current_reference_flags |= ReferenceFlags::Namespace;
-                self.visit_identifier_reference(reference);
+                self.visit_identifier_reference(self.rows.read(reference));
             }
             TSModuleReference::QualifiedName(name) => {
-                self.visit_ts_qualified_name(name);
+                self.visit_ts_qualified_name(self.rows.read(name));
             }
         }
     }
@@ -2755,7 +2757,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_span(&decl.span);
         self.visit_binding_pattern(&decl.id);
         if let Some(type_annotation) = &decl.type_annotation {
-            self.visit_ts_type_annotation(type_annotation);
+            self.visit_ts_type_annotation(self.rows.read(type_annotation));
         }
         if let Some(init) = &decl.init {
             self.visit_expression(init);
@@ -2806,7 +2808,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             self.visit_ts_type_annotation(self.rows.read(type_annotation));
         }
         if let Some(initializer) = &param.initializer {
-            self.visit_expression(initializer);
+            self.visit_expression(self.rows.read(initializer));
         }
         self.leave_node(kind);
     }
@@ -2831,7 +2833,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_span(&decl.span);
         self.visit_string_literal(&decl.id);
         if let Some(attributes) = &decl.attributes {
-            self.visit_with_clause(attributes);
+            self.visit_with_clause(self.rows.read(attributes));
         }
         self.enter_scope(
             {
@@ -2844,7 +2846,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             &decl.scope_id,
         );
         if let Some(body) = &decl.body {
-            self.visit_ts_module_block(body);
+            self.visit_ts_module_block(self.rows.read(body));
         }
         self.leave_scope();
         self.leave_node(kind);
@@ -2896,7 +2898,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_binding_identifier(&decl.id);
         self.enter_scope(ScopeFlags::empty(), &decl.scope_id);
         if let Some(type_parameters) = &decl.type_parameters {
-            self.visit_ts_type_parameter_declaration(type_parameters);
+            self.visit_ts_type_parameter_declaration(self.rows.read(type_parameters));
         }
         self.visit_ts_type(&decl.type_annotation);
         self.leave_scope();
@@ -2913,10 +2915,10 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_binding_identifier(&decl.id);
         self.enter_scope(ScopeFlags::empty(), &decl.scope_id);
         if let Some(type_parameters) = &decl.type_parameters {
-            self.visit_ts_type_parameter_declaration(type_parameters);
+            self.visit_ts_type_parameter_declaration(self.rows.read(type_parameters));
         }
         self.visit_ts_interface_heritages(&decl.extends);
-        self.visit_ts_interface_body(&decl.body);
+        self.visit_ts_interface_body(self.rows.read(&decl.body));
         self.leave_scope();
         self.leave_node(kind);
         self.leave_ambient_context(decl.declare);
@@ -3001,7 +3003,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_span(&expr.span);
         self.visit_expression(&expr.callee);
         if let Some(type_arguments) = &expr.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.rows.read(type_arguments));
         }
         self.visit_arguments(&expr.arguments);
         self.leave_node(kind);
@@ -3016,7 +3018,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_span(&heritage.span);
         self.visit_ts_type_name(&heritage.type_name);
         if let Some(type_arguments) = &heritage.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.rows.read(type_arguments));
         }
         self.leave_node(kind);
     }
@@ -3030,7 +3032,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_span(&implements.span);
         self.visit_ts_type_name(&implements.expression);
         if let Some(type_arguments) = &implements.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.rows.read(type_arguments));
         }
         self.leave_node(kind);
     }
@@ -3054,7 +3056,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_span(&ty.span);
         self.visit_ts_type_name(&ty.type_name);
         if let Some(type_arguments) = &ty.type_arguments {
-            self.visit_ts_type_parameter_instantiation(type_arguments);
+            self.visit_ts_type_parameter_instantiation(self.rows.read(type_arguments));
         }
         self.leave_node(kind);
     }

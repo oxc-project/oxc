@@ -238,7 +238,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let key = self.parse_property_name();
         let function = self.parse_method(false, None, FunctionKind::ObjectMethod);
         match kind {
-            ObjectMethodKind::Get => self.check_getter(&function),
+            ObjectMethodKind::Get => self.check_getter(self.row_context().read(&function)),
             ObjectMethodKind::Set => self.check_setter(&function),
             ObjectMethodKind::Method => {}
         }

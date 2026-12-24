@@ -158,9 +158,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             //       ^ BindingIdentifier
             if let PropertyKey::StaticIdentifier(ident) = &key {
                 shorthand = true;
-                self.check_identifier_with_span(key_cur_kind, self.ctx, ident.span);
-                let identifier =
-                    BindingPattern::new_binding_identifier(ident.span, ident.name, self);
+                self.check_identifier_with_span(
+                    key_cur_kind,
+                    self.ctx,
+                    self.row_context().read(ident).span,
+                );
+                let identifier = BindingPattern::new_binding_identifier(
+                    self.row_context().read(ident).span,
+                    self.row_context().read(ident).name,
+                    self,
+                );
                 self.context_add(Context::In, |p| p.parse_initializer(start, identifier))
             } else {
                 return self.unexpected();

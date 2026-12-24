@@ -204,15 +204,26 @@ impl<'a> Expression<'a> {
     /// For example, `Array.from` is a specific member access with `object` `Array` and `property` `from`
     /// and could be checked like `expr.is_specific_member_access("Array", "from")`.
     pub fn is_specific_member_access(&self, object: &str, property: &str) -> bool {
-        match self.get_inner_expression() {
+        self.is_specific_member_access_in(object, property, RowContext::default())
+    }
+
+    /// Resolve children through the containing arena.
+    #[inline]
+    pub fn is_specific_member_access_in(
+        &self,
+        object: &str,
+        property: &str,
+        rows: RowContext<'_>,
+    ) -> bool {
+        match self.get_inner_expression_in(rows) {
             expr if expr.is_member_expression() => {
-                expr.to_member_expression().is_specific_member_access(object, property)
+                expr.to_member_expression().is_specific_member_access_in(object, property, rows)
             }
             Expression::ChainExpression(chain) => {
-                let Some(expr) = chain.expression.as_member_expression() else {
+                let Some(expr) = rows.read(chain).expression.as_member_expression() else {
                     return false;
                 };
-                expr.is_specific_member_access(object, property)
+                expr.is_specific_member_access_in(object, property, rows)
             }
             _ => false,
         }
@@ -548,9 +559,15 @@ impl<'a> ObjectPropertyKind<'a> {
     /// Returns `None` for spread properties.
     #[inline]
     pub fn key(&self) -> Option<&PropertyKey<'a>> {
+        self.key_in(RowContext::default())
+    }
+
+    /// Resolve children through the containing arena.
+    #[inline]
+    pub fn key_in(&self, rows: RowContext<'_>) -> Option<&PropertyKey<'a>> {
         match self {
-            Self::ObjectProperty(prop) => Some(&prop.key),
-            Self::MethodProperty(prop) => Some(&prop.key),
+            Self::ObjectProperty(prop) => Some(&rows.read(prop).key),
+            Self::MethodProperty(prop) => Some(&rows.read(prop).key),
             Self::SpreadProperty(_) => None,
         }
     }
@@ -582,13 +599,21 @@ impl<'a> PropertyKey<'a> {
     /// - `['a']: 1` in `{ ['a']: 1 }` would return `None`
     /// - `#a = 1` in `class C { #a = 1 }` would return `None`
     pub fn literal_name(&self) -> Option<StaticPropertyName<'a>> {
+        self.literal_name_in(RowContext::default())
+    }
+
+    /// Resolve children through the containing arena.
+    #[inline]
+    pub fn literal_name_in(&self, rows: RowContext<'_>) -> Option<StaticPropertyName<'a>> {
         match self {
-            Self::StaticIdentifier(ident) => Some(StaticPropertyName::from(ident.name)),
-            Self::StaticStringLiteral(lit) => Some(StaticPropertyName::from(lit.value)),
+            Self::StaticIdentifier(ident) => Some(StaticPropertyName::from(rows.read(ident).name)),
+            Self::StaticStringLiteral(lit) => Some(StaticPropertyName::from(rows.read(lit).value)),
             Self::StaticNumericLiteral(lit) => {
-                Some(StaticPropertyName::Owned(lit.value.to_js_compact_str()))
+                Some(StaticPropertyName::Owned(rows.read(lit).value.to_js_compact_str()))
             }
-            Self::StaticBigIntLiteral(lit) => Some(StaticPropertyName::from(lit.value.as_str())),
+            Self::StaticBigIntLiteral(lit) => {
+                Some(StaticPropertyName::from(rows.read(lit).value.as_str()))
+            }
             _ => None,
         }
     }
@@ -606,18 +631,28 @@ impl<'a> PropertyKey<'a> {
     /// - `[true]` and `[-1]` in `{ [true]: 1, [-1]: 1 }` would return `None`
     /// - `#a = 1` in `class C { #a = 1 }` would return `None`
     pub fn static_name(&self) -> Option<StaticPropertyName<'a>> {
+        self.static_name_in(RowContext::default())
+    }
+
+    /// Resolve children through the containing arena.
+    #[inline]
+    pub fn static_name_in(&self, rows: RowContext<'_>) -> Option<StaticPropertyName<'a>> {
         match self {
-            Self::StringLiteral(lit) => Some(StaticPropertyName::from(lit.value)),
+            Self::StringLiteral(lit) => Some(StaticPropertyName::from(rows.read(lit).value)),
             Self::RegExpLiteral(lit) => {
-                Some(StaticPropertyName::Owned(format_compact_str!("{}", lit.regex)))
+                Some(StaticPropertyName::Owned(format_compact_str!("{}", rows.read(lit).regex)))
             }
             Self::NumericLiteral(lit) => {
-                Some(StaticPropertyName::Owned(lit.value.to_js_compact_str()))
+                Some(StaticPropertyName::Owned(rows.read(lit).value.to_js_compact_str()))
             }
-            Self::BigIntLiteral(lit) => Some(StaticPropertyName::from(lit.value.as_str())),
+            Self::BigIntLiteral(lit) => {
+                Some(StaticPropertyName::from(rows.read(lit).value.as_str()))
+            }
             Self::NullLiteral(_) => Some(StaticPropertyName::from("null")),
-            Self::TemplateLiteral(lit) => lit.single_quasi().map(StaticPropertyName::from),
-            _ => self.literal_name(),
+            Self::TemplateLiteral(lit) => {
+                rows.read(lit).single_quasi().map(StaticPropertyName::from)
+            }
+            _ => self.literal_name_in(rows),
         }
     }
 
@@ -742,10 +777,16 @@ impl<'a> MemberExpression<'a> {
     /// Returns `true` if this member expression is an optionally chained member expression. For example, `a?.b`
     /// in `let a = null; a?.b` is an optionally chained member expression.
     pub fn optional(&self) -> bool {
+        self.optional_in(RowContext::default())
+    }
+
+    /// Resolve children through the containing arena.
+    #[inline]
+    pub fn optional_in(&self, rows: RowContext<'_>) -> bool {
         match self {
-            MemberExpression::ComputedMemberExpression(expr) => expr.optional,
-            MemberExpression::StaticMemberExpression(expr) => expr.optional,
-            MemberExpression::PrivateFieldExpression(expr) => expr.optional,
+            MemberExpression::ComputedMemberExpression(expr) => rows.read(expr).optional,
+            MemberExpression::StaticMemberExpression(expr) => rows.read(expr).optional,
+            MemberExpression::PrivateFieldExpression(expr) => rows.read(expr).optional,
         }
     }
 
@@ -784,9 +825,18 @@ impl<'a> MemberExpression<'a> {
     /// - `a[b]` would return `None`
     /// - `a.#b` would return `None`
     pub fn static_property_name(&self) -> Option<JSStr<'a>> {
+        self.static_property_name_in(RowContext::default())
+    }
+
+    /// Resolve the property through the containing arena.
+    pub fn static_property_name_in(&self, rows: RowContext<'_>) -> Option<JSStr<'a>> {
         match self {
-            MemberExpression::ComputedMemberExpression(expr) => expr.static_property_name(),
-            MemberExpression::StaticMemberExpression(expr) => Some(expr.property.name.as_js_str()),
+            MemberExpression::ComputedMemberExpression(expr) => {
+                rows.read(expr).static_property_name_in(rows)
+            }
+            MemberExpression::StaticMemberExpression(expr) => {
+                Some(rows.read(expr).property.name.as_js_str())
+            }
             MemberExpression::PrivateFieldExpression(_) => None,
         }
     }
@@ -796,16 +846,21 @@ impl<'a> MemberExpression<'a> {
     ///
     /// If you don't need the [`Span`], use [`MemberExpression::static_property_name`] instead.
     pub fn static_property_info(&self) -> Option<(Span, JSStr<'a>)> {
+        self.static_property_info_in(RowContext::default())
+    }
+
+    /// Resolve the property through the containing arena.
+    pub fn static_property_info_in(&self, rows: RowContext<'_>) -> Option<(Span, JSStr<'a>)> {
         match self {
-            MemberExpression::ComputedMemberExpression(expr) => match &expr.expression {
-                Expression::StringLiteral(lit) => Some((lit.span, lit.value)),
-                Expression::TemplateLiteral(lit) if lit.quasis.len() == 1 => {
-                    Some((*lit.span, lit.quasis[0].value.cooked?))
+            MemberExpression::ComputedMemberExpression(expr) => match &rows.read(expr).expression {
+                Expression::StringLiteral(lit) => Some((rows.read(lit).span, rows.read(lit).value)),
+                Expression::TemplateLiteral(lit) if rows.read(lit).quasis.len() == 1 => {
+                    Some((*rows.read(lit).span, rows.read(lit).quasis[0].value.cooked?))
                 }
                 _ => None,
             },
             MemberExpression::StaticMemberExpression(expr) => {
-                Some((expr.property.span, expr.property.name.as_js_str()))
+                Some((rows.read(expr).property.span, rows.read(expr).property.name.as_js_str()))
             }
             MemberExpression::PrivateFieldExpression(_) => None,
         }
@@ -831,8 +886,19 @@ impl<'a> MemberExpression<'a> {
 
     /// Whether it is a static member access `object.property`
     pub fn is_specific_member_access(&self, object: &str, property: &str) -> bool {
-        self.object().is_specific_id(object)
-            && self.static_property_name().is_some_and(|p| p == property)
+        self.is_specific_member_access_in(object, property, RowContext::default())
+    }
+
+    /// Resolve children through the containing arena.
+    #[inline]
+    pub fn is_specific_member_access_in(
+        &self,
+        object: &str,
+        property: &str,
+        rows: RowContext<'_>,
+    ) -> bool {
+        self.object_in(rows).is_specific_id_in(object, rows)
+            && self.static_property_name_in(rows).is_some_and(|p| p == property)
     }
 }
 
@@ -840,10 +906,17 @@ impl<'a> ComputedMemberExpression<'a> {
     /// Returns the static property name of this member expression, if it has one, or `None` otherwise.
     /// The name may contain lone surrogates.
     pub fn static_property_name(&self) -> Option<JSStr<'a>> {
+        self.static_property_name_in(RowContext::default())
+    }
+
+    /// Resolve the property through the containing arena.
+    pub fn static_property_name_in(&self, rows: RowContext<'_>) -> Option<JSStr<'a>> {
         match &self.expression {
-            Expression::StringLiteral(lit) => Some(lit.value),
-            Expression::TemplateLiteral(lit) if lit.quasis.len() == 1 => lit.quasis[0].value.cooked,
-            Expression::RegExpLiteral(lit) => lit.raw.map(JSStr::from),
+            Expression::StringLiteral(lit) => Some(rows.read(lit).value),
+            Expression::TemplateLiteral(lit) if rows.read(lit).quasis.len() == 1 => {
+                rows.read(lit).quasis[0].value.cooked
+            }
+            Expression::RegExpLiteral(lit) => rows.read(lit).raw.map(JSStr::from),
             _ => None,
         }
     }
@@ -852,12 +925,19 @@ impl<'a> ComputedMemberExpression<'a> {
     /// or `None` otherwise.
     /// If you don't need the [`Span`], use [`ComputedMemberExpression::static_property_name`] instead.
     pub fn static_property_info(&self) -> Option<(Span, JSStr<'a>)> {
+        self.static_property_info_in(RowContext::default())
+    }
+
+    /// Resolve the property through the containing arena.
+    pub fn static_property_info_in(&self, rows: RowContext<'_>) -> Option<(Span, JSStr<'a>)> {
         match &self.expression {
-            Expression::StringLiteral(lit) => Some((lit.span, lit.value)),
-            Expression::TemplateLiteral(lit) if lit.quasis.len() == 1 => {
-                Some((*lit.span, lit.quasis[0].value.cooked?))
+            Expression::StringLiteral(lit) => Some((rows.read(lit).span, rows.read(lit).value)),
+            Expression::TemplateLiteral(lit) if rows.read(lit).quasis.len() == 1 => {
+                Some((*rows.read(lit).span, rows.read(lit).quasis[0].value.cooked?))
             }
-            Expression::RegExpLiteral(lit) => lit.raw.map(|raw| (lit.span, raw.into())),
+            Expression::RegExpLiteral(lit) => {
+                rows.read(lit).raw.map(|raw| (rows.read(lit).span, raw.into()))
+            }
             _ => None,
         }
     }

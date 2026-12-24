@@ -1190,6 +1190,11 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     }
 
     #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.allocator().row_context()
+    }
+
+    #[inline]
     fn alloc<T>(&self, value: T) -> ArenaRow<'a, T> {
         ArenaRow::new_in(value, self)
     }

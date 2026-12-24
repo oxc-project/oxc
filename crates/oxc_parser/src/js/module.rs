@@ -701,7 +701,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.ctx = reserved_ctx;
         let export_decl = ExportDeclaration::boxed(self.end_span(start), declaration, self);
         if self.ctx.has_top_level() {
-            self.module_record_builder.visit_export_declaration(&export_decl);
+            self.module_record_builder
+                .visit_export_declaration(self.row_context().read(&export_decl));
         }
         export_decl
     }
