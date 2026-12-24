@@ -31,8 +31,7 @@ struct PrintedRun {
 }
 
 /// Whether the runs of `flat` (the printed text) form exactly the nodes in `marks`.
-pub fn consistent(flat: &str, marks: &[Mark]) -> bool {
-    let constructs = Constructs::markdown();
+pub fn consistent(constructs: &Constructs, flat: &str, marks: &[Mark]) -> bool {
     let to_u32 = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     // The whole text is the outermost group; a run or a node belongs to the innermost one
     let mut groups: Vec<(u32, u32)> = vec![(0, to_u32(flat.len()))];
@@ -73,7 +72,7 @@ pub fn consistent(flat: &str, marks: &[Mark]) -> bool {
                 let len = bytes[i..].iter().take_while(|&&b| b == marker).count();
                 let prev = flat[..i].chars().next_back();
                 let next = flat[i + len..].chars().next();
-                let run = Run::new(marker, len, prev, next, &constructs);
+                let run = Run::new(marker, len, prev, next, constructs);
                 runs.push(PrintedRun { at, run, group: group_of(at) });
                 i += len;
             }
