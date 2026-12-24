@@ -2,6 +2,7 @@
 
 import { printLeading, printTrailing, printDangling } from "./comments.ts";
 import { typeAssertIs } from "../asserts.ts";
+import { printIdentifier } from "./identifier.ts";
 import { printPropertyKey } from "./binding_pattern.ts";
 import { CAT_CLOSE_BRACKET, CAT_OTHER } from "./categories.ts";
 import { write, writeNoLast, writeWithMap, writeWithMapNamed } from "./write.ts";
@@ -104,14 +105,19 @@ function printAssignmentTargetProperty(node: ESTree.AssignmentTargetProperty, st
   // Shorthand from the AST flag (assignment targets are not re-derived).
   if (node.shorthand) {
     // `{ a }` or `{ a = 1 }`
-    const { value } = node;
+    const { key, value } = node;
+    if (key.comment) printLeading(key.comment, state);
     if (value.type === "AssignmentPattern") {
+      if (value.comment) printLeading(value.comment, state);
       typeAssertIs<ESTree.IdentifierReference>(value.left);
-      writeWithMapNamed(state, value.left.name, value.left.start, value.left.end, value.left);
+      printIdentifier(value.left, state);
+      if (key.comment) printTrailing(key.comment.trailing, state);
       write(state, " = ", CAT_OTHER);
       printExpression(value.right, state, PREC_COMMA, CTX_NONE);
+      if (value.comment) printTrailing(value.comment.trailing, state);
     } else {
-      writeWithMapNamed(state, value.name, value.start, value.end, value);
+      printIdentifier(value, state);
+      if (key.comment) printTrailing(key.comment.trailing, state);
     }
   } else {
     const { key } = node;
@@ -141,9 +147,11 @@ function printAssignmentTargetMaybeDefault(
   state: State,
 ): void {
   if (node.type === "AssignmentPattern") {
+    if (node.comment) printLeading(node.comment, state);
     printAssignmentTarget(node.left, state);
     write(state, " = ", CAT_OTHER);
     printExpression(node.right, state, PREC_COMMA, CTX_NONE);
+    if (node.comment) printTrailing(node.comment.trailing, state);
   } else {
     printAssignmentTarget(node, state);
   }

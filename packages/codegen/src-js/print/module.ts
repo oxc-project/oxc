@@ -383,21 +383,23 @@ export function printExportDefaultDeclaration(
   writeWithMap(state, "export default ", CAT_OTHER, node.start, node.end, node);
 
   const { declaration } = node;
-  if (declaration.comment) printLeading(declaration.comment, state);
   switch (declaration.type) {
     case "FunctionDeclaration":
     /* IF TS */
     case "TSDeclareFunction":
       /* END_IF */
+      if (declaration.comment) printLeading(declaration.comment, state);
       printFunction(declaration, state);
       write(state, "\n", CAT_OTHER);
       break;
     case "ClassDeclaration":
+      if (declaration.comment) printLeading(declaration.comment, state);
       printClass(declaration, state);
       write(state, "\n", CAT_OTHER);
       break;
     /* IF TS */
     case "TSInterfaceDeclaration":
+      if (declaration.comment) printLeading(declaration.comment, state);
       printTSInterfaceDeclaration(declaration, state);
       write(state, "\n", CAT_OTHER);
       break;

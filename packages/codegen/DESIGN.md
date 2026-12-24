@@ -61,16 +61,16 @@ Byte-identical to `oxc_codegen` with default options - tab indentation, double q
 
 The conformance suites check this on every fixture. It is what makes the two printers substitutable for one another.
 
-Comments are opt-in through the parser's `experimentalComments` option. The printer tracks
-unprinted comment groups for the duration of one print. This lets an enclosing list handle
-punctuation before a trailing line comment and allows the same AST to be printed again.
-The printer separates pure and no-side-effects annotations from other leading comments so
-they stay next to their target. When `sourceText` is available, comment offsets let the printer
+Comments are opt-in through the parser's `experimentalComments` option. The printer reads
+attached groups during its normal walk. It allocates a set on the first nonempty group and
+records each group it prints. This lets a list handle punctuation before a trailing line
+comment without printing it twice or mutating the AST.
+The first time a printer needs a node's leading comments, it separates pure and no-side-effects
+annotations so they stay next to their target. When `sourceText` is available, comment offsets let the printer
 check the surrounding whitespace for line breaks.
 ESTree represents array holes as `null` and parameter lists as arrays. Comments attached
 to those constructs in Rust belong to the enclosing ESTree node, so their exact position
-can differ. Any groups left over after printing normalized syntax are emitted at the end in
-source order.
+can differ. Printers that collapse syntax must handle comments on the nodes they skip.
 
 ## What it is not at present
 

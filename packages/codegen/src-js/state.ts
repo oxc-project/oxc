@@ -11,7 +11,7 @@
 import { CAT_OTHER } from "./print/categories.ts";
 import { debugAssert } from "./asserts.ts";
 
-import type { NodeComment } from "../../../npm/oxc-types/types.d.ts";
+import type { Comments, NodeComment } from "../../../npm/oxc-types/types.d.ts";
 import type { Category } from "./print/categories.ts";
 import type { Options } from "./print/options.ts";
 
@@ -61,11 +61,7 @@ export class State {
   // Output offset immediately after return, throw or yield, until its argument finishes.
   declare restrictedStart: number;
   declare printedComments: Set<NodeComment[]> | null;
-  declare pendingComments: Set<NodeComment[]> | null;
-  declare annotatedGroups: Map<
-    NodeComment[],
-    { leading: NodeComment[]; annotations: NodeComment[] }
-  > | null;
+  declare annotatedGroups: Map<Comments, Comments & { annotations: NodeComment[] }> | null;
 
   // Current output.
   // A string which is appended to as the printing process proceeds.
@@ -126,7 +122,6 @@ export class State {
   declare sourceText: string | null;
 
   constructor(options: Options) {
-    this.pendingComments = null;
     this.annotatedGroups = null;
     this.printedComments = null;
     this.output = "";

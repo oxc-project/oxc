@@ -9,7 +9,6 @@
 //
 // Reference: `oxc/crates/oxc_codegen/src/{gen.rs,lib.rs,str.rs,binary_expr_visitor.rs}`
 
-import { collectComments, printRemainingComments } from "./comments.ts";
 import { debugAssert, typeAssertIs } from "../asserts.ts";
 import { flattenString } from "./flatten.ts";
 import { generateSourceMap } from "./source_map.ts";
@@ -33,15 +32,12 @@ import type * as ESTree from "../../../../npm/oxc-types/types.d.ts";
  * @returns Object holding the generated code
  */
 export function printSync(node: ESTree.Node, state: State, options: Options): CodegenResult {
-  if (node.comment !== undefined) collectComments(node, state);
   if (node.type === "Program") {
     printProgram(node, state);
   } else {
     typeAssertIs<ESTree.Statement>(node);
     printStatement(node, state);
   }
-
-  if (state.pendingComments) printRemainingComments(state);
 
   // Flatten the output before handing it on - see `flatten.ts` for why, and why this way.
   //

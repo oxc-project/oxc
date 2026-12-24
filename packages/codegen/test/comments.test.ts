@@ -201,3 +201,61 @@ test("prints attached comments without source text and uses it for block comment
   );
   expect(printSync(program).code).toBe("const x = /* before */ /*#__PURE__*/ f();\n");
 });
+
+test("prints attached groups without inspecting unrelated properties", () => {
+  const { program } = parseSync("input.js", "use(/* before */ /*#__PURE__*/ f());", {
+    experimentalComments: true,
+  });
+  Object.defineProperty(program.body[0], "metadata", {
+    enumerable: true,
+    get() {
+      throw new Error("unexpected metadata read");
+    },
+  });
+  expect(printSync(program).code).toBe("use(\n\t/* before */\n\t/*#__PURE__*/ f()\n);\n");
+});
+
+test.each([
+  [
+    "export default /* before */ /*#__PURE__*/ f();",
+    "export default /* before */ /*#__PURE__*/ f();",
+  ],
+  ["const a = (x) /* keep */ .y;", "const a = x /* keep */.y;"],
+  ["const a = { x: (/* keep */ x) };", "const a = { x: /* keep */ x };"],
+  ["((x => x) /* keep */)(1);", "((x) => x) /* keep */(1);"],
+  [
+    "({a: /* left */ b = 1, d /* right */ = 3} = x);",
+    "({a: /* left */ b = 1, d /* right */ = 3} = x);",
+  ],
+  [
+    "namespace A./* B */ B /* block */ {} enum E /* body */ {}",
+    "namespace A./* B */ B /* block */ {}\nenum E /* body */ {}",
+  ],
+  ["interface I /* a */ {} enum E { /* b */ }", "interface I /* a */ {}\nenum E {\n\t/* b */\n}"],
+  ["const x = (/*a*/ (x + y) /*b*/) + z;", "const x = (/*a*/ x + y /*b*/) + z;"],
+])("keeps comments in place when printing %s", (source, expected) => {
+  const { program } = parseSync("input.ts", source, { experimentalComments: true });
+  expect(printSync(program, { ts: true }).code).toBe(expected + "\n");
+});
+
+test("keeps comments on the left operand of a private-in check without parentheses", () => {
+  const { program } = parseSync(
+    "input.js",
+    "class X { #x; check(o) { return (/* a */ #x in o /* b */) && true; } }",
+    {
+      experimentalComments: true,
+      preserveParens: false,
+    },
+  );
+  expect(printSync(program).code).toContain("return (/* a */ #x in o /* b */) && true;");
+});
+
+test("prints a long left-associative chain with commented parentheses", () => {
+  const depth = 3000;
+  const tail = ") /*keep*/ + x".repeat(depth);
+  const { program } = parseSync("input.js", "(".repeat(depth) + "x" + tail + ";", {
+    experimentalComments: true,
+    rawTransfer: false,
+  });
+  expect(printSync(program).code).toBe("x" + " /*keep*/ + x".repeat(depth) + ";\n");
+});

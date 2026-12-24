@@ -2,6 +2,7 @@
 
 import { printIdentifier } from "./identifier.ts";
 import {
+  getComments,
   hasOuterComments,
   printBefore,
   printBeforeToken,
@@ -77,6 +78,7 @@ export function printProgram(node: ESTree.Program, state: State): void {
     writeNoLast(state, "#!");
     writeNoLast(state, node.hashbang.value);
     write(state, "\n", CAT_OTHER);
+    if (node.hashbang.comment) printStandalone(node.hashbang.comment.trailing, state);
   }
 
   if (node.comment) printProgramComments(node.comment, state);
@@ -217,7 +219,7 @@ export function printStatement(node: ESTree.Statement, state: State): void {
         && node.kind === "module"
         && node.attributes != null)
       || (node.type === "ImportDeclaration" && !!node.attributes?.length);
-    printStatementLeading(node.comment, state, !inline);
+    printStatementLeading(getComments(node, state)!, state, !inline);
   }
   // Arms are ordered roughly in order of most common nodes.
   // V8 turns this into (essentially) as chain of `if ... else if ... else if...`,

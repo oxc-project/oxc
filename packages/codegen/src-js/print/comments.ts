@@ -13,91 +13,53 @@ import type { Comments, Expression, Node, NodeComment } from "../../../../npm/ox
 
 type Group = NodeComment[];
 
-// A printer may visit an owner through several paths (e.g. an expression used as
-// an argument). Consume slots per print, leaving the caller's AST untouched.
-export function collectComments(node: Node, state: State): void {
-  const pending = new Set<Group>();
-  state.pendingComments = pending;
-  const stack = [node];
-  while (stack.length > 0) {
-    const current = stack.pop()!;
-    if (current.comment) {
-      const { leading, trailing, dangling } = current.comment;
-      if (leading.length) {
-        const groups = splitAnnotations(current, leading);
-        if (groups) {
-          (state.annotatedGroups ??= new Map()).set(leading, groups);
-          if (groups.leading.length) pending.add(groups.leading);
-          pending.add(groups.annotations);
-        } else pending.add(leading);
-      }
-      if (trailing.length) pending.add(trailing);
-      if (dangling.length) pending.add(dangling);
-    }
-    for (const key of Object.keys(current)) {
-      if (key === "parent" || key === "comment") continue;
-      const child: unknown = current[key as keyof Node];
-      if (Array.isArray(child)) {
-        for (const item of child) if (item?.type) stack.push(item);
-      } else if (child && typeof child === "object" && "type" in child) {
-        stack.push(child as Node);
-      }
-    }
-  }
-}
+const PURE = /^\s*[@#]__PURE__/u;
+const NO_SIDE_EFFECTS = /^\s*[@#]__NO_SIDE_EFFECTS__/u;
 
-// A parent may print a child's leading comments before opening parentheses.
-// Keep annotations with their target, without changing the caller's AST.
-function splitAnnotations(
+// A parent can print leading comments before opening parentheses. Keep
+// annotations with the expression and reuse the split when we reach it.
+export function getComments(
   node: Node,
-  comments: Group,
-): { leading: Group; annotations: Group } | undefined {
+  state: State,
+): (Comments & { annotations?: Group }) | null | undefined {
+  const comments = node.comment;
+  if (!comments?.leading.length) return comments;
   let marker;
   switch (node.type) {
     case "CallExpression":
     case "NewExpression":
-      marker = /^\s*[@#]__PURE__/u;
+      marker = PURE;
       break;
     case "FunctionExpression":
     case "ArrowFunctionExpression":
     case "FunctionDeclaration":
-      marker = /^\s*[@#]__NO_SIDE_EFFECTS__/u;
+      marker = NO_SIDE_EFFECTS;
       break;
     default:
-      return;
+      return comments;
   }
-  const first = comments.findIndex((comment) => marker.test(comment.value));
-  if (first < 0) return;
-  const leading = comments.slice(0, first);
-  const annotations = [comments[first]];
-  for (let i = first + 1; i < comments.length; i++) {
-    const comment = comments[i];
+  const cached = state.annotatedGroups?.get(comments);
+  if (cached) return cached;
+  const group = comments.leading;
+  let first = 0;
+  while (first < group.length && !marker.test(group[first].value)) first++;
+  if (first === group.length) return comments;
+  const leading = group.slice(0, first);
+  const annotations = group.length === 1 ? group : [group[first]];
+  for (let i = first + 1; i < group.length; i++) {
+    const comment = group[i];
     if (marker.test(comment.value)) annotations.push(comment);
     else leading.push(comment);
   }
-  return { leading, annotations };
+  const split = { leading, annotations, trailing: comments.trailing, dangling: comments.dangling };
+  (state.annotatedGroups ??= new Map()).set(comments, split);
+  return split;
 }
 
-// Keep comments even on children omitted by a shorthand or another ESTree normalization.
-export function printRemainingComments(state: State): void {
-  const pending = state.pendingComments;
-  if (!pending?.size) return;
-  const comments = Array.from(pending)
-    .flat()
-    .sort((a, b) => a.start - b.start);
-  for (const comment of comments) {
-    printIndent(state);
-    printComment(comment, state, true);
-  }
-}
-
+// A list may print a child's comments before the child itself. Track only
+// nonempty groups we actually emit, without modifying the caller's AST.
 function take(group: Group | undefined, state: State): Group | undefined {
   if (!group?.length) return;
-  if (state.pendingComments) {
-    const pending = state.annotatedGroups?.get(group)?.leading ?? group;
-    return state.pendingComments.delete(pending) ? pending : undefined;
-  }
-  // A hand-built root can omit `comment` even when some descendants have it.
   const printed = (state.printedComments ??= new Set<Group>());
   if (printed.has(group)) return;
   printed.add(group);
@@ -111,11 +73,7 @@ export function splitComments(group: Group, offset: number, state: State): [Grou
   if (index === -1) return [group, []];
   if (index === 0) return [[], group];
   if (!take(group, state)) return [[], []];
-  const before = group.slice(0, index);
-  const after = group.slice(index);
-  state.pendingComments?.add(before);
-  state.pendingComments?.add(after);
-  return [before, after];
+  return [group.slice(0, index), group.slice(index)];
 }
 
 export function isNoInline(group: Group | undefined): boolean {
@@ -215,7 +173,7 @@ export function printStandalone(group: Group | undefined, state: State): void {
 }
 
 export function printStatementLeading(
-  comments: Comments,
+  comments: Comments & { annotations?: Group },
   state: State,
   includeDangling = false,
 ): void {
@@ -236,16 +194,11 @@ export function printStatementLeading(
     printIndent(state);
     state.pendingIndentAsSpace = !printGroup(leading, state);
   }
-  printStandalone(state.annotatedGroups?.get(comments.leading)?.annotations, state);
+  printStandalone(comments.annotations, state);
 }
 
 export function hasPending(group: Group | undefined, state: State): boolean {
-  return (
-    !!group?.length
-    && (state.pendingComments
-      ? state.pendingComments.has(state.annotatedGroups?.get(group)?.leading ?? group)
-      : !state.printedComments?.has(group))
-  );
+  return !!group?.length && !state.printedComments?.has(group);
 }
 
 function startsNewLine(group: Group, state: State): boolean {
@@ -337,7 +290,7 @@ export function printExpressionComments(
 ): void {
   let group = take(initial, state);
   for (;;) {
-    const leading = take(node.comment?.leading, state);
+    const leading = take(getComments(node, state)?.leading, state);
     if (leading) group = group ? group.concat(leading) : leading;
     if (node.type !== "ParenthesizedExpression") break;
     node = node.expression;

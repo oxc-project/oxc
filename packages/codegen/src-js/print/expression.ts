@@ -1,6 +1,7 @@
 // Expressions.
 
 import {
+  getComments,
   containsLineBreak,
   isNoInline,
   printNoInline,
@@ -125,24 +126,25 @@ export function printExpression(
 ): void {
   let wrapAnnotation = false;
   if (node.comment) {
-    if (isNoInline(node.comment.leading)) printNoInline(node.comment.leading, state);
-    const annotations = state.annotatedGroups?.get(node.comment.leading)?.annotations;
+    const comments = getComments(node, state)!;
+    if (isNoInline(comments.leading)) printNoInline(comments.leading, state);
+    const { annotations } = comments;
     if (annotations && (node.type === "CallExpression" || node.type === "NewExpression")) {
       wrapAnnotation = precedence >= PREC_POSTFIX || annotations.some(containsLineBreak);
       if (wrapAnnotation) {
         if (state.restrictedStart !== state.spilledOutputLength + state.output.length) {
-          printBefore(node.comment.leading, state);
+          printBefore(comments.leading, state);
         }
         write(state, "(", CAT_OTHER);
       }
     }
     // Rust maps a pure call at the start of the annotation, or just inside
     // the opening paren when the call needs wrapping.
-    if (!wrapAnnotation) printLeading(node.comment, state);
+    if (!wrapAnnotation) printLeading(comments, state);
     if (annotations && node.type === "CallExpression") {
       markMapStart(state, node.start, node.end, node);
     }
-    if (wrapAnnotation) printLeading(node.comment, state);
+    if (wrapAnnotation) printLeading(comments, state);
     if (annotations) printAnnotation(annotations, state);
   }
   // Arms are ordered roughly in order of most common nodes.
@@ -254,24 +256,30 @@ export function printExpression(
       const { expression } = node;
       const inner = withoutParens(expression);
       if (inner.type === "FunctionExpression" || inner.type === "ArrowFunctionExpression") {
-        if (inner.comment) {
-          const annotations = state.annotatedGroups?.get(inner.comment.leading)?.annotations;
-          if (annotations) printAnnotation(annotations, state);
+        let wrappers: ESTree.ParenthesizedExpression[] | undefined;
+        let wrapper = expression;
+        while (wrapper.type === "ParenthesizedExpression") {
+          if (wrapper.comment) printLeading(wrapper.comment, state);
+          if ((SOURCEMAPS && precedence === PREC_POSTFIX) || wrapper.comment?.trailing.length) {
+            (wrappers ??= []).push(wrapper);
+          }
+          wrapper = wrapper.expression;
         }
+        const annotations = getComments(inner, state)?.annotations;
+        if (annotations) printAnnotation(annotations, state);
         write(state, "(", CAT_OTHER);
         printExpression(inner, state, PREC_LOWEST, CTX_NONE);
         write(state, ")", CAT_CLOSE_BRACKET);
         if (SOURCEMAPS && precedence === PREC_POSTFIX) {
           markMapAfter(state, inner.start, inner.end, inner);
-          const wrappers: ESTree.ParenthesizedExpression[] = [];
-          let wrapper = expression;
-          while (wrapper.type === "ParenthesizedExpression") {
-            wrappers.push(wrapper);
-            wrapper = wrapper.expression;
-          }
+        }
+        if (wrappers) {
           for (let index = wrappers.length - 1; index >= 0; index--) {
             const wrapper = wrappers[index];
-            markMapAfter(state, wrapper.start, wrapper.end, wrapper);
+            if (SOURCEMAPS && precedence === PREC_POSTFIX) {
+              markMapAfter(state, wrapper.start, wrapper.end, wrapper);
+            }
+            if (wrapper.comment) printTrailing(wrapper.comment.trailing, state);
           }
         }
       } else {
@@ -380,6 +388,7 @@ export function printMemberExpression(
     write(state, "]", CAT_CLOSE_BRACKET);
   } else {
     printOperand(object, state, PREC_POSTFIX, ctx & CTX_FORBID_CALL);
+    if (node.comment) printTrailing(node.comment.dangling, state);
 
     debugAssertLastFresh(state);
     write(
@@ -497,7 +506,7 @@ function printArguments(
     || (node.comment !== undefined
       && args.some(
         (arg, i) =>
-          (hasPending(arg.comment?.leading, state) && !isNoInline(arg.comment?.leading))
+          (hasPending(getComments(arg, state)?.leading, state) && !isNoInline(arg.comment?.leading))
           || (arg.comment?.trailing.length && !nextCallAnnotation(args, i)),
       ));
   if (multiline) {
@@ -507,7 +516,8 @@ function printArguments(
   let noInline: ESTree.NodeComment[] | undefined;
   for (let i = 0; i < length; i++) {
     if (multiline) {
-      if (!isNoInline(args[i].comment?.leading)) printStandalone(args[i].comment?.leading, state);
+      const leading = getComments(args[i], state)?.leading;
+      if (!isNoInline(leading)) printStandalone(leading, state);
       printIndent(state);
     } else if (i > 0) write(state, ", ", CAT_OTHER);
 
@@ -570,7 +580,7 @@ function printArguments(
  * @param precedence - Precedence of the position this expression sits in
  * @param ctx - Context flags, including whether `in` is forbidden in a `for` initializer
  */
-export function printPrivateInExpression(
+function printPrivateInExpression(
   node: ESTree.PrivateInExpression,
   state: State,
   precedence: number,
@@ -725,6 +735,7 @@ function printObjectProperty(node: ESTree.ObjectPropertyKind, state: State): voi
           innerType = valueType;
         while (innerType === "ParenthesizedExpression") {
           inner = (inner as ESTree.ParenthesizedExpression).expression;
+          if (hasOuterComments(inner)) break;
           innerType = inner.type;
         }
 
@@ -1465,7 +1476,7 @@ export function printRestrictedArgument(
   state.restrictedStart = state.spilledOutputLength + state.output.length;
   if (dangling?.length) printExpressionComments(argument, state, dangling);
   else if (precedence === PREC_YIELD && argument.comment && !isNoInline(argument.comment.leading)) {
-    printBefore(argument.comment.leading, state);
+    printBefore(getComments(argument, state)!.leading, state);
   }
   const wrapped = state.restrictedStart === RESTRICTED_WRAPPED;
   printExpression(argument, state, wrapped ? PREC_LOWEST : precedence, wrapped ? CTX_NONE : ctx);
@@ -1483,7 +1494,7 @@ function printArrayElement(
       printParenthesized(node, state);
       return;
     }
-    if (multiline) printLeading(node.comment, state, true);
+    if (multiline) printLeading(getComments(node, state)!, state, true);
   }
   printExpression(node, state, PREC_COMMA, CTX_NONE);
 }
@@ -1495,7 +1506,7 @@ export function printParenthesized(node: ESTree.Expression, state: State): void 
 }
 
 function hasOperandLeading(node: ESTree.Expression, state: State): boolean {
-  const group = node.comment?.leading;
+  const group = getComments(node, state)?.leading;
   return hasPending(group, state) && (node.type === "ChainExpression" || !isNoInline(group));
 }
 

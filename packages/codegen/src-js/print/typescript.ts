@@ -2,6 +2,7 @@
 
 import { printIdentifier } from "./identifier.ts";
 import {
+  getComments,
   containsLineBreak,
   hasPending,
   printAfterToken,
@@ -352,7 +353,10 @@ function printTSTypeName(
   if (node.type === "TSQualifiedName") {
     printTSTypeName(node.left, state);
     write(state, ".", CAT_OTHER);
+    // ESTree folds nested namespaces into the qualified name of the outer declaration.
+    if (node.comment) printLeading(node.comment, state);
     printIdentifier(node.right, state);
+    if (node.comment) printTrailing(node.comment.trailing, state);
   } else if (node.type === "ThisExpression") {
     printSpaceBeforeIdentifier(state);
     writeWithMap(state, "this", CAT_IDENT, node.start, node.end, node);
@@ -1246,7 +1250,9 @@ export function printTSModuleDeclaration(
 
   write(state, " ", CAT_OTHER);
 
+  if (body.comment) printLeading(body.comment, state);
   printModuleBlock(body, state);
+  if (body.comment) printTrailing(body.comment.trailing, state);
 }
 
 /**
@@ -1371,6 +1377,7 @@ export function printTSInterfaceDeclaration(
   const last = extendsClauses?.at(-1) ?? node.typeParameters;
   if (!endsWithLine(last?.comment?.trailing)) write(state, " ", CAT_OTHER);
 
+  if (node.body.comment) printLeading(node.body.comment, state);
   const members = node.body.body;
   const { length } = members;
   if (length === 0) {
@@ -1483,9 +1490,10 @@ export function printTSEnumDeclaration(node: ESTree.TSEnumDeclaration, state: St
   write(state, " ", CAT_OTHER);
 
   const { body } = node;
+  if (body.comment) printLeading(body.comment, state);
   const { members } = body;
   const { length } = members;
-  if (length === 0) {
+  if (length === 0 && !body.comment?.dangling.length) {
     writeWithMapNoLast(state, "{", body.start, body.end, body);
     writeWithMapEnd(state, "}", CAT_OTHER, body.start, body.end, body);
     return;
@@ -1604,7 +1612,7 @@ export function printTSPostfixOperand(
   const { expression } = node;
   const wrap =
     node.comment?.dangling.some(containsLineBreak)
-    || hasPending(expression.comment?.leading, state)
+    || hasPending(getComments(expression, state)?.leading, state)
     || expression.comment?.trailing.some(containsLineBreak);
   if (wrap) write(state, "(", CAT_OTHER);
   printExpression(expression, state, wrap ? PREC_LOWEST : precedence, ctx);
