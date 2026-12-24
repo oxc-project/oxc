@@ -268,18 +268,19 @@ pub fn helper_call_expr<'a>(
 ///
 /// This is a free function to avoid borrow conflicts when accessing state through `ctx.state`.
 pub fn helper_load<'a>(helper: Helper, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+    // Check if helper is already loaded. Only `Runtime` mode adds to `loaded_helpers`,
+    // after adding the helper to `used_helpers`.
+    let existing = ctx.state.helper_loader.loaded_helpers.get(&helper).cloned();
+    if let Some(binding) = existing {
+        return binding.create_read_expression(ctx);
+    }
+
     let source = ctx.state.helper_loader.get_runtime_source(helper, ctx);
     ctx.state.helper_loader.used_helpers.entry(helper).or_insert_with(|| source.to_string());
 
     let mode = ctx.state.helper_loader.mode;
     match mode {
         HelperLoaderMode::Runtime => {
-            // Check if helper is already loaded
-            let existing = ctx.state.helper_loader.loaded_helpers.get(&helper).cloned();
-            if let Some(binding) = existing {
-                return binding.create_read_expression(ctx);
-            }
-
             // Generate new binding
             let is_module = ctx.state.source_type.is_module();
             let flag =
