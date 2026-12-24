@@ -88,7 +88,7 @@ impl<'a> IsolatedDeclarations<'a> {
             PropertyKey::TemplateLiteral(literal)
                 if is_identifier_name(&literal.quasis[0].value.raw) =>
             {
-                PropertyKey::new_static_identifier(literal.span, literal.quasis[0].value.raw, self)
+                PropertyKey::new_static_identifier(*literal.span, literal.quasis[0].value.raw, self)
             }
             // [100] -> 100
             PropertyKey::NumericLiteral(literal) if literal.value.is_finite() => {
@@ -354,7 +354,7 @@ impl<'a> IsolatedDeclarations<'a> {
             },
             Expression::TemplateLiteral(lit) => {
                 self.transform_template_to_string(lit).map(|string| {
-                    TSType::new_ts_literal_type(lit.span, TSLiteral::StringLiteral(string), self)
+                    TSType::new_ts_literal_type(*lit.span, TSLiteral::StringLiteral(string), self)
                 })
             }
             Expression::UnaryExpression(expr) => {
