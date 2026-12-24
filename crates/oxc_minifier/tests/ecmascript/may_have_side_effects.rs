@@ -690,7 +690,12 @@ fn test_binary_expressions() {
     test("0 + a", true); // a can be BigInt
     test("0n + 1n", false);
     test("0n + a", true); // a can be Number
+    test("a + 0", true); // a can be BigInt
     test("a + b", true);
+    test("'' + 0 + 1", false);
+    test("a + b + ''", true); // a + b can throw an error
+    test("a + b + 0", true);
+    test("0 + 1 + a", true);
 
     test("0n - 1n", false);
     test("0n - 0", true);
@@ -713,7 +718,11 @@ fn test_binary_expressions() {
     test("'' - { toString() { return Symbol() } }", true);
     test("'' - { valueOf() { return Symbol() } }", true);
     test("'' - { [s]() { return Symbol() } }", true); // assuming s is Symbol.toPrimitive
+    test("a - 0", true); // a can be BigInt
     test("a - b", true);
+    test("0 - 1 - 2", false);
+    test("a - b - 0", true);
+    test("0 - 1 - a", true);
     test("0 * 1", false);
     test("0 * a", true);
     test("0 / 1", false);
