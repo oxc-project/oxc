@@ -805,10 +805,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Expression::ConditionalExpression(logical_expr) => {
                     Self::minimize_expression_in_boolean_context(&mut logical_expr.test, ctx);
-                    if let Some(changed) = Self::minimize_conditional_expression(logical_expr, ctx)
-                    {
-                        ctx.replace_expression(expr, changed);
-                    }
+                    Self::minimize_conditional_expression(expr, ctx);
                     Self::try_fold_conditional_expression(expr, ctx);
                 }
                 Expression::AssignmentExpression(e) => {
