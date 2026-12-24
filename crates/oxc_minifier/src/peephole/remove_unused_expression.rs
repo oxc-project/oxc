@@ -935,7 +935,10 @@ impl<'a> PeepholeOptimizations {
     ///   `valueOf` coercion (`a.length = { valueOf() {...} }`).
     ///
     /// `Object` literals have ordinary writable properties, so nothing is denied.
-    fn member_write_key_denied(target: &AssignmentTarget<'a>, kind: FreshValueKind) -> bool {
+    pub(super) fn member_write_key_denied(
+        target: &AssignmentTarget<'a>,
+        kind: FreshValueKind,
+    ) -> bool {
         let Some(key) = Self::member_write_key_name(target) else { return false };
         match kind {
             FreshValueKind::Function => {

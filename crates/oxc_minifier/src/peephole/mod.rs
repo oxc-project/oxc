@@ -48,6 +48,10 @@ pub use self::normalize::{Normalize, NormalizeOptions};
 pub struct PeepholeOptimizations;
 
 impl<'a> PeepholeOptimizations {
+    fn module_has_loaders(program: &Program<'a>) -> bool {
+        program.body.iter().any(|s| s.as_module_declaration().is_some_and(|m| m.source().is_some()))
+    }
+
     pub fn commutative_pair<'x, A, F, G, RetF: 'x, RetG: 'x>(
         pair: (&'x A, &'x A),
         check_a: F,
@@ -372,10 +376,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // when the body has any loader, preventing propagation into closures.
         // Loaders are hoisted, so scan the whole current body each pass (an
         // import may follow a leading var, or an earlier pass may remove one).
-        let module_has_loaders = program
-            .body
-            .iter()
-            .any(|s| s.as_module_declaration().is_some_and(|m| m.source().is_some()));
+        let module_has_loaders = Self::module_has_loaders(program);
         // `enter`/`exit_function_body` are balanced, so the stack is back to its
         // single program-root entry by the next pass; reset it in place rather
         // than reallocating (matching the `reset`/`clear` above).
@@ -452,7 +453,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
-        ObjectReads::finish_pass(ctx);
+        ObjectReads::finish_pass(program, ctx);
         // skip merging import / export for cjs and scripts as they can't contain import stmt
         if !ctx.source_type().is_script() && !ctx.source_type().is_commonjs() {
             Self::merge_imports(&mut program.body, ctx);
