@@ -486,14 +486,16 @@ pub fn write_for_head<'a>(
 ///   ]: 1,
 /// };
 /// ```
-/// `left_start`: [left_edge_leaf_start] of the key.
+/// `left_start`: [left_edge_leaf_start] of the key. `parent_end`: where the node of the key ends.
 pub fn write_computed_key<'a>(
     left_start: impl FnOnce(&JsFormatter<'_, 'a>) -> u32,
     end: u32,
+    parent_end: u32,
     key: &impl Format<'a, JsFormatContext<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    if f.comments().unprinted_comments().is_empty() {
+    // The common case. Its trailing pass claims none behind the parent
+    if !f.comments().has_comment_before(parent_end) {
         return write!(f, ["[", key, "]"]);
     }
     let comments = f.context().comments();

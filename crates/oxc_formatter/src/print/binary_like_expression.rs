@@ -404,6 +404,10 @@ fn write_left_operand<'a>(
     content: &impl Format<'a, JsFormatContext<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
+    // The common case, no comment in the whole expression
+    if !f.comments().has_comment_before(binary.span().end) {
+        return write!(f, content);
+    }
     let right = binary.right();
     if f.comments().has_comment_before(right.span().start) {
         let end = outer_comments_end(&right, f);

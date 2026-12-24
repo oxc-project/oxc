@@ -183,7 +183,7 @@
   - crates/oxc_formatter/DIVERGENCES.md#left-edge-paren-comment
 - externals/prettier/js/ignore/issue-9335.js (💥, 33.33%)
   - crates/oxc_formatter/DIVERGENCES.md#heritage-keyword-comment
-- externals/prettier/js/ignore/semi/class-expression-decorator.js (💥💥, 40.00%)
+- externals/prettier/js/ignore/semi/class-expression-decorator.js (💥💥, 70.00%)
   - crates/oxc_formatter/DIVERGENCES.md#left-edge-paren-comment
 - externals/prettier/js/import-assertions/empty.js (💥, 71.43%)
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation

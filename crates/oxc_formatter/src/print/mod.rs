@@ -772,7 +772,11 @@ fn write_leading_comments_with_asi_guard<'a>(
         && expression_statement_needs_semicolon(stmt, f, verbatim);
     // The ones in the dropped parens at the left edge print before the guard too, where a second pass finds them
     let start = if needs_semicolon && !verbatim {
-        left_edge_comments_start(&stmt.expression().as_kind().as_ast_nodes(), f)
+        let expression = stmt.expression();
+        let kind = expression.as_kind();
+        let node = kind.as_ast_nodes();
+        // Those in a block of its parens print there
+        paren_block_start(&node, f).unwrap_or_else(|| left_edge_comments_start(&node, f))
     } else {
         stmt.span().start
     };
@@ -1588,6 +1592,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumMember<'a>> {
                 write_computed_key(
                     |f| left_edge_leaf_start(&id.as_kind().as_ast_nodes(), f),
                     id.span().end,
+                    self.span.end,
                     &id,
                     f,
                 );

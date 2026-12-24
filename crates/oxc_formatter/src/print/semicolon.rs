@@ -322,8 +322,8 @@ pub fn kept_parens_content_end<'a>(
     f: &JsFormatter<'_, 'a>,
 ) -> u32 {
     let span = node.span();
-    // Asked for every callee, object and cast operand with a comment around: one byte peek rejects most
-    if !matches!(f.source_text().next_non_whitespace_byte(span.end), Some(b')' | b'/')) {
+    // Asked for every callee, object and cast operand with a comment around
+    if !f.comments().may_have_comment_beside(span) {
         return span.end;
     }
     if (block_comments_inside_source_parens(span, node.parent(), f).is_some()

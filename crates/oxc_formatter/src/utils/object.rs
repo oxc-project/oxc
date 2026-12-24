@@ -81,6 +81,7 @@ fn write_property_key<'a>(
         write_computed_key(
             |f| left_edge_leaf_start(&key.as_kind().as_ast_nodes(), f),
             key.span().end,
+            key.parent().span().end,
             name,
             f,
         );

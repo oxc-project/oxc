@@ -124,6 +124,17 @@ b, c)];
 (a + (b // c
 ) /* d */).e;
 
+// A class with decorators is indented once
+(
+/* c */
+@dec
+/* d */
+@dec
+class {
+  a = 1;
+}
+);
+
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
@@ -330,6 +341,17 @@ x = [
 (a + b) // c
   ./* d */ e;
 
+// A class with decorators is indented once
+(
+  /* c */
+  @dec
+  /* d */
+  @dec
+  class {
+    a = 1;
+  }
+);
+
 -------------------
 { printWidth: 100 }
 -------------------
@@ -534,5 +556,16 @@ x = [
 // Behind a line comment in dropped parens it goes with that one (AGENTS.md "Known issues")
 (a + b) // c
   ./* d */ e;
+
+// A class with decorators is indented once
+(
+  /* c */
+  @dec
+  /* d */
+  @dec
+  class {
+    a = 1;
+  }
+);
 
 ===================== End =====================

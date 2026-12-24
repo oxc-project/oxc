@@ -586,9 +586,13 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
     /// Position just past the operator (`=`, `:`) when a comment sits between the left side and the right-hand side;
     /// `None` otherwise, nothing to hide or reorder then.
-    fn commented_operator_position(&self, left_end: u32, f: &JsFormatter<'_, 'a>) -> Option<u32> {
+    fn commented_operator_position(&self, f: &JsFormatter<'_, 'a>) -> Option<u32> {
         let right_start = self.right_start()?;
         let comments = f.context().comments();
+        if !comments.has_any_comment_in_range(self.left_span_end().0, right_start) {
+            return None;
+        }
+        let left_end = self.left_end(f);
         if !comments.has_any_comment_in_range(left_end, right_start) {
             return None;
         }
@@ -614,26 +618,39 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
     /// End of the left-hand side (type annotation included), before the operator and any comments around it.
     /// Distinct from the comment-scan start in `write_left`, which begins at the id.
-    fn left_end(&self, f: &JsFormatter<'_, 'a>) -> u32 {
+    /// Ending at a computed key it stops before the `]`: see [`Self::left_end`].
+    fn left_span_end(&self) -> (u32, Option<&PropertyKey<'a>>) {
         match self {
-            Self::VariableDeclarator(declarator) => declarator
-                .type_annotation
-                .as_ref()
-                .map_or(declarator.id.span().end, |annotation| annotation.span.end),
-            Self::AssignmentExpression(assignment) => assignment.left.span().end,
-            Self::ObjectProperty(property) => property_key_end(&property.key, f),
-            Self::BindingProperty(property) => property_key_end(&property.key, f),
-            Self::AssignmentTargetPropertyProperty(property) => property_key_end(&property.name, f),
-            Self::PropertyDefinition(property) => property
-                .type_annotation
-                .as_ref()
-                .map_or_else(|| property_key_end(&property.key, f), |ty| ty.span.end),
-            Self::AccessorProperty(property) => property
-                .type_annotation
-                .as_ref()
-                .map_or_else(|| property_key_end(&property.key, f), |ty| ty.span.end),
-            Self::TSTypeAliasDeclaration(declaration) => type_alias_left_end(declaration),
+            Self::VariableDeclarator(declarator) => (
+                declarator
+                    .type_annotation
+                    .as_ref()
+                    .map_or(declarator.id.span().end, |annotation| annotation.span.end),
+                None,
+            ),
+            Self::AssignmentExpression(assignment) => (assignment.left.span().end, None),
+            Self::ObjectProperty(property) => (property.key.span().end, Some(&property.key)),
+            Self::BindingProperty(property) => (property.key.span().end, Some(&property.key)),
+            Self::AssignmentTargetPropertyProperty(property) => {
+                (property.name.span().end, Some(&property.name))
+            }
+            Self::PropertyDefinition(property) => property.type_annotation.as_ref().map_or_else(
+                || (property.key.span().end, Some(&property.key)),
+                |annotation| (annotation.span.end, None),
+            ),
+            Self::AccessorProperty(property) => property.type_annotation.as_ref().map_or_else(
+                || (property.key.span().end, Some(&property.key)),
+                |annotation| (annotation.span.end, None),
+            ),
+            Self::TSTypeAliasDeclaration(declaration) => (type_alias_left_end(declaration), None),
         }
+    }
+
+    /// [`Self::left_span_end`], past the `]` of a computed key: a comment inside it is not around the operator.
+    /// Asked only when a comment is behind the span's end.
+    fn left_end(&self, f: &JsFormatter<'_, 'a>) -> u32 {
+        let (end, key) = self.left_span_end();
+        key.map_or(end, |key| property_key_end(key, f))
     }
 
     /// Checks that a [AssignmentLike] consists only of the left part usually,
@@ -989,8 +1006,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
             // comments past it are hidden while it prints and print after the operator (`operator_line_run`) or lead the right-hand side.
             // A raw hide, not `format_content_without_comments_after`: its suppression assert would fire
             // for `= // prettier-ignore`, whose target is re-keyed, not lost.
-            let left_end = self.left_end(f);
-            let operator_end = self.commented_operator_position(left_end, f);
+            let operator_end = self.commented_operator_position(f);
             let view_limit =
                 operator_end.map(|end| f.context_mut().comments_mut().limit_comments_up_to(end));
             let is_left_short = formatted_left.write(f, |f| {
@@ -1011,7 +1027,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
             // A line comment on the operator's line, before it (printed by the left side) or after it (the run):
             // the pending `line_suffix` must be followed by the break, or it flushes past the right-hand side
             let has_line_comment_on_operator_line = !operator_line_run.is_empty()
-                || f.context().comments().printed_line_comment_after(left_end).is_some();
+                || f.context()
+                    .comments()
+                    .printed_line_comment_after(self.left_span_end().0)
+                    .is_some_and(|comment| comment.span.start >= self.left_end(f));
             let left_may_break = formatted_left.may_directly_break();
 
             let left = format_once(move |f| f.write_elements(formatted_left.drain()));

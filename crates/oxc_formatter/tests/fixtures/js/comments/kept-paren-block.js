@@ -119,3 +119,14 @@ b, c)];
 // Behind a line comment in dropped parens it goes with that one (AGENTS.md "Known issues")
 (a + (b // c
 ) /* d */).e;
+
+// A class with decorators is indented once
+(
+/* c */
+@dec
+/* d */
+@dec
+class {
+  a = 1;
+}
+);

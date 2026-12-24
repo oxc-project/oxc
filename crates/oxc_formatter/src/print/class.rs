@@ -29,7 +29,7 @@ use crate::{
         assignment_like::AssignmentLike,
         expression::{
             expression_comments_start, is_member_expression_without_chain_wrappers,
-            outer_comments_end,
+            outer_comments_end, paren_block_start,
         },
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
@@ -272,6 +272,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Class<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if self.r#type == ClassType::ClassExpression
             && (!self.decorators.is_empty() && self.needs_parentheses(f))
+            // The block of its parens indents it already (`write_in_kept_parens`)
+            && paren_block_start(&AstNodes::Class(self), f).is_none()
         {
             write!(f, soft_block_indent(&FormatClass(self)));
         } else {

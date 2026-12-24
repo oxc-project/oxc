@@ -824,28 +824,32 @@ impl<'a> Comments<'a> {
         .then(|| comments.split_at(comments.len() - run.len()))
     }
 
+    /// Whether a comment may be right before or right behind `span`, with only whitespace in between.
+    /// The printed cursor is only a hint, `false` is exact in any state:
+    /// for most nodes the comments around them are the ones around the cursor.
+    #[inline]
+    pub fn may_have_comment_beside(&self, span: Span) -> bool {
+        let (before, after) = self.inner.split_at(self.printed_count);
+        let (before, after) = (before.last(), after.first());
+        if before.is_some_and(|comment| comment.span.end > span.start)
+            || after.is_some_and(|comment| comment.span.start < span.end)
+        {
+            return true;
+        }
+        let is_blank = |start: u32, end: u32| {
+            self.source_text.all_bytes_match(start, end, |b| b.is_ascii_whitespace())
+        };
+        before.is_some_and(|comment| is_blank(comment.span.end, span.start))
+            || after.is_some_and(|comment| is_blank(span.end, comment.span.start))
+    }
+
     /// Where the inside of the source pair around the expression at `span` starts,
     /// when a comment in it needs a line of its own: the first comment, or the expression.
     /// For a function, one ending its line does too (a JSDoc comment is above it), but not a pure annotation.
     pub fn paren_block_start(&self, span: Span, is_function: bool) -> Option<u32> {
-        // Asked for most expressions, two byte peeks reject one without a comment (`(a || b)`, `f(a, b || c)`):
-        // it is behind the expression, or right before it and the `)`
-        match self.source_text.next_non_whitespace_byte(span.end) {
-            Some(b'/') => {}
-            // A block comment ends with a `/`, a line one with a line break
-            Some(b')')
-                if self.source_text.previous_non_whitespace_byte(span.start) != Some(b'(')
-                    && self
-                        .source_text
-                        .bytes_range(0, span.start)
-                        .iter()
-                        .rev()
-                        .find(|b| !matches!(b, b' ' | b'\t'))
-                        .is_some_and(|b| matches!(b, b'/' | b'\n' | b'\r')) => {}
-            _ => return None,
-        }
+        // Asked for most expressions.
         // No parens of its own in `[// c` + break + `function () {}()]`
-        if !self.is_followed_by_closing_paren(span.end) {
+        if !self.may_have_comment_beside(span) || !self.is_followed_by_closing_paren(span.end) {
             return None;
         }
         let leading = self.comment_run_before(self.all_comments_before(span.start), span.start);
