@@ -1,0 +1,8 @@
+{
+  "categories": { "correctness": "off" },
+  "plugins": ["react"],
+  "rules": {
+    "react/exhaustive-deps": "error",
+    "react/exhaustive-effect-dependencies": ["error", { "mode": "extra-only" }]
+  }
+}
