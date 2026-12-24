@@ -178,10 +178,21 @@ impl Rule for NoUselessAssignment {
                 ) {
                     continue;
                 }
+            }
 
-                if Self::is_exported(ctx, symbol_id, decl_node) {
-                    continue;
-                }
+            // In `catch (e) { var e = 1 }`, the initializer writes the catch parameter,
+            // not the enclosing binding declared by the `var`.
+            let has_initializer = var_decl.is_some_and(|var_decl| {
+                var_decl.init.is_some() && declarator_initializes(var_decl, symbol_id)
+            });
+
+            // Only writes are reported, so a symbol that is never written does not need tracking.
+            if !has_initializer && !ctx.symbol_references(symbol_id).any(Reference::is_write) {
+                continue;
+            }
+
+            if var_decl.is_some() && Self::is_exported(ctx, symbol_id, decl_node) {
+                continue;
             }
 
             #[expect(clippy::cast_possible_truncation)]
@@ -194,11 +205,7 @@ impl Rule for NoUselessAssignment {
             });
 
             // Collect ops for this symbol (formerly Pass 2)
-            // In `catch (e) { var e = 1 }`, the initializer writes the catch parameter,
-            // not the enclosing binding declared by the `var`.
-            if var_decl.is_some_and(|var_decl| {
-                var_decl.init.is_some() && declarator_initializes(var_decl, symbol_id)
-            }) {
+            if has_initializer {
                 Self::push_op(
                     ctx,
                     graph,
@@ -1609,6 +1616,10 @@ function useResource(unsafe: (resource: { readonly release: () => void }) => voi
         "function f(p, q = (p = 1), r = (p = 2)) { return p; }",
         "function f(p, { [p = 1]: q } = (p = 2, {})) { return p; }",
         "function f(p, { a = (p = 1) } = (p = 2, {})) { return p; }",
+        "function f(a, b) { return b; }",
+        "let x; use(x);",
+        "function f(p) { for (;;) { let x = 0; if (p) { continue; } use(x); } }",
+        "function f(p) { let x = 0; for (const a of p) { if (a) { x = 1; continue; } use(x); x = 2; } }",
     ];
 
     let fail = vec![
@@ -1977,6 +1988,9 @@ function useResource(unsafe: (resource: { readonly release: () => void }) => voi
         "function f(p) { use(p); p = 1; }",
         "function f(p, q = p) { p = 1; return q; }",
         "function f(cb = p => { p = 1; p = 2; return p; }) { return cb; }",
+        "function f(a, b, c) { let x = 1, y = 2; use(a); x = b; y = c; use(x, y); }",
+        "let unwritten, x = 1; ({ x } = unwritten); use(x); x = 2;",
+        "function f(p) { let x = 0; use(x); for (const a of p) { x = 1; if (a) { continue; } x = 2; use(x); } }",
     ];
 
     Tester::new(NoUselessAssignment::NAME, NoUselessAssignment::PLUGIN, pass, fail)

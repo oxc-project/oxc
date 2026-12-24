@@ -709,3 +709,38 @@ source: crates/oxc_linter/src/tester.rs
    ·                        ─
    ╰────
   help: Consider removing or reusing the assigned value.
+
+  ⚠ eslint(no-useless-assignment): This assigned value is not used in subsequent statements.
+   ╭─[no_useless_assignment.tsx:1:34]
+ 1 │ function f(a, b, c) { let x = 1, y = 2; use(a); x = b; y = c; use(x, y); }
+   ·                                  ─
+   ╰────
+  help: Consider removing or reusing the assigned value.
+
+  ⚠ eslint(no-useless-assignment): This assigned value is not used in subsequent statements.
+   ╭─[no_useless_assignment.tsx:1:27]
+ 1 │ function f(a, b, c) { let x = 1, y = 2; use(a); x = b; y = c; use(x, y); }
+   ·                           ─
+   ╰────
+  help: Consider removing or reusing the assigned value.
+
+  ⚠ eslint(no-useless-assignment): This assigned value is not used in subsequent statements.
+   ╭─[no_useless_assignment.tsx:1:52]
+ 1 │ let unwritten, x = 1; ({ x } = unwritten); use(x); x = 2;
+   ·                                                    ─
+   ╰────
+  help: Consider removing or reusing the assigned value.
+
+  ⚠ eslint(no-useless-assignment): This assigned value is not used in subsequent statements.
+   ╭─[no_useless_assignment.tsx:1:16]
+ 1 │ let unwritten, x = 1; ({ x } = unwritten); use(x); x = 2;
+   ·                ─
+   ╰────
+  help: Consider removing or reusing the assigned value.
+
+  ⚠ eslint(no-useless-assignment): This assigned value is not used in subsequent statements.
+   ╭─[no_useless_assignment.tsx:1:57]
+ 1 │ function f(p) { let x = 0; use(x); for (const a of p) { x = 1; if (a) { continue; } x = 2; use(x); } }
+   ·                                                         ─
+   ╰────
+  help: Consider removing or reusing the assigned value.
