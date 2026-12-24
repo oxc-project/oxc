@@ -22,7 +22,10 @@ use crate::{
         union_prints_itself,
     },
     utils::{
-        expression::{left_edge_comments_start, outer_comments_end, paren_block_start},
+        expression::{
+            left_edge_comments_start, may_have_left_edge_comment, outer_comments_end,
+            paren_block_start,
+        },
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
             format_content_hiding_comments_after, write_right_edge,
@@ -375,6 +378,10 @@ impl<'a> FormatConditionalLike<'a, '_> {
             let (start, end) = match self.conditional {
                 ConditionalLike::ConditionalExpression(conditional) => {
                     write!(f, FormatExpressionWithoutTrailingComments(&conditional.test()));
+                    // The common case
+                    if !has_comment_up_to_leaf(conditional.consequent.span().start, f) {
+                        return;
+                    }
                     (
                         kept_parens_content_end(&conditional.test(), f),
                         branch_outer_end(conditional, &conditional.consequent(), f),
@@ -452,7 +459,19 @@ impl<'a> FormatConditionalLike<'a, '_> {
         };
 
         let format_consequent = format_with(|f| {
+            let content = format_with(|f| match self.conditional {
+                ConditionalLike::ConditionalExpression(conditional) => {
+                    write!(f, FormatExpressionWithoutTrailingComments(&conditional.consequent()));
+                }
+                ConditionalLike::TSConditionalType(conditional) => {
+                    write!(f, FormatNodeWithoutTrailingComments(&conditional.true_type()));
+                }
+            });
             let format_consequent_with_trailing_comments = format_with(|f| {
+                // The common case
+                if !has_comment_up_to_leaf(alternate.start, f) {
+                    return content.fmt(f);
+                }
                 let needs_parentheses = |f: &JsFormatter<'_, 'a>| match self.conditional {
                     ConditionalLike::ConditionalExpression(conditional) => {
                         conditional.consequent().needs_parentheses(f)
@@ -466,17 +485,6 @@ impl<'a> FormatConditionalLike<'a, '_> {
                 } else {
                     alternate.start
                 };
-                let content = format_with(|f| match self.conditional {
-                    ConditionalLike::ConditionalExpression(conditional) => {
-                        write!(
-                            f,
-                            FormatExpressionWithoutTrailingComments(&conditional.consequent())
-                        );
-                    }
-                    ConditionalLike::TSConditionalType(conditional) => {
-                        write!(f, FormatNodeWithoutTrailingComments(&conditional.true_type()));
-                    }
-                });
                 format_content_hiding_comments_after(&content, end, f);
                 // Behind the `)` it keeps
                 let (consequent_end, alternate_end) = match self.conditional {
@@ -579,6 +587,11 @@ impl<'a> FormatConditionalLike<'a, '_> {
             ]
         );
     }
+}
+
+/// Whether a comment is pending before the branch at `start`, the ones in dropped parens at its left edge included.
+fn has_comment_up_to_leaf(start: u32, f: &JsFormatter<'_, '_>) -> bool {
+    f.comments().has_comment_before(start) || may_have_left_edge_comment(start, f)
 }
 
 /// Where the comments before a `branch` of `conditional` outside the parens it keeps end.

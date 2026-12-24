@@ -829,6 +829,15 @@ impl<'a> Comments<'a> {
     /// for most nodes the comments around them are the ones around the cursor.
     #[inline]
     pub fn may_have_comment_beside(&self, span: Span) -> bool {
+        // The byte next to the node rejects most: `f(a || b)`, `x = a || b;`
+        let bytes = self.source_text.as_str().as_bytes();
+        let is_edge =
+            |index: usize| bytes.get(index).is_some_and(|&b| b == b'/' || b.is_ascii_whitespace());
+        let touches_before = is_edge((span.start as usize).wrapping_sub(1));
+        let touches_after = is_edge(span.end as usize);
+        if !touches_before && !touches_after {
+            return false;
+        }
         let (before, after) = self.inner.split_at(self.printed_count);
         let (before, after) = (before.last(), after.first());
         if before.is_some_and(|comment| comment.span.end > span.start)
@@ -839,17 +848,17 @@ impl<'a> Comments<'a> {
         let is_blank = |start: u32, end: u32| {
             self.source_text.all_bytes_match(start, end, |b| b.is_ascii_whitespace())
         };
-        before.is_some_and(|comment| is_blank(comment.span.end, span.start))
-            || after.is_some_and(|comment| is_blank(span.end, comment.span.start))
+        (touches_before && before.is_some_and(|comment| is_blank(comment.span.end, span.start)))
+            || (touches_after
+                && after.is_some_and(|comment| is_blank(span.end, comment.span.start)))
     }
 
     /// Where the inside of the source pair around the expression at `span` starts,
     /// when a comment in it needs a line of its own: the first comment, or the expression.
     /// For a function, one ending its line does too (a JSDoc comment is above it), but not a pure annotation.
     pub fn paren_block_start(&self, span: Span, is_function: bool) -> Option<u32> {
-        // Asked for most expressions.
         // No parens of its own in `[// c` + break + `function () {}()]`
-        if !self.may_have_comment_beside(span) || !self.is_followed_by_closing_paren(span.end) {
+        if !self.is_followed_by_closing_paren(span.end) {
             return None;
         }
         let leading = self.comment_run_before(self.all_comments_before(span.start), span.start);

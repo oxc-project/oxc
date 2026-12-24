@@ -361,7 +361,22 @@ pub fn own_kept_paren_comment_start<'a>(
 
 /// Where the inside of an expression's kept source parens starts when it prints as a block ([write_in_kept_parens]).
 /// `None` for JSX, which prints its parens itself, and for an object as an arrow's body, whose braces hug them.
+#[inline]
 pub fn paren_block_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> Option<u32> {
+    // Asked for most expressions: inlined where the kind of the node is known
+    let span = node.span();
+    if f.comments().may_have_comment_beside(span) {
+        paren_block_start_beside_comment(node, span, f)
+    } else {
+        None
+    }
+}
+
+fn paren_block_start_beside_comment<'a>(
+    node: &AstNodes<'_, 'a>,
+    span: Span,
+    f: &JsFormatter<'_, 'a>,
+) -> Option<u32> {
     let is_function = matches!(node, AstNodes::Function(_) | AstNodes::ArrowFunctionExpression(_));
     if matches!(node, AstNodes::JSXElement(_) | AstNodes::JSXFragment(_))
         || matches!(node, AstNodes::ObjectExpression(object)
@@ -369,7 +384,6 @@ pub fn paren_block_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -
     {
         return None;
     }
-    let span = node.span();
     f.comments().paren_block_start(span, is_function).filter(|_| {
         node.needs_parentheses(f)
             && is_parenthesized_in_source(span, node.parent(), f)
@@ -451,7 +465,7 @@ pub fn expression_comments_start<'a>(
 /// Whether a comment may be right after the `(`s at `start`.
 /// Without one no comment is before the leaf, so any position up to it answers a query for them the same.
 #[inline]
-fn may_have_left_edge_comment(start: u32, f: &JsFormatter<'_, '_>) -> bool {
+pub fn may_have_left_edge_comment(start: u32, f: &JsFormatter<'_, '_>) -> bool {
     f.source_text().next_byte_skipping(start, |b| b == b'(' || b.is_ascii_whitespace())
         == Some(b'/')
 }

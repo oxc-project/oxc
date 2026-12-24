@@ -82,8 +82,8 @@ use crate::{
         conditional::ConditionalLike,
         expression::{
             ExpressionLeftSide, LeftSide, leaf_start_through_parens, left_edge_comments_start,
-            left_edge_leaf_start, outer_comments_end, own_kept_paren_comment_start,
-            paren_block_start, write_computed_key, write_for_head,
+            left_edge_leaf_start, may_have_left_edge_comment, outer_comments_end,
+            own_kept_paren_comment_start, paren_block_start, write_computed_key, write_for_head,
         },
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
@@ -394,8 +394,11 @@ pub fn unary_argument_takes_comment_parens(
     let unary_span = unary.span();
     let comments = f.comments();
     let argument = LeftSide::Expression(&unary.argument);
-    let argument_start =
-        leaf_start_through_parens(argument.span().start, argument.iter(), comments);
+    let argument_start = if may_have_left_edge_comment(argument.span().start, f) {
+        leaf_start_through_parens(argument.span().start, argument.iter(), comments)
+    } else {
+        argument.span().start
+    };
     comments.has_any_comment_in_range(unary_span.start, argument_start)
         || comments.has_any_comment_in_range(unary.argument.span().end, unary_span.end)
 }
@@ -1667,7 +1670,10 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAnnotation<'a>> {
                 }
                 write!(f, ":");
                 let type_annotation = self.type_annotation();
-                if has_line_ending_comment_before_type(&type_annotation, f)
+                // The common case
+                if !f.comments().has_comment_before(self.span.end) {
+                    write!(f, [space(), type_annotation]);
+                } else if has_line_ending_comment_before_type(&type_annotation, f)
                     // One waiting for the end of the line, with another behind the `:`
                     || (f.comments().comment_may_wait()
                         && f.comments().has_comment_before(type_annotation.span().start))

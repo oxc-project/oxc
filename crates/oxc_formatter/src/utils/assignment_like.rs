@@ -1027,10 +1027,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
             // A line comment on the operator's line, before it (printed by the left side) or after it (the run):
             // the pending `line_suffix` must be followed by the break, or it flushes past the right-hand side
             let has_line_comment_on_operator_line = !operator_line_run.is_empty()
-                || f.context()
-                    .comments()
-                    .printed_line_comment_after(self.left_span_end().0)
-                    .is_some_and(|comment| comment.span.start >= self.left_end(f));
+                || f.comments().printed_line_comment_after(0).is_some_and(|comment| {
+                    comment.span.start >= self.left_span_end().0
+                        && comment.span.start >= self.left_end(f)
+                });
             let left_may_break = formatted_left.may_directly_break();
 
             let left = format_once(move |f| f.write_elements(formatted_left.drain()));
