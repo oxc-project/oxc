@@ -36,10 +36,15 @@ impl<'a> PeepholeOptimizations {
         // Use constant evaluation for known method calls
         if let Some(constant_value) = ce.evaluate_value(ctx) {
             // A folded string can print longer than the call, e.g. `'aa'.replaceAll('a', 'aaaa')`.
-            if let ConstantValue::String(s) = &constant_value
-                && s.len() + 2 > Self::call_size_lower_bound(ce)
-            {
-                return;
+            if let ConstantValue::String(s) = &constant_value {
+                let budget = Self::call_size_lower_bound(ce) - 2;
+                if s.len() > budget
+                    || (s.len() > budget / 4
+                        && s.len() + literal_size::control_escape_overhead(s.as_bytes(), false)
+                            > budget)
+                {
+                    return;
+                }
             }
             let new_expr = ctx.value_to_expr(ce.span, constant_value);
             ctx.replace_expression(node, new_expr);
@@ -84,7 +89,11 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn call_size_lower_bound(ce: &CallExpression<'a>) -> usize {
         fn size(e: &Expression) -> usize {
             match e {
-                Expression::StringLiteral(s) => s.value.len() + 2,
+                Expression::StringLiteral(s) => {
+                    s.value.len()
+                        + literal_size::control_escape_overhead(s.value.as_bytes(), false)
+                        + 2
+                }
                 Expression::NumericLiteral(n) => literal_size::finite_number(n.value).unwrap_or(1),
                 Expression::Identifier(ident) => ident.name.len(),
                 Expression::StaticMemberExpression(m) => {
@@ -712,7 +721,12 @@ impl<'a> PeepholeOptimizations {
     /// Byte length of one piece from [`Self::template_literal_raw_pieces`].
     fn template_literal_raw_len((c, escape): (JSChar, Option<&'static str>)) -> usize {
         // A lone surrogate is written as `\uXXXX`.
-        escape.map_or_else(|| c.to_char().map_or(6, char::len_utf8), str::len)
+        match (escape, c.to_char()) {
+            (Some(escape), _) => escape.len(),
+            (None, None) => 6,
+            (None, Some('\x01'..='\x06' | '\x0E'..='\x1F' | '\x7F')) => 4,
+            (None, Some(c)) => c.len_utf8(),
+        }
     }
 
     pub fn replace_known_property_access(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {

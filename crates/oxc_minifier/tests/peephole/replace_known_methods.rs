@@ -461,6 +461,7 @@ fn test_fold_string_substring() {
 
 #[test]
 fn test_fold_string_slice() {
+    test_value(r"'\x01\x01\x01\x01\x01'.slice(0)", r"'\x01\x01\x01\x01\x01'");
     test("x = 'abcde'.slice(0,2)", "x = 'ab'");
     test("x = 'abcde'.slice(1,2)", "x = 'b'");
     test("x = 'abcde'.slice(2)", "x = 'cde'");
@@ -1344,6 +1345,7 @@ fn fold_string_typed(js: &str, expected: &str) {
 
 #[test]
 fn test_fold_string_from_char_code() {
+    test_same_value("String.fromCharCode(1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1)");
     test("x = String.fromCharCode()", "x = ''");
     test("x = String.fromCharCode(0)", "x = '\\0'");
     test("x = String.fromCharCode(120)", "x = 'x'");
