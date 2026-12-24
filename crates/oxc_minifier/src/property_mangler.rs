@@ -442,19 +442,15 @@ fn assign<'a>(
     });
 
     // Generated names must avoid collected names, reservations, cache keys, and pinned targets.
-    let mut occupied = ArenaIdentHashSet::from_iter_in(state.occupied.iter().copied(), allocator);
-    occupied.extend(state.frequencies.keys().copied());
-    occupied
-        .extend(options.reserved.iter().map(|name| Ident::from_str_in(name.as_str(), &allocator)));
-    occupied
-        .extend(options.cache.0.keys().map(|name| Ident::from_str_in(name.as_str(), &allocator)));
-    occupied.extend(
+    // All but the targets are looked up in the tables that already hold them.
+    let mut targets = ArenaIdentHashSet::from_iter_in(
         options
             .cache
             .0
             .values()
             .flatten()
             .map(|name| Ident::from_str_in(name.as_str(), &allocator)),
+        allocator,
     );
 
     let mut mapping = PropertyMapping::new_in(allocator);
@@ -480,11 +476,18 @@ fn assign<'a>(
                 counter = counter.checked_add(1).expect("property name space exhausted");
                 candidate
             };
-            if !occupied.contains(&candidate) && !is_hard_reserved(candidate.as_str()) {
+            let name = candidate.as_str();
+            if !targets.contains(&candidate)
+                && !state.occupied.contains(&candidate)
+                && !state.frequencies.contains_key(&candidate)
+                && !options.reserved.contains(name)
+                && options.cache.get(name).is_none()
+                && !is_hard_reserved(name)
+            {
                 break candidate;
             }
         };
-        occupied.insert(target);
+        targets.insert(target);
         cache.insert_generated(original.to_compact_str(), Some(target.to_compact_str()));
         mapping.insert(*original, target);
     }

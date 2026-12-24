@@ -529,6 +529,29 @@ fn one_assignment_can_be_shared_across_programs() {
 }
 
 #[test]
+fn automatic_names_avoid_every_occupied_name() {
+    let allocator_a = Allocator::default();
+    let allocator_b = Allocator::default();
+    let program_a =
+        Source::from_str("a._x; a.e; a._y; a._x;", SourceType::mjs(), &allocator_a).parse().program;
+    let program_b =
+        Source::from_str("b._y; b._y; b['t'];", SourceType::mjs(), &allocator_b).parse().program;
+
+    let mut options = options("^_");
+    options.reserved.insert("n".into());
+    options.cache.insert("r".into(), None).unwrap();
+    options.cache.insert("_unused".into(), Some("i".into())).unwrap();
+
+    let mut collected = PropertyMangler::new_in(options, &allocator_a);
+    collected.collect(&program_a);
+    collected.collect(&program_b);
+    collected.assign();
+    assert_eq!(collected.mapping().len(), 2);
+    assert_eq!(collected.mapping()["_y"].as_str(), "a");
+    assert_eq!(collected.mapping()["_x"].as_str(), "o");
+}
+
+#[test]
 fn independently_collected_programs_can_be_merged_before_assignment() {
     let allocator_a = Allocator::default();
     let allocator_b = Allocator::default();
