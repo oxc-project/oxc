@@ -91,7 +91,7 @@ pub struct TransformerReturn {
     /// Updated semantic scoping after all transforms have run.
     pub scoping: Scoping,
     /// Helpers used by this transform.
-    #[deprecated = "Internal usage only"]
+    #[deprecated(since = "0.40.0", note = "Internal usage only")]
     pub helpers_used: FxHashMap<Helper, String>,
 }
 

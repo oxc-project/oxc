@@ -113,11 +113,7 @@ impl<T: ContentEq> ContentEq for ArenaBox<'_, T> {
 impl<T: ContentEq> ContentEq for ArenaVec<'_, T> {
     #[inline]
     fn content_eq(&self, other: &Self) -> bool {
-        if self.len() == other.len() {
-            !self.iter().zip(other).any(|(lhs, rhs)| lhs.content_ne(rhs))
-        } else {
-            false
-        }
+        self.len() == other.len() && !self.iter().zip(other).any(|(lhs, rhs)| lhs.content_ne(rhs))
     }
 }
 

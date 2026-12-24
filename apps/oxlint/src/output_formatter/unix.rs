@@ -57,8 +57,7 @@ fn format_unix(info: Info) -> String {
         Severity::Error => "Error",
         _ => "Warning",
     };
-    let rule_id =
-        rule_id.map_or_else(|| Cow::Borrowed(""), |rule_id| Cow::Owned(format!("/{rule_id}")));
+    let rule_id = rule_id.map_or(Cow::Borrowed(""), |rule_id| Cow::Owned(format!("/{rule_id}")));
     format!("{filename}:{}:{}: {message} [{severity}{rule_id}]\n", start.line, start.column)
 }
 

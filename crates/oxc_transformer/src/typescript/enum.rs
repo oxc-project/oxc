@@ -241,8 +241,7 @@ impl<'a> TypeScriptEnum {
 
         // Foo[Foo["X"] = 0] = "X";
         let redeclarations = ctx.scoping().symbol_redeclarations(enum_symbol_id);
-        let is_already_declared =
-            redeclarations.first().map_or_else(|| false, |rd| rd.span != decl.id.span);
+        let is_already_declared = redeclarations.first().is_some_and(|rd| rd.span != decl.id.span);
 
         let arguments = if let Some(namespace_binding) = namespace_binding {
             let left = Expression::new_static_member_expression(

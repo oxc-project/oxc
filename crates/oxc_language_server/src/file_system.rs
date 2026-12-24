@@ -68,7 +68,7 @@ impl ResolvedPath {
         #[cfg(target_os = "macos")]
         {
             // if the path does not exist, we can just return it as is
-            std::fs::canonicalize(&path).map_or_else(|_| Self(path), Self)
+            Self(std::fs::canonicalize(&path).unwrap_or(path))
         }
 
         // on windows we need to remove `\\?\` prefix if it exists, since it can cause issues with some file system operations
