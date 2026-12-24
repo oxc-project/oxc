@@ -930,6 +930,15 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         config: C,
         brand_origin: BrandOrigin<'a>,
     ) -> ParserReturn<'a> {
+        // Source length estimates the stream size. Dense input and subsequent
+        // transforms may still append rows after the initial allocation fills.
+        let len = source.source_text().len();
+        let capacity = if source.source_type().is_typescript() {
+            len.saturating_mul(7) / 2
+        } else {
+            len.saturating_mul(5)
+        };
+        source.allocator().reserve_program_rows(capacity);
         let mut parser = Self::new(source, options, config, brand_origin);
 
         let mut program = parser.parse_program();

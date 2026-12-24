@@ -29,14 +29,77 @@ const WORD: usize = 4;
 const MAX_BYTES: usize = KEYS * WORD;
 static BASES: [AtomicPtr<u8>; KEYS] = [const { AtomicPtr::new(std::ptr::null_mut()) }; KEYS];
 static OWNERS: [AtomicPtr<Store>; KEYS] = [const { AtomicPtr::new(std::ptr::null_mut()) }; KEYS];
-static FREE: Mutex<Free> = Mutex::new(Free { head: 0, next: 1, links: [0; KEYS] });
+// Reserve contiguous identities once per program. Zero is the option niche.
+static CLAIMED: Mutex<[u64; KEYS / 64]> = Mutex::new([0; KEYS / 64]);
 
-struct Free {
-    head: u16,
-    next: u32,
-    links: [u16; KEYS],
+fn claim(count: u32) -> Option<u32> {
+    assert!((1..=32).contains(&count));
+    let mut bits = CLAIMED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    bits[0] |= 1;
+    let mask = (1u64 << count) - 1;
+    for (i, word) in bits.iter_mut().enumerate() {
+        let mut candidates = !*word;
+        if candidates == 0 {
+            continue;
+        }
+        // After each shift the set bits indicate possible starts of runs.
+        for n in 1..count {
+            candidates &= !*word >> n;
+        }
+        if candidates != 0 {
+            let shift = candidates.trailing_zeros();
+            *word |= mask << shift;
+            return Some(u32::try_from(i).unwrap() * 64 + shift);
+        }
+    }
+    None
 }
 
+/// Stable arena interval. The program owns its origin, IDs are word offsets.
+#[derive(Clone, Copy)]
+struct Region {
+    base: NonNull<u8>,
+    origin: u32,
+    words: u32,
+}
+
+// SAFETY: stable arena memory transferred with its allocator.
+unsafe impl Send for Region {}
+
+/// A local word offset, produced only by borrowing the typed owner inside
+/// its live region. This does not carry access rights independently.
+struct LocalKey<'r, T> {
+    word: u32,
+    marker: PhantomData<&'r T>,
+}
+
+impl Region {
+    const EMPTY: Self = Self { base: NonNull::dangling(), origin: 0, words: 0 };
+
+    #[inline]
+    fn contains_page(self, key: u32) -> bool {
+        (key << 16).wrapping_sub(self.origin) < self.words
+    }
+
+    #[cfg(any(
+        test,
+        all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little")
+    ))]
+    fn page_base(self, key: u32) -> Option<NonNull<u8>> {
+        let word = (key << 16).wrapping_sub(self.origin);
+        if word >= self.words {
+            return None;
+        }
+        // SAFETY: an aligned page starts within the single program allocation.
+        Some(unsafe { self.base.add(word as usize * WORD) })
+    }
+
+    #[inline]
+    fn bind<'r, T>(self, owner: &'r ArenaRow<'_, T>) -> Option<LocalKey<'r, T>> {
+        let word = owner.index.0.get().wrapping_sub(self.origin);
+        (word < self.words).then_some(LocalKey { word, marker: PhantomData })
+    }
+}
 // A detached edge can be read on another thread while the allocator
 // appends a different slab. Publish each slot once per lease. The common
 // prefix indexes the embedded leaf directly. The rest use a sparse radix
@@ -45,24 +108,27 @@ type Leaf = [AtomicPtr<u8>; 256];
 type Index = [OnceLock<Box<Leaf>>; 256];
 
 struct Store {
-    local: Leaf,
+    region: Cell<Region>,
+    local: OnceLock<Box<Leaf>>,
     prefix: Cell<u32>,
     extra: OnceLock<Box<Index>>,
 }
 
 impl Store {
-    fn new() -> Box<Self> {
-        Box::new(Self {
-            local: [const { AtomicPtr::new(std::ptr::null_mut()) }; 256],
+    fn new() -> Self {
+        Self {
+            region: Cell::new(Region::EMPTY),
+            local: OnceLock::new(),
             prefix: Cell::new(0),
             extra: OnceLock::new(),
-        })
+        }
     }
 
     fn entry(&self, key: u32) -> &AtomicPtr<u8> {
         let prefix = key >> 8;
         let leaf = if prefix == self.prefix.get() {
-            &self.local
+            self.local
+                .get_or_init(|| Box::new([const { AtomicPtr::new(std::ptr::null_mut()) }; 256]))
         } else {
             let index = self.extra.get_or_init(|| Box::new([const { OnceLock::new() }; 256]));
             index[prefix as usize]
@@ -71,11 +137,19 @@ impl Store {
         &leaf[(key & 255) as usize]
     }
 
-    #[inline]
+    #[cfg(any(
+        test,
+        all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little")
+    ))]
     fn find(&self, key: u32) -> Option<NonNull<u8>> {
+        self.region.get().page_base(key).or_else(|| self.overflow(key))
+    }
+
+    #[cold]
+    fn overflow(&self, key: u32) -> Option<NonNull<u8>> {
         let prefix = key >> 8;
         let leaf = if prefix == self.prefix.get() {
-            &self.local
+            self.local.get()?
         } else {
             self.extra.get()?[prefix as usize].get()?
         };
@@ -91,21 +165,30 @@ pub struct RowContext<'a> {
 }
 
 impl RowContext<'_> {
+    /// Bind an owner to this program. Only live edges can produce views.
+    /// A foreign child keeps its original storage when moved.
     #[inline]
-    fn base<T>(self, row: &ArenaRow<'_, T>) -> NonNull<u8> {
-        if let Some(store) = self.store
-            && let Some(base) = store.find(row.index.page())
-        {
-            return base;
+    pub fn view<'r, T>(self, row: &'r ArenaRow<'_, T>) -> RowView<'r, T> {
+        if let Some(store) = self.store {
+            let region = store.region.get();
+            if let Some(key) = region.bind(row) {
+                return RowView {
+                    base: region.base,
+                    index: key.word as usize,
+                    borrow: PhantomData,
+                };
+            }
+            if let Some(base) = store.overflow(row.index.page()) {
+                return RowView { base, index: row.index.slot() as usize, borrow: PhantomData };
+            }
         }
-        ArenaRow::detached_base(row)
+        ArenaRow::view(row)
     }
 
     /// Resolve a shared view with the lifetime of the edge borrow.
     #[inline]
     pub fn read<'r, T>(self, row: &'r ArenaRow<'_, T>) -> &'r T {
-        RowView { base: self.base(row), index: row.index.slot() as usize, borrow: PhantomData }
-            .get()
+        self.view(row).get()
     }
 
     /// Resolve an exclusive view. The context carries no permission to
@@ -113,15 +196,52 @@ impl RowContext<'_> {
     #[inline]
     pub fn write<'r, T>(self, row: &'r mut ArenaRow<'_, T>) -> &'r mut T {
         // SAFETY: the ID belongs to a live owner borrowed exclusively.
-        unsafe { self.base(row).add(row.index.slot() as usize * WORD).cast::<T>().as_mut() }
+        unsafe { self.view(row).pointer().as_mut() }
     }
 }
 
 impl Allocator {
+    /// Start a directly indexed stream on a fresh arena. A hint never caps growth.
+    ///
+    /// # Panics
+    /// Panics if a fixed-size arena has insufficient space for the reservation.
+    pub fn reserve_program_rows(&self, capacity: usize) {
+        let rows = &self.rows;
+        if capacity < 256 || !rows.leases.borrow().is_empty() {
+            return;
+        }
+        let bytes = capacity.min(MAX_BYTES * 32).next_multiple_of(8);
+        let count = u32::try_from(bytes.div_ceil(MAX_BYTES)).unwrap();
+        let store = rows.store.get_or_init(|| Box::new(Store::new()));
+        let mut leases = rows.leases.borrow_mut();
+        leases.reserve(count as usize);
+        let base = self.alloc_layout(Layout::from_size_align(bytes, 8).unwrap());
+        let Some(first) = claim(count) else { return };
+        // Only a fresh store may install a region. It never changes between
+        // publishing the first owner and expiring all leases on reset.
+        let origin = first << 16;
+        store.prefix.set(first >> 8);
+        store.region.set(Region { base, origin, words: u32::try_from(bytes / WORD).unwrap() });
+        for i in 0..count {
+            let key = first + i;
+            // SAFETY: this page starts strictly inside the one program allocation.
+            let ptr = unsafe { base.add(i as usize * MAX_BYTES) };
+            leases.push(u16::try_from(key).unwrap());
+
+            OWNERS[key as usize].store(std::ptr::from_ref(&**store).cast_mut(), Ordering::Release);
+            BASES[key as usize].store(ptr.as_ptr(), Ordering::Release);
+        }
+        rows.append.set(Some(RowCursor {
+            ptr: base,
+            id: origin,
+            remaining: u32::try_from(bytes).unwrap(),
+        }));
+    }
+
     /// Borrow the current directory without looking up individual row IDs.
     #[inline]
     pub fn row_context(&self) -> RowContext<'_> {
-        let store = self.rows.store.get_or_init(Store::new);
+        let store = self.rows.store.get_or_init(|| Box::new(Store::new()));
         RowContext { store: Some(store) }
     }
 }
@@ -343,6 +463,7 @@ unsafe impl Send for ListPage {}
 
 #[derive(Default)]
 pub struct Rows {
+    append: Cell<Option<RowCursor>>,
     store: OnceCell<Box<Store>>,
     // Only allocation, raw transfer and reset access this list.
     leases: RefCell<Vec<u16>>,
@@ -360,20 +481,10 @@ impl Drop for Rows {
 impl Rows {
     #[cold]
     fn register(&self, base: NonNull<u8>) -> u32 {
-        let store = self.store.get_or_init(Store::new);
+        let store = self.store.get_or_init(|| Box::new(Store::new()));
         let mut leases = self.leases.borrow_mut();
-        let mut free = FREE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let key = if free.head == 0 {
-            let key = u16::try_from(free.next).expect("arena row slab limit exceeded");
-            free.next += 1;
-            key
-        } else {
-            let key = free.head;
-            free.head = free.links[key as usize];
-            key
-        };
-        drop(free);
-        let page = u32::from(key);
+        let page = claim(1).expect("arena row slab limit exceeded");
+        let key = u16::try_from(page).unwrap();
         if leases.is_empty() {
             // Immutable until all handles and borrowed contexts expire.
             store.prefix.set(page >> 8);
@@ -410,14 +521,19 @@ impl Rows {
         let mut leases = self.leases.borrow_mut();
         if !leases.is_empty() {
             let store = self.store.get().unwrap();
-            let mut free = FREE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut free = CLAIMED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             for key in leases.drain(..).rev() {
-                store.entry(u32::from(key)).store(std::ptr::null_mut(), Ordering::Relaxed);
+                if !store.region.get().contains_page(u32::from(key)) {
+                    store.entry(u32::from(key)).store(std::ptr::null_mut(), Ordering::Relaxed);
+                }
                 BASES[key as usize].store(std::ptr::null_mut(), Ordering::Release);
                 OWNERS[key as usize].store(std::ptr::null_mut(), Ordering::Release);
-                free.links[key as usize] = free.head;
-                free.head = key;
+                free[key as usize / 64] &= !(1 << (key % 64));
             }
+        }
+        self.append.set(None);
+        if let Some(store) = self.store.get() {
+            store.region.set(Region::EMPTY);
         }
         self.extra.set(None);
         for page in &self.pages {
@@ -455,6 +571,28 @@ impl Rows {
 
     #[inline]
     pub(crate) fn insert<T>(&self, allocator: &Allocator, value: T) -> RowId<T> {
+        if Self::uses_page(Layout::new::<T>())
+            && let Some(mut cursor) = self.append.get()
+        {
+            let stride = u32::try_from(size_of::<T>().next_multiple_of(8)).unwrap();
+            if cursor.remaining >= stride {
+                let id = cursor.id;
+                let ptr = cursor.ptr;
+                cursor.remaining -= stride;
+                cursor.id = cursor.id.wrapping_add(stride / 4);
+                // SAFETY: disjoint, aligned interval within the region.
+                cursor.ptr = unsafe { ptr.add(stride as usize) };
+                self.append.set(Some(cursor));
+                // SAFETY: this interval is reserved for this one T by the advance above.
+                unsafe { ptr.cast::<T>().write(value) };
+                return RowId(NonZeroU32::new(id).unwrap(), PhantomData);
+            }
+        }
+        self.overflow_insert(allocator, value)
+    }
+
+    #[inline]
+    fn overflow_insert<T>(&self, allocator: &Allocator, value: T) -> RowId<T> {
         if !Self::uses_page(Layout::new::<T>()) {
             let key = self.register(NonNull::from(allocator.alloc(value)).cast());
             return RowId(NonZeroU32::new(key << 16).unwrap(), PhantomData);
@@ -514,6 +652,62 @@ impl Rows {
 mod tests {
     use super::{Allocator, ArenaRow, RowId};
     use crate::{CloneIn, GetAddress};
+
+    #[test]
+    fn direct_indices_are_local_even_when_owners_move() {
+        let mut left = Allocator::default();
+        let right = Allocator::default();
+        right.reserve_program_rows(256);
+        for round in 0..2 {
+            let rows = left.row_context();
+            left.reserve_program_rows(256);
+            let mut a = ArenaRow::new_in(123u64, &&left);
+            let mut b = ArenaRow::new_in(456u64, &&right);
+            let store = rows.store.unwrap();
+            assert!(store.region.get().bind(&a).is_some());
+            assert!(store.region.get().bind(&b).is_none());
+            if round == 0 {
+                assert!(store.local.get().is_none());
+            }
+            // The overflow leaf is retained on reset, but none of its slots are.
+            assert!(store.overflow(ArenaRow::row_id(&a).page()).is_none());
+            let borrowed = rows.write(&mut a);
+            let extra = ArenaRow::new_in([7u64; 32], &&left);
+            assert!(store.region.get().bind(&extra).is_none());
+            assert_eq!(rows.read(&extra)[1], 7);
+            *borrowed += 1;
+            std::mem::swap(&mut a, &mut b);
+            assert_eq!(*rows.read(&b), 124);
+            *rows.write(&mut a) = 789;
+            assert_eq!(*right.row_context().read(&a), 789);
+            let copy = b.clone_in(&right);
+            assert_ne!(b.address(), copy.address());
+            assert_eq!(copy.unbox(), 124);
+            left.reset();
+        }
+    }
+
+    #[test]
+    fn a_single_view_indexes_across_export_pages() {
+        let allocator = Allocator::default();
+        allocator.reserve_program_rows(super::MAX_BYTES + 128);
+        let rows = allocator.row_context();
+        let first = ArenaRow::new_in(1u64, &&allocator);
+        for _ in 0..256 {
+            let _ = ArenaRow::new_in([0u64; 128], &&allocator);
+        }
+        let last = ArenaRow::new_in(2u64, &&allocator);
+        let store = rows.store.unwrap();
+        assert_ne!(ArenaRow::row_id(&first).page(), ArenaRow::row_id(&last).page());
+        assert!(store.region.get().bind(&last).is_some());
+        assert!(store.local.get().is_none());
+        assert_eq!(*rows.view(&last).get(), 2);
+        assert_eq!(*first, 1);
+        std::thread::scope(|scope| {
+            scope.spawn(|| assert_eq!(*ArenaRow::context(&first).read(&last), 2));
+            let _ = ArenaRow::new_in([0u64; 32], &&allocator);
+        });
+    }
 
     #[test]
     fn sparse_index_distinguishes_identical_low_bytes() {
