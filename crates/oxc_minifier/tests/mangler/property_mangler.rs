@@ -554,3 +554,31 @@ fn independently_collected_programs_can_be_merged_before_assignment() {
         codegen("b.e; b.e; b['_quoted'];", SourceType::mjs())
     );
 }
+
+#[test]
+fn collecting_directly_matches_merging_collections() {
+    let allocator_a = Allocator::default();
+    let allocator_b = Allocator::default();
+    let program_a =
+        Source::from_str("a._x; a.e; a._y; a._x;", SourceType::mjs(), &allocator_a).parse().program;
+    let program_b =
+        Source::from_str("b._y; b._y; b['t'];", SourceType::mjs(), &allocator_b).parse().program;
+    let options = options("^_");
+
+    let mut collected = PropertyMangler::new_in(options.clone(), &allocator_a);
+    collected.collect(&program_a);
+    collected.collect(&program_b);
+    collected.assign();
+    assert_eq!(collected.mapping().len(), 2);
+    assert_eq!(collected.mapping()["_y"].as_str(), "n");
+    assert_eq!(collected.mapping()["_x"].as_str(), "r");
+
+    let mut merged = PropertyMangler::new_in(options.clone(), &allocator_a);
+    for (program, allocator) in [(&program_a, &allocator_a), (&program_b, &allocator_b)] {
+        merged
+            .merge_collected(&PropertyMangleCollection::from_program(&options, program, allocator));
+    }
+    merged.assign();
+    assert_eq!(merged.mapping(), collected.mapping());
+    assert_eq!(merged.cache(), collected.cache());
+}

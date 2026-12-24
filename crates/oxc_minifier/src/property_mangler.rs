@@ -207,8 +207,9 @@ impl<'a> PropertyMangleCollection<'a> {
         program: &Program<'a>,
         allocator: &'a Allocator,
     ) -> Self {
-        let key_annotated = key_annotated_spans(program);
-        Self(allocator.alloc(collect(options, program, &key_annotated, allocator)))
+        let state = allocator.alloc(PropertyCollectState::new_in(allocator));
+        collect(options, program, state, allocator);
+        Self(state)
     }
 }
 
@@ -216,7 +217,7 @@ struct PropertyCollector<'o, 'a> {
     options: &'o ManglePropertiesOptions,
     key_annotated: &'o FxHashSet<u32>,
     allocator: &'a Allocator,
-    state: PropertyCollectState<'a>,
+    state: &'o mut PropertyCollectState<'a>,
 }
 
 fn is_eligible(options: &ManglePropertiesOptions, name: &str) -> bool {
@@ -234,15 +235,7 @@ fn is_eligible(options: &ManglePropertiesOptions, name: &str) -> bool {
     true
 }
 
-impl<'o, 'a> PropertyCollector<'o, 'a> {
-    fn new(
-        options: &'o ManglePropertiesOptions,
-        key_annotated: &'o FxHashSet<u32>,
-        allocator: &'a Allocator,
-    ) -> Self {
-        Self { options, key_annotated, allocator, state: PropertyCollectState::new_in(allocator) }
-    }
-
+impl<'a> PropertyCollector<'_, 'a> {
     fn candidate(&mut self, name: Ident<'a>) {
         let count = self.state.frequencies.entry(name).or_default();
         *count = count.saturating_add(1);
@@ -415,12 +408,13 @@ impl<'a> Visit<'a> for PropertyCollector<'_, 'a> {
 fn collect<'a>(
     options: &ManglePropertiesOptions,
     program: &Program<'a>,
-    key_annotated: &FxHashSet<u32>,
+    state: &mut PropertyCollectState<'a>,
     allocator: &'a Allocator,
-) -> PropertyCollectState<'a> {
-    let mut collector = PropertyCollector::new(options, key_annotated, allocator);
+) {
+    let key_annotated = key_annotated_spans(program);
+    let mut collector =
+        PropertyCollector { options, key_annotated: &key_annotated, allocator, state };
     collector.visit_program(program);
-    collector.state
 }
 
 fn debug_name<'a>(original: &str, attempt: u32, allocator: &'a Allocator) -> Ident<'a> {
@@ -847,9 +841,7 @@ impl<'a> PropertyMangler<'a> {
 
     /// Collect property occurrences and occupied spellings without mutating the AST.
     pub fn collect(&mut self, program: &Program<'a>) {
-        let collection =
-            PropertyMangleCollection::from_program(&self.options, program, self.allocator);
-        self.merge_collected(&collection);
+        collect(&self.options, program, &mut self.state, self.allocator);
     }
 
     /// Merge candidates collected independently with equivalent options.
