@@ -1,0 +1,17 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ vitest(valid-expect): Expect must have a corresponding matcher call.
+   ╭─[valid_expect.tsx:1:47]
+ 1 │ <script>import { expect as e } from 'vitest'; e(1);</script><script setup>foo(1);</script>
+   ·                                               ────
+   ╰────
+  help: Did you forget to add a matcher, e.g. `toBe`, `toBeDefined`
+
+  ⚠ vitest(valid-expect): Expect must have a corresponding matcher call.
+   ╭─[valid_expect.tsx:1:77]
+ 1 │ <script>foo(1);</script><script setup>import { expect as e } from 'vitest'; e(1);</script>
+   ·                                                                             ────
+   ╰────
+  help: Did you forget to add a matcher, e.g. `toBe`, `toBeDefined`

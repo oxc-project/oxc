@@ -767,3 +767,29 @@ fn type_assertions() {
     .with_snapshot_suffix("type_assertions")
     .test_and_snapshot();
 }
+
+#[test]
+fn vue_script_blocks() {
+    use std::path::PathBuf;
+
+    use crate::tester::Tester;
+
+    let vue = |source| (source, None, None, Some(PathBuf::from("test.vue")));
+    let pass = vec![vue(
+        "<script>import { expect as e } from 'vitest'; e(1).toBe(1);</script><script setup>foo(1);</script>",
+    )];
+    let fail = vec![
+        vue(
+            "<script>import { expect as e } from 'vitest'; e(1);</script><script setup>foo(1);</script>",
+        ),
+        vue(
+            "<script>foo(1);</script><script setup>import { expect as e } from 'vitest'; e(1);</script>",
+        ),
+    ];
+
+    Tester::new(ValidExpect::NAME, ValidExpect::PLUGIN, pass, fail)
+        .with_vitest_plugin(true)
+        .intentionally_allow_no_fix_tests()
+        .with_snapshot_suffix("vue")
+        .test_and_snapshot();
+}
