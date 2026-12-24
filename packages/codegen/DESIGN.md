@@ -642,7 +642,9 @@ See `Normalize` in `tasks/codegen_conformance/src/lib.rs`.
 
 `oxc-codegen` is tested against all Test262, Acorn-JSX, and TypeScript test cases - about 62,000 fixtures.
 
-Every fixture is printed three times:
+The fixture suites run with comments disabled and enabled. With comments enabled, the JS parser
+attaches comments using `experimentalComments` and the Rust printer uses its default comment options.
+Each run compares three outputs:
 
 1. In Rust, with a source map, via the `oxc-codegen-conformance` NAPI addon (`tasks/codegen_conformance`).
 2. In JS, through the no-maps build.
@@ -655,9 +657,13 @@ duplicate suppression.
 Both sides parse the same source text with the same `SourceType`, derived by the same function.
 Fixtures which do not parse cleanly are skipped, rather than passing quietly.
 
-Every fixture is checked in **both `preserveParens` modes**. They are different paths through the printer -
+By default each run checks **both `preserveParens` modes**. They are different paths through the printer -
 with the wrappers present it must decide what to re-emit, without them it must re-derive every parenthesis
 from precedence.
+
+The Test262 and TypeScript suites list known comment placement differences next to the tests.
+Exceptions apply only with comments enabled and are scoped to the affected fixture, unit and
+parenthesis mode. The checks with comments disabled still run.
 
 ## Rules to keep
 
