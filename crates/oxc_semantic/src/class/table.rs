@@ -88,7 +88,7 @@ impl<'a> ClassTable<'a> {
     ) -> Vec<ElementId> {
         let mut element_ids = vec![];
         for (element_id, element) in self.elements[class_id].iter_enumerated() {
-            if element.name == name && element.is_private == is_private {
+            if element.is_private == is_private && element.name == name {
                 element_ids.push(element_id);
 
                 // Property or Accessor only has 1 element

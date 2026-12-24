@@ -107,13 +107,16 @@ impl<'a> ClassTableBuilder<'a> {
             || parent_kind.is_member_expression_kind())
             && let Some(current_class_id) = self.current_class_id
         {
-            let class_id = self
+            let (class_id, element_ids) = self
                 .classes
                 .ancestors(current_class_id)
-                .find(|&class_id| self.classes.has_private_definition(class_id, ident.name))
-                .unwrap_or(current_class_id);
-            let element_ids =
-                self.classes.get_element_ids(class_id, ident.name, /* is_private */ true);
+                .find_map(|class_id| {
+                    let element_ids = self
+                        .classes
+                        .get_element_ids(class_id, ident.name, /* is_private */ true);
+                    (!element_ids.is_empty()).then_some((class_id, element_ids))
+                })
+                .unwrap_or_else(|| (current_class_id, Vec::new()));
 
             let reference = PrivateIdentifierReference::new(
                 current_node_id,
