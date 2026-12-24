@@ -103,12 +103,37 @@ impl Lanes {
         len: usize,
         cpu: impl Cpu,
     ) {
+        let span = self.cook_short(window, len, cpu);
+        self.strings.push(span);
+    }
+
+    /// Push the template segment whose text is the first len bytes of window, with nothing to decode.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(crate) fn push_short_template<const W: usize>(
+        &mut self,
+        window: &[u8; W],
+        len: usize,
+        cpu: impl Cpu,
+    ) {
+        let span = self.cook_short(window, len, cpu);
+        self.templates.push(span);
+    }
+
+    #[cpu_multiversion]
+    #[inline(always)]
+    fn cook_short<const W: usize>(
+        &mut self,
+        window: &[u8; W],
+        len: usize,
+        cpu: impl Cpu,
+    ) -> StringSpan {
         let start = self.cooked.len();
         // Copying the whole window takes a move or two, where a copy of len bytes needs a call.
         self.cooked.extend_from_slice(window);
         self.cooked.truncate(start + len);
         let end = (start + len) as u32 & StringSpan::END_MASK;
-        self.strings.push(StringSpan::new(start as u32, end, false, cpu));
+        StringSpan::new(start as u32, end, false, cpu)
     }
 
     #[cpu_multiversion]

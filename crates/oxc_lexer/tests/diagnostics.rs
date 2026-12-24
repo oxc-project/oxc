@@ -51,6 +51,32 @@ fn string_with_openers_inside(cpu: DynCpu) {
     }
 }
 
+/// Short template segments and substitutions are lexed from windows of 64 and 32 bytes.
+#[test_cpus]
+fn template_windows(cpu: DynCpu) {
+    for len in (0..4).chain(28..36).chain(58..70) {
+        let text = "x".repeat(len);
+        for (source, cooked) in [
+            (format!("`{text}`"), text.clone()),
+            (format!("`{text}$`"), format!("{text}$")),
+            (format!("`{text}\r\n`"), format!("{text}\n")),
+            (format!("`{text}\\t`"), format!("{text}\t")),
+            (format!("`{text}${{a}}{text}`"), format!("{text}{text}")),
+            (format!("`a${{{text}y}}b`"), "ab".to_string()),
+            (format!("`a${{{text}`c`}}b`"), "acb".to_string()),
+            (format!("`a${{{text}y => {{}}}}b`"), "ab".to_string()),
+        ] {
+            for jsx in [false, true] {
+                let res = lex_with_cpu(&source, LexOptions { jsx, ..Default::default() }, cpu);
+                assert_eq!(res.diagnostics(), [], "{source:?}");
+                assert_eq!(res.cooked_bytes(), cooked.as_bytes(), "{source:?}");
+            }
+        }
+        assert_eq!(codes(&format!("`{text}"), cpu), [DiagCode::UnterminatedTemplate]);
+        assert_eq!(codes(&format!("`{text}$"), cpu), [DiagCode::UnterminatedTemplate]);
+    }
+}
+
 #[test_cpus]
 fn unterminated_template(cpu: DynCpu) {
     assert_eq!(codes("x = `abc", cpu), [DiagCode::UnterminatedTemplate]);
