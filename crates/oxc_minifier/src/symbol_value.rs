@@ -2,7 +2,7 @@ use oxc_ecmascript::constant_evaluation::{ConstantValue, ValueType};
 use oxc_str::Ident;
 use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
 
-use crate::peephole::PeepholeOptimizations;
+use crate::literal_size;
 
 /// The kind of fresh value a binding was initialized with, or `None` when the
 /// value may alias another binding (or is untracked).
@@ -273,34 +273,8 @@ impl<'a> SymbolValue<'a> {
             // than the name at every read. The cheap-constant exception is only
             // valid when the declaration can be removed.
             Some(name_len) => {
-                Self::printed_len_upper_bound(constant).is_some_and(|len| len <= name_len)
+                literal_size::constant_upper_bound(constant).is_some_and(|len| len <= name_len)
             }
-        }
-    }
-
-    /// An upper bound of the printed length of a number or a string. `None`
-    /// for anything else.
-    fn printed_len_upper_bound(constant: &ConstantValue<'_>) -> Option<usize> {
-        match constant {
-            ConstantValue::Number(value) if value.is_nan() => Some(3),
-            ConstantValue::Number(value) if value.is_infinite() => Some(6),
-            ConstantValue::Number(value) => {
-                PeepholeOptimizations::number_literal_source_len(*value)
-            }
-            ConstantValue::String(s) => {
-                let chars = s.as_str()?.chars().map(|c| match c {
-                    '\\' | '\'' | '"' | '`' | '$' => 2,
-                    ' '..='~' => 1,
-                    // `\uXXXX` for each UTF-16 code unit at most.
-                    _ => 6 * c.len_utf16(),
-                });
-                Some(2 + chars.sum::<usize>())
-            }
-            // Minified codegen prints these as `!0`, `!1`, `null`, and `void 0`.
-            ConstantValue::Boolean(_) => Some(2),
-            ConstantValue::Null => Some(4),
-            ConstantValue::Undefined => Some(6),
-            ConstantValue::BigInt(_) => None,
         }
     }
 
@@ -317,6 +291,6 @@ impl<'a> SymbolValue<'a> {
             3 => 5,
             _ => 3,
         };
-        PeepholeOptimizations::number_literal_source_len(value).is_some_and(|len| len <= max_len)
+        literal_size::finite_number(value).is_some_and(|len| len <= max_len)
     }
 }
