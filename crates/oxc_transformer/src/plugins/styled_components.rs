@@ -65,13 +65,15 @@ use serde::Deserialize;
 
 use oxc_allocator::{ArenaVec, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
-use oxc_ast_visit::Visit;
 use oxc_data_structures::{inline_string::InlineString, slice_iter::SliceIter};
-use oxc_semantic::{ReferenceFlags, SymbolId};
+use oxc_semantic::SymbolId;
 use oxc_span::SPAN;
 use oxc_traverse::{Ancestor, Traverse};
 
-use crate::{context::TraverseCtx, state::TransformState};
+use crate::{
+    context::TraverseCtx, state::TransformState,
+    utils::reference_deleter::delete_references_in_expression,
+};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
@@ -383,10 +385,9 @@ impl<'a> StyledComponents<'a> {
 
         if self.options.minify {
             let allocator = ctx.allocator();
-            let mut deleter = ReferenceDeleter { ctx };
             minify_template_literal(
                 &mut tagged.quasi,
-                |expr| deleter.visit_expression(expr),
+                |expr| delete_references_in_expression(expr, ctx),
                 &allocator,
             );
         }
@@ -1135,30 +1136,6 @@ fn minify_template_literal<'a>(
         });
 
         lit.quasis.retain(|quasi| quasi.span != REMOVE_SENTINEL);
-    }
-}
-
-/// Visitor which deletes all references in an expression that's removed from the AST.
-struct ReferenceDeleter<'a, 'ctx> {
-    ctx: &'ctx mut TraverseCtx<'a>,
-}
-
-impl<'a> Visit<'a> for ReferenceDeleter<'a, '_> {
-    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
-        // Some transforms create identifiers without a `ReferenceId`,
-        // e.g. `E` when an enum member reference `A` becomes `E.A`
-        let Some(reference_id) = ident.reference_id.get() else { return };
-
-        if self.ctx.state.source_type.is_typescript() {
-            // TypeScript must still count this as a use when it removes unused imports.
-            // It deletes the reference after that, along with all type references.
-            let flags = self.ctx.scoping_mut().get_reference_mut(reference_id).flags_mut();
-            if flags.is_value() {
-                *flags = ReferenceFlags::ValueAsType;
-            }
-        } else {
-            self.ctx.delete_reference_for_identifier(ident);
-        }
     }
 }
 

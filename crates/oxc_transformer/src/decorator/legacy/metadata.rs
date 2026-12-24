@@ -87,8 +87,14 @@ use oxc_traverse::{MaybeBoundIdentifier, Traverse};
 use rustc_hash::FxHashMap;
 
 use crate::{
-    Helper, common::helper_loader::helper_call_expr, context::TraverseCtx,
-    decorator::DecoratorOptions, state::TransformState, utils::ast_builder::create_property_access,
+    Helper,
+    common::helper_loader::helper_call_expr,
+    context::TraverseCtx,
+    decorator::DecoratorOptions,
+    state::TransformState,
+    utils::{
+        ast_builder::create_property_access, reference_deleter::delete_references_in_expression,
+    },
 };
 
 /// Type of an enum inferred from its members
@@ -574,7 +580,12 @@ impl<'a> LegacyDecoratorMetadata<'a> {
         properties: &[&str],
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
-        let binding = MaybeBoundIdentifier::from_identifier_reference(root, ctx);
+        let mut binding = MaybeBoundIdentifier::from_identifier_reference(root, ctx);
+        if binding.symbol_id.is_none() {
+            // A type position does not see value-only bindings such as `const C = class {}`,
+            // but the emitted expression is a value reference, so resolve it as one.
+            binding.symbol_id = Self::find_value_binding(root.name, ctx);
+        }
         let ref_flags = Self::get_reference_flags(&binding, ctx);
 
         let root_expr = binding.create_expression(ref_flags, ctx);
@@ -642,7 +653,13 @@ impl<'a> LegacyDecoratorMetadata<'a> {
     where
         'a: 't,
     {
-        let mut serialized_type = None;
+        let mut serialized_type: Option<Expression<'a>> = None;
+        // Every early return discards the common type found so far.
+        let discard = |serialized_type: Option<Expression<'a>>, ctx: &mut TraverseCtx<'a>| {
+            if let Some(serialized_type) = serialized_type {
+                delete_references_in_expression(&serialized_type, ctx);
+            }
+        };
 
         for t in types {
             let t = t.without_parenthesized();
@@ -650,6 +667,7 @@ impl<'a> LegacyDecoratorMetadata<'a> {
                 TSType::TSNeverKeyword(_) => {
                     if is_intersection {
                         // Reduce to `never` in an intersection
+                        discard(serialized_type, ctx);
                         return Expression::new_void_0(SPAN, ctx);
                     }
                     // Elide `never` in a union
@@ -664,18 +682,19 @@ impl<'a> LegacyDecoratorMetadata<'a> {
                 TSType::TSUnknownKeyword(_) => {
                     if !is_intersection {
                         // Reduce to `unknown` in a union
+                        discard(serialized_type, ctx);
                         return Self::global_object(ctx);
                     }
                     // Elide `unknown` in an intersection
                     continue;
                 }
-                TSType::TSAnyKeyword(_) => {
-                    return Self::global_object(ctx);
-                }
                 // Unlike TypeScript, we don't have a way to determine what the referent is,
                 // so return `Object` early, because once have a type reference, the final
                 // type is `Object` anyway.
-                TSType::TSTypeReference(_) => return Self::global_object(ctx),
+                TSType::TSAnyKeyword(_) | TSType::TSTypeReference(_) => {
+                    discard(serialized_type, ctx);
+                    return Self::global_object(ctx);
+                }
                 _ => {}
             }
 
@@ -683,14 +702,19 @@ impl<'a> LegacyDecoratorMetadata<'a> {
             if matches!(&serialized_constituent, Expression::Identifier(ident) if ident.name == "Object")
             {
                 // One of the individual is global object, return immediately
+                discard(serialized_type, ctx);
                 return serialized_constituent;
             }
 
             // If there exists union that is not `void 0` expression, check if the the common type is identifier.
             // anything more complex and we will just default to Object
-            if let Some(serialized_type) = &serialized_type {
-                // Different types
-                if !Self::equate_serialized_type_nodes(serialized_type, &serialized_constituent) {
+            if let Some(common_type) = &serialized_type {
+                // The constituent is either the same type, or the union is `Object`.
+                let is_same =
+                    Self::equate_serialized_type_nodes(common_type, &serialized_constituent);
+                delete_references_in_expression(&serialized_constituent, ctx);
+                if !is_same {
+                    discard(serialized_type, ctx);
                     return Self::global_object(ctx);
                 }
             } else {
@@ -719,6 +743,16 @@ impl<'a> LegacyDecoratorMetadata<'a> {
         symbol_id.is_some_and(|symbol_id| ctx.scoping().symbol_flags(symbol_id).is_type())
     }
 
+    /// Find the closest binding of `name` that a value reference in the current scope resolves to.
+    fn find_value_binding(name: Ident<'a>, ctx: &TraverseCtx<'a>) -> Option<SymbolId> {
+        let scoping = ctx.scoping();
+        scoping.scope_ancestors(ctx.current_scope_id()).find_map(|scope_id| {
+            scoping
+                .get_binding(scope_id, name)
+                .filter(|&symbol_id| scoping.symbol_flags(symbol_id).is_value())
+        })
+    }
+
     fn get_reference_flags(
         binding: &MaybeBoundIdentifier<'a>,
         ctx: &TraverseCtx<'a>,
@@ -726,13 +760,10 @@ impl<'a> LegacyDecoratorMetadata<'a> {
         if let Some(symbol_id) = binding.symbol_id {
             // Type symbols have filtered out in [`serialize_entity_name_as_expression_fallback`].
             debug_assert!(ctx.scoping().symbol_flags(symbol_id).is_value());
-            // `design::*type` would be called by `reflect-metadata` APIs, use `Read` flag
-            // to avoid TypeScript remove it because only used as types.
-            ReferenceFlags::Read
-        } else {
-            // Unresolved reference
-            ReferenceFlags::Type | ReferenceFlags::Read
         }
+        // `design::*type` would be called by `reflect-metadata` APIs, use `Read` flag
+        // to avoid TypeScript remove it because only used as types.
+        ReferenceFlags::Read
     }
 
     #[inline]

@@ -15,7 +15,10 @@ use oxc_syntax::{
 };
 use oxc_traverse::{BoundIdentifier, Traverse};
 
-use crate::{context::TraverseCtx, state::TransformState};
+use crate::{
+    context::TraverseCtx, state::TransformState,
+    utils::reference_deleter::delete_references_in_expression,
+};
 
 use super::namespace::TypeScriptNamespace;
 
@@ -64,6 +67,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
         stmts.retain(|stmt| {
             if let Statement::TSEnumDeclaration(decl) = stmt {
                 names_to_remove.push(decl.id.name);
+                // The member initializers go away with the declaration.
+                for member in &decl.body.members {
+                    if let Some(initializer) = &member.initializer {
+                        delete_references_in_expression(initializer, ctx);
+                    }
+                }
                 return false;
             }
             true
@@ -363,26 +372,30 @@ impl<'a> TypeScriptEnum {
                     None => {
                         prev_constant_number = None;
 
-                        IdentifierReferenceRename::new(param_binding.name, enum_scope_id, ctx)
+                        IdentifierReferenceRename::new(param_binding, enum_scope_id, ctx)
                             .visit_expression(&mut initializer);
 
                         initializer
                     }
-                    Some(constant_value) => match constant_value {
-                        ConstantValue::Number(v) => {
-                            prev_constant_number = Some(v);
-                            Self::get_initializer_expr(v, ctx)
+                    Some(constant_value) => {
+                        // The constant replaces the initializer, so its references go away.
+                        delete_references_in_expression(&initializer, ctx);
+                        match constant_value {
+                            ConstantValue::Number(v) => {
+                                prev_constant_number = Some(v);
+                                Self::get_initializer_expr(v, ctx)
+                            }
+                            ConstantValue::String(s) => {
+                                prev_constant_number = None;
+                                Expression::new_string_literal(
+                                    SPAN,
+                                    Str::from_str_in(&s, ctx),
+                                    None,
+                                    ctx,
+                                )
+                            }
                         }
-                        ConstantValue::String(s) => {
-                            prev_constant_number = None;
-                            Expression::new_string_literal(
-                                SPAN,
-                                Str::from_str_in(&s, ctx),
-                                None,
-                                ctx,
-                            )
-                        }
-                    },
+                    }
                 }
                 // No initializer, try to infer the value from the previous member.
             } else if let Some(value) = &prev_constant_number {
@@ -638,15 +651,22 @@ impl<'a> TypeScriptEnum {
 /// ```
 struct IdentifierReferenceRename<'a, 'ctx> {
     enum_name: Ident<'a>,
+    /// The enum IIFE's parameter, which the renamed references read.
+    param_binding: &'ctx BoundIdentifier<'a>,
     enum_scope_id: ScopeId,
     scope_stack: NonEmptyStack<ScopeId>,
-    ctx: &'ctx TraverseCtx<'a>,
+    ctx: &'ctx mut TraverseCtx<'a>,
 }
 
 impl<'a, 'ctx> IdentifierReferenceRename<'a, 'ctx> {
-    fn new(enum_name: Ident<'a>, enum_scope_id: ScopeId, ctx: &'ctx TraverseCtx<'a>) -> Self {
+    fn new(
+        param_binding: &'ctx BoundIdentifier<'a>,
+        enum_scope_id: ScopeId,
+        ctx: &'ctx mut TraverseCtx<'a>,
+    ) -> Self {
         IdentifierReferenceRename {
-            enum_name,
+            enum_name: param_binding.name,
+            param_binding,
             enum_scope_id,
             scope_stack: NonEmptyStack::new(enum_scope_id),
             ctx,
@@ -746,7 +766,8 @@ impl<'a> VisitJsMut<'a> for IdentifierReferenceRename<'a, '_> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         match expr {
             Expression::Identifier(ident) if self.should_reference_enum_member(ident) => {
-                let object = Expression::new_identifier(SPAN, self.enum_name, self.ctx);
+                self.ctx.delete_reference_for_identifier(ident);
+                let object = self.param_binding.create_read_expression(self.ctx);
                 let property = IdentifierName::new(SPAN, ident.name, self.ctx);
                 *expr = MemberExpression::new_static_member_expression(
                     SPAN, object, property, false, self.ctx,
