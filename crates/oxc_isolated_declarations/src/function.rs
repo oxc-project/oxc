@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_span::{SPAN, Span};
 
@@ -25,12 +25,12 @@ impl<'a> IsolatedDeclarations<'a> {
         let function = Function::boxed(
             func.span,
             func.r#type,
-            func.id.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&func.id),
             false,
             false,
             declare.unwrap_or_else(|| self.is_declare()),
-            func.type_parameters.clone_in_with_semantic_ids(self.allocator()),
-            func.this_param.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&func.type_parameters),
+            self.clone_node(&func.this_param),
             params,
             return_type,
             None,
@@ -57,9 +57,9 @@ impl<'a> IsolatedDeclarations<'a> {
 
         let is_assignment_pattern = param.initializer.is_some();
         let mut pattern = if let BindingPattern::AssignmentPattern(pattern) = &param.pattern {
-            pattern.left.clone_in_with_semantic_ids(self.allocator())
+            self.clone_node(&pattern.left)
         } else {
-            param.pattern.clone_in_with_semantic_ids(self.allocator())
+            self.clone_node(&param.pattern)
         };
 
         FormalParameterBindingPattern::remove_assignments_from_kind(&mut pattern);
@@ -71,9 +71,7 @@ impl<'a> IsolatedDeclarations<'a> {
             let type_annotation = param
                 .type_annotation
                 .as_ref()
-                .map(|type_annotation| {
-                    type_annotation.type_annotation.clone_in_with_semantic_ids(self.allocator())
-                })
+                .map(|type_annotation| self.clone_node(&type_annotation.type_annotation))
                 .or_else(|| {
                     let new_type = self.infer_type_from_formal_parameter(param);
                     // A private parameter property on a private constructor needs no
@@ -147,7 +145,7 @@ impl<'a> IsolatedDeclarations<'a> {
             param.span,
             [],
             pattern,
-            param.type_annotation.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&param.type_annotation),
             None,
             param.optional,
             None,
@@ -165,7 +163,7 @@ impl<'a> IsolatedDeclarations<'a> {
         in_private_constructor: bool,
     ) -> ArenaBox<'a, FormalParameters<'a>> {
         if params.kind.is_signature() || (params.rest.is_none() && params.items.is_empty()) {
-            return params.clone_in_with_semantic_ids(self.allocator());
+            return self.clone_node(params);
         }
 
         let items = ArenaVec::from_iter_in(
@@ -196,7 +194,7 @@ impl<'a> IsolatedDeclarations<'a> {
         }
 
         let rest = params.rest.as_ref().map(|rest| {
-            let mut rest = rest.clone_in_with_semantic_ids(self.allocator());
+            let mut rest = self.clone_node(rest);
             FormalParameterBindingPattern::remove_assignments_from_kind(&mut rest.rest.argument);
             rest
         });

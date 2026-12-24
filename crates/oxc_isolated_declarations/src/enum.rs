@@ -1,6 +1,6 @@
 use rustc_hash::FxHashMap;
 
-use oxc_allocator::{ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
 use oxc_ecmascript::{ToInt32, ToUint32};
 use oxc_span::{GetSpan, SPAN};
@@ -51,7 +51,7 @@ impl<'a> IsolatedDeclarations<'a> {
 
             let new_member = TSEnumMember::new(
                 member.span,
-                member.id.clone_in_with_semantic_ids(self.allocator()),
+                self.clone_node(&member.id),
                 value.map(|v| match v {
                     ConstantValue::Number(v) => {
                         let is_negative = v < 0.0;
@@ -88,7 +88,7 @@ impl<'a> IsolatedDeclarations<'a> {
         body.set_node_id(decl.body.node_id());
         let declaration = Declaration::new_ts_enum_declaration(
             decl.span,
-            decl.id.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&decl.id),
             body,
             decl.r#const,
             self.is_declare(),

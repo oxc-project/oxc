@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::ArenaVec;
 use oxc_ast::ast::{
     ArrayExpression, ArrayExpressionElement, ArrowFunctionExpression, Expression, Function,
     ObjectExpression, ObjectMethodKind, ObjectPropertyKind, PropertyKey, TSLiteral,
@@ -30,8 +30,8 @@ impl<'a> IsolatedDeclarations<'a> {
         return_type.map(|return_type| {
             let function = TSType::new_ts_function_type(
                 func.span,
-                func.type_parameters.clone_in_with_semantic_ids(self.allocator()),
-                func.this_param.clone_in_with_semantic_ids(self.allocator()),
+                self.clone_node(&func.type_parameters),
+                self.clone_node(&func.this_param),
                 params,
                 return_type,
                 self,
@@ -59,7 +59,7 @@ impl<'a> IsolatedDeclarations<'a> {
         return_type.map(|return_type| {
             let function = TSType::new_ts_function_type(
                 func.span,
-                func.type_parameters.clone_in_with_semantic_ids(self.allocator()),
+                self.clone_node(&func.type_parameters),
                 None,
                 params,
                 return_type,
@@ -81,9 +81,9 @@ impl<'a> IsolatedDeclarations<'a> {
                 PropertyKey::new_static_identifier(literal.span, value, self)
             }
             // ["a-b"] -> "a-b"
-            PropertyKey::StringLiteral(literal) => PropertyKey::StaticStringLiteral(
-                literal.clone_in_with_semantic_ids(self.allocator()),
-            ),
+            PropertyKey::StringLiteral(literal) => {
+                PropertyKey::StaticStringLiteral(self.clone_node(literal))
+            }
             // [`string`] -> string
             PropertyKey::TemplateLiteral(literal)
                 if is_identifier_name(&literal.quasis[0].value.raw) =>
@@ -92,11 +92,9 @@ impl<'a> IsolatedDeclarations<'a> {
             }
             // [100] -> 100
             PropertyKey::NumericLiteral(literal) if literal.value.is_finite() => {
-                PropertyKey::StaticNumericLiteral(
-                    literal.clone_in_with_semantic_ids(self.allocator()),
-                )
+                PropertyKey::StaticNumericLiteral(self.clone_node(literal))
             }
-            _ => key.clone_in_with_semantic_ids(self.allocator()),
+            _ => self.clone_node(key),
         }
     }
 
@@ -181,10 +179,8 @@ impl<'a> IsolatedDeclarations<'a> {
                                 key,
                                 false,
                                 TSMethodSignatureKind::Method,
-                                function
-                                    .type_parameters
-                                    .clone_in_with_semantic_ids(self.allocator()),
-                                function.this_param.clone_in_with_semantic_ids(self.allocator()),
+                                self.clone_node(&function.type_parameters),
+                                self.clone_node(&function.this_param),
                                 params,
                                 return_type,
                                 self,
@@ -225,9 +221,11 @@ impl<'a> IsolatedDeclarations<'a> {
                                 return None;
                             }
 
-                            let annotation = function.params.items.first().and_then(|param| {
-                                param.type_annotation.clone_in_with_semantic_ids(self.allocator())
-                            });
+                            let annotation = function
+                                .params
+                                .items
+                                .first()
+                                .and_then(|param| self.clone_node(&param.type_annotation));
                             if annotation.is_none() {
                                 accessor_spans.push((key, function.params.span));
                                 return None;
@@ -329,22 +327,22 @@ impl<'a> IsolatedDeclarations<'a> {
         match expr {
             Expression::BooleanLiteral(lit) => Some(TSType::new_ts_literal_type(
                 SPAN,
-                TSLiteral::BooleanLiteral(lit.clone_in_with_semantic_ids(self.allocator())),
+                TSLiteral::BooleanLiteral(self.clone_node(lit)),
                 self,
             )),
             Expression::NumericLiteral(lit) => Some(TSType::new_ts_literal_type(
                 SPAN,
-                TSLiteral::NumericLiteral(lit.clone_in_with_semantic_ids(self.allocator())),
+                TSLiteral::NumericLiteral(self.clone_node(lit)),
                 self,
             )),
             Expression::BigIntLiteral(lit) => Some(TSType::new_ts_literal_type(
                 SPAN,
-                TSLiteral::BigIntLiteral(lit.clone_in_with_semantic_ids(self.allocator())),
+                TSLiteral::BigIntLiteral(self.clone_node(lit)),
                 self,
             )),
             Expression::StringLiteral(lit) => Some(TSType::new_ts_literal_type(
                 SPAN,
-                TSLiteral::StringLiteral(lit.clone_in_with_semantic_ids(self.allocator())),
+                TSLiteral::StringLiteral(self.clone_node(lit)),
                 self,
             )),
             Expression::NullLiteral(lit) => Some(TSType::new_ts_null_keyword(lit.span, self)),
@@ -361,9 +359,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 if Self::can_infer_unary_expression(expr) {
                     Some(TSType::new_ts_literal_type(
                         SPAN,
-                        TSLiteral::UnaryExpression(
-                            expr.clone_in_with_semantic_ids(self.allocator()),
-                        ),
+                        TSLiteral::UnaryExpression(self.clone_node(expr)),
                         self,
                     ))
                 } else {
@@ -384,14 +380,14 @@ impl<'a> IsolatedDeclarations<'a> {
                 if expr.type_annotation.is_const_type_reference() {
                     self.transform_const_expression_to_ts_type(&expr.expression)
                 } else {
-                    Some(expr.type_annotation.clone_in_with_semantic_ids(self.allocator()))
+                    Some(self.clone_node(&expr.type_annotation))
                 }
             }
             Expression::TSTypeAssertion(expr) => {
                 if expr.type_annotation.is_const_type_reference() {
                     self.transform_const_expression_to_ts_type(&expr.expression)
                 } else {
-                    Some(expr.type_annotation.clone_in_with_semantic_ids(self.allocator()))
+                    Some(self.clone_node(&expr.type_annotation))
                 }
             }
             Expression::ParenthesizedExpression(expr) => {

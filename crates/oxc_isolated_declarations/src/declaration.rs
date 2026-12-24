@@ -1,6 +1,6 @@
 use std::cell::Cell;
 
-use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{Visit, VisitMut, walk_mut::walk_ts_signatures};
 use oxc_ecmascript::BoundNames;
@@ -88,10 +88,10 @@ impl<'a> IsolatedDeclarations<'a> {
                 }
             }
         }
-        let id = decl.id.clone_in_with_semantic_ids(self.allocator());
+        let id = self.clone_node(&decl.id);
 
         let type_annotation = if let Some(annotation) = &decl.type_annotation {
-            Some(annotation.clone_in_with_semantic_ids(self.allocator()))
+            Some(self.clone_node(annotation))
         } else {
             binding_type.map(|ts_type| TSTypeAnnotation::boxed(SPAN, ts_type, self))
         };
@@ -121,14 +121,14 @@ impl<'a> IsolatedDeclarations<'a> {
         decl: &ArenaBox<'a, TSExternalModuleDeclaration<'a>>,
     ) -> ArenaBox<'a, TSExternalModuleDeclaration<'a>> {
         if decl.declare {
-            return decl.clone_in_with_semantic_ids(self.allocator());
+            return self.clone_node(decl);
         }
 
         let body = decl.body.as_ref().map(|block| self.transform_ts_module_block(block));
         let module = TSExternalModuleDeclaration::boxed(
             decl.span,
-            decl.id.clone_in_with_semantic_ids(self.allocator()),
-            decl.attributes.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&decl.id),
+            self.clone_node(&decl.attributes),
             body,
             self.is_declare(),
             self,
@@ -142,7 +142,7 @@ impl<'a> IsolatedDeclarations<'a> {
         decl: &ArenaBox<'a, TSNamespaceDeclaration<'a>>,
     ) -> ArenaBox<'a, TSNamespaceDeclaration<'a>> {
         if decl.declare {
-            return decl.clone_in_with_semantic_ids(self.allocator());
+            return self.clone_node(decl);
         }
 
         // Follows https://github.com/microsoft/TypeScript/pull/54134
@@ -152,7 +152,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 let inner = self.transform_ts_namespace_declaration(inner_decl);
                 let namespace = TSNamespaceDeclaration::boxed(
                     decl.span,
-                    decl.id.clone_in_with_semantic_ids(self.allocator()),
+                    self.clone_node(&decl.id),
                     TSNamespaceDeclarationBody::TSNamespaceDeclaration(inner),
                     kind,
                     self.is_declare(),
@@ -165,7 +165,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 let body = self.transform_ts_module_block(block);
                 let namespace = TSNamespaceDeclaration::boxed(
                     decl.span,
-                    decl.id.clone_in_with_semantic_ids(self.allocator()),
+                    self.clone_node(&decl.id),
                     TSNamespaceDeclarationBody::TSModuleBlock(body),
                     kind,
                     self.is_declare(),
@@ -200,7 +200,7 @@ impl<'a> IsolatedDeclarations<'a> {
             }
             Declaration::TSTypeAliasDeclaration(alias_decl) => {
                 if !check_binding || self.scope.has_reference(alias_decl.id.name) {
-                    let mut decl = decl.clone_in_with_semantic_ids(self.allocator());
+                    let mut decl = self.clone_node(decl);
                     self.visit_declaration(&mut decl);
                     Some(decl)
                 } else {
@@ -209,7 +209,7 @@ impl<'a> IsolatedDeclarations<'a> {
             }
             Declaration::TSInterfaceDeclaration(interface_decl) => {
                 if !check_binding || self.scope.has_reference(interface_decl.id.name) {
-                    let mut decl = decl.clone_in_with_semantic_ids(self.allocator());
+                    let mut decl = self.clone_node(decl);
                     self.visit_declaration(&mut decl);
                     Some(decl)
                 } else {
@@ -241,14 +241,12 @@ impl<'a> IsolatedDeclarations<'a> {
                     None
                 }
             }
-            Declaration::TSGlobalDeclaration(decl) => Some(Declaration::TSGlobalDeclaration(
-                decl.clone_in_with_semantic_ids(self.allocator()),
-            )),
+            Declaration::TSGlobalDeclaration(decl) => {
+                Some(Declaration::TSGlobalDeclaration(self.clone_node(decl)))
+            }
             Declaration::TSImportEqualsDeclaration(decl) => {
                 if !check_binding || self.scope.has_reference(decl.id.name) {
-                    Some(Declaration::TSImportEqualsDeclaration(
-                        decl.clone_in_with_semantic_ids(self.allocator()),
-                    ))
+                    Some(Declaration::TSImportEqualsDeclaration(self.clone_node(decl)))
                 } else {
                     None
                 }

@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, CloneIn, GetAllocator};
+use oxc_allocator::ArenaBox;
 use oxc_ast::{
     ast::{
         ArrowFunctionBody, ArrowFunctionExpression, Expression, FormalParameter, Function, TSType,
@@ -48,14 +48,14 @@ impl<'a> IsolatedDeclarations<'a> {
                 if expr.type_annotation.is_const_type_reference() {
                     self.transform_const_expression_to_ts_type(&expr.expression)
                 } else {
-                    Some(expr.type_annotation.clone_in_with_semantic_ids(self.allocator()))
+                    Some(self.clone_node(&expr.type_annotation))
                 }
             }
             Expression::TSTypeAssertion(expr) => {
                 if expr.type_annotation.is_const_type_reference() {
                     self.transform_const_expression_to_ts_type(&expr.expression)
                 } else {
-                    Some(expr.type_annotation.clone_in_with_semantic_ids(self.allocator()))
+                    Some(self.clone_node(&expr.type_annotation))
                 }
             }
             Expression::ClassExpression(expr) => {
@@ -95,7 +95,7 @@ impl<'a> IsolatedDeclarations<'a> {
         function: &Function<'a>,
     ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
         if function.return_type.is_some() {
-            return function.return_type.clone_in_with_semantic_ids(self.allocator());
+            return self.clone_node(&function.return_type);
         }
 
         if function.r#async || function.generator {
@@ -113,7 +113,7 @@ impl<'a> IsolatedDeclarations<'a> {
         function: &ArrowFunctionExpression<'a>,
     ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
         if function.return_type.is_some() {
-            return function.return_type.clone_in_with_semantic_ids(self.allocator());
+            return self.clone_node(&function.return_type);
         }
 
         if function.r#async {
@@ -139,19 +139,15 @@ impl<'a> IsolatedDeclarations<'a> {
             Expression::BooleanLiteral(_)
             | Expression::NumericLiteral(_)
             | Expression::BigIntLiteral(_)
-            | Expression::StringLiteral(_) => {
-                Some(expr.clone_in_with_semantic_ids(self.allocator()))
-            }
+            | Expression::StringLiteral(_) => Some(self.clone_node(expr)),
             Expression::TemplateLiteral(lit) if lit.expressions.is_empty() => {
                 self.transform_template_to_string(lit).map(Expression::StringLiteral)
             }
             Expression::UnaryExpression(expr) if Self::can_infer_unary_expression(expr) => {
                 if expr.operator == UnaryOperator::UnaryPlus {
-                    Some(expr.argument.clone_in_with_semantic_ids(self.allocator()))
+                    Some(self.clone_node(&expr.argument))
                 } else {
-                    Some(Expression::UnaryExpression(
-                        expr.clone_in_with_semantic_ids(self.allocator()),
-                    ))
+                    Some(Expression::UnaryExpression(self.clone_node(expr)))
                 }
             }
             Expression::ParenthesizedExpression(expr) => {

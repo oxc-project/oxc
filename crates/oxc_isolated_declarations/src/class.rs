@@ -141,8 +141,7 @@ impl<'a> IsolatedDeclarations<'a> {
 
         if property.accessibility.is_none_or(|a| !a.is_private()) {
             if property.type_annotation.is_some() {
-                type_annotation =
-                    property.type_annotation.clone_in_with_semantic_ids(self.allocator());
+                type_annotation = self.clone_node(&property.type_annotation);
             } else if let Some(expr) = property.value.as_ref() {
                 let ts_type = if property.readonly {
                     // Keep literal initializers without const assertions to match TS d.ts emit.
@@ -173,7 +172,7 @@ impl<'a> IsolatedDeclarations<'a> {
             property.span,
             property.r#type,
             [],
-            property.key.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&property.key),
             type_annotation,
             value,
             property.r#static,
@@ -210,12 +209,12 @@ impl<'a> IsolatedDeclarations<'a> {
         let value = Function::boxed(
             function.span,
             FunctionType::TSEmptyBodyFunctionExpression,
-            function.id.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&function.id),
             false,
             false,
             false,
-            function.type_parameters.clone_in_with_semantic_ids(self.allocator()),
-            function.this_param.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&function.type_parameters),
+            self.clone_node(&function.this_param),
             params,
             return_type,
             None,
@@ -227,7 +226,7 @@ impl<'a> IsolatedDeclarations<'a> {
             definition.span,
             definition.r#type,
             [],
-            definition.key.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&definition.key),
             value,
             definition.kind,
             definition.r#static,
@@ -285,7 +284,7 @@ impl<'a> IsolatedDeclarations<'a> {
                     method.span,
                     r#type,
                     [],
-                    method.key.clone_in_with_semantic_ids(self.allocator()),
+                    self.clone_node(&method.key),
                     None,
                     None,
                     method.r#static,
@@ -329,8 +328,8 @@ impl<'a> IsolatedDeclarations<'a> {
                 && param.type_annotation.is_none()
                 && let Some(ts_type) = self.infer_type_from_formal_parameter(param)
             {
-                let inferred_params = inferred_params
-                    .get_or_insert_with(|| params.clone_in_with_semantic_ids(self.allocator()));
+                let inferred_params =
+                    inferred_params.get_or_insert_with(|| self.clone_node(params));
                 inferred_params.items[index].type_annotation =
                     Some(TSTypeAnnotation::boxed(SPAN, ts_type, self));
             }
@@ -380,7 +379,7 @@ impl<'a> IsolatedDeclarations<'a> {
                         if emit_params {
                             annotation.clone_in(self.allocator())
                         } else {
-                            annotation.clone_in_with_semantic_ids(self.allocator())
+                            self.clone_node(annotation)
                         }
                     });
                     self.transform_formal_parameter_to_class_property(param, type_annotation)
@@ -555,8 +554,7 @@ impl<'a> IsolatedDeclarations<'a> {
                                     BindingPattern::new_binding_identifier(SPAN, "value", self),
                                 )
                             } else {
-                                let mut params =
-                                    params.clone_in_with_semantic_ids(self.allocator());
+                                let mut params = self.clone_node(params);
                                 let param = &mut params.items[0];
                                 if param.type_annotation.is_none() {
                                     param.type_annotation = accessor_annotations.iter().find_map(
@@ -637,7 +635,7 @@ impl<'a> IsolatedDeclarations<'a> {
                             rt
                         }
                         MethodDefinitionKind::Get if function.return_type.is_some() => {
-                            function.return_type.clone_in_with_semantic_ids(self.allocator())
+                            self.clone_node(&function.return_type)
                         }
                         MethodDefinitionKind::Get => {
                             let rt = accessor_annotations.iter().find_map(
@@ -699,10 +697,8 @@ impl<'a> IsolatedDeclarations<'a> {
                         if property.accessibility.is_some_and(TSAccessibility::is_private) {
                             None
                         } else {
-                            let annotation = property
-                                .type_annotation
-                                .clone_in_with_semantic_ids(self.allocator())
-                                .or_else(|| {
+                            let annotation =
+                                self.clone_node(&property.type_annotation).or_else(|| {
                                     property.value.as_ref().and_then(|value| {
                                         self.infer_type_from_expression(value)
                                             .map(|ty| TSTypeAnnotation::boxed(SPAN, ty, self))
@@ -719,7 +715,7 @@ impl<'a> IsolatedDeclarations<'a> {
                         property.span,
                         property.r#type,
                         [],
-                        property.key.clone_in_with_semantic_ids(self.allocator()),
+                        self.clone_node(&property.key),
                         type_annotation,
                         None,
                         property.r#static,
@@ -736,7 +732,7 @@ impl<'a> IsolatedDeclarations<'a> {
                         continue;
                     }
 
-                    element.clone_in_with_semantic_ids(self.allocator())
+                    self.clone_node(element)
                 }),
             }
         }
@@ -774,10 +770,10 @@ impl<'a> IsolatedDeclarations<'a> {
             decl.span,
             decl.r#type,
             [],
-            decl.id.clone_in_with_semantic_ids(self.allocator()),
-            decl.type_parameters.clone_in_with_semantic_ids(self.allocator()),
-            decl.heritage.clone_in_with_semantic_ids(self.allocator()),
-            decl.implements.clone_in_with_semantic_ids(self.allocator()),
+            self.clone_node(&decl.id),
+            self.clone_node(&decl.type_parameters),
+            self.clone_node(&decl.heritage),
+            self.clone_node(&decl.implements),
             body,
             decl.r#abstract,
             declare.unwrap_or_else(|| self.is_declare()),
