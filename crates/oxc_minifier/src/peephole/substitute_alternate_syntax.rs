@@ -1169,7 +1169,20 @@ impl<'a> PeepholeOptimizations {
     }
 
     // <https://github.com/swc-project/swc/blob/4e2dae558f60a9f5c6d2eac860743e6c0b2ec562/crates/swc_ecma_minifier/src/compress/pure/properties.rs>
+    #[inline]
     fn try_compress_property_key(key: &mut PropertyKey<'a>, ctx: &mut TraverseCtx<'a>) {
+        if matches!(
+            key,
+            PropertyKey::NumericLiteral(_)
+                | PropertyKey::StringLiteral(_)
+                | PropertyKey::StaticStringLiteral(_)
+        ) {
+            Self::compress_literal_property_key(key, ctx);
+        }
+    }
+
+    #[inline(never)]
+    fn compress_literal_property_key(key: &mut PropertyKey<'a>, ctx: &mut TraverseCtx<'a>) {
         match key {
             // `-2`, `-0`, `Infinity` and `NaN` are not valid literal keys, so they keep their brackets.
             PropertyKey::NumericLiteral(n) if n.value.is_finite() && n.value.is_sign_positive() => {
