@@ -2,7 +2,6 @@
 // To edit this generated file you have to edit `tasks/ast_tools/src/generators/get_id.rs`.
 
 #![expect(clippy::inline_always)]
-#![expect(clippy::match_same_arms)]
 use oxc_syntax::{
     label::LabelId, node::NodeId, reference::ReferenceId, scope::ScopeId, symbol::SymbolId,
 };

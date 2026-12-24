@@ -39,7 +39,6 @@ impl Generator for GetIdGenerator {
 
         let output = quote! {
             #![expect(clippy::inline_always)]
-            #![expect(clippy::match_same_arms)]
 
             use oxc_syntax::{label::LabelId, node::NodeId, reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
 
