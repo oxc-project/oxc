@@ -1325,9 +1325,9 @@ impl<'a> PeepholeOptimizations {
         }
         if func.id.as_ref().is_some_and(|id| ctx.scoping().symbol_is_unused(id.symbol_id()))
             && !ctx.scoping().scope_flags(func.scope_id()).contains_direct_eval()
+            && let Some(id) = func.id.take()
         {
-            func.id = None;
-            ctx.notice_change();
+            ctx.drop_binding_identifier(&id);
         }
     }
 
@@ -1343,9 +1343,9 @@ impl<'a> PeepholeOptimizations {
 
         if class.id.as_ref().is_some_and(|id| ctx.scoping().symbol_is_unused(id.symbol_id()))
             && !ctx.scoping().scope_flags(class.scope_id()).contains_direct_eval()
+            && let Some(id) = class.id.take()
         {
-            class.id = None;
-            ctx.notice_change();
+            ctx.drop_binding_identifier(&id);
         }
     }
 
@@ -1492,9 +1492,9 @@ impl<'a> PeepholeOptimizations {
             // targets the catch parameter. Removing the catch param changes semantics.
             && ctx.scoping().symbol_redeclarations(ident.symbol_id()).is_empty()
             && !Self::catch_body_has_same_name_var(&catch.body, ident.name)
+            && let Some(param) = catch.param.take()
         {
-            catch.param = None;
-            ctx.notice_change();
+            ctx.drop_catch_parameter(&param);
         }
     }
 

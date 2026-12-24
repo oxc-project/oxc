@@ -90,7 +90,10 @@ pub(crate) use crate::generated::traverse::Traverse;
 #[doc(hidden)]
 pub(crate) use crate::traverse_context::MinifierTraverseCtx as TraverseCtx;
 pub(crate) use crate::traverse_context::ReusableMinifierTraverseCtx as ReusableTraverseCtx;
-pub use crate::{compressor::Compressor, options::*};
+pub use crate::{
+    compressor::{Compressor, CompressorReturn},
+    options::*,
+};
 
 #[derive(Debug, Clone)]
 pub struct MinifierOptions {
@@ -175,9 +178,9 @@ impl<'a> Minifier {
                     treeshake: options.treeshake,
                     ..CompressOptions::dce()
                 };
-                compressor.dead_code_elimination_with_scoping(program, scoping, options)
+                compressor.dead_code_elimination_with_scoping(program, scoping, options).iterations
             } else {
-                compressor.build_with_scoping(program, scoping, options)
+                compressor.build_with_scoping(program, scoping, options).iterations
             };
             (Some(stats), iterations)
         });

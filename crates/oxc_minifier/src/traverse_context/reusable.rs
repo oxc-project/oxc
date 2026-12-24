@@ -28,6 +28,11 @@ impl<'a, State> ReusableTraverseCtx<'a, State> {
     pub fn state_mut(&mut self) -> &mut State {
         &mut self.0.state
     }
+
+    /// Unwrap to [`Scoping`], discarding the traversal state.
+    pub fn into_scoping(self) -> Scoping {
+        self.0.scoping.into_scoping()
+    }
 }
 
 // Internal methods

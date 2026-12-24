@@ -2,4 +2,30 @@ commit: 3b0ad9e9
 
 minifier_babel Summary:
 AST Parsed     : 1880/1880 (100.00%)
-Positive Passed: 1880/1880 (100.00%)
+Positive Passed: 1879/1880 (99.95%)
+semantic after compress Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/scope/dupl-bind-catch-var-nested/input.js
+Binding symbols mismatch:
+after transform: ScopeId(0): [SymbolId(2)]
+rebuilt        : ScopeId(0): [SymbolId(1)]
+Symbol catch var binding mismatch for "foo":
+after transform: SymbolId(0): None
+rebuilt        : SymbolId(0): Some(SymbolId(1))
+Symbol redeclarations mismatch for "foo":
+after transform: SymbolId(0): []
+rebuilt        : SymbolId(0): [Span { start: 15, end: 18 }, Span { start: 54, end: 57 }]
+Symbol flags mismatch for "foo":
+after transform: SymbolId(2): SymbolFlags(FunctionScopedVariable)
+rebuilt        : SymbolId(0): SymbolFlags(FunctionScopedVariable | CatchVariable)
+Symbol span mismatch for "foo":
+after transform: SymbolId(2): Span { start: 54, end: 57 }
+rebuilt        : SymbolId(0): Span { start: 15, end: 18 }
+Symbol scope ID mismatch for "foo":
+after transform: SymbolId(2): ScopeId(0)
+rebuilt        : SymbolId(0): ScopeId(2)
+Symbol catch var binding mismatch for "foo":
+after transform: SymbolId(2): None
+rebuilt        : SymbolId(0): Some(SymbolId(1))
+Symbol redeclarations mismatch for "foo":
+after transform: SymbolId(2): []
+rebuilt        : SymbolId(0): [Span { start: 15, end: 18 }, Span { start: 54, end: 57 }]
+

@@ -655,6 +655,18 @@ pub fn run_transformer_misc(files: &[MiscFile]) -> Vec<CoverageResult> {
 // ================================
 
 fn run_minifier(code: &str, source_type: SourceType) -> TestResult {
+    let mut driver = Driver {
+        compress: Some(CompressOptions::smallest()),
+        check_semantic_after_compress: true,
+        ..Driver::default()
+    };
+    driver.run(code, source_type);
+    let errors = driver.semantic_after_compress_errors;
+    if !errors.is_empty() {
+        let messages =
+            errors.into_iter().map(|e| e.message.to_string()).collect::<Vec<_>>().join("\n");
+        return TestResult::GenericError("semantic after compress", messages);
+    }
     Driver { compress: Some(CompressOptions::smallest()), codegen: true, ..Driver::default() }
         .idempotency("Compress", code, source_type)
 }

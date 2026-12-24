@@ -2,7 +2,7 @@ use std::{iter, ops::ControlFlow};
 
 use oxc_allocator::{ArenaBox, ArenaVec, BitSet, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
-use oxc_ast_visit::{VisitJs, walk_js};
+use oxc_ast_visit::{Visit, VisitJs, walk_js};
 use oxc_ecmascript::{
     BoundNames,
     constant_evaluation::{ConstantEvaluation, DetermineValueType, IsLiteralValue, ValueType},
@@ -1026,7 +1026,8 @@ impl<'a> PeepholeOptimizations {
                     let alternate = if body.len() == 1 {
                         body.remove(0)
                     } else {
-                        let scope_id = ctx.create_child_scope_of_current(ScopeFlags::empty());
+                        let scope_id =
+                            ctx.insert_scope_below_statements(&body, ScopeFlags::empty());
                         Statement::new_block_statement_with_scope_id(span, body, scope_id, ctx)
                     };
 
@@ -1038,6 +1039,7 @@ impl<'a> PeepholeOptimizations {
                             && !matches!(&block.body[0], Statement::IfStatement(_))
                             && !Self::statement_cares_about_scope(&block.body[0])
                         {
+                            ctx.remove_scope_above_statements(block.scope_id(), &block.body);
                             let new_stmt = block.body.remove(0);
                             ctx.replace_statement(&mut if_stmt.consequent, new_stmt);
                         }
@@ -1445,6 +1447,18 @@ impl<'a> PeepholeOptimizations {
                 _ => {}
             }
         }
+        // Merges above move expressions into the head, inside the loop's scope.
+        ctx.reparent_child_scopes(for_stmt.scope_id(), |collector| {
+            if let Some(init) = &for_stmt.init {
+                Visit::visit_for_statement_init(collector, init);
+            }
+            if let Some(test) = &for_stmt.test {
+                Visit::visit_expression(collector, test);
+            }
+            if let Some(update) = &for_stmt.update {
+                Visit::visit_expression(collector, update);
+            }
+        });
         result.push(Statement::ForStatement(for_stmt));
     }
 
@@ -1521,6 +1535,11 @@ impl<'a> PeepholeOptimizations {
                 _ => {}
             }
         }
+        // Merges above move expressions into the head, inside the loop's scope.
+        ctx.reparent_child_scopes(for_in_stmt.scope_id(), |collector| {
+            Visit::visit_for_statement_left(collector, &for_in_stmt.left);
+            Visit::visit_expression(collector, &for_in_stmt.right);
+        });
         result.push(Statement::ForInStatement(for_in_stmt));
     }
 
@@ -1549,6 +1568,11 @@ impl<'a> PeepholeOptimizations {
 
         // "var a; for (a of b) c" => "for (var a of b) c"
         Self::merge_prev_var_decl_into_for_left(&mut for_of_stmt.left, result, ctx);
+        // Merges above move expressions into the head, inside the loop's scope.
+        ctx.reparent_child_scopes(for_of_stmt.scope_id(), |collector| {
+            Visit::visit_for_statement_left(collector, &for_of_stmt.left);
+            Visit::visit_expression(collector, &for_of_stmt.right);
+        });
         result.push(Statement::ForOfStatement(for_of_stmt));
     }
 
@@ -1585,6 +1609,7 @@ impl<'a> PeepholeOptimizations {
         if keep_block {
             result.push(Statement::BlockStatement(block_stmt));
         } else {
+            ctx.remove_scope_above_statements(block_stmt.scope_id(), &block_stmt.body);
             result.append(&mut block_stmt.unbox().body);
             ctx.notice_change();
         }

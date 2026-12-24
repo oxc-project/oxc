@@ -718,8 +718,10 @@ impl<'a> DeclarationInliner<'a, '_> {
                 liveness.unregister_function_declaration(func.scope_id(), candidate.symbol_id);
             }
             func.r#type = FunctionType::FunctionExpression;
-            if !self.ctx.options().keep_names.function {
-                func.id = None;
+            if !self.ctx.options().keep_names.function
+                && let Some(id) = func.id.take()
+            {
+                self.ctx.drop_binding_identifier(&id);
             }
         }
         // When `keep_names.function` is enabled, the retained name keeps its original

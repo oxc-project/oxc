@@ -842,6 +842,20 @@ impl Scoping {
         });
     }
 
+    /// Remove every reference in `excluded` from the root unresolved references,
+    /// and drop names that are left with no references.
+    pub fn retain_root_unresolved_references_excluding(&mut self, excluded: &BitSet<'_>) {
+        if excluded.is_empty() {
+            return;
+        }
+        self.cell.with_dependent_mut(|_allocator, cell| {
+            cell.root_unresolved_references.retain(|_, reference_ids| {
+                reference_ids.retain(|id| !excluded.contains(id.index()));
+                !reference_ids.is_empty()
+            });
+        });
+    }
+
     /// Reserve additional capacity for symbols, references, and scopes.
     pub fn reserve(
         &mut self,
@@ -1174,6 +1188,19 @@ impl Scoping {
     pub fn remove_binding(&mut self, scope_id: ScopeId, name: Ident<'_>) {
         self.cell.with_dependent_mut(|_allocator, cell| {
             cell.bindings[scope_id].remove(name.as_str());
+        });
+    }
+
+    /// Remove the binding of `symbol_id` from its scope, if that scope still binds its name
+    /// to `symbol_id`.
+    pub fn remove_symbol_binding(&mut self, symbol_id: SymbolId) {
+        let scope_id = self.symbol_scope_id(symbol_id);
+        self.cell.with_dependent_mut(|_allocator, cell| {
+            let name = cell.symbol_names[symbol_id.index()];
+            let bindings = &mut cell.bindings[scope_id];
+            if bindings.get(name.as_str()) == Some(&symbol_id) {
+                bindings.remove(name.as_str());
+            }
         });
     }
 

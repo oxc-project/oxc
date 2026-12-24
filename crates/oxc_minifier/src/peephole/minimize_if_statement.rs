@@ -218,6 +218,9 @@ impl<'a> PeepholeOptimizations {
             && if2.alternate.is_some()
         {
             let scope_id = ctx.create_child_scope_of_current(ScopeFlags::empty());
+            ctx.reparent_child_scopes(scope_id, |collector| {
+                oxc_ast_visit::Visit::visit_statement(collector, &if_stmt.consequent);
+            });
             ctx.replace_statement_with(&mut if_stmt.consequent, |e, ctx| {
                 Statement::new_block_statement_with_scope_id(e.span(), [e], scope_id, ctx)
             });

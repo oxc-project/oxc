@@ -8,6 +8,15 @@ use crate::{
     state::{CompressionMode, MinifierState},
 };
 
+/// Result of [`Compressor::build_with_scoping`] and
+/// [`Compressor::dead_code_elimination_with_scoping`].
+pub struct CompressorReturn {
+    /// Semantic data kept in sync with the compressed program.
+    pub scoping: Scoping,
+    /// Number of peephole iterations after the first pass.
+    pub iterations: u8,
+}
+
 pub struct Compressor<'a> {
     allocator: &'a Allocator,
 }
@@ -24,7 +33,9 @@ impl<'a> Compressor<'a> {
         self.build_with_scoping(program, scoping, options);
     }
 
-    /// Returns total number of iterations ran.
+    /// Returns the [`Scoping`] kept in sync with the compressed `program`, so a
+    /// caller can keep using it instead of rebuilding semantic, and the number of
+    /// iterations ran.
     ///
     /// # Precondition
     ///
@@ -46,7 +57,7 @@ impl<'a> Compressor<'a> {
         program: &mut Program<'a>,
         scoping: Scoping,
         options: CompressOptions,
-    ) -> u8 {
+    ) -> CompressorReturn {
         let max_iterations = options.max_iterations;
         let state =
             MinifierState::new(program, options, CompressionMode::Full, &scoping, self.allocator);
@@ -57,17 +68,23 @@ impl<'a> Compressor<'a> {
             remove_unnecessary_use_strict: true,
         };
         Normalize::new(normalize_options).build(program, &mut ctx);
-        Self::run_in_loop(max_iterations, program, &mut ctx)
+        let iterations = Self::run_in_loop(max_iterations, program, &mut ctx);
+        CompressorReturn { scoping: ctx.into_scoping(), iterations }
     }
 
     /// Tree-shaking only: removes dead and unused code, but does not otherwise
     /// shrink the output like [`Self::build`]. Rolldown runs this on its own.
-    pub fn dead_code_elimination(self, program: &mut Program<'a>, options: CompressOptions) -> u8 {
+    pub fn dead_code_elimination(
+        self,
+        program: &mut Program<'a>,
+        options: CompressOptions,
+    ) -> CompressorReturn {
         let scoping = SemanticBuilder::new().build(program).semantic.into_scoping();
         self.dead_code_elimination_with_scoping(program, scoping, options)
     }
 
-    /// Returns total number of iterations ran.
+    /// Returns the [`Scoping`] kept in sync with the tree-shaken `program`, and
+    /// the number of iterations ran.
     ///
     /// # Precondition
     ///
@@ -78,7 +95,7 @@ impl<'a> Compressor<'a> {
         program: &mut Program<'a>,
         scoping: Scoping,
         options: CompressOptions,
-    ) -> u8 {
+    ) -> CompressorReturn {
         let max_iterations = options.max_iterations;
         let state = MinifierState::new(
             program,
@@ -94,7 +111,8 @@ impl<'a> Compressor<'a> {
             remove_unnecessary_use_strict: false,
         };
         Normalize::new(normalize_options).build(program, &mut ctx);
-        Self::run_in_loop(max_iterations, program, &mut ctx)
+        let iterations = Self::run_in_loop(max_iterations, program, &mut ctx);
+        CompressorReturn { scoping: ctx.into_scoping(), iterations }
     }
 
     /// Fixed-point iteration loop for peephole optimizations.
