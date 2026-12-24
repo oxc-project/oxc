@@ -116,6 +116,7 @@ use oxc_traverse::BoundIdentifier;
 use crate::{
     common::var_declarations::VarDeclarationsStore,
     context::TraverseCtx,
+    state::LoweredConstructorInits,
     utils::ast_builder::{
         create_assignment, create_class_constructor_with_params, create_super_call,
     },
@@ -157,6 +158,7 @@ impl<'a> ClassProperties<'a> {
         &mut self,
         body: &mut ClassBody<'a>,
         instance_inits: Vec<Expression<'a>>,
+        method_init_count: usize,
         constructor_index: Option<usize>,
         class_scope_id: ScopeId,
         has_super_class: bool,
@@ -238,12 +240,25 @@ impl<'a> ClassProperties<'a> {
                 );
             }
             InstanceInitsInsertLocation::ExistingConstructor(stmt_index) => {
+                let constructor = constructor.as_mut().unwrap();
+                let total_init_count = instance_inits.len();
                 self.insert_inits_into_constructor_as_statements(
-                    constructor.as_mut().unwrap(),
+                    constructor,
                     instance_inits,
                     stmt_index,
                     ctx,
                 );
+                if ctx.state.source_type.is_typescript()
+                    && constructor.params.items.iter().any(FormalParameter::has_modifier)
+                {
+                    ctx.state.record_lowered_constructor_inits(
+                        constructor.scope_id(),
+                        LoweredConstructorInits {
+                            after_method_inits: stmt_index + method_init_count,
+                            after_all_inits: stmt_index + total_init_count,
+                        },
+                    );
+                }
             }
             InstanceInitsInsertLocation::SuperFnInsideConstructor(super_binding) => {
                 self.create_super_function_inside_constructor(

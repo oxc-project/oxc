@@ -302,6 +302,7 @@ impl<'a> ClassProperties<'a> {
             instance_inits.push(self.create_class_private_method_init_spec(ctx));
         }
         self.push_instance_method_initializers(&mut instance_inits, ctx);
+        let method_init_count = instance_inits.len();
 
         let mut constructor_index = None;
         for (index, element) in body.body.iter_mut().enumerate() {
@@ -331,6 +332,7 @@ impl<'a> ClassProperties<'a> {
         self.insert_instance_initializers(
             body,
             instance_inits,
+            method_init_count,
             constructor_index,
             class_scope_id,
             has_super_class,

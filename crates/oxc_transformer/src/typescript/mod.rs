@@ -8,8 +8,11 @@ use oxc_syntax::scope::ScopeId;
 use oxc_traverse::{BoundIdentifier, Traverse};
 
 use crate::{
-    common::class_lowering::ClassLowering, context::TraverseCtx, decorator::DecoratorMode,
-    state::TransformState, utils::decorated_class::PrivateNames,
+    common::{class_lowering::ClassLowering, class_transform::ClassTransform},
+    context::TraverseCtx,
+    decorator::DecoratorMode,
+    state::TransformState,
+    utils::decorated_class::PrivateNames,
 };
 
 mod annotations;
@@ -19,6 +22,7 @@ mod r#enum;
 mod module;
 mod namespace;
 mod options;
+mod parameter_properties;
 mod rewrite_extensions;
 
 use annotations::TypeScriptAnnotations;
@@ -101,6 +105,16 @@ impl<'a> TypeScript<'a> {
     fn assigns_fields(&self, lowering: ClassLowering) -> bool {
         self.set_public_class_fields && !lowering.lowers_fields()
     }
+
+    /// Whether a class whose fields are lowered uses assignment semantics (`this.x = x`)
+    /// instead of define semantics (`_defineProperty(this, "x", x)`).
+    fn uses_set_for_lowered_fields(&self, class_transform: ClassTransform) -> bool {
+        self.set_public_class_fields
+            || matches!(
+                class_transform,
+                ClassTransform::ClassProperties { options, .. } if options.loose
+            )
+    }
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
@@ -164,6 +178,24 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
             // Erase type-only fields before class-properties lowers the rest.
             self.remove_uninitialized_class_fields(class, ctx);
             self.convert_decorated_declare_field_keys(class, lowering, ctx);
+            // Under define semantics at ES2022+, class-properties only lowers fields because of
+            // standard decorators. Declare parameter properties as uninitialized fields so
+            // class-properties lowers them before other fields, matching native ES2022 `tsc`.
+            if !class.declare
+                && !self.set_public_class_fields
+                && matches!(ctx.state.class_transform, ClassTransform::StandardDecorators { .. })
+            {
+                let start = self.parameter_properties.len();
+                Self::collect_parameter_properties(class, &mut self.parameter_properties);
+                if self.parameter_properties.len() > start {
+                    Self::add_parameter_property_fields(
+                        class,
+                        &self.parameter_properties[start..],
+                        ctx,
+                    );
+                    self.parameter_properties.truncate(start);
+                }
+            }
         } else if self.assigns_fields(lowering) {
             self.transform_class_fields(class, lowering, ctx);
         } else {
@@ -241,10 +273,13 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
     ) {
         self.annotations.enter_method_definition(def, ctx);
         // Convert parameter properties, unless `transform_class_fields` already did.
-        if def.kind.is_constructor()
-            && !self.assigns_fields(ctx.state.class_lowering_of(ctx.current_scope_id()))
-        {
-            Self::transform_class_constructor(def, ctx);
+        if def.kind.is_constructor() {
+            let lowering = ctx.state.class_lowering_of(ctx.current_scope_id());
+            if lowering.lowers_fields() {
+                self.transform_lowered_class_constructor(def, ctx);
+            } else if !self.assigns_fields(lowering) {
+                Self::transform_class_constructor(def, ctx);
+            }
         }
     }
 
