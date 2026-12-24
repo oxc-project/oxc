@@ -1,0 +1,77 @@
+# Release sizes from Seabed (https://github.com/oxc-project/seabed). Builds `oxlint` and `oxfmt` for Linux x86_64
+# with the same profile and features as `release_apps.yml`, but natively with cargo instead of `cross`, and uploads
+# the sizes of both binaries and of oxlint's NAPI addon. Seabed compares each PR with its base and comments.
+
+name: Size
+
+permissions: {}
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize]
+    paths:
+      - "crates/**"
+      - "apps/oxlint/**/*.rs"
+      - "apps/oxlint/Cargo.toml"
+      - "apps/oxfmt/**/*.rs"
+      - "apps/oxfmt/Cargo.toml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/config.toml"
+      - ".github/workflows/size.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "crates/**"
+      - "apps/oxlint/**/*.rs"
+      - "apps/oxlint/Cargo.toml"
+      - "apps/oxfmt/**/*.rs"
+      - "apps/oxfmt/Cargo.toml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/config.toml"
+      - ".github/workflows/size.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  size:
+    name: Size
+    if: github.repository == 'oxc-project/oxc'
+    # Fork PRs too: they get no OIDC token, so the Seabed action saves their sizes as an artifact that Seabed reads
+    # from GitHub, and reports them without ever using them as a baseline.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # Authenticates the Seabed upload.
+    env:
+      TARGET_CC: clang # for mimalloc, as in `release_apps.yml`
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+
+      - uses: oxc-project/setup-rust@3d6fb132fbe7cdcb66bf8ec193911c2945369d12 # v1.0.17
+        with:
+          cache-key: size
+          save-cache: ${{ github.ref_name == 'main' }}
+
+      # Same commands as the `Build Rust binary` steps in `release_apps.yml`. Building oxlint also builds its cdylib
+      # with the same features as `build-napi-release` (`--release --features allocator`): the `.node` addon on npm.
+      - name: Build oxlint
+        run: cargo build --release -p oxlint --features allocator
+
+      - name: Build oxfmt
+        run: cargo build --release -p oxfmt --no-default-features --features allocator
+
+      - name: Measure with Seabed
+        uses: oxc-project/seabed/actions/size@e5cf7b2bdb10e717f4cffdea0cbfbd07fd138fa8
+        with:
+          files: |
+            oxlint=target/release/oxlint
+            oxlint-napi=target/release/liboxlint.so
+            oxfmt=target/release/oxfmt
