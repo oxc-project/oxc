@@ -1,5 +1,6 @@
 use std::ops::Deref;
 
+use memchr::memchr_iter;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
@@ -178,7 +179,7 @@ impl Rule for MaxLinesPerFunction {
             code.lines().filter(|&line| !line.trim().is_empty()).count()
         } else {
             // Intentionally counting newline bytes instead of using .lines() for performance (see PR 11242)
-            let newlines = code.bytes().filter(|ch| *ch == b'\n').count();
+            let newlines = memchr_iter(b'\n', code.as_bytes()).count();
             if code.ends_with('\n') { newlines } else { newlines + 1 }
         };
 
@@ -405,6 +406,7 @@ fn test() {
 }",
             Some(serde_json::json!([{ "max": 7, "skipComments": true, "skipBlankLines": true }])),
         ),
+        ("const bar = () => {\r\n  return 1;\r\n}", Some(serde_json::json!([3]))),
     ];
 
     let repeat_60 = format!("() => {{{}}}", "foo\n".repeat(60));
@@ -637,6 +639,7 @@ fn test() {
 }",
             Some(serde_json::json!([{ "max": 6, "skipComments": true, "skipBlankLines": true }])),
         ),
+        ("const bar = () => {\r\n  return 'Ċ 上 ਊ 🐊';\r\n}", Some(serde_json::json!([2]))),
     ];
 
     Tester::new(MaxLinesPerFunction::NAME, MaxLinesPerFunction::PLUGIN, pass, fail)
