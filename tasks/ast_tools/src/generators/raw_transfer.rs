@@ -611,13 +611,13 @@ fn generate_struct(
 
         if struct_def.name() == "Comment" {
             let id = pos_offset_shift(struct_def.field_by_name("node_id").offset_64(), 2);
-            let [placement, newlines, content] = ["placement", "newlines", "content"]
+            let [placement, content] = ["placement", "content"]
                 .map(|name| pos_offset(struct_def.field_by_name(name).offset_64()));
             write_it!(
                 assignments_str,
                 "
                 if (!LINTER && commentMetadata) commentMetadata.push(
-                    ~int32[{id}], uint8[{placement}], uint8[{newlines}], uint8[{content}]
+                    ~int32[{id}], uint8[{placement}], uint8[{content}]
                 );
             "
             );

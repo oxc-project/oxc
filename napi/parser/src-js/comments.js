@@ -1,12 +1,10 @@
 // Discriminants of CommentPlacement and CommentContent in oxc_ast.
 const PLACEMENTS = ["leading", "trailing", "dangling"];
-const PURE = 4,
-  NO_SIDE_EFFECTS = 6,
-  COVERAGE_IGNORE_FILE = 12;
+const COVERAGE_IGNORE_FILE = 12;
 
 /**
  * Replace temporary Rust node IDs with their comment groups. Both transfer paths
- * supply four integers per source comment, excluding the synthetic hashbang.
+ * supply three integers per source comment, excluding the synthetic hashbang.
  * @param {object} program
  * @param {object[]} comments
  * @param {number[]} metadata
@@ -16,7 +14,7 @@ export function attachComments(program, comments, metadata, range) {
   // Only index IDs that own comments. Some ESTree nodes carry two IDs until
   // this point because a Rust wrapper and its child serialize as a single node.
   const owners = new Map();
-  for (let i = 0; i < metadata.length; i += 4) owners.set(metadata[i], null);
+  for (let i = 0; i < metadata.length; i += 3) owners.set(metadata[i], null);
   const dangling = new Set();
   const stack = [program];
   while (stack.length !== 0) {
@@ -57,10 +55,10 @@ export function attachComments(program, comments, metadata, range) {
   }
 
   // Attach in source order, including when several IDs resolve to the same node.
-  const offset = comments.length - metadata.length / 4;
-  for (let i = 0; i < metadata.length; i += 4) {
+  const offset = comments.length - metadata.length / 3;
+  for (let i = 0; i < metadata.length; i += 3) {
     const id = metadata[i];
-    const content = metadata[i + 3];
+    const content = metadata[i + 2];
     const owner = owners.get(id);
     const node = content === COVERAGE_IGNORE_FILE ? program : (owner ?? program);
     const slot =
@@ -68,20 +66,10 @@ export function attachComments(program, comments, metadata, range) {
         ? "leading"
         : !owner || dangling.has(id)
           ? "dangling"
-          : content === PURE || content === NO_SIDE_EFFECTS
-            ? "annotation"
-            : PLACEMENTS[metadata[i + 1]];
-    const group = (node.comment ??= { leading: [], trailing: [], dangling: [], annotation: [] });
-    const { type, value, start, end } = comments[offset + i / 4];
-    const newlines = metadata[i + 2];
-    const comment = {
-      type,
-      value,
-      start,
-      end,
-      precededByNewline: (newlines & 1) !== 0,
-      followedByNewline: (newlines & 2) !== 0,
-    };
+          : PLACEMENTS[metadata[i + 1]];
+    const group = (node.comment ??= { leading: [], trailing: [], dangling: [] });
+    const { type, value, start, end } = comments[offset + i / 3];
+    const comment = { type, value, start, end };
     if (range) comment.range = [start, end];
     group[slot].push(comment);
   }

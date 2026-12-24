@@ -1051,20 +1051,35 @@ describe("experimentalComments", () => {
           start: 10,
           end: 15,
           range: [10, 15],
-          precededByNewline: true,
-          followedByNewline: true,
         },
       ]);
       expect(declaration.comment?.trailing[0].value).toBe(" tail");
       const { id, init } = declaration.declarations[0];
       expect(id.comment).toBeNull();
-      expect(init?.comment?.annotation[0].value).toBe(" #__PURE__ ");
+      expect(init?.comment).toEqual({
+        leading: [expect.objectContaining({ type: "Block", value: " #__PURE__ " })],
+        trailing: [],
+        dangling: [],
+      });
       expect(init?.type === "CallExpression" && init.arguments[0].comment?.dangling[0].value).toBe(
         "inside",
       );
       expect(parseSync("x.js", source, options).program).toEqual(plain.program);
     },
   );
+
+  it.each([false, true])("keeps annotations in source order (rawTransfer=%s)", (rawTransfer) => {
+    const { program } = parseSync(
+      "x.js",
+      "const x = /* before */ /*#__PURE__*/ /* after */ f(); /*#__NO_SIDE_EFFECTS__*/ function g() {}",
+      { experimentalComments: true, rawTransfer },
+    );
+    const declaration = program.body[0] as VariableDeclaration;
+    expect(
+      declaration.declarations[0].init?.comment?.leading.map((comment) => comment.value),
+    ).toEqual([" before ", "#__PURE__", " after "]);
+    expect(program.body[1].comment?.leading[0].value).toBe("#__NO_SIDE_EFFECTS__");
+  });
 
   it.each(["x.js", "x.ts"])("agrees across transfers for %s", (filename) => {
     for (const range of [false, true]) {

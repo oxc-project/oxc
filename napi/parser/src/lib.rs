@@ -224,7 +224,6 @@ fn parse_with_return(
                 [
                     comment.node_id.get().map_or(u32::MAX, |id| id.raw().get()),
                     comment.placement as u32,
-                    u32::from(comment.newlines.bits()),
                     comment.content as u32,
                 ]
             })

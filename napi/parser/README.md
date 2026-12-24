@@ -34,7 +34,8 @@ Any deviation would be considered a bug.
 
 Pass `experimentalComments: true` to `parse` or `parseSync` to keep comments on their owning
 nodes. Both JSON and eager raw transfer support this option. Each node has a `comment` field
-containing either `null` or four arrays named `leading`, `trailing`, `dangling`, and `annotation`.
+containing either `null` or three arrays named `leading`, `trailing`, and `dangling`. Annotations such
+as `/* @__PURE__ */` appear in `leading` on the node they apply to.
 For example, `parseSync("x.js", "f(/*inside*/)", { experimentalComments: true })` puts the
 block comment in `program.body[0].expression.comment.dangling`.
 

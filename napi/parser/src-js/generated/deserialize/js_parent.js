@@ -5054,12 +5054,7 @@ const deserializeWith = (
         end,
       };
     commentMetadata
-      && commentMetadata.push(
-        ~int32[(pos >> 2) + 3],
-        uint8[pos + 16],
-        uint8[pos + 19],
-        uint8[pos + 20],
-      );
+      && commentMetadata.push(~int32[(pos >> 2) + 3], uint8[pos + 16], uint8[pos + 20]);
     return node;
   },
   deserializeModuleKind = (pos) => {
