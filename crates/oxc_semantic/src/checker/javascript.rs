@@ -166,6 +166,47 @@ pub fn check_duplicate_class_elements(ctx: &SemanticBuilder<'_>) {
     });
 }
 
+/// Every name which [`check_identifier`], [`check_binding_identifier`], or
+/// [`check_identifier_reference`] can report. A name handled there must be listed here too.
+const RESTRICTED_NAMES: [&str; 12] = [
+    "arguments",
+    "await",
+    "eval",
+    "implements",
+    "interface",
+    "let",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "static",
+    "yield",
+];
+
+/// Bit `len` of entry `byte` is set if a restricted name of length `len` starts with `byte`.
+static RESTRICTED_NAME_LENGTHS: [u32; 256] = {
+    let mut table = [0; 256];
+    let mut i = 0;
+    while i < RESTRICTED_NAMES.len() {
+        let name = RESTRICTED_NAMES[i].as_bytes();
+        table[name[0] as usize] |= 1 << name.len();
+        i += 1;
+    }
+    table
+};
+
+/// Returns `false` if `name` is certainly not one of [`RESTRICTED_NAMES`].
+///
+/// Lets callers skip the out-of-line checks for almost all identifiers.
+#[inline]
+pub fn may_be_restricted_name(name: &str) -> bool {
+    // Wrapping the length can only add false positives, for names of 32 bytes or more.
+    name.as_bytes().first().is_some_and(|&first| {
+        (RESTRICTED_NAME_LENGTHS[first as usize] >> (name.len() & 31)) & 1 != 0
+    })
+}
+
+/// Names matched here must also be listed in [`RESTRICTED_NAMES`].
 pub fn check_identifier(name: &str, span: Span, ctx: &SemanticBuilder<'_>) {
     match name {
         "await" => {
@@ -242,6 +283,7 @@ fn unexpected_identifier_assign_context(
     }
 }
 
+/// Names matched here must also be listed in [`RESTRICTED_NAMES`].
 pub fn check_binding_identifier(ident: &BindingIdentifier, ctx: &SemanticBuilder<'_>) {
     // `.d.ts` files do not generate runtime bindings, so TypeScript permits `eval` and
     // `arguments` as binding identifiers even when the declaration file is a module.
@@ -313,6 +355,7 @@ pub fn check_binding_identifier(ident: &BindingIdentifier, ctx: &SemanticBuilder
     }
 }
 
+/// Names matched here must also be listed in [`RESTRICTED_NAMES`].
 pub fn check_identifier_reference(ident: &IdentifierReference, ctx: &SemanticBuilder<'_>) {
     // `.d.ts` files are allowed to use `eval` and `arguments` as identifier references
     if ctx.source_type.is_typescript_definition() {
