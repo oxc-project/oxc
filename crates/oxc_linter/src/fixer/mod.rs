@@ -188,7 +188,8 @@ impl<'c, 'a: 'c> RuleFixer<'c, 'a> {
     fn insert_text_at(&self, index: u32, text: Cow<'static, str>) -> RuleFix {
         let fix = Fix::new(text, Span::empty(index));
         let content = self.possibly_truncate_snippet(&fix.content);
-        let message = self.auto_message.then(|| Cow::Owned(format!("Insert `{content}`")));
+        let message =
+            self.auto_message.then(|| Cow::Owned(["Insert `", content.as_ref(), "`"].concat()));
         self.new_fix(CompositeFix::Single(fix), message)
     }
 
@@ -234,9 +235,9 @@ impl<'c, 'a: 'c> RuleFixer<'c, 'a> {
 
 fn format_replace_message(target_text: &str, replacement_text: &str) -> String {
     if replacement_text.is_empty() {
-        format!("Remove `{target_text}`.")
+        ["Remove `", target_text, "`."].concat()
     } else {
-        format!("Replace `{target_text}` with `{replacement_text}`.")
+        ["Replace `", target_text, "` with `", replacement_text, "`."].concat()
     }
 }
 
@@ -908,5 +909,11 @@ mod test {
     #[test]
     fn format_replace_message_for_empty_replacement() {
         assert_eq!(format_replace_message(r#"{""}"#, ""), r#"Remove `{""}`."#);
+    }
+
+    #[test]
+    fn format_replace_message_for_non_ascii_text() {
+        assert_eq!(format_replace_message("'é'", "`日本🎉`"), "Replace `'é'` with ``日本🎉``.");
+        assert_eq!(format_replace_message("'é'", ""), "Remove `'é'`.");
     }
 }
