@@ -1,5 +1,6 @@
 use oxc_allocator::{ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_semantic::{Reference, SymbolFlags};
 use oxc_span::{GetSpan, SPAN, Span};
@@ -10,17 +11,22 @@ use oxc_syntax::{
     scope::{ScopeFlags, ScopeId},
     symbol::SymbolId,
 };
-use oxc_traverse::Traverse;
+use oxc_traverse::{BoundIdentifier, Traverse};
 
+use super::EraseReferences;
 use crate::{TypeScriptOptions, context::TraverseCtx, state::TransformState};
 
 pub struct TypeScriptAnnotations<'a> {
     // Options
     only_remove_type_imports: bool,
 
+    /// Embedded enums with references that might survive inlining.
+    erased_enums: Vec<BoundIdentifier<'a>>,
+
     /// Assignments to be added to the constructor body
     assignments: Vec<Assignment<'a>>,
     has_super_call: bool,
+    removed_ambient_export: bool,
 
     has_jsx_element: bool,
     has_jsx_fragment: bool,
@@ -45,7 +51,9 @@ impl TypeScriptAnnotations<'_> {
         Self {
             only_remove_type_imports: options.only_remove_type_imports,
             has_super_call: false,
+            removed_ambient_export: false,
             assignments: vec![],
+            erased_enums: vec![],
             has_jsx_element: false,
             has_jsx_fragment: false,
             jsx_element_import_name,
@@ -56,8 +64,13 @@ impl TypeScriptAnnotations<'_> {
 
 impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
     fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
+        // Inlining needs the original enum symbol. Rebind remaining reads before pruning imports.
+        for binding in &self.erased_enums {
+            Self::rebind_enum_references(binding, ctx);
+        }
+
         let mut no_modules_remaining = true;
-        let mut some_modules_deleted = false;
+        let mut some_modules_deleted = self.removed_ambient_export;
 
         program.body.retain_mut(|stmt| {
             let need_retain = match stmt {
@@ -94,7 +107,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
                     !decl.is_typescript_syntax()
                         && !matches!(
                             &decl.declaration,
-                            ExportDefaultDeclarationKind::Identifier(ident) if Self::is_refers_to_type(ident, ctx)
+                            ExportDefaultDeclarationKind::Identifier(ident) if Self::remove_type_only_export(ident, ctx)
                         )
                 }
                 Statement::ImportDeclaration(decl) => {
@@ -220,7 +233,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
         func.this_param = None;
     }
 
-    fn enter_class(&mut self, class: &mut Class<'a>, _ctx: &mut TraverseCtx<'a>) {
+    fn enter_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
         // Remove TypeScript annotations from class declarations
         // Note: declare flag is preserved for exit_statements to handle declaration removal
         class.type_parameters = None;
@@ -231,30 +244,41 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
         class.r#abstract = false;
 
         // Remove type only members
-        class.body.body.retain(|elem| match elem {
-            ClassElement::MethodDefinition(method) => {
-                matches!(method.r#type, MethodDefinitionType::MethodDefinition)
-                    && !method.value.is_typescript_syntax()
+        class.body.body.retain(|elem| {
+            let keep = match elem {
+                ClassElement::MethodDefinition(method) => {
+                    matches!(method.r#type, MethodDefinitionType::MethodDefinition)
+                        && !method.value.is_typescript_syntax()
+                }
+                ClassElement::PropertyDefinition(prop) => {
+                    matches!(prop.r#type, PropertyDefinitionType::PropertyDefinition)
+                }
+                ClassElement::AccessorProperty(prop) => {
+                    matches!(prop.r#type, AccessorPropertyType::AccessorProperty)
+                }
+                ClassElement::TSIndexSignature(_) => false,
+                ClassElement::StaticBlock(_) => true,
+            };
+            if !keep {
+                EraseReferences(ctx.scoping_mut()).visit_class_element(elem);
             }
-            ClassElement::PropertyDefinition(prop) => {
-                matches!(prop.r#type, PropertyDefinitionType::PropertyDefinition)
-            }
-            ClassElement::AccessorProperty(prop) => {
-                matches!(prop.r#type, AccessorPropertyType::AccessorProperty)
-            }
-            ClassElement::TSIndexSignature(_) => false,
-            ClassElement::StaticBlock(_) => true,
+            keep
         });
     }
 
-    fn exit_class(&mut self, class: &mut Class<'a>, _: &mut TraverseCtx<'a>) {
+    fn exit_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
         // Remove `declare` properties from the class body, other ts-only properties have been removed in `enter_class`.
         // The reason that removing `declare` properties here because the legacy-decorator plugin needs to transform
         // `declare` field in the `exit_class` phase, so we have to ensure this step is run after the legacy-decorator plugin.
-        class
-            .body
-            .body
-            .retain(|elem| !matches!(elem, ClassElement::PropertyDefinition(prop) if prop.declare));
+        class.body.body.retain(|elem| {
+            if let ClassElement::PropertyDefinition(prop) = elem
+                && prop.declare
+            {
+                EraseReferences(ctx.scoping_mut()).visit_property_definition(prop);
+                return false;
+            }
+            true
+        });
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -389,8 +413,19 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
     ) {
         // Remove TS-only statements early to avoid traversing their children
         stmts.retain(|stmt| match stmt {
+            // Imports may precede this export, so discard its reads before pruning imports.
+            Statement::ExportDeclaration(export) if export.declaration.declare() => {
+                EraseReferences(ctx.scoping_mut()).visit_declaration(&export.declaration);
+                self.removed_ambient_export = true;
+                false
+            }
             match_declaration!(Statement) => {
-                self.should_keep_declaration(stmt.to_declaration(), ctx)
+                let decl = stmt.to_declaration();
+                let keep = Self::should_keep_declaration(decl, ctx);
+                if !keep {
+                    EraseReferences(ctx.scoping_mut()).visit_declaration(decl);
+                }
+                keep
             }
             _ => true,
         });
@@ -453,30 +488,30 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
             }
         }
 
-        Self::replace_with_empty_block_if_ts(&mut stmt.consequent, ctx.current_scope_id(), ctx);
+        self.replace_with_empty_block_if_ts(&mut stmt.consequent, ctx.current_scope_id(), ctx);
 
-        if stmt.alternate.as_ref().is_some_and(Statement::is_typescript_syntax) {
-            stmt.alternate = None;
+        if let Some(alternate) = stmt.alternate.take_if(|stmt| stmt.is_typescript_syntax()) {
+            self.remove_embedded_enum(&alternate, ctx);
         }
     }
 
     fn enter_for_statement(&mut self, stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
         let scope_id = stmt.scope_id();
-        Self::replace_for_statement_body_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
+        self.replace_for_statement_body_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
     }
 
     fn enter_for_in_statement(&mut self, stmt: &mut ForInStatement<'a>, ctx: &mut TraverseCtx<'a>) {
         let scope_id = stmt.scope_id();
-        Self::replace_for_statement_body_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
+        self.replace_for_statement_body_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
     }
 
     fn enter_for_of_statement(&mut self, stmt: &mut ForOfStatement<'a>, ctx: &mut TraverseCtx<'a>) {
         let scope_id = stmt.scope_id();
-        Self::replace_for_statement_body_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
+        self.replace_for_statement_body_with_empty_block_if_ts(&mut stmt.body, scope_id, ctx);
     }
 
     fn enter_while_statement(&mut self, stmt: &mut WhileStatement<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::replace_with_empty_block_if_ts(&mut stmt.body, ctx.current_scope_id(), ctx);
+        self.replace_with_empty_block_if_ts(&mut stmt.body, ctx.current_scope_id(), ctx);
     }
 
     fn enter_do_while_statement(
@@ -484,7 +519,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
         stmt: &mut DoWhileStatement<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::replace_with_empty_block_if_ts(&mut stmt.body, ctx.current_scope_id(), ctx);
+        self.replace_with_empty_block_if_ts(&mut stmt.body, ctx.current_scope_id(), ctx);
     }
 
     fn enter_tagged_template_expression(
@@ -522,7 +557,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
 
 impl<'a> TypeScriptAnnotations<'a> {
     #[inline]
-    fn should_keep_declaration(&self, decl: &Declaration<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn should_keep_declaration(decl: &Declaration<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
         match decl {
             // Remove type aliases, interfaces, global declarations, and external modules.
             Declaration::TSTypeAliasDeclaration(_)
@@ -549,19 +584,12 @@ impl<'a> TypeScriptAnnotations<'a> {
             }
             // Remove `declare enum`
             Declaration::TSEnumDeclaration(enum_decl) => !enum_decl.declare,
-            // Remove unused import-equals (used ones are transformed by module transform)
-            Declaration::TSImportEqualsDeclaration(import_equals) => {
-                let keep = import_equals.import_kind.is_value()
-                    && (self.only_remove_type_imports
-                        || !ctx
-                            .scoping()
-                            .get_resolved_references(import_equals.id.symbol_id())
-                            .all(Reference::is_type));
-                if !keep {
-                    let scope_id = ctx.current_scope_id();
-                    ctx.scoping_mut().remove_binding(scope_id, import_equals.id.name);
+            Declaration::TSImportEqualsDeclaration(import) => {
+                if import.import_kind.is_type() {
+                    Self::remove_binding(&import.id, ctx);
+                    return false;
                 }
-                keep
+                true
             }
         }
     }
@@ -574,7 +602,7 @@ impl<'a> TypeScriptAnnotations<'a> {
         }
     }
 
-    fn remove_binding(ident: &BindingIdentifier<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn remove_binding(ident: &BindingIdentifier<'a>, ctx: &mut TraverseCtx<'a>) {
         let symbol_id = ident.symbol_id();
         let flags = ctx.scoping().symbol_flags(symbol_id);
         if (flags - SymbolFlags::Import - SymbolFlags::TypeImport).is_value() {
@@ -603,25 +631,78 @@ impl<'a> TypeScriptAnnotations<'a> {
     }
 
     fn replace_for_statement_body_with_empty_block_if_ts(
+        &mut self,
         body: &mut Statement<'a>,
         parent_scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::replace_with_empty_block_if_ts(body, parent_scope_id, ctx);
+        self.replace_with_empty_block_if_ts(body, parent_scope_id, ctx);
     }
 
     fn replace_with_empty_block_if_ts(
+        &mut self,
         stmt: &mut Statement<'a>,
         parent_scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) {
         if stmt.is_typescript_syntax() {
+            self.remove_embedded_enum(stmt, ctx);
             let scope_id = ctx.create_child_scope(parent_scope_id, ScopeFlags::empty());
             *stmt = Statement::new_block_statement_with_scope_id(stmt.span(), [], scope_id, ctx);
         }
     }
 
-    fn has_value_reference(&self, id: &BindingIdentifier<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    #[cold]
+    fn remove_embedded_enum(&mut self, stmt: &Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Statement::TSEnumDeclaration(decl) = stmt else { return };
+        EraseReferences(ctx.scoping_mut()).visit_ts_enum_body(&decl.body);
+
+        let id = &decl.id;
+        let symbol_id = id.symbol_id();
+        let scoping = ctx.scoping_mut();
+        if !scoping.symbol_redeclarations(symbol_id).is_empty() {
+            // Redeclaration records predate any lowering of an earlier enum to a JS variable.
+            let flags = scoping.symbol_flags(symbol_id);
+            scoping.remove_symbol_declaration(symbol_id, id.span);
+            if !flags.is_enum() {
+                *scoping.symbol_flags_mut(symbol_id) = flags;
+            }
+            return;
+        }
+
+        scoping.remove_binding(scoping.symbol_scope_id(symbol_id), id.name);
+        if !scoping.symbol_is_unused(symbol_id) {
+            self.erased_enums.push(BoundIdentifier::from_binding_ident(id));
+        }
+    }
+
+    #[cold]
+    fn rebind_enum_references(binding: &BoundIdentifier<'a>, ctx: &mut TraverseCtx<'a>) {
+        let BoundIdentifier { name, symbol_id } = *binding;
+        let scoping = ctx.scoping();
+        let scope_id = scoping.symbol_scope_id(symbol_id);
+        let outer = scoping.scope_ancestors(scope_id).find_map(|scope| {
+            scoping.get_binding(scope, name).filter(|&id| scoping.symbol_flags(id).is_value())
+        });
+        while let Some(&id) = ctx.scoping().get_resolved_reference_ids(symbol_id).first() {
+            if let Some(outer) = outer {
+                ctx.rebind_reference(id, name, outer);
+            } else {
+                let scoping = ctx.scoping_mut();
+                scoping.delete_resolved_reference(symbol_id, id);
+                let reference = scoping.get_reference_mut(id);
+                *reference =
+                    Reference::new(reference.node_id(), reference.scope_id(), reference.flags());
+                scoping.add_root_unresolved_reference(name, id);
+            }
+        }
+    }
+
+    pub(super) fn has_value_reference(
+        &self,
+        id: &BindingIdentifier<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
         let symbol_id = id.symbol_id();
 
         // `import T from 'mod'; const T = 1;` The T has a value redeclaration
@@ -639,22 +720,33 @@ impl<'a> TypeScriptAnnotations<'a> {
         self.is_jsx_imports(&id.name)
     }
 
-    fn can_retain_export_specifier(specifier: &ExportSpecifier<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn can_retain_export_specifier(
+        specifier: &ExportSpecifier<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
         if specifier.export_kind.is_type() {
             return false;
         }
-        !matches!(&specifier.local, ModuleExportName::IdentifierReference(ident) if Self::is_refers_to_type(ident, ctx))
+        !matches!(&specifier.local, ModuleExportName::IdentifierReference(ident) if Self::remove_type_only_export(ident, ctx))
     }
 
-    fn is_refers_to_type(ident: &IdentifierReference<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn remove_type_only_export(ident: &IdentifierReference<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
         let reference = scoping.get_reference(ident.reference_id());
 
-        reference.symbol_id().is_some_and(|symbol_id| {
-            reference.is_type()
-                || scoping.symbol_flags(symbol_id).is_ambient()
-                    && scoping.symbol_redeclarations(symbol_id).iter().all(|r| r.flags.is_ambient())
-        })
+        let Some(symbol_id) = reference.symbol_id() else { return false };
+        if reference.is_type() {
+            return true;
+        }
+        if scoping.symbol_flags(symbol_id).is_ambient()
+            && scoping.symbol_redeclarations(symbol_id).iter().all(|r| r.flags.is_ambient())
+        {
+            // This export disappears, so its read must not be rebound as a global.
+            *ctx.scoping_mut().get_reference_mut(ident.reference_id()).flags_mut() =
+                ReferenceFlags::Type;
+            return true;
+        }
+        false
     }
 }
 

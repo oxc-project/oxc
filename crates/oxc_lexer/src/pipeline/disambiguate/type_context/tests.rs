@@ -116,6 +116,11 @@ fn gt_run_in_type_context_always_splits(cpu: DynCpu) {
     ] {
         gt_run_split(code, cpu);
     }
+    // The batch of 4096 bytes ends inside the number, after the keywords which make this a type.
+    for run_start in 4096..4096 + "1.5".len() {
+        let head = "class X extends a<b<1.5";
+        gt_run_split(&format!("{}{head}>> {{}}", " ".repeat(run_start - head.len())), cpu);
+    }
 }
 
 #[test_cpus]
@@ -316,6 +321,10 @@ fn gt_run_head_context_covers_heritage_members_and_spreads(cpu: DynCpu) {
         "type T = { a(): [...T1, ...T2]\n  <const T1 extends A<B>, const T2 extends A<B>>(x: T1): T2 }",
         "export const f: {\n  <T2 extends ReadonlyArray<unknown>>(that: T2): <T1 extends ReadonlyArray<unknown>>(self: T1) => [...T1, ...T2]\n  <const T1 extends ReadonlyArray<unknown>, const T2 extends ReadonlyArray<unknown>>(self: T1, that: T2): [...T1, ...T2]\n} = dual(2, x);",
         "let a: T[]\n<A<B<C>>>(y);",
+        // In a list that starts `<T extends`, whatever follows the run.
+        "interface I { <T extends A = A, U extends string = B<C, D<S>>\n>(p: U): T }",
+        "interface I { get<T extends A, U = B<C, D<S>>\n>(p: U): T }",
+        "type F = <T extends A<B>, U = B<C<D>>\n>(x: T) => U;",
     ] {
         gt_run_split(code, cpu);
     }

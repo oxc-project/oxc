@@ -1,0 +1,102 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!-- Markup lays out as Prettier's HTML printer lays out a .html file, not as prettier-plugin-astro's own printer -->
+<p>a: <br /> b</p>
+<h1>
+{x}</h1>
+<div>
+  <span>
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <b>bbbbbbbbbbbbbbbbbbbbbbbb</b>c.</span>
+  d
+</div>
+<textarea>
+</textarea>
+<title>  a   b  </title>
+<iframe>  a   b  </iframe>
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+<!-- Markup lays out as Prettier's HTML printer lays out a .html file, not as prettier-plugin-astro's own printer -->
+<p>
+  a: <br />
+  b
+</p>
+<h1>
+  {x}
+</h1>
+<div>
+  <span>
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    <b>bbbbbbbbbbbbbbbbbbbbbbbb</b>c.</span
+  >
+  d
+</div>
+<textarea></textarea>
+<title>a b</title>
+<iframe> a b </iframe>
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+<!-- Markup lays out as Prettier's HTML printer lays out a .html file, not as prettier-plugin-astro's own printer -->
+<p>
+  a: <br />
+  b
+</p>
+<h1>
+  {x}
+</h1>
+<div>
+  <span> aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <b>bbbbbbbbbbbbbbbbbbbbbbbb</b>c.</span>
+  d
+</div>
+<textarea></textarea>
+<title>a b</title>
+<iframe> a b </iframe>
+
+---------------------------------------------
+{ astroCompressHTML: "none", printWidth: 80 }
+---------------------------------------------
+<!-- Markup lays out as Prettier's HTML printer lays out a .html file, not as prettier-plugin-astro's own printer -->
+<p>
+  a: <br />
+  b
+</p>
+<h1>
+  {x}
+</h1>
+<div>
+  <span>
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    <b>bbbbbbbbbbbbbbbbbbbbbbbb</b>c.</span
+  >
+  d
+</div>
+<textarea></textarea>
+<title>a b</title>
+<iframe> a b </iframe>
+
+----------------------------------------------
+{ astroCompressHTML: "none", printWidth: 100 }
+----------------------------------------------
+<!-- Markup lays out as Prettier's HTML printer lays out a .html file, not as prettier-plugin-astro's own printer -->
+<p>
+  a: <br />
+  b
+</p>
+<h1>
+  {x}
+</h1>
+<div>
+  <span> aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <b>bbbbbbbbbbbbbbbbbbbbbbbb</b>c.</span>
+  d
+</div>
+<textarea></textarea>
+<title>a b</title>
+<iframe> a b </iframe>
+
+===================== End =====================

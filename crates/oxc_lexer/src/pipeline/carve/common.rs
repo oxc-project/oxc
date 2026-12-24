@@ -6,27 +6,33 @@ use crate::pipeline::{
     bitmap::{Bitmap, Bitmaps},
     bytes::{hex_digit, is_ls_ps_tail},
     disambiguate::DisambiguateState,
-    find::find,
+    find::{ByteSet, NEWLINES, find, find_set, len_before32, len_before64},
     kinds::Kinds,
     lanes::Lanes,
     lex::Lex,
-    scan::{TemplateEnd, scan_quoted, scan_regex, scan_tmpl_text},
+    scan::{STRING_BYTES, TemplateEnd, scan_quoted, scan_regex, scan_tmpl_text},
     source::Source,
 };
 
 use super::comments::{lex_block_comment, lex_line_comment};
 
-/// Ordered for speed, pairing `'` with `/` and `<` with `>` (see `any_of` in `find/avx2.rs`).
-pub(super) const OPENER_BYTES: [u8; 6] = [b'"', b'`', b'\'', b'/', b'<', b'>'];
+/// What carving stops at outside template substitutions.
+pub(super) const OPENER_BYTES: ByteSet<6> = ByteSet::new([b'"', b'`', b'\'', b'/', b'<', b'>']);
 
-/// Ordered for speed, pairing `'` with `/` and `<` with `>` (see `any_of` in `find/avx2.rs`).
-pub(super) const OPENER8_BYTES: [u8; 8] = [b'"', b'`', b'\'', b'/', b'{', b'}', b'<', b'>'];
+/// [`OPENER_BYTES`] with the braces, which are counted inside a template substitution.
+pub(super) const OPENER8_BYTES: ByteSet<8> =
+    ByteSet::new([b'"', b'`', b'\'', b'/', b'{', b'}', b'<', b'>']);
 
 /// [`OPENER_BYTES`] without the closing angle bracket, which only scripts need.
-pub(super) const OPENER_MODULE_BYTES: [u8; 5] = [b'"', b'`', b'\'', b'/', b'<'];
+pub(super) const OPENER_MODULE_BYTES: ByteSet<5> = ByteSet::new([b'"', b'`', b'\'', b'/', b'<']);
 
 /// [`OPENER8_BYTES`] without the closing angle bracket, which only scripts need.
-pub(super) const OPENER8_MODULE_BYTES: [u8; 7] = [b'"', b'`', b'\'', b'/', b'{', b'}', b'<'];
+pub(super) const OPENER8_MODULE_BYTES: ByteSet<7> =
+    ByteSet::new([b'"', b'`', b'\'', b'/', b'{', b'}', b'<']);
+
+/// What carving stops at in a template substitution, in a source without HTML-like comments.
+pub(super) const BRACE_OPENER_BYTES: ByteSet<6> =
+    ByteSet::new([b'"', b'`', b'\'', b'/', b'{', b'}']);
 
 /// Kind the token at s and fold s + 1..end into it.
 #[cpu_multiversion]
@@ -58,6 +64,32 @@ pub(super) fn lex_string(
     lanes: &mut Lanes,
     cpu: impl Cpu,
 ) -> usize {
+    // Nearly every string has a body of at most 32 bytes, without an escape or a line terminator.
+    let window = src.window::<32>(s + 1);
+    let len = len_before32(window, &STRING_BYTES, [c], cpu);
+    let e = s + 1 + len;
+    // The padding is zero, so there is no quote past the end of the source.
+    if src[e] == c {
+        kinds.set(s, TokenKind::String);
+        token_start.clear_short(s + 1, e, cpu);
+        lanes.push_short_string(window, len, cpu);
+        return e + 1;
+    }
+    lex_any_string(src, token_start, kinds, s, c, lanes, cpu)
+}
+
+/// [`lex_string`] for a string of any length, with escapes, line terminators or no closing quote.
+#[cpu_multiversion]
+#[inline(never)]
+fn lex_any_string(
+    src: Source,
+    token_start: Bitmap,
+    kinds: Kinds,
+    s: usize,
+    c: u8,
+    lanes: &mut Lanes,
+    cpu: impl Cpu,
+) -> usize {
     let mut saw_nl = false;
     let e = scan_quoted(src, s + 1, c, &mut saw_nl, cpu);
     if saw_nl {
@@ -76,6 +108,32 @@ pub(super) fn lex_string(
 #[cpu_multiversion]
 #[inline(always)]
 pub(super) fn lex_jsx_attribute_string(
+    src: Source,
+    token_start: Bitmap,
+    kinds: Kinds,
+    s: usize,
+    c: u8,
+    lanes: &mut Lanes,
+    cpu: impl Cpu,
+) -> usize {
+    // Most have a body of less than 64 bytes, but lists of class names are often over 32.
+    let window = src.window::<64>(s + 1);
+    let len = len_before64(window, &const { ByteSet::new([]) }, [c], cpu);
+    // The padding is zero, so there is no quote past the end of the source.
+    if len < window.len() {
+        let e = s + 1 + len;
+        kinds.set(s, TokenKind::String);
+        token_start.clear_short(s + 1, e, cpu);
+        lanes.push_short_string(window, len, cpu);
+        return e + 1;
+    }
+    lex_any_jsx_attribute_string(src, token_start, kinds, s, c, lanes, cpu)
+}
+
+/// [`lex_jsx_attribute_string`] for a string of any length or without a closing quote.
+#[cpu_multiversion]
+#[inline(never)]
+fn lex_any_jsx_attribute_string(
     src: Source,
     token_start: Bitmap,
     kinds: Kinds,
@@ -117,13 +175,70 @@ fn mark_string(
     (end, be)
 }
 
+/// [`lex_template_segment`], and then the short substitutions after it, each with its segment.
+#[cpu_multiversion]
+#[inline(always)]
+pub(super) fn lex_template_segments(
+    src: Source,
+    token_start: Bitmap,
+    kinds: Kinds,
+    s: usize,
+    head_kind: TokenKind,
+    flat_kind: TokenKind,
+    lanes: &mut Lanes,
+    cpu: impl Cpu,
+) -> (usize, bool) {
+    let (mut end, mut opened) =
+        lex_template_segment(src, token_start, kinds, s, head_kind, flat_kind, lanes, cpu);
+    while opened {
+        let brace = end + len_before32(src.window(end), &OPENER8_BYTES, [], cpu);
+        if src[brace] != b'}' {
+            break;
+        }
+        let (middle, tail) = (TokenKind::TemplateMiddle, TokenKind::TemplateTail);
+        (end, opened) =
+            lex_template_segment(src, token_start, kinds, brace, middle, tail, lanes, cpu);
+    }
+    (end, opened)
+}
+
 /// Lex the template text segment starting at `s` (a backtick or a
 /// substitution-closing `}`): `head_kind` if it ends in `${`, `flat_kind` if
 /// it closes or runs to EOF. Returns `(resume index, substitution opened)`;
 /// the caller pushes its own nesting frame.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn lex_template_segment(
+fn lex_template_segment(
+    src: Source,
+    token_start: Bitmap,
+    kinds: Kinds,
+    s: usize,
+    head_kind: TokenKind,
+    flat_kind: TokenKind,
+    lanes: &mut Lanes,
+    cpu: impl Cpu,
+) -> (usize, bool) {
+    // Most segments have less than 64 bytes, without an escape or a carriage return.
+    let window = src.window::<64>(s + 1);
+    let len = len_before64(window, &TEMPLATE_STOP_BYTES, [], cpu);
+    // A dollar sign at the end of the window needs the byte after it.
+    let (stop, after) = if len < 63 { (window[len], window[len + 1]) } else { (0, 0) };
+    // The padding is zero, so neither is past the end of the source.
+    let opens_substitution = stop == b'$' && after == b'{';
+    if opens_substitution || stop == b'`' {
+        kinds.set(s, if opens_substitution { head_kind } else { flat_kind });
+        let end = s + 2 + len + usize::from(opens_substitution);
+        token_start.clear_short(s + 1, end - 1, cpu);
+        lanes.push_short_template(window, len, cpu);
+        return (end, opens_substitution);
+    }
+    lex_any_template_segment(src, token_start, kinds, s, head_kind, flat_kind, lanes, cpu)
+}
+
+/// [`lex_template_segment`] for a segment of any length, with escapes, carriage returns or no end.
+#[cpu_multiversion]
+#[inline(never)]
+fn lex_any_template_segment(
     src: Source,
     token_start: Bitmap,
     kinds: Kinds,
@@ -143,6 +258,9 @@ pub(super) fn lex_template_segment(
     lanes.push_template(src.padded(), s + 1, end - ended_by.delimiter_len(), cpu);
     (end, opens_substitution)
 }
+
+/// What ends a template segment, or needs a closer look.
+const TEMPLATE_STOP_BYTES: ByteSet<4> = ByteSet::new([b'`', b'\\', b'$', b'\r']);
 
 /// The template substitutions open at the carve position, innermost last, with their open braces.
 #[derive(Default)]
@@ -171,7 +289,7 @@ impl Substitutions {
     ) -> usize {
         let (head, flat) = (TokenKind::TemplateHead, TokenKind::TemplateNoSub);
         let (end, opened) =
-            lex_template_segment(src, token_start, kinds, s, head, flat, lanes, cpu);
+            lex_template_segments(src, token_start, kinds, s, head, flat, lanes, cpu);
         if opened {
             self.0.push(0);
         }
@@ -203,7 +321,7 @@ impl Substitutions {
         self.0.pop();
         let (middle, tail) = (TokenKind::TemplateMiddle, TokenKind::TemplateTail);
         let (end, opened) =
-            lex_template_segment(src, token_start, kinds, s, middle, tail, lanes, cpu);
+            lex_template_segments(src, token_start, kinds, s, middle, tail, lanes, cpu);
         if opened {
             self.0.push(0);
         }
@@ -321,7 +439,7 @@ pub(super) fn skip_unicode_brace_escape(src: Source, s: usize, cpu: impl Cpu) ->
 #[inline]
 pub(super) fn find_line_terminator(src: Source, mut i: usize, cpu: impl Cpu) -> usize {
     loop {
-        let p = find(src, i, [b'\n', b'\r', 0xE2], cpu);
+        let p = find_set(src, i, &NEWLINES, [0xE2], cpu);
         if p >= src.len() {
             return src.len();
         }

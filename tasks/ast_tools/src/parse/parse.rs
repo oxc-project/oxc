@@ -281,6 +281,7 @@ impl<'c> Parser<'c> {
             "Str" => primitive("Str"),
             "JSStr" => primitive("JSStr"),
             "Ident" => primitive("Ident"),
+            "NodeIdCounter" => primitive("NodeIdCounter"),
             // TODO: Remove the need for this by adding
             // `#[cfg_attr(target_pointer_width = "64", repr(align(8)))]` to all AST types
             "PointerAlign" => primitive("PointerAlign"),

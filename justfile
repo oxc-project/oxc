@@ -103,17 +103,13 @@ benchmark:
 
 # Build parser, transform, or minify with profile-guided optimization (or use `all`)
 pgo *args:
-  pnpm node tasks/pgo/pgo.mjs {{args}}
+  pnpm node tasks/pgo/pgo.ts {{args}}
 
 # Run benchmarks for a single component
 benchmark-one *args:
   cargo benchmark --bench {{args}} --no-default-features --features {{ if args == "linter" { "linter" } else { "compiler" } }}
 
 # ==================== TESTING & CONFORMANCE ====================
-
-# Compare React Compiler fixture behavior before and after compilation
-sprout *args:
-  node tasks/sprout/src/runner.ts {{args}}
 
 # Run all conformance tests
 coverage:
@@ -122,7 +118,7 @@ coverage:
 
 # Run Test262, Babel and TypeScript conformance suite
 conformance *args='':
-  cargo coverage -- {{args}}
+  cargo coverage {{args}}
 
 # Test ESTree
 test-estree *args='':
@@ -153,7 +149,7 @@ ast:
 
 # `oxc_lexer` has 3 implementations:
 #
-# - AVX2, on x86_64 with `avx2` + `bmi2` + `popcnt`
+# - AVX2, on x86_64 with `avx2` + `bmi1` + `bmi2` + `lzcnt` + `popcnt`
 # - Neon, on aarch64 (every aarch64 target with `std` enables `neon`)
 # - Generic, everywhere else
 #
@@ -378,7 +374,7 @@ website path:
 
 # Generate linter schema json for `npm/oxlint/configuration_schema.json`
 linter-schema-json:
-  cargo run -p website_linter schema-json > npm/oxlint/configuration_schema.json
+  cargo run -p website_linter schema-json
 
 # Generate linter config TypeScript types for `apps/oxlint/src-js/package/config.generated.ts`
 linter-config-ts:
@@ -386,7 +382,7 @@ linter-config-ts:
 
 # Generate formatter schema json for `npm/oxfmt/configuration_schema.json`
 formatter-schema-json:
-  cargo run -p website_formatter schema-json > npm/oxfmt/configuration_schema.json
+  cargo run -p website_formatter schema-json
 
 # Generate formatter config TypeScript types for `apps/oxfmt/src-js/config.generated.ts`
 formatter-config-ts:

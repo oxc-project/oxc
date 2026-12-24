@@ -1,6 +1,6 @@
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
-    constant_evaluation::{ConstantEvaluation, DetermineValueType, ValueType},
+    constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType, ValueType},
     side_effects::MayHaveSideEffects,
 };
 use oxc_span::GetSpan;
@@ -29,6 +29,25 @@ impl<'a> PeepholeOptimizations {
         let op = logical_expr.operator;
         debug_assert!(matches!(op, LogicalOperator::And | LogicalOperator::Or));
 
+        // A boolean left operand always produces itself when combined with the
+        // identity Boolean literal on the right: `x && true` or `x || false`.
+        if logical_expr.left.value_type(ctx).is_boolean()
+            && matches!(
+                logical_expr.right.evaluate_value(ctx),
+                Some(ConstantValue::Boolean(value)) if value == op.is_and()
+            )
+            && !logical_expr.right.may_have_side_effects(ctx)
+        {
+            ctx.drop_expression(&logical_expr.right);
+            ctx.replace_expression_with(expr, |e, _ctx| {
+                let Expression::LogicalExpression(e) = e else {
+                    unreachable!();
+                };
+                e.unbox().left
+            });
+            return;
+        }
+
         if let Some(lval) = logical_expr.left.evaluate_value_to_boolean(ctx) {
             // (TRUE || x) => TRUE (also, (3 || x) => 3)
             // (FALSE && x) => FALSE
@@ -41,16 +60,10 @@ impl<'a> PeepholeOptimizations {
                 // breaks ESM `import { X } from "<cjs-pkg>"` consumers.
                 // Restores the bailout removed by the #8618 refactor; the
                 // original lived at #4878.
-                if !lval && op.is_and() && is_cjs_module_exports_hint(&logical_expr.right) {
+                if op.is_and() && is_cjs_module_exports_hint(&logical_expr.right) {
                     return;
                 }
-                ctx.drop_expression(&logical_expr.right);
-                ctx.replace_expression_with(expr, |e, _ctx| {
-                    let Expression::LogicalExpression(e) = e else {
-                        unreachable!();
-                    };
-                    e.unbox().left
-                });
+                ctx.replace_expression_with(expr, Self::take_logical_left);
                 return;
             }
             ctx.replace_expression_with(expr, Self::unfold_right_from_logical_expression);
@@ -62,13 +75,7 @@ impl<'a> PeepholeOptimizations {
         {
             // `a || false || b` => `a || b`
             // `a && true && b` => `a && b`
-            ctx.drop_expression(&left_child.right);
-            ctx.replace_expression_with(&mut logical_expr.left, |e, _ctx| {
-                let Expression::LogicalExpression(e) = e else {
-                    unreachable!();
-                };
-                e.unbox().left
-            });
+            ctx.replace_expression_with(&mut logical_expr.left, Self::take_logical_left);
         }
     }
 
@@ -78,9 +85,20 @@ impl<'a> PeepholeOptimizations {
             return;
         };
         debug_assert_eq!(logical_expr.operator, LogicalOperator::Coalesce);
-        let left = &logical_expr.left;
-        let left_val = left.value_type(ctx);
-        match left_val {
+        // In `a ?? b ?? c`, reaching `c` requires `b` to evaluate to null or undefined.
+        let (operand, is_chain) = match &logical_expr.left {
+            Expression::LogicalExpression(inner) if inner.operator.is_coalesce() => {
+                (&inner.right, true)
+            }
+            left => (left, false),
+        };
+        match operand.value_type(ctx) {
+            ValueType::Null | ValueType::Undefined if is_chain => {
+                // `a ?? null ?? c` => `a ?? c`
+                if !operand.may_have_side_effects(ctx) {
+                    ctx.replace_expression_with(&mut logical_expr.left, Self::take_logical_left);
+                }
+            }
             ValueType::Null | ValueType::Undefined => {
                 ctx.replace_expression_with(expr, Self::unfold_right_from_logical_expression);
             }

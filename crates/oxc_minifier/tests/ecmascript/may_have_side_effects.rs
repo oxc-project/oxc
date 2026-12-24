@@ -11,7 +11,7 @@ use oxc_ecmascript::{
         MayHaveSideEffects, MayHaveSideEffectsContext, PropertyReadSideEffects, is_pure_function,
     },
 };
-use oxc_parser::Source;
+use oxc_parser::{ParseOptions, Source};
 use oxc_span::SourceType;
 
 struct Ctx {
@@ -116,8 +116,28 @@ fn test_with_target(source_text: &str, target: &str, expected: bool) {
 
 #[track_caller]
 fn test_with_ctx(source_text: &str, ctx: &Ctx, expected: bool) {
+    test_with_ctx_and_parse_options(source_text, ctx, ParseOptions::default(), expected);
+}
+
+/// Like [`test_with_ctx`], with both `preserve_parens: true` and `false` (as Rolldown uses).
+#[track_caller]
+fn test_with_ctx_with_and_without_parens(source_text: &str, ctx: &Ctx, expected: bool) {
+    for preserve_parens in [true, false] {
+        let options = ParseOptions { preserve_parens, ..ParseOptions::default() };
+        test_with_ctx_and_parse_options(source_text, ctx, options, expected);
+    }
+}
+
+#[track_caller]
+fn test_with_ctx_and_parse_options(
+    source_text: &str,
+    ctx: &Ctx,
+    options: ParseOptions,
+    expected: bool,
+) {
     let allocator = Allocator::default();
-    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
+    let ret =
+        Source::from_str(source_text, SourceType::mjs(), &allocator).parse_with_options(options);
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
@@ -953,8 +973,96 @@ fn test_known_global_property_reads() {
     test("Object.keys", false);
     test("Object.create", false);
     test("Object.assign", false);
+    test("Object.hasOwn", false);
+    test("Object.groupBy", false);
     test("Object.prototype", false);
     test("Object.unknownProp", true);
+
+    // Array properties
+    test("Array.isArray", false);
+    test("Array.from", false);
+    test("Array.fromAsync", false);
+    test("Array.of", false);
+    test("Array.prototype", false);
+    test("Array['isArray']", false);
+    test("(Array).isArray", false);
+    test("Array.unknownProp", true);
+
+    // String, Number, Function, RegExp, Date, Promise, Map, Set, etc.
+    test("String.fromCharCode", false);
+    test("String.fromCodePoint", false);
+    test("String.raw", false);
+    test("String.prototype", false);
+    test("String.unknownProp", true);
+
+    test("Number.isFinite", false);
+    test("Number.isInteger", false);
+    test("Number.isNaN", false);
+    test("Number.isSafeInteger", false);
+    test("Number.parseFloat", false);
+    test("Number.parseInt", false);
+    test("Number.prototype", false);
+
+    test("Boolean.prototype", false);
+    test("Function.prototype", false);
+    test("Function.caller", true);
+    test("Function.arguments", true);
+    test("Array.caller", true);
+    test("Array.arguments", true);
+
+    test("RegExp.escape", false);
+    test("RegExp.prototype", false);
+    test("RegExp.input", true);
+    test("RegExp.$1", true);
+
+    test("Date.now", false);
+    test("Date.parse", false);
+    test("Date.UTC", false);
+    test("Date.prototype", false);
+
+    test("Map.groupBy", false);
+    test("Map.prototype", false);
+    test("Set.prototype", false);
+    test("WeakMap.prototype", false);
+    test("WeakSet.prototype", false);
+
+    test("Promise.all", false);
+    test("Promise.allSettled", false);
+    test("Promise.any", false);
+    test("Promise.race", false);
+    test("Promise.reject", false);
+    test("Promise.resolve", false);
+    test("Promise.try", false);
+    test("Promise.withResolvers", false);
+    test("Promise.prototype", false);
+
+    test("BigInt.asIntN", false);
+    test("BigInt.asUintN", false);
+    test("BigInt.prototype", false);
+
+    test("Error.isError", false);
+    test("Error.prototype", false);
+    test("TypeError.prototype", false);
+    test("AggregateError.prototype", false);
+
+    test("ArrayBuffer.isView", false);
+    test("ArrayBuffer.prototype", false);
+    test("DataView.prototype", false);
+    test("Uint8Array.from", false);
+    test("Uint8Array.of", false);
+    test("Uint8Array.BYTES_PER_ELEMENT", false);
+    test("Uint8Array.fromBase64", false);
+    test("Uint8Array.prototype", false);
+    test("BigInt64Array.from", false);
+    test("BigInt64Array.prototype", false);
+
+    test("Proxy.revocable", false);
+    test("Proxy.prototype", true);
+    test("Intl.DateTimeFormat", false);
+    test("URL.canParse", false);
+    test("URL.parse", false);
+    test("URL.prototype", false);
+    test_with_global_variables("URLSearchParams.prototype", &["URLSearchParams"], false);
 
     // Reflect properties
     test("Reflect.apply", false);
@@ -964,11 +1072,16 @@ fn test_known_global_property_reads() {
     // Symbol properties
     test("Symbol.iterator", false);
     test("Symbol.asyncIterator", false);
+    test("Symbol.for", false);
+    test("Symbol.keyFor", false);
+    test("Symbol.prototype", false);
     test("Symbol.unknownProp", true);
 
     // JSON properties
     test("JSON.parse", false);
     test("JSON.stringify", false);
+    test("JSON.rawJSON", false);
+    test("JSON.isRawJSON", false);
     test("JSON.unknownProp", true);
 
     // console needs to be explicitly in the global set
@@ -981,23 +1094,160 @@ fn test_known_global_property_reads() {
 #[test]
 fn test_known_global_property_deep() {
     // 3-level chains on Object.prototype
+    test("Object.prototype.constructor", false);
     test("Object.prototype.hasOwnProperty", false);
     test("Object.prototype.isPrototypeOf", false);
     test("Object.prototype.toString", false);
     test("Object.prototype.valueOf", false);
     test("Object.prototype.propertyIsEnumerable", false);
+    test("Object.prototype.__proto__", true);
     test("Object.prototype.unknownProp", true);
 
-    // Non-Object 3-level chains are not supported
+    // 3-level chains on Array.prototype (including computed and parenthesized forms)
+    test("Array.prototype.indexOf", false);
+    test("Array.prototype.includes", false);
+    test("Array.prototype.push", false);
+    test("Array.prototype.slice", false);
+    test("Array.prototype.toSorted", false);
+    test("Array.prototype.length", false);
+    test("Array.prototype.hasOwnProperty", false);
+    test("Array.prototype['indexOf']", false);
+    test("Array['prototype'].indexOf", false);
+    test("Array['prototype']['indexOf']", false);
+    test("Array[`prototype`].includes", false);
+    test("(Array.prototype).indexOf", false);
+    test("(Array).prototype.indexOf", false);
+    test("Array.prototype.unknownProp", true);
+
+    // Other standard built-in prototypes
+    test("String.prototype.slice", false);
+    test("String.prototype.replaceAll", false);
+    test("String.prototype.length", false);
+    test("String.prototype.unknownProp", true);
+    test("Number.prototype.toFixed", false);
+    test("Boolean.prototype.valueOf", false);
+    test("Function.prototype.call", false);
+    test("Function.prototype.apply", false);
+    test("Function.prototype.bind", false);
+    test("Function.prototype.toString", false);
+    test("RegExp.prototype.test", false);
+    test("RegExp.prototype.exec", false);
+    test("Date.prototype.getTime", false);
+    test("Date.prototype.toISOString", false);
+    test("Map.prototype.get", false);
+    test("Map.prototype.set", false);
+    test("Set.prototype.add", false);
+    test("Set.prototype.has", false);
+    test("Set.prototype.union", false);
+    test("WeakMap.prototype.get", false);
+    test("WeakSet.prototype.has", false);
+    test("Promise.prototype.then", false);
+    test("Promise.prototype.catch", false);
+    test("Promise.prototype.finally", false);
+    test("Symbol.prototype.toString", false);
+    test("BigInt.prototype.toString", false);
+    test("Error.prototype.toString", false);
+    test("Error.prototype.message", false);
+    test("TypeError.prototype.name", false);
+    test("ArrayBuffer.prototype.slice", false);
+    test("DataView.prototype.getInt32", false);
+    test("Uint8Array.prototype.subarray", false);
+    test("Uint8Array.prototype.toBase64", false);
+    test("Int32Array.prototype.slice", false);
+    test("URL.prototype.toJSON", false);
+    test_with_global_variables("URLSearchParams.prototype.get", &["URLSearchParams"], false);
+
+    // Brand-checked / throwing or accessor prototype properties must still have side effects
+    test("Function.prototype.caller", true);
+    test("Function.prototype.arguments", true);
+    test("Map.prototype.size", true);
+    test("Set.prototype.size", true);
+    test("Symbol.prototype.description", true);
+    test("ArrayBuffer.prototype.byteLength", true);
+    test("ArrayBuffer.prototype.detached", true);
+    test("DataView.prototype.buffer", true);
+    test("DataView.prototype.byteLength", true);
+    test("DataView.prototype.byteOffset", true);
+    test("Uint8Array.prototype.length", true);
+    test("Uint8Array.prototype.buffer", true);
+    test("Uint8Array.prototype.byteLength", true);
+    test("Uint8Array.prototype.byteOffset", true);
+    test("RegExp.prototype.source", true);
+    test("RegExp.prototype.flags", true);
+    test("Error.prototype.stack", true);
+    test("URL.prototype.href", true);
+    test_with_global_variables("URLSearchParams.prototype.size", &["URLSearchParams"], true);
+
+    // Non-prototype 3-level chains and shadowed globals still have side effects
     test("Math.PI.toString", true);
-    test("Array.prototype.push", true);
+    test_with_global_variables("Array.isArray", &[], true);
+    test_with_global_variables("Array.prototype.indexOf", &[], true);
+}
+
+#[test]
+fn test_known_globals_through_global_this() {
+    let test = |source_text, expected| {
+        test_with_ctx_with_and_without_parens(source_text, &Ctx::default(), expected);
+    };
+
+    test("globalThis.Array", false);
+    test("globalThis.document", false);
+    test("globalThis.undefined", false);
+    test("globalThis?.Array", false);
+    test("globalThis['Array']", false);
+    test("globalThis[`Array`]", false);
+    test("(globalThis).Array", false);
+    test("globalThis.globalThis.Array", false);
+    test("globalThis['globalThis'][`globalThis`].Array", false);
+
+    test("globalThis.Math.PI", false);
+    test("globalThis['Math']['PI']", false);
+    test("(globalThis.Math).PI", false);
+    test("globalThis.globalThis.Math.PI", false);
+    test("globalThis.Object.prototype.hasOwnProperty", false);
+    test("globalThis[`Object`]['prototype'].hasOwnProperty", false);
+    test("globalThis.globalThis.Object.prototype.hasOwnProperty", false);
+
+    // Unknown properties may be getters
+    test("globalThis.customThing", true);
+    test("globalThis.customThing.Array", true);
+    test("globalThis.globalThis.customThing", true);
+    test("globalThis.Math.unknownProp", true);
+    test("globalThis.Object.prototype.__proto__", true);
+    test("globalThis[Array]", true);
+    test("globalThis[`${Array}`]", true);
+    test("foo.Array", true);
+    test("foo.globalThis.Array", true);
+    test("Math.globalThis.Array", true);
+
+    // Only reads are covered
+    test("globalThis.Array = 1", true);
+    test("globalThis.Array++", true);
+    test("delete globalThis.Array", true);
+    test("globalThis.Array()", true);
+    test("new globalThis.Array()", true);
+
+    // A shadowed `globalThis` is an ordinary object
+    test_with_global_variables("globalThis.Array", &["Array"], true);
+    test_with_global_variables("globalThis.globalThis.Array", &["Array"], true);
+    test_with_global_variables("globalThis.Math.PI", &["Math"], true);
+    test_with_global_variables("globalThis.Object.prototype.toString", &["Object"], true);
+    // A local with the same name does not shadow the property of `globalThis`
+    test_with_global_variables("globalThis.Math.PI", &["globalThis"], false);
 }
 
 // `[ValueProperties]: PURE` in <https://github.com/rollup/rollup/blob/master/src/ast/nodes/shared/knownGlobals.ts>
 #[test]
 fn test_new_expressions() {
     test("new AggregateError", true);
+    test("new AggregateError([])", false);
+    test("new AggregateError('errors')", false);
+    test("new AggregateError(new Date())", true);
     test("new DataView", true);
+    test("new DataView(new ArrayBuffer(8))", false);
+    test("new DataView(new ArrayBuffer(-1))", true);
+    test("new DataView(new Set())", true);
+    test_with_global_variables("new DataView(new ArrayBuffer(8))", &["DataView"], true);
     test("new Symbol", true);
     test("new Set", false);
     test("new Map", false);
@@ -1065,6 +1315,8 @@ fn test_new_expressions() {
     test("new Date('2024')", false);
     test("new Date(x)", true); // unknown -> could be Symbol or BigInt
     test("new Date(0n)", true); // ToNumber(BigInt) throws
+    test("new Date(2025, 1n)", true);
+    test("new Date(2025, 1, 2)", false);
 
     // --- ArrayBuffer: ToIndex -> ToNumber, Symbol and BigInt throw ---
     test("new ArrayBuffer()", false);
@@ -1076,6 +1328,9 @@ fn test_new_expressions() {
     // --- TypedArray with args ---
     // TypedArray: 0 args safe; with object arg calls @@iterator, BigInt arg throws in ToNumber
     test("new Uint8Array(16)", false); // numeric arg = length, safe
+    test("new Int8Array(-1)", true);
+    test("new Int8Array('-1')", true);
+    test("new Int8Array(0n)", true);
     test("new Int8Array(x)", true); // unknown value type
     test("new Float64Array({})", true); // object -> @@iterator may throw
     test("new Float64Array({[Symbol.iterator]() {}})", true); // custom iterator -> side effect
@@ -1094,10 +1349,13 @@ fn test_new_expressions() {
     test("new Error(x)", true); // unknown -> could be Symbol
     test("new TypeError(x)", true); // unknown -> could be Symbol
     test("new Error({})", false); // ToPrimitive returns string, safe
+    test("new Error('msg', {get cause() { throw 1 }})", true);
 
-    // Collection constructors iterate their argument via Symbol.iterator,
-    // so they are only pure with no args, null, undefined, or array literals.
-    // null/undefined — pure
+    test("new Set('ab')", false);
+    test("new Map('')", false);
+    test("new Map('ab')", true);
+    test("new Set(new Date())", true);
+    test("new Map(new Set([1]))", true);
     test("new Set(null)", false);
     test("new Map(null)", false);
     test("new WeakSet(null)", false);
@@ -1112,6 +1370,12 @@ fn test_new_expressions() {
     test("new WeakSet([])", false);
     test("new WeakMap([])", false);
     test("new WeakMap([[{}, 1]])", false);
+    test("new WeakSet([{}])", false);
+    test("new WeakSet([1])", true);
+    test("new WeakSet([,])", true);
+    test("new WeakMap([[1, 2]])", true);
+    test("new WeakMap([[]])", true);
+    test("new WeakMap([[, 2]])", true);
     // Variable reference — NOT pure (could have custom Symbol.iterator)
     test("new Set(x)", true);
     test("new Map(x)", true);
@@ -1141,6 +1405,7 @@ fn test_call_expressions() {
     // Error constructors: ToString(Symbol) throws, but no args is safe
     test("Error()", false);
     test("Error('msg')", false);
+    test("Error('msg', {get cause() { throw 1 }})", true);
     test("Error(x)", true); // unknown -> could be Symbol
     test("EvalError()", false);
     test("RangeError()", false);
@@ -1430,6 +1695,31 @@ fn test_throwing_global_calls() {
     test("Number.parseInt(10n)", false);
     test("Date.parse(10n)", false);
     test("Symbol.for(10n)", false);
+}
+
+/// A pure annotation before `(` applies only when the parentheses contain nothing but a call.
+/// <https://github.com/oxc-project/oxc/issues/30331>
+#[test]
+fn test_pure_comment_before_parentheses() {
+    let ctx = Ctx { property_read_side_effects: PropertyReadSideEffects::None, ..Ctx::default() };
+    let test = |source_text, expected| {
+        test_with_ctx_with_and_without_parens(source_text, &ctx, expected);
+    };
+    test("/*#__PURE__*/ (a().b)", true);
+    test("/*#__PURE__*/ (a().b).c", true);
+    test("/*#__PURE__*/ (new Foo().b)", true);
+    test("/*#__PURE__*/ (a(), b())", true);
+    test("/*#__PURE__*/ ((a().b))", true);
+    test("/*#__PURE__*/ (a?.().b)", true);
+    test("/*#__PURE__*/ (a())", false);
+    test("/*#__PURE__*/ ((a()))", false);
+    test("/*#__PURE__*/ (new Foo())", false);
+    test("/*#__PURE__*/ (a?.())", false);
+    test("/*#__PURE__*/ (a?.b())", false);
+    test("/*#__PURE__*/ (a()).b.c", false);
+    test("/*#__PURE__*/ (a().b)()", false);
+    // Without parentheses, the annotation still applies to `a()`.
+    test("/*#__PURE__*/ a().b", false);
 }
 
 #[test]

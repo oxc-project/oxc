@@ -8,7 +8,7 @@
 //!
 //! Keeping these steps separate lets bundlers share one mapping across programs.
 
-use oxc_allocator::{Allocator, TakeIn};
+use oxc_allocator::{Allocator, ReplaceWith};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_ast_visit::{Visit, VisitMut, walk, walk_mut};
 use oxc_ecmascript::StringToNumber;
@@ -640,14 +640,17 @@ impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
                     Ident::from_str_in(target.as_str(), &self.ast),
                     &self.ast,
                 );
-                let replacement = StaticMemberExpression::boxed(
-                    member.span,
-                    member.object.take_in(&self.ast),
-                    property,
-                    member.optional,
-                    &self.ast,
-                );
-                *expression = Expression::StaticMemberExpression(replacement);
+                expression.replace_with(|old| {
+                    let Expression::ComputedMemberExpression(member) = old else { unreachable!() };
+                    let member = member.unbox();
+                    Expression::StaticMemberExpression(StaticMemberExpression::boxed(
+                        member.span,
+                        member.object,
+                        property,
+                        member.optional,
+                        &self.ast,
+                    ))
+                });
                 if let Expression::StaticMemberExpression(member) = expression {
                     self.visit_expression(&mut member.object);
                 }
@@ -885,7 +888,7 @@ impl<'a> PropertyMangler<'a> {
             mapping: &self.mapping,
             mangle_quoted: self.options.mangle_quoted,
             key_annotated: &key_annotated,
-            ast: AstBuilder::new(self.allocator),
+            ast: AstBuilder::from_program(self.allocator, program),
         };
         rewriter.visit_program(program);
     }

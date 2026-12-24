@@ -10,7 +10,7 @@ use syn::Ident;
 /// and a `DynCpu` variant which holds it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Cpu {
-    /// x86_64 with AVX2, BMI2 and POPCNT
+    /// x86_64 with AVX2, BMI1, BMI2, LZCNT and POPCNT
     Avx2,
     /// Little-endian aarch64 with Neon
     Neon,
@@ -85,7 +85,8 @@ impl Cpu {
                 any(
                     all(
                         target_arch = "x86_64",
-                        target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"
+                        target_feature = "avx2", target_feature = "bmi1", target_feature = "bmi2",
+                        target_feature = "lzcnt", target_feature = "popcnt"
                     ),
                     all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
                     all(target_arch = "wasm32", target_feature = "simd128")
@@ -104,7 +105,10 @@ impl Cpu {
     pub fn target_feature_attr(self) -> TokenStream {
         match self {
             Cpu::Avx2 => quote! {
-                #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]
+                #[cfg_attr(
+                    target_arch = "x86_64",
+                    target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt")
+                )]
             },
             Cpu::Neon => quote! {
                 #[cfg_attr(target_arch = "aarch64", target_feature(enable = "neon"))]

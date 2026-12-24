@@ -1,0 +1,4 @@
+[
+  { "printWidth": 80, "astro": { "allowShorthand": true } },
+  { "printWidth": 80, "astro": { "allowShorthand": false } }
+]

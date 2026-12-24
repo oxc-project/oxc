@@ -1,8 +1,14 @@
-/// On x86_64 without all of AVX2, BMI2 and POPCNT features enabled at compile time,
-/// detect CPU features at runtime.
+/// On x86_64 without all of AVX2, BMI1, BMI2, LZCNT and POPCNT features enabled
+/// at compile time, detect CPU features at runtime.
 #[cfg(all(
     target_arch = "x86_64",
-    not(all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"))
+    not(all(
+        target_feature = "avx2",
+        target_feature = "bmi1",
+        target_feature = "bmi2",
+        target_feature = "lzcnt",
+        target_feature = "popcnt"
+    ))
 ))]
 mod runtime_x86_64 {
     use std::{
@@ -39,7 +45,9 @@ mod runtime_x86_64 {
     #[inline(never)]
     fn detect_uncached() -> DynCpu {
         let cpu = if is_x86_feature_detected!("avx2")
+            && is_x86_feature_detected!("bmi1")
             && is_x86_feature_detected!("bmi2")
+            && is_x86_feature_detected!("lzcnt")
             && is_x86_feature_detected!("popcnt")
         {
             DynCpu::Avx2(Avx2(()))
@@ -57,7 +65,7 @@ mod runtime_x86_64 {
 
 /// No runtime feature check is required on:
 ///
-/// - x86_64 with AVX2, BMI2, and POPCNT enabled at compile time
+/// - x86_64 with AVX2, BMI1, BMI2, LZCNT and POPCNT enabled at compile time
 /// - aarch64
 /// - any other platform
 ///
@@ -66,7 +74,13 @@ mod runtime_x86_64 {
 /// [`BASELINE`]: super::BASELINE
 #[cfg(not(all(
     target_arch = "x86_64",
-    not(all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"))
+    not(all(
+        target_feature = "avx2",
+        target_feature = "bmi1",
+        target_feature = "bmi2",
+        target_feature = "lzcnt",
+        target_feature = "popcnt"
+    ))
 )))]
 mod compile_time {
     use crate::cpu::{BASELINE, DynCpu};

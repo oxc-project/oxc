@@ -121,7 +121,8 @@ impl<'a> LogicalAssignmentOperators {
 
         // A new function scope would hide bindings introduced by sloppy direct eval
         // from later parameters and the function body. Retain the existing lowering there.
-        if ctx.scoping().scope_flags(ctx.current_scope_id()).contains_direct_eval() {
+        let flags = ctx.scoping().scope_flags(ctx.current_scope_id());
+        if !flags.is_strict_mode() && flags.contains_direct_eval() {
             return false;
         }
 

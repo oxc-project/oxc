@@ -37,6 +37,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for Plugins<'a> {
     fn enter_program(&mut self, node: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         if let Some(styled_components) = &mut self.styled_components {
             styled_components.enter_program(node, ctx);
+            if !styled_components.has_bindings() {
+                self.styled_components = None;
+            }
         }
     }
 

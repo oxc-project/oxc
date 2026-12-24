@@ -1,14 +1,15 @@
 use oxc_ast::{Comment, CommentContent, CommentKind};
-use oxc_simd::{BASELINE, Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{BASELINE, Cpu, DynCpu, cpu_multiversion, cpu_version};
 
 use crate::{error::DiagCode, token::TokenKind};
 
 use crate::pipeline::{
     bitmap::Bitmap,
     bytes::{is_ls_ps_tail, is_ws, unicode_ws_len},
+    find::{ByteSet, NEWLINES, find_set, hits32, hits64, len_before64},
     kinds::Kinds,
     lanes::Lanes,
-    scan::{scan_block_comment, scan_line_comment},
+    scan::{LICENSE_MARKS, scan_block_comment, scan_line_comment},
     source::Source,
 };
 
@@ -25,14 +26,14 @@ pub(super) fn lex_line_comment(
     lanes: &mut Lanes,
     cpu: impl Cpu,
 ) -> usize {
-    let (end, license_at) = scan_line_comment(src, s + 2, cpu);
+    let (end, maybe_license) = scan_line_comment(src, s + 2, cpu);
     mark_token(token_start, kinds, s, end, TokenKind::LineComment, cpu);
     if end < src.len() {
         token_start.set(end, cpu);
     }
-    let legal = license_at.is_some_and(|at| at as usize + 8 < end);
     let body = comment_body(src.bytes(), s as u32, end as u32, false, cpu);
-    let m = comment_content(body, false, legal, cpu);
+    let legal = maybe_license && has_license_or_preserve(src, s + 2, body.len(), cpu);
+    let m = comment_content_at(src, s, body, false, legal, cpu);
     debug_assert_eq!(
         m,
         comment_content_exact(body, false, cpu),
@@ -54,7 +55,7 @@ pub(super) fn lex_block_comment(
     lanes: &mut Lanes,
     cpu: impl Cpu,
 ) -> usize {
-    let (e, mut saw_nl, license_at) = scan_block_comment(src, s + 2, cpu);
+    let (e, maybe_license) = scan_block_comment(src, s + 2, cpu);
     let end = if e < src.len() { e + 1 } else { src.len() };
     if e >= src.len() {
         lanes.push_diag(s as u32, (src.len() - s) as u32, DiagCode::UnterminatedBlockComment);
@@ -62,37 +63,21 @@ pub(super) fn lex_block_comment(
     mark_token(token_start, kinds, s, end, TokenKind::BlockComment, cpu);
 
     let body = comment_body(src.bytes(), s as u32, end as u32, true, cpu);
-    let m = if e < src.len() {
-        let legal = license_at.is_some_and(|at| at as usize + 8 < e - 1);
-        let m = comment_content(body, true, legal, cpu);
-        debug_assert_eq!(
-            m,
-            comment_content_exact(body, true, cpu),
-            "BCOM content fused != exact at {s}"
-        );
-        debug_assert_eq!(saw_nl, has_nl_cr(body, cpu), "BCOM saw_nl != exact at {s}");
-        m
+    let legal = maybe_license && has_license_or_preserve(src, s + 2, body.len(), cpu);
+    let m = comment_content_at(src, s, body, true, legal, cpu);
+    debug_assert_eq!(
+        m,
+        comment_content_exact(body, true, cpu),
+        "BCOM content fused != exact at {s}"
+    );
+
+    let comment_kind = if has_newline(src, s + 2, body.len(), cpu) {
+        CommentKind::MultiLineBlock
     } else {
-        saw_nl = has_nl_cr(body, cpu);
-        comment_content_exact(body, true, cpu)
+        CommentKind::SingleLineBlock
     };
 
-    let comment_kind =
-        if saw_nl { CommentKind::MultiLineBlock } else { CommentKind::SingleLineBlock };
-
-    let mut q = end;
-    let mut followed_by_newline = false;
-    while q < src.len() && is_ws(src[q], cpu) {
-        if src[q] == b'\n' || src[q] == b'\r' {
-            followed_by_newline = true;
-            break;
-        }
-        q += 1;
-    }
-    if !followed_by_newline && q < src.len() && src[q] >= 0x80 {
-        followed_by_newline = followed_by_line_terminator(src, q);
-    }
-
+    let followed_by_newline = newline_after(src, end, cpu);
     push_comment_record(
         src,
         s as u32,
@@ -129,7 +114,12 @@ pub(super) fn lex_comment_at(
 /// and `carve_jsx` JS mode: the goal, not the JSX setting, decides.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn html_open_comment_at(src: Source, s: usize, module: bool, cpu: impl Cpu) -> bool {
+pub(in crate::pipeline) fn html_open_comment_at(
+    src: Source,
+    s: usize,
+    module: bool,
+    cpu: impl Cpu,
+) -> bool {
     s + 3 < src.len()
         && src[s + 1] == b'!'
         && src[s + 2] == b'-'
@@ -165,7 +155,12 @@ pub(super) fn lex_html_open_comment(
 /// only at line start.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn html_close_comment_at(src: Source, s: usize, module: bool, cpu: impl Cpu) -> bool {
+pub(in crate::pipeline) fn html_close_comment_at(
+    src: Source,
+    s: usize,
+    module: bool,
+    cpu: impl Cpu,
+) -> bool {
     !module
         && s >= 2
         && src[s - 1] == b'-'
@@ -294,19 +289,94 @@ fn contains_license_or_preserve(hay: &[u8], _cpu: impl Cpu) -> bool {
         return false;
     }
     let lim = hay.len() - 8;
-    let mut i = 0;
-    while i < lim {
-        if hay[i] == b'@' {
-            match hay[i + 1] {
-                b'l' if &hay[i + 2..i + 8] == b"icense" => return true,
-                b'p' if &hay[i + 2..i + 9] == b"reserve" => return true,
-                _ => {}
+    memchr::memchr_iter(b'@', &hay[..lim]).any(|at| {
+        let tag = &hay[at + 1..];
+        tag.starts_with(b"license") || tag.starts_with(b"preserve")
+    })
+}
+
+/// [`contains_license_or_preserve`] for the len bytes of src from start on.
+#[cpu_multiversion]
+#[inline(never)]
+fn has_license_or_preserve(src: Source, start: usize, len: usize, cpu: impl Cpu) -> bool {
+    let end = start + len;
+    let mut i = start;
+    while i + 8 < end {
+        let mut marks = hits64(src.window(i), &const { ByteSet::new([]) }, [b'@'], cpu)
+            & hits64(src.window(i + 3), &LICENSE_MARKS, [], cpu);
+        while marks != 0 {
+            let at = i + marks.trailing_zeros() as usize;
+            marks &= marks - 1;
+            let tag = src.window::<9>(at);
+            if at + 8 < end && (tag.starts_with(b"@license") || tag == b"@preserve") {
+                return true;
             }
         }
-        i += 1;
+        i += 64;
     }
     false
 }
+
+/// [`comment_content`] of the comment at s, without its checks for nearly every comment.
+#[cpu_multiversion]
+#[inline(always)]
+fn comment_content_at(
+    src: Source,
+    s: usize,
+    body: &[u8],
+    is_block: bool,
+    legal: bool,
+    cpu: impl Cpu,
+) -> CommentContent {
+    if is_block && body.len() > 1 && body[0] == b'*' && body[1] != b'*' {
+        return if legal { CommentContent::JsdocLegal } else { CommentContent::Jsdoc };
+    }
+    // This may read past a comment under 4 bytes, which at worst takes the slower path.
+    let text = src.u32_at(s + 2 + usize::from(src[s + 2] == b' '));
+    let [first, second, ..] = text.to_le_bytes();
+    let is_plain = if PLAIN_FIRST_BYTES[first as usize] {
+        ANNOTATIONS[(first & 0x0f) as usize] != text
+    } else {
+        // Like `@ts-ignore` and `# sourceMappingURL`, but not `@__PURE__`, `@vite` or `@license`.
+        matches!(first, b'@' | b'#') && !matches!(second, b'_' | b'v' | b'l' | b'p')
+    };
+    if is_plain {
+        return if legal { CommentContent::Legal } else { CommentContent::None };
+    }
+    comment_content(body, is_block, legal, cpu)
+}
+
+/// Bytes which start no annotation, except for those in [`ANNOTATIONS`].
+const PLAIN_FIRST_BYTES: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut c = 0;
+    while c < 256 {
+        let byte = c as u8;
+        table[c] = byte.is_ascii_graphic() && !matches!(byte, b'!' | b'*' | b'@' | b'#');
+        c += 1;
+    }
+    table
+};
+
+/// The first 4 bytes of each annotation that starts with a letter, at its low nibble, as a u32.
+const ANNOTATIONS: [u32; 16] = {
+    let mut table = [0; 16];
+    let mut slot = 0;
+    while slot < 16 {
+        table[slot] = slot as u32 ^ 1;
+        slot += 1;
+    }
+    // webpack, turbopack, v8 ignore, c8 ignore, node:coverage and istanbul ignore
+    let starts = [*b"webp", *b"turb", *b"v8 i", *b"c8 i", *b"node", *b"ista"];
+    let mut i = 0;
+    while i < starts.len() {
+        let slot = (starts[i][0] & 0x0f) as usize;
+        assert!(table[slot] == slot as u32 ^ 1, "two annotations share a slot");
+        table[slot] = u32::from_le_bytes(starts[i]);
+        i += 1;
+    }
+    table
+};
 
 #[cpu_multiversion]
 #[inline]
@@ -334,10 +404,23 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
     }
 
     let rest = &bytes[start..];
-    if (rest.starts_with(b"@__KEY__") || rest.starts_with(b"#__KEY__") || !rest[0].is_ascii())
-        && is_property_key_annotation(bytes, cpu)
+    if rest.starts_with(b"@__KEY__")
+        || rest.starts_with(b"#__KEY__")
+        || rest.starts_with(b"@__NOINLINE__")
+        || rest.starts_with(b"#__NOINLINE__")
+        || starts_with_unicode_ws(rest, cpu)
     {
-        return CommentContent::PropertyKey;
+        let trimmed = rest.trim_ascii_end();
+        // ASCII trimming excludes vertical tabs. Match str::trim for those and Unicode whitespace.
+        let trimmed = match trimmed {
+            [0x80..=0xff, ..] | [.., 0x80..=0xff | 0x0b] => trim_unicode(trimmed, cpu),
+            _ => trimmed,
+        };
+        match trimmed {
+            b"@__KEY__" | b"#__KEY__" => return CommentContent::PropertyKey,
+            b"@__NOINLINE__" | b"#__NOINLINE__" => return CommentContent::NoInline,
+            _ => {}
+        }
     }
 
     match bytes[start] {
@@ -403,9 +486,16 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
 }
 
 #[cpu_multiversion]
-fn is_property_key_annotation(bytes: &[u8], _cpu: impl Cpu) -> bool {
-    std::str::from_utf8(bytes)
-        .is_ok_and(|source| matches!(source.trim().strip_prefix(['@', '#']), Some("__KEY__")))
+#[inline(always)]
+fn starts_with_unicode_ws(bytes: &[u8], cpu: impl Cpu) -> bool {
+    let byte = |i: usize| bytes.get(i).copied().unwrap_or(0);
+    unicode_ws_len(byte(0), byte(1), byte(2), cpu) != 0
+}
+
+#[cpu_multiversion]
+#[cold]
+fn trim_unicode(bytes: &[u8], _cpu: impl Cpu) -> &[u8] {
+    std::str::from_utf8(bytes).map_or(&[], |text| text.trim().as_bytes())
 }
 
 #[cpu_multiversion]
@@ -421,13 +511,21 @@ fn is_coverage_ignore_file(source: &[u8], cpu: impl Cpu) -> bool {
         || starts_with_directive(source, b"istanbul ignore file", cpu)
 }
 
+/// Whether there is a LF or CR in the len bytes from i on.
 #[cpu_multiversion]
-fn has_nl_cr(bytes: &[u8], _cpu: impl Cpu) -> bool {
-    bytes.iter().any(|&b| b == b'\n' || b == b'\r')
+#[inline(always)]
+fn has_newline(src: Source, i: usize, len: usize, cpu: impl Cpu) -> bool {
+    // Nearly every comment with a newline has one early on.
+    let newline = len_before64(src.window(i), &NEWLINES, [], cpu);
+    if newline == 64 && len > 64 {
+        let end = i + len;
+        return find_set(src.until(end), i + 64, &NEWLINES, [], cpu) < end;
+    }
+    newline < len
 }
 
 #[cpu_multiversion]
-#[inline]
+#[inline(always)]
 fn push_comment_record(
     src: Source,
     start: u32,
@@ -441,24 +539,66 @@ fn push_comment_record(
     let mut c = Comment::new(start, end.min(src.len() as u32), kind);
     c.content = content;
 
-    let mut q = (start as usize).min(src.len());
-    let preceded_by_newline = loop {
-        if q == 0 {
-            break true;
-        }
-        let b = src[q - 1];
-        if b == b'\n' || b == b'\r' {
-            break true;
-        }
-        if !is_ws(b, cpu) {
-            break b >= 0x80 && preceded_by_line_terminator(src, q);
-        }
-        q -= 1;
-    };
-    c.set_preceded_by_newline(preceded_by_newline);
+    c.set_preceded_by_newline(newline_before(src, start as usize, cpu));
     c.set_followed_by_newline(followed_by_newline);
 
     lanes.comments.push(c);
+}
+
+/// Whitespace within a line.
+const BLANKS: ByteSet<4> = ByteSet::new([b' ', b'\t', 0x0b, 0x0c]);
+
+/// Whether only whitespace is between the start of a line and i.
+#[cpu_multiversion]
+#[inline(always)]
+fn newline_before(src: Source, i: usize, cpu: impl Cpu) -> bool {
+    if !matches!(DynCpu::from(cpu), DynCpu::Generic(_)) && i >= 32 {
+        let others = !hits32(src.window(i - 32), &BLANKS, [], cpu);
+        if others != 0 {
+            let b = src[i - 1 - others.leading_zeros() as usize];
+            if b < 0x80 {
+                return b == b'\n' || b == b'\r';
+            }
+        }
+    }
+    let mut q = i;
+    loop {
+        if q == 0 {
+            return true;
+        }
+        let b = src[q - 1];
+        if b == b'\n' || b == b'\r' {
+            return true;
+        }
+        if !is_ws(b, cpu) {
+            return b >= 0x80 && preceded_by_line_terminator(src, q);
+        }
+        q -= 1;
+    }
+}
+
+/// Whether only whitespace is between i and the end of a line.
+#[cpu_multiversion]
+#[inline(always)]
+fn newline_after(src: Source, i: usize, cpu: impl Cpu) -> bool {
+    if !matches!(DynCpu::from(cpu), DynCpu::Generic(_)) {
+        // The padding is zero, so past the end of the source there is no newline.
+        let others = !hits32(src.window(i), &BLANKS, [], cpu);
+        if others != 0 {
+            let b = src[i + others.trailing_zeros() as usize];
+            if b < 0x80 {
+                return b == b'\n' || b == b'\r';
+            }
+        }
+    }
+    let mut q = i;
+    while q < src.len() && is_ws(src[q], cpu) {
+        if src[q] == b'\n' || src[q] == b'\r' {
+            return true;
+        }
+        q += 1;
+    }
+    q < src.len() && src[q] >= 0x80 && followed_by_line_terminator(src, q)
 }
 
 /// Cold: scan forward from q over WhiteSpace, including non-ASCII.
@@ -566,7 +706,7 @@ mod tests {
     }
 
     #[test_cpus]
-    fn property_key_annotation(cpu: impl Cpu) {
+    fn compiler_annotations(cpu: impl Cpu) {
         for source in [
             b"@__KEY__".as_slice(),
             b" #__KEY__ ",
@@ -576,11 +716,42 @@ mod tests {
             assert_eq!(comment_content(source, true, false, cpu), CommentContent::PropertyKey);
         }
 
-        for source in
-            [b"__KEY__".as_slice(), b"@ __KEY__", b"@__key__", b"@__KEY___", b"@__KEY__ extra"]
-        {
+        for source in [
+            b"@__NOINLINE__".as_slice(),
+            b" #__NOINLINE__ ",
+            b"@__NOINLINE__\x0B ",
+            "#__NOINLINE__\u{a0} ".as_bytes(),
+            "\u{a0}@__NOINLINE__\u{a0}".as_bytes(),
+            "\u{2003} #__NOINLINE__\t\u{3000}".as_bytes(),
+        ] {
+            assert_eq!(comment_content(source, true, false, cpu), CommentContent::NoInline);
+        }
+
+        for source in [
+            b"__KEY__".as_slice(),
+            b"@ __KEY__",
+            b"@__key__",
+            b"@__KEY___",
+            b"@__KEY__ extra",
+            b"__NOINLINE__",
+            b"@ __NOINLINE__",
+            b"@__noinline__",
+            b"#__NOINLINE__ extra",
+            b"@__NOINLINE__\xE2\x80",
+            "@__KEY__\u{200b}".as_bytes(),
+        ] {
             assert_eq!(comment_content(source, true, false, cpu), CommentContent::None);
         }
+
+        assert_eq!(comment_content(b"@__PURE__ extra", true, false, cpu), CommentContent::Pure);
+        assert_eq!(
+            comment_content(b"#__NO_SIDE_EFFECTS__ extra", true, false, cpu),
+            CommentContent::NoSideEffects
+        );
+        assert_eq!(
+            comment_content(b"#__NOINLINE__ @license", true, true, cpu),
+            CommentContent::Legal
+        );
     }
 
     #[test_cpus]

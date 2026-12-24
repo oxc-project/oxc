@@ -88,7 +88,8 @@ pub fn write_node_with_terminator<'a, T>(
     }
 }
 
-/// Formats a call's callee, then [`write_comments_before_opener`] for its `opener` (`?.`, `<` or `(`).
+/// Formats a node, then [`write_comments_before_opener`] for the `opener` after it
+/// (a call's `?.`, `<` or `(`, a module's `with` or `assert`).
 pub struct FormatBeforeOpener<'b, T>(pub &'b T, pub u8);
 
 impl<'a, T> Format<'a, JsFormatContext<'a>> for FormatBeforeOpener<'_, T>
@@ -101,7 +102,8 @@ where
     }
 }
 
-/// Prints the pending comments before a call's `opener` (`?.`, `<` or `(`) on the callee side,
+/// Prints the pending comments before `opener` (a call's `?.`, `<` or `(`, a module's `with` or `assert`)
+/// on the preceding node's side,
 /// the same as before a `}`-to-keyword gap's keyword ([`write_comments_between_blocks`]).
 pub fn write_comments_before_opener(start: u32, opener: u8, f: &mut JsFormatter<'_, '_>) {
     let comments = f.context().comments().comments_before_character(start, opener);
