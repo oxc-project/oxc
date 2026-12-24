@@ -6,6 +6,7 @@ use oxc_ecmascript::{
 };
 use oxc_syntax::{
     keyword::is_reserved_keyword,
+    scope::ScopeId,
     symbol::{SymbolFlags, SymbolId},
 };
 
@@ -22,7 +23,7 @@ impl<'a> PeepholeOptimizations {
         let declaration_kind = *declaration.kind();
         let BindingPattern::BindingIdentifier(ident) = &decl.id else { return };
         if let Some(Expression::ObjectExpression(object)) = &mut decl.init {
-            Self::init_object_properties(ident, object, ctx);
+            Self::init_object_properties(ident, object, declaration_kind, ctx);
         }
         let symbol_id = ident.symbol_id();
         // An absent initializer can imply `undefined`, but only explicit
@@ -319,7 +320,7 @@ impl<'a> PeepholeOptimizations {
                 .then(|| InitializedValue::StablePrimitive(init.value_type(ctx)));
         };
         if allow_local && SymbolValue::can_inline_constant(&constant, references, None) {
-            return (allow_closure || Self::only_reachable_after_init(symbol_id, ctx))
+            return (allow_closure || Self::only_reachable_after_init(symbol_id, &[], false, ctx))
                 .then_some(InitializedValue::Constant(constant));
         }
         if !allow_closure {
@@ -335,13 +336,42 @@ impl<'a> PeepholeOptimizations {
             .then_some(InitializedValue::Constant(constant))
     }
 
-    pub(super) fn only_reachable_after_init(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    /// Whether every reader of `symbol_id` is provably unable to run before the
+    /// declarator's initializer, following references back through function
+    /// declarations.
+    ///
+    /// `init_scopes` are scopes created by the initializer itself (an object
+    /// literal's methods). Code inside them runs only through a value the
+    /// initializer creates, so references there are skipped: they cannot make a
+    /// reader run before the binding is initialized. References the initializer
+    /// evaluates directly (a computed key or property value) sit in the body
+    /// scope and are still followed.
+    ///
+    /// `allow_exported_readers` lets a reader that only a module export
+    /// observes pass the implicit-observability check. Nothing can run a
+    /// module's exports before its body finishes when the module has no
+    /// loaders, and reading the binding before initialization throws for
+    /// `const`/`let`, which the no-TDZ-violation assumption excludes (see
+    /// `docs/ASSUMPTIONS.md`). A `var` binding instead reads as `undefined`,
+    /// so its callers keep the strict check.
+    pub(super) fn only_reachable_after_init(
+        symbol_id: SymbolId,
+        init_scopes: &[ScopeId],
+        allow_exported_readers: bool,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
         const MAX_SYMBOLS: usize = 32;
         const MAX_CALLER_REFERENCES: usize = 128;
 
         let scoping = ctx.scoping();
         let body = ctx.current_scope_id();
         let symbols = &ctx.state.symbols;
+        let in_init = |scope_id: ScopeId| {
+            scoping
+                .scope_ancestors(scope_id)
+                .take_while(|&scope| scope != body)
+                .any(|scope| init_scopes.contains(&scope))
+        };
         let mut pending = [symbol_id; MAX_SYMBOLS];
         let mut caller_references = 0;
         let mut len = 1;
@@ -350,6 +380,9 @@ impl<'a> PeepholeOptimizations {
             let target = pending[index];
             index += 1;
             for read in scoping.get_resolved_references(target).filter(|read| read.is_read()) {
+                if in_init(read.scope_id()) {
+                    continue;
+                }
                 let Some(scope) = scoping
                     .scope_ancestors(read.scope_id())
                     .take_while(|&scope| scope != body)
@@ -367,10 +400,19 @@ impl<'a> PeepholeOptimizations {
                     continue;
                 }
                 caller_references += scoping.get_resolved_reference_ids(owner).len();
+                // A reader is already reachable when it has a traversed
+                // reference that the initializer's own scopes do not enclose.
                 if caller_references > MAX_CALLER_REFERENCES
                     || len == pending.len()
-                    || symbols.seen_references.has_bit(owner.index())
-                    || symbols.is_implicitly_observable(owner)
+                    || (symbols.seen_references.has_bit(owner.index())
+                        && scoping
+                            .get_resolved_references(owner)
+                            .any(|reference| !in_init(reference.scope_id())))
+                    || (symbols.is_implicitly_observable(owner)
+                        && !(allow_exported_readers
+                            && ctx.source_type().is_module()
+                            && !ctx.state.module_has_loaders
+                            && symbols.is_exported_declaration(owner)))
                     || scoping.symbol_scope_id(owner) != body
                     || !scoping.symbol_redeclarations(owner).is_empty()
                 {

@@ -376,6 +376,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             .body
             .iter()
             .any(|s| s.as_module_declaration().is_some_and(|m| m.source().is_some()));
+        ctx.state.module_has_loaders = module_has_loaders;
         // `enter`/`exit_function_body` are balanced, so the stack is back to its
         // single program-root entry by the next pass; reset it in place rather
         // than reallocating (matching the `reset`/`clear` above).

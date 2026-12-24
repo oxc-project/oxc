@@ -2,15 +2,58 @@ use rustc_hash::FxHashMap;
 
 use oxc_allocator::TakeIn;
 use oxc_ast::{StaticPropertyName, ast::*};
+use oxc_ast_visit::{Visit, walk};
 use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue, IsLiteralValue},
     side_effects::MayHaveSideEffects,
 };
 use oxc_span::GetSpan;
 use oxc_syntax::number::ToJsString;
+use oxc_syntax::scope::{ScopeFlags, ScopeId};
 
 use super::PeepholeOptimizations;
 use crate::{TraverseCtx, generated::ancestor::Ancestor, symbol_value::FreshValueKind};
+
+/// Scope IDs of every function, arrow, class, and static block nested anywhere
+/// in an object literal. Code inside them runs only through a value the
+/// literal creates, so it cannot execute before the declarator initializes.
+fn nested_function_scopes(object: &ObjectExpression<'_>) -> Vec<ScopeId> {
+    struct NestedScopes(Vec<ScopeId>);
+
+    impl<'a> Visit<'a> for NestedScopes {
+        fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
+            if let Some(scope_id) = it.scope_id.get() {
+                self.0.push(scope_id);
+            }
+            walk::walk_function(self, it, flags);
+        }
+
+        fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
+            if let Some(scope_id) = it.scope_id.get() {
+                self.0.push(scope_id);
+            }
+            walk::walk_arrow_function_expression(self, it);
+        }
+
+        fn visit_class(&mut self, it: &Class<'a>) {
+            if let Some(scope_id) = it.scope_id.get() {
+                self.0.push(scope_id);
+            }
+            walk::walk_class(self, it);
+        }
+
+        fn visit_static_block(&mut self, it: &StaticBlock<'a>) {
+            if let Some(scope_id) = it.scope_id.get() {
+                self.0.push(scope_id);
+            }
+            walk::walk_static_block(self, it);
+        }
+    }
+
+    let mut scopes = NestedScopes(vec![]);
+    scopes.visit_object_expression(object);
+    scopes.0
+}
 
 #[derive(Default)]
 pub struct ObjectReads<'a> {
@@ -303,6 +346,7 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn init_object_properties(
         ident: &BindingIdentifier<'a>,
         object: &mut ObjectExpression<'a>,
+        declaration_kind: VariableDeclarationKind,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let symbol_id = ident.symbol_id();
@@ -325,7 +369,12 @@ impl<'a> PeepholeOptimizations {
         if ctx.state.symbols.seen_references.has_bit(symbol_id.index())
             || frame.annex_b_functions.contains(&ident.name)
             || (frame.hoisted_var_inlining_unsafe
-                && !Self::only_reachable_after_init(symbol_id, ctx))
+                && !Self::only_reachable_after_init(
+                    symbol_id,
+                    &nested_function_scopes(object),
+                    !declaration_kind.is_var(),
+                    ctx,
+                ))
             || reads.resolve(object, ctx).is_none()
         {
             return;

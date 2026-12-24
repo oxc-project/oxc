@@ -113,6 +113,26 @@ fn remove_unused_object_properties() {
         "export function isHydrating(node) {}",
     );
     test_smallest(
+        "console.log('foo');
+        const sharedConfig = {
+            context: void 0,
+            getContextId() { return getContextId(this.context.count); },
+            getNextContextId() { return getContextId(this.context.count++); }
+        };
+        function getContextId(count) { return sharedConfig.context.id; }
+        export function isHydrating(node) { return sharedConfig.context; }",
+        "console.log('foo');\nexport function isHydrating(node) {}",
+    );
+    // A `const` binding read before initialization throws (a TDZ violation the
+    // minifier's assumptions excludes), so an exported reader alone does not
+    // block the fold after a preceding side effect. A `var` binding instead
+    // reads as `undefined` before initialization, so the same shape with `var`
+    // keeps the object (`keep_observable_object_properties`).
+    test_smallest(
+        "sideEffect(); const obj = {x: 1}; export function read() { return obj.x; }",
+        "sideEffect();\nexport function read() {\n\treturn 1;\n}",
+    );
+    test_smallest(
         "const obj = {a: 'too long to duplicate', method() { helper(); },
             fn: function () { helper(); }, arrow: () => helper()};
         function helper() { effect(); }
@@ -157,6 +177,7 @@ fn keep_observable_object_properties() {
         "use(obj.x); const obj = {x: 1}; use(obj.x);",
         "use(read()); const obj = {x: 1}; export function read() { return obj.x; }",
         "import './cycle.js'; var obj = {x: 1}; export function read() { return obj.x; }",
+        "sideEffect(); var obj = {x: 1}; export function read() { return obj.x; }",
     ] {
         test_same_options(source, &options);
     }

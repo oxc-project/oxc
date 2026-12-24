@@ -152,6 +152,11 @@ pub struct MinifierState<'a> {
     /// traversed. Symbol values cannot establish initialization order during those rewrites.
     pub reprocessing_statements: bool,
 
+    /// Whether the current body has a module loader (`import`, `export … from`),
+    /// recomputed at the start of each pass. A loader can, on a cycle, run a
+    /// foreign module that observes a not-yet-assigned binding.
+    pub module_has_loaders: bool,
+
     /// Per-pass change accumulator populated by typed mutation helpers and
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
@@ -197,6 +202,7 @@ impl<'a> MinifierState<'a> {
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
             reprocessing_statements: false,
+            module_has_loaders: false,
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
             placement_function_scopes: ArenaVec::new_in(&allocator),
