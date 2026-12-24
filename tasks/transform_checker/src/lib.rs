@@ -479,6 +479,18 @@ impl PostTransformChecker<'_, '_> {
             }
 
             // Ignore `MemberWriteTarget` flag - it's set by `SemanticBuilder` but not by the transformer.
+            // Check scope IDs match
+            let scope_ids = self.get_pair(reference_ids, |scoping, reference_id| {
+                scoping.get_reference(reference_id).scope_id()
+            });
+            if self.remap_scope_ids(scope_ids).is_mismatch() {
+                self.errors.push_mismatch(
+                    &format!("Reference scope ID mismatch for {name:?}"),
+                    reference_ids,
+                    scope_ids,
+                );
+            }
+
             let flags = self.get_pair(reference_ids, |scoping, reference_id| {
                 scoping.get_reference(reference_id).flags() - ReferenceFlags::MemberWriteTarget
             });
