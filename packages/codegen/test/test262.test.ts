@@ -40,9 +40,6 @@ const SKIPPED_COMMENT_PATHS = new Set([
   // Consecutive elisions are null, with no spans to distinguish their comments.
   "staging/sm/Array/join-01.js",
   "staging/sm/JSON/stringify-replacer-array-trailing-holes.js",
-  // JS keeps comments attached to a hashbang in an otherwise empty program. Rust drops them.
-  "language/comments/hashbang/module.js",
-  "language/comments/hashbang/not-empty.js",
 ]);
 
 describe.concurrent.each([false, true])("test262 (comments=%s)", (comments) => {
