@@ -19,7 +19,10 @@ use crate::{
     disable_directives::DisableDirectives,
     fixer::{Fix, FixKind, Message, PossibleFixes, RuleFix, RuleFixer},
     frameworks::FrameworkOptions,
-    utils::{ReactCompilerResults, build_react_compiler_results},
+    utils::{
+        ReactCompilerResults, TestFrameworkReference, build_react_compiler_results,
+        collect_test_framework_references,
+    },
 };
 
 mod host;
@@ -94,6 +97,14 @@ impl<'a> LintContext<'a> {
         self.parent
             .react_compiler_results
             .get_or_init(|| build_react_compiler_results(&self.parent))
+    }
+
+    /// References to Jest/Vitest bindings in the current script block. They are collected at most
+    /// once per script block, on first access.
+    pub(crate) fn test_framework_references(&self) -> &[TestFrameworkReference<'a>] {
+        self.parent.current_sub_host().test_framework_references.get_or_init(|| {
+            collect_test_framework_references(self.semantic(), self.frameworks().is_vitest())
+        })
     }
 
     #[inline]

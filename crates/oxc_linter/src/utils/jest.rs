@@ -249,23 +249,9 @@ pub fn iter_possible_jest_call_node_with_wrappers<'a, 'c>(
     follow_type_assertion_wrappers: bool,
 ) -> impl Iterator<Item = PossibleJestNode<'a, 'c>> + 'c {
     let semantic = ctx.semantic();
-    // Some people may write codes like below, we need lookup imported test function and global test function.
-    // ```
-    // import { jest as Jest } from '@jest/globals';
-    // Jest.setTimeout(800);
-    // test('test', () => {
-    //     expect(1 + 2).toEqual(3);
-    // });
-    // ```
-    let reference_id_with_original_list =
-        collect_ids_referenced_to_import(semantic, ctx.frameworks().is_vitest()).chain(
-            collect_ids_referenced_to_global(semantic)
-                // set the original of global test function to None
-                .map(|id| (id, None)),
-        );
 
     // get the longest valid chain of Jest Call Expression
-    reference_id_with_original_list.flat_map(move |(reference_id, original)| {
+    ctx.test_framework_references().iter().flat_map(move |&(reference_id, original)| {
         let mut id = semantic.scoping().get_reference(reference_id).node_id();
         let follow_wrappers = follow_type_assertion_wrappers
             && original.or_else(|| {
@@ -310,6 +296,33 @@ pub fn type_assertion_wrapper_expression(kind: AstKind<'_>) -> Option<&Expressio
         AstKind::TSTypeAssertion(wrapper) => &wrapper.expression,
         _ => return None,
     })
+}
+
+/// Reference to a Jest/Vitest binding, with its canonical imported name (`None` for globals).
+pub type TestFrameworkReference<'a> = (ReferenceId, Option<&'a str>);
+
+/// Collect the references to imported test functions, followed by those to global test functions.
+///
+/// Prefer [`LintContext::test_framework_references`], which caches the result.
+pub fn collect_test_framework_references<'a>(
+    semantic: &Semantic<'a>,
+    resolve_extended: bool,
+) -> Vec<TestFrameworkReference<'a>> {
+    // Some people may write codes like below, we need lookup imported test function and global test function.
+    // ```
+    // import { jest as Jest } from '@jest/globals';
+    // Jest.setTimeout(800);
+    // test('test', () => {
+    //     expect(1 + 2).toEqual(3);
+    // });
+    // ```
+    collect_ids_referenced_to_import(semantic, resolve_extended)
+        .chain(
+            collect_ids_referenced_to_global(semantic)
+                // set the original of global test function to None
+                .map(|id| (id, None)),
+        )
+        .collect()
 }
 
 fn collect_ids_referenced_to_import<'a, 'c>(

@@ -25,7 +25,7 @@ use crate::{
     module_record::ModuleRecord,
     options::LintOptions,
     rules::RuleEnum,
-    utils::{ReactCompilerEnvOptions, ReactCompilerResults},
+    utils::{ReactCompilerEnvOptions, ReactCompilerResults, TestFrameworkReference},
 };
 
 #[cfg(not(test))]
@@ -52,6 +52,11 @@ pub struct ContextSubHost<'a> {
     pub(super) parser_tokens: ArenaBox<'a, [Token]>,
     /// The source text offset of the sub host
     pub(super) source_text_offset: u32,
+    /// Lazily-computed references to Jest/Vitest bindings, shared by all Jest and Vitest rules.
+    ///
+    /// Only holds IDs and arena strings. It must never hold references to AST nodes, because the
+    /// AST is mutated when JS plugins run.
+    pub(super) test_framework_references: OnceCell<Vec<TestFrameworkReference<'a>>>,
 }
 
 impl<'a> ContextSubHost<'a> {
@@ -86,6 +91,7 @@ impl<'a> ContextSubHost<'a> {
             disable_directives,
             framework_options: options.framework_options,
             parser_tokens: options.parser_tokens,
+            test_framework_references: OnceCell::new(),
         }
     }
 
