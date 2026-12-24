@@ -4338,7 +4338,11 @@ pub mod walk {
         visitor.enter_scope(
             {
                 let mut flags = ScopeFlags::TsModuleBlock;
-                if it.body.as_ref().is_some_and(|body| body.has_use_strict_directive()) {
+                if it
+                    .body
+                    .as_ref()
+                    .is_some_and(|body| visitor.row_context().read(body).has_use_strict_directive())
+                {
                     flags |= ScopeFlags::StrictMode;
                 }
                 flags
@@ -4805,7 +4809,7 @@ pub mod walk {
         for el in it {
             match el {
                 oxc_ast::ast::Argument::SpreadElement(spread) => {
-                    visitor.visit_spread_element(spread);
+                    visitor.visit_spread_element(visitor.row_context().read(spread));
                 }
                 _ => {
                     visitor.visit_expression(el.to_expression());

@@ -743,6 +743,7 @@ fn generate_vec_visitor(
                 }
             }
         } else if is_arguments_vec {
+            let access = if is_mut { quote!(write) } else { quote!(read) };
             let to_expression = if is_mut {
                 format_ident!("to_expression_mut")
             } else {
@@ -752,7 +753,7 @@ fn generate_vec_visitor(
                 for el in it {
                     match el {
                         oxc_ast::ast::Argument::SpreadElement(spread) => {
-                            visitor.visit_spread_element(spread);
+                            visitor.visit_spread_element(visitor.row_context().#access(spread));
                         }
                         _ => {
                             visitor.visit_expression(el.#to_expression());

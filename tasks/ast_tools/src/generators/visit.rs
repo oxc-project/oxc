@@ -711,7 +711,7 @@ impl VisitBuilder<'_> {
                             // For Argument types, directly dispatch to avoid intermediate stack frame
                             match el {
                                 oxc_ast::ast::Argument::SpreadElement(spread) => {
-                                    visitor.visit_spread_element(spread);
+                                    visitor.visit_spread_element(visitor.row_context().write(spread));
                                 }
                                 _ => {
                                     // All other Argument variants are expressions
@@ -726,7 +726,7 @@ impl VisitBuilder<'_> {
                             // For Argument types, directly dispatch to avoid intermediate stack frame
                             match el {
                                 oxc_ast::ast::Argument::SpreadElement(spread) => {
-                                    visitor.visit_spread_element(spread);
+                                    visitor.visit_spread_element(visitor.row_context().read(spread));
                                 }
                                 _ => {
                                     // All other Argument variants are expressions
