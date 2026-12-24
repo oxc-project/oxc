@@ -15,7 +15,7 @@ use oxc::{
     minifier::CompressOptions,
     parser::{ParseOptions, ParserReturn, Source},
     regular_expression::{ConstructorParser, LiteralParser, Options},
-    semantic::SemanticBuilderReturn,
+    semantic::{Scoping, SemanticBuilderReturn},
     span::{ContentEq, SourceType, Span},
     syntax::node::NodeId,
     transformer::{TransformOptions, TransformerReturn},
@@ -34,10 +34,13 @@ pub struct Driver {
     pub remove_whitespace: bool,
     pub codegen: bool,
     pub check_semantic: bool,
+    /// Check that the compressor keeps `Scoping` in sync with the AST.
+    pub check_semantic_after_compress: bool,
     pub allow_return_outside_function: bool,
     // results
     pub fatal_error: bool,
     pub errors: Diagnostics,
+    pub semantic_after_compress_errors: Vec<OxcDiagnostic>,
     pub printed: String,
     pub source_type: Option<SourceType>,
 }
@@ -115,6 +118,16 @@ impl CompilerInterface for Driver {
                 check_semantic_after_transform(&transformer_return.scoping, program)
         {
             self.errors.extend(errors);
+            return ControlFlow::Break(());
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn after_compress(&mut self, program: &mut Program<'_>, scoping: &Scoping) -> ControlFlow<()> {
+        if self.check_semantic_after_compress
+            && let Some(errors) = check_semantic_after_transform(scoping, program)
+        {
+            self.semantic_after_compress_errors.extend(errors);
             return ControlFlow::Break(());
         }
         ControlFlow::Continue(())

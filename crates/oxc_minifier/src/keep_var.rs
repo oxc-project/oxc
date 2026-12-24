@@ -81,6 +81,7 @@ impl<'a> KeepVar<'a> {
                 *symbol_id = declared_symbol;
             }
             // Tell the pass flush these declarations may still be live.
+            ctx.state.pass_changes.reemitted_bindings.insert(*symbol_id);
             for symbol_id in redeclared_symbols(*symbol_id, ctx.scoping.scoping(), false) {
                 ctx.state.pass_changes.reemitted_declarations.insert((symbol_id, *span));
             }

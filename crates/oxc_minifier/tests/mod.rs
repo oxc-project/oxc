@@ -217,7 +217,7 @@ fn run_with_parse_options(
     }
     let iterations = options.map_or(0, |options| {
         let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
-        Compressor::new(&allocator).build_with_scoping(&mut program, scoping, options)
+        Compressor::new(&allocator).build_with_scoping(&mut program, scoping, options).iterations
     });
     let code = Codegen::new()
         .with_options(CodegenOptions { single_quote: true, ..Default::default() })

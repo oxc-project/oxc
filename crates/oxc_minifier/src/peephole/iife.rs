@@ -551,6 +551,12 @@ impl<'a> PeepholeOptimizations {
             }
         }
         ctx.dissolve_iife_scope(scope_id);
+        // The body leaves the IIFE's scope, so its scopes move up to the enclosing one.
+        if let Some(parent_id) = ctx.scoping().scope_parent_id(scope_id) {
+            ctx.reparent_child_scopes(parent_id, |collector| {
+                oxc_ast_visit::Visit::visit_expression(collector, &body);
+            });
+        }
         Some(if let Some(span) = expr_stmt_span {
             Self::join_sequence(span, body, Expression::new_void_0(call.span, ctx), ctx)
         } else {

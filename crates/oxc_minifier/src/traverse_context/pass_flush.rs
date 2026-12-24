@@ -14,9 +14,10 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Remove this pass's dropped references from `Scoping`.
     pub(crate) fn prune_removed_references(&mut self) {
         // Disjoint-field borrows: `state.pass_changes` and `scoping` don't overlap.
-        self.scoping
-            .scoping_mut()
-            .retain_resolved_references_excluding(&self.state.pass_changes.removed_references);
+        let scoping = self.scoping.scoping_mut();
+        let removed = &self.state.pass_changes.removed_references;
+        scoping.retain_resolved_references_excluding(removed);
+        scoping.retain_root_unresolved_references_excluding(removed);
     }
 
     /// Refresh `ScopeFlags::DirectEval` from live direct-eval call sites.
@@ -51,6 +52,21 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
                 ancestor = scoping.scope_parent_id(scope_id);
             }
         }
+    }
+
+    /// Remove the bindings of the symbols in `pass_changes.removed_bindings` that were
+    /// not re-emitted, so a binding no longer in the program leaves its scope.
+    pub(crate) fn remove_dropped_bindings(&mut self) {
+        let changes = &mut self.state.pass_changes;
+        let scoping = self.scoping.scoping_mut();
+        for &symbol_id in &changes.removed_bindings {
+            if changes.reemitted_bindings.contains(&symbol_id) {
+                continue;
+            }
+            scoping.remove_symbol_binding(symbol_id);
+        }
+        changes.removed_bindings.clear();
+        changes.reemitted_bindings.clear();
     }
 
     /// Remove the declarations left in `pass_changes.removed_declarations`.

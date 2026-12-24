@@ -52,6 +52,7 @@ impl<'a> PeepholeOptimizations {
                     return;
                 }
 
+                ctx.remove_scope_above_statements(s.scope_id(), &s.body);
                 let new_stmt = s.body.remove(0);
                 // The unwrap drops no references and preserves side effects,
                 // and the enclosing nodes exit later in this pass, so it needs

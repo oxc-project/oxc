@@ -4,7 +4,10 @@ use oxc_ast::{
     builder::{AstBuilder, GetAstBuilder},
 };
 use oxc_semantic::Scoping;
-use oxc_syntax::scope::{ScopeFlags, ScopeId};
+use oxc_syntax::{
+    scope::{ScopeFlags, ScopeId},
+    symbol::{SymbolFlags, SymbolId},
+};
 
 use crate::{
     generated::ancestor::{Ancestor, AncestorType},
@@ -24,6 +27,7 @@ pub use ancestry::TraverseAncestry;
 pub use dropped_subtree_collector::catch_parameter_symbol;
 pub use dropped_subtree_collector::{RedeclaredBindings, as_direct_eval_call, redeclared_symbols};
 pub use reusable::ReusableTraverseCtx;
+pub use scopes_collector::ChildScopeCollector;
 pub use scoping::TraverseScoping;
 
 pub type MinifierTraverseCtx<'a> = TraverseCtx<'a, MinifierState<'a>>;
@@ -185,8 +189,36 @@ impl<'a, State> TraverseCtx<'a, State> {
         self.scoping.insert_scope_below_statements(stmts, flags)
     }
 
+    /// Remove the scope of a block whose body `stmts` is being unwrapped into its parent.
+    pub(crate) fn remove_scope_above_statements(
+        &mut self,
+        scope_id: ScopeId,
+        stmts: &[Statement<'a>],
+    ) {
+        self.scoping.remove_scope_above_statements(scope_id, stmts);
+    }
+
+    /// Make `new_parent_id` the parent of the direct child scopes that `collect` visits,
+    /// e.g. the scopes in the test and body of a `while` that a new `for` scope wraps.
+    pub(crate) fn reparent_child_scopes(
+        &mut self,
+        new_parent_id: ScopeId,
+        collect: impl FnOnce(&mut ChildScopeCollector),
+    ) {
+        let mut collector = ChildScopeCollector::new();
+        collect(&mut collector);
+        for &child_id in &collector.scope_ids {
+            self.reparent_scope(child_id, new_parent_id);
+        }
+    }
+
     pub(crate) fn reparent_scope(&mut self, scope_id: ScopeId, new_parent_id: ScopeId) {
         self.scoping.scoping_mut().set_scope_parent_id(scope_id, Some(new_parent_id));
+    }
+
+    /// Remove `flags` from a symbol, e.g. `ConstVariable` after a `const` became `let`.
+    pub(crate) fn remove_symbol_flags(&mut self, symbol_id: SymbolId, flags: SymbolFlags) {
+        self.scoping.scoping_mut().symbol_flags_mut(symbol_id).remove(flags);
     }
 }
 

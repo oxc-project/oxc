@@ -96,11 +96,10 @@ impl<'a, F: FnMut(SymbolId, Span)> Visit<'a> for RedeclaredBindings<'_, F> {
 /// leaves the symbol's per-pass [`ReferenceCounts`](crate::symbol_value::ReferenceCounts);
 /// every direct eval call sets
 /// `pass_changes.direct_eval_dropped = true`; every binding of a redeclared
-/// symbol is added to `pass_changes.removed_declarations`. Marks for unresolved references
-/// are inert: the flush only filters per-symbol resolved-reference lists,
-/// which never contain unresolved ids (and `root_unresolved_references` is
-/// deliberately not pruned — no in-loop optimization consumes it and callers
-/// rebuild scoping).
+/// symbol is added to `pass_changes.removed_declarations`, and the symbol of
+/// every binding with a single declaration to `pass_changes.removed_bindings`.
+/// The flush prunes removed references from both the per-symbol resolved-reference
+/// lists and `root_unresolved_references`, so the returned `Scoping` stays in sync.
 ///
 /// There is deliberately no "resurrect" walk over replacement values: a
 /// `ReferenceId` marked removed can never reappear in a replacement. Subtrees
@@ -167,6 +166,9 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
 
     fn visit_binding_identifier(&mut self, it: &BindingIdentifier<'a>) {
         let symbol_id = it.symbol_id();
+        if self.scoping.symbol_redeclarations(symbol_id).is_empty() {
+            self.pass_changes.removed_bindings.push(symbol_id);
+        }
         for symbol_id in
             redeclared_symbols(symbol_id, self.scoping, self.catch_parameter == Some(symbol_id))
         {

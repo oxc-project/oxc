@@ -85,6 +85,11 @@ impl TraverseScoping {
         &self.scoping
     }
 
+    /// Unwrap to [`Scoping`].
+    pub fn into_scoping(self) -> Scoping {
+        self.scoping
+    }
+
     /// Get mutable scopes tree.
     ///
     /// Private to `traverse_context`: other code changes semantic data only
@@ -141,6 +146,23 @@ impl TraverseScoping {
         }
 
         new_scope_id
+    }
+
+    /// Remove `scope_id`, a scope whose node is being unwrapped into its parent, by moving
+    /// the direct child scopes of `stmts` (the unwrapped body) up to its parent scope.
+    pub(crate) fn remove_scope_above_statements(
+        &mut self,
+        scope_id: ScopeId,
+        stmts: &[Statement<'_>],
+    ) {
+        let parent_id = self.scoping.scope_parent_id(scope_id);
+        let mut collector = ChildScopeCollector::new();
+        for stmt in stmts {
+            collector.visit_statement(stmt);
+        }
+        for &child_id in &collector.scope_ids {
+            self.scoping.set_scope_parent_id(child_id, parent_id);
+        }
     }
 
     /// Create a reference bound to a `SymbolId`

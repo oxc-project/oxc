@@ -1,6 +1,7 @@
 use crate::generated::ancestor::Ancestor;
 use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
+use oxc_ast_visit::Visit;
 use oxc_ecmascript::{
     GlobalContext,
     constant_evaluation::ConstantValue,
@@ -8,7 +9,7 @@ use oxc_ecmascript::{
 };
 use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
-use oxc_syntax::scope::ScopeFlags;
+use oxc_syntax::{scope::ScopeFlags, symbol::SymbolFlags};
 
 use super::PeepholeOptimizations;
 use crate::{
@@ -190,6 +191,7 @@ impl<'a> Traverse<'a> for Normalize {
             _ => None,
         } {
             e.set_node_id(expr.node_id());
+            ctx.drop_expression(expr);
             *expr = e;
         }
     }
@@ -320,19 +322,24 @@ impl<'a> Normalize {
         stmt.replace_with(|stmt| {
             let Statement::WhileStatement(while_stmt) = stmt else { unreachable!() };
             let while_stmt = while_stmt.unbox();
+            let scope_id = ctx.create_child_scope_of_current(ScopeFlags::empty());
+            ctx.reparent_child_scopes(scope_id, |collector| {
+                collector.visit_expression(&while_stmt.test);
+                collector.visit_statement(&while_stmt.body);
+            });
             Statement::new_for_statement_with_scope_id(
                 while_stmt.span,
                 None,
                 Some(while_stmt.test),
                 None,
                 while_stmt.body,
-                ctx.create_child_scope_of_current(ScopeFlags::empty()),
+                scope_id,
                 ctx,
             )
         });
     }
 
-    fn convert_const_to_let(decl: &mut VariableDeclaration<'a>, ctx: &TraverseCtx<'a>) {
+    fn convert_const_to_let(decl: &mut VariableDeclaration<'a>, ctx: &mut TraverseCtx<'a>) {
         // checking whether the current scope is the root scope instead of
         // checking whether any variables are exposed to outside (e.g. `export` in ESM)
         if decl.kind.is_const()
@@ -350,6 +357,12 @@ impl<'a> Normalize {
             if all_declarations_are_only_read {
                 // mark all declarations as `let`
                 decl.kind = VariableDeclarationKind::Let;
+                for d in &decl.declarations {
+                    d.id.all_binding_identifiers(&mut |id| {
+                        ctx.remove_symbol_flags(id.symbol_id(), SymbolFlags::ConstVariable);
+                        true
+                    });
+                }
             }
         }
     }

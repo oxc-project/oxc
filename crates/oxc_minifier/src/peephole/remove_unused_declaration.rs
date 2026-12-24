@@ -320,7 +320,13 @@ impl<'a> PeepholeOptimizations {
 
         let original_len = specifiers.len();
 
-        specifiers.retain(|specifier| !ctx.scoping().symbol_is_unused(specifier.symbol_id()));
+        specifiers.retain(|specifier| {
+            let unused = ctx.scoping().symbol_is_unused(specifier.symbol_id());
+            if unused {
+                ctx.drop_binding_identifier(specifier.local());
+            }
+            !unused
+        });
 
         if specifiers.len() != original_len {
             ctx.notice_change();

@@ -2,4 +2,14 @@ commit: 3bdf15a6
 
 minifier_test262 Summary:
 AST Parsed     : 45400/45400 (100.00%)
-Positive Passed: 45400/45400 (100.00%)
+Positive Passed: 45398/45400 (100.00%)
+semantic after compress Error: tasks/coverage/test262/test/language/statements/switch/syntax/redeclaration/var-name-redeclaration-attempt-with-var.js
+Symbol span mismatch for "f":
+after transform: SymbolId(0): Span { start: 602, end: 603 }
+rebuilt        : SymbolId(0): Span { start: 618, end: 619 }
+
+semantic after compress Error: tasks/coverage/test262/test/language/statements/variable/S14_A1.js
+Symbol span mismatch for "__func":
+after transform: SymbolId(2): Span { start: 655, end: 661 }
+rebuilt        : SymbolId(2): Span { start: 707, end: 713 }
+

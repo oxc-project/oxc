@@ -79,6 +79,19 @@ fn prune_removed_declarations(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) 
         })
         .visit_program(program);
     }
+    // A redeclared symbol whose every declaration was dropped leaves its scope.
+    let PassChanges { removed_declarations: removed, removed_bindings, .. } =
+        &mut ctx.state.pass_changes;
+    let scoping = ctx.scoping.scoping();
+    for &(symbol_id, _) in removed.iter() {
+        let redeclarations = scoping.symbol_redeclarations(symbol_id);
+        if !redeclarations.is_empty()
+            && redeclarations.iter().all(|r| removed.contains(&(symbol_id, r.span)))
+            && !removed_bindings.contains(&symbol_id)
+        {
+            removed_bindings.push(symbol_id);
+        }
+    }
     ctx.remove_dropped_declarations();
 }
 
@@ -117,13 +130,16 @@ fn flush_pass_changes(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) -> bool 
         prune_removed_declarations(program, ctx);
     }
 
+    // (4) Bindings — remove the bindings of dropped single declarations.
+    ctx.remove_dropped_bindings();
+
     // Debug-only: check the settled scoping against the live program, while
     // `pass_changes` still holds this pass's removed references and pruned
     // declarations.
     #[cfg(debug_assertions)]
     crate::semantic_oracle::assert_semantic_consistent(program, ctx);
 
-    // (4) Reset the accumulator for the next pass.
+    // (5) Reset the accumulator for the next pass.
     if had_removed_references {
         ctx.state.pass_changes.removed_references.clear();
     }

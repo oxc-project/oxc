@@ -886,6 +886,23 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.state.record_ast_change();
     }
 
+    /// Mark a binding identifier as about to be dropped, e.g. the unused name of a
+    /// function expression. Same contract as `drop_expression`.
+    #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn drop_binding_identifier(&mut self, ident: &BindingIdentifier<'a>) {
+        self.dropped_subtree_collector().visit_binding_identifier(ident);
+        self.state.record_ast_change();
+    }
+
+    /// Mark a catch parameter as about to be dropped. Same contract as `drop_expression`.
+    #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn drop_catch_parameter(&mut self, param: &CatchParameter<'a>) {
+        self.dropped_subtree_collector().visit_catch_parameter(param);
+        self.state.record_ast_change();
+    }
+
     /// Mark a switch case subtree as about to be dropped. Walks the entire case —
     /// test expression (if present) and all statements in the consequent. Same contract
     /// as `drop_expression`. Use this helper when removing a case from a switch statement's

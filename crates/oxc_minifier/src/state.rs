@@ -63,6 +63,14 @@ pub struct PassChanges<'a> {
     /// re-emitted. These may be in `removed_declarations` and still be live.
     pub(crate) reemitted_declarations: FxHashSet<(SymbolId, Span)>,
 
+    /// Symbols with a single declaration whose binding identifier was found in a
+    /// dropped subtree. The flush removes their bindings from their scopes,
+    /// unless `KeepVar` re-emitted them (see `reemitted_bindings`).
+    pub(crate) removed_bindings: ArenaVec<'a, SymbolId>,
+
+    /// Symbols `KeepVar` re-emitted. Their bindings stay in their scopes.
+    pub(crate) reemitted_bindings: FxHashSet<SymbolId>,
+
     /// Symbols that lost their last counted live reference while a statement
     /// list was being minimized (see `record_dirty_symbols`). A list retries its
     /// declarations of the symbols recorded during its own minimization.
@@ -82,6 +90,8 @@ impl<'a> PassChanges<'a> {
             direct_eval_dropped: false,
             removed_declarations: FxHashSet::default(),
             reemitted_declarations: FxHashSet::default(),
+            removed_bindings: ArenaVec::new_in(&allocator),
+            reemitted_bindings: FxHashSet::default(),
             dirty_symbols: ArenaVec::new_in(&allocator),
             record_dirty_symbols: false,
         }
@@ -300,6 +310,8 @@ impl<'a> MinifierState<'a> {
             && !self.pass_changes.direct_eval_dropped
             && self.pass_changes.removed_declarations.is_empty()
             && self.pass_changes.reemitted_declarations.is_empty()
+            && self.pass_changes.removed_bindings.is_empty()
+            && self.pass_changes.reemitted_bindings.is_empty()
     }
 }
 

@@ -23,8 +23,9 @@ fn run_with_iterations(
     let mut ret = Source::from_str(source_text, source_type, &allocator).parse();
     assert!(ret.diagnostics.is_empty(), "Parser errors: {:?}", ret.diagnostics);
     let program = &mut ret.program;
-    let iterations = options
-        .map_or(0, |options| Compressor::new(&allocator).dead_code_elimination(program, options));
+    let iterations = options.map_or(0, |options| {
+        Compressor::new(&allocator).dead_code_elimination(program, options).iterations
+    });
     (Codegen::new().build(program).code, iterations)
 }
 

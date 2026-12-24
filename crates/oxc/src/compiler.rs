@@ -6,7 +6,7 @@ use oxc_codegen::{Codegen, CodegenOptions, CodegenReturn};
 use oxc_diagnostics::Diagnostics;
 use oxc_isolated_declarations::{IsolatedDeclarations, IsolatedDeclarationsOptions};
 use oxc_mangler::{MangleOptions, Mangler, ManglerReturn};
-use oxc_minifier::{CompressOptions, Compressor};
+use oxc_minifier::{CompressOptions, Compressor, CompressorReturn};
 use oxc_parser::{ParseOptions, ParserReturn, Source};
 use oxc_semantic::{Scoping, SemanticBuilder, SemanticBuilderReturn, Stats};
 use oxc_span::SourceType;
@@ -142,6 +142,16 @@ pub trait CompilerInterface {
         ControlFlow::Continue(())
     }
 
+    /// Called after compression or dead code elimination, with the `Scoping` the
+    /// compressor kept in sync with `program`.
+    fn after_compress(
+        &mut self,
+        _program: &mut Program<'_>,
+        _scoping: &Scoping,
+    ) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+
     fn after_codegen(&mut self, _ret: CodegenReturn<'_>) {}
 
     fn compile(&mut self, source_text: &str, source_type: SourceType, source_path: &Path) {
@@ -253,17 +263,23 @@ pub trait CompilerInterface {
             if scoping_dirty {
                 scoping = rebuild_scoping(&program, stats, transform);
             }
-            self.compress(allocator, &mut program, scoping, options);
+            let ret = self.compress(allocator, &mut program, scoping, options);
+            if self.after_compress(&mut program, &ret.scoping).is_break() {
+                return source_text;
+            }
         } else if has_define {
             // Run DCE if minification is disabled.
             if scoping_dirty {
                 scoping = rebuild_scoping(&program, stats, transform);
             }
-            Compressor::new(allocator).dead_code_elimination_with_scoping(
+            let ret = Compressor::new(allocator).dead_code_elimination_with_scoping(
                 &mut program,
                 scoping,
                 CompressOptions::dce(),
             );
+            if self.after_compress(&mut program, &ret.scoping).is_break() {
+                return source_text;
+            }
         }
 
         /* Mangler */
@@ -334,8 +350,8 @@ pub trait CompilerInterface {
         program: &mut Program<'a>,
         scoping: Scoping,
         options: CompressOptions,
-    ) {
-        Compressor::new(allocator).build_with_scoping(program, scoping, options);
+    ) -> CompressorReturn {
+        Compressor::new(allocator).build_with_scoping(program, scoping, options)
     }
 
     /// `stats` from a prior semantic build size the mangler's internal semantic
