@@ -134,8 +134,7 @@ impl<'a> PeepholeOptimizations {
         }
         if Self::remove_unused_expression(&mut logical_expr.right, ctx) {
             Self::remove_unused_expression(&mut logical_expr.left, ctx);
-            let new_expr = logical_expr.left.take_in(ctx);
-            ctx.replace_expression(e, new_expr);
+            ctx.replace_expression_with(e, Self::take_logical_left);
             return false;
         }
 
@@ -172,8 +171,7 @@ impl<'a> PeepholeOptimizations {
                                 ctx,
                             )
                         {
-                            let new_expr = logical_right.take_in(ctx);
-                            ctx.replace_expression(e, new_expr);
+                            ctx.replace_expression_with(e, Self::take_logical_right);
                             return false;
                         }
                     }
@@ -205,19 +203,23 @@ impl<'a> PeepholeOptimizations {
                                     assignment_expr,
                                     AssignmentOperator::LogicalNullish,
                                 );
-                                let new_expr = logical_right.take_in(ctx);
-                                ctx.replace_expression(e, new_expr);
+                                ctx.replace_expression_with(e, Self::take_logical_right);
                                 return false;
                             }
 
-                            let new_expr = Expression::new_logical_expression(
-                                *logical_span,
-                                new_left_hand_expr.take_in(ctx),
-                                LogicalOperator::Coalesce,
-                                logical_right.take_in(ctx),
-                                ctx,
-                            );
-                            ctx.replace_expression(e, new_expr);
+                            ctx.replace_expression_with(e, |old, ctx| {
+                                let Expression::LogicalExpression(old) = old else {
+                                    unreachable!()
+                                };
+                                let old = old.unbox();
+                                Expression::new_logical_expression(
+                                    old.span,
+                                    Self::into_null_comparison_operand(old.left),
+                                    LogicalOperator::Coalesce,
+                                    old.right,
+                                    ctx,
+                                )
+                            });
                             return false;
                         }
                     }
@@ -543,43 +545,32 @@ impl<'a> PeepholeOptimizations {
         let consequent = Self::remove_unused_expression(&mut conditional_expr.consequent, ctx);
         let alternate = Self::remove_unused_expression(&mut conditional_expr.alternate, ctx);
 
-        // "foo() ? 1 : 2" => "foo()"
-        if consequent && alternate {
-            let test = Self::remove_unused_expression(&mut conditional_expr.test, ctx);
-            if test {
-                return true;
-            }
-            let new_expr = conditional_expr.test.take_in(ctx);
-            ctx.replace_expression(e, new_expr);
+        if !consequent && !alternate {
             return false;
         }
-
-        // "foo() ? 1 : bar()" => "foo() || bar()"
-        if consequent {
-            let new_expr = Self::join_with_left_associative_op(
-                conditional_expr.span,
-                LogicalOperator::Or,
-                conditional_expr.test.take_in(ctx),
-                conditional_expr.alternate.take_in(ctx),
-                ctx,
-            );
-            ctx.replace_expression(e, new_expr);
-            return false;
+        if consequent
+            && alternate
+            && Self::remove_unused_expression(&mut conditional_expr.test, ctx)
+        {
+            return true;
         }
 
-        // "foo() ? bar() : 2" => "foo() && bar()"
-        if alternate {
-            let new_expr = Self::join_with_left_associative_op(
-                conditional_expr.span,
-                LogicalOperator::And,
-                conditional_expr.test.take_in(ctx),
-                conditional_expr.consequent.take_in(ctx),
-                ctx,
-            );
-            ctx.replace_expression(e, new_expr);
-            return false;
-        }
-
+        ctx.replace_conditional_with(e, |cond, ctx| {
+            let (operator, right) = if consequent {
+                ctx.drop_expression(&cond.consequent);
+                if alternate {
+                    ctx.drop_expression(&cond.alternate);
+                    return cond.test;
+                }
+                // "foo() ? 1 : bar()" => "foo() || bar()"
+                (LogicalOperator::Or, cond.alternate)
+            } else {
+                // "foo() ? bar() : 2" => "foo() && bar()"
+                ctx.drop_expression(&cond.alternate);
+                (LogicalOperator::And, cond.consequent)
+            };
+            Self::join_with_left_associative_op(cond.span, operator, cond.test, right, ctx)
+        });
         false
     }
 
@@ -811,11 +802,7 @@ impl<'a> PeepholeOptimizations {
             // Pure RHS: the statement-position caller drops the whole thing.
             return !assign_expr.right.may_have_side_effects(ctx);
         }
-        let span = assign_expr.span;
-        let new_expr = assign_expr.right.take_in(ctx);
-        // `(a = o.f)()` => `(0, o.f)()`
-        let new_expr = Self::preserve_indirect_access_if_needed(span, new_expr, ctx);
-        ctx.replace_expression(e, new_expr);
+        ctx.replace_expression_with(e, Self::unwrap_assignment);
         false
     }
 
@@ -883,16 +870,17 @@ impl<'a> PeepholeOptimizations {
             // Pure RHS: the statement-position caller drops the whole thing.
             return true;
         }
-        // Impure RHS: hoist it in place (take FIRST so surviving RHS refs stay
-        // live; `replace_expression`'s `DroppedSubtreeCollector` walk then marks only the LHS
-        // refs dead). Safe in value positions too — a plain `=` assignment's
-        // value IS the RHS value.
-        let span = assign_expr.span;
-        let new_expr = assign_expr.right.take_in(ctx);
-        // `(b.x = o.f)()` => `(0, o.f)()`
-        let new_expr = Self::preserve_indirect_access_if_needed(span, new_expr, ctx);
-        ctx.replace_expression(e, new_expr);
+        ctx.replace_expression_with(e, Self::unwrap_assignment);
         false
+    }
+
+    fn unwrap_assignment(old: Expression<'a>, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+        let Expression::AssignmentExpression(assign) = old else { unreachable!() };
+        let assign = assign.unbox();
+        // `(a = o.f)()` => `(0, o.f)()`. Only the write is discarded.
+        let value = Self::preserve_indirect_access_if_needed(assign.span, assign.right, ctx);
+        ctx.drop_assignment_target(&assign.left);
+        value
     }
 
     /// Whether a member assignment target is a single-level member write

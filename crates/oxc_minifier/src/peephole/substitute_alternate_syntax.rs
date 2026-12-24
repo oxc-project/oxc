@@ -510,18 +510,13 @@ impl<'a> PeepholeOptimizations {
         ) else {
             return;
         };
-        let span = e.span;
-        let Expression::LogicalExpression(left) = &mut e.left else {
-            return;
-        };
-        let new_value = Expression::new_logical_expression(
-            span,
-            left.left.take_in(ctx),
-            e.operator,
-            new_expr,
-            ctx,
-        );
-        ctx.replace_expression(expr, new_value);
+        ctx.replace_expression_with(expr, |old, ctx| {
+            let Expression::LogicalExpression(e) = old else { unreachable!() };
+            let e = e.unbox();
+            let left = Self::take_logical_left(e.left, ctx);
+            ctx.drop_expression(&e.right);
+            Expression::new_logical_expression(e.span, left, e.operator, new_expr, ctx)
+        });
     }
 
     fn try_compress_is_object_and_not_null_for_left_and_right(
