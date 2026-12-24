@@ -261,6 +261,14 @@ impl<'a> FormatSession<'a> {
         Self { tailwind_classes: Rc::default(), ..self.clone() }
     }
 
+    /// Another handle to this session, for a part whose own parts in other languages have to stay as written.
+    #[must_use]
+    pub fn without_embedded_languages(&self) -> Self {
+        let mut session = self.clone();
+        session.services.embedded_languages_off = true;
+        session
+    }
+
     /// Registers a pre-sort class string in the current scope,
     /// returning its index for `FormatElement::TailwindClass`.
     pub fn add_tailwind_class(&self, class: String) -> usize {

@@ -1,9 +1,17 @@
-//! Columns in the source: how far in a line is, past what its containers take.
+//! Columns in the source: how far in a line is, past what its containers take. And the column a container's lines return to.
 //! The AST has no container prefix, so the printer keeps track of what is open around it.
 
-use std::cell::Cell;
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+};
 
 use oxc_allocator::StringBuilder;
+use oxc_diagnostics::OxcDiagnostic;
+use oxc_formatter_core::{
+    builders::{FormatOnce, embedded_root, mark_as_root},
+    write,
+};
 use oxc_markdown_parser::{
     Span,
     ast::{Block, Blockquote, ContainerDirective, FootnoteDefinition, Inline, ListItem},
@@ -11,9 +19,9 @@ use oxc_markdown_parser::{
 
 use super::super::MarkdownFormatter;
 
-/// Where the printer is in the source. Only MDX reads it.
+/// Where the printer is in the source, and what it knows of the JavaScript there. Only MDX reads it.
 #[derive(Debug, Default)]
-pub struct State {
+pub struct State<'a> {
     /// The columns the enclosing containers take.
     pub frame: Cell<SourceFrame>,
     /// The last source line of the last tag or expression over several lines, by its start,
@@ -23,6 +31,20 @@ pub struct State {
     phrasing_start: Cell<u32>,
     /// The source line, by its start, that prints with a space before it (`write_space_before_esm`).
     pub space_before: Cell<Option<u32>>,
+    /// The expressions `js::one_line` printed, by where they start: it is asked for them more than once.
+    pub one_line: RefCell<BTreeMap<u32, &'a str>>,
+    /// The first error in the JavaScript, or in where it is.
+    error: RefCell<Option<OxcDiagnostic>>,
+}
+
+impl State<'_> {
+    pub fn set_error(&self, error: OxcDiagnostic) {
+        self.error.borrow_mut().get_or_insert(error);
+    }
+
+    pub fn take_error(&self) -> Option<OxcDiagnostic> {
+        self.error.take()
+    }
 }
 
 pub fn start_phrasing(children: &[Inline<'_>], f: &MarkdownFormatter<'_, '_>) {
@@ -49,6 +71,8 @@ pub struct SourceFrame {
     nested: bool,
     /// Whether a container takes a part of its lines, here or in the output.
     partial: bool,
+    /// Whether a footnote definition is around it, with no quote in between.
+    pub footnote: bool,
 }
 
 impl SourceFrame {
@@ -199,18 +223,23 @@ fn quote_prefix(line: &str, quotes: u32) -> QuotePrefix {
     prefix
 }
 
+/// Writes a container's content, whose column is the root its lines return to.
+/// In MDX, a newline inside a `Text` (a template literal's in an expression) returns there too: at column 0, it would be outside of the container.
 fn with_frame<'a>(
     f: &mut MarkdownFormatter<'_, 'a>,
     frame: impl FnOnce(SourceFrame, &MarkdownFormatter<'_, 'a>) -> SourceFrame,
     body: impl FnOnce(&mut MarkdownFormatter<'_, 'a>),
 ) {
-    let outer = f.context().mdx().frame.get();
-    if f.context().is_mdx() {
-        let inner = frame(outer, f);
-        f.context().mdx().frame.set(inner);
+    // One use for both: the body is compiled once
+    let body = FormatOnce::new(body);
+    if !f.context().is_mdx() {
+        write!(f, mark_as_root(&body));
+        return;
     }
-    // One call for both: the body is compiled once
-    body(f);
+    let outer = f.context().mdx().frame.get();
+    let inner = frame(outer, f);
+    f.context().mdx().frame.set(inner);
+    write!(f, embedded_root(&body));
     f.context().mdx().frame.set(outer);
 }
 
@@ -231,6 +260,7 @@ pub fn in_quote<'a>(
             start: start_of(&quote.children),
             nested: true,
             partial: true,
+            footnote: false,
         },
         body,
     );
@@ -268,6 +298,7 @@ pub fn in_footnote<'a>(
             start: start_of(&definition.children),
             nested: true,
             partial: true,
+            footnote: true,
             ..outer
         },
         body,

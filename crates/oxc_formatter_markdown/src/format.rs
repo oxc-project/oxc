@@ -66,6 +66,9 @@ pub fn format_with_session<'a>(
 
     let elements = buffer.into_vec();
     let context = state.into_context();
+    if let Some(err) = context.mdx().take_error() {
+        return Err(in_file(err, source_text, oxc_formatter_core::spec::split_bom(source_text).1));
+    }
 
     let ir = Document::new(elements, session.take_sorted_tailwind_classes());
 
@@ -99,10 +102,15 @@ pub fn parse_for_format<'a>(
     variant: MarkdownVariant,
 ) -> Result<ParsedMarkdown<'a>, OxcDiagnostic> {
     let (has_bom, stripped) = oxc_formatter_core::spec::split_bom(source_text);
-    parse_root(allocator, stripped, has_bom, variant).map_err(|mut err| {
-        oxc_formatter_core::rebase_labels(&mut err.labels, source_text, stripped);
-        err
-    })
+    parse_root(allocator, stripped, has_bom, variant)
+        .map_err(|err| in_file(err, source_text, stripped))
+}
+
+/// `err` in `stripped` with its line endings normalized, moved to `source_text`.
+fn in_file(mut err: OxcDiagnostic, source_text: &str, stripped: &str) -> OxcDiagnostic {
+    oxc_formatter_core::restore_crlf_labels(&mut err.labels, stripped);
+    oxc_formatter_core::rebase_labels(&mut err.labels, source_text, stripped);
+    err
 }
 
 /// Parse `source_text` and build the formatter IR for embedding into another
@@ -139,7 +147,11 @@ pub fn format_to_ir<'a>(
 
     write!(&mut buffer, FormatMarkdownEmbedded { parsed: &parsed });
 
-    Ok(EmbeddedIr { ir: buffer.into_vec() })
+    let ir = buffer.into_vec();
+    if let Some(err) = state.into_context().mdx().take_error() {
+        return Err(in_file(err, source_text, source_text));
+    }
+    Ok(EmbeddedIr { ir })
 }
 
 /// Parse the source into the AST, bailing out on any diagnostic.

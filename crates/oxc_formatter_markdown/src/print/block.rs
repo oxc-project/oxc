@@ -278,7 +278,7 @@ pub fn write_block<'a>(
             let is_last_in_root = parent == Parent::Root && index + 1 == siblings.len();
             write_html_block(h, is_last_in_root, f);
         }
-        Block::Blockquote(q) => mdx::in_quote(q, f, |f| blockquote::write_blockquote(q, f)),
+        Block::Blockquote(q) => blockquote::write_blockquote(q, f),
         Block::List(l) => list::write_list(l, siblings, index, f),
         Block::Definition(d) => link::write_definition(d, f),
         Block::MathBlock(m) => write_math_block(m, f),
@@ -310,10 +310,12 @@ pub fn write_block<'a>(
         }
         Block::Table(t) => table::write_table(t, f),
         Block::FootnoteDefinition(d) => {
-            mdx::in_footnote(d, f, |f| write_footnote_definition(d, f));
+            write_footnote_definition(d, f);
         }
-        Block::MdxEsm(_) => write_verbatim(block.span(), f),
-        Block::MdxExpression(expression) => mdx::write_expression(expression, f),
+        Block::MdxEsm(esm) => mdx::write_esm(esm.span, f),
+        Block::MdxExpression(expression) => {
+            mdx::write_expression(expression, siblings, index, parent, f);
+        }
         Block::MdxJsx(element) => mdx::write_element(element, siblings, index, parent, f),
     }
 }
@@ -381,11 +383,11 @@ fn write_footnote_definition<'a>(
     // `[^1]:` alone is a definition without content
     let [first_child, ..] = children.as_slice() else { return };
     let parent = Parent::Container { top_level: false };
-    let first = format_with(|f| write_block(first_child, children, 0, parent, f)).memoized();
-    let on_label_line = matches!(children.as_slice(), [Block::Paragraph(_)])
-        && f.options().prose_wrap != ProseWrap::Always
-        && !first.inspect(f).will_break();
-    let body = format_with(|f| {
+    let body = |f: &mut MarkdownFormatter<'_, 'a>| {
+        let first = format_with(|f| write_block(first_child, children, 0, parent, f)).memoized();
+        let on_label_line = matches!(children.as_slice(), [Block::Paragraph(_)])
+            && f.options().prose_wrap != ProseWrap::Always
+            && !first.inspect(f).will_break();
         if on_label_line {
             write!(f, [space(), first]);
         } else {
@@ -395,9 +397,9 @@ fn write_footnote_definition<'a>(
             write_gap(children, index, parent, f);
             write_block(&children[index], children, index, parent, f);
         }
-    });
+    };
     // Also on the label's line: the 4-space guard of a block-start-looking line counts from the content column
-    write!(f, space_align(4, &mark_as_root(&body)));
+    write!(f, space_align(4, &format_with(|f| mdx::in_footnote(def, f, body))));
 }
 
 /// `---`, except inside a list

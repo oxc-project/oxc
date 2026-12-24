@@ -61,17 +61,13 @@ fn lines<'a>(
     let first = pieces.first().map_or("", |piece| context.slice(piece.span));
     let rest = pieces.iter().zip(literals).skip(1).map(|(piece, literal)| {
         if let Some(literal) = literal {
-            // Without a container, the line as it is has its value anywhere
-            return if frame.has_whole_lines() {
-                let start = line_start(source, literal.start);
-                RawLine {
-                    moves: false,
-                    indent: "",
-                    line: context.slice(Span::new(start, literal.end)),
-                }
+            let (indent, line) = if frame.has_whole_lines() {
+                // Without a container, the line as it is has its value anywhere
+                ("", context.slice(Span::new(line_start(source, literal.start), literal.end)))
             } else {
-                RawLine { moves: false, indent: "  ", line: context.slice(*literal) }
+                literal_line(*literal, f)
             };
+            return RawLine { moves: false, indent, line };
         }
         let content = context.slice(piece.span).trim_start_matches([' ', '\t']);
         let start = piece.span.end - u32::try_from(content.len()).unwrap_or(0);
@@ -125,5 +121,18 @@ pub fn write_raw_lines<'a>((first, rest): RawLines<'a>, f: &mut MarkdownFormatte
         }
         write!(f, if moves { exact_line_breaks(1) } else { literal_line_break() });
         write!(f, [text(indent), text(line)]);
+    }
+}
+
+/// A line of a value in a container, from the container's column: the 2 columns MDX takes off again, and the line.
+/// A blank line gets none. In a footnote definition its own whitespace goes too:
+/// MDX does not take the container's columns off a blank line there, so it would grow on every pass.
+pub fn literal_line<'a>(line: Span, f: &MarkdownFormatter<'_, 'a>) -> (&'static str, &'a str) {
+    let text = f.context().slice(line);
+    let in_footnote = f.context().mdx().frame.get().footnote;
+    if text.is_empty() || in_footnote && text.trim_ascii().is_empty() {
+        ("", "")
+    } else {
+        ("  ", text)
     }
 }
