@@ -70,10 +70,7 @@ export const deserializeProgramOnly = (buffer, sourceText, sourceStartPos, sourc
     uint8 = int32 = float64 = pages = sourceText = sourceTextLatin = void 0;
   };
 
-const rowPos = (id) => {
-    let record = pages.get(id >>> 6);
-    return int32[record] + (id & 63) * int32[record + 1];
-  },
+const rowPos = (id) => pages.get(id >>> 16) + (id & 65535) * 4,
   deserializeWith = (buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) => {
     uint8 = buffer;
     int32 = buffer.int32;
@@ -81,7 +78,7 @@ const rowPos = (id) => {
     pages = /* @__PURE__ */ new Map();
     let record = int32[536870890] >>> 2,
       pageCount = int32[record++];
-    for (let i = 0; i < pageCount; i++, record += 3) pages.set(int32[record], record + 1);
+    for (let i = 0; i < pageCount; i++, record += 2) pages.set(int32[record], int32[record + 1]);
     sourceText = sourceTextInput;
     sourceStartPos = sourceStartPosInput;
     // Get positions of first non-ASCII byte, and end of last non-ASCII character, in source region.

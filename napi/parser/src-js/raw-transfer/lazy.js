@@ -96,16 +96,14 @@ function construct(buffer, sourceText, sourceStartPos, sourceByteLen, _options) 
   const { int32 } = buffer;
   let record = int32[ROW_TABLE_POS_32] >>> 2;
   const pageCount = int32[record++];
-  for (let i = 0; i < pageCount; i++, record += 3) {
-    pages.set(int32[record], record + 1);
+  for (let i = 0; i < pageCount; i++, record += 2) {
+    pages.set(int32[record], int32[record + 1]);
   }
   const ast = {
     buffer,
     pages,
     rowPos(id) {
-      const index = this.pages.get(id >>> 6);
-      const words = this.buffer.int32;
-      return words[index] + (id & 63) * words[index + 1];
+      return this.pages.get(id >>> 16) + (id & 65535) * 4;
     },
     sourceText,
     sourceStartPos,

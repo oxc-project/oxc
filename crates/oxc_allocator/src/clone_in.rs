@@ -428,9 +428,9 @@ where
 
     #[inline]
     fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
-        // In a fresh allocator pages grow 2, 4, 8, ... up to 64 slots.
-        // For each stride the total reserved capacity is at most twice the
-        // number of appended rows, including the last partial page.
+        // Each new slab charges at most twice the strides since the last growth.
+        // For each alignment class the total reserved capacity is bounded
+        // by twice the sum of strides, including the last partial page.
         // On 32-bit platforms pages can need padding beyond pointer alignment.
         let layout = Layout::new::<C>();
         let reserved = if crate::rows::Rows::uses_page(layout) {

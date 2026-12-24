@@ -242,8 +242,7 @@ fn generate_deserializers(
         }};
 
         const rowPos = (id) => {{
-            const record = pages.get(id >>> 6);
-            return int32[record] + (id & 63) * int32[record + 1];
+            return pages.get(id >>> 16) + (id & 65535) * 4;
         }};
 
         const deserializeWith = (buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) => {{
@@ -253,8 +252,8 @@ fn generate_deserializers(
             pages = new Map();
             let record = int32[{row_table_pos_32}] >>> 2;
             const pageCount = int32[record++];
-            for (let i = 0; i < pageCount; i++, record += 3) {{
-                pages.set(int32[record], record + 1);
+            for (let i = 0; i < pageCount; i++, record += 2) {{
+                pages.set(int32[record], int32[record + 1]);
             }}
 
             sourceText = sourceTextInput;
