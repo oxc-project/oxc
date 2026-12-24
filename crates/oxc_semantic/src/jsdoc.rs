@@ -54,6 +54,7 @@ impl<'a> JSDocFinder<'a> {
 #[cfg(test)]
 mod test {
     use oxc_allocator::Allocator;
+    use oxc_ast::AstKind;
     use oxc_jsdoc::JSDoc;
     use oxc_parser::Source;
     use oxc_span::{SourceType, Span};
@@ -278,6 +279,18 @@ mod test {
         assert_eq!(c2.comment().parsed(), "c2");
         let c3 = iter.next().unwrap();
         assert_eq!(c3.comment().parsed(), "c3");
+    }
+
+    #[test]
+    fn attached_to_outermost_node_only() {
+        let allocator = Allocator::default();
+        let semantic = build_semantic_default(&allocator, "/** test */ (() => {});");
+        let nodes = semantic.nodes();
+        let mut attached =
+            nodes.iter().filter(|node| semantic.jsdoc().get_one_by_node(nodes, node).is_some());
+        // `ParenthesizedExpression` can have a JSDoc too, and starts at the same position.
+        assert!(matches!(attached.next().unwrap().kind(), AstKind::ExpressionStatement(_)));
+        assert!(attached.next().is_none());
     }
 
     #[test]
