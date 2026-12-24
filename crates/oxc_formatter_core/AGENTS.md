@@ -70,7 +70,7 @@ Pick by what you're building:
   - for `BestFitting` variants, `best_fitting_variant` already wraps this (entry tags + staging in one place)
 - Accumulating across interleaved `write()` calls (multiple builders open at once), or staging that must release the formatter between writes and consumption: `ScratchBuffer` (one per accumulator)
   - write through `ScratchBuffer::write`, finish via `Formatter::intern_elements` (or re-emit via `ScratchBuffer::drain`, abandon via `ScratchBuffer::discard`)
-  - the element stack's LIFO rule rules out a nested formatter there (see the JSX child-list builders and `AssignmentLike` in `oxc_formatter`)
+  - the element stack's LIFO rule rules out a nested formatter there (see the JSX child-list builders in `oxc_formatter`, and `AssignmentLike` where soft lines are removed)
 - Known-length sequences: build exact-sized directly (e.g. `ArenaVec::from_iter_in`)
 
 `Formatter::intern` and `BestFitting` already stage this way; consumer crates get this for free.

@@ -151,6 +151,12 @@ impl<'buf, 'ast, C> Formatter<'buf, 'ast, C> {
         });
     }
 
+    /// Whether this writes in the [`Formatter::remove_soft_lines`] mode:
+    /// [`Formatter::elements`] are then not the elements as they were written.
+    pub fn removes_soft_lines(&self) -> bool {
+        self.soft_lines.is_some()
+    }
+
     pub fn allocator(&self) -> &'ast Allocator {
         self.state.allocator()
     }
@@ -268,6 +274,16 @@ impl<'buf, 'ast, C> Formatter<'buf, 'ast, C> {
     /// The mutable state of the format run.
     pub(crate) fn state_mut(&mut self) -> &mut FormatState<'ast, C> {
         self.state
+    }
+
+    /// Removes the element at `index` (of [`Formatter::elements`]), shifting the rest.
+    /// For a start tag written before its content, whose layout then does without it.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is past the elements.
+    pub fn remove_element(&mut self, index: usize) {
+        self.state.elements_mut().remove(self.start + index);
     }
 
     /// Replaces the elements from `start` (of [`Formatter::elements`]) on with `replacement`.
