@@ -226,20 +226,22 @@ pub trait CompilerInterface {
             scoping = transformer_return.scoping;
         }
 
-        // The transformer and the inject/define plugins keep `scoping` in sync with the AST,
+        // The transformer and the define/inject plugins keep `scoping` in sync with the AST,
         // so it is passed from step to step without rebuilding semantic.
 
         let define_options = self.define_options();
         let has_define = define_options.is_some();
 
-        if let Some(options) = self.inject_options() {
-            scoping =
-                InjectGlobalVariables::new(allocator, options).build(scoping, &mut program).scoping;
-        }
-
+        // Define runs before inject: it only replaces globals, and injecting `process` would bind
+        // the `process` of a `process.env.NODE_ENV` define to the injected import.
         if let Some(options) = define_options {
             scoping =
                 ReplaceGlobalDefines::new(allocator, options).build(scoping, &mut program).scoping;
+        }
+
+        if let Some(options) = self.inject_options() {
+            scoping =
+                InjectGlobalVariables::new(allocator, options).build(scoping, &mut program).scoping;
         }
 
         /* Compress / DCE */
