@@ -42,8 +42,7 @@ call(/* */ editor /* comment */, () => {
   //
 });
 call(
-  /* comment */
-  () => {
+  /* comment */ () => {
     //
   },
 );
@@ -71,8 +70,7 @@ call(/* */ editor /* comment */, () => {
   //
 });
 call(
-  /* comment */
-  () => {
+  /* comment */ () => {
     //
   },
 );

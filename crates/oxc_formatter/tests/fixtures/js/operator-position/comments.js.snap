@@ -41,6 +41,11 @@ t += (
   + 1 // two
 );
 
+// A block comment behind an operator stays there
+s = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  & /* c */
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
+
 ==================== Output ====================
 ---------------------------------------------------------
 { experimentalOperatorPosition: "start", printWidth: 80 }
@@ -73,8 +78,7 @@ z =
 // it must stay attached to its parenthesized target.
 var w =
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-  || /** @type {string} */
-  (cccccccccccccccccccccccccc);
+  || /** @type {string} */ (cccccccccccccccccccccccccc);
 
 // A blank line before the hoisted comment collapses, like Prettier
 // (union types preserve it instead, also like Prettier).
@@ -92,6 +96,12 @@ u =
 t +=
   +1 // one
   + 1; // two
+
+// A block comment behind an operator stays there
+s =
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  & /* c */
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
 
 ----------------------------------------------------------
 { experimentalOperatorPosition: "start", printWidth: 100 }
@@ -142,6 +152,9 @@ t +=
   +1 // one
   + 1; // two
 
+// A block comment behind an operator stays there
+s = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa & /* c */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
+
 -------------------------------------------------------
 { experimentalOperatorPosition: "end", printWidth: 80 }
 -------------------------------------------------------
@@ -173,8 +186,7 @@ z =
 // it must stay attached to its parenthesized target.
 var w =
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ||
-  /** @type {string} */
-  (cccccccccccccccccccccccccc);
+  /** @type {string} */ (cccccccccccccccccccccccccc);
 
 // A blank line before the hoisted comment collapses, like Prettier
 // (union types preserve it instead, also like Prettier).
@@ -192,6 +204,12 @@ u =
 t +=
   +1 + // one
   1; // two
+
+// A block comment behind an operator stays there
+s =
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &
+  /* c */
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
 
 --------------------------------------------------------
 { experimentalOperatorPosition: "end", printWidth: 100 }
@@ -241,5 +259,8 @@ u =
 t +=
   +1 + // one
   1; // two
+
+// A block comment behind an operator stays there
+s = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa & /* c */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
 
 ===================== End =====================

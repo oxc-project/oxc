@@ -576,7 +576,9 @@ fn format_union_types<'a>(
             // The asymmetry is an attachment artifact on Prettier's side:
             // only its trailing-comment printer preserves the empty line (`printTrailingComment`),
             // and this comment attaches as trailing there, leading in binary-like chains.
-            if f.comments().has_leading_own_line_comment(next_node_span.start) {
+            //
+            // A block comment on the line of the `|` stays behind it, with the next member.
+            if f.comments().has_line_or_own_line_comment(next_node_span.start) {
                 let comments = f.context().comments().comments_before(next_node_span.start);
                 FormatTrailingComments::Comments(comments).fmt(f);
             }

@@ -139,9 +139,13 @@ The line breaks around a comment are kept as written (`uniform-rule (comment lin
   - E3, the unit rule (below)
   - E4, a break the language forbids or that would change the code's meaning (JS's `return` + break)
   - E5, an own-line comment with content after it on its line belongs to that content's line: the break before it is the layout's (e.g. CSS's value fill, where keeping it would not be idempotent)
-  - E6, in JS/TS only, a block comment after content on its line: the break after it is the layout's, as between any two tokens
-    (`f(a, /* c */` + break + `b)` -> `f(a, /* c */ b)`); an own-line one keeps its breaks.
-    Not behind a conditional's `?` or `:` starting its line, where a line and a block one print alike
+  - E6, in JS/TS only, a block comment in the middle of a line, between a token (an operator, a keyword, an opener) and the operand it needs, or between a head and its `{`:
+    the break after it is the layout's, and decides none (`a = /* c */` + break + `b` prints as `a = /* c */ b`).
+    A single-line or a multiline one, whatever it says; a `-next-line` directive written so is best effort, as a line comment can always take its place.
+    It keeps the break where that is not the layout's:
+    - behind a `{` or the `=` of a type alias, whose content (a union's members) starts a line, or a conditional's `?` or `:`, a union's `|` or an intersection's `&`, starting its line
+    - before a comment alone on its line, or a line comment
+    - at the end of a complete operand, element or statement, behind which it trails (`a() /* c */` + break + `.b()`, `a, /* c */` + break + `b`)
 
 Best effort, the comment's side of each token: it stays on its source side of every token.
 

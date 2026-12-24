@@ -47,7 +47,7 @@ let c
 /* c */
 : B;
 const { d } /* c */ : B = c;
-function f(this /* c */ : A, a /* c */ : B, b /* c */?: B) {}
+function f(this /* c */ : A, a /* c */ : B, b? /* c */ : B) {}
 const g = (a) /* c */ : R => a;
 type T = { a /* c */ : B; m() /* c */ : R; [k: string /* c */]: B };
 class C {
@@ -79,7 +79,7 @@ let c
 /* c */
 : B;
 const { d } /* c */ : B = c;
-function f(this /* c */ : A, a /* c */ : B, b /* c */?: B) {}
+function f(this /* c */ : A, a /* c */ : B, b? /* c */ : B) {}
 const g = (a) /* c */ : R => a;
 type T = { a /* c */ : B; m() /* c */ : R; [k: string /* c */]: B };
 class C {

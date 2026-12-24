@@ -57,8 +57,7 @@ if (x) {
 q */ {
 }
 if (x) /* r
-s */
-{
+s */ {
 }
 
 // Inline everywhere else in both formatters (control)
@@ -101,8 +100,7 @@ if (x) {
 q */ {
 }
 if (x) /* r
-s */
-{
+s */ {
 }
 
 // Inline everywhere else in both formatters (control)

@@ -113,12 +113,17 @@
 //! ## References
 //! - [Prettier handles special comments](https://github.com/prettier/prettier/blob/7584432401a47a26943dd7a9ca9a8e032ead7285/src/language-js/comments/handle-comments.js)
 //! - [Prettier pre-processes comments](https://github.com/prettier/prettier/blob/7584432401a47a26943dd7a9ca9a8e032ead7285/src/main/comments/attach.js)
+use oxc_allocator::{Allocator, ArenaVec};
 use oxc_ast::{Comment, CommentContent};
 use oxc_formatter_core::SourceText;
 use oxc_span::{GetSpan, Span};
+use oxc_syntax::identifier::is_identifier_part_ascii;
 
 use super::trivia::is_jsdoc_comment;
-use crate::utils::typecast::{breaks_line, is_inline_block};
+use crate::{
+    source_text::SourceTextExt,
+    utils::typecast::{breaks_line, is_inline_block},
+};
 
 /// Saved comment cursor state for [`Comments::snapshot`] / [`Comments::restore`].
 #[derive(Clone, Copy)]
@@ -163,10 +168,79 @@ pub struct Comments<'a> {
     view_limit: Option<usize>,
 }
 
+/// Whether [`Comments::new`] dropped the line break behind `comment`, for who counts the lines in the source.
+pub fn is_layout_break_dropped(comment: &Comment, source_text: SourceText<'_>) -> bool {
+    is_inline_block(comment) && source_text.lines_after(comment.span.end) > 0
+}
+
+/// Whether `text` ends with a token an operand follows, whatever the line: a lexical guess from its last line.
+/// One it misses keeps the break, one it takes for another only joins a comment to what is behind it.
+fn ends_with_token_before_operand(text: &[u8]) -> bool {
+    let line_start = text.iter().rposition(|b| matches!(b, b'\n' | b'\r')).map_or(0, |i| i + 1);
+    let line = text[line_start..].trim_ascii_start();
+    let Some((last, before)) = line.split_last() else { return false };
+    match last {
+        // Behind a type alias's, a union prints each member on its line, with the comment above it.
+        // Not where the alias starts on another line (broken type parameters): the first member's comment is then behind its `|`
+        b'=' => {
+            let line = line.strip_prefix(b"export ").unwrap_or(line);
+            let line = line.strip_prefix(b"declare ").unwrap_or(line);
+            !line.starts_with(b"type ")
+        }
+        b'^' | b'%' | b'*' | b'(' | b'[' | b'<' => true,
+        // Not `a++`
+        b'+' | b'-' => before.last() != Some(last),
+        // `=>`, a comparison, a shift or a division: the `>` of `A<B>` or the end of a regex has no space before it
+        b'>' | b'/' => {
+            let operator = before.iter().rposition(|&b| b != b'>');
+            operator.is_some_and(|i| matches!(before[i], b'=' | b' '))
+        }
+        // One starting its line keeps the break behind it, in a printed conditional (`write_branch_comments`) or union
+        b'?' | b'|' | b'&' => !before.is_empty(),
+        // Statements follow the one of a `case a:`
+        b':' => {
+            let is_case = before
+                .strip_prefix(b"case")
+                .is_some_and(|test| test.first().is_some_and(|&b| !is_identifier_byte(b)));
+            !before.is_empty() && !is_case && before.trim_ascii_end() != b"default"
+        }
+        b'a'..=b'z' => {
+            let word_start =
+                before.iter().rposition(|b| !b.is_ascii_lowercase()).map_or(0, |i| i + 1);
+            let previous = before[..word_start].last();
+            if previous.is_some_and(|&b| is_identifier_byte(b) || matches!(b, b'.' | b'#')) {
+                return false;
+            }
+            match &line[word_start..] {
+                b"await" | b"case" | b"default" | b"delete" | b"extends" | b"in"
+                | b"instanceof" | b"keyof" | b"new" | b"typeof" => true,
+                // A name too, unless something is before it: `x = is`
+                b"as" | b"is" | b"of" | b"satisfies" => {
+                    before[..word_start].trim_ascii_end().last().is_some_and(|&b| {
+                        is_identifier_byte(b)
+                            || matches!(b, b')' | b']' | b'}' | b'"' | b'\'' | b'`' | b'!')
+                    })
+                }
+                // Not a `return` or a `yield`, which end with the line, nor a `void`, a type too
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+fn is_identifier_byte(byte: u8) -> bool {
+    !byte.is_ascii() || is_identifier_part_ascii(byte as char)
+}
+
 // Construction and the printed cursor / view state
 impl<'a> Comments<'a> {
-    pub fn new(source_text: SourceText<'a>, comments: &'a [Comment]) -> Self {
-        Comments {
+    pub fn new(
+        source_text: SourceText<'a>,
+        comments: &'a [Comment],
+        allocator: &'a Allocator,
+    ) -> Self {
+        let mut this = Comments {
             source_text,
             inner: comments,
             has_pure_comment: comments.iter().any(Self::is_pure_comment),
@@ -177,7 +251,66 @@ impl<'a> Comments<'a> {
             carried_suppression_start: None,
             comment_may_wait: false,
             view_limit: None,
+        };
+        this.inner = this.drop_layout_breaks(allocator);
+        this
+    }
+
+    /// The comments as the formatter sees them: a block one in the middle of an expression loses the line break behind it
+    /// (E6 of FORMATTER_POLICY.md "Comment placement").
+    /// ```js
+    /// a = /* c */
+    /// b; // reads as `a = /* c */ b;`
+    /// ```
+    /// Decided here once, so that what prints it and what decides the layout around it never disagree.
+    /// Copies only for a file having one.
+    fn drop_layout_breaks(&self, allocator: &'a Allocator) -> &'a [Comment] {
+        let mut resolved: Option<ArenaVec<'a, Comment>> = None;
+        for index in 0..self.inner.len() {
+            if self.is_break_of_layout(index) {
+                resolved.get_or_insert_with(|| {
+                    ArenaVec::from_iter_in(self.inner.iter().cloned(), &allocator)
+                })[index]
+                    .set_followed_by_newline(false);
+            }
         }
+        resolved.map_or(self.inner, ArenaVec::into_arena_slice)
+    }
+
+    /// Whether the line break behind the comment at `index` is the layout's:
+    /// a block one, on the line of a token an operand follows, with that operand behind it.
+    fn is_break_of_layout(&self, index: usize) -> bool {
+        let comment = &self.inner[index];
+        if !comment.is_block() || !comment.followed_by_newline() || comment.preceded_by_newline() {
+            return false;
+        }
+        match self.source_text.next_non_whitespace_byte(comment.span.end) {
+            // No operand: a closer, a separator, the leading operator of a union or an intersection
+            None | Some(b')' | b']' | b'}' | b',' | b';' | b'|' | b'&') => return false,
+            // The next comment is alone on its line, and keeps the break before it
+            Some(b'/')
+                if self.inner.get(index + 1).is_some_and(|next| {
+                    next.followed_by_newline()
+                        && self.source_text.all_bytes_match(
+                            comment.span.end,
+                            next.span.start,
+                            |byte| byte.is_ascii_whitespace(),
+                        )
+                }) =>
+            {
+                return false;
+            }
+            _ => {}
+        }
+        let run = self.comment_run_before(&self.inner[..=index], comment.span.end);
+        // One before it on the line starts that line
+        if run.iter().any(Comment::preceded_by_newline) {
+            return false;
+        }
+        let text = self.source_text.bytes_range(0, run[0].span.start).trim_ascii_end();
+        ends_with_token_before_operand(text)
+            // Behind a `,`, only a cast is for the next element (`Self::comments_behind_comma`)
+            || (text.ends_with(b",") && run.iter().any(|comment| self.is_type_cast_comment(comment)))
     }
 
     /// Marks the node at `span` as printed in a block of its parens (`write_in_kept_parens`), until its caller sets the returned one again.
@@ -609,7 +742,19 @@ impl<'a> Comments<'a> {
             {
                 // Own-line comments should be treated as leading comments to the following node
                 break;
-            } else if comment.followed_by_newline() {
+            } else if comment.followed_by_newline()
+                // But a block one behind the `|` or `&` starting the line of a type's next member, which keeps that break
+                && !(comment.is_block()
+                    && self
+                        .comment_run_before(&comments[..=comment_index], comment.span.end)
+                        .first()
+                        .is_some_and(|first| {
+                            matches!(
+                                source_text.previous_non_whitespace_byte(first.span.start),
+                                Some(b'|' | b'&')
+                            )
+                        }))
+            {
                 // End-of-line comments are always trailing comments to the preceding node.
                 return &comments[..=comment_index];
             }
@@ -673,6 +818,12 @@ impl<'a> Comments<'a> {
     /// Checks if there are any leading own-line comments before the given position.
     pub fn has_leading_own_line_comment(&self, start: u32) -> bool {
         self.comments_before_iter(start).any(Comment::followed_by_newline)
+    }
+
+    /// Whether a comment before `start` ends its line, but for a block one on the line of the token before it.
+    pub fn has_line_or_own_line_comment(&self, start: u32) -> bool {
+        self.comments_before_iter(start)
+            .any(|comment| comment.followed_by_newline() && breaks_line(comment))
     }
 
     /// Whether the first comment before `start` is alone on its line.

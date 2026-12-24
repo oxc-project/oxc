@@ -77,8 +77,7 @@ const c = /* single */ foo;
 // Own-line comments already break after the operator.
 const d =
   /* multi
-   * line */
-  foo;
+   * line */ foo;
 
 -------------------
 { printWidth: 100 }
@@ -122,7 +121,6 @@ const c = /* single */ foo;
 // Own-line comments already break after the operator.
 const d =
   /* multi
-   * line */
-  foo;
+   * line */ foo;
 
 ===================== End =====================

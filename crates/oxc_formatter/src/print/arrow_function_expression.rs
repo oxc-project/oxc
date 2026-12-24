@@ -383,7 +383,8 @@ pub fn is_multiline_template_starting_on_same_line(
 
     let source_text = f.source_text();
     template.quasis.iter().any(|quasi| source_text.contains_newline(quasi.span))
-        && !source_text.has_line_terminator_before(expression.span().start)
+        && (!source_text.has_line_terminator_before(expression.span().start)
+            || f.comments().inline_block_run_start(expression.span().start).is_some())
         && !tailwind_collapses_template_line_breaks(tag, f)
 }
 

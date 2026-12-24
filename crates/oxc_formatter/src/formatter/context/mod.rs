@@ -1,3 +1,4 @@
+use oxc_allocator::Allocator;
 use oxc_ast::Comment;
 use oxc_formatter_core::{FormatElement, SourceText};
 use oxc_span::{GetSpan, SourceType, Span};
@@ -135,13 +136,14 @@ impl<'ast> JsFormatContext<'ast> {
         source_type: SourceType,
         comments: &'ast [Comment],
         options: JsFormatOptions,
+        allocator: &'ast Allocator,
     ) -> Self {
         let source_text = SourceText::new(source_text);
         Self {
             options,
             source_text,
             source_type,
-            comments: Comments::new(source_text, comments),
+            comments: Comments::new(source_text, comments, allocator),
             cached_elements: FxHashMap::default(),
             arrow_assignment_layout: None,
             quote_needed_stack: Vec::new(),

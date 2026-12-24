@@ -52,7 +52,7 @@ b) } = c;
 class A extends /** @type {T} */ (a /* c */) {}
 class A extends /** @type {T} */ ((a || b /* c */) /* d */) /* e */ {}
 
-// Where the expression breaks, one ending its line keeps the operand on the next, as the layout expects
+// Where the expression breaks, it still joins the operand, and the layout expects it there
 x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && /* @__PURE__ */
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb();
 x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa || /* c */ /* @__PURE__ */

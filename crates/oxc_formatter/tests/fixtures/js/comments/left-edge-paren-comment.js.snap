@@ -165,12 +165,9 @@ x = [
 ];
 x = /** @type {A} */ (/** @type {B} */ (y)).length || z;
 function g() {
-  return (
-    /** @type {T} */
-    function h() {
-      return 1;
-    }(1, 2)
-  );
+  return /** @type {T} */ function h() {
+    return 1;
+  }(1, 2);
 }
 
 // The layouts decided before the expression prints see it too
@@ -235,21 +232,12 @@ for (a in (
 function g() {
   return (/* @__PURE__ */ a() || b).c;
   return (/* @__PURE__ */ /* c */ a() ? b : c)`x`;
-  return (
-    /* @__PURE__ */
-    a().c
-  );
+  return /* @__PURE__ */ a().c;
 }
 // Not one in front of another `(`: a break right behind the keyword would end the statement
 function h() {
-  return (
-    /** @type {T} */
-    (a || b).c
-  );
-  throw (
-    /* @__PURE__ */
-    (a() || b).c
-  );
+  return /** @type {T} */ (a || b).c;
+  throw /* @__PURE__ */ (a() || b).c;
 }
 // A pure annotation is for the call, not for the function in parens of its own
 new (/* @__PURE__ */ (function () {
@@ -327,12 +315,9 @@ x = [
 ];
 x = /** @type {A} */ (/** @type {B} */ (y)).length || z;
 function g() {
-  return (
-    /** @type {T} */
-    function h() {
-      return 1;
-    }(1, 2)
-  );
+  return /** @type {T} */ function h() {
+    return 1;
+  }(1, 2);
 }
 
 // The layouts decided before the expression prints see it too
@@ -397,21 +382,12 @@ for (a in (
 function g() {
   return (/* @__PURE__ */ a() || b).c;
   return (/* @__PURE__ */ /* c */ a() ? b : c)`x`;
-  return (
-    /* @__PURE__ */
-    a().c
-  );
+  return /* @__PURE__ */ a().c;
 }
 // Not one in front of another `(`: a break right behind the keyword would end the statement
 function h() {
-  return (
-    /** @type {T} */
-    (a || b).c
-  );
-  throw (
-    /* @__PURE__ */
-    (a() || b).c
-  );
+  return /** @type {T} */ (a || b).c;
+  throw /* @__PURE__ */ (a() || b).c;
 }
 // A pure annotation is for the call, not for the function in parens of its own
 new (/* @__PURE__ */ (function () {

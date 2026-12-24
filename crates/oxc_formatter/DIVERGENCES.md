@@ -739,7 +739,6 @@ The cast still binds to `(d)` in both outputs.
 - Pin: `tests/fixtures/js/comments/left-edge-paren-comment.js`, `tests/fixtures/js/semicolons/left-edge-paren-comment-asi-guard.js`, `tests/fixtures/js/comments/function-paren-comment.js`
 - Conformance:
   - `externals/prettier/js/comments/return-statement.js` (the rest: AGENTS.md "Known issues")
-  - `externals/prettier/js/function/iife.js`
   - `externals/prettier/js/ignore/issue-11077.js`
   - `externals/prettier/js/ignore/issue-14404.js`
   - `externals/prettier/js/ignore/semi/class-expression-decorator.js`
@@ -1027,8 +1026,8 @@ Prettier's output moves an own-line comment before `as const` past `const` and t
 Comments around the operator keep their source side and their line-start side — the head-body comment policy applied to the operator gap, unifying it with `=`/`:` (`eol-comment-after-assign-colon`) and statement head-body gaps:
 
 - before the operator: trail the expression, never cross the operator — except what the grammar-defined slot cannot hold (no line terminator may precede the operator, a multiline comment's interior counts): those normalize to the type side so the output re-parses
-- glued after the operator: stay on the operator's line; a line comment forces the type onto the next line, a single-line block comment leaves the layout free to inline the type
-- own-line (and a line-ending multiline block, paragraph-like): lead the type on its own line, the type breaks under the operator
+- glued after the operator: stay on the operator's line; a line comment forces the type onto the next line, a block comment leaves the layout free to inline the type
+- own-line: lead the type on its own line, the type breaks under the operator
 
 ```ts
 // input
@@ -1140,7 +1139,7 @@ The shapes, each pinned by its fixture:
   - `tests/fixtures/ts/comments/if.ts`
 - An `if` consequent's trailing line comment rides the line; Prettier's attachment marks the consequent multiline and breaks it onto its own line — only with an `else`: every sibling shape (plain statement, no-`else` `if`, `while`/`for` bodies) stays inline in both formatters
   - `tests/fixtures/js/comments/head-body-blocks.js`
-- A multiline block comment before the `{` stays inline like any same-line block comment; Prettier own-lines it for while/do/else heads, and for if/for-in/for-of/with heads where it ends its line, keeping it inline everywhere else
+- A multiline block comment before the `{` stays inline like any same-line block comment; Prettier own-lines it for while/do/else heads, and for if/for-in/for-of/with heads where it ends its line (#mid-line-block-comment), keeping it inline everywhere else
   - `tests/fixtures/js/comments/multiline-block-head.js`
 
 ## union-annotation-flat-retry
@@ -1521,8 +1520,8 @@ x = (
 ```
 
 A computed key, a `for`-`in` / `for`-`of` head, a JSX tag name and an attribute's value take no line break by themselves.
-A comment ending its line right behind their opener makes them a block, as Prettier prints an array, a computed member or an `if` head;
-behind an attribute's `=` only one alone on its line does.
+A line comment right behind their opener, or a comment alone on its line there, makes them a block, as Prettier prints an array, a computed member or an `if` head;
+behind an attribute's `=` only the latter does.
 Joined to the opener, a `-next-line` directive loses its target.
 
 ## pure-annotation-parens
@@ -2290,44 +2289,78 @@ y = a /* b */ /* c */ + 1;
 
 Prettier keeps the source's spacing before an `=>` only.
 
-## body-block-comment-break
+## mid-line-block-comment
 
-- Why: uniform-rule (same construct, same output: an `if` head, a `do` with a non-empty block)
-- Pin: `tests/fixtures/js/comments/head-body-blocks.js`
+- Why: uniform-rule (same construct, same output: the comment with no break behind it)
+- Pin: `tests/fixtures/js/comments/mid-line-block-comment.js`, `tests/fixtures/ts/comments/mid-line-block-comment.ts`, `tests/fixtures/js/comments/head-body-blocks.js`
 - Conformance:
+  - `externals/prettier/js/comments-closure-typecast/issue-4124.js`
+  - `externals/prettier/js/comments-closure-typecast/issue-8045.js`
+  - `externals/prettier/js/comments-closure-typecast/issue-9358.js`
   - `externals/prettier/js/comments/between-head-and-body/between-head-and-body.js`
-  - `externals/prettier/js/switch/comments.js`
+  - `externals/prettier/js/comments/binary-expressions-block-comments.js`
+  - `externals/prettier/js/comments/if.js`
+  - `externals/prettier/js/yield-exprsssion/comment.js`
+  - `externals/prettier/typescript/arrow-function/comments/issue-11100.ts`
+  - `externals/prettier/typescript/union/comments/18389.ts`
 
 ```js
 // input
-do /* c */
-{} while (a);
-switch (a) {
-  default: /* c */
-  { b }
-}
+x = /* c */
+{ state: "presence_state", diff: "presence_diff", more: "more", others: [1, 2] };
+y = Number.MAX_SAFE_INTEGER || /* istanbul ignore next */
+9007199254740991;
+if (a) /* c */
+{ b }
 
 // ours
-do /* c */
-{} while (a);
-switch (a) {
-  default: /* c */
-  {
-    b;
-  }
+x = /* c */ {
+  state: "presence_state",
+  diff: "presence_diff",
+  more: "more",
+  others: [1, 2],
+};
+y = Number.MAX_SAFE_INTEGER || /* istanbul ignore next */ 9007199254740991;
+if (a) /* c */ {
+  b;
 }
 
 // prettier
-do /* c */ {} while (a);
-switch (a) {
-  default: /* c */ {
-    b;
-  }
+x =
+  /* c */
+  {
+    state: "presence_state",
+    diff: "presence_diff",
+    more: "more",
+    others: [1, 2],
+  };
+y = Number.MAX_SAFE_INTEGER /* istanbul ignore next */ || 9007199254740991;
+if (a) /* c */
+{
+  b;
 }
 ```
 
-A block comment ending its line before a `{` keeps the break.
-Prettier keeps it too, except before an empty `do` block and in a switch clause.
+The break behind a block comment between a token and the operand it needs, or a head and its body, is the layout's (FORMATTER_POLICY.md "Comment placement", E6):
+the same code prints the same with and without it, and the comment stays behind the token.
+Prettier lets the break choose the layout behind a `=`, a `:` or a `=>`, and moves the comment before a binary operator, a `?` or a `:`,
+where a tool no longer binds it to what follows.
+
+Behind a `|` or a `&` that starts its line the break is kept, as both print one there, but the comment stays with the member it is before.
+Prettier moves it behind the previous one, which it then documents:
+
+```ts
+// input (= ours)
+type A =
+  | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  | /** about b */
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
+
+// prettier
+type A =
+  | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa /** about b */
+  | bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
+```
 
 ## stray-semicolon-comment-blank-line
 

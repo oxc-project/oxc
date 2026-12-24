@@ -127,7 +127,8 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
             let (start, next) = (window[0].span().end, window[1].span());
             let source = f.source_text();
             line_breaks(source.slice_range(start, next.start)).nth(1).is_some()
-                && (source.get_lines_before(next, None) > 1
+                && ((source.get_lines_before(next, None) > 1
+                    && f.comments().inline_block_run_start(next.start).is_none())
                     || f.comments().all_comments_in_range(start, next.start).any(|comment| {
                         comment.preceded_by_newline()
                             && (comment.followed_by_newline()

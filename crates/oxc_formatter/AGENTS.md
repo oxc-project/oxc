@@ -119,10 +119,12 @@ the same code prints the same, whoever (or whatever) wrote it.
 
 - Reading one is safe only where the formatter never adds one itself, so it is the author's for sure:
   a template's content, a blank line, the breaks around a comment
+  (but the one behind a block comment in the middle of a line, FORMATTER_POLICY.md "Comment placement" E6: it is dropped before anything reads it, `drop_layout_breaks`)
   - Between the items of a list, only the blank line behind the `,` counts (DIVERGENCES.md#argument-blank-line-before-comma)
 - The break after the `{` of an object or a mapped type (`objectWrap: "preserve"`) and after a decorator are read for Prettier compatibility only.
   The formatter adds these too, so a second pass cannot tell its own from the author's: no new default of this kind, only an option
-- A break read this way is printed again at the same place, and decides no other layout.
+- A break read this way is printed again at the same place, and decides no layout but what it takes to print it:
+  a blank line between the items of a list breaks the list.
   An object too long for its line prints the same with or without it.
   Violated by a member chain and by a single parameter ("Known issues")
 - Between pass 1 and pass 2, a break outside this list is no reason to choose pass 1
@@ -178,15 +180,16 @@ A comment ending its line around a token glued to what follows it:
   One on the operand's own line adds none (`++/* c */ a`): a comment is no reason for parens, except behind a unary operator (`!(/* c */ a)`), kept as in Prettier
 - Inside a JSX tag's name (`a.b`, `a:b`), which reads as one word: behind it (`write_tag_name`)
 
-A block comment ending its line behind other tokens:
+A block comment ending its line behind other tokens stays on its side of them:
 
 - Behind a `,`: stays behind it, whether the list breaks or not (DIVERGENCES.md#comma-comment-side).
   Whoever writes the `,` of a list writes it (`write_comments_behind_comma`), the element's trailing pass leaves it.
   A suppression too, though it targets the element before it ("Suppression")
   In numbers that fill the lines it ends the fill (`ArrayLayout::Fill`), so it still ends its line once the array breaks: the only list that keeps that break
-- Behind a binary operator, `|`, `&`, or a `?` or `:` on the line of what is before it: goes before the operator, as in Prettier,
-  except a pure annotation or a type cast, which stays before the operand and keeps the break after it where the expression breaks:
-  the layout around it (`has_leading_own_line_comment`) reads that break, so one that prints beside is not a fixpoint
+- Behind an operator, a keyword or an opener an operand follows, `=`, `:`, `=>`, a binary operator, a `?` or `:` on the line of what is before it, `await`, `(`, ...:
+  the break behind it is dropped for all who read the comment, what prints it and what decides the layout around it alike
+  (`drop_layout_breaks`, DIVERGENCES.md#mid-line-block-comment). Ask the `Comment`, or `is_layout_break_dropped` when counting the lines in the source, never the source alone.
+  The token before it is guessed lexically, from its line (`ends_with_token_before_operand`)
 
 Around the `?` or `:` of a conditional that breaks, any comment on its own line, or behind an operator starting its line, prints behind the operator
 and keeps the break after it, line and block alike (`write_branch_comments`, DIVERGENCES.md#conditional-operator-own-line-comment).
@@ -263,10 +266,7 @@ The `as`/`satisfies` operator gap follows the same policy (`as_or_satisfies_expr
 - the pre-operator slot is grammar-bounded (no line terminator may precede the operator, a multiline comment's interior counts),
   so once the expression's source parens are dropped, only same-line single-line block comments stay on the expression side;
   everything else normalizes to the type side so the output re-parses
-- paragraph-like promotion: a line-ending multiline block goes own-line above the type.
-  Declarators, assignments and type aliases reach the same outputs at `=` through `AssignmentLike` (DIVERGENCES.md#eol-comment-after-assign-colon);
-  property keys and class fields keep it on the left;
-  the head-body `write_*` helpers split on `preceded_by_newline` alone and do not promote
+- a block comment behind the operator is glued to the type, a multiline one too
 - a union type claims the after-operator comments itself, the same placement as after a type alias's `=` (`union_type.rs`);
   the operator side breaks only for a riding line comment before the operator.
   A suppressed union never runs that printer, so the cast site and `AssignmentLike` lay it out like any other type
@@ -421,7 +421,6 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - A block comment on the line below a line comment that did not break the line (`import a, // c1` + break + `{ b /* c0 */, c } from "c"`, `A[ // c1`, `A & // c1`)
   waits behind it, moves behind the statement, and loses its indent on the second pass, not a fixpoint
 - A bundler annotation before a statement's `;` (`b() /* @__PURE__ */;`) prints behind the `;`, and leads the next statement on the second pass, not a fixpoint
-- A line-ending comment between a JSX `<` and the name (`<A` with `/* c */` + break before the `A`) breaks the attributes on the second pass only, not a fixpoint
 - An own-line or line comment beside another one, not a fixpoint: after a multiline block comment in a kept conditional test (`x = (/* c1` + break + `*/ a ? b : c) // c0` + break + `? d : e`),
   before and behind the `from` of an import, before a `.` in a namespace's name
 - A comment that changes the layout or its side, stable:

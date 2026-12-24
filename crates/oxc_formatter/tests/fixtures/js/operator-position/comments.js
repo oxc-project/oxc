@@ -36,3 +36,8 @@ t += (
   + 1 // one
   + 1 // two
 );
+
+// A block comment behind an operator stays there
+s = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  & /* c */
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;

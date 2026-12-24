@@ -85,7 +85,7 @@ use oxc_syntax::line_terminator::LineTerminatorSplitter;
 
 use crate::{JsLabels, format_args, write};
 
-use super::prelude::*;
+use super::{comments::is_layout_break_dropped, prelude::*};
 
 /// Returns true if both comments are alignable and immediately adjacent, with no characters between them.
 ///
@@ -164,7 +164,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
                 let lines_after = f
                     .source_text()
                     .lines_after_skipping_terminators(comment.span.end, terminator_limit);
-                match lines_after {
+                let is_dropped =
+                    lines_after > 0 && is_layout_break_dropped(comment, f.source_text());
+                match if is_dropped { 0 } else { lines_after } {
                     0 if is_block => {
                         let should_nestle =
                             leading_comments_iter.peek().is_some_and(|next_comment| {
@@ -229,12 +231,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatHoistedLeadingComments {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         let hoist = {
             let comments = f.comments();
-            comments.has_leading_own_line_comment(self.0.start)
+            comments.has_line_or_own_line_comment(self.0.start)
                 && !comments
                     .comments_before_iter(self.0.start)
-                    // Type-cast comments are never hoisted, even when it ends its source line
+                    // Type-cast comments are never hoisted
                     // ```js
-                    // b || /** @type {string} */
+                    // b ||
+                    // /** @type {string} */
                     // (c)
                     // ```
                     .any(|comment| comments.is_type_cast_comment(comment))

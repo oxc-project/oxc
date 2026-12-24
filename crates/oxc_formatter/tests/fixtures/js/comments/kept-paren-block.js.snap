@@ -228,12 +228,7 @@ x =
   );
 
 // Not claimed by the left operand: a JSDoc comment types the function from inside only
-x =
-  b ||
-  (
-    /** @param {T} a */
-    (a) => a
-  );
+x = b || (/** @param {T} a */ (a) => a);
 x =
   b ||
   (
@@ -444,12 +439,7 @@ x =
   );
 
 // Not claimed by the left operand: a JSDoc comment types the function from inside only
-x =
-  b ||
-  (
-    /** @param {T} a */
-    (a) => a
-  );
+x = b || (/** @param {T} a */ (a) => a);
 x =
   b ||
   (

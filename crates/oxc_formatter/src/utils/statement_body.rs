@@ -70,7 +70,17 @@ pub fn write_head_body_separator(body_start: u32, f: &mut JsFormatter<'_, '_>) {
         write!(f, space());
     }
     f.context_mut().comments_mut().carry_suppression(comments, body_start);
-    FormatLeadingComments::Comments(comments).fmt(f);
+    // A block one on the head's line joins the `{`, as with no break in the source
+    if let Some((last, rest)) = comments.split_last()
+        && last.is_block()
+        && last.followed_by_newline()
+        && !comments.iter().any(Comment::preceded_by_newline)
+    {
+        FormatLeadingComments::Comments(rest).fmt(f);
+        write!(f, [FormatCommentBeforeContent::new(last), space()]);
+    } else {
+        FormatLeadingComments::Comments(comments).fmt(f);
+    }
 }
 
 /// Writes `right` behind an operator already written, on a line of its own where it does not fit
@@ -194,11 +204,8 @@ pub fn has_line_ending_comment_before_type(ty: &TSType<'_>, f: &JsFormatter<'_, 
         return false;
     }
     let start = left_edge_type_start(ty);
-    comments.has_leading_own_line_comment(start)
-        // The break behind a block one on the operator's line is the layout's
-        && comments
-            .comments_before_iter(start)
-            .any(breaks_line)
+    // The break behind a block one on the operator's line is the layout's
+    comments.has_line_or_own_line_comment(start)
         && !(union_prints_itself(ty, comments)
             // One of a single member (`| A`) prints as that
             && matches!(ty, TSType::TSUnionType(union) if union.types.len() > 1))

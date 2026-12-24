@@ -139,7 +139,7 @@ x = a
   ? /* c */
     b
   : d;
-x = a /* c */ ? b : d;
+x = a ? /* c */ b : d;
 x = a // on the test's line
   ? // c
     b
@@ -235,7 +235,7 @@ x = a
   ? /* c */
     b
   : d;
-x = a /* c */ ? b : d;
+x = a ? /* c */ b : d;
 x = a // on the test's line
   ? // c
     b

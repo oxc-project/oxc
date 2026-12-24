@@ -295,7 +295,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatAdjacentArgument<'a, '_> {
 
 /// Whether `comment` binds to the left side starting at `start` and prints on its line in the parens that one gets,
 /// so it puts no break behind the keyword:
-/// `return (/* @__PURE__ */` + break + `a() || b).c` -> `return (/* @__PURE__ */ a() || b).c`
+/// `return (` + break + `/* c */ /* @__PURE__ */` + break + `a() || b).c`
 fn joins_added_parens<'a>(
     argument: &AstNode<'_, 'a, Expression<'a>>,
     comment: &Comment,

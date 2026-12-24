@@ -30,7 +30,7 @@ use crate::{
         statement_body::{
             has_line_ending_comment_before_type, write_behind_operator, write_indented_if,
         },
-        typecast::breaks_line,
+        typecast::{breaks_line, is_inline_block},
     },
     write,
 };
@@ -187,7 +187,7 @@ fn format_trailing_comments<'a>(
                 index_before_operator = Some(index);
             }
             // One binding to the branch behind the operator stays right before it:
-            // `a ? /** @type {T} */` + break + `(b) : c`
+            // `a ? /** @type {T} */` + break + `// c` + break + `(b) : d`
             if let Some(index) = index_before_operator
                 && f.comments().is_binding_comment(comment)
             {
@@ -685,7 +685,7 @@ fn write_branch_comments<'a>(
     for comment in comments {
         write!(f, FormatCommentBeforeContent::new(comment));
         match f.source_text().lines_after(comment.span.end) {
-            0 if comment.is_block() => write!(f, space()),
+            _ if is_inline_block(comment) => write!(f, space()),
             1 if comment.is_block() && f.comments().is_binding_comment(comment) => {
                 write!(f, space());
             }

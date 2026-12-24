@@ -132,7 +132,7 @@ pub fn format_to_ir<'a>(
 
     // Fast path: a name, about half of a Vue template's values, prints as written with no parse (`FormatName`)
     if let Some(content) = print::FormatName::new(allocator, source_text, root, host_suffix) {
-        let js_context = JsFormatContext::new(content.name, source_type, &[], options);
+        let js_context = JsFormatContext::new(content.name, source_type, &[], options, allocator);
         let (ir, _) = formatter::build_ir(
             js_context,
             session,
@@ -172,8 +172,13 @@ pub fn format_to_ir<'a>(
     if embedded_in.template_expressions_only && options.trailing_commas == TrailingCommas::All {
         options.trailing_commas = TrailingCommas::Es5;
     }
-    let mut js_context =
-        JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
+    let mut js_context = JsFormatContext::new(
+        program.source_text,
+        program.source_type,
+        &program.comments,
+        options,
+        allocator,
+    );
     js_context.set_embedded_in(embedded_in);
     if let Some(preformatted) = preformatted {
         // Its offsets are the code's: the program's less the wrapper's start
@@ -229,8 +234,13 @@ fn format_program_with_session<'a>(
 ) -> Formatted<'a, JsFormatContext<'a>> {
     let node = AstNode::new(program, AstNodes::Dummy());
     // The only site that invokes the IR `formatter::format`
-    let context =
-        JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
+    let context = JsFormatContext::new(
+        program.source_text,
+        program.source_type,
+        &program.comments,
+        options,
+        session.allocator(),
+    );
     formatter::format(
         context,
         session,

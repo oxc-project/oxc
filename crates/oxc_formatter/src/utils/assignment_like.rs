@@ -9,7 +9,7 @@ use oxc_span::GetSpan;
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
-        Comments, JsFormatter,
+        JsFormatter,
         prelude::{FormatElements, format_once, *},
         trivia::{FormatTrailingComments, is_alignable_block_comment},
     },
@@ -541,9 +541,8 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     }
 
     fn right_has_leading_own_line_comment(&self, f: &JsFormatter<'_, 'a>) -> bool {
-        self.right_comments_start(f).is_some_and(|start| {
-            f.comments().comments_before_iter(start).any(breaks_after_operator)
-        })
+        self.right_comments_start(f)
+            .is_some_and(|start| f.comments().has_leading_own_line_comment(start))
     }
 
     /// [Self::right_start], past the comments in the dropped parens at the value's left edge, which lead it too.
@@ -883,13 +882,6 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     }
 }
 
-/// Whether a comment leading the right-hand side forces the break after the operator,
-/// like Prettier's `hasLeadingOwnLineComment`: one ending its line. One for a bundler joins its target.
-fn breaks_after_operator(comment: &Comment) -> bool {
-    comment.followed_by_newline()
-        && (comment.preceded_by_newline() || !Comments::is_annotation_comment(comment))
-}
-
 /// Checks if the function is entitled to be printed with layout [AssignmentLikeLayout::BreakAfterOperator]
 ///
 /// Based on <https://github.com/prettier/prettier/blob/0273e33fc691e28e4ab3f3c8ee86918b65cf823d/src/language-js/print/assignment.js#L196-L264>
@@ -904,7 +896,7 @@ fn should_break_after_operator<'a>(
 
     let comments = f.context().comments();
     for comment in comments.comments_before_iter(expression_comments_start(right, f)) {
-        if breaks_after_operator(comment) {
+        if comment.followed_by_newline() {
             return true;
         }
 

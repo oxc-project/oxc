@@ -137,11 +137,9 @@ const t2 = {
    * jsdoc
    */
   Foo;
-1 satisfies
-  /*
+1 satisfies /*
 raw interior stays put
-*/
-  Foo;
+*/ Foo;
 
 // A glued line comment stays on the operator's line, the type breaks under it
 // (the pinned Prettier relocates it across the type and the semicolon)
@@ -259,11 +257,9 @@ const t2 = {
    * jsdoc
    */
   Foo;
-1 satisfies
-  /*
+1 satisfies /*
 raw interior stays put
-*/
-  Foo;
+*/ Foo;
 
 // A glued line comment stays on the operator's line, the type breaks under it
 // (the pinned Prettier relocates it across the type and the semicolon)
