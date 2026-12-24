@@ -2852,6 +2852,7 @@ dependencies = [
  "oxc_str",
  "oxc_syntax",
  "oxc_tasks_common",
+ "oxc_tasks_transform_checker",
  "oxc_transformer",
  "oxc_traverse",
  "pico-args",

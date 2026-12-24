@@ -18,7 +18,7 @@ use crate::IsolatedDeclarationsOptions;
 /// Options are listed in evaluation order: the source is parsed (`lang`,
 /// `sourceType`), declarations are emitted (`typescript.declaration`), then
 /// transforms run (`typescript`, `decorator`, `plugins`,
-/// `jsx`, `target`), followed by the `inject` and `define` plugins, and
+/// `jsx`, `target`), followed by the `define` and `inject` plugins, and
 /// finally codegen (`sourcemap`). `helpers` configures the runtime helpers
 /// the transforms emit.
 ///
@@ -87,7 +87,7 @@ pub struct TransformOptions {
 
     /// Define Plugin
     ///
-    /// Runs after the inject plugin.
+    /// Runs before the inject plugin.
     ///
     /// @see {@link https://oxc.rs/docs/guide/usage/transformer/global-variable-replacement#define}
     #[napi(ts_type = "Record<string, string>")]

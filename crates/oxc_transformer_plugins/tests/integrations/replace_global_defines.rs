@@ -12,7 +12,7 @@ use oxc_transformer_plugins::{
     ReplaceGlobalDefinesConfig,
 };
 
-use crate::codegen;
+use crate::{assert_scoping_in_sync, codegen};
 
 #[track_caller]
 pub fn test(source_text: &str, expected: &str, config: &ReplaceGlobalDefinesConfig) {
@@ -24,6 +24,7 @@ pub fn test(source_text: &str, expected: &str, config: &ReplaceGlobalDefinesConf
     let mut scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
     let ret = ReplaceGlobalDefines::new(&allocator, config.clone()).build(scoping, &mut program);
     assert_eq!(ret.changed, source_text != expected);
+    assert_scoping_in_sync(&ret.scoping, &program, source_text);
     // Mirror the pipeline in crates/oxc/src/compiler.rs: it treats scoping as
     // dirty whenever ReplaceGlobalDefines changed the AST (`scoping_dirty |=
     // ret.changed`) and rebuilds it before DCE. Reuse RGD's scoping only on
@@ -58,6 +59,7 @@ fn test_define_only(source_text: &str, expected: &str, config: &ReplaceGlobalDef
     let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
     let ret = ReplaceGlobalDefines::new(&allocator, config.clone()).build(scoping, &mut program);
     assert_eq!(ret.changed, source_text != expected);
+    assert_scoping_in_sync(&ret.scoping, &program, source_text);
     AssertAst.visit_program(&program);
     let result = Codegen::new()
         .with_options(CodegenOptions { single_quote: true, ..CodegenOptions::default() })
@@ -149,6 +151,16 @@ fn full_rebuild_preserves_only_surviving_define_comment_owners() {
 fn simple() {
     let config = config(&[("id", "text"), ("str", "'text'")]);
     test("foo([id, str])", "foo([text, 'text'])", &config);
+}
+
+#[test]
+fn value_resolves_to_local_binding() {
+    let config = config(&[("__X__", "foo.bar"), ("__Y__", "[foo, baz]")]);
+    test(
+        "export function f(foo) { __X__; __Y__ } __X__",
+        "export function f(foo) {\n\tfoo.bar, baz;\n}\nfoo.bar;",
+        &config,
+    );
 }
 
 #[test]
