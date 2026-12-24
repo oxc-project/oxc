@@ -386,19 +386,16 @@ impl<'a> PeepholeOptimizations {
         if right.operator != e.operator {
             return;
         }
-        let Expression::LogicalExpression(right) = e.right.take_in(ctx) else { return };
-        let LogicalExpression { left: right_left, right: right_right, .. } = right.unbox();
-        let mut new_left = Expression::new_logical_expression(
-            e.span,
-            e.left.take_in(ctx),
-            e.operator,
-            right_left,
-            ctx,
-        );
-        Self::substitute_rotate_logical_expression(&mut new_left, ctx);
-        let new_value =
-            Expression::new_logical_expression(e.span, new_left, e.operator, right_right, ctx);
-        ctx.replace_expression(expr, new_value);
+        ctx.replace_expression_with(expr, |old, ctx| {
+            let Expression::LogicalExpression(e) = old else { unreachable!() };
+            let LogicalExpression { span, left, operator, right, .. } = e.unbox();
+            let Expression::LogicalExpression(right) = right else { unreachable!() };
+            let right = right.unbox();
+            let mut new_left =
+                Expression::new_logical_expression(span, left, operator, right.left, ctx);
+            Self::substitute_rotate_logical_expression(&mut new_left, ctx);
+            Expression::new_logical_expression(span, new_left, operator, right.right, ctx)
+        });
     }
 
     /// Rotate associative binary operators:
@@ -427,21 +424,16 @@ impl<'a> PeepholeOptimizations {
                 _ => false,
             }
         {
-            let Expression::BinaryExpression(right) = e.right.take_in(ctx) else {
-                return;
-            };
-            let BinaryExpression { left: right_left, right: right_right, .. } = right.unbox();
-            let mut new_left = Expression::new_binary_expression(
-                e.span,
-                e.left.take_in(ctx),
-                e.operator,
-                right_left,
-                ctx,
-            );
-            Self::substitute_rotate_binary_expression(&mut new_left, ctx);
-            let new_value =
-                Expression::new_binary_expression(e.span, new_left, e.operator, right_right, ctx);
-            ctx.replace_expression(expr, new_value);
+            ctx.replace_expression_with(expr, |old, ctx| {
+                let Expression::BinaryExpression(e) = old else { unreachable!() };
+                let BinaryExpression { span, left, operator, right, .. } = e.unbox();
+                let Expression::BinaryExpression(right) = right else { unreachable!() };
+                let right = right.unbox();
+                let mut new_left =
+                    Expression::new_binary_expression(span, left, operator, right.left, ctx);
+                Self::substitute_rotate_binary_expression(&mut new_left, ctx);
+                Expression::new_binary_expression(span, new_left, operator, right.right, ctx)
+            });
             return;
         }
 
@@ -1301,11 +1293,11 @@ impl<'a> PeepholeOptimizations {
         }
 
         let span = inner_call.span;
-        let Some(arg_expr) = inner_call.arguments[0].as_expression_mut() else {
+        if inner_call.arguments[0].is_spread() {
             return;
-        };
-
-        let new_callee = Self::preserve_indirect_access(span, arg_expr.take_in(ctx), ctx);
+        }
+        let arg = inner_call.arguments.pop().unwrap().into_expression();
+        let new_callee = Self::preserve_indirect_access(span, arg, ctx);
         ctx.replace_expression(&mut expr.callee, new_callee);
     }
 
@@ -1526,11 +1518,14 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let mut seq_expr = seq_expr.take_in_box(ctx);
-        *argument = seq_expr.expressions.pop().unwrap();
-        seq_expr.expressions.push(expr.take_in(ctx));
-        let new_value = Expression::SequenceExpression(seq_expr);
-        ctx.replace_expression(expr, new_value);
+        let last = seq_expr.expressions.pop().unwrap();
+        let Expression::SequenceExpression(mut seq_expr) = std::mem::replace(argument, last) else {
+            unreachable!()
+        };
+        ctx.replace_expression_with(expr, |old, _| {
+            seq_expr.expressions.push(old);
+            Expression::SequenceExpression(seq_expr)
+        });
     }
 
     fn catch_body_has_same_name_var(body: &BlockStatement<'a>, name: Ident<'a>) -> bool {

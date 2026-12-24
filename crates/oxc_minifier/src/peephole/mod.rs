@@ -27,7 +27,7 @@ mod substitute_alternate_syntax;
 
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
-use oxc_allocator::{ArenaVec, TakeIn};
+use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
@@ -464,15 +464,19 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         body: &mut ArrowFunctionBody<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let Some(expr) = body.as_expression_mut() else { return };
+        if body.is_function_body() {
+            return;
+        }
         if let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take() {
-            let declaration = Statement::VariableDeclaration(vars);
-            let span = expr.span();
-            let result = expr.take_in(ctx);
-            let ret = Statement::new_return_statement(span, Some(result), ctx);
-            let mut statements = ArenaVec::from_array_in([declaration, ret], ctx);
-            Self::minimize_statements(&mut statements, ctx);
-            *body = ArrowFunctionBody::new_function_body(span, [], statements, ctx);
+            body.replace_with(|body| {
+                let declaration = Statement::VariableDeclaration(vars);
+                let result = body.into_expression();
+                let span = result.span();
+                let ret = Statement::new_return_statement(span, Some(result), ctx);
+                let mut statements = ArenaVec::from_array_in([declaration, ret], ctx);
+                Self::minimize_statements(&mut statements, ctx);
+                ArrowFunctionBody::new_function_body(span, [], statements, ctx)
+            });
         }
         ctx.state.body_frames.pop();
     }
@@ -580,8 +584,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                         if !ctx.parent().is_labeled_statement()
                             && !FindNestedJump::has_loop_jump(&s.body)
                         {
-                            let body = s.body.take_in(ctx);
-                            ctx.replace_statement(stmt, body);
+                            ctx.replace_statement_with(stmt, |stmt, ctx| {
+                                let Statement::DoWhileStatement(s) = stmt else { unreachable!() };
+                                ctx.drop_expression(&s.test);
+                                s.unbox().body
+                            });
                         }
                     }
                 }
