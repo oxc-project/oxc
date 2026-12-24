@@ -80,3 +80,35 @@ f(g(a), /* c */
 [(a.b), /* c */
 new C(b)];
 f(a, b, /* a comment that is long enough to break the list of arguments it is in */);
+// Numbers that fill the lines: each comment keeps its line once the array breaks
+[-3, /* -1 -1 */
+-1, /* -1 0 */
+-5, /* -1 1 */
+-7, /* 0 -1 */
+0, /* 0 0 */
+7, /* 0 1 */
+5, /* 1 -1 */
+1, /* 1 0 */
+3 /* 1 1 */];
+[0x000000, 0x111111, 0x222222, 0x333333, /* row 1 */
+0x444444, 0x555555, 0x666666, 0x777777, /* row 2 */
+0x888888, 0x999999, 0xaaaaaa, 0xbbbbbb, 0xcccccc, 0xdddddd, 0xeeeeee, 0xffffff, 0x000000, 0x111111, /* row 3 */
+/* row 4 */ 0x222222, /* a */ 0x333333 /* b, */
+, 0x444444, /* c */
+
+0x555555, /* d, */ /* e */
+/* f, */
+0x666666];
+f(a, [1, /* c */
+2]);
+f([1, 2, /* c */
++3, 0x000000, 0x111111, 0x222222, 0x333333, 0x444444, 0x555555, 0x666666, 0x777777, 0x888888, /* d */
+]);
+[1, 2, /* c */
+];
+// A comment ending its line right before the number joins it
+[1, /** @type {T} */
+(2)];
+f(a, [1, /* row */
+/* a */ /* b */
+2]);

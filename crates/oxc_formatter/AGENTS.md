@@ -181,6 +181,7 @@ A block comment ending its line behind other tokens:
 - Behind a `,`: stays behind it, whether the list breaks or not (DIVERGENCES.md#comma-comment-side).
   Whoever writes the `,` of a list writes it (`write_comments_behind_comma`), the element's trailing pass leaves it.
   A suppression too, though it targets the element before it ("Suppression")
+  In numbers that fill the lines it ends the fill (`ArrayLayout::Fill`), so it still ends its line once the array breaks: the only list that keeps that break
 - Behind a binary operator, `|`, `&`, `?` or `:` of a conditional: goes before the operator, as in Prettier
 
 ### Token classes

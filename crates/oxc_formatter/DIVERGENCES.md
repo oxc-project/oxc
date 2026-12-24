@@ -1493,6 +1493,8 @@ f(a /* @__PURE__ */, b());
 A comment ending its line behind a `,` stays behind it, whatever it says and whether the list breaks or not.
 Prettier moves a block comment before the `,`: an annotation leaves its target.
 The comment does not break the list, as any other inline block comment.
+In an array of numbers that breaks and fills the lines, the comment ends its line there too:
+joined, it reads as the next number's on a second pass, which fills differently.
 
 ## annotation-comment-space
 
