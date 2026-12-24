@@ -590,29 +590,23 @@ impl<'a> PeepholeOptimizations {
             | BinaryOperator::GreaterEqualThan => {
                 let left = Self::remove_unused_expression(&mut binary_expr.left, ctx);
                 let right = Self::remove_unused_expression(&mut binary_expr.right, ctx);
-                match (left, right) {
-                    (true, true) => true,
-                    (true, false) => {
-                        let new_expr = binary_expr.right.take_in(ctx);
-                        ctx.replace_expression(e, new_expr);
-                        false
-                    }
-                    (false, true) => {
-                        let new_expr = binary_expr.left.take_in(ctx);
-                        ctx.replace_expression(e, new_expr);
-                        false
-                    }
-                    (false, false) => {
-                        let new_expr = Self::join_sequence(
-                            binary_expr.span,
-                            binary_expr.left.take_in(ctx),
-                            binary_expr.right.take_in(ctx),
-                            ctx,
-                        );
-                        ctx.replace_expression(e, new_expr);
-                        false
-                    }
+                if left && right {
+                    return true;
                 }
+                ctx.replace_expression_with(e, |old, ctx| {
+                    let Expression::BinaryExpression(old) = old else { unreachable!() };
+                    let old = old.unbox();
+                    if left {
+                        ctx.drop_expression(&old.left);
+                        old.right
+                    } else if right {
+                        ctx.drop_expression(&old.right);
+                        old.left
+                    } else {
+                        Self::join_sequence(old.span, old.left, old.right, ctx)
+                    }
+                });
+                false
             }
             BinaryOperator::Addition => {
                 if !e.may_have_side_effects(ctx) {
@@ -648,8 +642,11 @@ impl<'a> PeepholeOptimizations {
             if right_as_primitive.is_symbol() == Some(false)
                 && !binary_expr.right.may_have_side_effects(ctx)
             {
-                let new_expr = binary_expr.left.take_in(ctx);
-                ctx.replace_expression(e, new_expr);
+                ctx.replace_expression_with(e, |old, ctx| {
+                    let Expression::BinaryExpression(old) = old else { unreachable!() };
+                    ctx.drop_expression(&old.right);
+                    old.unbox().left
+                });
                 return true;
             }
             return true;
