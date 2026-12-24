@@ -1,0 +1,9 @@
+{
+  "assumptions": {
+    "setPublicClassFields": true
+  },
+  "plugins": [
+    ["proposal-decorators", { "version": "2023-11" }],
+    ["transform-typescript", { "removeClassFieldsWithoutInitializer": true }]
+  ]
+}

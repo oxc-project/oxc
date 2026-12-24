@@ -7,6 +7,7 @@ use oxc_ast::ast::Class;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::SourceType;
 use oxc_syntax::scope::ScopeId;
+use rustc_hash::FxHashMap;
 
 use crate::{
     CompilerAssumptions, DecoratorMode, EnvOptions, HelperLoaderOptions, Module, TransformOptions,
@@ -20,6 +21,18 @@ use crate::{
         var_declarations::VarDeclarationsStore,
     },
 };
+
+/// Statement indices recorded by `ClassProperties` when it inserts instance initializers directly
+/// into an existing constructor body, so the TypeScript transform can place constructor parameter
+/// property initializations in the right position relative to them.
+#[derive(Clone, Copy, Debug)]
+pub struct LoweredConstructorInits {
+    /// Statement index right after private method installation and decorator `addInitializer`
+    /// callbacks, and before other instance field initializers.
+    pub after_method_inits: usize,
+    /// Statement index right after all inserted instance initializers (including field initializers).
+    pub after_all_inits: usize,
+}
 
 pub struct TransformState<'a> {
     errors: Vec<OxcDiagnostic>,
@@ -55,6 +68,9 @@ pub struct TransformState<'a> {
     pub class_transform: ClassTransform,
     /// Recorded lowering decisions per class, shared by cooperating transforms.
     class_lowering_decisions: ClassLoweringDecisions,
+    /// Constructor initializer positions recorded by `ClassProperties` for TypeScript constructors
+    /// with parameter properties, keyed by constructor `ScopeId`.
+    lowered_constructor_inits: FxHashMap<ScopeId, LoweredConstructorInits>,
 }
 
 impl Default for TransformState<'_> {
@@ -74,6 +90,7 @@ impl Default for TransformState<'_> {
             top_level_statements: TopLevelStatementsStore::new(),
             class_transform: ClassTransform::default(),
             class_lowering_decisions: ClassLoweringDecisions::default(),
+            lowered_constructor_inits: FxHashMap::default(),
         }
     }
 }
@@ -100,6 +117,7 @@ impl<'a> TransformState<'a> {
             // Set by `init_class_lowering` once the program is known.
             class_transform: ClassTransform::default(),
             class_lowering_decisions: ClassLoweringDecisions::default(),
+            lowered_constructor_inits: FxHashMap::default(),
         }
     }
 
@@ -126,6 +144,24 @@ impl<'a> TransformState<'a> {
     /// The lowering of a class which has already been entered.
     pub fn class_lowering_of(&self, scope_id: ScopeId) -> ClassLowering {
         self.class_lowering_decisions.get(scope_id)
+    }
+
+    /// Record statement indices where `ClassProperties` inserted instance initializers into an
+    /// existing constructor body.
+    pub fn record_lowered_constructor_inits(
+        &mut self,
+        constructor_scope_id: ScopeId,
+        inits: LoweredConstructorInits,
+    ) {
+        self.lowered_constructor_inits.insert(constructor_scope_id, inits);
+    }
+
+    /// Take the recorded constructor initializer positions for `constructor_scope_id`, if any.
+    pub fn take_lowered_constructor_inits(
+        &mut self,
+        constructor_scope_id: ScopeId,
+    ) -> Option<LoweredConstructorInits> {
+        self.lowered_constructor_inits.remove(&constructor_scope_id)
     }
 
     pub fn take_errors(&mut self) -> Vec<OxcDiagnostic> {
