@@ -893,6 +893,27 @@ fn remove_unused_assignment_expression() {
 }
 
 #[test]
+fn remove_write_only_parameter_assignments() {
+    test_smallest(
+        "export function f(a,b,c){c=a();c=b();return arguments[2]}",
+        "export function f(a,b,c){return a(),b(),arguments[2]}",
+    );
+    test_smallest(
+        "export function f(a,b){return (b=a.m)()}",
+        "export function f(a,b){return (0,a.m)()}",
+    );
+    test_same_smallest("export function f(a){return (a=function(){}).name}");
+    test_same_smallest("export function f(a){return a=g(),eval('a')}");
+    test_same_smallest("export function f(a){return a=g(),()=>a}");
+    test_same_smallest("export function f(a=(b=g()),b){return a}");
+    test_same_options_source_type(
+        "function f(a){return a=g(),arguments[0]}",
+        SourceType::script(),
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
 fn remove_unused_assignment_keep_names() {
     let keep_names = CompressOptions {
         keep_names: CompressOptionsKeepNames::all_true(),

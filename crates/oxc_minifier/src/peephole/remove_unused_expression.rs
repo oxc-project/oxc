@@ -783,17 +783,26 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
         ctx.debug_assert_reference_counts_current(symbol_id);
-        if ctx.state.symbols.value(symbol_id).is_none() {
+        if ctx.state.symbols.references(symbol_id).has_reads() {
             return false;
         }
-        if ctx.state.symbols.references(symbol_id).has_reads() {
+        let scope_id = ctx.scoping().symbol_scope_id(symbol_id);
+        let scope_flags = ctx.scoping().scope_flags(scope_id);
+        // Parameters have no declarator value. In a strict function they
+        // cannot alias arguments, and the body runs after initialization.
+        if ctx.state.symbols.value(symbol_id).is_none()
+            && (ctx.is_tree_shake_only()
+                || !scope_flags.is_strict_mode()
+                || !ctx.scoping().symbol_flags(symbol_id).is_function_scoped_declaration()
+                || assign_expr.right.is_anonymous_function_definition()
+                || !Self::is_initialized_local(symbol_id, ctx))
+        {
             return false;
         }
         // Eval in the binding's scope can read writes from a nested block or function,
         // even when that nested scope has no direct eval or resolved reads of its own.
         // This also covers eval in the current scope: the flag propagates to enclosing scopes.
-        let scope_id = ctx.scoping().symbol_scope_id(symbol_id);
-        if ctx.scoping().scope_flags(scope_id).contains_direct_eval() {
+        if scope_flags.contains_direct_eval() {
             return false;
         }
         // `(a = () => {}).name` is `"a"`: the assignment names the function, so
