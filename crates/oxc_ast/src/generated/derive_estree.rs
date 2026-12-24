@@ -327,7 +327,7 @@ impl ESTree for TemplateLiteral<'_> {
         state.serialize_field("type", &JsonSafeString("TemplateLiteral"));
         state.serialize_field("quasis", &self.quasis);
         state.serialize_field("expressions", &self.expressions);
-        state.serialize_span(self.span);
+        state.serialize_span(*self.span);
         state.end();
     }
 }
@@ -2834,7 +2834,7 @@ impl ESTree for TSTypeParameterInstantiation<'_> {
         let mut state = serializer.serialize_struct();
         state.serialize_field("type", &JsonSafeString("TSTypeParameterInstantiation"));
         state.serialize_field("params", &self.params);
-        state.serialize_span(self.span);
+        state.serialize_span(*self.span);
         state.end();
     }
 }
@@ -2859,7 +2859,7 @@ impl ESTree for TSTypeParameterDeclaration<'_> {
         let mut state = serializer.serialize_struct();
         state.serialize_field("type", &JsonSafeString("TSTypeParameterDeclaration"));
         state.serialize_field("params", &self.params);
-        state.serialize_span(self.span);
+        state.serialize_span(*self.span);
         state.end();
     }
 }
@@ -3257,7 +3257,7 @@ impl ESTree for TSTemplateLiteralType<'_> {
         state.serialize_field("type", &JsonSafeString("TSTemplateLiteralType"));
         state.serialize_field("quasis", &self.quasis);
         state.serialize_field("types", &self.types);
-        state.serialize_span(self.span);
+        state.serialize_span(*self.span);
         state.end();
     }
 }

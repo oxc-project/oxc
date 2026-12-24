@@ -1742,7 +1742,7 @@ pub mod walk_mut {
     ) {
         let kind = AstType::TemplateLiteral;
         visitor.enter_node(kind);
-        visitor.visit_span(&mut it.span);
+        visitor.visit_span(visitor.row_context().write(&mut it.span));
         visitor.visit_template_elements(&mut it.quasis);
         visitor.visit_expressions(&mut it.expressions);
         visitor.leave_node(kind);
@@ -4273,7 +4273,7 @@ pub mod walk_mut {
     ) {
         let kind = AstType::TSTypeParameterInstantiation;
         visitor.enter_node(kind);
-        visitor.visit_span(&mut it.span);
+        visitor.visit_span(visitor.row_context().write(&mut it.span));
         visitor.visit_ts_types(&mut it.params);
         visitor.leave_node(kind);
     }
@@ -4303,7 +4303,7 @@ pub mod walk_mut {
     ) {
         let kind = AstType::TSTypeParameterDeclaration;
         visitor.enter_node(kind);
-        visitor.visit_span(&mut it.span);
+        visitor.visit_span(visitor.row_context().write(&mut it.span));
         visitor.visit_ts_type_parameters(&mut it.params);
         visitor.leave_node(kind);
     }
@@ -4808,7 +4808,7 @@ pub mod walk_mut {
     ) {
         let kind = AstType::TSTemplateLiteralType;
         visitor.enter_node(kind);
-        visitor.visit_span(&mut it.span);
+        visitor.visit_span(visitor.row_context().write(&mut it.span));
         visitor.visit_template_elements(&mut it.quasis);
         visitor.visit_ts_types(&mut it.types);
         visitor.leave_node(kind);

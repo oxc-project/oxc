@@ -246,11 +246,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         ),
         (
             "TSTemplateLiteralType",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
-                is_node: true,
-                is_transparent: false,
-            },
+            StructDetails { field_order: None, is_node: true, is_transparent: false },
         ),
         ("Modifier", StructDetails { field_order: None, is_node: false, is_transparent: true }),
         ("JSXText", StructDetails { field_order: None, is_node: true, is_transparent: false }),
@@ -358,7 +354,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         ),
         (
             "TSTypeParameterInstantiation",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
+            StructDetails { field_order: None, is_node: true, is_transparent: false },
         ),
         (
             "ImportDeclaration",
@@ -1176,7 +1172,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         ),
         (
             "TSTypeParameterDeclaration",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
+            StructDetails { field_order: None, is_node: true, is_transparent: false },
         ),
         (
             "SwitchCase",
@@ -1322,11 +1318,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         ),
         (
             "TemplateLiteral",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
-                is_node: true,
-                is_transparent: false,
-            },
+            StructDetails { field_order: None, is_node: true, is_transparent: false },
         ),
         (
             "ImportAttribute",

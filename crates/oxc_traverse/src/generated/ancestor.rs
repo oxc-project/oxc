@@ -3112,8 +3112,10 @@ impl<'a, 't> TemplateLiteralWithoutQuasis<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TEMPLATE_LITERAL_SPAN) as *const Span) }
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TEMPLATE_LITERAL_SPAN) as *const ArenaRow<'a, Span>)
+        }
     }
 
     #[inline]
@@ -3148,8 +3150,10 @@ impl<'a, 't> TemplateLiteralWithoutExpressions<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TEMPLATE_LITERAL_SPAN) as *const Span) }
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TEMPLATE_LITERAL_SPAN) as *const ArenaRow<'a, Span>)
+        }
     }
 
     #[inline]
@@ -13981,10 +13985,10 @@ impl<'a, 't> TSTypeParameterInstantiationWithoutParams<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_INSTANTIATION_SPAN)
-                as *const Span)
+                as *const ArenaRow<'a, Span>)
         }
     }
 }
@@ -14207,9 +14211,10 @@ impl<'a, 't> TSTypeParameterDeclarationWithoutParams<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
         unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_DECLARATION_SPAN) as *const Span)
+            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_DECLARATION_SPAN)
+                as *const ArenaRow<'a, Span>)
         }
     }
 }
@@ -17817,9 +17822,10 @@ impl<'a, 't> TSTemplateLiteralTypeWithoutQuasis<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
         unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_SPAN) as *const Span)
+            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_SPAN)
+                as *const ArenaRow<'a, Span>)
         }
     }
 
@@ -17856,9 +17862,10 @@ impl<'a, 't> TSTemplateLiteralTypeWithoutTypes<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
         unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_SPAN) as *const Span)
+            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_SPAN)
+                as *const ArenaRow<'a, Span>)
         }
     }
 

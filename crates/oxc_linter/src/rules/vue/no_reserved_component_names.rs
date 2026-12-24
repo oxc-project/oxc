@@ -162,7 +162,7 @@ impl NoReservedComponentNames {
             }
             Expression::TemplateLiteral(tpl) => {
                 if let Some(value) = single_quasi_value(tpl) {
-                    self.report_if_reserved(value, tpl.span, ctx);
+                    self.report_if_reserved(value, *tpl.span, ctx);
                 }
             }
             _ => {}

@@ -774,8 +774,8 @@ function walkTemplateLiteral(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecBoxTemplateElement(pos + 16, ast, visitors);
-  walkVecExpression(pos + 40, ast, visitors);
+  walkVecBoxTemplateElement(pos + 8, ast, visitors);
+  walkVecExpression(pos + 32, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4342,7 +4342,7 @@ function walkTSTypeParameterInstantiation(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTSType(pos + 16, ast, visitors);
+  walkVecTSType(pos + 8, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4376,7 +4376,7 @@ function walkTSTypeParameterDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecBoxTSTypeParameter(pos + 16, ast, visitors);
+  walkVecBoxTSTypeParameter(pos + 8, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4892,8 +4892,8 @@ function walkTSTemplateLiteralType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecBoxTemplateElement(pos + 16, ast, visitors);
-  walkVecTSType(pos + 40, ast, visitors);
+  walkVecBoxTemplateElement(pos + 8, ast, visitors);
+  walkVecTSType(pos + 32, ast, visitors);
 
   if (exit !== null) exit(node);
 }

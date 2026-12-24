@@ -596,7 +596,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let value = match self.cur_kind() {
             Kind::Str => self.parse_known_literal_string(),
             Kind::NoSubstitutionTemplate | Kind::TemplateHead => {
-                let span = self.parse_template_literal(false).span;
+                let span = *self.parse_template_literal(false).span;
                 self.error(diagnostics::ts_import_attribute_value_must_be_string_literal(span));
                 // Recover with a placeholder since attribute values can only be string literals.
                 StringLiteral::new(span, "", None, self)

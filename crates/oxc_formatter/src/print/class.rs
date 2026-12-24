@@ -523,7 +523,7 @@ fn should_group<'a>(class: &AstNode<'_, 'a, Class<'a>>, f: &JsFormatter<'_, 'a>)
     }
 
     let id_span = class.id.as_ref().map(GetSpan::span);
-    let type_parameters_span = class.type_parameters.as_ref().map(|t| t.span);
+    let type_parameters_span = class.type_parameters.as_ref().map(GetSpan::span);
     let super_class_span = heritage.map(|heritage| heritage.expression.span());
     let super_type_arguments_span =
         heritage.and_then(|heritage| heritage.type_arguments.as_deref()).map(GetSpan::span);

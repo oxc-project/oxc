@@ -478,7 +478,9 @@ pub enum PropertyKey<'a> {
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
 pub struct TemplateLiteral<'a> {
     pub node_id: Cell<NodeId>,
-    pub span: Span,
+    #[content_eq(skip)]
+    #[estree(flatten)]
+    pub span: ArenaRow<'a, Span>,
     pub quasis: Vec<'a, ArenaRow<'a, TemplateElement<'a>>>,
     pub expressions: Vec<'a, Expression<'a>>,
 }

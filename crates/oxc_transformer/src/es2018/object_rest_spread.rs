@@ -1202,7 +1202,7 @@ impl<'a> ObjectRestSpread<'a> {
             PropertyKey::TemplateLiteral(lit) if lit.is_no_substitution_template() => {
                 let quasis =
                     ArenaVec::from_value_in(ArenaRow::new_in(lit.quasis[0].clone(), ctx), ctx);
-                let expr = Expression::new_template_literal(lit.span, quasis, [], ctx);
+                let expr = Expression::new_template_literal(*lit.span, quasis, [], ctx);
                 Some(ArrayExpressionElement::from(expr))
             }
             // `let { 1: a, ... rest }`

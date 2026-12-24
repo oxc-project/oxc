@@ -136,8 +136,9 @@ impl Rule for NoUselessEscape {
                 literal.span.start,
                 &check_string(literal.span.source_text(ctx.source_text())),
             ),
-            AstKind::TemplateLiteral(literal) if !matches!(ctx.nodes().parent_kind(node.id()), AstKind::TaggedTemplateExpression(expr) if expr.quasi.span == literal.span) => {
+            AstKind::TemplateLiteral(literal) if !matches!(ctx.nodes().parent_kind(node.id()), AstKind::TaggedTemplateExpression(expr) if *ctx.row_context().read(&expr.quasi.span) == *ctx.row_context().read(&literal.span)) => {
                 for template_element in &literal.quasis {
+                    let template_element = ctx.row_context().read(template_element);
                     check(
                         ctx,
                         node.id(),

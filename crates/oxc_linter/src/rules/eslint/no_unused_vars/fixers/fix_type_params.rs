@@ -58,7 +58,7 @@ impl NoUnusedVars {
         };
 
         let mut fix = if params.len() == 1 {
-            fixer.delete_range(decl.span)
+            fixer.delete_range(*decl.span)
         } else if let Some(right) = params.get(position + 1) {
             fixer.delete_range(Span::new(params[position].span.start, right.span.start))
         } else {

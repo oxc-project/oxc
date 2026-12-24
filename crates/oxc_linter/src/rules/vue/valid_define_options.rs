@@ -121,7 +121,7 @@ impl<'a> DefineOptionsChecker<'a, '_> {
         self.call_spans.push(call.span);
 
         if let Some(type_args) = &call.type_arguments {
-            self.ctx.diagnostic(type_args_diagnostic(type_args.span));
+            self.ctx.diagnostic(type_args_diagnostic(*type_args.span));
         }
 
         let Some(first_arg_expr) = call.arguments.first().and_then(|arg| arg.as_expression())

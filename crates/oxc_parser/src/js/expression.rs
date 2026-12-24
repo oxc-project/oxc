@@ -733,7 +733,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // It is a Syntax Error if any source text is matched by this production.
         // <https://tc39.es/ecma262/#sec-left-hand-side-expressions-static-semantics-early-errors>
         if in_optional_chain {
-            self.error(diagnostics::optional_chain_tagged_template(quasi.span));
+            self.error(diagnostics::optional_chain_tagged_template(*quasi.span));
         }
         Expression::new_tagged_template_expression(span, lhs, type_arguments, quasi, self)
     }

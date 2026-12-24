@@ -210,7 +210,7 @@ impl<'a> Dummy<'a> for PropertyKey<'a> {
 impl<'a> Dummy<'a> for TemplateLiteral<'a> {
     /// Create a dummy [`TemplateLiteral`].
     ///
-    /// Does not allocate any data into arena.
+    /// Has cost of making 1 allocation (8 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -224,7 +224,7 @@ impl<'a> Dummy<'a> for TemplateLiteral<'a> {
 impl<'a> Dummy<'a> for TaggedTemplateExpression<'a> {
     /// Create a dummy [`TaggedTemplateExpression`].
     ///
-    /// Has cost of making 1 allocation (16 bytes).
+    /// Has cost of making 2 allocations (24 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -2604,7 +2604,7 @@ impl<'a> Dummy<'a> for TSQualifiedName<'a> {
 impl<'a> Dummy<'a> for TSTypeParameterInstantiation<'a> {
     /// Create a dummy [`TSTypeParameterInstantiation`].
     ///
-    /// Does not allocate any data into arena.
+    /// Has cost of making 1 allocation (8 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -2635,7 +2635,7 @@ impl<'a> Dummy<'a> for TSTypeParameter<'a> {
 impl<'a> Dummy<'a> for TSTypeParameterDeclaration<'a> {
     /// Create a dummy [`TSTypeParameterDeclaration`].
     ///
-    /// Does not allocate any data into arena.
+    /// Has cost of making 1 allocation (8 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -3110,7 +3110,7 @@ impl<'a> Dummy<'a> for TSMappedTypeModifierOperator {
 impl<'a> Dummy<'a> for TSTemplateLiteralType<'a> {
     /// Create a dummy [`TSTemplateLiteralType`].
     ///
-    /// Does not allocate any data into arena.
+    /// Has cost of making 1 allocation (8 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -3255,7 +3255,7 @@ impl<'a> Dummy<'a> for TSNamespaceExportDeclaration<'a> {
 impl<'a> Dummy<'a> for TSInstantiationExpression<'a> {
     /// Create a dummy [`TSInstantiationExpression`].
     ///
-    /// Has cost of making 2 allocations (56 bytes).
+    /// Has cost of making 3 allocations (56 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),

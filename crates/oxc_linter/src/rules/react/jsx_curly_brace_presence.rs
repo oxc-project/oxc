@@ -513,10 +513,10 @@ impl JsxCurlyBracePresence {
                     report_unnecessary_curly_for_string_attribute_value(
                         ctx,
                         container.span,
-                        template.span,
+                        *template.span,
                     );
                 } else {
-                    report_unnecessary_curly(ctx, container, template.span);
+                    report_unnecessary_curly(ctx, container, *template.span);
                 }
             }
             _ => {}

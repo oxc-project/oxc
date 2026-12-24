@@ -539,12 +539,12 @@ const rowPos = (id) => pages.get(id >>> 16) + (id & 65535) * 4,
         type: "TemplateLiteral",
         quasis: null,
         expressions: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        end: (end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         range: [start, end],
       };
-    node.quasis = deserializeVecBoxTemplateElement(pos + 16);
-    node.expressions = deserializeVecExpression(pos + 40);
+    node.quasis = deserializeVecBoxTemplateElement(pos + 8);
+    node.expressions = deserializeVecExpression(pos + 32);
     return node;
   },
   deserializeTaggedTemplateExpression = (pos) => {
@@ -3915,11 +3915,11 @@ const rowPos = (id) => pages.get(id >>> 16) + (id & 65535) * 4,
       node = {
         type: "TSTypeParameterInstantiation",
         params: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        end: (end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         range: [start, end],
       };
-    node.params = deserializeVecTSType(pos + 16);
+    node.params = deserializeVecTSType(pos + 8);
     return node;
   },
   deserializeTSTypeParameter = (pos) => {
@@ -3948,11 +3948,11 @@ const rowPos = (id) => pages.get(id >>> 16) + (id & 65535) * 4,
       node = {
         type: "TSTypeParameterDeclaration",
         params: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        end: (end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         range: [start, end],
       };
-    node.params = deserializeVecBoxTSTypeParameter(pos + 16);
+    node.params = deserializeVecBoxTSTypeParameter(pos + 8);
     return node;
   },
   deserializeTSTypeAliasDeclaration = (pos) => {
@@ -4555,12 +4555,12 @@ const rowPos = (id) => pages.get(id >>> 16) + (id & 65535) * 4,
         type: "TSTemplateLiteralType",
         quasis: null,
         types: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        end: (end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         range: [start, end],
       };
-    node.quasis = deserializeVecBoxTemplateElement(pos + 16);
-    node.types = deserializeVecTSType(pos + 40);
+    node.quasis = deserializeVecBoxTemplateElement(pos + 8);
+    node.types = deserializeVecTSType(pos + 32);
     return node;
   },
   deserializeTSAsExpression = (pos) => {

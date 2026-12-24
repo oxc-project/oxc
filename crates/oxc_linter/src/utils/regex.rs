@@ -83,7 +83,7 @@ pub fn get_regex_flags_span(arg: Option<&Argument>) -> RegexFlagsParseResult {
         Expression::StringLiteral(flags) => RegexFlagsParseResult::Valid(Some(flags.span)),
         Expression::TemplateLiteral(flags) => {
             if flags.is_no_substitution_template() {
-                RegexFlagsParseResult::Valid(Some(flags.span))
+                RegexFlagsParseResult::Valid(Some(*flags.span))
             } else {
                 RegexFlagsParseResult::TemplateLiteralNotResolvable
             }
@@ -102,7 +102,7 @@ pub fn get_regex_pattern_span(arg: Option<&Argument>) -> Option<Span> {
         }
         Expression::StringLiteral(pattern) => Some(pattern.span),
         Expression::TemplateLiteral(pattern) if pattern.is_no_substitution_template() => {
-            Some(pattern.span)
+            Some(*pattern.span)
         }
         _ => None,
     }

@@ -67,6 +67,25 @@ it("resolves both TypeScript heritage lists after buffer reuse", () => {
   expect(klass.implements[1]).toBe(entry);
 });
 
+it("keeps template, attribute and type parameter rows with their original buffer", () => {
+  const source =
+    'import x from "x" with { type: "json" }; type Pair<A, B> = `a${A}b${B}`; f<T>(`👋${x}!`);';
+  const { program } = parseSyncLazy("first.ts", source);
+  parseSyncLazy("other.js", "const x = `other`;");
+  const [decl, alias, stmt] = program.body;
+  expect(decl.attributes[0].value.value).toBe("json");
+  const params = alias.typeParameters;
+  expect(params.params[1].name.name).toBe("B");
+  expect(source.slice(params.start, params.end)).toBe("<A, B>");
+  expect(alias.typeAnnotation.quasis[1].value.raw).toBe("b");
+  const call = stmt.expression;
+  expect(source.slice(call.typeArguments.start, call.typeArguments.end)).toBe("<T>");
+  const template = call.arguments[0];
+  expect(template.quasis[0].value.cooked).toBe("👋");
+  expect(template.quasis[1].value.raw).toBe("!");
+  expect(source.slice(template.start, template.end)).toBe("`👋${x}!`");
+});
+
 it("returns same node objects and node arrays on each access", () => {
   const data = parseSyncLazy("test.js", "let x = y + z;");
   const { program } = data;

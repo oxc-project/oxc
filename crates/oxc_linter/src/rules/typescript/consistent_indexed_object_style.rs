@@ -181,7 +181,7 @@ impl Rule for ConsistentIndexedObjectStyle {
                         sig.parameter.type_annotation.type_annotation.span(),
                         sig.type_annotation.type_annotation.span(),
                     ];
-                    preserved.extend(inf.type_parameters.as_ref().map(|tp| tp.span));
+                    preserved.extend(inf.type_parameters.as_ref().map(|tp| *tp.span));
                     preserved.extend(inf.extends.iter().map(|extend| extend.span));
                     ctx.diagnostic_with_fix_of_kind(
                         consistent_indexed_object_style_diagnostic(
@@ -204,7 +204,7 @@ impl Rule for ConsistentIndexedObjectStyle {
                             let type_params = inf
                                 .type_parameters
                                 .as_ref()
-                                .map_or("", |tp| fixer.source_range(tp.span));
+                                .map_or("", |tp| fixer.source_range(*tp.span));
 
                             let record = if sig.readonly {
                                 format!("Readonly<Record<{key_type}, {value_type}>>")

@@ -157,7 +157,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTSTypeParameters<'a, '_> {
                         soft_block_indent(&params).fmt(f);
                     }
 
-                    format_dangling_comments(self.decl.span).with_soft_block_indent().fmt(f);
+                    format_dangling_comments(*self.decl.span).with_soft_block_indent().fmt(f);
                 }), ">"))
                     .with_group_id(self.options.group_id)]
             );

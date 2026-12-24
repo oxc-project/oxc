@@ -121,7 +121,7 @@ pub fn duplicate_expression_multiple<'a, const N: usize>(
             }
             Expression::TemplateLiteral(lit) => array::from_fn(|_| {
                 Expression::new_template_literal(
-                    lit.span,
+                    *lit.span,
                     ArenaVec::from_iter_in(
                         lit.quasis.iter().map(|q| ArenaRow::new_in(q.as_ref().clone(), ctx)),
                         ctx,

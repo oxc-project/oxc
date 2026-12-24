@@ -967,7 +967,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         let arguments = self.parse_type_arguments_of_type_reference_worker()?;
         if !self.is_ts {
-            self.error(diagnostics::type_arguments_in_ts(arguments.span));
+            self.error(diagnostics::type_arguments_in_ts(*arguments.span));
         }
         Some(arguments)
     }

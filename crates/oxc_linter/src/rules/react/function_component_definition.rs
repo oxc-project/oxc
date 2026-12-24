@@ -548,7 +548,7 @@ mod fix {
                 type_parameters: function
                     .type_parameters
                     .as_ref()
-                    .map_or_else(String::new, |item| ctx.source_range(item.span).to_string()),
+                    .map_or_else(String::new, |item| ctx.source_range(*item.span).to_string()),
                 // Function parameter spans always include their parentheses.
                 params: ctx.source_range(function.params.span).to_string(),
                 return_type: function
@@ -582,7 +582,7 @@ mod fix {
                 type_parameters: arrow
                     .type_parameters
                     .as_ref()
-                    .map_or_else(String::new, |item| ctx.source_range(item.span).to_string()),
+                    .map_or_else(String::new, |item| ctx.source_range(*item.span).to_string()),
                 params: parenthesized_arrow_params(&arrow.params, ctx),
                 return_type: arrow
                     .return_type

@@ -113,16 +113,16 @@ const _: () = {
     assert!(size_of::<PropertyKey>() == 8);
     assert!(align_of::<PropertyKey>() == 4);
 
-    // Padding: 4 bytes
-    assert!(size_of::<TemplateLiteral>() == 64);
+    // Padding: 0 bytes
+    assert!(size_of::<TemplateLiteral>() == 56);
     assert!(align_of::<TemplateLiteral>() == 8);
-    assert!(offset_of!(TemplateLiteral, span) == 0);
-    assert!(offset_of!(TemplateLiteral, node_id) == 8);
-    assert!(offset_of!(TemplateLiteral, quasis) == 16);
-    assert!(offset_of!(TemplateLiteral, expressions) == 40);
+    assert!(offset_of!(TemplateLiteral, node_id) == 0);
+    assert!(offset_of!(TemplateLiteral, span) == 4);
+    assert!(offset_of!(TemplateLiteral, quasis) == 8);
+    assert!(offset_of!(TemplateLiteral, expressions) == 32);
 
     // Padding: 0 bytes
-    assert!(size_of::<TaggedTemplateExpression>() == 88);
+    assert!(size_of::<TaggedTemplateExpression>() == 80);
     assert!(align_of::<TaggedTemplateExpression>() == 8);
     assert!(offset_of!(TaggedTemplateExpression, span) == 0);
     assert!(offset_of!(TaggedTemplateExpression, node_id) == 8);
@@ -1431,12 +1431,12 @@ const _: () = {
     assert!(offset_of!(TSQualifiedName, left) == 12);
     assert!(offset_of!(TSQualifiedName, right) == 24);
 
-    // Padding: 4 bytes
-    assert!(size_of::<TSTypeParameterInstantiation>() == 40);
+    // Padding: 0 bytes
+    assert!(size_of::<TSTypeParameterInstantiation>() == 32);
     assert!(align_of::<TSTypeParameterInstantiation>() == 8);
-    assert!(offset_of!(TSTypeParameterInstantiation, span) == 0);
-    assert!(offset_of!(TSTypeParameterInstantiation, node_id) == 8);
-    assert!(offset_of!(TSTypeParameterInstantiation, params) == 16);
+    assert!(offset_of!(TSTypeParameterInstantiation, node_id) == 0);
+    assert!(offset_of!(TSTypeParameterInstantiation, span) == 4);
+    assert!(offset_of!(TSTypeParameterInstantiation, params) == 8);
 
     // Padding: 1 bytes
     assert!(size_of::<TSTypeParameter>() == 64);
@@ -1450,12 +1450,12 @@ const _: () = {
     assert!(offset_of!(TSTypeParameter, r#const) == 30);
     assert!(offset_of!(TSTypeParameter, name) == 32);
 
-    // Padding: 4 bytes
-    assert!(size_of::<TSTypeParameterDeclaration>() == 40);
+    // Padding: 0 bytes
+    assert!(size_of::<TSTypeParameterDeclaration>() == 32);
     assert!(align_of::<TSTypeParameterDeclaration>() == 8);
-    assert!(offset_of!(TSTypeParameterDeclaration, span) == 0);
-    assert!(offset_of!(TSTypeParameterDeclaration, node_id) == 8);
-    assert!(offset_of!(TSTypeParameterDeclaration, params) == 16);
+    assert!(offset_of!(TSTypeParameterDeclaration, node_id) == 0);
+    assert!(offset_of!(TSTypeParameterDeclaration, span) == 4);
+    assert!(offset_of!(TSTypeParameterDeclaration, params) == 8);
 
     // Padding: 3 bytes
     assert!(size_of::<TSTypeAliasDeclaration>() == 64);
@@ -1717,13 +1717,13 @@ const _: () = {
     assert!(size_of::<TSMappedTypeModifierOperator>() == 1);
     assert!(align_of::<TSMappedTypeModifierOperator>() == 1);
 
-    // Padding: 4 bytes
-    assert!(size_of::<TSTemplateLiteralType>() == 64);
+    // Padding: 0 bytes
+    assert!(size_of::<TSTemplateLiteralType>() == 56);
     assert!(align_of::<TSTemplateLiteralType>() == 8);
-    assert!(offset_of!(TSTemplateLiteralType, span) == 0);
-    assert!(offset_of!(TSTemplateLiteralType, node_id) == 8);
-    assert!(offset_of!(TSTemplateLiteralType, quasis) == 16);
-    assert!(offset_of!(TSTemplateLiteralType, types) == 40);
+    assert!(offset_of!(TSTemplateLiteralType, node_id) == 0);
+    assert!(offset_of!(TSTemplateLiteralType, span) == 4);
+    assert!(offset_of!(TSTemplateLiteralType, quasis) == 8);
+    assert!(offset_of!(TSTemplateLiteralType, types) == 32);
 
     // Padding: 4 bytes
     assert!(size_of::<TSAsExpression>() == 32);
@@ -1965,15 +1965,15 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(align_of::<PropertyKey>() == 4);
 
     // Padding: 0 bytes
-    assert!(size_of::<TemplateLiteral>() == 44);
+    assert!(size_of::<TemplateLiteral>() == 40);
     assert!(align_of::<TemplateLiteral>() == 4);
-    assert!(offset_of!(TemplateLiteral, span) == 0);
-    assert!(offset_of!(TemplateLiteral, node_id) == 8);
-    assert!(offset_of!(TemplateLiteral, quasis) == 12);
-    assert!(offset_of!(TemplateLiteral, expressions) == 28);
+    assert!(offset_of!(TemplateLiteral, node_id) == 0);
+    assert!(offset_of!(TemplateLiteral, span) == 4);
+    assert!(offset_of!(TemplateLiteral, quasis) == 8);
+    assert!(offset_of!(TemplateLiteral, expressions) == 24);
 
     // Padding: 0 bytes
-    assert!(size_of::<TaggedTemplateExpression>() == 68);
+    assert!(size_of::<TaggedTemplateExpression>() == 64);
     assert!(align_of::<TaggedTemplateExpression>() == 4);
     assert!(offset_of!(TaggedTemplateExpression, span) == 0);
     assert!(offset_of!(TaggedTemplateExpression, node_id) == 8);
@@ -3283,11 +3283,11 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(TSQualifiedName, right) == 20);
 
     // Padding: 0 bytes
-    assert!(size_of::<TSTypeParameterInstantiation>() == 28);
+    assert!(size_of::<TSTypeParameterInstantiation>() == 24);
     assert!(align_of::<TSTypeParameterInstantiation>() == 4);
-    assert!(offset_of!(TSTypeParameterInstantiation, span) == 0);
-    assert!(offset_of!(TSTypeParameterInstantiation, node_id) == 8);
-    assert!(offset_of!(TSTypeParameterInstantiation, params) == 12);
+    assert!(offset_of!(TSTypeParameterInstantiation, node_id) == 0);
+    assert!(offset_of!(TSTypeParameterInstantiation, span) == 4);
+    assert!(offset_of!(TSTypeParameterInstantiation, params) == 8);
 
     // Padding: 1 bytes
     assert!(size_of::<TSTypeParameter>() == 60);
@@ -3302,11 +3302,11 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(TSTypeParameter, name) == 32);
 
     // Padding: 0 bytes
-    assert!(size_of::<TSTypeParameterDeclaration>() == 28);
+    assert!(size_of::<TSTypeParameterDeclaration>() == 24);
     assert!(align_of::<TSTypeParameterDeclaration>() == 4);
-    assert!(offset_of!(TSTypeParameterDeclaration, span) == 0);
-    assert!(offset_of!(TSTypeParameterDeclaration, node_id) == 8);
-    assert!(offset_of!(TSTypeParameterDeclaration, params) == 12);
+    assert!(offset_of!(TSTypeParameterDeclaration, node_id) == 0);
+    assert!(offset_of!(TSTypeParameterDeclaration, span) == 4);
+    assert!(offset_of!(TSTypeParameterDeclaration, params) == 8);
 
     // Padding: 3 bytes
     assert!(size_of::<TSTypeAliasDeclaration>() == 60);
@@ -3569,12 +3569,12 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(align_of::<TSMappedTypeModifierOperator>() == 1);
 
     // Padding: 0 bytes
-    assert!(size_of::<TSTemplateLiteralType>() == 44);
+    assert!(size_of::<TSTemplateLiteralType>() == 40);
     assert!(align_of::<TSTemplateLiteralType>() == 4);
-    assert!(offset_of!(TSTemplateLiteralType, span) == 0);
-    assert!(offset_of!(TSTemplateLiteralType, node_id) == 8);
-    assert!(offset_of!(TSTemplateLiteralType, quasis) == 12);
-    assert!(offset_of!(TSTemplateLiteralType, types) == 28);
+    assert!(offset_of!(TSTemplateLiteralType, node_id) == 0);
+    assert!(offset_of!(TSTemplateLiteralType, span) == 4);
+    assert!(offset_of!(TSTemplateLiteralType, quasis) == 8);
+    assert!(offset_of!(TSTemplateLiteralType, types) == 24);
 
     // Padding: 0 bytes
     assert!(size_of::<TSAsExpression>() == 28);

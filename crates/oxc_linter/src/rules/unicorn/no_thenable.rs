@@ -232,9 +232,9 @@ fn check_expression(expr: &Expression, ctx: &LintContext<'_>) -> Option<oxc_span
                 None
             }
         }
-        Expression::TemplateLiteral(lit) => {
-            lit.single_quasi().and_then(|quasi| if quasi == "then" { Some(lit.span) } else { None })
-        }
+        Expression::TemplateLiteral(lit) => lit
+            .single_quasi()
+            .and_then(|quasi| if quasi == "then" { Some(*lit.span) } else { None }),
         Expression::Identifier(ident) => {
             let symbols = ctx.scoping();
             let reference_id = ident.reference_id();

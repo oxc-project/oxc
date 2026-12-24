@@ -122,7 +122,7 @@ impl Rule for ErrorMessage {
             Argument::TemplateLiteral(template_lit)
                 if template_lit.span.source_text(ctx.source_text()).len() == 2 =>
             {
-                empty_message(template_lit.span)
+                empty_message(*template_lit.span)
             }
             _ => return,
         };

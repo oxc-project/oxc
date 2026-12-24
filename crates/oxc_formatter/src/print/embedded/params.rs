@@ -69,5 +69,5 @@ pub(super) fn write_type_parameters<'a>(
         );
     }))
     .fmt(f);
-    format_dangling_comments(decl.span).with_soft_block_indent().fmt(f);
+    format_dangling_comments(*decl.span).with_soft_block_indent().fmt(f);
 }

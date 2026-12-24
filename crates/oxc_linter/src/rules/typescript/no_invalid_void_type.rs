@@ -286,7 +286,7 @@ fn get_generic_type_argument_name<'a>(
         }
         AstKind::Class(class) => class
             .heritage_type_arguments()
-            .filter(|type_arguments| type_arguments.span == type_arguments_span)
+            .filter(|type_arguments| *type_arguments.span == type_arguments_span)
             .and_then(|_| {
                 class.heritage_expression().map(|super_class| ctx.source_range(super_class.span()))
             }),

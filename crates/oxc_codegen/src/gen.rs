@@ -2721,7 +2721,7 @@ impl Gen for TemplateLiteral<'_> {
         if self.is_no_substitution_template() {
             p.print_property_key_annotation(self.node_id());
         }
-        p.add_source_mapping(self.span);
+        p.add_source_mapping(*p.rows.read(&self.span));
         p.print_ascii_byte(b'`');
         debug_assert_eq!(self.quasis.len(), self.expressions.len() + 1);
         let (first_quasi, remaining_quasis) = self.quasis.split_first().unwrap();

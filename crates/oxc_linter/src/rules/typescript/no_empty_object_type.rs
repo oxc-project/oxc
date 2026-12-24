@@ -250,7 +250,7 @@ fn check_interface_declaration(
 
         let id = ctx.source_range(interface.id.span);
         let type_parameters =
-            interface.type_parameters.as_ref().map_or("", |params| ctx.source_range(params.span));
+            interface.type_parameters.as_ref().map_or("", |params| ctx.source_range(*params.span));
 
         if let Some(extended) = interface.extends.first() {
             ctx.diagnostic_with_suggestion(diagnostic, |fixer| {

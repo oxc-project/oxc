@@ -1413,7 +1413,7 @@ pub mod walk_js_mut {
     ) {
         let kind = AstType::TemplateLiteral;
         visitor.enter_node(kind);
-        visitor.visit_span(&mut it.span);
+        visitor.visit_span(visitor.row_context().write(&mut it.span));
         visitor.visit_template_elements(&mut it.quasis);
         visitor.visit_expressions(&mut it.expressions);
         visitor.leave_node(kind);

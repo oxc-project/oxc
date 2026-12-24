@@ -4413,7 +4413,7 @@ impl<'a> TemplateLiteral<'a> {
         let builder = builder.builder();
         TemplateLiteral {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             quasis: quasis.into_in(builder.allocator()),
             expressions: expressions.into_in(builder.allocator()),
         }
@@ -24300,7 +24300,7 @@ impl<'a> TSTypeParameterInstantiation<'a> {
         let builder = builder.builder();
         TSTypeParameterInstantiation {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             params: params.into_in(builder.allocator()),
         }
     }
@@ -24412,7 +24412,7 @@ impl<'a> TSTypeParameterDeclaration<'a> {
         let builder = builder.builder();
         TSTypeParameterDeclaration {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             params: params.into_in(builder.allocator()),
         }
     }
@@ -27041,7 +27041,7 @@ impl<'a> TSTemplateLiteralType<'a> {
         let builder = builder.builder();
         TSTemplateLiteralType {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             quasis: quasis.into_in(builder.allocator()),
             types: types.into_in(builder.allocator()),
         }

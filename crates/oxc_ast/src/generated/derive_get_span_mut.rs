@@ -426,7 +426,11 @@ impl GetSpanMut for PropertyKey<'_> {
 impl GetSpanMut for TemplateLiteral<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {
-        &mut self.span
+        GetSpanMut::span_mut(&mut self.span)
+    }
+    #[inline]
+    fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
+        GetSpanMut::span_mut_in(&mut self.span, rows)
     }
 }
 
@@ -2749,7 +2753,11 @@ impl GetSpanMut for TSQualifiedName<'_> {
 impl GetSpanMut for TSTypeParameterInstantiation<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {
-        &mut self.span
+        GetSpanMut::span_mut(&mut self.span)
+    }
+    #[inline]
+    fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
+        GetSpanMut::span_mut_in(&mut self.span, rows)
     }
 }
 
@@ -2763,7 +2771,11 @@ impl GetSpanMut for TSTypeParameter<'_> {
 impl GetSpanMut for TSTypeParameterDeclaration<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {
-        &mut self.span
+        GetSpanMut::span_mut(&mut self.span)
+    }
+    #[inline]
+    fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
+        GetSpanMut::span_mut_in(&mut self.span, rows)
     }
 }
 
@@ -3023,7 +3035,11 @@ impl GetSpanMut for TSMappedType<'_> {
 impl GetSpanMut for TSTemplateLiteralType<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {
-        &mut self.span
+        GetSpanMut::span_mut(&mut self.span)
+    }
+    #[inline]
+    fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
+        GetSpanMut::span_mut_in(&mut self.span, rows)
     }
 }
 

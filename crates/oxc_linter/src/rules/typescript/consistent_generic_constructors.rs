@@ -157,7 +157,7 @@ impl ConsistentGenericConstructors {
             {
                 ctx.diagnostic_with_fix(
                     consistent_generic_constructors_diagnostic_prefer_annotation(
-                        type_arguments.span,
+                        *type_arguments.span,
                     ),
                     |fixer| {
                         Self::fix_prefer_type_annotation(

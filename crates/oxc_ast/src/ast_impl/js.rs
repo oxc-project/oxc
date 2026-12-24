@@ -800,7 +800,7 @@ impl<'a> MemberExpression<'a> {
             MemberExpression::ComputedMemberExpression(expr) => match &expr.expression {
                 Expression::StringLiteral(lit) => Some((lit.span, lit.value)),
                 Expression::TemplateLiteral(lit) if lit.quasis.len() == 1 => {
-                    Some((lit.span, lit.quasis[0].value.cooked?))
+                    Some((*lit.span, lit.quasis[0].value.cooked?))
                 }
                 _ => None,
             },
@@ -855,7 +855,7 @@ impl<'a> ComputedMemberExpression<'a> {
         match &self.expression {
             Expression::StringLiteral(lit) => Some((lit.span, lit.value)),
             Expression::TemplateLiteral(lit) if lit.quasis.len() == 1 => {
-                Some((lit.span, lit.quasis[0].value.cooked?))
+                Some((*lit.span, lit.quasis[0].value.cooked?))
             }
             Expression::RegExpLiteral(lit) => lit.raw.map(|raw| (lit.span, raw.into())),
             _ => None,
@@ -1900,7 +1900,7 @@ impl GetSpan for ClassHeritage<'_> {
         let expression_span = self.expression.span();
         self.type_arguments
             .as_ref()
-            .map_or(expression_span, |type_arguments| expression_span.merge(type_arguments.span))
+            .map_or(expression_span, |type_arguments| expression_span.merge(*type_arguments.span))
     }
 }
 

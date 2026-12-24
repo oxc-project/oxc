@@ -420,7 +420,7 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
 
-        let span = temp_lit.span;
+        let span = *ctx.rows.read(&temp_lit.span);
         let mut transformed_elements = ArenaVec::new_in(ctx);
         let mut pending_to_string_required_exprs = ArenaVec::new_in(ctx);
 

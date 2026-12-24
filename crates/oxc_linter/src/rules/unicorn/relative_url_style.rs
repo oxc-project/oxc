@@ -150,7 +150,7 @@ impl Rule for RelativeUrlStyle {
                 };
 
                 if first_quasi.value.raw.starts_with(DOT_SLASH) {
-                    ctx.diagnostic_with_suggestion(never_diagnostic(template_lit.span), |fixer| {
+                    ctx.diagnostic_with_suggestion(never_diagnostic(*template_lit.span), |fixer| {
                         let dot_slash_start = template_lit.span.start + 1;
                         let dot_slash_span = Span::sized(dot_slash_start, 2);
                         fixer.delete_range(dot_slash_span).with_message("Remove leading `./`")

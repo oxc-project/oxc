@@ -197,7 +197,7 @@ fn get_property_key_info(prop: &ObjectPropertyKind<'_>) -> Option<(String, Span,
         PropertyKey::TemplateLiteral(tpl) if tpl.is_no_substitution_template() => tpl
             .single_quasi()
             .and_then(JSStr::as_str)
-            .map(|s| (s.to_owned(), tpl.span, false, KeyType::TemplateLiteral)),
+            .map(|s| (s.to_owned(), *tpl.span, false, KeyType::TemplateLiteral)),
         _ => None,
     }
 }

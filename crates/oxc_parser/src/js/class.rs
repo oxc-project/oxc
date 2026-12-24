@@ -105,7 +105,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         for (expression, type_arguments) in extends {
             let expression_span = expression.span();
             let span = type_arguments.map_or(expression_span, |type_arguments| {
-                expression_span.merge(type_arguments.span)
+                expression_span.merge(*type_arguments.span)
             });
             self.error(diagnostics::classes_can_only_extend_single_class(span));
         }
@@ -883,7 +883,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[cold]
     pub(crate) fn check_getter(&mut self, function: &Function<'a>) {
         if let Some(type_parameters) = &function.type_parameters {
-            self.error(diagnostics::accessor_cannot_have_type_parameters(type_parameters.span));
+            self.error(diagnostics::accessor_cannot_have_type_parameters(*type_parameters.span));
         } else if function.params.parameters_count() != 0 {
             self.error(diagnostics::getter_parameters(function.params.span));
         }
@@ -892,7 +892,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[cold]
     pub(crate) fn check_setter(&mut self, function: &Function<'a>) {
         if let Some(type_parameters) = &function.type_parameters {
-            self.error(diagnostics::accessor_cannot_have_type_parameters(type_parameters.span));
+            self.error(diagnostics::accessor_cannot_have_type_parameters(*type_parameters.span));
         } else if function.params.parameters_count() != 1 {
             self.error(diagnostics::setter_with_parameters(
                 function.params.span,
@@ -956,7 +956,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     self.error(diagnostics::illegal_abstract_modifier(span));
                 }
                 if !is_accessor && let Some(type_parameters) = &method.value.type_parameters {
-                    self.error(diagnostics::ts_constructor_type_parameter(type_parameters.span));
+                    self.error(diagnostics::ts_constructor_type_parameter(*type_parameters.span));
                 }
             }
         }

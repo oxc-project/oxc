@@ -527,7 +527,7 @@ fn get_computed_member_name<'a>(
     match &expression {
         Expression::StringLiteral(lit) if !lit.value.is_empty() => Some((lit.value, lit.span)),
         Expression::TemplateLiteral(lit) => {
-            lit.single_quasi().filter(|value| !value.is_empty()).map(|value| (value, lit.span))
+            lit.single_quasi().filter(|value| !value.is_empty()).map(|value| (value, *lit.span))
         }
         Expression::RegExpLiteral(lit) => lit.raw.map(|raw| (JSStr::from(raw), lit.span)),
         _ => None,

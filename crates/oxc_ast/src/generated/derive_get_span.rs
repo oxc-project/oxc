@@ -427,7 +427,11 @@ impl GetSpan for PropertyKey<'_> {
 impl GetSpan for TemplateLiteral<'_> {
     #[inline]
     fn span(&self) -> Span {
-        self.span
+        GetSpan::span(&self.span)
+    }
+    #[inline]
+    fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
+        GetSpan::span_in(&self.span, rows)
     }
 }
 
@@ -2750,7 +2754,11 @@ impl GetSpan for TSQualifiedName<'_> {
 impl GetSpan for TSTypeParameterInstantiation<'_> {
     #[inline]
     fn span(&self) -> Span {
-        self.span
+        GetSpan::span(&self.span)
+    }
+    #[inline]
+    fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
+        GetSpan::span_in(&self.span, rows)
     }
 }
 
@@ -2764,7 +2772,11 @@ impl GetSpan for TSTypeParameter<'_> {
 impl GetSpan for TSTypeParameterDeclaration<'_> {
     #[inline]
     fn span(&self) -> Span {
-        self.span
+        GetSpan::span(&self.span)
+    }
+    #[inline]
+    fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
+        GetSpan::span_in(&self.span, rows)
     }
 }
 
@@ -3024,7 +3036,11 @@ impl GetSpan for TSMappedType<'_> {
 impl GetSpan for TSTemplateLiteralType<'_> {
     #[inline]
     fn span(&self) -> Span {
-        self.span
+        GetSpan::span(&self.span)
+    }
+    #[inline]
+    fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
+        GetSpan::span_in(&self.span, rows)
     }
 }
 

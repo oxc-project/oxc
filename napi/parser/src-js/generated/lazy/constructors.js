@@ -928,26 +928,32 @@ export class TemplateLiteral {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get quasis() {
     const internal = this.#internal,
       cached = internal.$quasis;
     if (cached !== void 0) return cached;
-    return (internal.$quasis = constructVecBoxTemplateElement(internal.pos + 16, internal.ast));
+    return (internal.$quasis = constructVecBoxTemplateElement(internal.pos + 8, internal.ast));
   }
 
   get expressions() {
     const internal = this.#internal,
       cached = internal.$expressions;
     if (cached !== void 0) return cached;
-    return (internal.$expressions = constructVecExpression(internal.pos + 40, internal.ast));
+    return (internal.$expressions = constructVecExpression(internal.pos + 32, internal.ast));
   }
 
   toJSON() {
@@ -9751,19 +9757,25 @@ export class TSTypeParameterInstantiation {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get params() {
     const internal = this.#internal,
       cached = internal.$params;
     if (cached !== void 0) return cached;
-    return (internal.$params = constructVecTSType(internal.pos + 16, internal.ast));
+    return (internal.$params = constructVecTSType(internal.pos + 8, internal.ast));
   }
 
   toJSON() {
@@ -9875,19 +9887,25 @@ export class TSTypeParameterDeclaration {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get params() {
     const internal = this.#internal,
       cached = internal.$params;
     if (cached !== void 0) return cached;
-    return (internal.$params = constructVecBoxTSTypeParameter(internal.pos + 16, internal.ast));
+    return (internal.$params = constructVecBoxTSTypeParameter(internal.pos + 8, internal.ast));
   }
 
   toJSON() {
@@ -11463,26 +11481,32 @@ export class TSTemplateLiteralType {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get quasis() {
     const internal = this.#internal,
       cached = internal.$quasis;
     if (cached !== void 0) return cached;
-    return (internal.$quasis = constructVecBoxTemplateElement(internal.pos + 16, internal.ast));
+    return (internal.$quasis = constructVecBoxTemplateElement(internal.pos + 8, internal.ast));
   }
 
   get types() {
     const internal = this.#internal,
       cached = internal.$types;
     if (cached !== void 0) return cached;
-    return (internal.$types = constructVecTSType(internal.pos + 40, internal.ast));
+    return (internal.$types = constructVecTSType(internal.pos + 32, internal.ast));
   }
 
   toJSON() {

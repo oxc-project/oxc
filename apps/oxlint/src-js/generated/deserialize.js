@@ -647,13 +647,13 @@ const rowPos = (id) => pages.get(id >>> 16) + (id & 65535) * 4,
         ((node$0 = new AstNode("TemplateLiteral")),
         (node$0.quasis = null),
         (node$0.expressions = null),
-        (node$0.start = start = int32[pos >> 2]),
-        (node$0.end = end = int32[(pos >> 2) + 1]),
+        (node$0.start = start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        (node$0.end = end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0));
-    node.quasis = deserializeVecBoxTemplateElement(pos + 16);
-    node.expressions = deserializeVecExpression(pos + 40);
+    node.quasis = deserializeVecBoxTemplateElement(pos + 8);
+    node.expressions = deserializeVecExpression(pos + 32);
     parent = previousParent;
     return node;
   },
@@ -4755,12 +4755,12 @@ const rowPos = (id) => pages.get(id >>> 16) + (id & 65535) * 4,
       node = (parent =
         ((node$0 = new AstNode("TSTypeParameterInstantiation")),
         (node$0.params = null),
-        (node$0.start = start = int32[pos >> 2]),
-        (node$0.end = end = int32[(pos >> 2) + 1]),
+        (node$0.start = start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        (node$0.end = end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0));
-    node.params = deserializeVecTSType(pos + 16);
+    node.params = deserializeVecTSType(pos + 8);
     parent = previousParent;
     return node;
   },
@@ -4796,12 +4796,12 @@ const rowPos = (id) => pages.get(id >>> 16) + (id & 65535) * 4,
       node = (parent =
         ((node$0 = new AstNode("TSTypeParameterDeclaration")),
         (node$0.params = null),
-        (node$0.start = start = int32[pos >> 2]),
-        (node$0.end = end = int32[(pos >> 2) + 1]),
+        (node$0.start = start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        (node$0.end = end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0));
-    node.params = deserializeVecBoxTSTypeParameter(pos + 16);
+    node.params = deserializeVecBoxTSTypeParameter(pos + 8);
     parent = previousParent;
     return node;
   },
@@ -5595,13 +5595,13 @@ const rowPos = (id) => pages.get(id >>> 16) + (id & 65535) * 4,
         ((node$0 = new AstNode("TSTemplateLiteralType")),
         (node$0.quasis = null),
         (node$0.types = null),
-        (node$0.start = start = int32[pos >> 2]),
-        (node$0.end = end = int32[(pos >> 2) + 1]),
+        (node$0.start = start = int32[rowPos(int32[(pos >> 2) + 1]) >> 2]),
+        (node$0.end = end = int32[(rowPos(int32[(pos >> 2) + 1]) >> 2) + 1]),
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0));
-    node.quasis = deserializeVecBoxTemplateElement(pos + 16);
-    node.types = deserializeVecTSType(pos + 40);
+    node.quasis = deserializeVecBoxTemplateElement(pos + 8);
+    node.types = deserializeVecTSType(pos + 32);
     parent = previousParent;
     return node;
   },

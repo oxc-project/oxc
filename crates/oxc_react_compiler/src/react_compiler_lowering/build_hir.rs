@@ -3895,7 +3895,7 @@ fn lower_expression<'a>(
             Ok(InstructionValue::NewExpression { callee, args, span })
         }
         oxc::Expression::TemplateLiteral(tmpl) => {
-            let span = Some(tmpl.span);
+            let span = Some(*tmpl.span);
             let alloc = builder.environment().allocator;
             let subexprs: Vec<Place> = tmpl
                 .expressions
@@ -3912,7 +3912,7 @@ fn lower_expression<'a>(
         }
         oxc::Expression::TaggedTemplateExpression(tagged) => {
             let span = Some(tagged.span);
-            let quasi_span = Some(tagged.quasi.span);
+            let quasi_span = Some(*tagged.quasi.span);
             // Upstream React Compiler bails on any interpolation here; the oxc port
             // instead lowers the tag plus every quasi and every `${...}`
             // subexpression (mirroring `TemplateLiteral`). This is a deliberate

@@ -252,6 +252,7 @@ impl CheckPointers for PropertyKey<'_> {
 
 impl CheckPointers for TemplateLiteral<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.quasis.check_pointers(checker);
         self.expressions.check_pointers(checker);
     }
@@ -1859,6 +1860,7 @@ impl CheckPointers for TSQualifiedName<'_> {
 
 impl CheckPointers for TSTypeParameterInstantiation<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.params.check_pointers(checker);
     }
 }
@@ -1873,6 +1875,7 @@ impl CheckPointers for TSTypeParameter<'_> {
 
 impl CheckPointers for TSTypeParameterDeclaration<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.params.check_pointers(checker);
     }
 }
@@ -2110,6 +2113,7 @@ impl CheckPointers for TSMappedType<'_> {
 
 impl CheckPointers for TSTemplateLiteralType<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.quasis.check_pointers(checker);
         self.types.check_pointers(checker);
     }

@@ -883,7 +883,9 @@ pub struct TSQualifiedName<'a> {
 #[ts]
 pub struct TSTypeParameterInstantiation<'a> {
     pub node_id: Cell<NodeId>,
-    pub span: Span,
+    #[content_eq(skip)]
+    #[estree(flatten)]
+    pub span: ArenaRow<'a, Span>,
     pub params: Vec<'a, TSType<'a>>,
 }
 
@@ -935,7 +937,9 @@ pub struct TSTypeParameter<'a> {
 #[ts]
 pub struct TSTypeParameterDeclaration<'a> {
     pub node_id: Cell<NodeId>,
-    pub span: Span,
+    #[content_eq(skip)]
+    #[estree(flatten)]
+    pub span: ArenaRow<'a, Span>,
     pub params: Vec<'a, ArenaRow<'a, TSTypeParameter<'a>>>,
 }
 
@@ -1736,7 +1740,9 @@ pub enum TSMappedTypeModifierOperator {
 #[ts]
 pub struct TSTemplateLiteralType<'a> {
     pub node_id: Cell<NodeId>,
-    pub span: Span,
+    #[content_eq(skip)]
+    #[estree(flatten)]
+    pub span: ArenaRow<'a, Span>,
     /// The string parts of the template literal.
     pub quasis: Vec<'a, ArenaRow<'a, TemplateElement<'a>>>,
     /// The interpolated expressions in the template literal.

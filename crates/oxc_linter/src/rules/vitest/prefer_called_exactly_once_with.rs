@@ -300,7 +300,7 @@ impl PreferCalledExactlyOnceWith {
 
                             let type_notation =
                                 call_expr.type_arguments.as_ref().map(|type_notation| {
-                                    CompactStr::new(ctx.source_range(type_notation.span))
+                                    CompactStr::new(ctx.source_range(*type_notation.span))
                                 });
 
                             if let Some(expect) =

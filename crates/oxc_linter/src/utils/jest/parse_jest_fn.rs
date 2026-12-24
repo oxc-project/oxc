@@ -653,7 +653,7 @@ impl<'a> MemberExpressionElement<'a> {
             MemberExpression::ComputedMemberExpression(expr) => {
                 let span = match &expr.expression {
                     Expression::StringLiteral(lit) => lit.span,
-                    Expression::TemplateLiteral(lit) if lit.single_quasi().is_some() => lit.span,
+                    Expression::TemplateLiteral(lit) if lit.single_quasi().is_some() => *lit.span,
                     _ => return None,
                 };
                 Some((span, Self::Expression(&expr.expression)))
@@ -764,7 +764,7 @@ fn recurse_extend_node_chain<'a>(
                 parent: *parent,
                 parent_kind: *parent_kind,
                 grandparent_kind: *grandparent_kind,
-                span: template_literal.span,
+                span: *template_literal.span,
             });
         }
         _ => {}

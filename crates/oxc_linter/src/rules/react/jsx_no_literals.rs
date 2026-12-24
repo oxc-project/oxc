@@ -280,7 +280,7 @@ impl JsxNoLiterals {
                             }
                         }
                         JSXExpression::TemplateLiteral(literal) => {
-                            ctx.diagnostic(literal_text_diagnostic(literal.span));
+                            ctx.diagnostic(literal_text_diagnostic(*literal.span));
                         }
                         _ => {}
                     }

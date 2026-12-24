@@ -1390,7 +1390,7 @@ pub mod walk_js {
     pub fn walk_template_literal<'a, V: VisitJs<'a>>(visitor: &mut V, it: &TemplateLiteral<'a>) {
         let kind = AstKind::TemplateLiteral(visitor.alloc(it));
         visitor.enter_node(kind);
-        visitor.visit_span(&it.span);
+        visitor.visit_span(visitor.row_context().read(&it.span));
         visitor.visit_template_elements(&it.quasis);
         visitor.visit_expressions(&it.expressions);
         visitor.leave_node(kind);
