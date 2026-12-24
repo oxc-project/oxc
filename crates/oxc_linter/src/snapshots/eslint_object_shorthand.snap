@@ -1241,3 +1241,24 @@ source: crates/oxc_linter/src/tester.rs
  4 │ │                  * @returns {number}
  5 │ ╰─▶                */ (val) })
    ╰────
+
+  ⚠ eslint(object-shorthand): Expected property shorthand.
+   ╭─[object_shorthand.tsx:1:4]
+ 1 │ ({ x: x /* @type */ })
+   ·    ────
+   ╰────
+  help: Replace `x: x` with `x`.
+
+  ⚠ eslint(object-shorthand): Expected property shorthand.
+   ╭─[object_shorthand.tsx:1:4]
+ 1 │ ({ x: x }) /** @type {number} */
+   ·    ────
+   ╰────
+  help: Replace `x: x` with `x`.
+
+  ⚠ eslint(object-shorthand): Expected property shorthand.
+   ╭─[object_shorthand.tsx:1:46]
+ 1 │ /** @type {A} */ ({ y: /** @type {B} */ (z), x: x })
+   ·                                              ────
+   ╰────
+  help: Replace `x: x` with `x`.
