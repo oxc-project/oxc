@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 477/523
+Passed: 481/527
 
 # All Passed:
 * babel-plugin-transform-explicit-resource-management
@@ -76,7 +76,7 @@ x Output mismatch
 x Output mismatch
 
 
-# legacy-decorators (103/126)
+# legacy-decorators (107/130)
 * oxc/accessor/input.ts
 x Output mismatch
 

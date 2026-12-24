@@ -421,7 +421,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
             }
             match_declaration!(Statement) => {
                 let decl = stmt.to_declaration();
-                let keep = self.should_keep_declaration(decl, ctx);
+                let keep = Self::should_keep_declaration(decl, ctx);
                 if !keep {
                     EraseReferences(ctx.scoping_mut()).visit_declaration(decl);
                 }
@@ -557,7 +557,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
 
 impl<'a> TypeScriptAnnotations<'a> {
     #[inline]
-    fn should_keep_declaration(&self, decl: &Declaration<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
+    fn should_keep_declaration(decl: &Declaration<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
         match decl {
             // Remove type aliases, interfaces, global declarations, and external modules.
             Declaration::TSTypeAliasDeclaration(_)
@@ -584,19 +584,12 @@ impl<'a> TypeScriptAnnotations<'a> {
             }
             // Remove `declare enum`
             Declaration::TSEnumDeclaration(enum_decl) => !enum_decl.declare,
-            // Remove unused import-equals (used ones are transformed by module transform)
-            Declaration::TSImportEqualsDeclaration(import_equals) => {
-                let keep = import_equals.import_kind.is_value()
-                    && (self.only_remove_type_imports
-                        || !ctx
-                            .scoping()
-                            .get_resolved_references(import_equals.id.symbol_id())
-                            .all(Reference::is_type));
-                if !keep {
-                    let scope_id = ctx.current_scope_id();
-                    ctx.scoping_mut().remove_binding(scope_id, import_equals.id.name);
+            Declaration::TSImportEqualsDeclaration(import) => {
+                if import.import_kind.is_type() {
+                    Self::remove_binding(&import.id, ctx);
+                    return false;
                 }
-                keep
+                true
             }
         }
     }
@@ -609,7 +602,7 @@ impl<'a> TypeScriptAnnotations<'a> {
         }
     }
 
-    fn remove_binding(ident: &BindingIdentifier<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn remove_binding(ident: &BindingIdentifier<'a>, ctx: &mut TraverseCtx<'a>) {
         let symbol_id = ident.symbol_id();
         let flags = ctx.scoping().symbol_flags(symbol_id);
         if (flags - SymbolFlags::Import - SymbolFlags::TypeImport).is_value() {
@@ -705,7 +698,11 @@ impl<'a> TypeScriptAnnotations<'a> {
         }
     }
 
-    fn has_value_reference(&self, id: &BindingIdentifier<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn has_value_reference(
+        &self,
+        id: &BindingIdentifier<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
         let symbol_id = id.symbol_id();
 
         // `import T from 'mod'; const T = 1;` The T has a value redeclaration

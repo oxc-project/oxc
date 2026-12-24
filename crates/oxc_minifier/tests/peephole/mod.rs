@@ -6,6 +6,7 @@ mod esbuild;
 mod fold_constants;
 mod iife;
 mod inline;
+mod inline_call;
 mod inline_function;
 mod inline_single_use_variable;
 mod manual_pure_functions;

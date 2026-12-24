@@ -2,7 +2,7 @@ commit: 3b0ad9e9
 
 semantic_babel Summary:
 AST Parsed     : 2386/2386 (100.00%)
-Positive Passed: 2352/2386 (98.58%)
+Positive Passed: 2353/2386 (98.62%)
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 Cannot use export statement outside a module
 
@@ -122,20 +122,6 @@ Ambient modules cannot be nested in other modules or namespaces.
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/namespace-declaration-var-2/input.js
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-import-equals-var/input.ts
-Bindings mismatch:
-after transform: ScopeId(0): []
-rebuilt        : ScopeId(0): ["a"]
-Symbol flags mismatch for "a":
-after transform: SymbolId(1): SymbolFlags(FunctionScopedVariable | Import)
-rebuilt        : SymbolId(0): SymbolFlags(FunctionScopedVariable)
-Symbol span mismatch for "a":
-after transform: SymbolId(1): Span { start: 23, end: 24 }
-rebuilt        : SymbolId(0): Span { start: 34, end: 35 }
-Symbol redeclarations mismatch for "a":
-after transform: SymbolId(1): [Span { start: 23, end: 24 }, Span { start: 34, end: 35 }]
-rebuilt        : SymbolId(0): []
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-in-nested-module/input.ts
 Ambient modules cannot be nested in other modules or namespaces.
