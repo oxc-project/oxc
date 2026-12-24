@@ -31,24 +31,29 @@ its original layout for non-AST clients.
 
 - A handle and its optional form each occupy four bytes. An enum such as
   Expression or Statement occupies eight bytes including the discriminant.
-  The low six bits select the slot. The rest identify its page. A handle
-  owns exactly one slot. Moving a handle preserves the resolved address.
-  Cloning creates independent slots in the destination allocator.
-- The upper 16 bits identify an allocator-owned directory segment.
-  The next ten identify a page. Each segment has 1,024 base addresses
-  and strides, about 12 KiB on 64-bit systems. These metadata allocations
-  are retained by the allocator across resets and released on drop.
-  Payloads and lists still use the bump arena. Arena byte counts exclude
-  directory storage, which is included in process memory measurements.
-- RowContext borrows a segment once. Its read and write methods require a
-  live typed owner and return a reference scoped to that edge borrow.
-  The local path checks the segment number and indexes the base array.
-  Concurrent reads are valid because each entry is written only before
-  its first handle is issued and is immutable for that lease.
-- A global registry leases up to 65,535 simultaneous segments. A mutex
-  protects leasing and recycling. Detached handles, implicit dereferences,
-  foreign children and oversized trees crossing segment boundaries still
-  use an atomic lookup. Reset, fixed-block rewind and drop return leases.
+  The low 16 bits are a word offset, the high 16 a slab key. Each
+  owner names one interval. Moves preserve addresses. Cloning creates
+  independent slots in the destination allocator.
+- The allocator appends directly to three streams of four-byte words.
+  Eight-aligned payloads, strides requiring four-byte alignment only and
+  eight-byte range pairs have separate cursors. Values of different sizes
+  can share a slab. Each slab grows the capacity available for subsequent
+  rows up to 256 KiB. Existing borrows stay valid during growth. Oversized,
+  zero-sized and over-aligned values get individual entries.
+- RowContext borrows the allocator's store for reads and writes. It needs a
+  live typed owner to access a slot. The common high byte indexes an embedded
+  256-entry table. Other high bytes select leaves in a sparse local index.
+  The table belongs to the arena even when programs span multiple slabs.
+  Slots are published atomically because the owner can append new slabs
+  while a detached child is borrowed on another thread.
+- Implicit dereferences, empty contexts and actual cross-arena moves still
+  use a process-wide atomic base lookup. Recovering a context from a detached
+  owner uses a separate registry. Each slab takes a lease under a mutex.
+  Reset, fixed-block rewind and drop return leases. The limit is 65,535
+  live slabs across all allocators, including partially occupied slabs.
+  The new layout can use more keys per program than the former page scheme.
+  A local leaf uses 2 KiB on 64-bit systems. Tables and lease lists are
+  retained across resets, outside the arena byte counts but included in RSS.
 - Expression, Statement and both assignment target enums expose the owning
   directory and a storage key. The parser uses the key to track the primary
   expression for pure comments. The key cannot be used to retrieve a node.
@@ -67,38 +72,35 @@ its original layout for non-AST clients.
   React, regular expressions and promise checks. Sibling searches in three
   Unicorn rules now use the source order of parsed statement lists. That
   search assumption does not apply to transformed or reordered trees.
-- Pages use strides divisible by four up to 128 bytes with alignment at most
-  eight and grow from 2 to 64 slots. Other layouts use standalone pages.
 - Lists of statements, expressions, arguments and other tagged children
   are dense arrays of eight-byte tag/ID pairs. The owning list has a mutable
-  vector header. Switch cases, TypeScript enum members, interface heritage
-  and class implements lists use four-byte IDs. Other homogeneous lists,
+  vector header. Switch cases, TypeScript enum members, interface heritage,
+  class implements clauses, type parameters, import attributes and template
+  elements use four-byte IDs. Other homogeneous lists,
   including function parameters and variable declarators, remain inline.
 - Small arena vector buffers of 16 to 512 bytes and alignment at most eight
   share disjoint intervals of a word page. This also affects non-AST vectors.
   Each vector retains its pointer and capacity. Growing a shared buffer copies
   its contents. Bulk clones and larger buffers can use standalone storage.
-- Array, object and sequence expressions plus JSX text use out-of-line
-  spans. Builders still take a Span and append it during construction.
-  Eight-byte, eight-aligned range pairs use a separate append cursor from
-  four-aligned tagged IDs. Like-layout values can share those pages.
-  The hot rows shrink by eight bytes. The range data still costs eight
-  bytes per node, plus any unused page capacity.
+- Array, object, sequence and template expressions, JSX text, TypeScript
+  template literal types and type parameter declarations and instantiations
+  store their ranges separately. Their hot rows shrink by eight bytes on
+  64-bit platforms. Each range still needs eight bytes in its own stream.
+  Builders take spans, and generated readers flatten them into ESTree.
 - Rust visitors, semantic analysis, lints, the formatter, transforms, minifier
   and printer reach the same rows through typed borrows. Most consumers still
   see the original field API. Transforms can replace an entire edge or mutate
   its target in place. There is no compact read-only tree frozen after parsing.
-- Raw transfer publishes a directory of key, base offset and stride triples.
+- Raw transfer publishes a directory of slab key and base offset pairs.
   Readers use the IDs already in the buffer. The directory stays with the JS
   buffer, so lazy reads can outlive Rust's lease and page keys can be reused.
   There is no node conversion or second tree.
 
 ## Remaining work
 
-1. Carry contexts through remaining handwritten APIs and eliminate the
-   fallback for multi-segment files. Verify ownership across nested visits,
-   detached replacements and cross-arena moves. Measure the directory cost
-   for small inputs and parallel workers before selecting a segment size.
+1. Remove implicit global resolution in handwritten APIs. Retain correct
+   moves, detached owners and mixed-arena trees. Address the lease limit,
+   per-slab synchronization, slab tail waste and small-file metadata costs.
 2. Move remaining inline nested nodes and homogeneous lists to typed IDs.
    Evaluate replacing mutable vector headers with start and length ranges.
 3. Continue splitting spans where smaller hot rows offset the extra lookup.
