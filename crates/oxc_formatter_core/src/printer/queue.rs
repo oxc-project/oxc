@@ -226,8 +226,8 @@ impl<'a, 'print> FitsQueue<'a, 'print> {
         Self { current: print_queue.current, stack }
     }
 
-    pub(super) fn finish(self) -> Vec<&'a [FormatElement<'a>]> {
-        self.stack.into_vec()
+    pub(super) fn finish(&mut self) -> Vec<&'a [FormatElement<'a>]> {
+        self.stack.take_vec()
     }
 
     /// The slices after the current one, in order
