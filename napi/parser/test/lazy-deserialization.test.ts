@@ -73,7 +73,7 @@ it("keeps template, attribute and type parameter rows with their original buffer
   const { program } = parseSyncLazy("first.ts", source);
   parseSyncLazy("other.js", "const x = `other`;");
   const [decl, alias, stmt] = program.body;
-  expect(decl.attributes[0].value.value).toBe("json");
+  expect(decl.attributes.attributes[0].value.value).toBe("json");
   const params = alias.typeParameters;
   expect(params.params[1].name.name).toBe("B");
   expect(source.slice(params.start, params.end)).toBe("<A, B>");
