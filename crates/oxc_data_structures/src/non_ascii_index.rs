@@ -219,8 +219,12 @@ impl NonAsciiIndex {
         }
         // Offsets with the same number of marks before them share a shift
         let count = self.terminator_marks.rank(utf8_offset);
-        state.start = if count == 0 { prefix } else { self.terminator_marks.select(count - 1) };
-        state.terminator_marks = self.terminator_marks.cursor_from(count);
+        state.terminator_marks = self.terminator_marks.cursor_from(count.saturating_sub(1));
+        state.start = if count == 0 {
+            prefix
+        } else {
+            self.terminator_marks.next_at(&mut state.terminator_marks).unwrap_or(prefix)
+        };
         state.end = self.terminator_marks.next_at(&mut state.terminator_marks).unwrap_or(u32::MAX);
         #[expect(clippy::cast_possible_truncation)] // `count <= marks.len() <= u32::MAX`
         {
