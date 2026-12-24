@@ -704,6 +704,40 @@ A fenced code block whose info string has a backtick keeps its `~~~` fence; any 
 A backtick fence cannot have a backtick in its info string (CommonMark),
 so Prettier's opener is a paragraph on the next parse and its closer opens a code block that runs to the end of the document.
 
+A character reference counts too (`&#x60;`): it is printed decoded.
+A part that the next parse would decode further prints as written (`fence-info-escape.md`: `a\\[b`, `&amp;lt;`).
+
+## math-fence
+
+- Why: semantics
+- Pin: `tests/fixtures/markdown/math-fence.md`
+
+```markdown
+<!-- input -->
+$$$
+a
+$$
+b
+$$$
+
+<!-- ours -->
+$$$
+a
+$$
+b
+$$$
+
+<!-- prettier -->
+$$
+a
+$$
+b
+$$
+```
+
+A math block whose content has a line that would close a `$$` fence gets a longer one; any other fence is `$$`.
+Prettier's `$$` is closed by the content's line on the next parse, and its closer opens a block that runs to the end of the document.
+
 ## reference-label-as-written
 
 - Why: semantics (prettier/prettier#20608, prettier/prettier#20864)
