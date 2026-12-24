@@ -437,15 +437,10 @@ pub fn format_leading_comments_and_open_paren<'a>(
             && let Some((cast_comment, rest)) = comments.split_last()
         {
             // Only the cast comment moves inside; earlier comments stay outside.
-            write!(
-                f,
-                [
-                    FormatLeadingComments::Comments(rest),
-                    "(",
-                    FormatCommentBeforeContent::new(cast_comment),
-                    space()
-                ]
-            );
+            write!(f, [FormatLeadingComments::Comments(rest), "("]);
+            if binding_comment != BindingComment::LeftToChild {
+                write!(f, [FormatCommentBeforeContent::new(cast_comment), space()]);
+            }
         } else if binding_comment != BindingComment::Outside
             && let Some((rest, comments)) =
                 f.context().comments().split_binding_comment_before(span.start)

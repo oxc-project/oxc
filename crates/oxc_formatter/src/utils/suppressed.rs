@@ -44,16 +44,22 @@ pub fn write_suppressed_expression(
     // ).c;
     // ```
     // An own-line one behind the node does too.
+    // With one inside its source pair, a node on several lines keeps the block it is written in.
     if needs_parentheses && binding_comment == BindingComment::Inside {
         let pending = f.context().comments();
         let (rest, comments) = pending
             .split_comments_at_own_paren(span)
             .or_else(|| pending.split_binding_comment_before(span.start))
             .unwrap_or_else(|| (pending.comments_before(span.start), &[]));
+        let trailing = pending.comments_before_closing_paren(span.end).unwrap_or_default();
+        let start = comments.first().map_or(span.start, |comment| comment.span.start);
+        let source_text = f.source_text();
         let breaks = comments.iter().any(|c| c.followed_by_newline() || c.is_multiline_block())
-            || pending
-                .comments_before_closing_paren(span.end)
-                .is_some_and(|comments| comments.iter().any(Comment::preceded_by_newline));
+            || trailing.iter().any(Comment::preceded_by_newline)
+            || (!(comments.is_empty() && trailing.is_empty())
+                && source_text.contains_newline(span)
+                && source_text.previous_non_whitespace_byte(start) == Some(b'(')
+                && source_text.has_line_terminator_before(start));
         if breaks {
             let content = format_with(|f| {
                 write!(f, [FormatLeadingComments::Comments(comments), FormatSuppressedNode(span)]);

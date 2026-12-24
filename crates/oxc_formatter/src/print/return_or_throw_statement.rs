@@ -15,7 +15,7 @@ use crate::{
     parentheses::NeedsParentheses,
     print::semicolon::{
         OptionalSemicolon, has_same_line_block_comments_before_paren, is_same_line_block_run,
-        kept_parens_content_end, right_edge_leaf_end,
+        right_edge_leaf_end,
     },
     utils::{
         expression::{ExpressionLeftSide, outer_comments_end},
@@ -354,45 +354,6 @@ fn has_argument_leading_comments<'a>(
                 && !joins_added_parens(argument, comment, start, f)
         }) {
             return true;
-        }
-
-        let is_own_line_comment_or_multi_line_comment = |leading_comments: &[Comment]| {
-            leading_comments.iter().any(|comment| {
-                (comment.is_multiline_block() || comment.preceded_by_newline())
-                    && type_cast_comment_end.is_none_or(|end| comment.span.start < end)
-            })
-        };
-
-        // Only for Prettier compatibility, the syntax does not need these parens:
-        // the argument still starts on the line of `return`, `throw` or `yield`.
-        // ```js
-        // return (
-        //   a
-        //     // c
-        //     .b()
-        // );
-        // ```
-        // Prettier attaches an own-line comment after a member's object as the member's leading comment,
-        // so the argument has a leading comment and gets wrapped.
-        if let ExpressionLeftSide::Expression(left_side) = left_side {
-            let member = match left_side.as_ref() {
-                Expression::ChainExpression(chain) => chain.expression.as_member_expression(),
-                expression => expression.as_member_expression(),
-            };
-            let object = member
-                .filter(|member| !member.is_computed())
-                .and_then(|_| ExpressionLeftSide::from(left_side).left(f.allocator()));
-            // `a.b` and `a.#b`, the comments after the object
-            let has_leading_own_line_comment = matches!(object, Some(ExpressionLeftSide::Expression(object)) if {
-                is_own_line_comment_or_multi_line_comment(f.comments().comments_in_range(
-                    kept_parens_content_end(&object, f),
-                    left_side.span().end,
-                ))
-            });
-
-            if has_leading_own_line_comment {
-                return true;
-            }
         }
     }
 

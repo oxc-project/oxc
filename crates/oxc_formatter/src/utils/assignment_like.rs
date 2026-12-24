@@ -18,7 +18,7 @@ use crate::{
         is_line_ending_trailing_jsdoc_comment, type_alias_left_end,
     },
     utils::{
-        expression::{LeftSide, expression_comments_start},
+        expression::{LeftSide, expression_comments_start, paren_block_start},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
         object::{format_property_key, property_key_end, write_member_name},
@@ -548,7 +548,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     /// [Self::right_start], past the comments in the dropped parens at the value's left edge, which lead it too.
     fn right_comments_start(&self, f: &JsFormatter<'_, 'a>) -> Option<u32> {
         match self.get_right_expression() {
-            Some(right) => Some(expression_comments_start(&right, f)),
+            Some(right) => Some(right_comments_start(&right, f)),
             None => self.right_start(),
         }
     }
@@ -882,6 +882,20 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     }
 }
 
+/// [expression_comments_start] of a right side. A sequence is the one in parens of its own, the comments in their block are not before it:
+/// `x = (` + break + `// c` + break + `a, b` + break + `)`
+fn right_comments_start<'a>(
+    right: &AstNode<'_, 'a, Expression<'a>>,
+    f: &JsFormatter<'_, 'a>,
+) -> u32 {
+    if matches!(right.as_ref(), Expression::SequenceExpression(_))
+        && let Some(start) = paren_block_start(&right.as_kind().as_ast_nodes(), f)
+    {
+        return start;
+    }
+    expression_comments_start(right, f)
+}
+
 /// Checks if the function is entitled to be printed with layout [AssignmentLikeLayout::BreakAfterOperator]
 ///
 /// Based on <https://github.com/prettier/prettier/blob/0273e33fc691e28e4ab3f3c8ee86918b65cf823d/src/language-js/print/assignment.js#L196-L264>
@@ -895,7 +909,7 @@ fn should_break_after_operator<'a>(
     }
 
     let comments = f.context().comments();
-    for comment in comments.comments_before_iter(expression_comments_start(right, f)) {
+    for comment in comments.comments_before_iter(right_comments_start(right, f)) {
         if comment.followed_by_newline() {
             return true;
         }
@@ -921,7 +935,7 @@ fn should_break_after_operator<'a>(
             matches!(assignment.right, Expression::AssignmentExpression(_))
                 && !is_cast_target(assignment.right.span(), f)
         }
-        Expression::BinaryExpression(_) | Expression::SequenceExpression(_) => true,
+        Expression::BinaryExpression(_) => true,
         Expression::LogicalExpression(logical) => {
             !BinaryLikeExpression::can_inline_logical_expr(logical)
         }

@@ -141,6 +141,16 @@ impl ConditionalLayout {
     }
 }
 
+/// The end of `node` past the source pair it re-prints, with or without a comment inside:
+/// the `)` of a sequence that breaks is on a line of its own, a comment behind it is still on the node's line.
+fn kept_parens_end<'a>(node: &AstNode<'_, 'a, Expression<'a>>, f: &JsFormatter<'_, 'a>) -> u32 {
+    if node.needs_parentheses(f) && is_parenthesized_in_source(node.span(), node.parent(), f) {
+        f.comments().position_after_character(node.span().end, b')')
+    } else {
+        kept_parens_content_end(node, f)
+    }
+}
+
 fn format_trailing_comments<'a>(
     mut start: u32,
     end: u32,
@@ -380,7 +390,7 @@ impl<'a> FormatConditionalLike<'a, '_> {
                         return;
                     }
                     (
-                        kept_parens_content_end(&conditional.test(), f),
+                        kept_parens_end(&conditional.test(), f),
                         branch_outer_end(conditional, &conditional.consequent(), f),
                     )
                 }
@@ -486,7 +496,7 @@ impl<'a> FormatConditionalLike<'a, '_> {
                 // Behind the `)` it keeps
                 let (consequent_end, alternate_end) = match self.conditional {
                     ConditionalLike::ConditionalExpression(conditional) => {
-                        (kept_parens_content_end(&conditional.consequent(), f), outer_end(true, f))
+                        (kept_parens_end(&conditional.consequent(), f), outer_end(true, f))
                     }
                     ConditionalLike::TSConditionalType(_) => (consequent.end, alternate.start),
                 };

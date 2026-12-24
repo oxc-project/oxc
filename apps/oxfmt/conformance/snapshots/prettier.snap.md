@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 891/999 | 89.19% | 2 | 35 | 48 | 1 |  | 22 |
+| javascript | 887/999 | 88.79% | 2 | 35 | 52 | 1 |  | 22 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 549/604 | 90.89% |  | 18 | 25 |  | 7 | 5 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -205,6 +205,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/last-argument-expansion/edge_case.js (💥, 94.89%)
   - crates/oxc_formatter/DIVERGENCES.md#callee-arguments-gap-comment
+- externals/prettier/js/method-chain/comment.js (💥, 91.80%)
+  - crates/oxc_formatter/DIVERGENCES.md#return-member-comment-no-parens
 - externals/prettier/js/multiparser-comments/tagged.js (💥, 14.29%)
   - crates/oxc_formatter/DIVERGENCES.md#member-line-comment-indent
 - externals/prettier/js/multiparser-css/styled-components.js (💥, 98.49%)
@@ -213,6 +215,10 @@
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/object-property-ignore/ignore.js (💥💥✨, 98.55%)
   - crates/oxc_formatter/DIVERGENCES.md#comma-comment-side
+- externals/prettier/js/optional-chaining/comments.js (💥, 87.23%)
+  - crates/oxc_formatter/DIVERGENCES.md#return-member-comment-no-parens
+- externals/prettier/js/return-statement/comment.js (💥, 52.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#return-member-comment-no-parens
 - externals/prettier/js/sequence-expression/parenthesized-trailing-comment.js (💥, 75.00%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/sequence-expression/parenthesized.js (💥, 20.00%)
@@ -223,6 +229,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#member-line-comment-indent
 - externals/prettier/js/ternaries/indent-after-paren.js (💥💥💥💥, 99.14%)
   - crates/oxc_formatter/DIVERGENCES.md#computed-member-object-paren-break
+- externals/prettier/js/throw-statement/comment.js (💥, 40.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#return-member-comment-no-parens
 - externals/prettier/js/trailing-comma/trailing_whitespace.js (💥💥💥, 96.55%)
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/try-statement/try.js (💥, 44.44%)

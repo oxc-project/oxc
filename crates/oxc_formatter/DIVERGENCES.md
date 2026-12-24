@@ -2446,6 +2446,75 @@ type C<
 > = R;
 ```
 
+## return-member-comment-no-parens
+
+- Why: uniform-rule (same construct, same output: `x = a` + break + `// c` + break + `.b()`; a comment is no reason for parens)
+- Pin: `tests/fixtures/js/comments/return-member-own-line-comment.js`, `tests/fixtures/js/yield/issue-16197.js`
+- Conformance:
+  - `externals/prettier/js/method-chain/comment.js`
+  - `externals/prettier/js/optional-chaining/comments.js`
+  - `externals/prettier/js/return-statement/comment.js`
+  - `externals/prettier/js/throw-statement/comment.js`
+
+```js
+// input
+function f() {
+  return a()
+    // c
+    .b();
+}
+
+// ours
+function f() {
+  return a()
+    // c
+    .b();
+}
+
+// prettier
+function f() {
+  return (
+    a()
+      // c
+      .b()
+  );
+}
+```
+
+An own-line comment before a member's `.` adds no parens around the argument of a `return`, a `throw` or a `yield`:
+the argument starts on the keyword's line without them.
+A comment before the argument itself still does, as the break behind it would end the statement.
+
+## sequence-indent-in-parens
+
+- Why: uniform-rule (same construct, same output: a sequence as an arrow's body, a `return`'s or a unary's argument)
+- Pin: `tests/fixtures/js/sequence-expression/indent-in-parens.js`, `tests/fixtures/js/sequence-expression/nested-sequence.js`
+
+```js
+// input (printWidth: 80)
+foo((aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(), bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb()), d);
+
+// ours
+foo(
+  (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(),
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb()
+  ),
+  d,
+);
+
+// prettier
+foo(
+  (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(),
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb()),
+  d,
+);
+```
+
+The parens of a sequence that breaks hold it as an indented block, whatever is around them, and stay on the line of a `=` or `:` before them.
+Prettier does so in an arrow's body, a cast and as the argument of a `return`, a `throw`, a `yield` and a unary, elsewhere the rest lines up with the `(`.
+A sequence as a statement keeps its first expression on the line of the `(`, the rest is indented already.
+
 ## member-line-comment-indent
 
 - Why: uniform-rule (same construct, same output: a member on its own line because of its width)

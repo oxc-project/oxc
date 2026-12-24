@@ -221,11 +221,10 @@ async () => {
 };
 
 // A sequence is indented in it, a pure annotation keeps its target
-x =
-  (
-    /* @__PURE__ */
-    f(), g()
-  );
+x = (
+  /* @__PURE__ */
+  f(), g()
+);
 
 // Not claimed by the left operand: a JSDoc comment types the function from inside only
 x = b || (/** @param {T} a */ (a) => a);
@@ -432,11 +431,10 @@ async () => {
 };
 
 // A sequence is indented in it, a pure annotation keeps its target
-x =
-  (
-    /* @__PURE__ */
-    f(), g()
-  );
+x = (
+  /* @__PURE__ */
+  f(), g()
+);
 
 // Not claimed by the left operand: a JSDoc comment types the function from inside only
 x = b || (/** @param {T} a */ (a) => a);

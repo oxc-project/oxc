@@ -62,18 +62,14 @@ class A {
     x = a
       // comment
       .#b;
-    return (
-      a
-        // comment
-        .#b
-    );
+    return a
+      // comment
+      .#b;
   }
   n() {
-    return (
-      a
-        // comment
-        .b
-    );
+    return a
+      // comment
+      .b;
   }
 }
 // In a member chain with a call too: the commented member starts the tail on its own line
@@ -114,18 +110,14 @@ class A {
     x = a
       // comment
       .#b;
-    return (
-      a
-        // comment
-        .#b
-    );
+    return a
+      // comment
+      .#b;
   }
   n() {
-    return (
-      a
-        // comment
-        .b
-    );
+    return a
+      // comment
+      .b;
   }
 }
 // In a member chain with a call too: the commented member starts the tail on its own line
