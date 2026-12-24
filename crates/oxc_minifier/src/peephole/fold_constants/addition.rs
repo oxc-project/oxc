@@ -149,11 +149,11 @@ impl<'a> PeepholeOptimizations {
         // string operand is numerically coerced (`x - 'b'` is `x - NaN`), so the literals must
         // not be pulled out and merged.
         if let Expression::BinaryExpression(left_binary_expr) = &mut e.left
-            && left_binary_expr.operator == BinaryOperator::Addition
-            && left_binary_expr.right.value_type(ctx).is_string()
+            && ctx.rows.read(left_binary_expr).operator == BinaryOperator::Addition
+            && ctx.rows.read(left_binary_expr).right.value_type(ctx).is_string()
         {
             if let (Some(left_str), Some(right_str)) = (
-                left_binary_expr.right.get_side_free_string_value(ctx),
+                ctx.rows.read(left_binary_expr).right.get_side_free_string_value(ctx),
                 e.right.get_side_free_string_value(ctx),
             ) {
                 let span = left_binary_expr

@@ -8,14 +8,14 @@ use crate::peephole::PeepholeOptimizations;
 impl<'a> PeepholeOptimizations {
     pub fn minimize_bitwise_binary_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::BinaryExpression(bin_expr) = expr else { return };
-        if !bin_expr.operator.is_bitwise() {
+        if !ctx.rows.read(bin_expr).operator.is_bitwise() {
             return;
         }
 
-        match bin_expr.operator {
+        match ctx.rows.read(bin_expr).operator {
             BinaryOperator::BitwiseAnd => {
                 // u32::MAX -> 2^32-1 -> 4_294_967_295
-                if bin_expr.right.is_number_value(4_294_967_295.0)
+                if ctx.rows.read(bin_expr).right.is_number_value(4_294_967_295.0)
                     && let Expression::NumericLiteral(n) = &mut bin_expr.right
                 {
                     // `a & 0xffffffff` -> `a | 0`
@@ -23,7 +23,7 @@ impl<'a> PeepholeOptimizations {
                     n.value = 0.0;
                     n.raw = None;
                     bin_expr.operator = BinaryOperator::BitwiseOR;
-                } else if bin_expr.left.is_number_value(4_294_967_295.0)
+                } else if ctx.rows.read(bin_expr).left.is_number_value(4_294_967_295.0)
                     && let Expression::NumericLiteral(n) = &mut bin_expr.left
                 {
                     // `0xffffffff & a` -> `0 | a`
@@ -47,7 +47,7 @@ impl<'a> PeepholeOptimizations {
 
         Self::remove_redundant_bitwise_or_zero(bin_expr, ctx);
 
-        if bin_expr.operator == BinaryOperator::BitwiseOR {
+        if ctx.rows.read(bin_expr).operator == BinaryOperator::BitwiseOR {
             if bin_expr.right.is_number_0() && Self::is_bitwise_int(&bin_expr.left, ctx) {
                 // `(a OP b) | 0` -> `a OP b`
                 ctx.replace_expression_with(expr, Self::unwrap_left_from_binary_expr);

@@ -416,7 +416,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
 
         let new_expr = match expr {
             Expression::ThisExpression(this) => {
-                self.get_this_identifier(this.span, ctx).map(Expression::Identifier)
+                self.get_this_identifier(ctx.row_context().read(this).span, ctx).map(Expression::Identifier)
             }
             Expression::Super(_) => {
                 *self.constructor_super_stack.last_mut() = true;
@@ -432,7 +432,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
             Expression::ArrowFunctionExpression(arrow)
                 // TODO: If the async arrow function without `this` or `super` usage, we can skip this step.
                 if self.is_async_only()
-                    && self.will_transform_async_function(arrow.r#async, false)
+                    && self.will_transform_async_function(ctx.row_context().read(arrow).r#async, false)
                     && Self::in_class_property_definition_value(ctx)
                 => {
                     // Inside class property definition value, since async arrow function will be

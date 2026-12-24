@@ -79,6 +79,7 @@ impl TailwindContextEntry {
 
 /// Context object storing data relevant when formatting an object.
 pub struct JsFormatContext<'ast> {
+    pub(crate) rows: oxc_allocator::RowContext<'ast>,
     options: JsFormatOptions,
     source_text: SourceText<'ast>,
     source_type: SourceType,
@@ -138,6 +139,7 @@ impl<'ast> JsFormatContext<'ast> {
     ) -> Self {
         let source_text = SourceText::new(source_text);
         Self {
+            rows: oxc_allocator::RowContext::default(),
             options,
             source_text,
             source_type,

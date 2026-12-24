@@ -123,6 +123,12 @@ pub struct TraverseCtx<'a, State> {
 
 // Public methods
 impl<'a, State> TraverseCtx<'a, State> {
+    /// Resolve owned AST edges in the traversal arena.
+    #[inline]
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     /// Allocate a node in the arena.
     ///
     /// Returns a [`Box<'a, T>`](ArenaRow).

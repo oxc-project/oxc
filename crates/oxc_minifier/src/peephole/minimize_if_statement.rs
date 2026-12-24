@@ -42,7 +42,7 @@ impl<'a> PeepholeOptimizations {
         };
 
         // Flip empty consequent so the rest of the function can assume consequent is non-empty.
-        if Self::is_statement_empty(&if_stmt.consequent) {
+        if Self::is_statement_empty(&ctx.rows.read(if_stmt).consequent) {
             if matches!(if_stmt.alternate, Some(Statement::ExpressionStatement(_))) {
                 ctx.replace_statement_with(stmt, fold_to_logical);
                 return;
@@ -62,7 +62,7 @@ impl<'a> PeepholeOptimizations {
 
         // Consequent is non-empty from here on.
 
-        if let Some(alternate) = &if_stmt.alternate {
+        if let Some(alternate) = &ctx.rows.read(if_stmt).alternate {
             if matches!(&if_stmt.consequent, Statement::ExpressionStatement(_)) {
                 if matches!(alternate, Statement::ExpressionStatement(_)) {
                     // `if (a) b(); else c();` => `a ? b() : c();`
@@ -85,7 +85,7 @@ impl<'a> PeepholeOptimizations {
                 // Avoid swapping when alternate is an `if` — that risks a worse chain.
                 // `if (!a) return b; else return c;` => `if (a) return c; else return b;`
                 if !matches!(alternate, Statement::IfStatement(_))
-                    && let Expression::UnaryExpression(unary_expr) = &if_stmt.test
+                    && let Expression::UnaryExpression(unary_expr) = &ctx.rows.read(if_stmt).test
                     && unary_expr.operator.is_not()
                 {
                     ctx.replace_expression_with(&mut if_stmt.test, Self::unwrap_unary);
@@ -116,7 +116,7 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
         let Statement::IfStatement(if_stmt) = stmt else { return false };
-        let Some(alternate) = &if_stmt.alternate else { return false };
+        let Some(alternate) = &ctx.rows.read(if_stmt).alternate else { return false };
 
         let ((
             Statement::VariableDeclaration(declaration),
@@ -125,7 +125,7 @@ impl<'a> PeepholeOptimizations {
         | (
             Statement::ExpressionStatement(assignment),
             Statement::VariableDeclaration(declaration),
-        )) = (&if_stmt.consequent, alternate)
+        )) = (&ctx.rows.read(if_stmt).consequent, alternate)
         else {
             return false;
         };

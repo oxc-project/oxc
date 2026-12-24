@@ -321,7 +321,7 @@ pub fn unary_argument_takes_comment_parens(
     f: &JsFormatter<'_, '_>,
 ) -> bool {
     let unary_span = unary.span();
-    let argument_span = unary.argument.span();
+    let argument_span = unary.argument.span_in(f.context().rows);
     let comments = f.comments();
     comments.has_any_comment_in_range(unary_span.start, argument_span.start)
         || comments.has_any_comment_in_range(argument_span.end, unary_span.end)
@@ -804,8 +804,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatHeadCondition<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         // A cast keeps its parens, so a cast operand is not the `!`'s direct argument
         let is_negated_logical = match self.expression.as_ref() {
-            Expression::UnaryExpression(unary) if unary.operator.is_not() => {
-                let argument = match &unary.argument {
+            Expression::UnaryExpression(unary)
+                if f.context().rows.read(unary).operator.is_not() =>
+            {
+                let argument = match &f.context().rows.read(unary).argument {
                     Expression::UnaryExpression(inner)
                         if inner.operator.is_not() && !is_cast_target(inner.span, f) =>
                     {

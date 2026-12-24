@@ -138,7 +138,7 @@ impl<'a> TypeScriptEnum {
                 }
             }
             Statement::ExportDeclaration(export_decl) => {
-                let span = export_decl.span;
+                let span = ctx.row_context().read(export_decl).span;
                 if let Declaration::TSEnumDeclaration(decl) = &mut export_decl.declaration
                     && let Some(new_stmt) = Self::transform_ts_enum(decl, Some(span), None, ctx)
                 {

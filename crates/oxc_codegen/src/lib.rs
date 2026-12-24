@@ -848,9 +848,9 @@ impl<'a> Codegen<'a> {
             // A multiline PURE annotation already wraps the call. Keep the leading
             // comments inside that pair so they stay attached when reparsed.
             Expression::CallExpression(call)
-                if call.pure && self.annotation_breaks_line(call.node_id()) => {}
+                if self.rows.read(call).pure && self.annotation_breaks_line(call.node_id()) => {}
             Expression::NewExpression(new)
-                if new.pure && self.annotation_breaks_line(new.node_id()) => {}
+                if self.rows.read(new).pure && self.annotation_breaks_line(new.node_id()) => {}
             _ => self.print_leading_comments_before_expression(expr),
         }
         if self.restricted_argument.is_wrapped() {
@@ -997,10 +997,10 @@ impl<'a> Codegen<'a> {
         match stmt {
             Statement::BlockStatement(stmt) => {
                 self.print_soft_space();
-                self.print_block_statement(stmt, ctx);
+                self.print_block_statement(self.rows.read(stmt), ctx);
                 self.print_soft_newline();
             }
-            Statement::EmptyStatement(empty) => self.print_empty_body(empty, false),
+            Statement::EmptyStatement(empty) => self.print_empty_body(self.rows.read(empty), false),
             stmt => {
                 // The statement's first token inserts a hard space itself (via
                 // `print_space_before_identifier`) when it would merge with a preceding
@@ -1058,16 +1058,16 @@ impl<'a> Codegen<'a> {
         // So in minify mode, force a template literal unless comments need the parentheses.
         // In almost all cases, this is shorter than wrapping in parentheses.
         if let Statement::ExpressionStatement(stmt) = first
-            && let expr = stmt.expression.without_parentheses()
+            && let expr = self.rows.read(stmt).expression.without_parentheses()
             && let Expression::StringLiteral(string) = expr
         {
             // Mirror `ExpressionStatement`'s printer, which this path stands in for
             self.print_leading_comments(stmt.node_id_in(self.rows));
             if self.indent > 0 || self.print_next_indent_as_space {
                 self.print_indent();
-                self.add_source_mapping(stmt.span);
+                self.add_source_mapping(self.rows.read(stmt).span);
             }
-            self.print_non_directive_string(stmt, string);
+            self.print_non_directive_string(self.rows.read(stmt), self.rows.read(string));
             if let Some(comments) = self.take_comments(stmt.node_id_in(self.rows), Slot::Dangling) {
                 self.print_after_token(&comments);
             }
@@ -1091,12 +1091,14 @@ impl<'a> Codegen<'a> {
         while let Expression::ParenthesizedExpression(paren) = expr {
             if !self.comments.is_empty()
                 && (self.has_leading_or_trailing_comments(expr.node_id_in(self.rows))
-                    || self.has_trailing_comments(paren.expression.node_id_in(self.rows)))
+                    || self.has_trailing_comments(
+                        self.rows.read(paren).expression.node_id_in(self.rows),
+                    ))
             {
                 self.print_commented_string(expr, string);
                 return;
             }
-            expr = &paren.expression;
+            expr = &self.rows.read(paren).expression;
         }
         if self.options.minify
             && !self.has_trailing_comments(string.node_id())
@@ -1115,7 +1117,7 @@ impl<'a> Codegen<'a> {
         self.print_inline_leading_comments(expr.node_id_in(self.rows));
         if let Expression::ParenthesizedExpression(paren) = expr {
             self.print_ascii_byte(b'(');
-            self.print_commented_string(&paren.expression, string);
+            self.print_commented_string(&self.rows.read(paren).expression, string);
             self.print_ascii_byte(b')');
         } else {
             self.print_string_literal(string, /* allow_backtick */ false);
@@ -1212,7 +1214,7 @@ impl<'a> Codegen<'a> {
             self.print_ascii_byte(b'(');
             self.print_leading_comments_before_expression(expr);
             let inner = if let Expression::ParenthesizedExpression(paren) = expr {
-                &paren.expression
+                &self.rows.read(paren).expression
             } else {
                 expr
             };
@@ -1319,7 +1321,7 @@ impl<'a> Codegen<'a> {
             if quoted_argument == Some(index)
                 && let Argument::StringLiteral(lit) = item
             {
-                self.print_string_literal(lit, false);
+                self.print_string_literal(self.rows.read(lit), false);
             } else {
                 // Without parentheses the trailing comment would attach to the type on reparse.
                 let wrap = dangling.is_some()

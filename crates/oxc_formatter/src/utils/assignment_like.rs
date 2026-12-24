@@ -176,7 +176,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                             declarator.type_annotation()
                         ]
                     );
-                    format_left_trailing_comments(declarator.id.span().end, f);
+                    format_left_trailing_comments(declarator.id.span_in(f.context().rows).end, f);
                 } else {
                     write!(
                         f,
@@ -191,7 +191,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
             }
             AssignmentLike::AssignmentExpression(assignment) => {
                 write!(f, [FormatNodeWithoutTrailingComments(&assignment.left()),]);
-                format_left_trailing_comments(assignment.left.span().end, f);
+                format_left_trailing_comments(assignment.left.span_in(f.context().rows).end, f);
                 false
             }
             AssignmentLike::ObjectProperty(property) => {
@@ -417,7 +417,9 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
         }
 
         if let Some(Expression::CallExpression(call_expression)) = right_shape
-            && call_expression
+            && f.context()
+                .rows
+                .read(call_expression)
                 .callee
                 .get_identifier_reference()
                 .is_some_and(|ident| ident.name == "require")
@@ -853,17 +855,19 @@ fn should_break_after_operator<'a>(
         }
         Expression::BinaryExpression(_) | Expression::SequenceExpression(_) => true,
         Expression::LogicalExpression(logical) => {
-            !BinaryLikeExpression::can_inline_logical_expr(logical)
+            !BinaryLikeExpression::can_inline_logical_expr(f.context().rows.read(logical))
         }
-        Expression::ConditionalExpression(conditional) => match &conditional.test {
-            // A cast-parenthesized test is opaque, same as the whole-RHS case above
-            test if is_cast_target(test.span(), f) => false,
-            Expression::BinaryExpression(_) => true,
-            Expression::LogicalExpression(logical) => {
-                !BinaryLikeExpression::can_inline_logical_expr(logical)
+        Expression::ConditionalExpression(conditional) => {
+            match &f.context().rows.read(conditional).test {
+                // A cast-parenthesized test is opaque, same as the whole-RHS case above
+                test if is_cast_target(test.span_in(f.context().rows), f) => false,
+                Expression::BinaryExpression(_) => true,
+                Expression::LogicalExpression(logical) => {
+                    !BinaryLikeExpression::can_inline_logical_expr(f.context().rows.read(logical))
+                }
+                _ => false,
             }
-            _ => false,
-        },
+        }
         Expression::ClassExpression(class) => !class.decorators.is_empty(),
         // Based on https://github.com/prettier/prettier/blob/0273e33fc691e28e4ab3f3c8ee86918b65cf823d/src/language-js/print/assignment.js#L235-L263
         _ if is_left_short => false,
@@ -886,7 +890,7 @@ fn get_innermost_expression<'a>(
 ) -> Option<&'a Expression<'a>> {
     loop {
         let argument = match current {
-            Expression::UnaryExpression(unary) => &unary.argument,
+            Expression::UnaryExpression(unary) => &f.context().rows.read(unary).argument,
             Expression::TSNonNullExpression(non_null) => &non_null.expression,
             Expression::AwaitExpression(expr) => &expr.argument,
             Expression::YieldExpression(expr) => match &expr.argument {
@@ -895,7 +899,7 @@ fn get_innermost_expression<'a>(
             },
             _ => break,
         };
-        if is_cast_target(argument.span(), f) {
+        if is_cast_target(argument.span_in(f.context().rows), f) {
             return None;
         }
         current = argument;
@@ -1109,7 +1113,7 @@ fn is_poorly_breakable_member_or_call_chain<'a>(
 
     loop {
         // A cast target ends the chain without a simple head
-        if is_cast_target(expression.span(), f) {
+        if is_cast_target(expression.span_in(f.context().rows), f) {
             break;
         }
         expression = match expression {
@@ -1118,15 +1122,15 @@ fn is_poorly_breakable_member_or_call_chain<'a>(
                 is_chain = true;
                 first_call.get_or_insert(&**call_expression);
                 call_count += 1;
-                &call_expression.callee
+                &f.context().rows.read(call_expression).callee
             }
             Expression::StaticMemberExpression(node) => {
                 is_chain = true;
-                &node.object
+                &f.context().rows.read(node).object
             }
             Expression::ComputedMemberExpression(node) => {
                 is_chain = true;
-                &node.object
+                &f.context().rows.read(node).object
             }
             Expression::PrivateFieldExpression(node) => {
                 is_chain = true;
@@ -1258,7 +1262,9 @@ fn is_short_argument(
         || tailwind_context_for_callee(callee, f).is_some_and(|ctx| !ctx.preserve_whitespace);
 
     match argument {
-        Expression::Identifier(identifier) => identifier.name.width() <= threshold as usize,
+        Expression::Identifier(identifier) => {
+            f.context().rows.read(identifier).name.width() <= threshold as usize
+        }
         Expression::UnaryExpression(unary_expression) => {
             is_short_argument(&unary_expression.argument, threshold, callee, f)
         }

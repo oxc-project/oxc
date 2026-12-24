@@ -191,9 +191,9 @@ impl<'a> FormatConditionalLike<'a, '_> {
         match self.parent() {
             AstNodes::ConditionalExpression(parent) => {
                 let parent_expr = parent.as_ref();
-                if parent_expr.test.span() == self_span {
+                if parent_expr.test.span_in(f.context().rows) == self_span {
                     ConditionalLayout::NestedTest
-                } else if parent_expr.consequent.span() == self_span {
+                } else if parent_expr.consequent.span_in(f.context().rows) == self_span {
                     ConditionalLayout::NestedConsequent
                 } else {
                     ConditionalLayout::NestedAlternate
@@ -349,7 +349,10 @@ impl<'a> FormatConditionalLike<'a, '_> {
             let (start, end) = match self.conditional {
                 ConditionalLike::ConditionalExpression(conditional) => {
                     write!(f, FormatNodeWithoutTrailingComments(&conditional.test()));
-                    (conditional.test.span().end, conditional.consequent.span().start)
+                    (
+                        conditional.test.span_in(f.context().rows).end,
+                        conditional.consequent.span_in(f.context().rows).start,
+                    )
                 }
                 ConditionalLike::TSConditionalType(conditional) => {
                     write!(
@@ -390,7 +393,10 @@ impl<'a> FormatConditionalLike<'a, '_> {
                 let (start, end) = match self.conditional {
                     ConditionalLike::ConditionalExpression(conditional) => {
                         write!(f, FormatNodeWithoutTrailingComments(&conditional.consequent()));
-                        (conditional.consequent.span().end, conditional.alternate.span().start)
+                        (
+                            conditional.consequent.span_in(f.context().rows).end,
+                            conditional.alternate.span_in(f.context().rows).start,
+                        )
                     }
                     ConditionalLike::TSConditionalType(conditional) => {
                         write!(f, FormatNodeWithoutTrailingComments(&conditional.true_type()));

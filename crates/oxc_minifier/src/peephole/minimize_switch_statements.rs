@@ -188,11 +188,9 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        if switch_stmt
-            .cases
-            .iter()
-            .any(|case| case.consequent.iter().any(Self::statement_cares_about_scope))
-        {
+        if switch_stmt.cases.iter().any(|case| {
+            ctx.rows.read(case).consequent.iter().any(Self::statement_cares_about_scope)
+        }) {
             // preserve any potential TDZ issues
             return;
         }

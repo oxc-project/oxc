@@ -85,8 +85,10 @@ impl<'a> PeepholeOptimizations {
             [] => return,
             [stmt] => {
                 let expression = match stmt {
-                    Statement::ExpressionStatement(stmt) => Some(&stmt.expression),
-                    Statement::ReturnStatement(stmt) => stmt
+                    Statement::ExpressionStatement(stmt) => Some(&ctx.rows.read(stmt).expression),
+                    Statement::ReturnStatement(stmt) => ctx
+                        .rows
+                        .read(stmt)
                         .argument
                         .as_ref()
                         .filter(|arg| arg.value_type(ctx) != ValueType::Undefined),
@@ -196,7 +198,7 @@ impl<'a> PeepholeOptimizations {
         let mut iter = stmts.iter_mut().enumerate().peekable();
         while let Some((index, stmt)) = iter.next() {
             let Statement::VariableDeclaration(decl) = stmt else { continue };
-            if decl.kind != VariableDeclarationKind::Let || decl.declare {
+            if ctx.rows.read(decl).kind != VariableDeclarationKind::Let || decl.declare {
                 continue;
             }
             // Only the last binding can absorb a following assignment, so
@@ -578,22 +580,24 @@ impl<'a> PeepholeOptimizations {
             Self::merge_leading_assignments_to_declaration(first_decl_init, false, result, ctx);
         }
         Self::substitute_single_use_symbol_within_declaration(
-            var_decl.kind,
+            ctx.rows.read(&var_decl).kind,
             &mut var_decl.declarations,
             ctx,
         );
 
-        let kind = var_decl.kind;
-        if var_decl
+        let kind = ctx.rows.read(&var_decl).kind;
+        if ctx
+            .rows
+            .read(&var_decl)
             .declarations
             .iter()
             .all(|d| !Self::should_remove_unused_declarator(d, kind, ctx))
         {
             if ctx.options().join_vars
                 && let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last_mut()
-                && kind == prev_var_decl.kind
+                && kind == ctx.rows.read(prev_var_decl).kind
             {
-                if let Some(first) = var_decl.declarations.first() {
+                if let Some(first) = ctx.rows.read(&var_decl).declarations.first() {
                     ctx.state.move_comments(var_decl.node_id(), first.node_id());
                 }
                 prev_var_decl.declarations.append(&mut var_decl.declarations);
@@ -745,12 +749,12 @@ impl<'a> PeepholeOptimizations {
         if !matches!(&var_decl.kind, VariableDeclarationKind::Var | VariableDeclarationKind::Let) {
             return false;
         }
-        let declaration_kind = var_decl.kind;
+        let declaration_kind = ctx.rows.read(var_decl).kind;
         for decl in var_decl.declarations.iter_mut().rev() {
             let BindingPattern::BindingIdentifier(kind) = &decl.id else {
                 break;
             };
-            if kind.name == id.name {
+            if ctx.rows.read(kind).name == ctx.rows.read(id).name {
                 if decl.init.is_none()
                     && (declaration_kind.is_var() || assign_expr.right.is_literal_value(true, ctx))
                 {
@@ -826,7 +830,8 @@ impl<'a> PeepholeOptimizations {
             // "var a; return a = b(), c;" => "var a = b(); return c;"
             Expression::SequenceExpression(sequence_expr) => {
                 // The value of the last expression is observed unless discarded.
-                let limit = sequence_expr.expressions.len() - usize::from(!value_is_discarded);
+                let limit = ctx.rows.read(sequence_expr).expressions.len()
+                    - usize::from(!value_is_discarded);
                 let first_non_merged_index =
                     sequence_expr.expressions.iter_mut().take(limit).position(|expr| match expr {
                         Expression::AssignmentExpression(assign_expr) => {
@@ -945,9 +950,13 @@ impl<'a> PeepholeOptimizations {
 
         if ctx.options().sequences {
             if let Some(Statement::IfStatement(prev_if_stmt)) = result.last_mut()
-                && prev_if_stmt.alternate.is_none()
-                && if_stmt.consequent.is_terminated()
-                && prev_if_stmt.consequent.content_eq(&if_stmt.consequent)
+                && ctx.rows.read(prev_if_stmt).alternate.is_none()
+                && ctx.rows.read(&if_stmt).consequent.is_terminated()
+                && ctx
+                    .rows
+                    .read(prev_if_stmt)
+                    .consequent
+                    .content_eq(&ctx.rows.read(&if_stmt).consequent)
             {
                 // Merge previous stmt if its terminated and both have same content
                 // `if (a) JUMP; if (b) JUMP;` => `if (a || b) JUMP;`
@@ -968,8 +977,8 @@ impl<'a> PeepholeOptimizations {
                 ctx.drop_statement(&previous.consequent);
             }
 
-            let consequent_tail = match &if_stmt.consequent {
-                Statement::BlockStatement(block) => block.body.last(),
+            let consequent_tail = match &ctx.rows.read(&if_stmt).consequent {
+                Statement::BlockStatement(block) => ctx.rows.read(&block).body.last(),
                 stmt => Some(stmt),
             };
             let can_merge_with_alternate = consequent_tail
@@ -1048,8 +1057,13 @@ impl<'a> PeepholeOptimizations {
                 }
             }
 
-            if !if_stmt.alternate.as_ref().is_none_or(Self::statement_cares_about_scope)
-                && if_stmt.consequent.is_terminated()
+            if !ctx
+                .rows
+                .read(&if_stmt)
+                .alternate
+                .as_ref()
+                .is_none_or(Self::statement_cares_about_scope)
+                && ctx.rows.read(&if_stmt).consequent.is_terminated()
                 && let Some(stmt) = if_stmt.alternate.take()
             {
                 // "if (a) return b; else if (c) return d; else return e;" => "if (a) return b; if (c) return d; return e;"
@@ -1075,7 +1089,7 @@ impl<'a> PeepholeOptimizations {
             Self::merge_leading_assignments_to_declaration(ret_argument_expr, false, result, ctx);
         }
 
-        if let Some(argument) = &ret_stmt.argument
+        if let Some(argument) = &ctx.rows.read(&ret_stmt).argument
             && argument.value_type(ctx) == ValueType::Undefined
             // `return undefined` has a different semantic in async generator function.
             && !ctx.is_closest_function_scope_an_async_generator()
@@ -1099,8 +1113,9 @@ impl<'a> PeepholeOptimizations {
         if ctx.options().sequences {
             'return_loop: while !result.is_empty() {
                 if let Some(Statement::IfStatement(if_stmt)) = result.last()
-                    && if_stmt.alternate.is_none()
-                    && let Statement::ReturnStatement(prev_return) = &if_stmt.consequent
+                    && ctx.rows.read(if_stmt).alternate.is_none()
+                    && let Statement::ReturnStatement(prev_return) =
+                        &ctx.rows.read(if_stmt).consequent
                 {
                     let prev_has_arg = prev_return.argument.is_some();
                     let ret_has_arg = ret_stmt.argument.is_some();
@@ -1167,7 +1182,7 @@ impl<'a> PeepholeOptimizations {
         }
 
         if !ctx.is_tree_shake_only()
-            && ret_stmt.argument.as_ref().is_none_or(Self::is_pure_primitive_literal)
+            && ctx.rows.read(&ret_stmt).argument.as_ref().is_none_or(Self::is_pure_primitive_literal)
             // In an async generator, `return <expr>` performs an implicit `Await(<expr>)`
             // before leaving enclosing blocks (ECMA-262 §14.10.1). Moving it out of a block
             // would run `using` / `await using` disposal before that microtask suspension.
@@ -1268,7 +1283,7 @@ impl<'a> PeepholeOptimizations {
                 false
             }
             Statement::TryStatement(try_stmt) => {
-                if try_stmt.finalizer.is_some() {
+                if ctx.rows.read(try_stmt).finalizer.is_some() {
                     return false;
                 }
                 if let Some(handler) = &mut try_stmt.handler {
@@ -1336,7 +1351,7 @@ impl<'a> PeepholeOptimizations {
         if let Some(init) = &mut for_stmt.init {
             match init {
                 ForStatementInit::VariableDeclaration(var_decl) => {
-                    let declaration_kind = var_decl.kind;
+                    let declaration_kind = ctx.rows.read(var_decl).kind;
                     if let Some(first_decl) = var_decl.declarations.first_mut()
                         && let Some(first_decl_init) = first_decl.init.as_mut()
                     {
@@ -1349,7 +1364,7 @@ impl<'a> PeepholeOptimizations {
                         );
                     }
                     Self::substitute_single_use_symbol_within_declaration(
-                        var_decl.kind,
+                        ctx.rows.read(var_decl).kind,
                         &mut var_decl.declarations,
                         ctx,
                     );
@@ -1368,8 +1383,8 @@ impl<'a> PeepholeOptimizations {
         }
 
         if let Some(ForStatementInit::VariableDeclaration(var_decl)) = &mut for_stmt.init {
-            let declaration_kind = var_decl.kind;
-            let old_len = var_decl.declarations.len();
+            let declaration_kind = ctx.rows.read(var_decl).kind;
+            let old_len = ctx.rows.read(var_decl).declarations.len();
             var_decl.declarations.retain_mut(|decl| {
                 let should_keep =
                     !Self::should_remove_unused_declarator(decl, declaration_kind, ctx)
@@ -1385,7 +1400,7 @@ impl<'a> PeepholeOptimizations {
                 }
                 should_keep
             });
-            if old_len != var_decl.declarations.len() {
+            if old_len != ctx.rows.read(var_decl).declarations.len() {
                 if var_decl.declarations.is_empty() {
                     for_stmt.init = None;
                 }
@@ -1679,10 +1694,10 @@ impl<'a> PeepholeOptimizations {
             let Statement::VariableDeclaration(prev_var_decl) = &mut stmts[next - 1] else {
                 break;
             };
-            if prev_var_decl.kind.is_using() {
+            if ctx.rows.read(prev_var_decl).kind.is_using() {
                 break;
             }
-            let old_len = prev_var_decl.declarations.len();
+            let old_len = ctx.rows.read(prev_var_decl).declarations.len();
             let new_len = Self::substitute_single_use_symbol_in_expression_from_declarators(
                 expr_in_stmt,
                 &mut prev_var_decl.declarations,
@@ -1816,7 +1831,12 @@ impl<'a> PeepholeOptimizations {
             if non_scoped_literal_only && !prev_decl_init.is_literal_value(false, ctx) {
                 return true;
             }
-            !SingleUseSubstituter::substitute(target_expr, prev_decl_id.name, prev_decl_init, ctx)
+            !SingleUseSubstituter::substitute(
+                target_expr,
+                ctx.rows.read(prev_decl_id).name,
+                prev_decl_init,
+                ctx,
+            )
         });
         match last_non_inlined_index {
             None => 0,
@@ -1842,14 +1862,16 @@ impl<'a> PeepholeOptimizations {
                 )
             }
             // unlabeled `break;` that terminates a `do...while` body if test is false.
-            Statement::BreakStatement(stmt) if stmt.label.is_none() => match ctx.ancestor(1) {
-                Ancestor::DoWhileStatementBody(do_while) => {
-                    do_while.test().get_side_free_boolean_value(ctx) == Some(false)
+            Statement::BreakStatement(stmt) if ctx.rows.read(stmt).label.is_none() => {
+                match ctx.ancestor(1) {
+                    Ancestor::DoWhileStatementBody(do_while) => {
+                        do_while.test().get_side_free_boolean_value(ctx) == Some(false)
+                    }
+                    _ => false,
                 }
-                _ => false,
-            },
+            }
             // bare `return;` in function-body scope.
-            Statement::ReturnStatement(stmt) if stmt.argument.is_none() => {
+            Statement::ReturnStatement(stmt) if ctx.rows.read(stmt).argument.is_none() => {
                 ctx.parent().is_function_body()
             }
             _ => false,

@@ -183,7 +183,7 @@ fn has_argument_leading_comments(argument: &AstNode<Expression>, f: &JsFormatter
         .map(|idx| comments.unprinted_comments()[idx].span.end);
 
     for left_side in LeftSide::Expression(argument.inner()).iter() {
-        let start = left_side.span().start;
+        let start = left_side.span_in(f.context().rows).start;
         let leading_comments = comments.comments_before(start);
 
         if leading_comments.iter().any(|comment| {
@@ -219,10 +219,10 @@ fn has_argument_leading_comments(argument: &AstNode<Expression>, f: &JsFormatter
             // `a.b` and `a.#b`, the comments after the object
             let has_leading_own_line_comment = member.is_some_and(|member| {
                 !member.is_computed()
-                    && is_own_line_comment_or_multi_line_comment(
-                        f.comments()
-                            .comments_in_range(member.object().span().end, member.span().end),
-                    )
+                    && is_own_line_comment_or_multi_line_comment(f.comments().comments_in_range(
+                        member.object().span_in(f.context().rows).end,
+                        member.span_in(f.context().rows).end,
+                    ))
             });
 
             if has_leading_own_line_comment {

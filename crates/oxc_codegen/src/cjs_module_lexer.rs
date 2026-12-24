@@ -45,13 +45,13 @@ use crate::{Codegen, Context, binary_expr_visitor::BinaryishOperator};
 /// Return `true` if `expr` prints as `exports` or `module.exports` (respecting symbol renames).
 fn is_exports_or_module_exports(p: &Codegen<'_>, expr: &Expression<'_>) -> bool {
     match expr.without_parentheses() {
-        Expression::Identifier(id) => p.get_identifier_reference_name(id) == "exports",
+        Expression::Identifier(id) => p.get_identifier_reference_name(p.rows.read(id)) == "exports",
         Expression::StaticMemberExpression(member) => {
-            !member.optional
-                && member.property.name == "exports"
+            !p.rows.read(member).optional
+                && p.rows.read(member).property.name == "exports"
                 && matches!(
                     member.object.without_parentheses(),
-                    Expression::Identifier(id) if p.get_identifier_reference_name(id) == "module"
+                    Expression::Identifier(id) if p.get_identifier_reference_name(p.rows.read(id)) == "module"
                 )
         }
         _ => false,
@@ -86,35 +86,38 @@ pub fn try_print_exports_assignment_target(
     }
     match &assign.left {
         AssignmentTarget::ComputedMemberExpression(member) if p.options.minify => {
-            let Expression::StringLiteral(key) = &member.expression else {
+            let Expression::StringLiteral(key) = &p.rows.read(member).expression else {
                 return false;
             };
-            if !member.object.is_specific_id("exports")
-                && !member.object.is_specific_member_access("module", "exports")
+            if !p.rows.read(member).object.is_specific_id("exports")
+                && !p.rows.read(member).object.is_specific_member_access("module", "exports")
             {
                 return false;
             }
-            p.print_member_object(&member.object, ctx);
-            if member.optional {
+            p.print_member_object(&p.rows.read(member).object, ctx);
+            if p.rows.read(member).optional {
                 p.print_str("?.");
             }
             p.print_ascii_byte(b'[');
-            p.print_module_string(key);
+            p.print_module_string(p.rows.read(key));
             p.print_ascii_byte(b']');
             true
         }
         AssignmentTarget::StaticMemberExpression(member)
             if p.options.ascii_only
                 && assign.operator == AssignmentOperator::Assign
-                && !member.optional
-                && !member.property.name.is_ascii()
-                && is_exports_or_module_exports(p, &member.object) =>
+                && !p.rows.read(member).optional
+                && !p.rows.read(member).property.name.is_ascii()
+                && is_exports_or_module_exports(p, &p.rows.read(member).object) =>
         {
-            p.print_member_object(&member.object, ctx);
+            p.print_member_object(&p.rows.read(member).object, ctx);
             p.print_ascii_byte(b'[');
-            p.print_inline_leading_comments(member.property.node_id());
-            p.add_source_mapping_for_name(member.property.span, &member.property.name);
-            p.print_string_impl(JSStr::from(member.property.name.as_str()), false);
+            p.print_inline_leading_comments(p.rows.read(member).property.node_id());
+            p.add_source_mapping_for_name(
+                p.rows.read(member).property.span,
+                &p.rows.read(member).property.name,
+            );
+            p.print_string_impl(JSStr::from(p.rows.read(member).property.name.as_str()), false);
             p.print_ascii_byte(b']');
             true
         }
@@ -153,6 +156,6 @@ pub fn try_print_equality_string(
     if !matches!(str_lit.value.as_str(), Some("default" | "__esModule")) {
         return false;
     }
-    p.print_string_literal(str_lit, false);
+    p.print_string_literal(p.rows.read(str_lit), false);
     true
 }

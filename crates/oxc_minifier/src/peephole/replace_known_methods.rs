@@ -49,11 +49,11 @@ impl<'a> PeepholeOptimizations {
         // Handle special cases not suitable for constant evaluation
         let CallExpression { span, callee, arguments, .. } = ce.as_mut();
         let (name, object) = match &mut *callee {
-            Expression::StaticMemberExpression(member) if !member.optional => {
-                (member.property.name.as_str(), &mut member.object)
+            Expression::StaticMemberExpression(member) if !ctx.rows.read(member).optional => {
+                (ctx.rows.read(member).property.name.as_str(), &mut member.object)
             }
-            Expression::ComputedMemberExpression(member) if !member.optional => {
-                match &member.expression {
+            Expression::ComputedMemberExpression(member) if !ctx.rows.read(member).optional => {
+                match &ctx.rows.read(member).expression {
                     Expression::StringLiteral(s) => {
                         let Some(name) = s.value.as_str() else { return };
                         (name, &mut member.object)
@@ -245,13 +245,15 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let span = node.span();
+        let span = node.span_in(ctx.rows);
         let mut current = &mut *node;
         let mut calls: ArenaVec<'_, &mut Arguments<'a>> = ArenaVec::new_in(ctx);
         let action = loop {
             let Expression::CallExpression(call) = &*current else { return };
-            let Expression::StaticMemberExpression(member) = &call.callee else { return };
-            if member.optional || member.property.name != "concat" {
+            let Expression::StaticMemberExpression(member) = &ctx.rows.read(call).callee else {
+                return;
+            };
+            if ctx.rows.read(member).optional || ctx.rows.read(member).property.name != "concat" {
                 return;
             }
             let ordered =
@@ -736,7 +738,7 @@ impl<'a> PeepholeOptimizations {
         node: &mut Expression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        let span = node.span();
+        let span = node.span_in(ctx.rows);
         let member = node.as_member_expression_mut()?;
         if member.optional() {
             return None;
@@ -746,7 +748,7 @@ impl<'a> PeepholeOptimizations {
         }
         let (name, object) = match member {
             MemberExpression::StaticMemberExpression(member) => {
-                (member.property.name.as_str(), &mut member.object)
+                (ctx.rows.read(member).property.name.as_str(), &mut member.object)
             }
             MemberExpression::ComputedMemberExpression(member) => {
                 let ComputedMemberExpression { expression, object, .. } = member.as_mut();
@@ -754,7 +756,9 @@ impl<'a> PeepholeOptimizations {
                     (string.value.as_str()?, object)
                 } else {
                     let index = match expression {
-                        Expression::NumericLiteral(number) => number.value.to_integer_index()?,
+                        Expression::NumericLiteral(number) => {
+                            ctx.rows.read(number).value.to_integer_index()?
+                        }
                         Expression::BigIntLiteral(bigint) if !bigint.is_negative() => {
                             bigint.to_big_int(ctx)?.to_integer_index()?
                         }
@@ -767,7 +771,7 @@ impl<'a> PeepholeOptimizations {
         };
         match object {
             Expression::Identifier(ident)
-                if ident.name == "Number" && ctx.is_global_reference(ident) =>
+                if ctx.rows.read(ident).name == "Number" && ctx.is_global_reference(ident) =>
             {
                 Self::try_fold_number_constants(name, span, ctx)
             }

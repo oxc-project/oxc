@@ -584,7 +584,7 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, ConditionalExpression<'_>> {
             return true;
         }
         if let AstNodes::ConditionalExpression(e) = parent {
-            e.test.span() == self.span()
+            e.test.span_in(f.context().rows) == self.span()
         } else {
             update_or_lower_expression_needs_parens(self.span(), parent)
         }
@@ -1095,7 +1095,9 @@ fn binary_like_needs_parens(
             });
         }
         AstNodes::BinaryExpression(binary) => (binary.operator.into(), binary.right.span()),
-        AstNodes::LogicalExpression(logical) => (logical.operator.into(), logical.right.span()),
+        AstNodes::LogicalExpression(logical) => {
+            (logical.operator.into(), logical.right.span_in(f.context().rows))
+        }
         AstNodes::PrivateInExpression(private_in) => {
             (BinaryOperator::In.into(), private_in.right.span())
         }

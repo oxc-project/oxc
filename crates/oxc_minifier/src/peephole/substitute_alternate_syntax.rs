@@ -76,7 +76,7 @@ impl<'a> PeepholeOptimizations {
         // but `{ __proto__ }` is a plain shorthand `IdentifierReference` that
         // creates a regular own data property and does NOT set `[[Prototype]]`.
         // Converting would change observable behaviour, so bail out.
-        if key.name == value.name && key.name != "__proto__" {
+        if ctx.rows.read(key).name == ctx.rows.read(value).name && key.name != "__proto__" {
             prop.shorthand = true;
             ctx.notice_change();
         }
@@ -256,11 +256,11 @@ impl<'a> PeepholeOptimizations {
     /// Enabled by `compress.typeofs`
     pub fn substitute_typeof_undefined(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::BinaryExpression(e) = expr else { return };
-        let Expression::UnaryExpression(unary_expr) = &e.left else { return };
-        if !unary_expr.operator.is_typeof() {
+        let Expression::UnaryExpression(unary_expr) = &ctx.rows.read(e).left else { return };
+        if !ctx.rows.read(unary_expr).operator.is_typeof() {
             return;
         }
-        let (new_eq_op, new_comp_op) = match e.operator {
+        let (new_eq_op, new_comp_op) = match ctx.rows.read(e).operator {
             BinaryOperator::Equality | BinaryOperator::StrictEquality => {
                 (BinaryOperator::StrictEquality, BinaryOperator::GreaterThan)
             }
@@ -269,7 +269,7 @@ impl<'a> PeepholeOptimizations {
             }
             _ => return,
         };
-        if !e.right.is_specific_string_literal("undefined") {
+        if !ctx.rows.read(e).right.is_specific_string_literal("undefined") {
             return;
         }
         let new_value = if let Expression::Identifier(ident) = &unary_expr.argument
@@ -291,7 +291,7 @@ impl<'a> PeepholeOptimizations {
     /// - `+a - 1` => `a - 1` (for other operators as well)
     pub fn substitute_unary_plus(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::UnaryExpression(e) = expr else { return };
-        if e.operator != UnaryOperator::UnaryPlus {
+        if ctx.rows.read(e).operator != UnaryOperator::UnaryPlus {
             return;
         }
         let Some(parent_expression) = ctx.ancestors().next() else { return };
@@ -382,8 +382,8 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Expression::LogicalExpression(e) = expr else { return };
-        let Expression::LogicalExpression(right) = &e.right else { return };
-        if right.operator != e.operator {
+        let Expression::LogicalExpression(right) = &ctx.rows.read(e).right else { return };
+        if ctx.rows.read(right).operator != ctx.rows.read(e).operator {
             return;
         }
         let Expression::LogicalExpression(right) = e.right.take_in(ctx) else { return };
@@ -414,7 +414,7 @@ impl<'a> PeepholeOptimizations {
     ) {
         let Expression::BinaryExpression(e) = expr else { return };
 
-        if let Expression::BinaryExpression(right) = &e.right
+        if let Expression::BinaryExpression(right) = &ctx.rows.read(e).right
             && right.operator == e.operator
             && match e.operator {
                 BinaryOperator::BitwiseOR
@@ -446,7 +446,7 @@ impl<'a> PeepholeOptimizations {
         }
 
         // Handle commutative rotation
-        if let Expression::BinaryExpression(right) = &e.right
+        if let Expression::BinaryExpression(right) = &ctx.rows.read(e).right
             && matches!(e.operator, BinaryOperator::Multiplication)
             && e.operator.precedence() == right.operator.precedence()
         {
@@ -484,27 +484,36 @@ impl<'a> PeepholeOptimizations {
     /// This compression is safe for `document.all` because `typeof document.all` is not `'object'`.
     pub fn substitute_is_object_and_not_null(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::LogicalExpression(e) = expr else { return };
-        let inversed = match e.operator {
+        let inversed = match ctx.rows.read(e).operator {
             LogicalOperator::And => false,
             LogicalOperator::Or => true,
             LogicalOperator::Coalesce => return,
         };
         if let Some(new_expr) = Self::try_compress_is_object_and_not_null_for_left_and_right(
-            &e.left, &e.right, e.span, ctx, inversed,
+            &ctx.rows.read(e).left,
+            &ctx.rows.read(e).right,
+            ctx.rows.read(e).span,
+            ctx,
+            inversed,
         ) {
             ctx.replace_expression(expr, new_expr);
             return;
         }
-        let Expression::LogicalExpression(left) = &e.left else {
+        let Expression::LogicalExpression(left) = &ctx.rows.read(e).left else {
             return;
         };
-        if left.operator != e.operator {
+        if ctx.rows.read(left).operator != ctx.rows.read(e).operator {
             return;
         }
         let Some(new_expr) = Self::try_compress_is_object_and_not_null_for_left_and_right(
-            &left.right,
-            &e.right,
-            left.right.span().merge_within(e.right.span(), e.span).unwrap_or(SPAN),
+            &ctx.rows.read(left).right,
+            &ctx.rows.read(e).right,
+            ctx.rows
+                .read(left)
+                .right
+                .span_in(ctx.rows)
+                .merge_within(ctx.rows.read(e).right.span_in(ctx.rows), ctx.rows.read(e).span)
+                .unwrap_or(SPAN),
             ctx,
             inversed,
         ) else {
@@ -547,13 +556,15 @@ impl<'a> PeepholeOptimizations {
                     return None;
                 }
                 let (id, ()) = Self::commutative_pair(
-                    (&a.left, &a.right),
+                    (&ctx.rows.read(a).left, &ctx.rows.read(a).right),
                     |a_a| {
                         let Expression::UnaryExpression(a_a) = a_a else { return None };
-                        if a_a.operator != UnaryOperator::Typeof {
+                        if ctx.rows.read(a_a).operator != UnaryOperator::Typeof {
                             return None;
                         }
-                        let Expression::Identifier(id) = &a_a.argument else { return None };
+                        let Expression::Identifier(id) = &ctx.rows.read(a_a).argument else {
+                            return None;
+                        };
                         Some(id)
                     },
                     |b| b.is_specific_string_literal("object").then_some(()),
@@ -660,11 +671,13 @@ impl<'a> PeepholeOptimizations {
         let Expression::BinaryExpression(e) = expr else { return };
         // `foo == void 0` -> `foo == null`, `foo == undefined` -> `foo == null`
         // `foo != void 0` -> `foo == null`, `foo == undefined` -> `foo == null`
-        if e.operator == BinaryOperator::Inequality || e.operator == BinaryOperator::Equality {
-            if ctx.is_expression_undefined(&e.right) {
+        if ctx.rows.read(e).operator == BinaryOperator::Inequality
+            || ctx.rows.read(e).operator == BinaryOperator::Equality
+        {
+            if ctx.is_expression_undefined(&ctx.rows.read(e).right) {
                 let new_null = Expression::new_null_literal(e.right.span(), ctx);
                 ctx.replace_expression(&mut e.right, new_null);
-            } else if ctx.is_expression_undefined(&e.left) {
+            } else if ctx.is_expression_undefined(&ctx.rows.read(e).left) {
                 let new_null = Expression::new_null_literal(e.left.span(), ctx);
                 ctx.replace_expression(&mut e.left, new_null);
             }
@@ -917,7 +930,7 @@ impl<'a> PeepholeOptimizations {
     pub fn substitute_return_statement(stmt: &mut ReturnStatement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Some(argument) = &stmt.argument else { return };
         if !match argument {
-            Expression::Identifier(ident) => ctx.is_identifier_undefined(ident),
+            Expression::Identifier(ident) => ctx.is_identifier_undefined(ctx.rows.read(ident)),
             Expression::UnaryExpression(e) => {
                 e.operator.is_void() && !argument.may_have_side_effects(ctx)
             }
@@ -1026,15 +1039,15 @@ impl<'a> PeepholeOptimizations {
         };
         let name = match callee {
             Expression::StaticMemberExpression(member)
-                if ctx.is_global_expr("window", &member.object) =>
+                if ctx.is_global_expr("window", &ctx.rows.read(member).object) =>
             {
                 member.property.name.as_str()
             }
             Expression::Identifier(id)
                 if matches!(id.name.as_str(), "Array" | "Object")
-                    && ctx.is_global_reference(id) =>
+                    && ctx.is_global_reference(ctx.rows.read(id)) =>
             {
-                id.name.as_str()
+                ctx.rows.read(id).name.as_str()
             }
             _ => return,
         };
@@ -1095,7 +1108,7 @@ impl<'a> PeepholeOptimizations {
     /// `new RegExp()` -> `RegExp()`
     pub fn substitute_global_new_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::NewExpression(e) = expr else { return };
-        let Expression::Identifier(ident) = &e.callee else { return };
+        let Expression::Identifier(ident) = &ctx.rows.read(e).callee else { return };
         let ident = ctx.rows.read(ident);
         let name = ident.name.as_str();
         if !matches!(name, "Function" | "RegExp" | "AggregateError") && !is_error_constructor(name)
@@ -1184,7 +1197,7 @@ impl<'a> PeepholeOptimizations {
             }
             PropertyKey::StringLiteral(s) | PropertyKey::StaticStringLiteral(s) => {
                 // A key with a lone surrogate is neither an identifier name nor a number.
-                if let Some(value) = s.value.as_str() {
+                if let Some(value) = ctx.rows.read(s).value.as_str() {
                     if is_identifier_name_patched(value) {
                         let new_key = PropertyKey::new_static_identifier(s.span, value, ctx);
                         ctx.replace_property_key(key, new_key);
@@ -1374,10 +1387,18 @@ impl<'a> PeepholeOptimizations {
     /// Transforms boolean expression `true` => `!0` `false` => `!1`.
     pub fn substitute_boolean(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::BooleanLiteral(lit) = expr else { return };
-        let num =
-            Expression::new_numeric_literal(lit.span, if lit.value { 0.0 } else { 1.0 }, None, ctx);
-        let new_value =
-            Expression::new_unary_expression(lit.span, UnaryOperator::LogicalNot, num, ctx);
+        let num = Expression::new_numeric_literal(
+            ctx.rows.read(lit).span,
+            if ctx.rows.read(lit).value { 0.0 } else { 1.0 },
+            None,
+            ctx,
+        );
+        let new_value = Expression::new_unary_expression(
+            ctx.rows.read(lit).span,
+            UnaryOperator::LogicalNot,
+            num,
+            ctx,
+        );
         ctx.replace_expression(expr, new_value);
     }
 
@@ -1416,14 +1437,14 @@ impl<'a> PeepholeOptimizations {
             return;
         };
 
-        let is_all_string = array.elements.iter().all(|element| {
+        let is_all_string = ctx.rows.read(array).elements.iter().all(|element| {
             element.as_expression().is_some_and(|expr| matches!(expr, Expression::StringLiteral(lit) if !lit.value.has_lone_surrogate()))
         });
         if !is_all_string {
             return;
         }
 
-        let element_count = array.elements.len();
+        let element_count = ctx.rows.read(array).elements.len();
         // replace with `.split` only when the saved size is great enough
         // because using `.split` in some places and not in others may cause gzipped size to be bigger
         let can_save = element_count * 2 > ".split('.')".len() + THRESHOLD;
@@ -1488,7 +1509,7 @@ impl<'a> PeepholeOptimizations {
         if ctx.supports_feature(ESFeature::ES2019OptionalCatchBinding)
             && let Some(param) = &catch.param
             && let BindingPattern::BindingIdentifier(ident) = &param.pattern
-            && (catch.body.body.is_empty() || ctx.scoping().symbol_is_unused(ident.symbol_id()))
+            && (ctx.rows.read(&catch.body).body.is_empty() || ctx.scoping().symbol_is_unused(ident.symbol_id()))
             // Direct eval can reference the catch parameter even when static analysis sees no use.
             && !ctx.scoping().scope_flags(catch.scope_id()).contains_direct_eval()
             // Don't remove catch parameter when the body has a `var` with the same name.
@@ -1515,7 +1536,8 @@ impl<'a> PeepholeOptimizations {
             Expression::BinaryExpression(binary_expr) => &mut binary_expr.left,
             Expression::LogicalExpression(logical_expr) => &mut logical_expr.left,
             Expression::UnaryExpression(unary_expr)
-                if !unary_expr.operator.is_keyword() && !unary_expr.operator.is_not() =>
+                if !ctx.rows.read(unary_expr).operator.is_keyword()
+                    && !ctx.rows.read(unary_expr).operator.is_not() =>
             {
                 &mut unary_expr.argument
             }

@@ -66,7 +66,7 @@ impl<'a> PeepholeOptimizations {
         // Do not fold `1/0` and `-1/0`: codegen prints the non-finite numbers
         // in exactly this form, so like `!0` and `void 0` above, folding them
         // cannot shrink the output and only records a change on every run.
-        if e.operator == BinaryOperator::Division
+        if ctx.rows.read(e).operator == BinaryOperator::Division
             && matches!(&e.right, Expression::NumericLiteral(r) if r.value == 0.0 && r.value.is_sign_positive())
             && matches!(&e.left, Expression::NumericLiteral(l) if l.value.abs() == 1.0)
             && !Self::is_delete_argument(ctx)
@@ -77,8 +77,8 @@ impl<'a> PeepholeOptimizations {
 
         // https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L1136
         // https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L1222
-        let span = e.span;
-        let changed = match e.operator {
+        let span = ctx.rows.read(e).span;
+        let changed = match ctx.rows.read(e).operator {
             BinaryOperator::Equality
             | BinaryOperator::Inequality
             | BinaryOperator::StrictEquality
@@ -88,12 +88,12 @@ impl<'a> PeepholeOptimizations {
             | BinaryOperator::LessEqualThan
             | BinaryOperator::GreaterEqualThan
             | BinaryOperator::ShiftRight
-            | BinaryOperator::Instanceof => ctx.eval_binary(e),
+            | BinaryOperator::Instanceof => ctx.eval_binary(ctx.rows.read(e)),
             BinaryOperator::BitwiseAnd | BinaryOperator::BitwiseOR | BinaryOperator::BitwiseXOR => {
-                ctx.eval_binary(e).or_else(|| Self::try_fold_left_child_op(e, ctx))
+                ctx.eval_binary(ctx.rows.read(e)).or_else(|| Self::try_fold_left_child_op(e, ctx))
             }
             BinaryOperator::Addition => Self::try_fold_add(e, ctx),
-            BinaryOperator::Subtraction => Self::extract_numeric_values(e, ctx)
+            BinaryOperator::Subtraction => Self::extract_numeric_values(ctx.rows.read(e), ctx)
                 .filter(|(left, right)| {
                     Self::folded_numeric_expression_is_shorter(e, left - right) != Some(false)
                 })
@@ -337,7 +337,7 @@ impl<'a> PeepholeOptimizations {
         }
         let is_literal = |expr: &Expression<'a>, expected: f64| {
             let value = match expr {
-                Expression::NumericLiteral(lit) => lit.value,
+                Expression::NumericLiteral(lit) => ctx.rows.read(lit).value,
                 Expression::StringLiteral(lit) => lit.value.string_to_number(),
                 _ => return false,
             };
@@ -490,9 +490,9 @@ impl<'a> PeepholeOptimizations {
     pub fn fold_binary_typeof_comparison(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::BinaryExpression(e) = expr else { return };
         // `typeof a == typeof a` -> `true`, `typeof a != typeof a` -> `false`
-        if e.operator.is_equality()
+        if ctx.rows.read(e).operator.is_equality()
             && let (Expression::UnaryExpression(left), Expression::UnaryExpression(right)) =
-                (&e.left, &e.right)
+                (&ctx.rows.read(e).left, &ctx.rows.read(e).right)
             && left.operator.is_typeof()
             && right.operator.is_typeof()
             && let (Expression::Identifier(left_ident), Expression::Identifier(right_ident)) =
@@ -507,10 +507,10 @@ impl<'a> PeepholeOptimizations {
 
         // `typeof a === 'asd` -> `false``
         // `typeof a !== 'b'` -> `true``
-        if let Expression::UnaryExpression(left) = &e.left
-            && left.operator.is_typeof()
-            && e.operator.is_equality()
-            && !e.left.may_have_side_effects(ctx)
+        if let Expression::UnaryExpression(left) = &ctx.rows.read(e).left
+            && ctx.rows.read(left).operator.is_typeof()
+            && ctx.rows.read(e).operator.is_equality()
+            && !ctx.rows.read(e).left.may_have_side_effects(ctx)
         {
             fn is_typeof_string(s: &str) -> bool {
                 matches!(
@@ -532,9 +532,9 @@ impl<'a> PeepholeOptimizations {
                 BinaryOperator::StrictEquality | BinaryOperator::StrictInequality
             );
 
-            let may_be_equal = match &e.right {
+            let may_be_equal = match &ctx.rows.read(e).right {
                 Expression::StringLiteral(string_lit) => {
-                    string_lit.value.as_str().is_some_and(is_typeof_string)
+                    ctx.rows.read(string_lit).value.as_str().is_some_and(is_typeof_string)
                 }
                 right => {
                     let ty = right.value_type(ctx);

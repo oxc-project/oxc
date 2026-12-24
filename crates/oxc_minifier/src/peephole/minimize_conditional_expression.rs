@@ -68,7 +68,7 @@ impl<'a> PeepholeOptimizations {
             Expression::Identifier(id) => {
                 // "a ? a : b" => "a || b"
                 if let Expression::Identifier(id2) = &expr.consequent
-                    && id.name == id2.name
+                    && ctx.rows.read(id).name == ctx.rows.read(id2).name
                 {
                     return Some(Self::join_with_left_associative_op(
                         expr.span,
@@ -80,7 +80,7 @@ impl<'a> PeepholeOptimizations {
                 }
                 // "a ? b : a" => "a && b"
                 if let Expression::Identifier(id2) = &expr.alternate
-                    && id.name == id2.name
+                    && ctx.rows.read(id).name == ctx.rows.read(id2).name
                 {
                     return Some(Self::join_with_left_associative_op(
                         expr.span,
@@ -110,7 +110,7 @@ impl<'a> PeepholeOptimizations {
         // `a ? b : c ? b : d` => `a || c ? b : d`
         let nested = match (&mut expr.consequent, &mut expr.alternate) {
             (Expression::ConditionalExpression(inner), other)
-                if ctx.expr_eq(&inner.alternate, other) =>
+                if ctx.expr_eq(&ctx.rows.read(inner).alternate, other) =>
             {
                 let inner = inner.take_in(ctx);
                 ctx.replace_expression(&mut expr.consequent, inner.consequent);
@@ -118,7 +118,7 @@ impl<'a> PeepholeOptimizations {
                 Some((LogicalOperator::And, inner.test))
             }
             (other, Expression::ConditionalExpression(inner))
-                if ctx.expr_eq(&inner.consequent, other) =>
+                if ctx.expr_eq(&ctx.rows.read(inner).consequent, other) =>
             {
                 let inner = inner.take_in(ctx);
                 ctx.replace_expression(&mut expr.alternate, inner.alternate);
@@ -147,7 +147,8 @@ impl<'a> PeepholeOptimizations {
                 Some((inner, LogicalOperator::And))
             }
             (other, Expression::LogicalExpression(inner))
-                if inner.operator.is_and() && ctx.expr_eq(&inner.right, other) =>
+                if ctx.rows.read(inner).operator.is_and()
+                    && ctx.expr_eq(&ctx.rows.read(inner).right, other) =>
             {
                 Some((inner, LogicalOperator::Or))
             }
@@ -167,8 +168,8 @@ impl<'a> PeepholeOptimizations {
         // `a ? new b(c, d) : new b(e, d)` -> `new b(a ? c : e, d)`
         match (&mut expr.consequent, &mut expr.alternate) {
             (Expression::CallExpression(a), Expression::CallExpression(b)) => {
-                let no_inline = ctx.state.is_no_inline(a.span);
-                if no_inline != ctx.state.is_no_inline(b.span) {
+                let no_inline = ctx.state.is_no_inline(ctx.rows.read(a).span);
+                if no_inline != ctx.state.is_no_inline(ctx.rows.read(b).span) {
                     return None;
                 }
                 let (a, b) = (a.as_mut(), b.as_mut());
@@ -215,7 +216,7 @@ impl<'a> PeepholeOptimizations {
         if (ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator)
             || ctx.supports_feature(ESFeature::ES2020OptionalChaining))
             && let Expression::BinaryExpression(test_binary) = &mut expr.test
-            && test_binary.operator == BinaryOperator::Equality
+            && ctx.rows.read(test_binary).operator == BinaryOperator::Equality
             && let Some(value_expr) = Self::extract_null_comparison_operand(test_binary)
             && let Some(target_id_name) = Self::extract_id_or_assign_to_id(value_expr)
                 .filter(|id| !ctx.is_global_reference(id))
@@ -365,8 +366,12 @@ impl<'a> PeepholeOptimizations {
 
         let mut fold_sequence = |branch: &mut Expression<'a>, other: &Expression<'a>, operator| {
             let Expression::SequenceExpression(sequence) = branch else { return None };
-            if sequence.expressions.len() < 2
-                || !can_share(Self::last_expression_in_sequence(sequence)?, other, ctx)
+            if ctx.rows.read(sequence).expressions.len() < 2
+                || !can_share(
+                    Self::last_expression_in_sequence(ctx.rows.read(sequence))?,
+                    other,
+                    ctx,
+                )
             {
                 return None;
             }

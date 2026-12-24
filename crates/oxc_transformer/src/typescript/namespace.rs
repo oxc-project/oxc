@@ -75,7 +75,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptNamespace<'a> {
                 }
                 Statement::ExportDeclaration(export_decl)
                     if {
-                        let declaration = &export_decl.declaration;
+                        let declaration = &ctx.row_context().read(&export_decl).declaration;
                         // Note: No need to check for `TSGlobalDeclaration` here, as it can't be exported
                         debug_assert!(!matches!(declaration, Declaration::TSGlobalDeclaration(_)));
                         matches!(declaration, Declaration::TSExternalModuleDeclaration(module_decl) if !module_decl.declare)

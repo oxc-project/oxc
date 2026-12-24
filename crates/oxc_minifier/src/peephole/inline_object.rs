@@ -73,7 +73,7 @@ impl<'a> ObjectReads<'a> {
         for property in &object.properties {
             match property {
                 ObjectPropertyKind::ObjectProperty(prop) => {
-                    has_candidate |= match &prop.value {
+                    has_candidate |= match &ctx.rows.read(prop).value {
                         Expression::FunctionExpression(_) => false,
                         Expression::ArrowFunctionExpression(_) => object.properties.len() > 1,
                         _ => true,
@@ -286,7 +286,7 @@ impl<'a> PeepholeOptimizations {
         };
         let Some(member) = member else { return };
         let Expression::Identifier(ident) = member.object() else { return };
-        let Some(object) = ObjectReads::for_reference(ident, ctx) else { return };
+        let Some(object) = ObjectReads::for_reference(ctx.rows.read(ident), ctx) else { return };
         let Some(name) = Self::object_member_key(member) else { return };
         match object.state {
             ReadState::Finished => {}

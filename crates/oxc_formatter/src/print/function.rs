@@ -56,9 +56,12 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
         });
         FormatContentWithCacheMode::new(self.span, head, self.cache_mode).fmt(f);
 
-        let format_parameters =
-            FormatContentWithCacheMode::new(self.params.span, self.params(), self.cache_mode)
-                .memoized();
+        let format_parameters = FormatContentWithCacheMode::new(
+            f.context().rows.read(&self.params).span,
+            self.params(),
+            self.cache_mode,
+        )
+        .memoized();
 
         let format_return_type = self
             .return_type()
@@ -142,7 +145,9 @@ pub fn should_group_function_parameters<'a>(
             0 => {} // fall through
             1 => {
                 let first = type_parameters.params.iter().next().unwrap();
-                if first.constraint.is_some() || first.default.is_some() {
+                if f.context().rows.read(first).constraint.is_some()
+                    || f.context().rows.read(first).default.is_some()
+                {
                     return false;
                 }
             }

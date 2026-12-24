@@ -98,7 +98,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for OptionalChaining<'a> {
         match expr {
             Expression::ChainExpression(_) => self.transform_chain_expression(expr, ctx),
             Expression::UnaryExpression(unary_expr)
-                if unary_expr.operator == UnaryOperator::Delete
+                if ctx.row_context().read(unary_expr).operator == UnaryOperator::Delete
                     && matches!(unary_expr.argument, Expression::ChainExpression(_)) =>
             {
                 self.transform_update_expression(expr, ctx);

@@ -13,7 +13,7 @@ impl<'a> PeepholeOptimizations {
     pub fn minimize_for_statement(for_stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
         let mut first = &for_stmt.body;
         if let Statement::BlockStatement(block_stmt) = first {
-            if let Some(b) = block_stmt.body.first() {
+            if let Some(b) = ctx.rows.read(block_stmt).body.first() {
                 first = b;
             } else {
                 return;

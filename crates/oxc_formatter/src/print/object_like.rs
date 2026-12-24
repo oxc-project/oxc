@@ -63,7 +63,10 @@ impl<'a> ObjectLike<'a, '_> {
     fn members_have_leading_newline(&self, f: &JsFormatter<'_, 'a>) -> bool {
         match self {
             Self::ObjectExpression(o) => o.as_ref().properties.first().is_some_and(|p| {
-                f.source_text().contains_newline_between(o.span.start, p.span().start)
+                f.source_text().contains_newline_between(
+                    f.context().rows.read(&o.span).start,
+                    p.span_in(f.context().rows).start,
+                )
             }),
             Self::WithClause(o) => o.as_ref().with_entries.first().is_some_and(|attribute| {
                 f.source_text().contains_newline_between(o.span.start, attribute.span.start)

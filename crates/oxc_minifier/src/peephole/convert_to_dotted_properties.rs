@@ -19,10 +19,10 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let MemberExpression::ComputedMemberExpression(e) = expr else { return };
-        let Expression::StringLiteral(s) = &e.expression else { return };
-        let Some(value) = s.value.as_str() else { return };
+        let Expression::StringLiteral(s) = &ctx.rows.read(e).expression else { return };
+        let Some(value) = ctx.rows.read(s).value.as_str() else { return };
         if is_identifier_name_patched(value) {
-            let property = IdentifierName::new(s.span, value, ctx);
+            let property = IdentifierName::new(ctx.rows.read(s).span, value, ctx);
             expr.replace_with(|expr| {
                 let MemberExpression::ComputedMemberExpression(e) = expr else { unreachable!() };
                 let ComputedMemberExpression { span, object, optional, .. } = e.unbox();

@@ -8,7 +8,7 @@ use oxc_ecmascript::{
 };
 use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
-use oxc_syntax::scope::ScopeFlags;
+use oxc_syntax::{node::GetNodeId, scope::ScopeFlags};
 
 use super::PeepholeOptimizations;
 use crate::{
@@ -150,7 +150,10 @@ impl<'a> Traverse<'a> for Normalize {
         if matches!(expr, Expression::ParenthesizedExpression(_)) {
             expr.replace_with(|expr| {
                 let Expression::ParenthesizedExpression(paren_expr) = expr else { unreachable!() };
-                ctx.state.move_comments(paren_expr.node_id(), paren_expr.expression.node_id());
+                ctx.state.move_comments(
+                    paren_expr.node_id(),
+                    ctx.rows.read(&paren_expr).expression.node_id_in(ctx.rows),
+                );
                 paren_expr.unbox().expression
             });
         }
@@ -172,8 +175,10 @@ impl<'a> Traverse<'a> for Normalize {
             return;
         }
         if let Some(e) = match expr {
-            Expression::Identifier(ident) => Self::try_compress_identifier(ident, ctx),
-            Expression::UnaryExpression(e) if e.operator.is_void() => {
+            Expression::Identifier(ident) => {
+                Self::try_compress_identifier(ctx.rows.read(ident), ctx)
+            }
+            Expression::UnaryExpression(e) if ctx.rows.read(e).operator.is_void() => {
                 Self::fold_void_ident(e, ctx);
                 None
             }
@@ -181,12 +186,14 @@ impl<'a> Traverse<'a> for Normalize {
             // literal does not change the output, so do it here instead of letting
             // the loop count it as compression progress on every run.
             Expression::UnaryExpression(e)
-                if e.operator == UnaryOperator::UnaryNegation
+                if ctx.rows.read(e).operator == UnaryOperator::UnaryNegation
                     && let Expression::NumericLiteral(lit) = &e.argument =>
             {
                 Some(ctx.value_to_expr(e.span, ConstantValue::Number(-lit.value)))
             }
-            Expression::StaticMemberExpression(e) => Self::fold_number_nan_to_nan(e, ctx),
+            Expression::StaticMemberExpression(e) => {
+                Self::fold_number_nan_to_nan(ctx.rows.read(e), ctx)
+            }
             _ => None,
         } {
             e.set_node_id(expr.node_id());
@@ -486,9 +493,11 @@ impl<'a> Normalize {
             return;
         };
         let key_is_unsafe = match member {
-            MemberExpression::StaticMemberExpression(e) => e.property.name == "__proto__",
+            MemberExpression::StaticMemberExpression(e) => {
+                ctx.rows.read(e).property.name == "__proto__"
+            }
             MemberExpression::ComputedMemberExpression(e) => {
-                !PeepholeOptimizations::member_key_is_safe(&e.expression)
+                !PeepholeOptimizations::member_key_is_safe(&ctx.rows.read(e).expression)
             }
             // Private fields can't be `__proto__` and aren't affected by the
             // prototype chain.

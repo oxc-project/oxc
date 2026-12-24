@@ -75,7 +75,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
         program.body.retain_mut(|stmt| {
             let need_retain = match stmt {
                 Statement::ExportDeclaration(decl) => {
-                    !decl.declaration.is_typescript_syntax()
+                    !ctx.row_context().read(decl).declaration.is_typescript_syntax()
                 }
                 Statement::ExportNamedDeclaration(decl) => {
                     if decl.export_kind.is_type() {
@@ -122,7 +122,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
                         } else {
                             specifiers.retain(|specifier| {
                                 if let ImportDeclarationSpecifier::ImportSpecifier(s) = specifier
-                                    && s.import_kind.is_type()
+                                    && ctx.row_context().read(s).import_kind.is_type()
                                 {
                                     Self::remove_binding(&s.local, ctx);
                                     return false;
@@ -414,7 +414,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
         // Remove TS-only statements early to avoid traversing their children
         stmts.retain(|stmt| match stmt {
             // Imports may precede this export, so discard its reads before pruning imports.
-            Statement::ExportDeclaration(export) if export.declaration.declare() => {
+            Statement::ExportDeclaration(export)
+                if ctx.row_context().read(export).declaration.declare() =>
+            {
                 EraseReferences(ctx.scoping_mut()).visit_declaration(&export.declaration);
                 self.removed_ambient_export = true;
                 false
@@ -565,10 +567,11 @@ impl<'a> TypeScriptAnnotations<'a> {
             | Declaration::TSGlobalDeclaration(_)
             | Declaration::TSExternalModuleDeclaration(_) => false,
             // Remove `declare var/let/const`
-            Declaration::VariableDeclaration(var_decl) => !var_decl.declare,
+            Declaration::VariableDeclaration(var_decl) => !ctx.row_context().read(var_decl).declare,
             // Remove `declare function` and function overload signatures (no body)
             Declaration::FunctionDeclaration(func_decl) => {
-                !func_decl.declare && func_decl.body.is_some()
+                !ctx.row_context().read(func_decl).declare
+                    && ctx.row_context().read(func_decl).body.is_some()
             }
             // Remove `declare class`
             Declaration::ClassDeclaration(class_decl) => !class_decl.declare,

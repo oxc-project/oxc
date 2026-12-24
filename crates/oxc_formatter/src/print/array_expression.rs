@@ -34,7 +34,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatArrayExpression<'a, '_> {
             let has_trailing_line_comment = || {
                 self.array.elements().last().is_some_and(|last| {
                     f.comments()
-                        .comments_in_range(last.span().end, self.array.span.end)
+                        .comments_in_range(
+                            last.span().end,
+                            f.context().rows.read(&self.array.span).end,
+                        )
                         .iter()
                         .any(Comment::is_line)
                 })

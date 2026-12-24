@@ -108,7 +108,7 @@ impl<'a> PeepholeOptimizations {
                 true
             }
         });
-        sequence_expr.expressions.is_empty()
+        ctx.rows.read(sequence_expr).expressions.is_empty()
     }
 
     fn remove_unused_logical_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
@@ -121,7 +121,7 @@ impl<'a> PeepholeOptimizations {
         // reach the `!may_have_side_effects` branch below and silently drop
         // the hint.
         if let Expression::LogicalExpression(logical_expr) = e
-            && is_cjs_module_exports_hint(&logical_expr.right)
+            && is_cjs_module_exports_hint(&ctx.rows.read(logical_expr).right)
         {
             return false;
         }
@@ -129,7 +129,7 @@ impl<'a> PeepholeOptimizations {
             return true;
         }
         let Expression::LogicalExpression(logical_expr) = e else { return false };
-        if !logical_expr.operator.is_coalesce() {
+        if !ctx.rows.read(logical_expr).operator.is_coalesce() {
             Self::minimize_expression_in_boolean_context(&mut logical_expr.left, ctx);
         }
         if Self::remove_unused_expression(&mut logical_expr.right, ctx) {
@@ -151,7 +151,7 @@ impl<'a> PeepholeOptimizations {
                 ..
             } = logical_expr.as_mut();
             if let Expression::BinaryExpression(binary_expr) = logical_left {
-                match (logical_op, binary_expr.operator) {
+                match (logical_op, ctx.rows.read(binary_expr).operator) {
                     // "a != null && a.b()" => "a?.b()"
                     // "a == null || a.b()" => "a?.b()"
                     (LogicalOperator::And, BinaryOperator::Inequality)
@@ -682,9 +682,9 @@ impl<'a> PeepholeOptimizations {
         let Expression::CallExpression(call_expr) = e else { return false };
 
         let is_pure = {
-            (call_expr.pure && ctx.annotations())
-                || ctx.manual_pure_functions(&call_expr.callee)
-                || match &call_expr.callee {
+            (ctx.rows.read(call_expr).pure && ctx.annotations())
+                || ctx.manual_pure_functions(&ctx.rows.read(call_expr).callee)
+                || match &ctx.rows.read(call_expr).callee {
                     Expression::Identifier(id) => {
                         ctx.scoping().get_reference(id.reference_id()).symbol_id().is_some_and(
                             |symbol_id| {
@@ -693,7 +693,8 @@ impl<'a> PeepholeOptimizations {
                         )
                     }
                     Expression::FunctionExpression(f) if !ctx.is_tree_shake_only() => {
-                        Self::classify_function_expression_summary(f, ctx).is_side_effect_free()
+                        Self::classify_function_expression_summary(ctx.rows.read(f), ctx)
+                            .is_side_effect_free()
                     }
                     _ => false,
                 }
@@ -828,7 +829,9 @@ impl<'a> PeepholeOptimizations {
         }
         let Expression::AssignmentExpression(assign_expr) = e else { unreachable!() };
 
-        let Some(symbol_id) = Self::resolve_member_assign_object_symbol(assign_expr, ctx) else {
+        let Some(symbol_id) =
+            Self::resolve_member_assign_object_symbol(ctx.rows.read(assign_expr), ctx)
+        else {
             return false;
         };
 
@@ -847,11 +850,11 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
         // Compound / logical assignments READ the property (getters, coercion).
-        if assign_expr.operator != AssignmentOperator::Assign {
+        if ctx.rows.read(assign_expr).operator != AssignmentOperator::Assign {
             return false;
         }
         // Single-level member with a key that provably isn't `__proto__`.
-        if !Self::member_write_shape_is_safe(&assign_expr.left) {
+        if !Self::member_write_shape_is_safe(&ctx.rows.read(assign_expr).left) {
             return false;
         }
         if !Self::is_member_assign_to_unused_binding(symbol_id, ctx) {
@@ -969,8 +972,8 @@ impl<'a> PeepholeOptimizations {
     ) -> Option<SymbolId> {
         // Only handle single-level member expressions (A.foo, not a.b.c).
         let object = match &assign_expr.left {
-            AssignmentTarget::StaticMemberExpression(e) => &e.object,
-            AssignmentTarget::ComputedMemberExpression(e) => &e.object,
+            AssignmentTarget::StaticMemberExpression(e) => &ctx.rows.read(e).object,
+            AssignmentTarget::ComputedMemberExpression(e) => &ctx.rows.read(e).object,
             AssignmentTarget::PrivateFieldExpression(e) => &e.object,
             _ => return None,
         };

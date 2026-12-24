@@ -89,14 +89,17 @@ impl<'a> Traverse<'a, TransformState<'a>> for AsyncToGenerator<'a> {
                 Self::transform_await_expression(await_expr, ctx)
             }
             Expression::FunctionExpression(func) => {
-                if func.r#async && !func.generator && !func.is_typescript_syntax() {
+                if ctx.row_context().read(func).r#async
+                    && !func.generator
+                    && !func.is_typescript_syntax()
+                {
                     Some(self.executor.transform_function_expression(func, ctx))
                 } else {
                     None
                 }
             }
             Expression::ArrowFunctionExpression(arrow) => {
-                if arrow.r#async {
+                if ctx.row_context().read(arrow).r#async {
                     Some(self.executor.transform_arrow_function(arrow, ctx))
                 } else {
                     None
@@ -133,7 +136,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for AsyncToGenerator<'a> {
         };
 
         if let Some(function) = function
-            && function.r#async
+            && ctx.row_context().read(function).r#async
             && !function.generator
             && !function.is_typescript_syntax()
         {

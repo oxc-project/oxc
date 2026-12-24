@@ -28,7 +28,7 @@ impl<'a> AssignmentValue<'a> {
     fn from_expression(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> Option<Self> {
         Some(match expr {
             Expression::Identifier(read) => {
-                let id = PeepholeOptimizations::collapsible_local(read, ctx)?;
+                let id = PeepholeOptimizations::collapsible_local(ctx.rows.read(read), ctx)?;
                 if ctx.scoping().symbol_flags(id).is_import() {
                     return None;
                 }
@@ -36,7 +36,7 @@ impl<'a> AssignmentValue<'a> {
             }
             Expression::NumericLiteral(num) => Self::Number(num.value.to_bits()),
             Expression::BigIntLiteral(num) => Self::BigInt(num.value, false),
-            Expression::StringLiteral(string) => Self::String(string.value),
+            Expression::StringLiteral(string) => Self::String(ctx.rows.read(string).value),
             Expression::BooleanLiteral(boolean) => Self::Boolean(boolean.value),
             Expression::NullLiteral(_) => Self::Null,
             Expression::UnaryExpression(unary) => match (unary.operator, &unary.argument) {
@@ -172,12 +172,12 @@ impl<'a> PeepholeOptimizations {
     /// - `a = f(), !a` -> `!(a = f())`
     pub(super) fn compact_sequence(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::SequenceExpression(seq) = expr else { return };
-        if seq.expressions.len() < 2 {
+        if ctx.rows.read(seq).expressions.len() < 2 {
             return;
         }
 
         let mut write = 1;
-        for read in 1..seq.expressions.len() {
+        for read in 1..ctx.rows.read(seq).expressions.len() {
             let (head, tail) = seq.expressions.split_at_mut(read);
             let keep_indirect = write == 1
                 && tail.len() == 1
@@ -199,7 +199,7 @@ impl<'a> PeepholeOptimizations {
         }));
         seq.expressions.truncate(write);
 
-        if seq.expressions.len() == 1 {
+        if ctx.rows.read(seq).expressions.len() == 1 {
             let single = seq.expressions.pop().unwrap();
             ctx.replace_expression(expr, single);
         }
@@ -246,7 +246,9 @@ impl<'a> PeepholeOptimizations {
                 return Self::collapse_trailing_assignment(prev, next, ctx);
             }
             Expression::UpdateExpression(update) => Some(&update.argument),
-            Expression::AssignmentExpression(assign) => assign.left.as_simple_assignment_target(),
+            Expression::AssignmentExpression(assign) => {
+                ctx.rows.read(assign).left.as_simple_assignment_target()
+            }
             _ => None,
         };
         let Some(symbol_id) = target.and_then(|target| Self::collapsible_local_target(target, ctx))
@@ -258,7 +260,7 @@ impl<'a> PeepholeOptimizations {
             next = first;
         }
         let can_forward = matches!(&*prev, Expression::AssignmentExpression(assign)
-            if Self::can_elide_local_read(assign, symbol_id, ctx));
+            if Self::can_elide_local_read(ctx.rows.read(assign), symbol_id, ctx));
         let slot = if let (
             Expression::AssignmentExpression(assign),
             Expression::AssignmentExpression(copy),
@@ -266,8 +268,13 @@ impl<'a> PeepholeOptimizations {
             && !matches!(copy.left, AssignmentTarget::ComputedMemberExpression(_))
         {
             if !can_forward
-                || !copy.operator.is_assign()
-                || !Self::can_extend_assignment_chain(assign, symbol_id, copy, ctx)
+                || !ctx.rows.read(copy).operator.is_assign()
+                || !Self::can_extend_assignment_chain(
+                    ctx.rows.read(assign),
+                    symbol_id,
+                    ctx.rows.read(copy),
+                    ctx,
+                )
             {
                 return false;
             }
@@ -375,7 +382,7 @@ impl<'a> PeepholeOptimizations {
         let SimpleAssignmentTarget::AssignmentTargetIdentifier(target) = target else {
             return None;
         };
-        Self::collapsible_local(target, ctx)
+        Self::collapsible_local(ctx.rows.read(target), ctx)
     }
 
     pub(super) fn collapsible_local(
@@ -461,7 +468,7 @@ impl<'a> PeepholeOptimizations {
             },
             member => return Some(member.as_member_expression_mut()?.object_mut()),
         };
-        if call.pure {
+        if ctx.rows.read(call).pure {
             return None;
         }
         let member = match &mut call.callee {

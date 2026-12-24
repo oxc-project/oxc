@@ -629,7 +629,7 @@ impl<'a> ExplicitResourceManagement<'a> {
         let Some(ForStatementInit::VariableDeclaration(decl)) = &mut for_stmt.init else {
             return;
         };
-        let is_await_using = match decl.kind {
+        let is_await_using = match ctx.row_context().read(decl).kind {
             VariableDeclarationKind::Using => false,
             VariableDeclarationKind::AwaitUsing => true,
             _ => return,
@@ -720,7 +720,7 @@ impl<'a> ExplicitResourceManagement<'a> {
     /// ```
     fn transform_block_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::BlockStatement(block_stmt) = stmt else { unreachable!() };
-        let span = block_stmt.span;
+        let span = ctx.row_context().read(block_stmt).span;
 
         if let Some((new_stmts, needs_await, using_ctx)) =
             self.transform_statements(&mut block_stmt.body, ctx.current_hoist_scope_id(), ctx)
@@ -774,7 +774,7 @@ impl<'a> ExplicitResourceManagement<'a> {
         let current_scope_id = ctx.current_scope_id();
 
         let Statement::SwitchStatement(switch_stmt) = stmt else { unreachable!() };
-        let span = switch_stmt.span;
+        let span = ctx.row_context().read(switch_stmt).span;
         let switch_stmt_scope_id = switch_stmt.scope_id();
 
         for case in &mut switch_stmt.cases {

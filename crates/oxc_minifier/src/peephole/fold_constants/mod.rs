@@ -25,9 +25,9 @@ impl<'a> PeepholeOptimizations {
     #[expect(clippy::float_cmp)]
     pub fn fold_unary_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::UnaryExpression(e) = expr else { return };
-        match e.operator {
+        match ctx.rows.read(e).operator {
             // Do not fold `void 0` back to `undefined`.
-            UnaryOperator::Void if e.argument.is_number_0() => {}
+            UnaryOperator::Void if ctx.rows.read(e).argument.is_number_0() => {}
             // Do not fold `true` and `false` back to `!0` and `!1`
             UnaryOperator::LogicalNot if matches!(&e.argument, Expression::NumericLiteral(lit) if lit.value == 0.0 || lit.value == 1.0) =>
                 {}
@@ -114,7 +114,7 @@ impl<'a> PeepholeOptimizations {
 
     pub fn fold_call_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(e) = expr else { return };
-        if !ctx.is_global_expr("Number", &e.callee) {
+        if !ctx.is_global_expr("Number", &ctx.rows.read(e).callee) {
             return;
         }
         if e.arguments.len() != 1 {

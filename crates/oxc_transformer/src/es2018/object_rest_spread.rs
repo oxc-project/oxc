@@ -130,7 +130,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for ObjectRestSpread<'a> {
         arrow: &mut ArrowFunctionExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let Some(index) = Self::first_rest_parameter(&arrow.params) else { return };
+        let Some(index) = Self::first_rest_parameter(ctx.row_context().read(&arrow.params)) else {
+            return;
+        };
         let scope_id = arrow.scope_id();
         let body = arrow_function_body_as_function_body_mut(&mut arrow.body, ctx);
         Self::transform_parameters(&mut arrow.params, body, scope_id, index, ctx);
@@ -139,7 +141,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for ObjectRestSpread<'a> {
     // `function foo({...x}) {}`.
     #[inline]
     fn enter_function(&mut self, func: &mut Function<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Some(index) = Self::first_rest_parameter(&func.params) else { return };
+        let Some(index) = Self::first_rest_parameter(ctx.row_context().read(&func.params)) else {
+            return;
+        };
         let scope_id = func.scope_id();
         if let Some(body) = &mut func.body {
             Self::transform_parameters(&mut func.params, body, scope_id, index, ctx);
@@ -209,7 +213,7 @@ impl<'a> ObjectRestSpread<'a> {
     ) {
         let Expression::AssignmentExpression(assign_expr) = expr else { unreachable!() };
         // Allow `{...x} = {}` and `[{...x}] = []`.
-        if !Self::has_nested_target_rest(&assign_expr.left) {
+        if !Self::has_nested_target_rest(&ctx.row_context().read(assign_expr).left) {
             return;
         }
 
@@ -555,7 +559,7 @@ impl<'a> ObjectRestSpread<'a> {
     ) {
         let Expression::ObjectExpression(obj_expr) = expr else { unreachable!() };
 
-        if obj_expr.properties.iter().all(|prop| !prop.is_spread()) {
+        if ctx.row_context().read(obj_expr).properties.iter().all(|prop| !prop.is_spread()) {
             return;
         }
 
