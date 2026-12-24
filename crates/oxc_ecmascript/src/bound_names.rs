@@ -26,7 +26,7 @@ impl<'a> BoundNames<'a> for BindingPattern<'a> {
             BindingPattern::ArrayPattern(array) => rows.read(array).bound_names_in(rows, f),
             BindingPattern::ObjectPattern(object) => rows.read(object).bound_names_in(rows, f),
             BindingPattern::AssignmentPattern(assignment) => {
-                rows.read(assignment).bound_names_in(rows, f)
+                rows.read(assignment).bound_names_in(rows, f);
             }
         }
     }

@@ -978,7 +978,7 @@ impl<'a> PeepholeOptimizations {
             }
 
             let consequent_tail = match &ctx.rows.read(&if_stmt).consequent {
-                Statement::BlockStatement(block) => ctx.rows.read(&block).body.last(),
+                Statement::BlockStatement(block) => ctx.rows.read(block).body.last(),
                 stmt => Some(stmt),
             };
             let can_merge_with_alternate = consequent_tail

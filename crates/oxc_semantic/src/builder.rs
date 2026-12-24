@@ -2508,7 +2508,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
                 self.visit_function(self.rows.read(it), flags);
             }
             ExportDefaultDeclarationKind::ClassDeclaration(it) => {
-                self.visit_class(self.rows.read(it))
+                self.visit_class(self.rows.read(it));
             }
             ExportDefaultDeclarationKind::TSInterfaceDeclaration(it) => {
                 self.visit_ts_interface_declaration(self.rows.read(it));

@@ -3129,7 +3129,7 @@ impl Gen for JSXMemberExpressionObject<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         match self {
             Self::IdentifierReference(ident) => {
-                p.print_jsx_identifier_reference(p.rows.read(ident))
+                p.print_jsx_identifier_reference(p.rows.read(ident));
             }
             Self::MemberExpression(member_expr) => member_expr.print(p, ctx),
             Self::ThisExpression(expr) => expr.print(p, ctx),
@@ -3153,7 +3153,7 @@ impl Gen for JSXElementName<'_> {
         match self {
             Self::Identifier(identifier) => identifier.print(p, ctx),
             Self::IdentifierReference(identifier) => {
-                p.print_jsx_identifier_reference(p.rows.read(identifier))
+                p.print_jsx_identifier_reference(p.rows.read(identifier));
             }
             Self::NamespacedName(namespaced_name) => namespaced_name.print(p, ctx),
             Self::MemberExpression(member_expr) => member_expr.print(p, ctx),
