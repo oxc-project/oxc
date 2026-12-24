@@ -662,21 +662,21 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         name
     }
 
-    pub(crate) fn new_iife_assignment(
+    pub(crate) fn new_local_assignment(
         &mut self,
-        id: &BindingIdentifier<'a>,
+        span: Span,
         name: Ident<'a>,
+        symbol_id: SymbolId,
         value: Expression<'a>,
     ) -> Expression<'a> {
-        let symbol_id = id.symbol_id();
         let reference_id = self.create_reference(name, Some(symbol_id), ReferenceFlags::Write);
         let target = AssignmentTarget::new_assignment_target_identifier_with_reference_id(
-            id.span,
+            span,
             name,
             reference_id,
             self,
         );
-        self.new_assignment_expression(id.span, AssignmentOperator::Assign, target, value)
+        self.new_assignment_expression(span, AssignmentOperator::Assign, target, value)
     }
 
     #[cfg_attr(debug_assertions, track_caller)]
