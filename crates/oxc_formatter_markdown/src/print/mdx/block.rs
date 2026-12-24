@@ -23,7 +23,8 @@ use super::{
     tag::{name, one_line_tag, prints_as_written, write_tag},
 };
 
-/// Whether there is a blank line between the two, if either is MDX's.
+/// Whether there is a blank line between the two, where Markdown's rule is not the one:
+/// elements, expressions and the paragraphs next to them can stay on adjacent lines.
 /// `adjacent`: there is none in the source.
 pub fn double_gap(
     previous: &Block<'_>,
@@ -41,7 +42,10 @@ pub fn double_gap(
     }
     // A loose item needs a blank line between its children to stay loose
     let is_loose_item = matches!(parent, Parent::ListItem { loose: true, .. });
-    (adjacent && (is_jsx(previous) || is_jsx(node)) && !is_loose_item).then_some(false)
+    let is_paragraph = |block| matches!(block, &Block::Paragraph(_));
+    let stays = is_jsx(previous) && (is_jsx(node) || is_paragraph(node))
+        || is_paragraph(previous) && is_jsx(node);
+    (adjacent && stays && !is_loose_item).then_some(false)
 }
 
 /// A container whose last paragraph takes the next line, unless that is a block start on its own.

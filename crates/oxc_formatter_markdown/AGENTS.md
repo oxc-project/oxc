@@ -82,7 +82,8 @@ Where only the grammar differs (no indented code, other line starts), the printe
 - Tags are printed from the AST; JavaScript (expressions, ESM) is as written
 - JSX is no container to the parser: an element's children are indented, but never `mark_as_root`.
   They are not indented when one has to stay in the container's column (`needs_container_column`)
-- Siblings with an element or an expression keep having no blank line, one or more become one
+- Between elements, expressions and the paragraphs next to them, no blank line stays none, one or more become one.
+  Any other block next to them is separated as in `.md`: a blank line, but none after an ignore comment or in a tight list item
 - An expression, or a tag with a value, over several lines is as written, and so are the lines of the paragraph it is in.
   Its lines move with the first one, but for those that start inside a string or a template literal (`mdx/raw.rs`)
 - There is no indented code: where Markdown keeps a block-start-looking line with 4 spaces, MDX needs a `\`
