@@ -183,7 +183,9 @@ impl<'a> PeepholeOptimizations {
             || symbols.references(source).has_writes()
             || !scoping.symbol_redeclarations(source).is_empty()
             || (!ctx.current_scope_flags().is_strict_mode()
-                && Self::has_sloppy_alias_hazard(source, alias, ctx))
+                && (symbols.is_implicitly_observable(source)
+                    || Self::has_sloppy_alias_hazard(source, ctx)
+                    || Self::has_sloppy_alias_hazard(alias, ctx)))
             || !Self::is_initialized_local(source, ctx)
         {
             return None;
@@ -204,24 +206,18 @@ impl<'a> PeepholeOptimizations {
         Some(InitializedValue::LocalAlias(ident.name, source))
     }
 
-    fn has_sloppy_alias_hazard(source: SymbolId, alias: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn has_sloppy_alias_hazard(symbol: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
-        if ctx.state.symbols.is_implicitly_observable(source) {
-            return true;
-        }
-        let frame = ctx.state.body_frames.last();
-        [source, alias].into_iter().any(|symbol| {
-            let name = scoping.symbol_ident(symbol);
-            frame.annex_b_functions.contains(&name)
-                || match name.as_str() {
-                    "eval" | "arguments" => true,
-                    // CommonJS wrapper parameters can be written through mapped arguments.
-                    "exports" | "require" | "module" | "__filename" | "__dirname" => {
-                        scoping.symbol_scope_id(symbol) == scoping.root_scope_id()
-                    }
-                    name => is_reserved_keyword(name),
+        let name = scoping.symbol_ident(symbol);
+        ctx.state.body_frames.last().annex_b_functions.contains(&name)
+            || match name.as_str() {
+                "eval" | "arguments" => true,
+                // CommonJS wrapper parameters can be written through mapped arguments.
+                "exports" | "require" | "module" | "__filename" | "__dirname" => {
+                    scoping.symbol_scope_id(symbol) == scoping.root_scope_id()
                 }
-        })
+                name => is_reserved_keyword(name),
+            }
     }
 
     fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
