@@ -919,12 +919,10 @@ impl<'a> Printer<'a> {
         invalid_end_tag(TagKind::Entry, stack.top_kind())
     }
 
-    /// Prints `indention` (prefix chain, indent levels, align spaces) and adds its width to the current line.
-    #[inline]
-    fn print_indention(&mut self, indention: Indention) {
-        if indention.is_empty() {
-            return;
-        }
+    /// Prints the pending indention (prefix chain, indent levels, align spaces) and adds its width to the current line.
+    #[inline(never)]
+    fn flush_pending_indention(&mut self) {
+        let indention = std::mem::take(&mut self.state.pending_indent);
         self.state.line_width +=
             indention.width(&self.state.prefix_nodes, self.options.indent_width());
         if indention.prefix.is_some() {
@@ -1045,10 +1043,12 @@ impl<'a> Printer<'a> {
     }
 
     /// Materializes the pending indention and pending space before printing visible content.
-    #[inline]
+    // Inlined up to the check: most texts continue a line, with no indention pending
+    #[inline(always)]
     fn flush_pending_indention_and_space(&mut self) {
-        let pending_indent = std::mem::take(&mut self.state.pending_indent);
-        self.print_indention(pending_indent);
+        if !self.state.pending_indent.is_empty() {
+            self.flush_pending_indention();
+        }
 
         if self.state.pending_space {
             // SAFETY: `' '` is an valid ASCII character
