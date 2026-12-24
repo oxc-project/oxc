@@ -413,17 +413,9 @@ fn check_longform_properties<'a>(
         return;
     };
 
-    if ctx.comments().iter().any(|comment| {
-        if !property.span.contains_inclusive(comment.span) {
-            return false;
-        }
-        comment.is_jsdoc() && ctx.source_range(comment.span).contains("@type")
-    }) {
-        return;
-    }
-
     if let Some(property_name) = property.key.name().and_then(StaticPropertyName::into_cow_str)
         && property_name == value_identifier.name
+        && !has_type_annotation_comment(ctx, property.span)
     {
         ctx.diagnostic_with_fix(expected_property_shorthand(property.span), |fixer| {
             if ctx.semantic().has_comments_between(property.span) {
@@ -432,6 +424,11 @@ fn check_longform_properties<'a>(
             fixer.replace(property.span, property_name.to_string())
         });
     }
+}
+
+fn has_type_annotation_comment(ctx: &LintContext<'_>, span: Span) -> bool {
+    ctx.comments_range(span.start..span.end)
+        .any(|comment| comment.is_jsdoc() && ctx.source_range(comment.span).contains("@type"))
 }
 
 fn check_consistency<'a>(
@@ -1022,6 +1019,7 @@ fn test() {
                 { "avoidExplicitReturnArrows": true }
             ])),
         ),
+        ("/** @type {A} */ const a = 1; ({ x: /** @type {number} */ (x) });", None),
     ];
 
     let fail = vec![
@@ -1470,6 +1468,9 @@ fn test() {
                */ (val) })",
             None,
         ),
+        ("({ x: x /* @type */ })", None),
+        ("({ x: x }) /** @type {number} */", None),
+        ("/** @type {A} */ ({ y: /** @type {B} */ (z), x: x })", None),
     ];
 
     let fix = vec![
