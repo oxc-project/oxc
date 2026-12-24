@@ -166,14 +166,14 @@ fn write_object_key<'a>(key: &PropertyKey<'a>, f: &mut JsonFormatter<'_, 'a>) {
 /// `` `foo` `` → `"foo"` via `JSON.stringify(cooked)`
 fn write_template<'a>(template: &TemplateLiteral<'a>, f: &mut JsonFormatter<'_, 'a>) {
     if !template.expressions.is_empty() || template.quasis.len() != 1 {
-        write!(f, FormatInvalidJson(template.span));
+        write!(f, FormatInvalidJson(*template.span));
         return;
     }
     let quasi = &template.quasis[0];
     // `cooked` is `None` for invalid escape sequences
     // (only possible in tagged templates, but stay defensive here).
     let Some(cooked) = &quasi.value.cooked else {
-        write!(f, FormatInvalidJson(template.span));
+        write!(f, FormatInvalidJson(*template.span));
         return;
     };
     let body = json_stringify_escape(*cooked);
