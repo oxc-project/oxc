@@ -405,9 +405,19 @@ function printArguments(
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);
 
-    // `printExpression` prints a spread too
     const arg = args[i];
-    let inner = arg.type === "SpreadElement" ? arg.argument : arg;
+    const type = arg.type;
+    // Neither form needs the destructuring check. The `(` or `, ` already separates identifiers.
+    if (type === "Identifier") {
+      writeWithMapNamed(state, arg.name, arg.start, arg.end, arg);
+      continue;
+    }
+    if (type === "Literal") {
+      printLiteral(arg, state, PREC_COMMA, CTX_NONE);
+      continue;
+    }
+
+    let inner = type === "SpreadElement" ? arg.argument : arg;
     while (true) {
       if (inner.type === "ParenthesizedExpression") inner = inner.expression;
       else if (inner.type === "YieldExpression" && inner.argument) inner = inner.argument;
