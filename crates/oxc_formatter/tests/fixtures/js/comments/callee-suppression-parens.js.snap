@@ -39,10 +39,10 @@ class A {
   f /* prettier-ignore */( a,b ) {}
 }
 new A
-// c
-(/* d */);
+  // c
+  (/* d */);
 new A // c
-();
+  ();
 
 -------------------
 { printWidth: 100 }
@@ -62,9 +62,9 @@ class A {
   f /* prettier-ignore */( a,b ) {}
 }
 new A
-// c
-(/* d */);
+  // c
+  (/* d */);
 new A // c
-();
+  ();
 
 ===================== End =====================

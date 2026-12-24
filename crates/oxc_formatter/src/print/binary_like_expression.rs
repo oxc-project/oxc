@@ -13,8 +13,11 @@ use crate::{
         unary_argument_takes_comment_parens,
     },
     utils::{
-        expression::expression_comments_start,
-        format_node_without_trailing_comments::write_right_edge, typecast::is_cast_target,
+        expression::{expression_comments_start, outer_comments_end, paren_block_start},
+        format_node_without_trailing_comments::{
+            format_content_hiding_comments_after, write_right_edge,
+        },
+        typecast::is_cast_target,
     },
 };
 
@@ -261,7 +264,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLikeExpression<'a, '_> {
             }
         };
 
-        if is_inside_parenthesis {
+        // The block of its parens indents it already (`write_in_kept_parens`)
+        let node = match self {
+            Self::LogicalExpression(logical) => AstNodes::LogicalExpression(logical),
+            Self::BinaryExpression(binary) => AstNodes::BinaryExpression(binary),
+        };
+        let is_block = paren_block_start(&node, f).is_some();
+
+        if is_inside_parenthesis && !is_block {
             return write!(
                 f,
                 [group(&soft_block_indent(&format_once(|f| {
@@ -273,7 +283,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLikeExpression<'a, '_> {
         }
 
         // Check if we can take another early-exit path before building the Vec
-        let should_not_indent = self.should_not_indent_if_parent_indents(self.parent(), f);
+        let should_not_indent =
+            is_block || self.should_not_indent_if_parent_indents(self.parent(), f);
 
         // Optimize: if should_not_indent is true, we can skip building the Vec entirely
         if should_not_indent {
@@ -386,6 +397,22 @@ enum BinaryLeftOrRightSide<'a, 'b> {
     },
 }
 
+/// Writes `content`, the left operand of `binary` or the comments behind it,
+/// without the comments inside parens the right operand keeps (`a || (// c` + break + `(b) => b)`), which stay there.
+fn write_left_operand<'a>(
+    binary: &BinaryLikeExpression<'a, '_>,
+    content: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let right = binary.right();
+    if f.comments().has_comment_before(right.span().start) {
+        let end = outer_comments_end(&right, f);
+        format_content_hiding_comments_after(content, end, f);
+    } else {
+        write!(f, content);
+    }
+}
+
 /// Formats a flattened logical expression directly without allocating a Vec.
 /// This is used for nested logical expressions with the same operator to avoid
 /// the overhead of building a Vec just to immediately iterate over it.
@@ -402,7 +429,7 @@ fn format_flattened_logical_expression<'a>(
     }
 
     // Format the left terminal
-    write!(f, [group(&current.left())]);
+    write_left_operand(&current, &group(&current.left()), f);
 
     // Format the right sides with operator, from the innermost one back up `depth` levels to `binary`
     BinaryLeftOrRightSide::Right { parent: current, inside_condition }.fmt(f);
@@ -419,7 +446,7 @@ fn format_flattened_logical_expression<'a>(
 impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         match self {
-            Self::Left { parent } => write!(f, group(&parent.left())),
+            Self::Left { parent } => write_left_operand(parent, &group(&parent.left()), f),
             Self::Right {
                 parent: binary_like_expression,
                 inside_condition: inside_parenthesis,
@@ -471,7 +498,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                         // A type cast keeps its parens: `a && /** @type {T} */ (b && c)`
                         && !is_cast_target(right_logical.span(), f)
                     {
-                        format_operator_and_break(operator.into(), right_logical.left().inner(), f);
+                        format_operator_and_break(operator.into(), &right_logical.left(), f);
 
                         // If the left side of the right logical expression is still a logical expression with the same operator,
                         // we need to recursively format it inline.
@@ -523,11 +550,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                             return write!(f, soft_line_indent_or_space(&format_right));
                         }
                     } else {
-                        format_operator_and_break(
-                            binary_like_expression.operator(),
-                            right.inner(),
-                            f,
-                        );
+                        format_operator_and_break(binary_like_expression.operator(), &right, f);
                         // A line comment behind the left side ends the operator's line: the break above has to break
                         // ```js
                         // a = b + // c
@@ -558,12 +581,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                         || same_kind(right_ast_nodes)
                         || (*inside_parenthesis && logical_operator.is_some()));
 
-                match left_kind {
+                match &left_kind {
                     AstNodeKind::LogicalExpression(logical) => {
-                        logical.format_trailing_comments(f);
+                        let comments = format_with(|f| logical.format_trailing_comments(f));
+                        write_left_operand(&binary_like_expression, &comments, f);
                     }
                     AstNodeKind::BinaryExpression(binary) => {
-                        binary.format_trailing_comments(f);
+                        let comments = format_with(|f| binary.format_trailing_comments(f));
+                        write_left_operand(&binary_like_expression, &comments, f);
                     }
                     _ => {}
                 }
@@ -636,10 +661,10 @@ fn split_into_left_and_right_sides<'a, 'b>(
 /// If `operatorPosition: start`, `<soft break><operator><space>`: with the operand's leading own-line comments hoisted above the operator.
 /// NOTE: Prettier additionally emits a stray second space before the previous operand's flushed trailing line comment
 /// (`prev  // comment`), but we don't.
-fn format_operator_and_break(
+fn format_operator_and_break<'a>(
     operator: BinaryLikeOperator,
-    operand: &Expression<'_>,
-    f: &mut JsFormatter<'_, '_>,
+    operand: &AstNode<'_, 'a, Expression<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
 ) {
     if f.options().operator_position.is_end() {
         write!(f, [space(), operator, soft_line_break_or_space()]);

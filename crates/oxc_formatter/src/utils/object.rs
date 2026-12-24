@@ -9,7 +9,7 @@ use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{JsFormatContext, JsFormatter, JsFormatterExt as _, TailwindContextEntry},
     utils::{
-        expression::{left_edge_leaf_start, write_delimited},
+        expression::{left_edge_leaf_start, write_computed_key},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         statement_body::{FormatBeforeOpener, write_comments_before_opener},
         string::{FormatLiteralStringToken, StringLiteralParentKind},
@@ -65,6 +65,12 @@ pub fn format_property_key<'a>(
     write_comments_before_opener(key_end, opener, f);
 }
 
+/// The end of `key`, past the `]` of a computed one, which its span leaves out.
+pub fn property_key_end(key: &PropertyKey<'_>, f: &JsFormatter<'_, '_>) -> u32 {
+    let end = key.span().end;
+    if key.is_computed() { f.comments().position_after_character(end, b']') } else { end }
+}
+
 /// `name` is `key` as written when it is no string.
 fn write_property_key<'a>(
     key: &AstNode<'_, 'a, PropertyKey<'a>>,
@@ -72,12 +78,10 @@ fn write_property_key<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     if key.is_computed() {
-        write_delimited(
-            "[",
+        write_computed_key(
             |f| left_edge_leaf_start(&key.as_kind().as_ast_nodes(), f),
             key.span().end,
             name,
-            "]",
             f,
         );
         return;

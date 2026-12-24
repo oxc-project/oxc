@@ -36,14 +36,17 @@ use crate::{
         JsFormatter,
         comments::{Comments, gap_segments},
         prelude::*,
-        trivia::{FormatLeadingComments, format_leading_comments, format_trailing_comments},
+        trivia::{
+            FormatCommentBeforeContent, FormatLeadingComments, format_leading_comments,
+            format_trailing_comments,
+        },
     },
     parentheses::NeedsParentheses,
     print::write_comments_before_closing_paren,
     utils::{
         expression::{
-            LeftSide, function_paren_block_start, left_edge_comments_start,
-            own_kept_paren_comment_start,
+            LeftSide, left_edge_comments_start, left_edge_leaf_start, own_kept_paren_comment_start,
+            paren_block_start,
         },
         format_node_without_trailing_comments::format_content_without_comments_after,
         suppressed::FormatSuppressedNode,
@@ -344,8 +347,11 @@ pub fn format_node_leading_comments_and_open_paren<'a>(
     binding_comment: BindingComment,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    // The function's `write` prints the ones inside, in the block
-    if needs_parentheses && let Some(start) = function_paren_block_start(node, f) {
+    // `write_in_kept_parens` prints the ones inside, in the block
+    if needs_parentheses
+        && binding_comment != BindingComment::Outside
+        && let Some(start) = paren_block_start(node, f)
+    {
         let comments = f.context().comments().comments_before(start);
         write!(f, [FormatLeadingComments::Comments(comments), "("]);
         return;
@@ -365,6 +371,31 @@ pub fn format_node_leading_comments_and_open_paren<'a>(
         Some(node.parent()),
         f,
     );
+    // A type cast comment in dropped parens at the left edge joins the child too.
+    // A pure annotation may be inside parens the child keeps
+    if needs_parentheses
+        && binding_comment == BindingComment::LeftToChild
+        && f.comments().has_comment_before(node.span().end)
+    {
+        let leaf_start = left_edge_leaf_start(node, f);
+        let comments = f.context().comments().comments_before(leaf_start);
+        if comments.first().is_some_and(|first| f.comments().is_type_cast_comment(first)) {
+            write_joined_binding_comments(comments, f);
+        }
+    }
+}
+
+/// Writes `comments`, starting with one binding to what follows it, on the line of what follows: right behind a printed `(`.
+/// Returns whether it did: only when a break behind one of these block comments would be kept otherwise.
+fn write_joined_binding_comments(comments: &[Comment], f: &mut JsFormatter<'_, '_>) -> bool {
+    let joins =
+        comments.iter().all(Comment::is_block) && comments.iter().any(Comment::followed_by_newline);
+    if joins {
+        for comment in comments {
+            write!(f, [FormatCommentBeforeContent::new(comment), space()]);
+        }
+    }
+    joins
 }
 
 /// Prints a node's leading comments and the formatter-added `(` in the correct order.
@@ -392,13 +423,13 @@ pub fn format_node_leading_comments_and_open_paren<'a>(
 ///
 /// So is any other comment binding to what follows it (`Comments::is_binding_comment`):
 /// outside, it would apply to the whole of the parentheses.
-pub fn format_leading_comments_and_open_paren(
+pub fn format_leading_comments_and_open_paren<'a>(
     span: Span,
     leading_comments_start: u32,
     needs_parentheses: bool,
     binding_comment: BindingComment,
-    parent: Option<&AstNodes<'_, '_>>,
-    f: &mut JsFormatter<'_, '_>,
+    parent: Option<&AstNodes<'_, 'a>>,
+    f: &mut JsFormatter<'_, 'a>,
 ) {
     let leading_span = Span::new(leading_comments_start, span.end);
     if needs_parentheses {
@@ -411,18 +442,26 @@ pub fn format_leading_comments_and_open_paren(
                 [
                     FormatLeadingComments::Comments(rest),
                     "(",
-                    FormatLeadingComments::Comments(std::slice::from_ref(cast_comment))
+                    FormatCommentBeforeContent::new(cast_comment),
+                    space()
                 ]
             );
         } else if binding_comment != BindingComment::Outside
-            && let Some((rest, comment)) =
+            && let Some((rest, comments)) =
                 f.context().comments().split_binding_comment_before(span.start)
             && !(binding_comment == BindingComment::InsideUnlessPure
-                && comment.iter().any(Comments::is_pure_comment))
+                && comments.iter().any(Comments::is_pure_comment)
+                // In its own source pair it is not for the call
+                && f.comments().split_comments_at_own_paren(span).is_none())
         {
+            // So are all of those in its own source pair
+            let own = f.context().comments().split_comments_at_own_paren(span);
+            let (rest, comments) = own.unwrap_or((rest, comments));
             write!(f, [FormatLeadingComments::Comments(rest), "("]);
-            if binding_comment != BindingComment::LeftToChild {
-                write!(f, FormatLeadingComments::Comments(comment));
+            if !write_joined_binding_comments(comments, f)
+                && binding_comment != BindingComment::LeftToChild
+            {
+                write!(f, FormatLeadingComments::Comments(comments));
             }
         } else if binding_comment != BindingComment::Outside
             && let Some(parent) = parent
@@ -444,6 +483,11 @@ pub fn format_leading_comments_and_open_paren(
 /// A block comment on the line of the code after it (`(` + break + `/* c */ a || b)` too, as broken parens print it).
 pub fn is_inline_block(comment: &Comment) -> bool {
     comment.is_block() && !comment.followed_by_newline()
+}
+
+/// A comment that does not stay between two tokens on a line: a line one, or one starting its line.
+pub fn breaks_line(comment: &Comment) -> bool {
+    comment.is_line() || comment.preceded_by_newline()
 }
 
 /// Variant of [`format_leading_comments_and_open_paren`] for nodes

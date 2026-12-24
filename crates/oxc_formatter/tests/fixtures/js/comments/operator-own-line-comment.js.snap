@@ -3,7 +3,7 @@ source: crates/oxc_formatter/tests/fixtures/mod.rs
 ---
 ==================== Input ====================
 // DIVERGENCES.md#operator-own-line-comment
-// A block comment alone on its line keeps both breaks behind an operator
+// A block comment alone on its line keeps its break behind an operator, both behind a keyword
 x = capture ? 1 :
 /* c */
 0;
@@ -23,16 +23,14 @@ schema;
 { printWidth: 80 }
 ------------------
 // DIVERGENCES.md#operator-own-line-comment
-// A block comment alone on its line keeps both breaks behind an operator
+// A block comment alone on its line keeps its break behind an operator, both behind a keyword
 x = capture
   ? 1
-  :
-    /* c */
+  : /* c */
     0;
 x = ok
   ? 1
-  :
-    /* eslint-disable-next-line no-undef */
+  : /* eslint-disable-next-line no-undef */
     missing;
 x = [
   /* c */
@@ -47,16 +45,14 @@ const { if: ifValue, then: thenValue, else: elseValue } =
 { printWidth: 100 }
 -------------------
 // DIVERGENCES.md#operator-own-line-comment
-// A block comment alone on its line keeps both breaks behind an operator
+// A block comment alone on its line keeps its break behind an operator, both behind a keyword
 x = capture
   ? 1
-  :
-    /* c */
+  : /* c */
     0;
 x = ok
   ? 1
-  :
-    /* eslint-disable-next-line no-undef */
+  : /* eslint-disable-next-line no-undef */
     missing;
 x = [
   /* c */

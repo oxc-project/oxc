@@ -16,7 +16,7 @@ var ws = _ws || (dense ? ([]/*:any*/) : ({}/*:any*/));
 foo(x || a && b /* c */);
 foo(x || (a && b /* c */));
 
-// A line comment rides past the kept `)`: the outermost node ending at that run prints it,
+// A line comment stays inside the kept pair too, in a block,
 // so the same group breaks on every pass
 x = (a & (b | c // c
 )) !== 1;

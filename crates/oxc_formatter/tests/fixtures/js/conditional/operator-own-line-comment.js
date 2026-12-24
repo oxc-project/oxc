@@ -30,3 +30,55 @@ x = a ? b :
 d;
 x = a ? b : // c
 d;
+x = a ?
+// c
+b : d;
+x = a ?
+/* c */
+b : d;
+x = a
+  ? /* c */
+    b
+  : d;
+x = a ? /* c */
+b : d;
+x = a // on the test's line
+// c
+? b : d;
+x = a ?
+/* @__PURE__ */
+b() : d;
+x = a ? (
+/* @__PURE__ */
+b() || c).d : e;
+x = a
+/* prettier-ignore */
+? b  +  c : d;
+
+// One that would bind to the branch from behind the operator stays before it
+x = flag
+/* @__PURE__ */
+? effect() : other();
+x = a
+? b
+/** @type {T} */
+: (c, d);
+// Behind it, it joins what it binds to, inside the parens added to the branch
+x = a ?
+/* @__PURE__ */
+b() ?? c : d;
+x = a ? (
+/* @__PURE__ */
+b()) : c;
+x = a ?
+/* @__PURE__ */
+/* eslint-disable-next-line */
+b() : c;
+
+// Behind the parens the test or the branch keeps
+x = (// c
+a, b) // d
+? c : d;
+x = a ? (// c
+b, c) // d
+: d;

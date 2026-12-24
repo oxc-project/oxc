@@ -2,7 +2,7 @@
 source: crates/oxc_formatter/tests/fixtures/mod.rs
 ---
 ==================== Input ====================
-// A line comment prints before the guard, where a second pass finds it. A block comment stays inside the parens
+// A comment stays inside the parens, behind the guard
 a;
 ((/* c */ a) || b).c;
 a;
@@ -22,12 +22,14 @@ a;
 ------------------------------
 { printWidth: 80, semi: true }
 ------------------------------
-// A line comment prints before the guard, where a second pass finds it. A block comment stays inside the parens
+// A comment stays inside the parens, behind the guard
 a;
 (/* c */ a || b).c;
 a;
-// c
-(a || b).c;
+(
+  // c
+  a || b
+).c;
 a;
 (/* @__PURE__ */ a() || b).c;
 a;
@@ -41,12 +43,14 @@ a;
 -------------------------------
 { printWidth: 100, semi: true }
 -------------------------------
-// A line comment prints before the guard, where a second pass finds it. A block comment stays inside the parens
+// A comment stays inside the parens, behind the guard
 a;
 (/* c */ a || b).c;
 a;
-// c
-(a || b).c;
+(
+  // c
+  a || b
+).c;
 a;
 (/* @__PURE__ */ a() || b).c;
 a;
@@ -60,12 +64,14 @@ a;
 -------------------------------
 { printWidth: 80, semi: false }
 -------------------------------
-// A line comment prints before the guard, where a second pass finds it. A block comment stays inside the parens
+// A comment stays inside the parens, behind the guard
 a
 ;(/* c */ a || b).c
 a
-// c
-;(a || b).c
+;(
+  // c
+  a || b
+).c
 a
 ;(/* @__PURE__ */ a() || b).c
 a
@@ -79,12 +85,14 @@ a
 --------------------------------
 { printWidth: 100, semi: false }
 --------------------------------
-// A line comment prints before the guard, where a second pass finds it. A block comment stays inside the parens
+// A comment stays inside the parens, behind the guard
 a
 ;(/* c */ a || b).c
 a
-// c
-;(a || b).c
+;(
+  // c
+  a || b
+).c
 a
 ;(/* @__PURE__ */ a() || b).c
 a

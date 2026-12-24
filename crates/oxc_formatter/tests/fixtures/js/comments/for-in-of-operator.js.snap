@@ -71,8 +71,10 @@ for (const a // c
 for (const a of // c
   [1]) {
 }
-for (const a of // c
-  (b || c).d) {
+for (const a of (
+  // c
+  b || c
+).d) {
 }
 for (a of // prettier-ignore
   b(1,2)) {
@@ -129,8 +131,10 @@ for (const a // c
 for (const a of // c
   [1]) {
 }
-for (const a of // c
-  (b || c).d) {
+for (const a of (
+  // c
+  b || c
+).d) {
 }
 for (a of // prettier-ignore
   b(1,2)) {

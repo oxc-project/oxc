@@ -55,7 +55,7 @@ x = (// c
 function () {}).call(1);
 // Block comments on the function's lines
 (/* c */ function () {} /* d */)();
-// For the call, not the function
+// Not for the call: outside the parens a bundler would drop it
 x = (/* @__PURE__ */
 function () {})();
 // No parens of the function's own are kept

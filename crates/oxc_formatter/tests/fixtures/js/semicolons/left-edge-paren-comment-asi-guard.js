@@ -1,4 +1,4 @@
-// A line comment prints before the guard, where a second pass finds it. A block comment stays inside the parens
+// A comment stays inside the parens, behind the guard
 a;
 ((/* c */ a) || b).c;
 a;

@@ -51,3 +51,9 @@ const { a = /** @type {T} */ (// c
 b) } = c;
 class A extends /** @type {T} */ (a /* c */) {}
 class A extends /** @type {T} */ ((a || b /* c */) /* d */) /* e */ {}
+
+// Where the operand breaks, it still joins it
+x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && /* @__PURE__ */
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb();
+x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa || /* c */ /* @__PURE__ */
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb();

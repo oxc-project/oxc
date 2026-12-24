@@ -108,31 +108,44 @@ new (/* @__PURE__ */ a())();
 // A comment in the dropped parens at an expression's left edge leads the outermost node starting there
 x = ((/* c */ a ? b : c) && d) || e;
 x =
+  ((
+    // c
+    a ? b : c
+  ) &&
+    d) ||
+  e;
+x = (
   // c
-  ((a ? b : c) && d) || e;
-x =
-  // c
-  (a || b).c;
+  a || b
+).c;
 x = foo((/* c */ a || b).c + 1, d);
 function f() {
   return (
-    // c
-    ((a ? b : c) && d) || e
+    ((
+      // c
+      a ? b : c
+    ) &&
+      d) ||
+    e
   );
 }
 x = `${
-  // c
-  (a || b).c
+  (
+    // c
+    a || b
+  ).c
 }`;
 x = [
-  /* c */
-  ...(a || b).c,
+  ...(
+    /* c */
+    a || b
+  ).c,
 ];
 x = !(/* c */ a.b);
 x = !(
   // c
-  (a || b).c
-);
+  a || b
+).c;
 x = +(/* @__PURE__ */ /re/.exec(ua) || [0, 0])[1];
 
 // One binding to what follows it (a pure annotation, a cast, a suppression) stays inside the parens
@@ -164,21 +177,25 @@ function g() {
 function i(
   a = (/* c */ b || c).d,
   {
-    e = // c
-      (b || c).d,
+    e = (
+      // c
+      b || c
+    ).d,
   } = {},
-  g =
+  g = (
     // c
-    (b || c).d,
+    b || c
+  ).d,
 ) {}
 class A extends (/* c */ a || b).c {}
-class B
-  extends // c
-  (a || b)() {}
-class C
-  extends
+class B extends (
+  // c
+  a || b
+)() {}
+class C extends (
   /* c */
-  (a || b)() {}
+  a || b
+)() {}
 x = (
   <A {...(/* c */ a || b).c} d={(/* c */ a || b).c()}>
     {
@@ -189,13 +206,12 @@ x = (
   </A>
 );
 x = <A {.../* @__PURE__ */ a().b} {.../** @type {T} */ (c)} />;
-x =
-  (
-    // prettier-ignore
-    a   +   b
-  ).c;
+x = (
+  // prettier-ignore
+  a   +   b
+).c;
 x = (/* @__PURE__ */ /* c */ a() || b)();
-x = /* c */ (/* @__PURE__ */ a() || b)();
+x = (/* c */ /* @__PURE__ */ a() || b)();
 
 // A suppressed node on the way prints verbatim, with the comment
 x = (/* c */ a).b // prettier-ignore
@@ -210,9 +226,10 @@ require(
   a.b,
   other,
 );
-for (a in
+for (a in (
   // c
-  (b || c).d) {
+  b || c
+).d) {
 }
 // One binding to the start of the argument joins it in the added parens
 function g() {
@@ -253,31 +270,44 @@ new (/* @__PURE__ */ a())();
 // A comment in the dropped parens at an expression's left edge leads the outermost node starting there
 x = ((/* c */ a ? b : c) && d) || e;
 x =
+  ((
+    // c
+    a ? b : c
+  ) &&
+    d) ||
+  e;
+x = (
   // c
-  ((a ? b : c) && d) || e;
-x =
-  // c
-  (a || b).c;
+  a || b
+).c;
 x = foo((/* c */ a || b).c + 1, d);
 function f() {
   return (
-    // c
-    ((a ? b : c) && d) || e
+    ((
+      // c
+      a ? b : c
+    ) &&
+      d) ||
+    e
   );
 }
 x = `${
-  // c
-  (a || b).c
+  (
+    // c
+    a || b
+  ).c
 }`;
 x = [
-  /* c */
-  ...(a || b).c,
+  ...(
+    /* c */
+    a || b
+  ).c,
 ];
 x = !(/* c */ a.b);
 x = !(
   // c
-  (a || b).c
-);
+  a || b
+).c;
 x = +(/* @__PURE__ */ /re/.exec(ua) || [0, 0])[1];
 
 // One binding to what follows it (a pure annotation, a cast, a suppression) stays inside the parens
@@ -309,21 +339,25 @@ function g() {
 function i(
   a = (/* c */ b || c).d,
   {
-    e = // c
-      (b || c).d,
+    e = (
+      // c
+      b || c
+    ).d,
   } = {},
-  g =
+  g = (
     // c
-    (b || c).d,
+    b || c
+  ).d,
 ) {}
 class A extends (/* c */ a || b).c {}
-class B
-  extends // c
-  (a || b)() {}
-class C
-  extends
+class B extends (
+  // c
+  a || b
+)() {}
+class C extends (
   /* c */
-  (a || b)() {}
+  a || b
+)() {}
 x = (
   <A {...(/* c */ a || b).c} d={(/* c */ a || b).c()}>
     {
@@ -334,13 +368,12 @@ x = (
   </A>
 );
 x = <A {.../* @__PURE__ */ a().b} {.../** @type {T} */ (c)} />;
-x =
-  (
-    // prettier-ignore
-    a   +   b
-  ).c;
+x = (
+  // prettier-ignore
+  a   +   b
+).c;
 x = (/* @__PURE__ */ /* c */ a() || b)();
-x = /* c */ (/* @__PURE__ */ a() || b)();
+x = (/* c */ /* @__PURE__ */ a() || b)();
 
 // A suppressed node on the way prints verbatim, with the comment
 x = (/* c */ a).b // prettier-ignore
@@ -355,9 +388,10 @@ require(
   a.b,
   other,
 );
-for (a in
+for (a in (
   // c
-  (b || c).d) {
+  b || c
+).d) {
 }
 // One binding to the start of the argument joins it in the added parens
 function g() {

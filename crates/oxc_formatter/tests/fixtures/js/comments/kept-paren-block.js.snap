@@ -1,0 +1,538 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// DIVERGENCES.md#kept-paren-comment-position
+// A line or an own-line comment inside kept source parens stays inside, in a block, at both edges
+x = b && (c || d // c
+);
+x = (a || b // c
+) && d;
+x = (// c
+a || b)();
+x = (// c1
+/* c2 */ a || b /* c3 */ // c4
+).d;
+x = (a || b
+// c
+).d;
+x = (
+// a
+b ||
+// c
+d) && e;
+x = z && (1 + // start
+1 + // count
+1 // length
+) * 5;
+x = (a ? b : c // c
+).d;
+x = (-a // c
+) ** 2;
+x = (a = b // c
+) || d;
+x = a ? (b, c // c
+) : (// d
+e, f);
+x = `${(a, b // c
+)}`;
+if ((a, b // c
+)) {}
+(flag ? yes : (no
+// alternate
+)
+// fallback
+)();
+async () => {
+  x = (await a // c
+  ).d;
+};
+
+// A sequence is indented in it, a pure annotation keeps its target
+x = (
+/* @__PURE__ */
+f(), g());
+
+// Not claimed by the left operand: a JSDoc comment types the function from inside only
+x = b || (/** @param {T} a */
+(a) => a);
+x = b || (// c
+(a) => a /* d */);
+
+// A dropped pair holds nothing
+x = (// c
+a).b;
+x = ((// c
+a) || b).c;
+
+// Not the parens around an arrow's object body
+x = y.map((z) => ({ z } // c
+));
+
+// A `return` adds no second pair around it
+function f() {
+  return (// c
+  (a) => a)();
+  return (// c
+  a || b).c;
+  return (a || b
+  // c
+  ).d;
+  return ( // out
+  (// c
+  (a) => a)());
+  return (// c
+  a)();
+  throw (// c
+  a || b)();
+}
+function* g() {
+  yield (// c
+  a || b)();
+}
+
+// In a cast's parens the function keeps its own
+x = /** @type {T} */ ((
+  /** @param {A} a */
+  (a = {}) => a
+)());
+
+// With a binding comment too: a `return` or a `throw` may not end its line before the argument
+function f() {
+  return (// c
+  // prettier-ignore
+  a  = b);
+  return (// c
+  /* prettier-ignore */ a  = b);
+  return (/* a
+  b */ /* @__PURE__ */ g()).h();
+  throw (/* a
+  b */ a  = b // prettier-ignore
+  );
+}
+(/* @__PURE__ */
+// c
+a() || b).c;
+
+// Not the line of the element before
+f(a, (// c
+b, c));
+x = [a, (// c
+b, c)];
+
+// Behind a line comment in dropped parens it goes with that one (AGENTS.md "Known issues")
+(a + (b // c
+) /* d */).e;
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// DIVERGENCES.md#kept-paren-comment-position
+// A line or an own-line comment inside kept source parens stays inside, in a block, at both edges
+x =
+  b &&
+  (
+    c || d // c
+  );
+x =
+  (
+    a || b // c
+  ) &&
+  d;
+x = (
+  // c
+  a || b
+)();
+x = (
+  // c1
+  /* c2 */ a || b /* c3 */ // c4
+).d;
+x = (
+  a || b
+  // c
+).d;
+x =
+  (
+    // a
+    b ||
+    // c
+    d
+  ) &&
+  e;
+x =
+  z &&
+  (
+    1 + // start
+    1 + // count
+    1 // length
+  ) *
+    5;
+x = (
+  a ? b : c // c
+).d;
+x =
+  (
+    -a // c
+  ) ** 2;
+x =
+  (
+    a = b // c
+  ) || d;
+x = a
+  ? (
+      b, c // c
+    )
+  : (
+      // d
+      e, f
+    );
+x = `${
+  (
+    a, b // c
+  )
+}`;
+if (
+  (
+    a, b // c
+  )
+) {
+}
+(
+  flag ? yes : no
+  // alternate
+  // fallback
+)();
+async () => {
+  x = (
+    await a // c
+  ).d;
+};
+
+// A sequence is indented in it, a pure annotation keeps its target
+x =
+  (
+    /* @__PURE__ */
+    f(), g()
+  );
+
+// Not claimed by the left operand: a JSDoc comment types the function from inside only
+x =
+  b ||
+  (
+    /** @param {T} a */
+    (a) => a
+  );
+x =
+  b ||
+  (
+    // c
+    (a) => a /* d */
+  );
+
+// A dropped pair holds nothing
+x =
+  // c
+  a.b;
+x =
+  // c
+  (a || b).c;
+
+// Not the parens around an arrow's object body
+x = y.map((z) => ({ z })); // c
+
+// A `return` adds no second pair around it
+function f() {
+  return (
+    // c
+    (a) => a
+  )();
+  return (
+    // c
+    a || b
+  ).c;
+  return (
+    a || b
+    // c
+  ).d;
+  return (
+    // out
+    (
+      // c
+      (a) => a
+    )()
+  );
+  return (
+    // c
+    a()
+  );
+  throw (
+    // c
+    a || b
+  )();
+}
+function* g() {
+  yield (
+    // c
+    a || b
+  )();
+}
+
+// In a cast's parens the function keeps its own
+x = /** @type {T} */ (
+  (
+    /** @param {A} a */
+    (a = {}) => a
+  )()
+);
+
+// With a binding comment too: a `return` or a `throw` may not end its line before the argument
+function f() {
+  return (
+    // c
+    // prettier-ignore
+    a  = b
+  );
+  return (
+    // c
+    /* prettier-ignore */ a  = b
+  );
+  return (/* a
+  b */ /* @__PURE__ */ g()).h();
+  throw (
+    /* a
+  b */ a  = b // prettier-ignore
+  );
+}
+(
+  /* @__PURE__ */
+  // c
+  a() || b
+).c;
+
+// Not the line of the element before
+f(
+  a,
+  (
+    // c
+    b, c
+  ),
+);
+x = [
+  a,
+  (
+    // c
+    b, c
+  ),
+];
+
+// Behind a line comment in dropped parens it goes with that one (AGENTS.md "Known issues")
+(a + b) // c
+  ./* d */ e;
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// DIVERGENCES.md#kept-paren-comment-position
+// A line or an own-line comment inside kept source parens stays inside, in a block, at both edges
+x =
+  b &&
+  (
+    c || d // c
+  );
+x =
+  (
+    a || b // c
+  ) &&
+  d;
+x = (
+  // c
+  a || b
+)();
+x = (
+  // c1
+  /* c2 */ a || b /* c3 */ // c4
+).d;
+x = (
+  a || b
+  // c
+).d;
+x =
+  (
+    // a
+    b ||
+    // c
+    d
+  ) &&
+  e;
+x =
+  z &&
+  (
+    1 + // start
+    1 + // count
+    1 // length
+  ) *
+    5;
+x = (
+  a ? b : c // c
+).d;
+x =
+  (
+    -a // c
+  ) ** 2;
+x =
+  (
+    a = b // c
+  ) || d;
+x = a
+  ? (
+      b, c // c
+    )
+  : (
+      // d
+      e, f
+    );
+x = `${
+  (
+    a, b // c
+  )
+}`;
+if (
+  (
+    a, b // c
+  )
+) {
+}
+(
+  flag ? yes : no
+  // alternate
+  // fallback
+)();
+async () => {
+  x = (
+    await a // c
+  ).d;
+};
+
+// A sequence is indented in it, a pure annotation keeps its target
+x =
+  (
+    /* @__PURE__ */
+    f(), g()
+  );
+
+// Not claimed by the left operand: a JSDoc comment types the function from inside only
+x =
+  b ||
+  (
+    /** @param {T} a */
+    (a) => a
+  );
+x =
+  b ||
+  (
+    // c
+    (a) => a /* d */
+  );
+
+// A dropped pair holds nothing
+x =
+  // c
+  a.b;
+x =
+  // c
+  (a || b).c;
+
+// Not the parens around an arrow's object body
+x = y.map((z) => ({ z })); // c
+
+// A `return` adds no second pair around it
+function f() {
+  return (
+    // c
+    (a) => a
+  )();
+  return (
+    // c
+    a || b
+  ).c;
+  return (
+    a || b
+    // c
+  ).d;
+  return (
+    // out
+    (
+      // c
+      (a) => a
+    )()
+  );
+  return (
+    // c
+    a()
+  );
+  throw (
+    // c
+    a || b
+  )();
+}
+function* g() {
+  yield (
+    // c
+    a || b
+  )();
+}
+
+// In a cast's parens the function keeps its own
+x = /** @type {T} */ (
+  (
+    /** @param {A} a */
+    (a = {}) => a
+  )()
+);
+
+// With a binding comment too: a `return` or a `throw` may not end its line before the argument
+function f() {
+  return (
+    // c
+    // prettier-ignore
+    a  = b
+  );
+  return (
+    // c
+    /* prettier-ignore */ a  = b
+  );
+  return (/* a
+  b */ /* @__PURE__ */ g()).h();
+  throw (
+    /* a
+  b */ a  = b // prettier-ignore
+  );
+}
+(
+  /* @__PURE__ */
+  // c
+  a() || b
+).c;
+
+// Not the line of the element before
+f(
+  a,
+  (
+    // c
+    b, c
+  ),
+);
+x = [
+  a,
+  (
+    // c
+    b, c
+  ),
+];
+
+// Behind a line comment in dropped parens it goes with that one (AGENTS.md "Known issues")
+(a + b) // c
+  ./* d */ e;
+
+===================== End =====================

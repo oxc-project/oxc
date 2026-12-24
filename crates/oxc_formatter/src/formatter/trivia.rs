@@ -145,12 +145,12 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         // Not applicable here uniformly: a break before the comment changes semantics
         // at a no-line-terminator-here position (`return (` + break + `/** @type {X} */ (x))` -> `return` + break, ASI).
         fn format_leading_comments_impl<'a>(
-            comments: impl IntoIterator<Item = &'a Comment>,
+            comments: &'a [Comment],
             // The claiming node's start (see `lines_after_skipping_terminators`)
             terminator_limit: Option<u32>,
             f: &mut JsFormatter<'_, 'a>,
         ) {
-            let mut leading_comments_iter = comments.into_iter().peekable();
+            let mut leading_comments_iter = comments.iter().peekable();
             while let Some(comment) = leading_comments_iter.next() {
                 f.context_mut().comments_mut().increment_printed_count(comment);
                 let is_block = comment.is_block();
@@ -179,7 +179,21 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
                     }
                     1 if is_block => {
                         if f.lines_before(comment.span) == 0 {
-                            write!(f, [soft_line_break_or_space()]);
+                            // Behind an operator, one binding to the operand joins it, as when the source has both on a line
+                            if leading_comments_iter.peek().is_none()
+                                && f.comments().is_binding_comment(comment)
+                                && comments.first().is_some_and(|first| {
+                                    matches!(
+                                        f.source_text()
+                                            .previous_non_whitespace_byte(first.span.start),
+                                        Some(b'&' | b'|' | b'?' | b':')
+                                    )
+                                })
+                            {
+                                write!(f, space());
+                            } else {
+                                write!(f, soft_line_break_or_space());
+                            }
                         } else {
                             write!(f, [hard_line_break()]);
                         }
@@ -441,7 +455,7 @@ impl FormatDanglingComments<'_> {
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatDanglingComments<'a> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         fn format_dangling_comments_impl<'a>(
-            comments: impl IntoIterator<Item = &'a Comment>,
+            comments: &'a [Comment],
             indent: DanglingIndentMode,
             f: &mut JsFormatter<'_, 'a>,
         ) {
@@ -501,7 +515,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatDanglingComments<'a> {
                 if comments.is_empty() {
                     return;
                 }
-                format_dangling_comments_impl(*comments, *indent, f);
+                format_dangling_comments_impl(comments, *indent, f);
             }
         }
     }

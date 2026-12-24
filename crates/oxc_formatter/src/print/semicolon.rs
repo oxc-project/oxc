@@ -15,11 +15,11 @@ use crate::{
     parentheses::{NeedsParentheses, is_parenthesized_in_source},
     utils::{
         conditional::is_jsx_chain,
-        expression::function_paren_block_start,
+        expression::paren_block_start,
         format_node_without_trailing_comments::format_content_without_comments_after,
         statement_span,
         suppressed::write_suppressed_content,
-        typecast::{cast_target_end, is_cast_target},
+        typecast::{breaks_line, cast_target_end, is_cast_target},
     },
     write,
 };
@@ -225,15 +225,14 @@ fn kept_source_parens_end<'a>(
     }
     let close_end = comments.position_after_character(span.end, b')');
     (is_same_line_block_run(comments.comments_in_range(inner_end, close_end))
-        || function_paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some())
+        || paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some())
     .then_some(close_end)
 }
 
 /// Whether a comment run is non-empty and holds only same-line block comments, the ones a kept pair keeps inside
 /// (a line or own-line one rides past the `)`).
 pub fn is_same_line_block_run(comments: &[Comment]) -> bool {
-    !comments.is_empty()
-        && comments.iter().all(|comment| comment.is_block() && !comment.preceded_by_newline())
+    !comments.is_empty() && !comments.iter().any(breaks_line)
 }
 
 /// An arrow's expression body the [`right_edge_leaf_end`] walk goes down to.
@@ -323,9 +322,13 @@ pub fn kept_parens_content_end<'a>(
     f: &JsFormatter<'_, 'a>,
 ) -> u32 {
     let span = node.span();
+    // Asked for every callee, object and cast operand with a comment around: one byte peek rejects most
+    if !matches!(f.source_text().next_non_whitespace_byte(span.end), Some(b')' | b'/')) {
+        return span.end;
+    }
     if (block_comments_inside_source_parens(span, node.parent(), f).is_some()
         && node.needs_parentheses(f))
-        || function_paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some()
+        || paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some()
     {
         f.comments().position_after_character(span.end, b')')
     } else {
@@ -339,7 +342,10 @@ pub fn write_comments_inside_source_parens<'a>(
     parent: &AstNodes<'_, 'a>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    if let Some(comments) = block_comments_inside_source_parens(span, parent, f) {
+    if let Some(comments) = block_comments_inside_source_parens(span, parent, f)
+        // Behind a line one in dropped parens at the right edge it goes with that: `(a + (b // c` + break + `) /* d */).e`
+        && !f.comments().has_comment_before(span.end)
+    {
         write!(f, FormatTrailingComments::Comments(comments));
     }
 }

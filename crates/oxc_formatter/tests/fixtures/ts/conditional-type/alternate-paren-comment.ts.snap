@@ -22,12 +22,12 @@ type A = X extends Y
   ? B extends C
     ? D
     : E
-  // c
-  : G;
+  : // c
+    G;
 
 type B = A extends (B extends C ? D : E)
-  // c
-  ? F
+  ? // c
+    F
   : G;
 
 -------------------
@@ -39,12 +39,12 @@ type A = X extends Y
   ? B extends C
     ? D
     : E
-  // c
-  : G;
+  : // c
+    G;
 
 type B = A extends (B extends C ? D : E)
-  // c
-  ? F
+  ? // c
+    F
   : G;
 
 ===================== End =====================

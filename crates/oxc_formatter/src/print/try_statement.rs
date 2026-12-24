@@ -8,6 +8,7 @@ use crate::{
         prelude::*,
         trivia::{FormatLeadingComments, FormatTrailingComments},
     },
+    utils::typecast::breaks_line,
     write,
 };
 
@@ -86,9 +87,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CatchParameter<'a>> {
 
         let trailing_comments =
             f.context().comments().comments_before_character(self.span().end, b')');
-        let trailing_comment_with_break = trailing_comments
-            .iter()
-            .any(|comment| comment.is_line() || comment.preceded_by_newline());
+        let trailing_comment_with_break = trailing_comments.iter().any(breaks_line);
 
         if leading_comment_with_break || trailing_comment_with_break {
             write!(

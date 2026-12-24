@@ -118,7 +118,7 @@ use oxc_formatter_core::SourceText;
 use oxc_span::{GetSpan, Span};
 
 use super::trivia::is_jsdoc_comment;
-use crate::utils::typecast::is_inline_block;
+use crate::utils::typecast::{breaks_line, is_inline_block};
 
 /// Saved comment cursor state for [`Comments::snapshot`] / [`Comments::restore`].
 #[derive(Clone, Copy)]
@@ -457,7 +457,7 @@ impl<'a> Comments<'a> {
                 continue;
             }
 
-            if comment.is_line() || comment.preceded_by_newline() {
+            if breaks_line(comment) {
                 return &[];
             }
             let run = self.comment_run_after(&after[index..], comment.span.start);
@@ -547,8 +547,14 @@ impl<'a> Comments<'a> {
                     continue;
                 }
 
-                if !source_text.all_bytes_match(start, comment.span.start, |b| {
-                    b.is_ascii_whitespace() || matches!(b, b')' | b',' | b';')
+                // One in between may be printed already, in the parens the node keeps (`((b, c // c` + break + `) /* d */)`)
+                let printed = self
+                    .all_comments_in_range(start, comment.span.start)
+                    .filter(|_| !comment.preceded_by_newline());
+                if !gap_segments(printed, start, comment.span.start).all(|(from, to)| {
+                    source_text.all_bytes_match(from, to, |b| {
+                        b.is_ascii_whitespace() || matches!(b, b')' | b',' | b';')
+                    })
                 }) {
                     return &comments[..idx];
                 }
@@ -581,7 +587,11 @@ impl<'a> Comments<'a> {
                 // Type cast comments and pure annotations should always be treated as leading comment to the following node
                 binding_comment = Some(comment);
                 break;
-            } else if comment.preceded_by_newline() {
+            } else if comment.preceded_by_newline()
+                // One in the parens of the next element of a list is that one's: `a, ( // c` + break + `b, c)`
+                || (source_text.previous_non_whitespace_byte(comment.span.start) == Some(b'(')
+                    && self.has_character_in_range(preceding_span.end, comment.span.start, b','))
+            {
                 // Own-line comments should be treated as leading comments to the following node
                 break;
             } else if comment.followed_by_newline() {
@@ -657,7 +667,7 @@ impl<'a> Comments<'a> {
             .is_some_and(|comment| comment.preceded_by_newline() && comment.followed_by_newline())
     }
 
-    /// The last printed comment when it is a line comment starting after `pos`:
+    /// The last printed comment when it is a line comment starting at `pos` or after it:
     /// a pending `line_suffix` the printer flushes past an operator.
     /// ```ts
     /// const a // c
@@ -670,7 +680,7 @@ impl<'a> Comments<'a> {
     pub fn printed_line_comment_after(&self, pos: u32) -> Option<&'a Comment> {
         self.printed_comments()
             .last()
-            .filter(|comment| comment.is_line() && comment.span.start > pos)
+            .filter(|comment| comment.is_line() && comment.span.start >= pos)
     }
 
     /// Index into [`Self::unprinted_comments`] of the first cast comment
@@ -801,10 +811,39 @@ impl<'a> Comments<'a> {
             .map(|comment| comment.span.start)
     }
 
-    /// Where the inside of the source pair around the function at `span` starts,
-    /// when a comment in it ends its line or starts one: the first comment, or the function.
-    /// Not with a pure annotation, which stays outside (`BindingComment::InsideUnlessPure`).
-    pub fn function_paren_block_start(&self, span: Span) -> Option<u32> {
+    /// The unprinted comments before the expression at `span`, split at the `(` of its own source pair.
+    pub fn split_comments_at_own_paren(
+        &self,
+        span: Span,
+    ) -> Option<(&'a [Comment], &'a [Comment])> {
+        let comments = self.comments_before(span.start);
+        let run = self.comment_run_before(comments, span.start);
+        let first = run.first()?;
+        (self.source_text.previous_non_whitespace_byte(first.span.start) == Some(b'(')
+            && self.is_followed_by_closing_paren(span.end))
+        .then(|| comments.split_at(comments.len() - run.len()))
+    }
+
+    /// Where the inside of the source pair around the expression at `span` starts,
+    /// when a comment in it needs a line of its own: the first comment, or the expression.
+    /// For a function, one ending its line does too (a JSDoc comment is above it), but not a pure annotation.
+    pub fn paren_block_start(&self, span: Span, is_function: bool) -> Option<u32> {
+        // Asked for most expressions, two byte peeks reject one without a comment (`(a || b)`, `f(a, b || c)`):
+        // it is behind the expression, or right before it and the `)`
+        match self.source_text.next_non_whitespace_byte(span.end) {
+            Some(b'/') => {}
+            // A block comment ends with a `/`, a line one with a line break
+            Some(b')')
+                if self.source_text.previous_non_whitespace_byte(span.start) != Some(b'(')
+                    && self
+                        .source_text
+                        .bytes_range(0, span.start)
+                        .iter()
+                        .rev()
+                        .find(|b| !matches!(b, b' ' | b'\t'))
+                        .is_some_and(|b| matches!(b, b'/' | b'\n' | b'\r')) => {}
+            _ => return None,
+        }
         // No parens of its own in `[// c` + break + `function () {}()]`
         if !self.is_followed_by_closing_paren(span.end) {
             return None;
@@ -813,10 +852,11 @@ impl<'a> Comments<'a> {
         let trailing = self
             .comment_run_before_closing_paren(self.all_comments_after(span.end), span.end)
             .unwrap_or_default();
-        let breaks = leading.iter().any(Comment::followed_by_newline)
-            || trailing.iter().any(|comment| comment.is_line() || comment.preceded_by_newline());
-        (breaks && !leading.iter().any(Self::is_pure_comment))
-            .then(|| leading.first().map_or(span.start, |comment| comment.span.start))
+        let breaks = leading.iter().any(|comment| {
+            comment.followed_by_newline()
+                && (breaks_line(comment) || (is_function && !Self::is_pure_comment(comment)))
+        }) || trailing.iter().any(breaks_line);
+        breaks.then(|| leading.first().map_or(span.start, |comment| comment.span.start))
     }
 
     /// Whether only `(`s, whitespace and comments are between `start` and `end`.
@@ -1036,13 +1076,21 @@ impl<'a> Comments<'a> {
     }
 
     /// Whether `comment` always leads the node starting at `start`, even when it ends the line of the node before:
-    /// a type cast, and an annotation for a bundler with only `(`s and comments in between.
+    /// a type cast (also behind a `;`, which goes before it) and an annotation for a bundler, with only `(`s and comments in between.
     /// Not a suppression, which targets the node it trails too.
     pub fn is_bound_to_following(&self, comment: &Comment, start: u32) -> bool {
-        if !Self::is_annotation_comment(comment) {
-            return self.is_type_cast_comment(comment);
-        }
-        self.is_only_parens_between(comment.span.end, start)
+        let is_type_cast = self.is_type_cast_comment(comment);
+        (is_type_cast || Self::is_annotation_comment(comment))
+            && gap_segments(
+                self.all_comments_in_range(comment.span.end, start),
+                comment.span.end,
+                start,
+            )
+            .all(|(from, to)| {
+                self.source_text.all_bytes_match(from, to, |b| {
+                    b.is_ascii_whitespace() || b == b'(' || (is_type_cast && b == b';')
+                })
+            })
     }
 
     /// Whether a comment before `pos` binds to what follows it there.

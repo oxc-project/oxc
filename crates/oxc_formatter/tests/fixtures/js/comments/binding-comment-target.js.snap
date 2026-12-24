@@ -56,6 +56,12 @@ b) } = c;
 class A extends /** @type {T} */ (a /* c */) {}
 class A extends /** @type {T} */ ((a || b /* c */) /* d */) /* e */ {}
 
+// Where the operand breaks, it still joins it
+x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && /* @__PURE__ */
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb();
+x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa || /* c */ /* @__PURE__ */
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb();
+
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
@@ -125,6 +131,14 @@ const {
 class A extends /** @type {T} */ (a /* c */) {}
 class A extends /** @type {T} */ (a || b /* c */) /* d */ /* e */ {}
 
+// Where the operand breaks, it still joins it
+x =
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&
+  /* @__PURE__ */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb();
+x =
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ||
+  /* c */ /* @__PURE__ */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb();
+
 -------------------
 { printWidth: 100 }
 -------------------
@@ -192,5 +206,13 @@ const {
 } = c;
 class A extends /** @type {T} */ (a /* c */) {}
 class A extends /** @type {T} */ (a || b /* c */) /* d */ /* e */ {}
+
+// Where the operand breaks, it still joins it
+x =
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&
+  /* @__PURE__ */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb();
+x =
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ||
+  /* c */ /* @__PURE__ */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb();
 
 ===================== End =====================

@@ -245,7 +245,7 @@ pub fn container_inlines<'a>(
                     | Expression::BinaryExpression(_)
             ));
     inlines
-        && !f.comments().has_comment_before(expression_comments_start(expression.inner(), f))
+        && !f.comments().has_comment_before(expression_comments_start(expression, f))
         && !f.comments().has_comment_in_range(right_edge_leaf_end(expression, f), end)
 }
 

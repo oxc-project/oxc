@@ -81,9 +81,9 @@ use crate::{
         assignment_like::{AssignmentLike, write_operator_line_run},
         conditional::ConditionalLike,
         expression::{
-            ExpressionLeftSide, expression_comments_start, left_edge_comments_start,
+            ExpressionLeftSide, LeftSide, leaf_start_through_parens, left_edge_comments_start,
             left_edge_leaf_start, outer_comments_end, own_kept_paren_comment_start,
-            write_delimited,
+            paren_block_start, write_computed_key, write_for_head,
         },
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
@@ -99,11 +99,11 @@ use crate::{
             write_behind_operator, write_break_before_own_line_comment,
             write_comments_between_blocks, write_fluid_right, write_head_body_separator,
             write_node_with_terminator, write_node_with_trailing_comments_before,
-            write_trailing_comments_before,
+            write_trailing_comments_before, write_type_behind_operator,
         },
         string::{FormatLiteralStringToken, StringLiteralParentKind},
         tailwindcss::{tailwind_context_for_class_list, write_tailwind_string_literal},
-        typecast::{BindingComment, is_cast_target, is_inline_block},
+        typecast::{BindingComment, breaks_line, is_cast_target, is_inline_block},
     },
     write,
 };
@@ -388,13 +388,15 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UpdateExpression<'a>> {
 /// the argument must skip its own `needs_parentheses` and any paren-driven indent layout.
 /// Evaluated at several stages of the same node's formatting, hence the printed-state-independent comment queries.
 pub fn unary_argument_takes_comment_parens(
-    unary: &AstNode<'_, '_, UnaryExpression<'_>>,
+    unary: &UnaryExpression<'_>,
     f: &JsFormatter<'_, '_>,
 ) -> bool {
     let unary_span = unary.span();
     let comments = f.comments();
-    comments
-        .has_any_comment_in_range(unary_span.start, expression_comments_start(&unary.argument, f))
+    let argument = LeftSide::Expression(&unary.argument);
+    let argument_start =
+        leaf_start_through_parens(argument.span().start, argument.iter(), comments);
+    comments.has_any_comment_in_range(unary_span.start, argument_start)
         || comments.has_any_comment_in_range(unary.argument.span().end, unary_span.end)
 }
 
@@ -565,7 +567,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AwaitExpression<'a>> {
         let is_callee_or_object = self.parent().is_member_object_span(self.span)
             || self.parent().is_call_like_callee_span(self.span);
 
-        if !is_callee_or_object {
+        // The block of its parens indents it already (`write_in_kept_parens`)
+        if !is_callee_or_object || paren_block_start(&AstNodes::AwaitExpression(self), f).is_some()
+        {
             write!(f, [format_inner]);
             return;
         }
@@ -1135,12 +1139,10 @@ fn write_for_in_of<'a>(
         group(&format_args!(
             keyword,
             space(),
-            format_with(|f| write_delimited(
-                "(",
+            format_with(|f| write_for_head(
                 |f| left_edge_leaf_start(&left.as_kind().as_ast_nodes(), f),
                 right.span().end,
                 &head,
-                ")",
                 f
             )),
             FormatStatementBody::new(body)
@@ -1373,7 +1375,7 @@ fn write_right_with_leading_comments<'a>(
     if !line_run.is_empty() {
         write_operator_line_run(line_run, Some(suppressed_start), f);
     }
-    if !line_run.is_empty() || rest.iter().any(|c| c.is_line() || c.preceded_by_newline()) {
+    if !line_run.is_empty() || rest.iter().any(breaks_line) {
         write!(f, indent(&format_args!(hard_line_break(), right)));
     } else if f.comments().comment_may_wait() {
         // A line comment of the left side ends the line if it still waits
@@ -1583,12 +1585,10 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumMember<'a>> {
             // Enum member names behave like object property keys for `quoteProps`;
             // intercept them here (like `ImportAttribute`) so the generic `StringLiteral` writer stays context-free.
             if matches!(id.as_ref(), TSEnumMemberName::ComputedTemplateString(_)) {
-                write_delimited(
-                    "[",
+                write_computed_key(
                     |f| left_edge_leaf_start(&id.as_kind().as_ast_nodes(), f),
                     id.span().end,
                     &id,
-                    "]",
                     f,
                 );
             } else if let (
@@ -1639,7 +1639,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAnnotation<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         match self.parent() {
             AstNodes::TSFunctionType(_) | AstNodes::TSConstructorType(_) => {
-                write!(f, ["=>", space(), self.type_annotation()]);
+                write!(f, "=>");
+                write_type_behind_operator(&self.type_annotation(), f);
             }
             AstNodes::TSTypePredicate(_) => {
                 write!(f, [self.type_annotation()]);
@@ -1659,17 +1660,23 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAnnotation<'a>> {
                 {
                     write!(f, space());
                 }
-                // Line comment after the `:` drops the type to column 0 (`let v: // c` + `Foo`, Prettier too);
-                // a break + indent as after `=` would keep it under the name.
-                // See AGENTS.md "Known issues".
+                write!(f, ":");
                 let type_annotation = self.type_annotation();
-                if f.comments().has_comment_in_range(self.span.start, type_annotation.span().start)
+                if has_line_ending_comment_before_type(&type_annotation, f)
+                    // One waiting for the end of the line, with another behind the `:`
+                    || (f.comments().comment_may_wait()
+                        && f.comments().has_comment_before(type_annotation.span().start))
+                {
+                    write_behind_operator(&type_annotation, true, f);
+                } else if f
+                    .comments()
+                    .has_comment_in_range(self.span.start, type_annotation.span().start)
                 {
                     // A group of its own, or an enclosing break (a member list's) puts a block comment after `:`
                     // on its own line: `a: /** c */ B` stays on one line when it fits
-                    write!(f, [":", space(), group(&type_annotation)]);
+                    write!(f, [space(), group(&type_annotation)]);
                 } else {
-                    write!(f, [":", space(), type_annotation]);
+                    write!(f, [space(), type_annotation]);
                 }
             }
         }
@@ -1696,7 +1703,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSParenthesizedType<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeOperator<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, [self.operator().to_str(), space(), self.type_annotation()]);
+        write!(f, self.operator().to_str());
+        write_type_behind_operator(&self.type_annotation(), f);
     }
 }
 
@@ -2184,11 +2192,21 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypePredicate<'a>> {
         if self.asserts() {
             write!(f, ["asserts", space()]);
         }
-        write!(f, [self.parameter_name()]);
+        let name = self.parameter_name();
         if let Some(type_annotation) = self.type_annotation() {
+            // No line break may precede the `is`: the comments behind it stay there
+            let comments = f.context().comments();
+            if comments.has_comment_before(type_annotation.span.start) {
+                let end = comments.position_after_character(name.span().end, b'i') - 1;
+                format_content_hiding_comments_after(&name, end, f);
+            } else {
+                write!(f, name);
+            }
             write!(f, [space(), "is"]);
             let leads = has_line_ending_comment_before_type(&type_annotation.type_annotation, f);
             write_behind_operator(&type_annotation, leads, f);
+        } else {
+            write!(f, name);
         }
     }
 }

@@ -18,10 +18,10 @@ use crate::{
         is_line_ending_trailing_jsdoc_comment, type_alias_left_end,
     },
     utils::{
-        expression::expression_comments_start,
+        expression::{LeftSide, expression_comments_start},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
-        object::{format_property_key, write_member_name},
+        object::{format_property_key, property_key_end, write_member_name},
         statement_body::{FormatBeforeOpener, write_fluid_right},
         tailwindcss::{collapsed_class_list_width, tailwind_context_for_callee},
         typecast::is_cast_target,
@@ -549,7 +549,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     /// [Self::right_start], past the comments in the dropped parens at the value's left edge, which lead it too.
     fn right_comments_start(&self, f: &JsFormatter<'_, 'a>) -> Option<u32> {
         match self.get_right_expression() {
-            Some(right) => Some(expression_comments_start(right.inner(), f)),
+            Some(right) => Some(expression_comments_start(&right, f)),
             None => self.right_start(),
         }
     }
@@ -586,10 +586,10 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
     /// Position just past the operator (`=`, `:`) when a comment sits between the left side and the right-hand side;
     /// `None` otherwise, nothing to hide or reorder then.
-    fn commented_operator_position(&self, f: &JsFormatter<'_, 'a>) -> Option<u32> {
+    fn commented_operator_position(&self, left_end: u32, f: &JsFormatter<'_, 'a>) -> Option<u32> {
         let right_start = self.right_start()?;
         let comments = f.context().comments();
-        if !comments.has_any_comment_in_range(self.left_end(), right_start) {
+        if !comments.has_any_comment_in_range(left_end, right_start) {
             return None;
         }
         let operator = match self {
@@ -598,7 +598,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
             | Self::AssignmentTargetPropertyProperty(_) => b':',
             _ => b'=',
         };
-        Some(comments.position_after_character(self.left_end(), operator))
+        Some(comments.position_after_character(left_end, operator))
     }
 
     /// The comments glued after the operator up to a line comment ending its line (`= /* c */ // d`),
@@ -614,24 +614,24 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
     /// End of the left-hand side (type annotation included), before the operator and any comments around it.
     /// Distinct from the comment-scan start in `write_left`, which begins at the id.
-    fn left_end(&self) -> u32 {
+    fn left_end(&self, f: &JsFormatter<'_, 'a>) -> u32 {
         match self {
             Self::VariableDeclarator(declarator) => declarator
                 .type_annotation
                 .as_ref()
                 .map_or(declarator.id.span().end, |annotation| annotation.span.end),
             Self::AssignmentExpression(assignment) => assignment.left.span().end,
-            Self::ObjectProperty(property) => property.key.span().end,
-            Self::BindingProperty(property) => property.key.span().end,
-            Self::AssignmentTargetPropertyProperty(property) => property.name.span().end,
+            Self::ObjectProperty(property) => property_key_end(&property.key, f),
+            Self::BindingProperty(property) => property_key_end(&property.key, f),
+            Self::AssignmentTargetPropertyProperty(property) => property_key_end(&property.name, f),
             Self::PropertyDefinition(property) => property
                 .type_annotation
                 .as_ref()
-                .map_or(property.key.span().end, |annotation| annotation.span.end),
+                .map_or_else(|| property_key_end(&property.key, f), |ty| ty.span.end),
             Self::AccessorProperty(property) => property
                 .type_annotation
                 .as_ref()
-                .map_or(property.key.span().end, |annotation| annotation.span.end),
+                .map_or_else(|| property_key_end(&property.key, f), |ty| ty.span.end),
             Self::TSTypeAliasDeclaration(declaration) => type_alias_left_end(declaration),
         }
     }
@@ -886,7 +886,7 @@ fn should_break_after_operator<'a>(
     }
 
     let comments = f.context().comments();
-    for comment in comments.comments_before_iter(expression_comments_start(right.inner(), f)) {
+    for comment in comments.comments_before_iter(expression_comments_start(right, f)) {
         if breaks_after_operator(comment) {
             return true;
         }
@@ -989,10 +989,20 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
             // comments past it are hidden while it prints and print after the operator (`operator_line_run`) or lead the right-hand side.
             // A raw hide, not `format_content_without_comments_after`: its suppression assert would fire
             // for `= // prettier-ignore`, whose target is re-keyed, not lost.
-            let operator_end = self.commented_operator_position(f);
+            let left_end = self.left_end(f);
+            let operator_end = self.commented_operator_position(left_end, f);
             let view_limit =
                 operator_end.map(|end| f.context_mut().comments_mut().limit_comments_up_to(end));
-            let is_left_short = formatted_left.write(f, |f| self.write_left(f));
+            let is_left_short = formatted_left.write(f, |f| {
+                let is_left_short = self.write_left(f);
+                // The ones on the line of a computed key's `]`, which the key leaves
+                if let Some(end) = operator_end {
+                    let comments = f.context().comments().comments_before(end);
+                    let len = comments.iter().take_while(|c| !c.preceded_by_newline()).count();
+                    write!(f, FormatTrailingComments::Comments(&comments[..len]));
+                }
+                is_left_short
+            });
             if let Some(view_limit) = view_limit {
                 f.context_mut().comments_mut().restore_view_limit(view_limit);
             }
@@ -1001,7 +1011,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
             // A line comment on the operator's line, before it (printed by the left side) or after it (the run):
             // the pending `line_suffix` must be followed by the break, or it flushes past the right-hand side
             let has_line_comment_on_operator_line = !operator_line_run.is_empty()
-                || f.context().comments().printed_line_comment_after(self.left_end()).is_some();
+                || f.context().comments().printed_line_comment_after(left_end).is_some();
             let left_may_break = formatted_left.may_directly_break();
 
             let left = format_once(move |f| f.write_elements(formatted_left.drain()));
@@ -1125,6 +1135,28 @@ impl<'a> Format<'a, JsFormatContext<'a>> for WithAssignmentLayout<'a, '_> {
     }
 }
 
+/// Whether a comment ending its line is before a `.` or a `[` of the member or call chain in `expression`.
+fn chain_breaks_at_comment(expression: &Expression<'_>, f: &JsFormatter<'_, '_>) -> bool {
+    LeftSide::Expression(expression).iter().any(|side| {
+        let LeftSide::Expression(side) = side else { return false };
+        let member = match side {
+            Expression::ChainExpression(chain) => chain.expression.as_member_expression(),
+            expression => expression.as_member_expression(),
+        };
+        member.is_some_and(|member| {
+            let start = member.object().span().end;
+            let end = match member {
+                MemberExpression::ComputedMemberExpression(_) => {
+                    f.comments().position_after_character(start, b'[')
+                }
+                MemberExpression::StaticMemberExpression(member) => member.property.span.start,
+                MemberExpression::PrivateFieldExpression(member) => member.field.span.start,
+            };
+            f.comments().has_own_line_comment_in_range(start, end)
+        })
+    })
+}
+
 /// A chain that has no calls at all or all of whose calls have no arguments
 /// or have only one which [is_short_argument], except for member call chains
 /// [Prettier applies]: <https://github.com/prettier/prettier/blob/a043ac0d733c4d53f980aa73807a63fc914f23bd/src/language-js/print/assignment.js#L329>
@@ -1206,14 +1238,17 @@ fn is_poorly_breakable_member_or_call_chain<'a>(
     if !is_chain || !is_chain_head_simple {
         return false;
     }
+    if first_call.is_some_and(|call| f.comments().has_comment_in_span(call.span)) {
+        return false;
+    }
+    // A comment ending its line before a `.` or an opener breaks the chain already
+    if f.comments().has_comment_in_span(right.span()) && chain_breaks_at_comment(right, f) {
+        return false;
+    }
 
     let Some(first_call) = first_call else {
         return true;
     };
-
-    if f.comments().has_comment_in_span(first_call.span) {
-        return false;
-    }
 
     // The nodes of the calls, as the checks below need the parents:
     // the walk of `get_innermost_expression` and the loop above, with the links in the arena

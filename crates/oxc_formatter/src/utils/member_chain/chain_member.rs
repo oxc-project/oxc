@@ -6,10 +6,17 @@ use crate::{
     formatter::{
         JsFormatter,
         prelude::*,
-        trivia::{FormatLeadingComments, format_trailing_comments},
+        trivia::{FormatLeadingComments, end_line_of_waiting_comment, format_trailing_comments},
     },
     print::write_call_tail,
-    utils::{call_expression::callee_opener, statement_body::write_comments_before_opener},
+    utils::{
+        call_expression::callee_opener,
+        format_node_without_trailing_comments::{
+            FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
+        },
+        statement_body::write_comments_before_opener,
+        typecast::breaks_line,
+    },
     write,
 };
 use oxc_ast::ast::*;
@@ -50,7 +57,7 @@ pub enum ChainMember<'a, 'b> {
     Node(&'b AstNode<'b, 'a, Expression<'a>>),
 }
 
-impl<'a> ChainMember<'a, '_> {
+impl<'a, 'b> ChainMember<'a, 'b> {
     pub(crate) const fn is_call_expression(&self) -> bool {
         matches!(self, Self::CallExpression { .. })
     }
@@ -60,17 +67,42 @@ impl<'a> ChainMember<'a, '_> {
     }
 
     /// The object, the property span and the property name of `a.b` or `a.#b`
-    pub fn as_non_computed_member(&self) -> Option<(&'a Expression<'a>, Span, &'a str)> {
+    pub fn as_non_computed_member(
+        &self,
+    ) -> Option<(AstNode<'b, 'a, Expression<'a>>, Span, &'a str)> {
         match self {
             Self::StaticMember(member) => {
-                let member = member.inner();
-                Some((&member.object, member.property.span, member.property.name.as_str()))
+                let property = &member.inner().property;
+                Some((member.object(), property.span, property.name.as_str()))
             }
             Self::PrivateField(member) => {
-                let member = member.inner();
-                Some((&member.object, member.field.span, member.field.name.as_str()))
+                let field = &member.inner().field;
+                Some((member.object(), field.span, field.name.as_str()))
             }
             _ => None,
+        }
+    }
+
+    /// Whether a comment ending its line is between the member and what is before it (not for `.b`, which starts a group then)
+    pub fn starts_line_behind_comment(&self, f: &JsFormatter<'_, '_>) -> bool {
+        let (start, opener) = match self {
+            Self::ComputedMember(member) => (member.object.span().end, b'['),
+            Self::CallExpression { expression, .. } => {
+                (expression.callee.span().end, callee_opener(expression))
+            }
+            _ => return false,
+        };
+        f.comments().comments_before_character(start, opener).iter().any(breaks_line)
+    }
+
+    pub fn parent(&self) -> &'b AstNodes<'b, 'a> {
+        match self {
+            Self::StaticMember(member) => member.parent(),
+            Self::PrivateField(member) => member.parent(),
+            Self::ComputedMember(member) => member.parent(),
+            Self::TSNonNullExpression(e) => e.parent(),
+            Self::CallExpression { expression, .. } => expression.parent(),
+            Self::Node(node) => node.parent(),
         }
     }
 
@@ -106,25 +138,43 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ChainMember<'a, '_> {
                 e.format_trailing_comments(f);
             }
             Self::CallExpression { expression, position } => match *position {
-                CallExpressionPosition::Start => write!(f, expression),
+                CallExpressionPosition::Start => {
+                    if prints_comments_before_opener(expression.parent(), f) {
+                        write!(f, FormatNodeWithoutTrailingComments(expression));
+                    } else {
+                        write!(f, expression);
+                    }
+                }
                 CallExpressionPosition::Middle => {
                     expression.format_leading_comments(f);
+                    write_comments_before_call(expression, f);
                     write_call_tail(expression, f);
-                    expression.format_trailing_comments(f);
+                    if !prints_comments_before_opener(expression.parent(), f) {
+                        expression.format_trailing_comments(f);
+                    }
                 }
-                CallExpressionPosition::End => write_call_tail(expression, f),
+                CallExpressionPosition::End => {
+                    write_comments_before_call(expression, f);
+                    write_call_tail(expression, f);
+                }
             },
             Self::ComputedMember(member) => {
-                write!(f, line_suffix_boundary());
-                member.format_leading_comments(f);
+                end_line_of_waiting_comment(f);
+                if f.comments().has_comment_before(member.span.end) {
+                    write_comments_before_opener(member.object.span().end, b'[', f);
+                }
                 FormatComputedMemberExpressionWithoutObject(member).fmt(f);
-                if let Some(opener) = opener_after(member.parent(), f) {
-                    write_comments_before_opener(member.span().end, opener, f);
-                } else {
+                if !prints_comments_before_opener(member.parent(), f) {
                     member.format_trailing_comments(f);
                 }
             }
-            Self::Node(node) => write!(f, node),
+            Self::Node(node) => {
+                if prints_comments_before_opener(node.parent(), f) {
+                    write!(f, FormatExpressionWithoutTrailingComments(node));
+                } else {
+                    write!(f, node);
+                }
+            }
         }
     }
 }
@@ -152,9 +202,7 @@ fn write_member_lookup<'b, 'a, P: GetSpan>(
     };
     write!(f, [FormatLeadingComments::Comments(comments), optional.then_some("?"), ".", property]);
 
-    if let Some(opener) = opener_after(member.parent(), f) {
-        write_comments_before_opener(member.span().end, opener, f);
-    } else {
+    if !prints_comments_before_opener(member.parent(), f) {
         format_trailing_comments(
             member.parent().span(),
             member.span(),
@@ -164,15 +212,17 @@ fn write_member_lookup<'b, 'a, P: GetSpan>(
     }
 }
 
-/// The opener after a chain's member with the given `parent`, the callee of `A.b(c)`, `A.b<T>(c)` or `A[b](c)`: its comments keep their side of it.
-fn opener_after(parent: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> Option<u8> {
-    match parent {
-        AstNodes::CallExpression(call)
-            if !call.optional && f.comments().has_comment_before(call.span.end) =>
-        {
-            Some(callee_opener(call))
-        }
-        _ => None,
+/// Whether the `parent` of a chain's member is a call or a computed member (`A.b(c)`, `A.b<T>(c)`, `A[b]`) with a comment to print:
+/// it prints the ones before its opener itself.
+fn prints_comments_before_opener(parent: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> bool {
+    matches!(parent, AstNodes::CallExpression(_) | AstNodes::ComputedMemberExpression(_))
+        && f.comments().has_comment_before(parent.span().end)
+}
+
+/// The comments between the callee and the opener of `call` keep their side of it.
+fn write_comments_before_call(call: &CallExpression<'_>, f: &mut JsFormatter<'_, '_>) {
+    if f.comments().has_comment_before(call.span.end) {
+        write_comments_before_opener(call.callee.span().end, callee_opener(call), f);
     }
 }
 
@@ -190,11 +240,6 @@ impl<'a, 'b> Deref for FormatComputedMemberExpressionWithoutObject<'a, 'b> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatComputedMemberExpressionWithoutObject<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let comments = f.context().comments().comments_before_character(self.span.start, b'[');
-        if !comments.is_empty() {
-            write!(f, [soft_line_break(), FormatLeadingComments::Comments(comments)]);
-        }
-
         if matches!(self.expression, Expression::NumericLiteral(_))
             && !f.comments().has_comment_before(self.span.end)
         {

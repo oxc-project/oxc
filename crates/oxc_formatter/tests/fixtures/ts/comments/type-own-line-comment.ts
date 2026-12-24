@@ -104,3 +104,28 @@ type T = & /* c */ (A | B);
 type T = [a:
 // c
 B];
+
+// One ending the line of the operator or the keyword stays there, the type is indented
+let a: // c
+B;
+let a: // c
+{ x: 1, y: 2 };
+let a: /* c */
+B;
+type T = () => // c
+X;
+type T = keyof // c
+X;
+type T = {
+  a:
+  /** c */
+  | "one";
+};
+function f(a: // c
+B): // d
+C {}
+
+// No line break may precede the `is`
+function f(a): a is /* a
+b */ // c
+B {}

@@ -80,7 +80,7 @@ x = import
 
 // Behind a waiting line comment the parameters stay on their line
 function f(a): a is // c
-/* d */ B {}
+  /* d */ B {}
 
 // On its line it adds no parens, except behind a unary operator
 ++/* c */ a;
@@ -135,7 +135,7 @@ x = import
 
 // Behind a waiting line comment the parameters stay on their line
 function f(a): a is // c
-/* d */ B {}
+  /* d */ B {}
 
 // On its line it adds no parens, except behind a unary operator
 ++/* c */ a;

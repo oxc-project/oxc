@@ -19,3 +19,15 @@ type OwnLineComment<T> = T extends string
     // c
     ExcalidrawArrowElement["startBinding"] | ExcalidrawElbowArrowElement["startBindingXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"]
   : never;
+
+// A comment on a line of its own keeps its break, whichever side of the operator it is on
+type T = U extends X
+  ? I
+  /* b */
+  : A | B;
+type T = A extends B
+/* @ts-expect-error */
+? Missing | C : D;
+type T = A extends B
+// prettier-ignore
+? C | D : /* d */ E | F;

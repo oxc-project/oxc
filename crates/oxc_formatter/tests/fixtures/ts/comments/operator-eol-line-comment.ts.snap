@@ -78,7 +78,7 @@ type AliasUnion = // c
 
 interface I {
   simple: // c
-  Value;
+    Value;
   union: // c
     | AmemberLongEnoughToMakeTheUnionTypeBreakIntoMultipleLines
     | BmemberLongEnoughToMakeTheUnionTypeBreakIntoMultipleLines;
@@ -127,7 +127,7 @@ type AliasUnion = // c
 
 interface I {
   simple: // c
-  Value;
+    Value;
   union: // c
     | AmemberLongEnoughToMakeTheUnionTypeBreakIntoMultipleLines
     | BmemberLongEnoughToMakeTheUnionTypeBreakIntoMultipleLines;

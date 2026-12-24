@@ -10,7 +10,10 @@ use crate::{
         semicolon::{kept_parens_content_end, write_comments_inside_source_parens},
         union_prints_itself,
     },
-    utils::format_node_without_trailing_comments::FormatExpressionWithoutTrailingComments,
+    utils::{
+        expression::paren_block_start,
+        format_node_without_trailing_comments::FormatExpressionWithoutTrailingComments,
+    },
     write,
 };
 
@@ -22,6 +25,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSAsExpression<'a>> {
             self.span(),
             self.parent(),
             "as",
+            paren_block_start(&AstNodes::TSAsExpression(self), f).is_some(),
             f,
         );
     }
@@ -35,6 +39,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSSatisfiesExpression<'a>> {
             self.span(),
             self.parent(),
             "satisfies",
+            paren_block_start(&AstNodes::TSSatisfiesExpression(self), f).is_some(),
             f,
         );
     }
@@ -46,6 +51,8 @@ fn format_as_or_satisfies_expression<'a>(
     span: Span,
     parent: &AstNodes<'_, 'a>,
     operation: &'static str,
+    // The block of its parens indents it already (`write_in_kept_parens`)
+    is_block: bool,
     f: &mut JsFormatter<'_, 'a>,
 ) {
     let format_inner = format_with(|f| {
@@ -130,7 +137,7 @@ fn format_as_or_satisfies_expression<'a>(
         }
     });
 
-    if is_callee_or_object_context(span, parent) {
+    if is_callee_or_object_context(span, parent) && !is_block {
         write!(
             f,
             [group(&soft_block_indent(&format_with(|f| {

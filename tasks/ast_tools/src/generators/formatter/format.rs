@@ -104,10 +104,10 @@ impl Generator for FormatterFormatGenerator {
 
             ///@@line_break
             use crate::{
-                formatter::{JsFormatContext, JsFormatter, JsFormatterExt as _, trivia::{format_leading_comments, format_trailing_comments}},
+                formatter::{JsFormatContext, JsFormatter, JsFormatterExt as _, prelude::format_with, trivia::{format_leading_comments, format_trailing_comments}},
                 parentheses::NeedsParentheses,
                 ast_nodes::{AstNode, AstNodes},
-                utils::{suppressed::{FormatSuppressedNode, write_suppressed_expression}, typecast::{BindingComment, TypeCast, classify_type_cast, format_type_cast_comment_node, format_node_leading_comments_and_open_paren, format_outer_leading_comments_and_open_paren}},
+                utils::{expression::write_in_kept_parens, suppressed::{FormatSuppressedNode, write_suppressed_expression}, typecast::{BindingComment, TypeCast, classify_type_cast, format_type_cast_comment_node, format_node_leading_comments_and_open_paren, format_outer_leading_comments_and_open_paren}},
                 print::{FormatWrite, semicolon::{write_comments_inside_source_parens, write_suppressed_statement}},
             };
 
@@ -210,8 +210,18 @@ fn generate_struct_implementation(
     }));
 
     let fmt_implementation = {
-        let write_call = quote! {
-            self.write(f);
+        // An expression re-printing its source pair may print as a block in it (see `write_in_kept_parens`)
+        let write_call = if needs_parentheses
+            && !do_not_print_leading_comment
+            && !AST_NODE_NEEDS_PARENTHESES.contains(&struct_name)
+        {
+            quote! {
+                write_in_kept_parens(&AstNodes::#node_ident(self), needs_parentheses, &format_with(|f| self.write(f)), f);
+            }
+        } else {
+            quote! {
+                self.write(f);
+            }
         };
 
         // `Program` can't be suppressed.

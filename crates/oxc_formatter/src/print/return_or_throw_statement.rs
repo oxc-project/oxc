@@ -15,10 +15,10 @@ use crate::{
     parentheses::NeedsParentheses,
     print::semicolon::{
         OptionalSemicolon, has_same_line_block_comments_before_paren, is_same_line_block_run,
-        right_edge_leaf_end,
+        kept_parens_content_end, right_edge_leaf_end,
     },
     utils::{
-        expression::{ExpressionLeftSide, LeftSide},
+        expression::{ExpressionLeftSide, outer_comments_end},
         format_node_without_trailing_comments::{
             format_content_without_comments_after, write_right_edge,
         },
@@ -341,9 +341,12 @@ fn has_argument_leading_comments<'a>(
         .get_type_cast_comment_index(argument.span())
         .map(|idx| comments.unprinted_comments()[idx].span.end);
 
-    for left_side in LeftSide::Expression(argument.inner()).iter() {
+    // The ones inside parens the argument starts with stay there, behind their `(` on the line of the keyword
+    let outer_end = outer_comments_end(argument, f);
+
+    for left_side in ExpressionLeftSide::from(*argument).iter(f.allocator()) {
         let start = left_side.span().start;
-        let leading_comments = comments.comments_in_range(behind_keyword, start);
+        let leading_comments = comments.comments_in_range(behind_keyword, start.min(outer_end));
 
         if leading_comments.iter().any(|comment| {
             (comment.is_multiline_block() || comment.followed_by_newline())
@@ -371,18 +374,20 @@ fn has_argument_leading_comments<'a>(
         // ```
         // Prettier attaches an own-line comment after a member's object as the member's leading comment,
         // so the argument has a leading comment and gets wrapped.
-        if let LeftSide::Expression(left_side) = left_side {
-            let member = match left_side {
+        if let ExpressionLeftSide::Expression(left_side) = left_side {
+            let member = match left_side.as_ref() {
                 Expression::ChainExpression(chain) => chain.expression.as_member_expression(),
-                _ => left_side.as_member_expression(),
+                expression => expression.as_member_expression(),
             };
+            let object = member
+                .filter(|member| !member.is_computed())
+                .and_then(|_| ExpressionLeftSide::from(left_side).left(f.allocator()));
             // `a.b` and `a.#b`, the comments after the object
-            let has_leading_own_line_comment = member.is_some_and(|member| {
-                !member.is_computed()
-                    && is_own_line_comment_or_multi_line_comment(
-                        f.comments()
-                            .comments_in_range(member.object().span().end, member.span().end),
-                    )
+            let has_leading_own_line_comment = matches!(object, Some(ExpressionLeftSide::Expression(object)) if {
+                is_own_line_comment_or_multi_line_comment(f.comments().comments_in_range(
+                    kept_parens_content_end(&object, f),
+                    left_side.span().end,
+                ))
             });
 
             if has_leading_own_line_comment {

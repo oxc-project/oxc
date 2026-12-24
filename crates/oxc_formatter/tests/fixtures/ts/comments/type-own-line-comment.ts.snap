@@ -109,6 +109,31 @@ type T = [a:
 // c
 B];
 
+// One ending the line of the operator or the keyword stays there, the type is indented
+let a: // c
+B;
+let a: // c
+{ x: 1, y: 2 };
+let a: /* c */
+B;
+type T = () => // c
+X;
+type T = keyof // c
+X;
+type T = {
+  a:
+  /** c */
+  | "one";
+};
+function f(a: // c
+B): // d
+C {}
+
+// No line break may precede the `is`
+function f(a): a is /* a
+b */ // c
+B {}
+
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
@@ -199,16 +224,18 @@ type T = A[/* c */];
 type T =
   // c
   (A | B)[];
-let a: // c
-(A | B) & C;
+let a:
+  // c
+  (A | B) & C;
 type T =
   // c
   A & B;
 
 // A suppression there is for the type in the parens
-let a: // prettier-ignore
-A<B,C> &
-  D;
+let a:
+  // prettier-ignore
+  A<B,C> &
+    D;
 
 // A union breaks and indents itself
 type T<
@@ -226,6 +253,32 @@ type T = [
     // c
     B,
 ];
+
+// One ending the line of the operator or the keyword stays there, the type is indented
+let a: // c
+  B;
+let a: // c
+  { x: 1; y: 2 };
+let a: /* c */ B;
+type T = () => // c
+  X;
+type T = keyof // c
+  X;
+type T = {
+  a:
+    /** c */
+    "one";
+};
+function f(
+  a: // c
+    B,
+): // d
+  C {}
+
+// No line break may precede the `is`
+function f(a): a is /* a
+b */ // c
+  B {}
 
 -------------------
 { printWidth: 100 }
@@ -316,16 +369,18 @@ type T = A[/* c */];
 type T =
   // c
   (A | B)[];
-let a: // c
-(A | B) & C;
+let a:
+  // c
+  (A | B) & C;
 type T =
   // c
   A & B;
 
 // A suppression there is for the type in the parens
-let a: // prettier-ignore
-A<B,C> &
-  D;
+let a:
+  // prettier-ignore
+  A<B,C> &
+    D;
 
 // A union breaks and indents itself
 type T<
@@ -343,5 +398,31 @@ type T = [
     // c
     B,
 ];
+
+// One ending the line of the operator or the keyword stays there, the type is indented
+let a: // c
+  B;
+let a: // c
+  { x: 1; y: 2 };
+let a: /* c */ B;
+type T = () => // c
+  X;
+type T = keyof // c
+  X;
+type T = {
+  a:
+    /** c */
+    "one";
+};
+function f(
+  a: // c
+    B,
+): // d
+  C {}
+
+// No line break may precede the `is`
+function f(a): a is /* a
+b */ // c
+  B {}
 
 ===================== End =====================

@@ -18,7 +18,6 @@ use crate::{
     parentheses::NeedsParentheses,
     print::{
         block_statement::is_empty_block,
-        call_like_expression::FormatCalleeBeforeOpener,
         function::{
             function_content_end, function_signature_end, should_group_function_parameters,
         },
@@ -37,10 +36,12 @@ use crate::{
             format_content_hiding_comments_after, format_content_without_comments_after,
         },
         is_keyword_property_key,
-        object::{format_property_key, should_preserve_quote},
-        statement_body::{FormatBeforeOpener, write_head_body_separator},
+        object::{format_property_key, property_key_end, should_preserve_quote},
+        statement_body::{
+            FormatBeforeOpener, write_comments_before_opener, write_head_body_separator,
+        },
         suppressed::write_suppressed_content,
-        typecast::BindingComment,
+        typecast::{BindingComment, breaks_line},
     },
     write,
 };
@@ -382,15 +383,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
 
                     if type_arguments.is_some() {
                         // They stay before the `<`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
-                        FormatCalleeBeforeOpener(&extends, b'<').fmt(f);
+                        FormatExpressionWithoutTrailingComments(&extends).fmt(f);
+                        write_comments_before_opener(extends.span().end, b'<', f);
                     } else if implements.is_empty() {
                         FormatExpressionWithoutTrailingComments(&extends).fmt(f);
                         // A line or an own-line comment prints before the body's `{` (`write_head_body_separator`)
                         let comments = f.context().comments().comments_before(body.span.start);
-                        if !comments
-                            .iter()
-                            .any(|comment| comment.is_line() || comment.preceded_by_newline())
-                        {
+                        if !comments.iter().any(breaks_line) {
                             f.context_mut()
                                 .comments_mut()
                                 .carry_suppression(comments, body.span.start);
@@ -527,9 +526,9 @@ fn should_group<'a>(class: &AstNode<'_, 'a, Class<'a>>, f: &JsFormatter<'_, 'a>)
 
     let comments = f.comments();
 
-    let super_class_span = heritage.map(|heritage| {
-        let expression = &heritage.expression;
-        Span::new(expression_comments_start(expression, f), expression.span().end)
+    let super_class_span = class.heritage().map(|heritage| {
+        let expression = heritage.expression();
+        Span::new(expression_comments_start(&expression, f), expression.span().end)
     });
     // Without an id the span walk below sees nothing before the first heritage
     let first_heritage = super_class_span
@@ -676,7 +675,7 @@ impl<'a> FormatClassElementWithSemicolon<'a, '_> {
         Some(
             value_end
                 .or_else(|| type_annotation.as_ref().map(|ta| ta.span.end))
-                .unwrap_or_else(|| key.span().end),
+                .unwrap_or_else(|| property_key_end(key, f)),
         )
     }
 }

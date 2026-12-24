@@ -21,8 +21,7 @@ async () => {
 // A block comment at the end of kept parens is inside the block they indent
 (
   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa as unknown as Bbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
-)
-  .x();
+).x();
 (
   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa satisfies Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
 ).x;
@@ -30,13 +29,11 @@ async () => {
   await aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(
     bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
   ) /* c */
-)
-  .x();
+).x();
 (
   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ||
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
-)
-  .x();
+).x();
 (
   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
@@ -44,8 +41,7 @@ async () => {
 (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   ? bbbbbbbbbbbbbbbbbbbbbbbbbbb
   : cccccccccccccccccccccccc /* c */
-)
-  .x();
+).x();
 x = (
   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     ? bbbbbbbbbbbbbbbbbbbbbbbbbbb
@@ -54,11 +50,7 @@ x = (
   ? 1
   : 2;
 async () => {
-  await (
-    await source.load(request) /* c */
-  )
-    .select(options)
-    .finish();
+  await (await source.load(request) /* c */).select(options).finish();
 };
 
 -------------------
@@ -67,18 +59,17 @@ async () => {
 // A block comment at the end of kept parens is inside the block they indent
 (
   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa as unknown as Bbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
-)
-  .x();
+).x();
 (
   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa satisfies Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
 ).x;
-(await aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) /* c */)
-  .x();
+(
+  await aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) /* c */
+).x();
 (
   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ||
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
-)
-  .x();
+).x();
 (
   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
@@ -86,8 +77,7 @@ async () => {
 (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   ? bbbbbbbbbbbbbbbbbbbbbbbbbbb
   : cccccccccccccccccccccccc /* c */
-)
-  .x();
+).x();
 x = (
   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     ? bbbbbbbbbbbbbbbbbbbbbbbbbbb
@@ -96,11 +86,7 @@ x = (
   ? 1
   : 2;
 async () => {
-  await (
-    await source.load(request) /* c */
-  )
-    .select(options)
-    .finish();
+  await (await source.load(request) /* c */).select(options).finish();
 };
 
 ===================== End =====================

@@ -89,7 +89,7 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
 
         if is_simple_module_import
             || call_expression.is_some_and(|call| {
-                is_commonjs_or_amd_call(self, call, f)
+                is_commonjs_or_amd_call(self.inner(), call, f)
                     || ((self.len() != 2
                         || matches!(
                             arguments.first(),
@@ -150,7 +150,7 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
             {
                 Some(GroupedCallArgumentLayout::GroupedLastArgument)
             }
-            _ => arguments_grouped_layout(self, f),
+            _ => arguments_grouped_layout(self.inner(), self.parent(), f),
         };
         if let Some(group_layout) = group_layout {
             write_grouped_arguments(self, group_layout, f);
@@ -320,9 +320,10 @@ fn format_all_args_broken_out<'a>(
     );
 }
 
-pub fn arguments_grouped_layout(
-    args: &[Argument],
-    f: &JsFormatter<'_, '_>,
+pub fn arguments_grouped_layout<'a>(
+    args: &'a [Argument<'a>],
+    parent: &AstNodes<'_, 'a>,
+    f: &JsFormatter<'_, 'a>,
 ) -> Option<GroupedCallArgumentLayout> {
     // For exactly 2 arguments, we need to check both grouping strategies.
     // To avoid redundant `can_group_expression_argument` calls, we handle this case specially.
@@ -336,25 +337,26 @@ pub fn arguments_grouped_layout(
 
         if can_group_expression_argument(second, f) {
             // Check if we should group the last argument (second)
-            return should_group_last_argument_impl(2, first_expr, second, f)
+            return should_group_last_argument_impl(2, first_expr, second, parent, f)
                 .then_some(GroupedCallArgumentLayout::GroupedLastArgument);
         }
 
         // Only check first argument grouping if first is an expression (not SpreadElement)
-        should_group_first_argument(first_expr?, second, f)
+        should_group_first_argument(first_expr?, second, parent, f)
             .then_some(GroupedCallArgumentLayout::GroupedFirstArgument)
     } else {
         // For other cases (not exactly 2 arguments), only check last argument grouping
-        should_group_last_argument(args, f)
+        should_group_last_argument(args, parent, f)
             .then_some(GroupedCallArgumentLayout::GroupedLastArgument)
     }
 }
 
 /// Checks if the first argument requires grouping
-fn should_group_first_argument(
-    first: &Expression,
+fn should_group_first_argument<'a>(
+    first: &'a Expression<'a>,
     second: &Expression,
-    f: &JsFormatter<'_, '_>,
+    parent: &AstNodes<'_, 'a>,
+    f: &JsFormatter<'_, 'a>,
 ) -> bool {
     match first {
         Expression::FunctionExpression(_) => {}
@@ -385,7 +387,7 @@ fn should_group_first_argument(
     // - Before the first argument
     // - After the first argument, before the comma (its dropped parens may follow)
     // - End-of-line comments between the first and second argument, or behind the second one's comma
-    if f.comments().has_comment_before(expression_comments_start(first, f))
+    if f.comments().has_comment_before(expression_comments_start(&AstNode::new(first, *parent), f))
         || !f.comments().comments_before_character(first_span.end, b',').is_empty()
         || f.comments()
             .comments_in_range(first_span.end, second.span().start)
@@ -402,11 +404,12 @@ fn should_group_first_argument(
 /// Core logic for checking if the last argument should be grouped.
 /// Takes the penultimate argument as an Expression for the 2-argument case,
 /// or extracts it from the arguments array for other cases.
-fn should_group_last_argument_impl(
+fn should_group_last_argument_impl<'a>(
     args_len: usize,
     penultimate: Option<&Expression>,
-    last: &Expression,
-    f: &JsFormatter<'_, '_>,
+    last: &'a Expression<'a>,
+    parent: &AstNodes<'_, 'a>,
+    f: &JsFormatter<'_, 'a>,
 ) -> bool {
     // Check if penultimate and last are the same type (both Object or both Array)
     if let Some(penultimate) = penultimate
@@ -424,7 +427,7 @@ fn should_group_last_argument_impl(
     }
 
     let last_span = last.span();
-    let last_start = expression_comments_start(last, f);
+    let last_start = expression_comments_start(&AstNode::new(last, *parent), f);
 
     // Don't group if there are comments around the last argument
     let has_comment_before_last = if let Some(penultimate) = penultimate {
@@ -463,7 +466,11 @@ fn should_group_last_argument_impl(
 }
 
 /// Checks if the last argument should be grouped.
-fn should_group_last_argument(args: &[Argument], f: &JsFormatter<'_, '_>) -> bool {
+fn should_group_last_argument<'a>(
+    args: &'a [Argument<'a>],
+    parent: &AstNodes<'_, 'a>,
+    f: &JsFormatter<'_, 'a>,
+) -> bool {
     let mut iter = args.iter();
     let Some(last) = iter.next_back().unwrap().as_expression() else {
         return false;
@@ -472,7 +479,7 @@ fn should_group_last_argument(args: &[Argument], f: &JsFormatter<'_, '_>) -> boo
     let penultimate = iter.next_back().and_then(|arg| arg.as_expression());
 
     can_group_expression_argument(last, f)
-        && should_group_last_argument_impl(args.len(), penultimate, last, f)
+        && should_group_last_argument_impl(args.len(), penultimate, last, parent, f)
 }
 
 /// Check if `ty` is a relatively simple type annotation, allowing a few
@@ -997,10 +1004,10 @@ pub fn is_simple_module_import(
 }
 
 /// Tests if amd's [`define`](https://github.com/amdjs/amdjs-api/wiki/AMD#define-function-) function.
-fn is_commonjs_or_amd_call(
-    arguments: &[Argument<'_>],
-    call: &AstNode<'_, '_, CallExpression<'_>>,
-    f: &JsFormatter<'_, '_>,
+fn is_commonjs_or_amd_call<'a>(
+    arguments: &'a [Argument<'a>],
+    call: &AstNode<'_, 'a, CallExpression<'a>>,
+    f: &JsFormatter<'_, 'a>,
 ) -> bool {
     let Expression::Identifier(ident) = &call.callee else {
         return false;
@@ -1013,7 +1020,10 @@ fn is_commonjs_or_amd_call(
         || arguments.iter().filter_map(Argument::as_expression).any(|argument| {
             f.comments().has_any_comment_in_range(
                 argument.span().start,
-                expression_comments_start(argument, f),
+                expression_comments_start(
+                    &AstNode::new(argument, AstNodes::CallExpression(call)),
+                    f,
+                ),
             )
         })
     {

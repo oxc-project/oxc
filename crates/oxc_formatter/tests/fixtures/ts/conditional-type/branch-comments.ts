@@ -22,7 +22,7 @@ type LineComment = T extends number
     { size: number } | { other: bigint }
   : { size: bigint };
 
-// An own-line comment before the `?` stays there (DIVERGENCES.md#conditional-operator-own-line-comment)
+// An own-line comment before the `?` moves behind it (DIVERGENCES.md#conditional-operator-own-line-comment)
 type HugFromOwnLine = any extends B
   /**
    * Comment

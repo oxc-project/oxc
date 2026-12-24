@@ -88,9 +88,8 @@ f(
 ) + b;
 
 // Still waiting, what follows starts a line
-x2 =
-  a // c
-    .b;
+x2 = a // c
+  .b;
 x3 =
   a + // c
   b;
@@ -178,9 +177,8 @@ f(
 ) + b;
 
 // Still waiting, what follows starts a line
-x2 =
-  a // c
-    .b;
+x2 = a // c
+  .b;
 x3 =
   a + // c
   b;

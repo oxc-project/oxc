@@ -43,18 +43,25 @@ pub fn write_suppressed_expression(
     //   a  ||  b
     // ).c;
     // ```
-    if needs_parentheses
-        && binding_comment == BindingComment::Inside
-        && let Some((rest, comment)) =
-            f.context().comments().split_binding_comment_before(span.start)
-        && comment.last().is_some_and(Comment::followed_by_newline)
-    {
-        let content = format_with(|f| {
-            write!(f, [FormatLeadingComments::Comments(comment), FormatSuppressedNode(span)]);
-            write_comments_before_closing_paren(f, span.end);
-        });
-        write!(f, [FormatLeadingComments::Comments(rest), "(", block_indent(&content), ")"]);
-        return;
+    // An own-line one behind the node does too.
+    if needs_parentheses && binding_comment == BindingComment::Inside {
+        let pending = f.context().comments();
+        let (rest, comments) = pending
+            .split_comments_at_own_paren(span)
+            .or_else(|| pending.split_binding_comment_before(span.start))
+            .unwrap_or_else(|| (pending.comments_before(span.start), &[]));
+        let breaks = comments.iter().any(|c| c.followed_by_newline() || c.is_multiline_block())
+            || pending
+                .comments_before_closing_paren(span.end)
+                .is_some_and(|comments| comments.iter().any(Comment::preceded_by_newline));
+        if breaks {
+            let content = format_with(|f| {
+                write!(f, [FormatLeadingComments::Comments(comments), FormatSuppressedNode(span)]);
+                write_comments_before_closing_paren(f, span.end);
+            });
+            write!(f, [FormatLeadingComments::Comments(rest), "(", block_indent(&content), ")"]);
+            return;
+        }
     }
 
     format_leading_comments_and_open_paren(

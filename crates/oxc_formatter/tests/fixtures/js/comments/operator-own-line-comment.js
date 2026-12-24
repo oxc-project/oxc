@@ -1,5 +1,5 @@
 // DIVERGENCES.md#operator-own-line-comment
-// A block comment alone on its line keeps both breaks behind an operator
+// A block comment alone on its line keeps its break behind an operator, both behind a keyword
 x = capture ? 1 :
 /* c */
 0;
