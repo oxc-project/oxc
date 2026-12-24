@@ -101,9 +101,9 @@ jobs:
           echo "bench=$bench" >> "$GITHUB_OUTPUT"
 
       - name: Measure with Seabed
-        uses: oxc-project/seabed/actions/criterion@e5cf7b2bdb10e717f4cffdea0cbfbd07fd138fa8
+        uses: oxc-project/seabed/actions/criterion@0fb5488d51688cfe1090c1d382d333301a053edc
         with:
           benchmarks: ${{ steps.build.outputs.bench }}
           # `memory` sees only `malloc` and friends. The benchmarks' global allocator in `tasks/benchmark/src/lib.rs`
           # delegates to the system allocator, so DHAT sees every allocation, including `oxc_allocator`'s arena chunks.
-          tools: inscount valgrind memory
+          tools: inscount valgrind memory size
