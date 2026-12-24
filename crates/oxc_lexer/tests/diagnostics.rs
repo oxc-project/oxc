@@ -51,6 +51,54 @@ fn string_with_openers_inside(cpu: DynCpu) {
     }
 }
 
+/// Operators are fused in batches of 4096 bytes, and numbers a batch at a time before them.
+#[test_cpus]
+fn operators_across_batches(cpu: DynCpu) {
+    use TokenKind::{
+        Arrow, Colon, Comma, Ellipsis, EqEqEq, Ident, Number, OptionalChain, Question, URShiftEq,
+    };
+    let source = "a?.5:1,a?.b,a??.5,...a,a>>>=1,a===b,a=>b";
+    let expected = [
+        Ident,
+        Question,
+        Number,
+        Colon,
+        Number,
+        Comma,
+        Ident,
+        OptionalChain,
+        Ident,
+        Comma,
+        Ident,
+        TokenKind::Nullish,
+        Number,
+        Comma,
+        Ellipsis,
+        Ident,
+        Comma,
+        Ident,
+        URShiftEq,
+        Number,
+        Comma,
+        Ident,
+        EqEqEq,
+        Ident,
+        Comma,
+        Ident,
+        Arrow,
+        Ident,
+    ];
+    for start in (0..65).chain(4096 - source.len()..4098) {
+        for ts in [false, true] {
+            let source = format!("{}{source}", " ".repeat(start));
+            let res = lex_with_cpu(&source, LexOptions { ts, ..Default::default() }, cpu);
+            let kinds = res.kinds()[..res.token_count()].iter().copied();
+            let kinds: Vec<_> = kinds.filter(|kind| !kind.is_trivia()).collect();
+            assert_eq!(kinds, expected, "at {start}");
+        }
+    }
+}
+
 /// Short template segments and substitutions are lexed from windows of 64 and 32 bytes.
 #[test_cpus]
 fn template_windows(cpu: DynCpu) {
