@@ -13,51 +13,52 @@ use super::super::PeepholeOptimizations;
 use crate::TraverseCtx;
 
 impl<'a> PeepholeOptimizations {
-    /// Lower bound for the minified size of a string addition operand, along with
-    /// whether folding it would materialize a non-inlineable tracked constant or a call
-    /// that `replace_known_global_methods` kept because its value prints longer.
-    fn string_expression_size_lower_bound(
-        expr: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<(usize, bool)> {
-        let result = match expr {
-            Expression::StringLiteral(lit) => {
-                (Self::escaped_template_literal_len(lit.value) + 2, false)
+    /// Whether folding a string addition operand would materialize a non-inlineable tracked
+    /// constant or a call that `replace_known_global_methods` kept because its value prints longer.
+    fn has_non_inlineable_value(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        match expr {
+            Expression::Identifier(ident) => ident
+                .reference_id
+                .get()
+                .and_then(|reference_id| ctx.scoping().get_reference(reference_id).symbol_id())
+                .is_some_and(|symbol_id| {
+                    ctx.state.symbols.value(symbol_id).is_some_and(|value| {
+                        value.initialized_constant().is_some()
+                            && !value.can_inline_initialized_constant(
+                                ctx.state.symbols.references(symbol_id),
+                                Self::retained_name_len(symbol_id, ident.name, ctx),
+                            )
+                    })
+                }),
+            Expression::CallExpression(_) => true,
+            Expression::BinaryExpression(e) if e.operator == BinaryOperator::Addition => {
+                Self::has_non_inlineable_value(&e.left, ctx)
+                    || Self::has_non_inlineable_value(&e.right, ctx)
             }
+            _ => false,
+        }
+    }
+
+    /// Lower bound for the minified size of a string addition operand.
+    fn string_expression_size_lower_bound(expr: &Expression<'a>) -> Option<usize> {
+        Some(match expr {
+            Expression::StringLiteral(lit) => Self::escaped_template_literal_len(lit.value) + 2,
             Expression::TemplateLiteral(lit) if lit.is_no_substitution_template() => {
                 // The raw spelling, not the cooked value, is what codegen emits.
-                (lit.quasis[0].value.raw.len() + 2, false)
+                lit.quasis[0].value.raw.len() + 2
             }
-            Expression::NumericLiteral(lit) => (Self::number_literal_source_len(lit.value)?, false),
-            Expression::BooleanLiteral(_) => (2, false),
-            Expression::NullLiteral(_) => (4, false),
-            Expression::Identifier(ident) => (
-                ident.name.len(),
-                ident
-                    .reference_id
-                    .get()
-                    .and_then(|reference_id| ctx.scoping().get_reference(reference_id).symbol_id())
-                    .is_some_and(|symbol_id| {
-                        ctx.state.symbols.value(symbol_id).is_some_and(|value| {
-                            value.initialized_constant().is_some()
-                                && !value.can_inline_initialized_constant(
-                                    ctx.state.symbols.references(symbol_id),
-                                    Self::retained_name_len(symbol_id, ident.name, ctx),
-                                )
-                        })
-                    }),
-            ),
-            Expression::CallExpression(e) => (Self::call_size_lower_bound(e), true),
+            Expression::NumericLiteral(lit) => Self::number_literal_source_len(lit.value)?,
+            Expression::BooleanLiteral(_) => 2,
+            Expression::NullLiteral(_) => 4,
+            Expression::Identifier(ident) => ident.name.len(),
+            Expression::CallExpression(e) => Self::call_size_lower_bound(e),
             Expression::BinaryExpression(e) if e.operator == BinaryOperator::Addition => {
-                let (left_size, left_has_non_inlineable) =
-                    Self::string_expression_size_lower_bound(&e.left, ctx)?;
-                let (right_size, right_has_non_inlineable) =
-                    Self::string_expression_size_lower_bound(&e.right, ctx)?;
-                (left_size + 1 + right_size, left_has_non_inlineable || right_has_non_inlineable)
+                Self::string_expression_size_lower_bound(&e.left)?
+                    + 1
+                    + Self::string_expression_size_lower_bound(&e.right)?
             }
             _ => return None,
-        };
-        Some(result)
+        })
     }
 
     /// The length of a concatenation of string literals and tracked string
@@ -86,18 +87,15 @@ impl<'a> PeepholeOptimizations {
         result_len: impl FnOnce() -> Option<usize>,
         ctx: &TraverseCtx<'a>,
     ) -> bool {
-        let Some((left_size, left_has_non_inlineable)) =
-            Self::string_expression_size_lower_bound(&e.left, ctx)
-        else {
-            return false;
-        };
-        let Some((right_size, right_has_non_inlineable)) =
-            Self::string_expression_size_lower_bound(&e.right, ctx)
-        else {
-            return false;
-        };
-        (left_has_non_inlineable || right_has_non_inlineable)
-            && result_len().is_some_and(|len| len + 2 > left_size + 1 + right_size)
+        // Measuring reads the whole strings. A chain is folded one link at a time, so measuring the
+        // result of each would take quadratic time.
+        (Self::has_non_inlineable_value(&e.left, ctx)
+            || Self::has_non_inlineable_value(&e.right, ctx))
+            && Self::string_expression_size_lower_bound(&e.left)
+                .zip(Self::string_expression_size_lower_bound(&e.right))
+                .is_some_and(|(left, right)| {
+                    result_len().is_some_and(|len| len + 2 > left + 1 + right)
+                })
     }
 
     // Simplified version of `tryFoldAdd` from closure compiler.
