@@ -88,3 +88,10 @@ source: crates/oxc_linter/src/tester.rs
  5 │                        * @param {boolean} baz
    ╰────
   help: Add {type} to `@param` tag.
+
+  ⚠ jsdoc(require-param-type): Missing JSDoc `@param` type.
+   ╭─[require_param_type.tsx:1:26]
+ 1 │ function f({ a }) {} /** @param x */ function g(x) {}
+   ·                          ──────
+   ╰────
+  help: Add {type} to `@param` tag.
