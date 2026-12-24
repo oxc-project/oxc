@@ -1,4 +1,3 @@
-use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 
 use oxc_semantic::ScopeFlags;
@@ -101,11 +100,21 @@ impl<'a> PeepholeOptimizations {
             && if2_stmt.alternate.is_none()
         {
             // `if (a) if (b) x;` => `if (a && b) x;`
-            let IfStatement { test, consequent, .. } = if2_stmt.take_in(ctx);
-            ctx.replace_expression_with(&mut if_stmt.test, |a, ctx| {
-                Self::join_with_left_associative_op(test.span(), LogicalOperator::And, a, test, ctx)
+            let IfStatement { test, consequent, .. } = if_stmt.as_mut();
+            ctx.replace_statement_with(consequent, |inner, ctx| {
+                let Statement::IfStatement(inner) = inner else { unreachable!() };
+                let inner = inner.unbox();
+                ctx.replace_expression_with(test, |a, ctx| {
+                    Self::join_with_left_associative_op(
+                        inner.test.span(),
+                        LogicalOperator::And,
+                        a,
+                        inner.test,
+                        ctx,
+                    )
+                });
+                inner.consequent
             });
-            ctx.replace_statement(&mut if_stmt.consequent, consequent);
         }
 
         Self::wrap_to_avoid_ambiguous_else(if_stmt, ctx);
