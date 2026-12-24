@@ -322,6 +322,15 @@ describe("inject plugin", () => {
     });
     expect(ret.code).toEqual('import a from "foo\\"";\nconsole.log(a);\n');
   });
+
+  it("does not prevent a define rooted at an injected global", () => {
+    const code = "if (process.env.NODE_ENV !== 'production') dev(); prod(process.pid);";
+    const ret = transformSync("test.mjs", code, {
+      define: { "process.env.NODE_ENV": "'production'" },
+      inject: { process: "node:process" },
+    });
+    expect(ret.code).toEqual('import process from "node:process";\nprod(process.pid);\n');
+  });
 });
 
 describe("standard decorators", () => {

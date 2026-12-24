@@ -236,20 +236,22 @@ pub trait CompilerInterface {
         let define_options = self.define_options();
         let has_define = define_options.is_some();
 
-        // The inject/define plugins require in-sync scoping as input.
+        // The define/inject plugins require in-sync scoping as input.
         if scoping_dirty && (inject_options.is_some() || has_define) {
             scoping = rebuild_scoping(&program, stats, transform);
             scoping_dirty = false;
         }
 
-        if let Some(options) = inject_options {
-            let ret = InjectGlobalVariables::new(allocator, options).build(scoping, &mut program);
+        // Define runs before inject: it only replaces globals, and injecting `process` would bind
+        // the `process` of a `process.env.NODE_ENV` define to the injected import.
+        if let Some(options) = define_options {
+            let ret = ReplaceGlobalDefines::new(allocator, options).build(scoping, &mut program);
             scoping = ret.scoping;
             scoping_dirty |= ret.changed;
         }
 
-        if let Some(options) = define_options {
-            let ret = ReplaceGlobalDefines::new(allocator, options).build(scoping, &mut program);
+        if let Some(options) = inject_options {
+            let ret = InjectGlobalVariables::new(allocator, options).build(scoping, &mut program);
             scoping = ret.scoping;
             scoping_dirty |= ret.changed;
         }
