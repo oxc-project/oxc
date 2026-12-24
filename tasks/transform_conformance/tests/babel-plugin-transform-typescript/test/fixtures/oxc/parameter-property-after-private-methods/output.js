@@ -1,4 +1,4 @@
-var _User_brand = new WeakSet();
+var _User_brand = /* @__PURE__ */ new WeakSet();
 class User extends Model {
   constructor(id) {
     super();
