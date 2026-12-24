@@ -286,6 +286,26 @@ export function printExpression(
   }
 }
 
+// Like Rust's `print_chain_operand`, handle common callees and member bases here.
+function printChainOperand(node: ESTree.Expression, state: State, ctx: number): void {
+  switch (node.type) {
+    case "Identifier":
+      printSpaceBeforeIdentifier(state);
+      writeWithMapNamed(state, node.name, node.start, node.end, node);
+      return;
+    case "MemberExpression":
+      // Computed members need printExpression's end mapping after the closing bracket.
+      if (SOURCEMAPS && node.computed) break;
+      printMemberExpression(node, state, ctx);
+      return;
+    case "ThisExpression":
+      printSpaceBeforeIdentifier(state);
+      writeWithMap(state, "this", CAT_IDENT, node.start, node.end, node);
+      return;
+  }
+  printExpression(node, state, PREC_POSTFIX, ctx);
+}
+
 /**
  * The object is printed at `PREC_POSTFIX` and only `CTX_FORBID_CALL` is carried into it, so a member chain
  * beneath a `new` keeps that restriction while a computed property, printed from `PREC_LOWEST`, starts clean.
@@ -308,7 +328,7 @@ export function printMemberExpression(
     const wrap = isLetIdentifier(object, object.type);
 
     if (wrap) write(state, "(", CAT_OTHER);
-    printExpression(object, state, PREC_POSTFIX, ctx & CTX_FORBID_CALL);
+    printChainOperand(object, state, ctx & CTX_FORBID_CALL);
     if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
 
     if (node.optional) write(state, "?.", CAT_OTHER);
@@ -317,7 +337,7 @@ export function printMemberExpression(
     printExpression(node.property, state, PREC_LOWEST, CTX_NONE);
     write(state, "]", CAT_CLOSE_BRACKET);
   } else {
-    printExpression(object, state, PREC_POSTFIX, ctx & CTX_FORBID_CALL);
+    printChainOperand(object, state, ctx & CTX_FORBID_CALL);
 
     debugAssertLastFresh(state);
     write(
@@ -374,7 +394,7 @@ function printCallExpression(
     if (DEBUG) state.lastIsStale = false;
   }
 
-  printExpression(node.callee, state, PREC_POSTFIX, CTX_NONE);
+  printChainOperand(node.callee, state, CTX_NONE);
 
   if (node.optional) write(state, "?.", CAT_OTHER);
 
