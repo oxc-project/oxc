@@ -221,10 +221,10 @@ struct PropertyCollector<'o, 'a> {
 
 fn is_eligible(options: &ManglePropertiesOptions, name: &str) -> bool {
     if is_hard_reserved(name)
-        || is_canonical_numeric_string(name)
         || options.reserved.contains(name)
         || !options.include.is_match(name)
         || options.exclude.as_ref().is_some_and(|regex| regex.is_match(name))
+        || is_canonical_numeric_string(name)
     {
         return false;
     }
