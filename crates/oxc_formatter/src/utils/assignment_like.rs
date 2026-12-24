@@ -10,7 +10,7 @@ use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
         JsFormatter,
-        prelude::{FormatElements, format_once, line_suffix_boundary, *},
+        prelude::{FormatElements, line_suffix_boundary, *},
         trivia::{FormatTrailingComments, is_alignable_block_comment},
     },
     print::{
@@ -913,17 +913,21 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
         }
 
         let format_content = format_with(|f| {
-            // We create a temporary buffer because the left hand side has to conditionally add a group based on the layout,
+            // The left hand side has to conditionally add a group based on the layout,
             // but the layout can only be computed by knowing the width of the left hand side.
             // The left hand side can be a member, and that has a width can can be known only when it's formatted
             // (it can incur in some transformation, like removing some escapes, etc.).
             //
-            // 1. we create a scratch accumulator as a temporary heap buffer
-            //    (see `ScratchBuffer` for why neither the arena nor the element stack fits)
-            // 2. we write the left hand side into the buffer and retrieve the `is_left_short` info which is computed only when we format it
+            // 1. we write the start tags of two groups, around everything and around the left hand side: most layouts have both
+            // 2. we write the left hand side and retrieve the `is_left_short` info which is computed only when we format it
             // 3. we compute the layout
-            // 4. we write the left node inside the main buffer based on the layout
-            let mut formatted_left = ScratchBuffer::new();
+            // 4. we remove a start tag if the layout has one group only
+            //
+            // Where soft lines are removed, step 3 still needs the left hand side as written:
+            // it goes to a scratch accumulator, and to the main buffer after the start tags the layout has.
+            let start = f.elements().len();
+            let start_group = || FormatElement::Tag(Tag::StartGroup(tag::Group::new()));
+            let mut staged_left = f.removes_soft_lines().then(ScratchBuffer::new);
             // The left side's trailing run stops at the operator:
             // comments past it are hidden while it prints and print after the operator (`operator_line_run`) or lead the right-hand side.
             // A raw hide, not `format_content_without_comments_after`: its suppression assert would fire
@@ -931,7 +935,12 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
             let operator_end = self.commented_operator_position(f);
             let view_limit =
                 operator_end.map(|end| f.context_mut().comments_mut().limit_comments_up_to(end));
-            let is_left_short = formatted_left.write(f, |f| self.write_left(f));
+            let is_left_short = if let Some(staged_left) = &mut staged_left {
+                staged_left.write(f, |f| self.write_left(f))
+            } else {
+                f.write_elements([start_group(), start_group()]);
+                self.write_left(f)
+            };
             if let Some(view_limit) = view_limit {
                 f.context_mut().comments_mut().restore_view_limit(view_limit);
             }
@@ -941,9 +950,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
             // the pending `line_suffix` must be followed by the break, or it flushes past the right-hand side
             let has_line_comment_on_operator_line = !operator_line_run.is_empty()
                 || f.context().comments().printed_line_comment_after(self.left_end()).is_some();
-            let left_may_break = formatted_left.may_directly_break();
-
-            let left = format_once(move |f| f.write_elements(formatted_left.drain()));
+            let left_may_break = match &staged_left {
+                Some(staged_left) => staged_left.may_directly_break(),
+                None => f.elements()[start + 2..].may_directly_break(),
+            };
 
             // Compare name only if we are in a position of computing it.
             // If not (for example, left is not an identifier), then let's fallback to false,
@@ -962,84 +972,90 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
                     if !matches!(decl.type_annotation, TSType::TSConditionalType(_))
             ) || has_line_comment_on_operator_line;
 
-            let inner_content = format_with(|f| {
-                if matches!(&layout, AssignmentLikeLayout::BreakLeftHandSide) {
-                    write!(f, [left]);
-                } else {
-                    write!(f, [group(&left)]);
-                }
-
-                if layout != AssignmentLikeLayout::SuppressedInitializer {
-                    self.write_operator(f);
-                    if !operator_line_run.is_empty() {
-                        write!(f, [FormatTrailingComments::Comments(operator_line_run)]);
-                        if operator_line_run
-                            .iter()
-                            .any(|c| f.context().comments().is_suppression_comment(c))
-                            && let Some(start) = self.right_start()
-                        {
-                            f.context_mut().comments_mut().mark_suppressed_after_operator(start);
-                        }
-                    }
-                }
-
-                #[expect(clippy::match_same_arms)]
-                match layout {
-                    AssignmentLikeLayout::Fluid => {
-                        let group_id = f.group_id("assignment_like");
-                        write!(
-                            f,
-                            [
-                                group(&indent(&soft_line_break_or_space()))
-                                    .with_group_id(Some(group_id)),
-                                line_suffix_boundary(),
-                                indent_if_group_breaks(&right, group_id)
-                            ]
-                        );
-                    }
-                    AssignmentLikeLayout::BreakAfterOperator => {
-                        // NOTE: Prettier instead lets the comment flush past a fitting right-hand side (prettier#14617 family).
-                        // Ungrouped, the break follows the enclosing group, expanded by the line comment.
-                        // No `line_suffix_boundary` here: it would fail the left side's fit measurement
-                        // and expand its type arguments (`let a: Foo<X, Y> = // c`).
-                        if keeps_comment_order {
-                            write!(f, [soft_line_indent_or_space(&right)]);
-                        } else {
-                            write!(f, [group(&soft_line_indent_or_space(&right))]);
-                        }
-                    }
-                    AssignmentLikeLayout::NeverBreakAfterOperator => {
-                        write!(f, [space(), right]);
-                    }
-                    AssignmentLikeLayout::BreakLeftHandSide => {
-                        write!(f, [space(), group(&right)]);
-                    }
-                    AssignmentLikeLayout::Chain => {
-                        write!(f, [soft_line_break_or_space(), right]);
-                    }
-                    AssignmentLikeLayout::ChainTail => {
-                        write!(f, [soft_line_indent_or_space(&right)]);
-                    }
-                    AssignmentLikeLayout::ChainTailArrowFunction => {
-                        write!(f, [space(), right]);
-                    }
-                    AssignmentLikeLayout::SuppressedInitializer => {
-                        unreachable!();
-                        // self.write_suppressed_initializer(f)
-                    }
-                }
-            });
-
-            match layout {
-                // Layouts that don't need enclosing group
+            let has_left_group = layout != AssignmentLikeLayout::BreakLeftHandSide;
+            let has_enclosing_group = !matches!(
+                layout,
                 AssignmentLikeLayout::Chain
-                | AssignmentLikeLayout::ChainTail
-                | AssignmentLikeLayout::SuppressedInitializer => {
-                    write!(f, [&inner_content]);
+                    | AssignmentLikeLayout::ChainTail
+                    | AssignmentLikeLayout::SuppressedInitializer
+            );
+            if let Some(mut staged_left) = staged_left {
+                if has_enclosing_group {
+                    f.write_element(start_group());
                 }
-                _ => {
-                    write!(f, [group(&inner_content)]);
+                if has_left_group {
+                    f.write_element(start_group());
                 }
+                f.write_elements(staged_left.drain());
+            } else if !(has_enclosing_group && has_left_group) {
+                f.remove_element(start);
+            }
+            if has_left_group {
+                f.write_element(FormatElement::Tag(Tag::EndGroup));
+            }
+
+            if layout != AssignmentLikeLayout::SuppressedInitializer {
+                self.write_operator(f);
+                if !operator_line_run.is_empty() {
+                    write!(f, [FormatTrailingComments::Comments(operator_line_run)]);
+                    if operator_line_run
+                        .iter()
+                        .any(|c| f.context().comments().is_suppression_comment(c))
+                        && let Some(start) = self.right_start()
+                    {
+                        f.context_mut().comments_mut().mark_suppressed_after_operator(start);
+                    }
+                }
+            }
+
+            #[expect(clippy::match_same_arms)]
+            match layout {
+                AssignmentLikeLayout::Fluid => {
+                    let group_id = f.group_id("assignment_like");
+                    write!(
+                        f,
+                        [
+                            group(&indent(&soft_line_break_or_space()))
+                                .with_group_id(Some(group_id)),
+                            line_suffix_boundary(),
+                            indent_if_group_breaks(&right, group_id)
+                        ]
+                    );
+                }
+                AssignmentLikeLayout::BreakAfterOperator => {
+                    // NOTE: Prettier instead lets the comment flush past a fitting right-hand side (prettier#14617 family).
+                    // Ungrouped, the break follows the enclosing group, expanded by the line comment.
+                    // No `line_suffix_boundary` here: it would fail the left side's fit measurement
+                    // and expand its type arguments (`let a: Foo<X, Y> = // c`).
+                    if keeps_comment_order {
+                        write!(f, [soft_line_indent_or_space(&right)]);
+                    } else {
+                        write!(f, [group(&soft_line_indent_or_space(&right))]);
+                    }
+                }
+                AssignmentLikeLayout::NeverBreakAfterOperator => {
+                    write!(f, [space(), right]);
+                }
+                AssignmentLikeLayout::BreakLeftHandSide => {
+                    write!(f, [space(), group(&right)]);
+                }
+                AssignmentLikeLayout::Chain => {
+                    write!(f, [soft_line_break_or_space(), right]);
+                }
+                AssignmentLikeLayout::ChainTail => {
+                    write!(f, [soft_line_indent_or_space(&right)]);
+                }
+                AssignmentLikeLayout::ChainTailArrowFunction => {
+                    write!(f, [space(), right]);
+                }
+                AssignmentLikeLayout::SuppressedInitializer => {
+                    unreachable!();
+                    // self.write_suppressed_initializer(f)
+                }
+            }
+
+            if has_enclosing_group {
+                f.write_element(FormatElement::Tag(Tag::EndGroup));
             }
         });
 

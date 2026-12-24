@@ -18,7 +18,8 @@ use crate::{
 /// builders that accumulate across separate `write()` calls while other content is formatted in between
 /// (multiple builders open at once, see the JSX child-list builders in `oxc_formatter`),
 /// or staging that must release the formatter between being written and being consumed
-/// (the assignment-like left hand side, whose layout is computed with the formatter in between).
+/// (the assignment-like left hand side where soft lines are removed:
+/// its layout is computed from the elements as written, with the formatter in between).
 /// Those can't stage in an arena vector of their own (every growth would strand the grown-out-of allocation,
 /// where the element stack is reserved once by the root)
 /// nor on the format run's element stack (suspended or interleaved use breaks its LIFO discipline);
