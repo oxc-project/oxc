@@ -252,9 +252,7 @@ impl<'a> TokensView<'a> {
 
         let bytes = <[u8; 4]>::try_from(&self.src[pos..pos + 4]).unwrap();
         // Provide `max_len` as static value 4 to remove branches in `opmap_longest`.
-        // When at the very end of source, `bytes` can contain `\0` padding bytes,
-        // but these bytes cannot match any operator. This adds redundant work at the very end
-        // of the file (very rare case) in return for fewer branches everywhere else (common).
+        // The padding after the source is part of no operator.
         opmap_longest(bytes, 4, cpu).1 as usize
     }
 

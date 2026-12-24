@@ -6,15 +6,14 @@ use oxc_simd::{Cpu, cpu_multiversion};
 use crate::{error::DiagCode, token::TokenKind};
 
 use crate::pipeline::{
-    bitmap::{Bitmap, Bitmaps},
+    bitmap::Bitmaps,
     bytes::{is_digit, is_word, is_ws},
     carve::{html_close_comment_at, html_open_comment_at},
     disambiguate::DisambiguateState,
-    kinds::Kinds,
     lanes::Lanes,
     lex::{Lex, LexState},
     masks::{Batch, MaskList, nonzero_masks},
-    operators::{OP2_TABLE, OP3_TABLE, opmap_longest},
+    operators::{OPERATORS, OPERATORS_NOT_BRACKETS, opmap_longest},
     scan::scan_number,
 };
 
@@ -42,8 +41,8 @@ pub fn coalesce(
     state.disambiguate.restart(cpu);
     let Batch { masks: [numbers, operators, words], lists: [operator_list, word_list] } = batch;
     let mut before = [0; 2];
-    // Where the last number and the last operator end, which may be in the next batch.
-    let (mut number_end, mut operator_end) = (0, 0);
+    // Where the last number ends, which may be in the next batch.
+    let mut number_end = 0;
     for first in (0..block_count).step_by(KWB) {
         let count = (block_count - first).min(KWB);
         let rounded = count.next_multiple_of(VECTOR_BLOCKS);
@@ -55,7 +54,7 @@ pub fn coalesce(
         word_list.fill(&words[..count], first, cpu);
         if !operator_list.is_empty() {
             let disambiguate = &mut state.disambiguate;
-            operator_end = fuse_operators(lex, disambiguate, operator_list, operator_end, cpu);
+            fuse_operators(lex, disambiguate, operator_list, cpu);
         }
         // SAFETY: the masks only have bits inside the source.
         unsafe { kw_flush(options.ts, src, bitmaps.word, lex.kinds, word_list, cpu) };
@@ -268,97 +267,23 @@ fn dot_starts_number(lex: Lex, cursor: usize, p: usize, cpu: impl Cpu) -> bool {
     q == p
 }
 
-/// Fuse the operators at the given positions in order. Takes and returns the end of the last one.
+/// Fuse the runs of operator chars at the given positions into operators.
 #[cpu_multiversion]
 #[inline(never)]
-fn fuse_operators(
-    lex: Lex,
-    disambiguate: &mut DisambiguateState,
-    operators: &MaskList,
-    mut cursor: usize,
-    cpu: impl Cpu,
-) -> usize {
+fn fuse_operators(lex: Lex, disambiguate: &mut DisambiguateState, runs: &MaskList, cpu: impl Cpu) {
     let Lex { src, bitmaps, kinds, options } = lex;
     let Bitmaps { token_start, op_char, .. } = *bitmaps;
-    let is_ts = options.ts;
-    for p in operators.positions() {
-        if p < cursor {
-            continue;
+    let operators = if options.ts { &OPERATORS_NOT_BRACKETS } else { &OPERATORS };
+    for p in runs.positions() {
+        // How many chars there are, up to 4. Nearly every run is one operator.
+        let len = (!op_char.get64(p, cpu) | 0x10).trailing_zeros();
+        if let Some(kind) = operators.get(src.u32_at(p), len, cpu) {
+            kinds.set(p, kind);
+            token_start.clear_len(p + 1, len as usize - 1, cpu);
+        } else {
+            munch_walk(lex, p, disambiguate, cpu);
         }
-        let run = op_char.get64(p, cpu).trailing_ones() as usize;
-        let q = src.u32_at(p);
-        let b0 = q as u8;
-        let b1 = (q >> 8) as u8;
-        // In TS, `>` may close nested type args including `Foo<T>= 1`, so fusing can diverge.
-        // Cheap inline byte checks handle this
-        if b0 == b'>' && is_ts && (b1 == b'>' || (b1 == b'=' && p > 0 && !is_ws(src[p - 1], cpu))) {
-            // Keyword kinds are final only below this batch.
-            let kw_final = ((p >> 6) & !(KWB - 1)) << 6;
-            let g = disambiguate.gt_run_split(lex, kw_final, p, run, cpu);
-            if g != 0 {
-                // Only `>`s stay split; the rest still munches, or `>>&&` would emit two `&`s.
-                cursor = munch_walk(lex, p + g, disambiguate, cpu);
-                continue;
-            }
-        }
-        // A << may open two lists; longer runs always reach munch_walk.
-        if b1 == b'<' && is_ts && (b0 == b'<' || (q >> 16) as u8 == b'<') {
-            cursor = munch_walk(lex, p, disambiguate, cpu);
-            continue;
-        }
-        if run == 2 {
-            cursor = fuse_pair(kinds, token_start, p, q, cpu);
-            continue;
-        }
-        if run > 3 {
-            cursor = munch_walk(lex, p, disambiguate, cpu);
-            continue;
-        }
-        if q & 0xFF_FFFF == u32::from_le_bytes(*b"-->\0") {
-            disambiguate.html_comment_met |=
-                html_close_comment_at(src, p + 2, options.source_type_module, cpu);
-        }
-        cursor = fuse_triple(kinds, token_start, p, q, cpu);
     }
-    cursor
-}
-
-/// Fuse the operator pair at p into one token if it spells one; returns the cursor.
-#[cpu_multiversion]
-#[inline(always)]
-fn fuse_pair(kinds: Kinds, token_start: Bitmap, p: usize, q: u32, cpu: impl Cpu) -> usize {
-    let (pack, kind) = OP2_TABLE.pack(q & 0xFFFF, cpu);
-    let mut ok = pack as u16 == q as u16;
-    ok &= !((kind == TokenKind::OptionalChain) && is_digit((q >> 16) as u8, cpu));
-    kinds.set_if(p, ok, kind);
-    token_start.clear_if(p + 1, ok, cpu);
-    p + 1 + ok as usize
-}
-
-/// Fuse the 3-char operator run at p into one token, or a pair at p or p + 1; returns the cursor.
-#[cpu_multiversion]
-#[inline(always)]
-fn fuse_triple(kinds: Kinds, token_start: Bitmap, p: usize, q: u32, cpu: impl Cpu) -> usize {
-    let b2 = (q >> 16) as u8;
-    let key3 = q & 0xFF_FFFF;
-    let (p3, k3) = OP3_TABLE.pack(key3, cpu);
-    let ok3 = ((p3 ^ q) & 0xFF_FFFF) == 0;
-    let key2a = q & 0xFFFF;
-    let (pa, ka) = OP2_TABLE.pack(key2a, cpu);
-    let mut ok2a = pa as u16 == q as u16;
-    ok2a &= !((ka == TokenKind::OptionalChain) && is_digit(b2, cpu));
-    let key2b = key3 >> 8;
-    let (pb, kb) = OP2_TABLE.pack(key2b, cpu);
-    let mut ok2b = pb as u16 == key2b as u16;
-    ok2b &= !((kb == TokenKind::OptionalChain) && is_digit((q >> 24) as u8, cpu));
-    let c1 = ok3 | ok2a; // the token at p is 2 or more bytes
-    let sel2b = !c1 & ok2b; // a 2-byte token starts at p + 1
-    let c2 = ok3 | sel2b; // p + 2 is not a token start
-    kinds.set_if(p, c1, if ok3 { k3 } else { ka });
-    kinds.set_if(p + 1, sel2b, kb);
-    token_start.clear_if(p + 1, c1, cpu);
-    token_start.clear_if(p + 2, c2, cpu);
-    p + 2 + c2 as usize
 }
 
 /// Make tokens of the number at p and those glued to it. `whole` digits start it, 56 means more.
@@ -431,19 +356,25 @@ fn glue_number(lex: Lex, mut p: usize, whole: usize, lanes: &mut Lanes, cpu: imp
     }
 }
 
-/// Cold path. Kept out of line so it does not slow the coalesce loop.
+/// Fuse the operators in the run at pos, of which there is more than one, or a bracket.
 #[cpu_multiversion]
 #[inline(never)]
-fn munch_walk(
-    lex: Lex,
-    mut pos: usize,
-    disambiguate: &mut DisambiguateState,
-    cpu: impl Cpu,
-) -> usize {
+fn munch_walk(lex: Lex, mut pos: usize, disambiguate: &mut DisambiguateState, cpu: impl Cpu) {
     let Lex { src, bitmaps, kinds, options } = lex;
     let Bitmaps { token_start, op_char, .. } = *bitmaps;
     let is_ts = options.ts;
     let end = op_char.next0(pos, src.len(), cpu);
+    let next = src[pos + 1];
+    // In TS, `>` may close nested type args including `Foo<T>= 1`.
+    if is_ts
+        && src[pos] == b'>'
+        && (next == b'>' || (next == b'=' && pos > 0 && !is_ws(src[pos - 1], cpu)))
+    {
+        // Keyword kinds are final only below this batch.
+        let kw_final = ((pos >> 6) & !(KWB - 1)) << 6;
+        // Only these `>`s stay split; the rest still munches, or `>>&&` would emit two `&`s.
+        pos += disambiguate.gt_run_split(lex, kw_final, pos, end - pos, cpu);
+    }
     if end - pos >= 3 {
         let module = options.source_type_module;
         disambiguate.html_comment_met |= html_close_comment_at(src, pos + 2, module, cpu)
@@ -474,5 +405,4 @@ fn munch_walk(
     if end - pos == 1 {
         token_start.set(pos, cpu);
     }
-    pos
 }
