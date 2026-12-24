@@ -38,7 +38,7 @@ macro_rules! impl_integer {
             fn serialize<S: Serializer>(&self, mut serializer: S) {
                 let mut buffer = ItoaBuffer::new();
                 let s = buffer.format(*self);
-                serializer.buffer_mut().print_str(s);
+                serializer.buffer_mut().print_str_short(s);
             }
         }
     };
