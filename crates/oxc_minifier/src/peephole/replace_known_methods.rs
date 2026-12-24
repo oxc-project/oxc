@@ -14,7 +14,7 @@ use oxc_span::{GetSpan, SPAN};
 use oxc_str::{JSChar, JSStr, JSStrBuilder};
 use rustc_hash::FxHashSet;
 
-use crate::{TraverseCtx, generated::ancestor::Ancestor};
+use crate::{TraverseCtx, generated::ancestor::Ancestor, literal_size};
 
 use super::PeepholeOptimizations;
 
@@ -85,9 +85,7 @@ impl<'a> PeepholeOptimizations {
         fn size(e: &Expression) -> usize {
             match e {
                 Expression::StringLiteral(s) => s.value.len() + 2,
-                Expression::NumericLiteral(n) => {
-                    PeepholeOptimizations::number_literal_source_len(n.value).unwrap_or(1)
-                }
+                Expression::NumericLiteral(n) => literal_size::finite_number(n.value).unwrap_or(1),
                 Expression::Identifier(ident) => ident.name.len(),
                 Expression::StaticMemberExpression(m) => {
                     size(&m.object) + 1 + m.property.name.len()

@@ -6,7 +6,6 @@ use oxc_ecmascript::{
         ConstantEvaluation, ConstantValue, DetermineValueType, IsInt32OrUint32, ValueType,
     },
     side_effects::MayHaveSideEffects,
-    with_number_literal,
 };
 use oxc_span::{GetSpan, SPAN};
 use oxc_syntax::{
@@ -15,7 +14,7 @@ use oxc_syntax::{
 };
 
 use super::super::PeepholeOptimizations;
-use crate::{TraverseCtx, generated::ancestor::Ancestor};
+use crate::{TraverseCtx, generated::ancestor::Ancestor, literal_size};
 
 /// `Number.MAX_SAFE_INTEGER`
 pub(super) const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
@@ -152,7 +151,7 @@ impl<'a> PeepholeOptimizations {
             Expression::NumericLiteral(lit) if lit.value.is_infinite() => {
                 Some(usize::from(lit.value.is_sign_negative()) + "1/0".len())
             }
-            Expression::NumericLiteral(lit) => Self::number_literal_source_len(lit.value),
+            Expression::NumericLiteral(lit) => literal_size::finite_number(lit.value),
             Expression::UnaryExpression(e)
                 if matches!(
                     e.operator,
@@ -185,19 +184,13 @@ impl<'a> PeepholeOptimizations {
         )
     }
 
-    pub(crate) fn number_literal_source_len(value: f64) -> Option<usize> {
-        value.is_finite().then(|| {
-            usize::from(value.is_sign_negative()) + with_number_literal(value.abs(), str::len)
-        })
-    }
-
     fn try_fold_shorter_numeric_expression(
         e: &BinaryExpression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
         let original_len = Self::binary_numeric_expression_size_lower_bound(e)?;
         let result = e.evaluate_value(ctx)?.into_number()?;
-        (Self::number_literal_source_len(result)? <= original_len)
+        (literal_size::finite_number(result)? <= original_len)
             .then(|| ctx.value_to_expr(e.span, ConstantValue::Number(result)))
     }
 
@@ -247,7 +240,7 @@ impl<'a> PeepholeOptimizations {
         result: f64,
     ) -> Option<bool> {
         let original_len = Self::binary_numeric_expression_size_lower_bound(e)?;
-        Some(Self::number_literal_source_len(result)? <= original_len)
+        Some(literal_size::finite_number(result)? <= original_len)
     }
 
     /// The value of a numeric literal that is a safe integer.
@@ -304,9 +297,8 @@ impl<'a> PeepholeOptimizations {
         let new_op =
             if combined > 0.0 { BinaryOperator::Addition } else { BinaryOperator::Subtraction };
         let new_abs = combined.abs();
-        let original_len =
-            2 + Self::number_literal_source_len(c1)? + Self::number_literal_source_len(c2)?;
-        if 1 + Self::number_literal_source_len(new_abs)? > original_len {
+        let original_len = 2 + literal_size::finite_number(c1)? + literal_size::finite_number(c2)?;
+        if 1 + literal_size::finite_number(new_abs)? > original_len {
             return None;
         }
 
