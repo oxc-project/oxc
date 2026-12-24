@@ -81,19 +81,26 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         decl_parent: VariableDeclarationParent,
         kind: VariableDeclarationKind,
     ) -> ArenaVec<'a, VariableDeclarator<'a>> {
-        let mut first = true;
+        let first = self.parse_variable_declarator(decl_parent, kind);
+        if !self.at(Kind::Comma) {
+            return ArenaVec::from_value_in(first, self);
+        }
+        self.parse_more_variable_declarators(first, decl_parent, kind)
+    }
+
+    /// Parse the declarators after the first. Kept out of line, as most declarations have only one.
+    #[inline(never)]
+    fn parse_more_variable_declarators(
+        &mut self,
+        first: VariableDeclarator<'a>,
+        decl_parent: VariableDeclarationParent,
+        kind: VariableDeclarationKind,
+    ) -> ArenaVec<'a, VariableDeclarator<'a>> {
+        let mut first = Some(first);
         self.collect_list(|p| {
-            if !first && !p.eat(Kind::Comma) {
-                return None;
-            }
-            first = false;
-            let declaration = p.parse_variable_declarator(decl_parent, kind);
-            if kind.is_using() && !declaration.id.is_binding_identifier() {
-                p.error(diagnostics::invalid_identifier_in_using_declaration(
-                    declaration.id.span(),
-                ));
-            }
-            Some(declaration)
+            first.take().or_else(|| {
+                p.eat(Kind::Comma).then(|| p.parse_variable_declarator(decl_parent, kind))
+            })
         })
     }
 
@@ -156,6 +163,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             } else if self.ctx.has_ambient() {
                 self.error(diagnostics::definite_assignment_assertion_not_permitted(span));
             }
+        }
+        if kind.is_using() && !decl.id.is_binding_identifier() {
+            self.error(diagnostics::invalid_identifier_in_using_declaration(decl.id.span()));
         }
         decl
     }
