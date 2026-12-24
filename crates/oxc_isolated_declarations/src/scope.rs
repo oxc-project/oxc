@@ -80,16 +80,19 @@ impl<'a> ScopeTree<'a> {
         // Remove the current scope, taking ownership of its maps so they can be recycled.
         let Scope { mut bindings, mut references, .. } = self.levels.pop().unwrap();
 
-        // Resolve references in the current scope against its own bindings.
-        references.retain(|name, reference_flags| {
-            !bindings.get(name).is_some_and(|flags| flags.contains(*reference_flags))
-        });
-
-        // Merge unresolved references to the parent scope. `drain` empties the map while keeping
-        // its heap allocation, so it can be reused by a later `enter_scope`.
-        let parent_scope = self.levels.last_mut().unwrap();
-        for (name, flags) in references.drain() {
-            parent_scope.references.entry(name).and_modify(|f| *f |= flags).or_insert(flags);
+        // `drain` resets the map's storage even if the map holds nothing
+        if !references.is_empty() {
+            let parent_scope = self.levels.last_mut().unwrap();
+            // `drain` empties the map while keeping its heap allocation, so it can be reused by
+            // a later `enter_scope`.
+            for (name, flags) in references.drain() {
+                // Resolve references in the current scope against its own bindings.
+                if bindings.get(&name).is_some_and(|binding| binding.contains(flags)) {
+                    continue;
+                }
+                // Merge unresolved references to the parent scope.
+                parent_scope.references.entry(name).and_modify(|f| *f |= flags).or_insert(flags);
+            }
         }
 
         // Recycle both now-empty maps (capacity retained) to avoid re-allocating + re-growing
