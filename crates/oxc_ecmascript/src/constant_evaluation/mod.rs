@@ -202,6 +202,23 @@ impl<'a> ConstantEvaluation<'a> for Expression<'a> {
             _ => None,
         }
     }
+
+    fn evaluate_value_to_boolean(&self, ctx: &impl ConstantEvaluationCtx<'a>) -> Option<bool> {
+        let target_ty = Some(ValueType::Boolean);
+        // `evaluate_value_to` tries `to_boolean` first. For these kinds it finds nothing that
+        // their own evaluators do not, so go straight to them.
+        let value = match self {
+            Expression::BinaryExpression(e) => e.evaluate_value_to(ctx, target_ty),
+            Expression::LogicalExpression(e) => e.evaluate_value_to(ctx, target_ty),
+            Expression::UnaryExpression(e) => e.evaluate_value_to(ctx, target_ty),
+            Expression::Identifier(ident) => ident.evaluate_value_to(ctx, target_ty),
+            Expression::StaticMemberExpression(e) => e.evaluate_value_to(ctx, target_ty),
+            Expression::ComputedMemberExpression(e) => e.evaluate_value_to(ctx, target_ty),
+            Expression::CallExpression(e) => e.evaluate_value_to(ctx, target_ty),
+            _ => self.evaluate_value_to(ctx, target_ty),
+        };
+        value?.to_boolean(ctx)
+    }
 }
 
 impl<'a> ConstantEvaluation<'a> for BinaryExpression<'a> {
