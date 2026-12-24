@@ -95,6 +95,7 @@ export function getEcmaScriptLineTable(sourceText: string): {
  *   `override`, `declare` and the rest - which Oxc's Rust AST holds for a `.js` file all the same,
  *   and prints. Fixtures which can contain that syntax must ask for a TS-shaped AST, or the JS
  *   side is being asked to reproduce something it was never told.
+ * @param comments - Attach comments and enable the Rust comment printer
  * @returns `true` if the fixture was checked, `false` if it does not parse
  */
 export function checkFixture(
@@ -103,6 +104,7 @@ export function checkFixture(
   lang: Lang,
   sourceType: SourceTypeOption,
   astType?: "js" | "ts",
+  comments = false,
 ): boolean {
   const ts = astType === undefined ? lang[0] === "t" : astType === "ts";
   const jsx = lang.endsWith("x");
@@ -111,7 +113,12 @@ export function checkFixture(
   for (const preserveParens of PRESERVE_PARENS_MODES) {
     // Rust first.
     // `null` means the fixture does not parse cleanly, so nothing to compare.
-    const expected = rustPrint(filename, sourceText, { lang, sourceType, preserveParens });
+    const expected = rustPrint(filename, sourceText, {
+      lang,
+      sourceType,
+      preserveParens,
+      comments,
+    });
     if (expected === null) continue;
 
     const { program, errors } = parseSync(filename, sourceText, {
@@ -120,6 +127,7 @@ export function checkFixture(
       sourceType,
       astType,
       rawTransfer: true,
+      experimentalComments: comments,
     });
 
     // Rust parsed it cleanly, so this should not happen - if it does, it is a parser difference

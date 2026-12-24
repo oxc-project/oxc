@@ -1,7 +1,7 @@
 // A fast JavaScript code generator from an ESTree-compliant AST.
 //
 // A faithful port of Oxc's Rust `oxc_codegen` crate (pretty-printing mode).
-// Output is byte-identical to `oxc_codegen` with default options (tab indentation, double quotes, comments off).
+// Output is byte-identical to `oxc_codegen` with default options (tab indentation, double quotes).
 //
 // The printer is one function per construct, split across this directory by area.
 // `printStatement` in `statement.ts` and `printExpression` in `expression.ts` are the two dispatch
@@ -9,6 +9,7 @@
 //
 // Reference: `oxc/crates/oxc_codegen/src/{gen.rs,lib.rs,str.rs,binary_expr_visitor.rs}`
 
+import { collectComments, printRemainingComments } from "./comments.ts";
 import { debugAssert, typeAssertIs } from "../asserts.ts";
 import { flattenString } from "./flatten.ts";
 import { generateSourceMap } from "./source_map.ts";
@@ -32,12 +33,15 @@ import type * as ESTree from "../../../../npm/oxc-types/types.d.ts";
  * @returns Object holding the generated code
  */
 export function printSync(node: ESTree.Node, state: State, options: Options): CodegenResult {
+  if (node.comment !== undefined) collectComments(node, state);
   if (node.type === "Program") {
     printProgram(node, state);
   } else {
     typeAssertIs<ESTree.Statement>(node);
     printStatement(node, state);
   }
+
+  if (state.pendingComments) printRemainingComments(state);
 
   // Flatten the output before handing it on - see `flatten.ts` for why, and why this way.
   //

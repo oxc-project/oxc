@@ -32,6 +32,19 @@ console.log(code);
 // const answer = 6 * 7;
 ```
 
+To preserve comments, enable `experimentalComments` when parsing. The printer uses the
+`comment` groups on the nodes, so moving a statement also moves its attached comments.
+The parser's separate `comments` array is not needed.
+
+```js
+const { program } = parseSync("input.js", "// answer\nconst answer=6*7", {
+  experimentalComments: true,
+});
+console.log(printSync(program).code);
+// // answer
+// const answer = 6 * 7;
+```
+
 You can also print a manually constructed AST:
 
 ```js
@@ -132,7 +145,8 @@ implementation details and performance constraints.
 
 ## Current limitations
 
-- Comments are not printed.
+- Comment placement is experimental. Some comments can move when the AST omits syntax
+  such as parentheses or empty list entries.
 - Minified output is not supported.
 
 ## Benchmarks

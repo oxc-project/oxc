@@ -61,12 +61,19 @@ Byte-identical to `oxc_codegen` with default options - tab indentation, double q
 
 The conformance suites check this on every fixture. It is what makes the two printers substitutable for one another.
 
+Comments are opt-in through the parser's `experimentalComments` option. The printer tracks
+unprinted comment groups for the duration of one print. This lets an enclosing list handle
+punctuation before a trailing line comment and allows the same AST to be printed again.
+ESTree represents array holes as `null` and parameter lists as arrays. Comments attached
+to those constructs in Rust belong to the enclosing ESTree node, so their exact position
+can differ. Any groups left over after printing normalized syntax are emitted at the end in
+source order.
+
 ## What it is not at present
 
 `oxc_codegen` (Rust printer) is more capable than this one.
 
 - No minify mode.
-- No support for comments.
 - No symbol mangling.
 
 Many of these features can be added in future, and we should be able to do so without _much_ impact on performance.

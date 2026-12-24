@@ -91,7 +91,7 @@ export function spillOutputChunk(state: State): void {
   state.output = "";
 
   // Only sourcemap builds need this
-  if (SOURCEMAPS) state.spilledOutputLength += output.length;
+  state.spilledOutputLength += output.length;
 
   flattenString(output);
   const { outputChunks } = state;

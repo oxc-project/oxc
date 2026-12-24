@@ -1,5 +1,12 @@
 // Binding patterns.
 
+import {
+  endsWithLine,
+  hasOuterComments,
+  printLeading,
+  printTrailing,
+  printDangling,
+} from "./comments.ts";
 import { typeAssertIs } from "../asserts.ts";
 import { CAT_CLOSE_BRACKET, CAT_OTHER, CAT_QUESTION } from "./categories.ts";
 import {
@@ -38,6 +45,7 @@ type BindingPatternNode =
  * @param state - Printer state
  */
 export function printBindingPattern(node: BindingPatternNode, state: State): void {
+  if (node.comment) printLeading(node.comment, state);
   switch (node.type) {
     case "Identifier":
       printSpaceBeforeIdentifier(state);
@@ -68,6 +76,7 @@ export function printBindingPattern(node: BindingPatternNode, state: State): voi
     default:
       throwUnknownNode(node, "binding pattern");
   }
+  if (node.comment) printTrailing(node.comment.trailing, state);
 }
 
 /**
@@ -81,7 +90,13 @@ function printObjectBindingPattern(node: ESTree.ObjectPattern, state: State): vo
   const { length } = properties;
 
   if (length === 0) {
-    writeWithMap(state, "{}", CAT_OTHER, node.start, node.end, node);
+    writeWithMap(state, "{", CAT_OTHER, node.start, node.end, node);
+    if (node.comment?.dangling.length) {
+      write(state, " ", CAT_OTHER);
+      printDangling(node.comment.dangling, state);
+      if (!endsWithLine(node.comment.dangling)) write(state, " ", CAT_OTHER);
+    }
+    write(state, "}", CAT_OTHER);
     return;
   }
 
@@ -90,15 +105,18 @@ function printObjectBindingPattern(node: ESTree.ObjectPattern, state: State): vo
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);
     const property = properties[i];
+    if (property.comment) printLeading(property.comment, state);
     if (property.type === "RestElement") {
       writeWithMap(state, "...", CAT_OTHER, property.start, property.end, property);
       printBindingPattern(property.argument, state);
     } else {
       printBindingProperty(property, state);
     }
+    if (property.comment) printTrailing(property.comment.trailing, state);
   }
 
-  write(state, " }", CAT_OTHER);
+  if (node.comment) printTrailing(node.comment.dangling, state);
+  write(state, endsWithLine(properties[length - 1].comment?.trailing) ? "}" : " }", CAT_OTHER);
 }
 
 /**
@@ -124,7 +142,7 @@ function printBindingProperty(node: ESTree.BindingProperty, state: State): void 
     }
   }
 
-  if (!shorthand) {
+  if (!shorthand || hasOuterComments(key) || (!node.shorthand && hasOuterComments(value))) {
     if (node.computed) {
       write(state, "[", CAT_OTHER);
       typeAssertIs<ESTree.Expression>(key);
@@ -133,6 +151,7 @@ function printBindingProperty(node: ESTree.BindingProperty, state: State): void 
     } else {
       printPropertyKey(key, state);
     }
+    if (node.comment) printTrailing(node.comment.dangling, state);
     write(state, ": ", CAT_OTHER);
   }
 
@@ -149,6 +168,7 @@ function printBindingProperty(node: ESTree.BindingProperty, state: State): void 
  * @param state - Printer state
  */
 export function printPropertyKey(key: ESTree.PropertyKey, state: State): void {
+  if (key.comment) printLeading(key.comment, state);
   switch (key.type) {
     case "Identifier":
       printSpaceBeforeIdentifier(state);
@@ -167,6 +187,7 @@ export function printPropertyKey(key: ESTree.PropertyKey, state: State): void {
     default:
       printExpression(key, state, PREC_COMMA, CTX_NONE);
   }
+  if (key.comment) printTrailing(key.comment.trailing, state);
 }
 
 /**
@@ -177,7 +198,6 @@ export function printPropertyKey(key: ESTree.PropertyKey, state: State): void {
  */
 function printArrayBindingPattern(node: ESTree.ArrayPattern, state: State): void {
   writeWithMap(state, "[", CAT_OTHER, node.start, node.end, node);
-
   const { elements } = node,
     { length } = elements;
 
@@ -193,12 +213,14 @@ function printArrayBindingPattern(node: ESTree.ArrayPattern, state: State): void
       }
 
       // Print `RestElement`
+      if (lastElement.comment) printLeading(lastElement.comment, state);
       writeWithMap(state, "...", CAT_OTHER, lastElement.start, lastElement.end, lastElement);
       printBindingPattern(lastElement.argument, state);
       if (TS) {
         const { typeAnnotation } = lastElement;
         if (typeAnnotation != null) printTypeAnnotation(typeAnnotation, state);
       }
+      if (lastElement.comment) printTrailing(lastElement.comment.trailing, state);
     } else {
       // No `RestElement` - print all elements
       const firstElement = elements[0];
@@ -216,5 +238,8 @@ function printArrayBindingPattern(node: ESTree.ArrayPattern, state: State): void
     }
   }
 
+  if (node.comment) printTrailing(node.comment.dangling, state);
+  if (!length && node.comment?.dangling.length && !endsWithLine(node.comment.dangling))
+    write(state, " ", CAT_OTHER);
   write(state, "]", CAT_CLOSE_BRACKET);
 }

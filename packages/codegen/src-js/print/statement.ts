@@ -1,5 +1,17 @@
 // Statements.
 
+import { printIdentifier } from "./identifier.ts";
+import {
+  hasOuterComments,
+  printBefore,
+  endsWithLine,
+  printProgramComments,
+  printStandalone,
+  printStatementLeading,
+  printLeading,
+  printTrailing,
+  printDangling,
+} from "./comments.ts";
 import { debugAssert, typeAssertIs } from "../asserts.ts";
 import { printAssignmentTarget } from "./assignment_target.ts";
 import { printBindingPattern } from "./binding_pattern.ts";
@@ -17,11 +29,15 @@ import {
   writeNoLast,
   writeWithMap,
   writeWithMapEnd,
-  writeWithMapNamed,
   writeWithMapNoLast,
 } from "./write.ts";
 import { printClass } from "./class.ts";
-import { printExpression } from "./expression.ts";
+import {
+  printExpression,
+  printParenthesized,
+  printRestrictedArgument,
+  printValue,
+} from "./expression.ts";
 import { printFunction } from "./function.ts";
 import { printSpaceBeforeIdentifier } from "./space.ts";
 import { printIndent } from "./indent.ts";
@@ -34,7 +50,6 @@ import {
 import { CTX_FORBID_IN, CTX_NONE } from "./operators.ts";
 import { isLetIdentifier } from "./parens.ts";
 import { PREC_COMMA, PREC_LOWEST } from "./precedence.ts";
-import { printString } from "./string.ts";
 import {
   printTSEnumDeclaration,
   printTSImportEqualsDeclaration,
@@ -63,7 +78,9 @@ export function printProgram(node: ESTree.Program, state: State): void {
     write(state, "\n", CAT_OTHER);
   }
 
+  if (node.comment) printProgramComments(node.comment, state);
   printDirectivesAndStatements(node.body, state);
+  if (node.comment) printStandalone(node.comment.trailing, state);
 }
 
 /**
@@ -88,7 +105,9 @@ export function printDirectivesAndStatements(
   while (stmt.type === "ExpressionStatement") {
     if (stmt.directive != null) {
       typeAssertIs<ESTree.Directive>(stmt);
+      if (stmt.comment) printStatementLeading(stmt.comment, state);
       printDirective(stmt, state);
+      if (stmt.comment) printStandalone(stmt.comment.trailing, state);
       if (++i >= length) return;
       stmt = body[i];
     } else {
@@ -106,12 +125,19 @@ export function printDirectivesAndStatements(
         typeAssertIs<Literal>(inner);
         const innerValue = inner.value;
         if (typeof innerValue === "string") {
+          if (stmt.comment) printStatementLeading(stmt.comment, state);
           const mapsIndent = state.indentLevel > 0 || state.pendingIndentAsSpace;
           printIndent(state);
           if (mapsIndent) markMapStart(state, stmt.start, stmt.end, stmt);
-          writeNoLast(state, "(");
-          printString(state, innerValue, inner.start, inner.end, inner);
-          write(state, ");\n", CAT_OTHER);
+          const wrapped =
+            stmt.expression.type === "ParenthesizedExpression"
+            && hasOuterComments(stmt.expression.expression);
+          if (!wrapped) writeNoLast(state, "(");
+          printExpression(stmt.expression, state, PREC_LOWEST, CTX_NONE);
+          if (!wrapped) write(state, ")", CAT_CLOSE_BRACKET);
+          if (stmt.comment) printTrailing(stmt.comment.dangling, state);
+          write(state, ";\n", CAT_OTHER);
+          if (stmt.comment) printStandalone(stmt.comment.trailing, state);
           i++;
         }
       }
@@ -157,6 +183,7 @@ function printDirective(stmt: ESTree.Directive, state: State): void {
   writeWithMapNoLast(state, quote, stmt.start, stmt.end, stmt);
   writeNoLast(state, directive);
   writeNoLast(state, quote);
+  if (stmt.expression.comment) printTrailing(stmt.expression.comment.trailing, state);
   write(state, ";\n", CAT_OTHER);
 }
 
@@ -170,6 +197,27 @@ function printDirective(stmt: ESTree.Directive, state: State): void {
  * @param state - Printer state
  */
 export function printStatement(node: ESTree.Statement, state: State): void {
+  if (node.comment) {
+    const inline =
+      node.type === "BlockStatement"
+      || (node.type === "ExpressionStatement"
+        && node.comment.dangling[0]?.start >= node.expression.end)
+      || node.type === "ReturnStatement"
+      || node.type === "ThrowStatement"
+      || node.type === "SwitchStatement"
+      || (node.type === "FunctionDeclaration"
+        && (node.id == null
+          || !node.comment.dangling.length
+          || node.comment.dangling[0].start >= node.id.end))
+      || node.type === "ExportNamedDeclaration"
+      || node.type === "ExportAllDeclaration"
+      || (TS
+        && node.type === "TSModuleDeclaration"
+        && node.kind === "module"
+        && node.attributes != null)
+      || (node.type === "ImportDeclaration" && !!node.attributes?.length);
+    printStatementLeading(node.comment, state, !inline);
+  }
   // Arms are ordered roughly in order of most common nodes.
   // V8 turns this into (essentially) as chain of `if ... else if ... else if...`,
   // so making common nodes short-circuit early is a large perf boost.
@@ -217,7 +265,7 @@ export function printStatement(node: ESTree.Statement, state: State): void {
       writeWithMap(state, "break", CAT_IDENT, node.start, node.end, node);
       if (node.label != null) {
         write(state, " ", CAT_OTHER);
-        writeWithMapNamed(state, node.label.name, node.label.start, node.label.end, node.label);
+        printIdentifier(node.label, state);
       }
       write(state, ";\n", CAT_OTHER);
       break;
@@ -227,7 +275,7 @@ export function printStatement(node: ESTree.Statement, state: State): void {
       writeWithMap(state, "continue", CAT_IDENT, node.start, node.end, node);
       if (node.label != null) {
         write(state, " ", CAT_OTHER);
-        writeWithMapNamed(state, node.label.name, node.label.start, node.label.end, node.label);
+        printIdentifier(node.label, state);
       }
       write(state, ";\n", CAT_OTHER);
       break;
@@ -238,7 +286,8 @@ export function printStatement(node: ESTree.Statement, state: State): void {
       printIndent(state);
       printSpaceBeforeIdentifier(state);
       writeWithMap(state, "throw ", CAT_OTHER, node.start, node.end, node);
-      printExpression(node.argument, state, PREC_LOWEST, CTX_NONE);
+      printRestrictedArgument(node.argument, state);
+      if (node.comment) printTrailing(node.comment.dangling, state);
       write(state, ";\n", CAT_OTHER);
       break;
     case "ForInStatement":
@@ -256,7 +305,7 @@ export function printStatement(node: ESTree.Statement, state: State): void {
       printIndent(state);
       printSpaceBeforeIdentifier(state);
       markMapStart(state, node.start, node.end, node);
-      writeWithMapNamed(state, node.label.name, node.label.start, node.label.end, node.label);
+      printIdentifier(node.label, state);
       write(state, ":", CAT_OTHER);
       printBody(node.body, state);
       break;
@@ -329,7 +378,7 @@ export function printStatement(node: ESTree.Statement, state: State): void {
     case "TSNamespaceExportDeclaration":
       printIndent(state);
       write(state, "export as namespace ", CAT_OTHER);
-      writeWithMapNamed(state, node.id.name, node.id.start, node.id.end, node.id);
+      printIdentifier(node.id, state);
       write(state, ";\n", CAT_OTHER);
       break;
     /* END_IF */
@@ -346,6 +395,7 @@ export function printStatement(node: ESTree.Statement, state: State): void {
         "statement",
       );
   }
+  if (node.comment) printStandalone(node.comment.trailing, state);
 }
 
 /**
@@ -362,7 +412,15 @@ function printExpressionStatement(node: ESTree.ExpressionStatement, state: State
   printIndent(state);
   if (mapsIndent) markMapStart(state, node.start, node.end, node);
   state.last = CAT_START_OF_STMT;
-  printExpression(node.expression, state, PREC_LOWEST, CTX_NONE);
+  const { expression } = node;
+  if (
+    expression.type === "AssignmentExpression"
+    && expression.left.type === "ObjectPattern"
+    && expression.comment?.leading.length
+  ) {
+    printParenthesized(expression, state);
+  } else printExpression(expression, state, PREC_LOWEST, CTX_NONE);
+  if (node.comment) printTrailing(node.comment.dangling, state);
   write(state, ";\n", CAT_OTHER);
 }
 
@@ -394,17 +452,19 @@ export function printVariableDeclaration(
   const { declarations } = node;
   const { length } = declarations;
   if (length > 0) write(state, " ", CAT_OTHER);
+  if (node.comment) printBefore(node.comment.dangling, state);
 
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);
 
     const declarator = declarations[i];
+    if (declarator.comment) printLeading(declarator.comment, state);
     const { id } = declarator;
     if (TS && declarator.definite) {
       // `let x!: T` - the `!` sits between the name and its annotation
       typeAssertIs<ESTree.BindingIdentifier>(id);
       printSpaceBeforeIdentifier(state);
-      writeWithMapNamed(state, id.name, id.start, id.end, id);
+      printIdentifier(id, state);
       write(state, "!", CAT_OP_UN_NOT);
       if (id.typeAnnotation != null) {
         printTypeAnnotation(id.typeAnnotation, state);
@@ -415,8 +475,9 @@ export function printVariableDeclaration(
 
     if (declarator.init != null) {
       write(state, " = ", CAT_OTHER);
-      printExpression(declarator.init, state, PREC_COMMA, ctx);
+      printValue(declarator.init, declarator.comment, state, PREC_COMMA, ctx);
     }
+    if (declarator.comment) printTrailing(declarator.comment.trailing, state);
   }
 }
 
@@ -431,10 +492,12 @@ export function printVariableDeclaration(
  * @param state - Printer state
  */
 function printBlockStatement(block: ESTree.BlockStatement, state: State): void {
+  if (block.comment) printLeading(block.comment, state);
   const { body } = block;
   const { length } = body;
   if (length === 0) {
     writeWithMapNoLast(state, "{", block.start, block.end, block);
+    if (block.comment) printDangling(block.comment.dangling, state, true);
     writeWithMapEnd(state, "}", CAT_OTHER, block.start, block.end, block);
     return;
   }
@@ -472,7 +535,9 @@ function printIf(node: ESTree.IfStatement, state: State): void {
   if (consequent.type === "BlockStatement") {
     write(state, ") ", CAT_OTHER);
     printBlockStatement(consequent, state);
-    write(state, alternate != null ? " " : "\n", CAT_OTHER);
+    if (consequent.comment) printTrailing(consequent.comment.trailing, state);
+    if (!endsWithLine(consequent.comment?.trailing))
+      write(state, alternate != null ? " " : "\n", CAT_OTHER);
   } else if (wrapToAvoidAmbiguousElse(consequent)) {
     writeNoLast(state, ") ");
     writeWithMap(state, "{\n", CAT_OTHER, consequent.start, consequent.end, consequent);
@@ -499,7 +564,15 @@ function printIf(node: ESTree.IfStatement, state: State): void {
       printBlockStatement(alternate, state);
       write(state, "\n", CAT_OTHER);
     } else if (alternateType === "IfStatement") {
-      write(state, " ", CAT_OTHER);
+      if (
+        !alternate.comment?.leading.some((c) => c.type === "Line")
+        && !alternate.comment?.dangling.some((c) => c.type === "Line")
+      )
+        write(state, " ", CAT_OTHER);
+      if (alternate.comment) {
+        printLeading(alternate.comment, state);
+        printBefore(alternate.comment.dangling, state);
+      }
       printIf(alternate, state);
     } else {
       printBody(alternate, state);
@@ -550,7 +623,8 @@ function printReturnStatement(node: ESTree.ReturnStatement, state: State): void 
   const { argument } = node;
   if (argument != null) {
     writeWithMap(state, "return ", CAT_OTHER, node.start, node.end, node);
-    printExpression(argument, state, PREC_LOWEST, CTX_NONE);
+    printRestrictedArgument(argument, state);
+    if (node.comment) printTrailing(node.comment.dangling, state);
   } else {
     writeWithMap(state, "return", CAT_IDENT, node.start, node.end, node);
   }
@@ -575,7 +649,11 @@ function printTryStatement(node: ESTree.TryStatement, state: State): void {
 
   const { handler } = node;
   if (handler != null) {
-    writeIdent(state, " catch");
+    if (node.block.comment) printTrailing(node.block.comment.trailing, state);
+    if (!endsWithLine(node.block.comment?.trailing)) write(state, " ", CAT_OTHER);
+    if (handler.comment) printLeading(handler.comment, state);
+    writeIdent(state, "catch");
+    if (handler.comment) printTrailing(handler.comment.dangling, state);
 
     if (handler.param != null) {
       write(state, " (", CAT_OTHER);
@@ -588,7 +666,9 @@ function printTryStatement(node: ESTree.TryStatement, state: State): void {
   }
 
   if (node.finalizer != null) {
-    write(state, " finally ", CAT_OTHER);
+    const preceding = handler ?? node.block;
+    if (preceding.comment) printTrailing(preceding.comment.trailing, state);
+    write(state, endsWithLine(preceding.comment?.trailing) ? "finally " : " finally ", CAT_OTHER);
     printBlockStatement(node.finalizer, state);
   }
 
@@ -614,6 +694,7 @@ function printSwitchStatement(node: ESTree.SwitchStatement, state: State): void 
   const { length } = cases;
   if (length === 0) {
     writeWithMapNoLast(state, "{", node.start, node.end, node);
+    if (node.comment) printDangling(node.comment.dangling, state, true);
     writeWithMapEnd(state, "}\n", CAT_OTHER, node.start, node.end, node);
     return;
   }
@@ -622,7 +703,10 @@ function printSwitchStatement(node: ESTree.SwitchStatement, state: State): void 
   state.indentLevel++;
 
   for (let i = 0; i < length; i++) {
-    printSwitchCase(cases[i], state);
+    const clause = cases[i];
+    if (clause.comment) printStatementLeading(clause.comment, state);
+    printSwitchCase(clause, state);
+    if (clause.comment) printStandalone(clause.comment.trailing, state);
   }
 
   state.indentLevel--;
@@ -647,6 +731,7 @@ function printSwitchCase(node: ESTree.SwitchCase, state: State): void {
     writeWithMap(state, "default", CAT_IDENT, node.start, node.end, node);
   }
 
+  if (node.comment) printTrailing(node.comment.dangling, state);
   write(state, ":", CAT_OTHER);
 
   const { consequent } = node;
@@ -705,7 +790,12 @@ function printDoWhileStatement(node: ESTree.DoWhileStatement, state: State): voi
   if (bodyType === "BlockStatement") {
     write(state, " ", CAT_OTHER);
     printBlockStatement(body, state);
-    write(state, " ", CAT_OTHER);
+    if (body.comment) printTrailing(body.comment.trailing, state);
+    if (!endsWithLine(body.comment?.trailing)) write(state, " ", CAT_OTHER);
+  } else if (bodyType === "EmptyStatement" && body.comment) {
+    state.pendingIndentAsSpace = true;
+    printStatement(body, state);
+    printIndent(state);
   } else if (bodyType === "EmptyStatement") {
     writeWithMap(state, ";\n", CAT_OTHER, body.start, body.end, body);
     printIndent(state);
@@ -782,6 +872,7 @@ function printForInStatement(node: ESTree.ForInStatement, state: State): void {
   const { left } = node;
   if (left.type === "VariableDeclaration") {
     printVariableDeclaration(left, state, CTX_FORBID_IN);
+    if (left.comment) printTrailing(left.comment.trailing, state);
   } else {
     printAssignmentTarget(left, state);
   }
@@ -815,6 +906,7 @@ function printForOfStatement(node: ESTree.ForOfStatement, state: State): void {
   const leftType = left.type;
   if (leftType === "VariableDeclaration") {
     printVariableDeclaration(left, state, CTX_NONE);
+    if (left.comment) printTrailing(left.comment.trailing, state);
   } else {
     const wrap = forOfHeadNeedsWrapping(left, leftType, isNotAwait);
 
@@ -908,7 +1000,7 @@ function printBody(stmt: ESTree.Statement, state: State): void {
     write(state, " ", CAT_OTHER);
     printBlockStatement(stmt, state);
     write(state, "\n", CAT_OTHER);
-  } else if (stmtType === "EmptyStatement") {
+  } else if (stmtType === "EmptyStatement" && !stmt.comment) {
     write(state, ";\n", CAT_OTHER);
   } else {
     state.pendingIndentAsSpace = true;

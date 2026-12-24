@@ -11,6 +11,7 @@
 import { CAT_OTHER } from "./print/categories.ts";
 import { debugAssert } from "./asserts.ts";
 
+import type { NodeComment } from "../../../npm/oxc-types/types.d.ts";
 import type { Category } from "./print/categories.ts";
 import type { Options } from "./print/options.ts";
 
@@ -57,12 +58,17 @@ debugAssert(
 let mapPositions = new Int32Array(MIN_MAP_POSITIONS_LENGTH);
 
 export class State {
+  // Output offset immediately after return, throw or yield, until its argument finishes.
+  declare restrictedStart: number;
+  declare printedComments: Set<NodeComment[]> | null;
+  declare pendingComments: Set<NodeComment[]> | null;
+
   // Current output.
   // A string which is appended to as the printing process proceeds.
   declare output: string;
 
   // Flattened chunks of `output`, in order, once it has grown past `OUTPUT_CHUNK_LENGTH` (see `print/flatten.ts`),
-  // or `null` while it has not - a small print never allocates the array. Sourcemap builds also keep the total
+  // or `null` while it has not - a small print never allocates the array. We also keep the total
   // length spilled so far - the true output offset the recorders need is `spilledOutputLength + output.length`.
   declare outputChunks: string[] | null;
   declare spilledOutputLength: number;
@@ -116,9 +122,12 @@ export class State {
   declare sourceText: string | null;
 
   constructor(options: Options) {
+    this.pendingComments = null;
+    this.printedComments = null;
     this.output = "";
     this.outputChunks = null;
     this.spilledOutputLength = 0;
+    this.restrictedStart = -1;
 
     let { startingIndentLevel: indentLevel } = options;
     if (indentLevel === undefined) {

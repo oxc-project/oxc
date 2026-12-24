@@ -1,5 +1,7 @@
 // Functions.
 
+import { printIdentifier } from "./identifier.ts";
+import { printBefore, printDangling, printLeading, printTrailing } from "./comments.ts";
 import { debugAssert, typeAssertIs } from "../asserts.ts";
 import { printBindingPattern } from "./binding_pattern.ts";
 import { CAT_CLOSE_BRACKET, CAT_IDENT, CAT_OTHER, CAT_START_OF_STMT } from "./categories.ts";
@@ -10,7 +12,6 @@ import {
   writeNoLast,
   writeWithMap,
   writeWithMapEnd,
-  writeWithMapNamed,
   writeWithMapNoLast,
 } from "./write.ts";
 import { printDecorators } from "./class.ts";
@@ -105,7 +106,7 @@ export function printFunction(node: ESTree.Function, state: State): void {
   const { id } = node;
   if (id != null) {
     writeWithMapNoLast(state, NAMED_FUNCTION_PREFIXES[prefixIndex], node.start, node.end, node);
-    writeWithMapNamed(state, id.name, id.start, id.end, id);
+    printIdentifier(id, state);
   } else {
     writeWithMap(
       state,
@@ -120,7 +121,7 @@ export function printFunction(node: ESTree.Function, state: State): void {
 
   if (TS) printTypeParameters(node.typeParameters, state);
 
-  printParenParams(node.params, state);
+  printParenParams(node.params, state, node.comment);
 
   if (TS && node.returnType != null) printTypeAnnotation(node.returnType, state);
 
@@ -140,15 +141,20 @@ export function printFunction(node: ESTree.Function, state: State): void {
  * @param params - Parameters
  * @param state - Printer state
  */
-export function printParenParams(params: ESTree.ParamPattern[], state: State): void {
+export function printParenParams(
+  params: ESTree.ParamPattern[],
+  state: State,
+  comments?: ESTree.Comments | null,
+): void {
   // `(params)`, as a single write when there are none
-  if (params.length === 0) {
+  if (params.length === 0 && !comments?.dangling.length) {
     write(state, "()", CAT_CLOSE_BRACKET);
     return;
   }
 
   write(state, "(", CAT_OTHER);
   printParams(params, state);
+  if (comments) printDangling(comments.dangling, state);
   write(state, ")", CAT_CLOSE_BRACKET);
 }
 
@@ -188,6 +194,7 @@ function printParams(params: ESTree.ParamPattern[], state: State): void {
       }
     }
 
+    if (param.comment) printLeading(param.comment, state);
     const { decorators } = param;
     if (decorators != null && decorators.length > 0) {
       printDecorators(decorators, state);
@@ -212,6 +219,7 @@ function printParams(params: ESTree.ParamPattern[], state: State): void {
         writeNoLast(state, " ");
       }
 
+      if (param.comment) printBefore(param.comment.dangling, state);
       if (param.override) writeNoLast(state, "override ");
       if (param.readonly) writeNoLast(state, "readonly ");
 
@@ -223,6 +231,7 @@ function printParams(params: ESTree.ParamPattern[], state: State): void {
       typeAssertIs<Exclude<typeof param, ESTree.TSParameterProperty>>(param);
       printBindingPattern(param, state);
     }
+    if (param.comment) printTrailing(param.comment.trailing, state);
   }
 }
 
@@ -237,9 +246,11 @@ function printParams(params: ESTree.ParamPattern[], state: State): void {
  */
 export function printFunctionBody(body: ESTree.FunctionBody, state: State): void {
   // `body` is a BlockStatement holding directives + statements.
+  if (body.comment) printLeading(body.comment, state);
   const statements = body.body;
   if (statements.length === 0) {
     writeWithMapNoLast(state, "{", body.start, body.end, body);
+    if (body.comment) printDangling(body.comment.dangling, state, true);
     writeWithMapEnd(state, "}", CAT_OTHER, body.start, body.end, body);
     return;
   }
@@ -261,14 +272,22 @@ export function printFunctionBody(body: ESTree.FunctionBody, state: State): void
  * @param params - Parameters
  * @param state - Printer state
  */
-export function printParenParamsArrow(params: ESTree.ParamPattern[], state: State): void {
+export function printParenParamsArrow(
+  params: ESTree.ParamPattern[],
+  state: State,
+  comments?: ESTree.Comments | null,
+): void {
   // `(params) => `, as a single write when there are none
-  if (params.length === 0) {
+  if (params.length === 0 && !comments?.dangling.length) {
     write(state, "() => ", CAT_OTHER);
     return;
   }
 
   write(state, "(", CAT_OTHER);
   printParams(params, state);
+  if (comments) {
+    if (params.length === 0) printDangling(comments.dangling, state);
+    else printTrailing(comments.dangling, state);
+  }
   write(state, ") => ", CAT_OTHER);
 }

@@ -1,7 +1,16 @@
 // Modules.
 
+import { printIdentifier } from "./identifier.ts";
+import {
+  printBefore,
+  endsWithLine,
+  hasOuterComments,
+  printLeading,
+  printTrailing,
+  printDangling,
+} from "./comments.ts";
 import { CAT_IDENT, CAT_OTHER, CAT_START_OF_DEFAULT_EXPORT } from "./categories.ts";
-import { write, writeIdent, writeNoLast, writeWithMap, writeWithMapNamed } from "./write.ts";
+import { write, writeIdent, writeNoLast, writeWithMap } from "./write.ts";
 import { printClass } from "./class.ts";
 import { printExpression } from "./expression.ts";
 import { printFunction } from "./function.ts";
@@ -51,8 +60,8 @@ export function printImportDeclaration(node: ESTree.ImportDeclaration, state: St
   if (length === 0) {
     // `import "source";`
     write(state, " ", CAT_OTHER);
-    printString(state, node.source.value, node.source.start, node.source.end, node.source);
-    printImportAttributes(node.attributes, state);
+    printModuleString(node.source, state);
+    printImportAttributes(node.attributes, state, node.comment);
     write(state, ";\n", CAT_OTHER);
     return;
   }
@@ -72,15 +81,8 @@ export function printImportDeclaration(node: ESTree.ImportDeclaration, state: St
         }
 
         printSpaceBeforeIdentifier(state);
-        writeWithMapNamed(
-          state,
-          specifier.local.name,
-          specifier.local.start,
-          specifier.local.end,
-          specifier.local,
-        );
-
-        if (i === length - 1) write(state, " ", CAT_OTHER);
+        if (specifier.comment) printLeading(specifier.comment, state);
+        printIdentifier(specifier.local, state);
 
         break;
       case "ImportNamespaceSpecifier":
@@ -93,15 +95,11 @@ export function printImportDeclaration(node: ESTree.ImportDeclaration, state: St
           write(state, ", ", CAT_OTHER);
         }
 
-        write(state, "* as ", CAT_OTHER);
-        writeWithMapNamed(
-          state,
-          specifier.local.name,
-          specifier.local.start,
-          specifier.local.end,
-          specifier.local,
-        );
-        write(state, " ", CAT_OTHER);
+        if (specifier.comment) printLeading(specifier.comment, state);
+        write(state, "*", CAT_OTHER);
+        if (specifier.comment) printTrailing(specifier.comment.dangling, state);
+        write(state, " as ", CAT_OTHER);
+        printIdentifier(specifier.local, state);
         break;
       default: {
         // ImportSpecifier
@@ -115,27 +113,35 @@ export function printImportDeclaration(node: ESTree.ImportDeclaration, state: St
           write(state, " { ", CAT_OTHER);
         }
 
+        if (specifier.comment) printLeading(specifier.comment, state);
         if (TS && specifier.importKind === "type") write(state, "type ", CAT_OTHER);
 
         const { imported, local } = specifier;
-        if (imported.type === "Literal" && imported.value === local.name) {
+        if (
+          imported.type === "Literal"
+          && imported.value === local.name
+          && !hasOuterComments(imported)
+          && !hasOuterComments(local)
+        ) {
           printSpaceBeforeIdentifier(state);
-          writeWithMapNamed(state, local.name, local.start, local.end, local);
+          printIdentifier(local, state);
           break;
         }
         const importedName = moduleExportName(imported, state);
-        if (importedName !== local.name) {
-          write(state, " as ", CAT_OTHER);
-          writeWithMapNamed(state, local.name, local.start, local.end, local);
+        if (importedName !== local.name || hasOuterComments(local) || hasOuterComments(imported)) {
+          write(state, endsWithLine(imported.comment?.trailing) ? "as " : " as ", CAT_OTHER);
+          printIdentifier(local, state);
         }
         break;
       }
     }
+    if (specifier.comment) printTrailing(specifier.comment.trailing, state);
   }
 
-  write(state, inBlock ? " } from " : "from ", CAT_OTHER);
-  printString(state, node.source.value, node.source.start, node.source.end, node.source);
-  printImportAttributes(node.attributes, state);
+  if (!endsWithLine(specifiers[length - 1].comment?.trailing)) writeNoLast(state, " ");
+  write(state, inBlock ? "} from " : "from ", CAT_OTHER);
+  printModuleString(node.source, state);
+  printImportAttributes(node.attributes, state, node.comment);
   write(state, ";\n", CAT_OTHER);
 }
 
@@ -151,6 +157,7 @@ export function printImportDeclaration(node: ESTree.ImportDeclaration, state: St
 function printImportAttributes(
   attributes: ESTree.ImportAttribute[] | null | undefined,
   state: State,
+  comments: ESTree.Comments | null | undefined,
 ): void {
   if (attributes == null) return;
 
@@ -160,31 +167,31 @@ function printImportAttributes(
   // ESTree omits the `WithClause` wrapper. The Rust reference normalizes its mapping anchor
   // to the first attribute, which is the first location both representations carry.
   writeNoLast(state, " ");
-  writeWithMap(state, "with { ", CAT_OTHER, attributes[0].start, attributes[0].end, attributes[0]);
+  writeWithMap(state, "with ", CAT_OTHER, attributes[0].start, attributes[0].end, attributes[0]);
+  if (comments) printBefore(comments.dangling, state);
+  write(state, "{ ", CAT_OTHER);
 
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);
 
     const attribute = attributes[i];
+    if (attribute.comment) printLeading(attribute.comment, state);
     const { key } = attribute;
     if (key.type === "Identifier") {
+      if (key.comment) printLeading(key.comment, state);
       writeIdent(state, key.name);
+      if (key.comment) printTrailing(key.comment.trailing, state);
     } else {
-      printString(state, key.value, key.start, key.end, key);
+      printModuleString(key, state);
     }
 
     write(state, ": ", CAT_OTHER);
 
-    printString(
-      state,
-      attribute.value.value,
-      attribute.value.start,
-      attribute.value.end,
-      attribute.value,
-    );
+    printModuleString(attribute.value, state);
+    if (attribute.comment) printTrailing(attribute.comment.trailing, state);
   }
 
-  write(state, " }", CAT_OTHER);
+  write(state, endsWithLine(attributes[length - 1].comment?.trailing) ? "}" : " }", CAT_OTHER);
 }
 
 /**
@@ -200,11 +207,11 @@ function printImportAttributes(
 function moduleExportName(node: ESTree.ModuleExportName, state: State): string {
   if (node.type === "Identifier") {
     printSpaceBeforeIdentifier(state);
-    writeWithMapNamed(state, node.name, node.start, node.end, node);
+    printIdentifier(node, state);
     return node.name;
   }
 
-  printString(state, node.value, node.start, node.end, node);
+  printModuleString(node, state);
   return node.value;
 }
 
@@ -225,6 +232,7 @@ export function printExportNamedDeclaration(
 
   const { declaration } = node;
   if (declaration != null) {
+    if (declaration.comment) printLeading(declaration.comment, state);
     switch (declaration.type) {
       case "VariableDeclaration":
         printVariableDeclaration(declaration, state, CTX_NONE);
@@ -291,6 +299,7 @@ export function printExportNamedDeclaration(
     for (let i = 0; i < length; i++) {
       if (i > 0) write(state, ", ", CAT_OTHER);
       const specifier = specifiers[i];
+      if (specifier.comment) printLeading(specifier.comment, state);
       if (TS && specifier.exportKind === "type") {
         write(state, "type ", CAT_OTHER);
       }
@@ -299,20 +308,30 @@ export function printExportNamedDeclaration(
         specifier.exported.type === "Identifier"
           ? specifier.exported.name
           : specifier.exported.value;
-      if (localName !== exportedName) {
-        write(state, " as ", CAT_OTHER);
+      if (
+        localName !== exportedName
+        || hasOuterComments(specifier.exported)
+        || hasOuterComments(specifier.local)
+      ) {
+        write(state, endsWithLine(specifier.local.comment?.trailing) ? "as " : " as ", CAT_OTHER);
         moduleExportName(specifier.exported, state);
       }
+      if (specifier.comment) printTrailing(specifier.comment.trailing, state);
     }
     write(state, " ", CAT_OTHER);
   }
 
+  if (node.comment?.dangling.length) {
+    write(state, " ", CAT_OTHER);
+    printDangling(node.comment.dangling, state);
+    if (!endsWithLine(node.comment.dangling)) write(state, " ", CAT_OTHER);
+  }
   write(state, "}", CAT_OTHER);
 
   if (node.source != null) {
     write(state, " from ", CAT_OTHER);
-    printString(state, node.source.value, node.source.start, node.source.end, node.source);
-    printImportAttributes(node.attributes, state);
+    printModuleString(node.source, state);
+    printImportAttributes(node.attributes, state, node.comment);
   }
 
   write(state, ";\n", CAT_OTHER);
@@ -336,14 +355,15 @@ export function printExportAllDeclaration(node: ESTree.ExportAllDeclaration, sta
     node,
   );
 
+  if (node.comment) printTrailing(node.comment.dangling, state);
   if (node.exported != null) {
     write(state, " as ", CAT_OTHER);
     moduleExportName(node.exported, state);
   }
 
   write(state, " from ", CAT_OTHER);
-  printString(state, node.source.value, node.source.start, node.source.end, node.source);
-  printImportAttributes(node.attributes, state);
+  printModuleString(node.source, state);
+  printImportAttributes(node.attributes, state, node.comment);
   write(state, ";\n", CAT_OTHER);
 }
 
@@ -365,6 +385,7 @@ export function printExportDefaultDeclaration(
   writeWithMap(state, "export default ", CAT_OTHER, node.start, node.end, node);
 
   const { declaration } = node;
+  if (declaration.comment) printLeading(declaration.comment, state);
   switch (declaration.type) {
     case "FunctionDeclaration":
     /* IF TS */
@@ -389,4 +410,10 @@ export function printExportDefaultDeclaration(
       write(state, ";\n", CAT_OTHER);
       break;
   }
+}
+
+function printModuleString(node: ESTree.StringLiteral, state: State): void {
+  if (node.comment) printLeading(node.comment, state);
+  printString(state, node.value, node.start, node.end, node);
+  if (node.comment) printTrailing(node.comment.trailing, state);
 }

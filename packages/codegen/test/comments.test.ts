@@ -1,0 +1,176 @@
+import { parseSync } from "oxc-parser";
+import { describe, expect, test } from "vitest";
+
+import { printSync } from "../dist/index.js";
+import { checkFixture } from "./utils/common.ts";
+
+describe("comment conformance", () => {
+  test.each([
+    "const a = [\n// first\n1,\n// second\n2,\n// third\n3\n]",
+    "// lead\nexport default /* x */ function foo() { /* body */ }",
+    "import(/* @vite-ignore */ url)",
+    'import(/* webpackChunkName: "x" */ "./x")',
+    "/**\n * Some docs\n * @returns number\n */\nfunction f() { /*hello*/ return 1; }",
+    "const v = (/* @__PURE__ */ foo()).bar()",
+    "const { /* empty */ } = obj;",
+    "const [ /* empty */ ] = xs;",
+    'export * /* a */ as /* b */ ns /* c */ from "m";',
+    'import /* a */ x /* b */, /* c */ * /* d */ as /* e */ ns /* f */ from "m";',
+    "condition ?\n  /* v8 ignore next */ uncovered() :\n  coveredAlternate();",
+    "// only",
+    "/* only */",
+    "// top\nconst x = /* a */ foo(1, /* b */ 2); // end\n// eof",
+    "/* hi */ x(); /* there */ y(); /* last */",
+    "// lead\n'use strict'; // tail\nfoo();",
+    "const x = [/* a */]; const y = {/* b */}; f(/* c */);",
+    "function f(/* hi */ x, /* there */ y /* y */) { /* a */ }",
+    "function f(/* hi */) { /* a */ }",
+    "const a = [1, // xx\n 2, /* zz */ 3];",
+    "foo( /* hi */ a /* a */, b // b\n);",
+    "let obj = { /* p */ a: 1, // t\n b: /* v */ 2 };",
+    "/* #__PURE__ */ foo(); const x = /* @__PURE__ */ new A();",
+    "/*#__NO_SIDE_EFFECTS__*/function f() {}",
+    "class C { /* foo */ x = 1; // y\n m() { /* inner */ } }",
+    'import { /* hi */ x, y } from "foo";',
+    "let x = a /* first */ + /* second */ b;",
+    "function f() {return (// ok\n x);}",
+    "function f() {throw (// ok\n x);}",
+    "/* istanbul ignore file */\n// foo\nlet a;",
+    "const { x /* keep */ } = obj;",
+    "switch (x) { case 1: a(); b(); // fall through\ndefault: c(); // last\n}",
+    "const x = foo.bar /* c */.baz;",
+    "/* annotated */\nexport function f() { /* body */ }",
+    "function f(){return (// left\nx) + y;}",
+    "function f(){return (// #__NO_SIDE_EFFECTS__\nfunction() {})();}",
+    'function f(){return (// #__KEY__\n"x") + 1;}',
+    "function* f(){yield /* a */ * // b\ny;}",
+    "function* f(){yield* (// before\nx, y);}",
+    "throw (// #__PURE__\n/* inner */ foo());",
+    "function f() {return (// #__NOINLINE__\ng());}",
+    "const fn=()=>/* @__NOINLINE__ */({method(){}}).method();",
+    "use(/* #__NOINLINE__ */ ((f())));",
+    "a / /* a */ (// b\nb + c);",
+    "a = (b + c /* inner */) /* outer */ * d;",
+    "(x += y // keep\n) * z;",
+    "(a, b // callee\n)?.();",
+    "f((a, b /* first */), c);",
+    "[a,(/* before */b,c/* after */),d];",
+    "x = a ? b : // c1\n(/* c2 */ d);",
+    "x = { a: /* c */ /*! L */ b, c };",
+    "x = `a${( // c\nb)}c`;",
+    "function f(){return (// #__NO_SIDE_EFFECTS__\n() => x)();}",
+    "function f() { return (// before\nfn /* after */)(); }",
+    "(/* before */ {x} = obj) /* after */;",
+    "const f = () => ((1 /* inner */) /* outer */);",
+  ])("JavaScript %s", (source) => {
+    expect(checkFixture("test.js", source, "js", "module", undefined, true)).toBe(true);
+  });
+
+  test.each([
+    "interface X { /** a */ a: number; // t\n b: /* x */ string; }",
+    "const f = (/* param */ p: string) => /* body */ p;",
+    "const f = function(/*one*/ ...x: string[]) { };",
+    "class C { async * /* a\nb */ [k]() {} }",
+    "class C { static /* a\nb */ readonly [k: string]: number; }",
+    'enum E { [/* c */ "C" /* d */] = 3 }',
+    "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
+    "interface I { readonly /* index */ [k: string]: T; [Q.x] // key\n?: T; }",
+    "type T = [A,\n/* keep */\n];",
+    "enum E { A,\n// keep\n}",
+    "type A = T[/* array */];",
+    "const el = <>{/* c */}<X /></>;",
+    'const x = <a /* title */ b="x">{/* jsx */}</a>;',
+    "<Foo // name\n id={x} /* last */ />;",
+    "<Foo a /* key */= /* value */ {x /* end */} />;",
+    "console.log(<div {/*before*/ ...x} />)",
+    "const x = (/* keep */ value) satisfies T;",
+    "const x = (value as T /* after */).prop;",
+    "(/* target */ x as number) = y;",
+    "type T = A | /* a */ ((// b\nB) & C);",
+    "type T = keyof /* keys */ (A | B);",
+    "type T = X extends /* before */ (infer Y extends Z) /* after */ ? Y : never;",
+    "function f(x\n// input\n: number) /* result */: void {}",
+    "function f<T, // first\n/* second */>() {}",
+    "interface I { [Q.x] // key\n?(): T; foo? /* end */; }",
+    "<A>{(/* before */ a, b /* after */)}</A>;",
+    "<A {...(/* props */ a, b)}>{...(c, d /* children */)}</A>;",
+    "const x = (x /* hi\n */) as T;",
+    "const x = ((f()) // hi\n) satisfies T;",
+    "const x = (value /* keep\n */)!;",
+    "const x = (/* keep */ f)<T>;",
+  ])("TSX %s", (source) => {
+    expect(checkFixture("test.tsx", source, "tsx", "module", undefined, true)).toBe(true);
+  });
+});
+
+test.each([false, true])(
+  "keeps line comments inside restricted expressions (preserveParens=%s)",
+  (preserveParens) => {
+    for (const source of [
+      "function f(){return (// #__NO_SIDE_EFFECTS__\nfunction() {})();}",
+      "function f(){return (// left\nx) + y;}",
+      "function f(){throw (// target\nx) = y;}",
+      "function* f(){yield (// left\nx) + y;}",
+    ]) {
+      const { program } = parseSync("input.js", source, {
+        experimentalComments: true,
+        preserveParens,
+      });
+      const { code } = printSync(program);
+      const { program: reparsed, errors, comments } = parseSync("input.js", code);
+      expect(errors).toEqual([]);
+      expect(comments).toHaveLength(1);
+      const fn = reparsed.body[0];
+      expect(fn.type === "FunctionDeclaration" && fn.body?.body).toHaveLength(1);
+    }
+  },
+);
+
+test.each([false, true])(
+  "moves comments with a statement and leaves the AST reusable (rawTransfer=%s)",
+  (rawTransfer) => {
+    const { program } = parseSync("input.js", "// first\na();\n// second\nb();", {
+      experimentalComments: true,
+      rawTransfer,
+    });
+    program.body.reverse();
+    expect(printSync(program).code).toBe("// second\nb();\n// first\na();\n");
+    expect(printSync(program.body[0]).code).toBe("// second\nb();\n");
+    expect(printSync(program).code).toBe("// second\nb();\n// first\na();\n");
+  },
+);
+
+test.each([false, true])(
+  "keeps comments on flattened ESTree owners (preserveParens=%s)",
+  (preserveParens) => {
+    const source =
+      "const [/* first */, /* second */, .../* rest */ tail] = xs; function f(/* args */) {}";
+    const { program } = parseSync("input.js", source, {
+      experimentalComments: true,
+      preserveParens,
+    });
+    const { code } = printSync(program);
+    const { program: reparsed, errors, comments } = parseSync("input.js", code);
+    expect(errors).toEqual([]);
+    expect(comments.map((comment) => comment.value.trim()).sort()).toEqual([
+      "args",
+      "first",
+      "rest",
+      "second",
+    ]);
+    expect(reparsed.body[0]).toMatchObject({
+      type: "VariableDeclaration",
+      declarations: [
+        { id: { type: "ArrayPattern", elements: [null, null, { type: "RestElement" }] } },
+      ],
+    });
+  },
+);
+
+test("prints nested comments once when a new root omits comment metadata", () => {
+  const { program } = parseSync("input.js", "const a = [/* one */ 1, 2, 3];", {
+    experimentalComments: true,
+  });
+  delete program.comment;
+  expect(printSync(program).code).toBe("const a = [\n\t/* one */ 1,\n\t2,\n\t3\n];\n");
+});
