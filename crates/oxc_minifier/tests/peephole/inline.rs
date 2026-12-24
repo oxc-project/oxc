@@ -1160,6 +1160,15 @@ fn readonly_var_in_function_body() {
 }
 
 #[test]
+fn mapped_arguments_can_call_a_hoisted_function_before_initialization() {
+    test_same_options_source_type(
+        "console.log(arguments[0]()); var flag = 1; function exports() { return flag; } console.log(exports(), exports());",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
 fn readonly_var_in_function_body_unsafe_preceding_call() {
     // Same hoisting hazard as top-level: an observable call before the var
     // inside the function body could invoke a hoisted inner function that
