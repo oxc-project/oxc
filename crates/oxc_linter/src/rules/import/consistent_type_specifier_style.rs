@@ -352,10 +352,8 @@ fn is_declaration_file_import(import_decl: &ImportDeclaration) -> bool {
 fn is_declaration_file_js_path(source: JSStr) -> bool {
     if source.ends_with(".ts") {
         source.rfind(".d.").is_some_and(|i| i != 0)
-    } else if source.ends_with(".mts") || source.ends_with(".cts") {
-        source.len() > 6 && (source.ends_with(".d.mts") || source.ends_with(".d.cts"))
     } else {
-        false
+        source.len() > 6 && (source.ends_with(".d.mts") || source.ends_with(".d.cts"))
     }
 }
 

@@ -5,6 +5,10 @@
 #![expect(clippy::mutable_key_type)]
 // Rule::from_configuration returns Result but documenting errors is not useful here.
 #![expect(clippy::missing_errors_doc)]
+#![expect(
+    clippy::try_from_instead_of_from_str,
+    reason = "Replacing TryFrom<&str> would break existing callers of the linter API"
+)]
 
 use std::{path::Path, rc::Rc};
 
