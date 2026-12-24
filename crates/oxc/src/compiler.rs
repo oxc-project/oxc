@@ -226,52 +226,31 @@ pub trait CompilerInterface {
             scoping = transformer_return.scoping;
         }
 
-        // The transformer leaves symbols and scopes out of sync with the AST;
-        // the parser and any fresh semantic build leave them in sync. Track the
-        // state so each consumer below only rebuilds when needed.
-        let transform = self.transform_options().is_some();
-        let mut scoping_dirty = transform;
+        // The transformer and the inject/define plugins keep `scoping` in sync with the AST,
+        // so it is passed from step to step without rebuilding semantic.
 
-        let inject_options = self.inject_options();
         let define_options = self.define_options();
         let has_define = define_options.is_some();
 
-        // The inject/define plugins require in-sync scoping as input.
-        if scoping_dirty && (inject_options.is_some() || has_define) {
-            scoping = rebuild_scoping(&program, stats, transform);
-            scoping_dirty = false;
-        }
-
-        if let Some(options) = inject_options {
-            let ret = InjectGlobalVariables::new(allocator, options).build(scoping, &mut program);
-            scoping = ret.scoping;
-            scoping_dirty |= ret.changed;
+        if let Some(options) = self.inject_options() {
+            scoping =
+                InjectGlobalVariables::new(allocator, options).build(scoping, &mut program).scoping;
         }
 
         if let Some(options) = define_options {
-            let ret = ReplaceGlobalDefines::new(allocator, options).build(scoping, &mut program);
-            scoping = ret.scoping;
-            scoping_dirty |= ret.changed;
+            scoping =
+                ReplaceGlobalDefines::new(allocator, options).build(scoping, &mut program).scoping;
         }
 
         /* Compress / DCE */
 
-        // Both consumers need in-sync scoping; only rebuild when a preceding step
-        // (transform or a plugin that mutated the AST) left it dirty. The branches
-        // are mutually exclusive, so `scoping` is moved into exactly one of them.
         if let Some(options) = self.compress_options() {
-            if scoping_dirty {
-                scoping = rebuild_scoping(&program, stats, transform);
-            }
             let ret = self.compress(allocator, &mut program, scoping, options);
             if self.after_compress(&mut program, &ret.scoping).is_break() {
                 return source_text;
             }
         } else if has_define {
             // Run DCE if minification is disabled.
-            if scoping_dirty {
-                scoping = rebuild_scoping(&program, stats, transform);
-            }
             let ret = Compressor::new(allocator).dead_code_elimination_with_scoping(
                 &mut program,
                 scoping,
@@ -384,20 +363,4 @@ pub trait CompilerInterface {
             .with_private_member_mappings(class_private_mappings)
             .build(program)
     }
-}
-
-/// Rebuild [`Scoping`] from scratch, reusing prior `stats` to size allocations.
-///
-/// Used to re-sync symbols and scopes with the AST after a step that left them
-/// out of date (the transformer, or an inject/define plugin that mutated nodes).
-///
-/// `enum_eval` must match the original semantic build so downstream transforms
-/// see the same const-enum resolution.
-fn rebuild_scoping(program: &Program<'_>, stats: Stats, enum_eval: bool) -> Scoping {
-    SemanticBuilder::new()
-        .with_stats(stats)
-        .with_enum_eval(enum_eval)
-        .build(program)
-        .semantic
-        .into_scoping()
 }
