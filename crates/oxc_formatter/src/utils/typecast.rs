@@ -80,8 +80,7 @@ pub enum TypeCast<'a> {
     /// ```
     /// Formatter-added parentheses around the node must not separate the
     /// comment from its target (see [`format_leading_comments_and_open_paren`]).
-    /// The slice holds the node's leading comments, ending with the cast comment.
-    BindsInner(&'a [Comment]),
+    BindsInner,
     /// No cast is involved with this node:
     /// no adjacent cast comment, a cast-shaped comment without following `(`
     /// (`/** @type {N} */ value`), or an already-printed cast settled at an
@@ -118,9 +117,7 @@ pub fn classify_type_cast<'a>(span: Span, f: &JsFormatter<'_, 'a>) -> TypeCast<'
         let type_cast_comment = &unprinted_comments[type_cast_comment_index];
 
         return match classify_cast_comment_gap(type_cast_comment.span.end, span.start, f) {
-            CastCommentGap::Trivia => {
-                TypeCast::BindsInner(&unprinted_comments[..=type_cast_comment_index])
-            }
+            CastCommentGap::Trivia => TypeCast::BindsInner,
             CastCommentGap::ParensAndTrivia if comments.is_followed_by_closing_paren(span.end) => {
                 TypeCast::Target {
                     pending: &unprinted_comments[..=type_cast_comment_index],
@@ -403,7 +400,6 @@ fn write_joined_binding_comments(comments: &[Comment], f: &mut JsFormatter<'_, '
 ///
 /// `leading_comments_start` bounds the leading-comments query
 /// (see `left_edge_comments_start`; usually `span.start`).
-/// Type-cast classification always uses the node's real `span`.
 ///
 /// When the leading comments end with a cast comment binding into the node (see [`TypeCast::BindsInner`]),
 /// printing them all first would insert the added `(` between the comment and its cast target,
@@ -433,15 +429,7 @@ pub fn format_leading_comments_and_open_paren<'a>(
 ) {
     let leading_span = Span::new(leading_comments_start, span.end);
     if needs_parentheses {
-        if let TypeCast::BindsInner(comments) = classify_type_cast(span, f)
-            && let Some((cast_comment, rest)) = comments.split_last()
-        {
-            // Only the cast comment moves inside; earlier comments stay outside.
-            write!(f, [FormatLeadingComments::Comments(rest), "("]);
-            if binding_comment != BindingComment::LeftToChild {
-                write!(f, [FormatCommentBeforeContent::new(cast_comment), space()]);
-            }
-        } else if binding_comment != BindingComment::Outside
+        if binding_comment != BindingComment::Outside
             && let Some((rest, comments)) =
                 f.context().comments().split_binding_comment_before(span.start)
             && !(binding_comment == BindingComment::InsideUnlessPure

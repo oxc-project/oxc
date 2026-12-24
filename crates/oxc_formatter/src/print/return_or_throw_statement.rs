@@ -18,7 +18,7 @@ use crate::{
         right_edge_leaf_end,
     },
     utils::{
-        expression::{ExpressionLeftSide, outer_comments_end},
+        expression::{ExpressionLeftSide, LeftSide, outer_comments_end},
         format_node_without_trailing_comments::{
             format_content_without_comments_after, write_right_edge,
         },
@@ -344,18 +344,12 @@ fn has_argument_leading_comments<'a>(
     // The ones inside parens the argument starts with stay there, behind their `(` on the line of the keyword
     let outer_end = outer_comments_end(argument, f);
 
-    for left_side in ExpressionLeftSide::from(*argument).iter(f.allocator()) {
+    LeftSide::Expression(argument.as_ref()).iter().any(|left_side| {
         let start = left_side.span().start;
-        let leading_comments = comments.comments_in_range(behind_keyword, start.min(outer_end));
-
-        if leading_comments.iter().any(|comment| {
+        comments.comments_in_range(behind_keyword, start.min(outer_end)).iter().any(|comment| {
             (comment.is_multiline_block() || comment.followed_by_newline())
                 && type_cast_comment_end.is_none_or(|end| comment.span.start < end)
                 && !joins_added_parens(argument, comment, start, f)
-        }) {
-            return true;
-        }
-    }
-
-    false
+        })
+    })
 }

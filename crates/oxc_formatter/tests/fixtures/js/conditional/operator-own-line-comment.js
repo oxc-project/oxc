@@ -82,3 +82,7 @@ a, b) // d
 x = a ? (// c
 b, c) // d
 : d;
+// Behind a `)` that starts its line, dropped or not
+x = (a
+) /* c */ ? (b
+) /* d */ : d;

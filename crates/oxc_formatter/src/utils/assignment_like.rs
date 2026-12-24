@@ -18,7 +18,7 @@ use crate::{
         is_line_ending_trailing_jsdoc_comment, type_alias_left_end,
     },
     utils::{
-        expression::{LeftSide, expression_comments_start, paren_block_start},
+        expression::{LeftSide, expression_comments_start, outer_comments_end},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
         object::{format_property_key, property_key_end, write_member_name},
@@ -882,18 +882,18 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     }
 }
 
-/// [expression_comments_start] of a right side. A sequence is the one in parens of its own, the comments in their block are not before it:
-/// `x = (` + break + `// c` + break + `a, b` + break + `)`
+/// [expression_comments_start] of a right side, but the comments inside the parens a sequence keeps are not before it:
+/// `x = (` + break + `// c` + break + `a, b` + break + `)`.
+/// Only a sequence is asked, as asking for every right side is measurably slower.
 fn right_comments_start<'a>(
     right: &AstNode<'_, 'a, Expression<'a>>,
     f: &JsFormatter<'_, 'a>,
 ) -> u32 {
-    if matches!(right.as_ref(), Expression::SequenceExpression(_))
-        && let Some(start) = paren_block_start(&right.as_kind().as_ast_nodes(), f)
-    {
-        return start;
+    if matches!(right.as_ref(), Expression::SequenceExpression(_)) {
+        outer_comments_end(right, f)
+    } else {
+        expression_comments_start(right, f)
     }
-    expression_comments_start(right, f)
 }
 
 /// Checks if the function is entitled to be printed with layout [AssignmentLikeLayout::BreakAfterOperator]

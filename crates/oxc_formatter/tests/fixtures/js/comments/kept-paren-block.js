@@ -130,3 +130,5 @@ class {
   a = 1;
 }
 );
+// A comment before a cast stays in the pair too
+x = (/* c */ /** @type {T} */ (a) || b).c;
