@@ -460,7 +460,7 @@ impl<'a> PeepholeOptimizations {
         let expressions = mem::replace(pending, ArenaVec::new_in(ctx));
         let mut quasis = ArenaVec::from_iter_in(
             iter::repeat_with(|| {
-                TemplateElement::new(
+                TemplateElement::boxed(
                     span,
                     TemplateElementValue { raw: "".into(), cooked: Some("".into()) },
                     false,

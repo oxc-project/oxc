@@ -974,7 +974,7 @@ pub trait VisitJs<'a>: Sized {
     }
 
     #[inline]
-    fn visit_template_elements(&mut self, it: &ArenaVec<'a, TemplateElement<'a>>) {
+    fn visit_template_elements(&mut self, it: &ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>) {
         walk_template_elements(self, it);
     }
 
@@ -1048,7 +1048,7 @@ pub trait VisitJs<'a>: Sized {
     }
 
     #[inline]
-    fn visit_import_attributes(&mut self, it: &ArenaVec<'a, ImportAttribute<'a>>) {
+    fn visit_import_attributes(&mut self, it: &ArenaVec<'a, ArenaRow<'a, ImportAttribute<'a>>>) {
         walk_import_attributes(self, it);
     }
 
@@ -3541,10 +3541,11 @@ pub mod walk_js {
     #[inline]
     pub fn walk_template_elements<'a, V: VisitJs<'a>>(
         visitor: &mut V,
-        it: &ArenaVec<'a, TemplateElement<'a>>,
+        it: &ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>,
     ) {
+        let rows = visitor.row_context();
         for el in it {
-            visitor.visit_template_element(el);
+            visitor.visit_template_element(rows.read(el));
         }
     }
 
@@ -3673,10 +3674,11 @@ pub mod walk_js {
     #[inline]
     pub fn walk_import_attributes<'a, V: VisitJs<'a>>(
         visitor: &mut V,
-        it: &ArenaVec<'a, ImportAttribute<'a>>,
+        it: &ArenaVec<'a, ArenaRow<'a, ImportAttribute<'a>>>,
     ) {
+        let rows = visitor.row_context();
         for el in it {
-            visitor.visit_import_attribute(el);
+            visitor.visit_import_attribute(rows.read(el));
         }
     }
 

@@ -738,7 +738,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Expression::new_tagged_template_expression(span, lhs, type_arguments, quasi, self)
     }
 
-    pub(crate) fn parse_template_element(&mut self, tagged: bool) -> TemplateElement<'a> {
+    pub(crate) fn parse_template_element(
+        &mut self,
+        tagged: bool,
+    ) -> ArenaRow<'a, TemplateElement<'a>> {
         let start = self.cur_start();
         let cur_kind = self.cur_kind();
         let end_offset: u32 = match cur_kind {
@@ -786,7 +789,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
         let tail = matches!(cur_kind, Kind::TemplateTail | Kind::NoSubstitutionTemplate);
         // Parser provides already-escaped values from source, so no escaping needed here
-        TemplateElement::new(span, TemplateElementValue { raw, cooked }, tail, self)
+        TemplateElement::boxed(span, TemplateElementValue { raw, cooked }, tail, self)
     }
 
     /// Section 13.3 ImportCall or ImportMeta

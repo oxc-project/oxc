@@ -1265,7 +1265,10 @@ pub trait VisitMut<'a>: Sized {
     }
 
     #[inline]
-    fn visit_template_elements(&mut self, it: &mut ArenaVec<'a, TemplateElement<'a>>) {
+    fn visit_template_elements(
+        &mut self,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>,
+    ) {
         walk_template_elements(self, it);
     }
 
@@ -1347,7 +1350,10 @@ pub trait VisitMut<'a>: Sized {
     }
 
     #[inline]
-    fn visit_import_attributes(&mut self, it: &mut ArenaVec<'a, ImportAttribute<'a>>) {
+    fn visit_import_attributes(
+        &mut self,
+        it: &mut ArenaVec<'a, ArenaRow<'a, ImportAttribute<'a>>>,
+    ) {
         walk_import_attributes(self, it);
     }
 
@@ -1382,7 +1388,10 @@ pub trait VisitMut<'a>: Sized {
     }
 
     #[inline]
-    fn visit_ts_type_parameters(&mut self, it: &mut ArenaVec<'a, TSTypeParameter<'a>>) {
+    fn visit_ts_type_parameters(
+        &mut self,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TSTypeParameter<'a>>>,
+    ) {
         walk_ts_type_parameters(self, it);
     }
 
@@ -5031,10 +5040,11 @@ pub mod walk_mut {
     #[inline]
     pub fn walk_template_elements<'a, V: VisitMut<'a>>(
         visitor: &mut V,
-        it: &mut ArenaVec<'a, TemplateElement<'a>>,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>,
     ) {
+        let rows = visitor.row_context();
         for el in it {
-            visitor.visit_template_element(el);
+            visitor.visit_template_element(rows.write(el));
         }
     }
 
@@ -5180,10 +5190,11 @@ pub mod walk_mut {
     #[inline]
     pub fn walk_import_attributes<'a, V: VisitMut<'a>>(
         visitor: &mut V,
-        it: &mut ArenaVec<'a, ImportAttribute<'a>>,
+        it: &mut ArenaVec<'a, ArenaRow<'a, ImportAttribute<'a>>>,
     ) {
+        let rows = visitor.row_context();
         for el in it {
-            visitor.visit_import_attribute(el);
+            visitor.visit_import_attribute(rows.write(el));
         }
     }
 
@@ -5248,10 +5259,11 @@ pub mod walk_mut {
     #[inline]
     pub fn walk_ts_type_parameters<'a, V: VisitMut<'a>>(
         visitor: &mut V,
-        it: &mut ArenaVec<'a, TSTypeParameter<'a>>,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TSTypeParameter<'a>>>,
     ) {
+        let rows = visitor.row_context();
         for el in it {
-            visitor.visit_ts_type_parameter(el);
+            visitor.visit_ts_type_parameter(rows.write(el));
         }
     }
 

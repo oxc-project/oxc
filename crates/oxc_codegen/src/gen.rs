@@ -2726,7 +2726,7 @@ impl Gen for TemplateLiteral<'_> {
         debug_assert_eq!(self.quasis.len(), self.expressions.len() + 1);
         let (first_quasi, remaining_quasis) = self.quasis.split_first().unwrap();
         let tagged = ctx.contains(Context::TAGGED_TEMPLATE);
-        p.print_template_quasi_raw(first_quasi.value.raw.as_str(), tagged);
+        p.print_template_quasi_raw(p.rows.read(first_quasi).value.raw.as_str(), tagged);
         for (expr, quasi) in self.expressions.iter().zip(remaining_quasis) {
             p.print_str("${");
             p.print_leading_comments_before_expression(expr);
@@ -2734,6 +2734,7 @@ impl Gen for TemplateLiteral<'_> {
             p.print_expression(expr);
             p.print_inline_trailing_comments(expr.node_id_in(p.rows));
             p.print_ascii_byte(b'}');
+            let quasi = p.rows.read(quasi);
             p.add_source_mapping(quasi.span);
             p.print_template_quasi_raw(quasi.value.raw.as_str(), tagged);
         }
@@ -4403,7 +4404,7 @@ impl Gen for TSTemplateLiteralType<'_> {
                 types.print(p, ctx);
                 p.print_ascii_byte(b'}');
             }
-            p.print_template_quasi_raw(item.value.raw.as_str(), false);
+            p.print_template_quasi_raw(p.rows.read(item).value.raw.as_str(), false);
         }
         p.print_ascii_byte(b'`');
     }
@@ -4769,9 +4770,13 @@ fn print_ts_module_attributes(attributes: &WithClause<'_>, p: &mut Codegen, ctx:
     };
     // ESTree exposes only the entries. Anchor braces to the first and last entries
     // so native and ESTree codegen produce the same source maps.
-    let span = Span::new(first.span.start, attributes.with_entries.last().unwrap().span.end);
+    let span = Span::new(
+        p.rows.read(first).span.start,
+        p.rows.read(attributes.with_entries.last().unwrap()).span.end,
+    );
     p.print_braced_body(attributes.node_id(), span, false, |p| {
         for attribute in &attributes.with_entries {
+            let attribute = p.rows.read(attribute);
             p.print_leading_comments(attribute.node_id());
             p.print_indent();
             attribute.key.print(p, ctx);

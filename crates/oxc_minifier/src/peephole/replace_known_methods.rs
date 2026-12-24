@@ -569,9 +569,9 @@ impl<'a> PeepholeOptimizations {
         cooked: JSStr<'a>,
         tail: bool,
         ast: &AstBuilder<'a>,
-    ) -> TemplateElement<'a> {
+    ) -> ArenaRow<'a, TemplateElement<'a>> {
         let raw = Str::from_cow_in(&Self::escape_string_for_template_literal(cooked), ast);
-        TemplateElement::new(SPAN, TemplateElementValue { raw, cooked: Some(cooked) }, tail, ast)
+        TemplateElement::boxed(SPAN, TemplateElementValue { raw, cooked: Some(cooked) }, tail, ast)
     }
 
     /// Join untagged template raw text without forming an interpolation or a decimal escape

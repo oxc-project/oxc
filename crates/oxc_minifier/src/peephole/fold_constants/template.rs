@@ -52,13 +52,14 @@ impl<'a> PeepholeOptimizations {
         for (i, (idx, value)) in inline_exprs.into_iter().enumerate() {
             let idx = idx - i;
             let next_quasi = (idx + 1 < t.quasis.len()).then(|| t.quasis.remove(idx + 1));
-            let quasi = &mut t.quasis[idx];
+            let next_quasi = next_quasi.as_ref().map(|q| ctx.rows.read(q));
+            let quasi = ctx.rows.write(&mut t.quasis[idx]);
             let escaped = Self::escape_string_for_template_literal(value);
-            let next_raw = next_quasi.as_ref().map_or_default(|q| q.value.raw.as_str());
+            let next_raw = next_quasi.map_or_default(|q| q.value.raw.as_str());
             let raw = quasi.value.raw.as_str();
             quasi.value.raw = Self::concat_template_literal_raw([raw, &escaped, next_raw], ctx);
             let new_cooked = if let (Some(cooked1), Some(cooked2)) =
-                (quasi.value.cooked, next_quasi.as_ref().map(|q| q.value.cooked))
+                (quasi.value.cooked, next_quasi.map(|q| q.value.cooked))
             {
                 Some(JSStr::from_js_strs_array_in(
                     [cooked1, value, cooked2.unwrap_or(JSStr::empty())],
@@ -85,7 +86,7 @@ impl<'a> PeepholeOptimizations {
             (false, 0),
             |(has_nested_template, expression_count), expr| {
                 if let Expression::TemplateLiteral(nested) = expr {
-                    (true, expression_count + nested.expressions.len())
+                    (true, expression_count + ctx.rows.read(nested).expressions.len())
                 } else {
                     (has_nested_template, expression_count + 1)
                 }
@@ -105,16 +106,24 @@ impl<'a> PeepholeOptimizations {
                 expressions.push(expr);
                 continue;
             };
-            let nested = &mut *nested;
+            let nested = ctx.rows.write(&mut nested);
             let mut nested_quasis = nested.quasis.drain(..);
             let first_nested_quasi =
                 nested_quasis.next().expect("template literal must have at least one quasi");
-            Self::append_template_element(&mut quasi, &first_nested_quasi, ctx);
+            Self::append_template_element(
+                ctx.rows.write(&mut quasi),
+                ctx.rows.read(&first_nested_quasi),
+                ctx,
+            );
             for (nested_expr, nested_quasi) in nested.expressions.drain(..).zip(nested_quasis) {
                 quasis.push(mem::replace(&mut quasi, nested_quasi));
                 expressions.push(nested_expr);
             }
-            Self::append_template_element(&mut quasi, &next_quasi, ctx);
+            Self::append_template_element(
+                ctx.rows.write(&mut quasi),
+                ctx.rows.read(&next_quasi),
+                ctx,
+            );
         }
         quasis.push(quasi);
         t.quasis = quasis;

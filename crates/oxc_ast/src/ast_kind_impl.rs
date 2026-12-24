@@ -956,7 +956,7 @@ mod tests {
             let string = Expression::new_string_literal(property_span, value, None, &builder);
             let template = Expression::new_template_literal(
                 property_span,
-                [TemplateElement::new(
+                [TemplateElement::boxed(
                     property_span,
                     TemplateElementValue { raw: "".into(), cooked: Some(value) },
                     true,

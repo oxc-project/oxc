@@ -1,6 +1,6 @@
 //! [`Context`] trait.
 
-use oxc_ast::ast::{JSXText, PrivateIdentifier, RegExpLiteral, StringLiteral, TemplateElement};
+use oxc_ast::ast::{JSXText, PrivateIdentifier, RegExpLiteral, StringLiteral};
 
 use crate::{jsx_state::JSXState, visitor::Visitor};
 
@@ -89,7 +89,7 @@ pub trait Context: Sized {
     /// * Raw transfer mode: Only visit interpolations (quasis don't need `Kind` changes).
     fn walk_template_quasis_interleaved<I>(
         visitor: &mut Visitor<Self>,
-        quasis: &[TemplateElement<'_>],
+        quasis: impl Iterator<Item = oxc_span::Span>,
         visit_interpolation: impl FnMut(&mut Visitor<Self>, &I),
         interpolations: &[I],
     );

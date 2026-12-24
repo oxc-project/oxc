@@ -1195,7 +1195,7 @@ mod tests {
 
         let mut lit = TemplateLiteral::new(
             SPAN,
-            [TemplateElement::new(
+            [TemplateElement::boxed(
                 SPAN,
                 TemplateElementValue {
                     raw: Str::from_str_in(input, &ast),

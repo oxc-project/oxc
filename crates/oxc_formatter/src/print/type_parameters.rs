@@ -1,4 +1,4 @@
-use oxc_allocator::ArenaVec;
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_formatter_core::{Format, GroupId};
 use oxc_span::{FileExtension, GetSpan};
@@ -67,7 +67,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeParameter<'a>> {
     }
 }
 
-impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, TSTypeParameter<'a>>> {
+impl<'a> Format<'a, JsFormatContext<'a>>
+    for AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, TSTypeParameter<'a>>>>
+{
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         // A lone type parameter on an arrow function may need a mandatory trailing comma;
         let trailing_separator = if should_force_trailing_comma_for_arrow_function(self, f) {
@@ -96,7 +98,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, TSType
 /// This is a deliberate divergence: removal is keyed on the grammar the source is consumed as,
 /// not on the host file's path, so plain-TS sources behave identically wherever they live.
 fn should_force_trailing_comma_for_arrow_function(
-    params: &AstNode<'_, '_, ArenaVec<'_, TSTypeParameter<'_>>>,
+    params: &AstNode<'_, '_, ArenaVec<'_, ArenaRow<'_, TSTypeParameter<'_>>>>,
     f: &JsFormatter<'_, '_>,
 ) -> bool {
     if params.len() != 1 {

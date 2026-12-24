@@ -519,9 +519,9 @@ unsafe fn walk_template_literal<'a, State, Tr: Traverse<'a, State>>(
         ancestor::TemplateLiteralWithoutQuasis(node, PhantomData),
     ));
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_TEMPLATE_LITERAL_QUASIS)
-        as *mut ArenaVec<TemplateElement>)
+        as *mut ArenaVec<ArenaRow<TemplateElement>>)
     {
-        walk_template_element(traverser, item as *mut _, ctx);
+        walk_template_element(traverser, ctx.rows.write(item) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::TemplateLiteralExpressions);
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_TEMPLATE_LITERAL_EXPRESSIONS)
@@ -3139,9 +3139,9 @@ unsafe fn walk_with_clause<'a, State, Tr: Traverse<'a, State>>(
         ancestor::WithClauseWithoutWithEntries(node, PhantomData),
     ));
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_WITH_CLAUSE_WITH_ENTRIES)
-        as *mut ArenaVec<ImportAttribute>)
+        as *mut ArenaVec<ArenaRow<ImportAttribute>>)
     {
-        walk_import_attribute(traverser, item as *mut _, ctx);
+        walk_import_attribute(traverser, ctx.rows.write(item) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_with_clause(&mut *node, ctx);
@@ -4816,9 +4816,9 @@ unsafe fn walk_ts_type_parameter_declaration<'a, State, Tr: Traverse<'a, State>>
         ancestor::TSTypeParameterDeclarationWithoutParams(node, PhantomData),
     ));
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_TS_TYPE_PARAMETER_DECLARATION_PARAMS)
-        as *mut ArenaVec<TSTypeParameter>)
+        as *mut ArenaVec<ArenaRow<TSTypeParameter>>)
     {
-        walk_ts_type_parameter(traverser, item as *mut _, ctx);
+        walk_ts_type_parameter(traverser, ctx.rows.write(item) as *mut _, ctx);
     }
     ctx.pop_stack(pop_token);
     traverser.exit_ts_type_parameter_declaration(&mut *node, ctx);
@@ -5742,9 +5742,9 @@ unsafe fn walk_ts_template_literal_type<'a, State, Tr: Traverse<'a, State>>(
         ancestor::TSTemplateLiteralTypeWithoutQuasis(node, PhantomData),
     ));
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_TS_TEMPLATE_LITERAL_TYPE_QUASIS)
-        as *mut ArenaVec<TemplateElement>)
+        as *mut ArenaVec<ArenaRow<TemplateElement>>)
     {
-        walk_template_element(traverser, item as *mut _, ctx);
+        walk_template_element(traverser, ctx.rows.write(item) as *mut _, ctx);
     }
     ctx.retag_stack(AncestorType::TSTemplateLiteralTypeTypes);
     for item in &mut *((node as *mut u8).add(ancestor::OFFSET_TS_TEMPLATE_LITERAL_TYPE_TYPES)

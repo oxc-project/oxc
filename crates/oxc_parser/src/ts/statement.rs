@@ -574,7 +574,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         WithClause::boxed(self.end_span(start), WithClauseKeyword::With, attributes, self)
     }
 
-    fn parse_ts_module_declaration_attribute(&mut self) -> ImportAttribute<'a> {
+    fn parse_ts_module_declaration_attribute(&mut self) -> ArenaRow<'a, ImportAttribute<'a>> {
         let start = self.cur_start();
         if self.parse_contextual_modifier(Kind::Readonly) {
             self.error(diagnostics::import_attribute_cannot_be_readonly(self.end_span(start)));
@@ -611,7 +611,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         };
         let span = self.end_span(start);
         self.parse_type_member_semicolon();
-        ImportAttribute::new(span, key, value, self)
+        ImportAttribute::boxed(span, key, value, self)
     }
 
     /// Validate a statement that appears directly in an *internal* namespace body

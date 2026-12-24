@@ -309,7 +309,7 @@ impl<'a> Expression<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -1834,7 +1834,7 @@ impl<'a> ArrayExpressionElement<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -3320,7 +3320,7 @@ impl<'a> PropertyKey<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -4406,7 +4406,7 @@ impl<'a> TemplateLiteral<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -4431,7 +4431,7 @@ impl<'a> TemplateLiteral<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
@@ -4495,6 +4495,9 @@ impl<'a> TaggedTemplateExpression<'a> {
 impl<'a> TemplateElement<'a> {
     /// Build a [`TemplateElement`].
     ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`TemplateElement::boxed`] instead.
+    ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `value`
@@ -4508,6 +4511,26 @@ impl<'a> TemplateElement<'a> {
     ) -> Self {
         let builder = builder.builder();
         TemplateElement { node_id: Cell::new(builder.node_id()), span, value, tail }
+    }
+
+    /// Build a [`TemplateElement`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`TemplateElement::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `value`
+    /// * `tail`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        value: TemplateElementValue<'a>,
+        tail: bool,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, value, tail, builder), &builder.allocator())
     }
 }
 
@@ -5201,7 +5224,7 @@ impl<'a> Argument<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -10939,7 +10962,7 @@ impl<'a> ForStatementInit<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -14091,7 +14114,7 @@ impl<'a> ArrowFunctionBody<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -16761,7 +16784,7 @@ impl<'a> WithClause<'a> {
     pub fn new(
         span: Span,
         keyword: WithClauseKeyword,
-        with_entries: impl IntoIn<'a, ArenaVec<'a, ImportAttribute<'a>>>,
+        with_entries: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, ImportAttribute<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -16786,7 +16809,7 @@ impl<'a> WithClause<'a> {
     pub fn boxed(
         span: Span,
         keyword: WithClauseKeyword,
-        with_entries: impl IntoIn<'a, ArenaVec<'a, ImportAttribute<'a>>>,
+        with_entries: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, ImportAttribute<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -16796,6 +16819,9 @@ impl<'a> WithClause<'a> {
 
 impl<'a> ImportAttribute<'a> {
     /// Build an [`ImportAttribute`].
+    ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`ImportAttribute::boxed`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
@@ -16810,6 +16836,26 @@ impl<'a> ImportAttribute<'a> {
     ) -> Self {
         let builder = builder.builder();
         ImportAttribute { node_id: Cell::new(builder.node_id()), span, key, value }
+    }
+
+    /// Build an [`ImportAttribute`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`ImportAttribute::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `key`
+    /// * `value`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        key: ImportAttributeKey<'a>,
+        value: StringLiteral<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, key, value, builder), &builder.allocator())
     }
 }
 
@@ -17479,7 +17525,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -19543,7 +19589,7 @@ impl<'a> JSXExpression<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -21356,7 +21402,7 @@ impl<'a> TSEnumMemberName<'a> {
     #[inline]
     pub fn new_computed_template_string(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -21515,7 +21561,7 @@ impl<'a> TSLiteral<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -22094,7 +22140,7 @@ impl<'a> TSType<'a> {
     #[inline]
     pub fn new_ts_template_literal_type(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         types: impl IntoIn<'a, ArenaVec<'a, TSType<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -23451,7 +23497,7 @@ impl<'a> TSTupleElement<'a> {
     #[inline]
     pub fn new_ts_template_literal_type(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         types: impl IntoIn<'a, ArenaVec<'a, TSType<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -24360,7 +24406,7 @@ impl<'a> TSTypeParameterDeclaration<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        params: impl IntoIn<'a, ArenaVec<'a, TSTypeParameter<'a>>>,
+        params: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSTypeParameter<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -24382,7 +24428,7 @@ impl<'a> TSTypeParameterDeclaration<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        params: impl IntoIn<'a, ArenaVec<'a, TSTypeParameter<'a>>>,
+        params: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSTypeParameter<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
@@ -26988,7 +27034,7 @@ impl<'a> TSTemplateLiteralType<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         types: impl IntoIn<'a, ArenaVec<'a, TSType<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -27013,7 +27059,7 @@ impl<'a> TSTemplateLiteralType<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         types: impl IntoIn<'a, ArenaVec<'a, TSType<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaRow<'a, Self> {

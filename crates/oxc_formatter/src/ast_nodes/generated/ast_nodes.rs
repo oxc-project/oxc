@@ -2161,7 +2161,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TemplateLiteral<'a>> {
     }
 
     #[inline]
-    pub fn quasis(&self) -> AstNode<'_, 'a, ArenaVec<'a, TemplateElement<'a>>> {
+    pub fn quasis(&self) -> AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>> {
         let following_span_start = self
             .inner
             .expressions
@@ -6367,7 +6367,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, WithClause<'a>> {
     }
 
     #[inline]
-    pub fn with_entries(&self) -> AstNode<'_, 'a, ArenaVec<'a, ImportAttribute<'a>>> {
+    pub fn with_entries(&self) -> AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, ImportAttribute<'a>>>> {
         let following_span_start = self.following_span_start;
         AstNode {
             inner: &self.inner.with_entries,
@@ -9014,7 +9014,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTypeParameterDeclaration<'a>> {
     }
 
     #[inline]
-    pub fn params(&self) -> AstNode<'_, 'a, ArenaVec<'a, TSTypeParameter<'a>>> {
+    pub fn params(&self) -> AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, TSTypeParameter<'a>>>> {
         let following_span_start = self.following_span_start;
         AstNode {
             inner: &self.inner.params,
@@ -10456,7 +10456,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSTemplateLiteralType<'a>> {
     }
 
     #[inline]
-    pub fn quasis(&self) -> AstNode<'_, 'a, ArenaVec<'a, TemplateElement<'a>>> {
+    pub fn quasis(&self) -> AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>> {
         let following_span_start = self
             .inner
             .types

@@ -2,9 +2,7 @@
 
 use std::slice::IterMut;
 
-use oxc_ast::ast::{
-    JSXText, PrivateIdentifier, Program, RegExpLiteral, StringLiteral, TemplateElement,
-};
+use oxc_ast::ast::{JSXText, PrivateIdentifier, Program, RegExpLiteral, StringLiteral};
 use oxc_ast_visit::{
     Visit,
     utf8_to_utf16::{Utf8ToUtf16, Utf8ToUtf16Converter},
@@ -221,7 +219,7 @@ impl<O: ESTreeTokenConfig> Context for RawContext<'_, O> {
     /// Walk template interpolations (expressions or TS types).
     fn walk_template_quasis_interleaved<I>(
         visitor: &mut Visitor<Self>,
-        _quasis: &[TemplateElement<'_>],
+        _quasis: impl Iterator<Item = oxc_span::Span>,
         mut visit_interpolation: impl FnMut(&mut Visitor<Self>, &I),
         interpolations: &[I],
     ) {

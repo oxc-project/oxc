@@ -1323,7 +1323,8 @@ fn template_literal_escape_when_building_ast() {
         cooked: Some(Str::from_str_in(cooked, &ast).into()),
     };
     let element = TemplateElement::new_escape_raw(SPAN, value, true, &ast);
-    let template_literal = TemplateLiteral::new(SPAN, [element], [], &ast);
+    let template_literal =
+        TemplateLiteral::new(SPAN, [oxc_allocator::ArenaRow::new_in(element, &ast)], [], &ast);
 
     let expr = Expression::new_template_literal(
         SPAN,

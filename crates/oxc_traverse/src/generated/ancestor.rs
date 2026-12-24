@@ -3153,10 +3153,10 @@ impl<'a, 't> TemplateLiteralWithoutExpressions<'a, 't> {
     }
 
     #[inline]
-    pub fn quasis(self) -> &'t ArenaVec<'a, TemplateElement<'a>> {
+    pub fn quasis(self) -> &'t ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TEMPLATE_LITERAL_QUASIS)
-                as *const ArenaVec<'a, TemplateElement<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>)
         }
     }
 }
@@ -17863,10 +17863,10 @@ impl<'a, 't> TSTemplateLiteralTypeWithoutTypes<'a, 't> {
     }
 
     #[inline]
-    pub fn quasis(self) -> &'t ArenaVec<'a, TemplateElement<'a>> {
+    pub fn quasis(self) -> &'t ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_QUASIS)
-                as *const ArenaVec<'a, TemplateElement<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>)
         }
     }
 }

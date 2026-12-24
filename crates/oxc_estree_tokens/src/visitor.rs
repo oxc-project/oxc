@@ -261,7 +261,7 @@ impl<'a, C: Context> Visit<'a> for Visitor<C> {
     fn visit_template_literal(&mut self, literal: &TemplateLiteral<'a>) {
         C::walk_template_quasis_interleaved(
             self,
-            &literal.quasis,
+            literal.quasis.iter().map(GetSpan::span),
             Visit::visit_expression,
             &literal.expressions,
         );
@@ -270,7 +270,7 @@ impl<'a, C: Context> Visit<'a> for Visitor<C> {
     fn visit_ts_template_literal_type(&mut self, literal: &TSTemplateLiteralType<'a>) {
         C::walk_template_quasis_interleaved(
             self,
-            &literal.quasis,
+            literal.quasis.iter().map(GetSpan::span),
             Visit::visit_ts_type,
             &literal.types,
         );

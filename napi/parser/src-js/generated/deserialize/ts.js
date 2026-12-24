@@ -528,7 +528,7 @@ const rowPos = (id) => {
       start: int32[pos >> 2],
       end: int32[(pos >> 2) + 1],
     };
-    node.quasis = deserializeVecTemplateElement(pos + 16);
+    node.quasis = deserializeVecBoxTemplateElement(pos + 16);
     node.expressions = deserializeVecExpression(pos + 40);
     return node;
   },
@@ -2449,7 +2449,7 @@ const rowPos = (id) => {
     node.local = deserializeBindingIdentifier(pos + 16);
     return node;
   },
-  deserializeWithClause = (pos) => ({ attributes: deserializeVecImportAttribute(pos + 16) }),
+  deserializeWithClause = (pos) => ({ attributes: deserializeVecBoxImportAttribute(pos + 16) }),
   deserializeImportAttribute = (pos) => {
     let node = {
       type: "ImportAttribute",
@@ -3713,7 +3713,7 @@ const rowPos = (id) => {
       start: int32[pos >> 2],
       end: int32[(pos >> 2) + 1],
     };
-    node.params = deserializeVecTSTypeParameter(pos + 16);
+    node.params = deserializeVecBoxTSTypeParameter(pos + 16);
     return node;
   },
   deserializeTSTypeAliasDeclaration = (pos) => {
@@ -4295,7 +4295,7 @@ const rowPos = (id) => {
       start: int32[pos >> 2],
       end: int32[(pos >> 2) + 1],
     };
-    node.quasis = deserializeVecTemplateElement(pos + 16);
+    node.quasis = deserializeVecBoxTemplateElement(pos + 16);
     node.types = deserializeVecTSType(pos + 40);
     return node;
   },
@@ -5028,15 +5028,15 @@ const deserializeStr = (pos) => {
     }
     return arr;
   },
-  deserializeVecTemplateElement = (pos) => {
+  deserializeVecBoxTemplateElement = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
     if (len === 0) return [];
     pos = int32[pos32];
     let arr = Array(len);
     for (let i = 0; i < len; i++) {
-      arr[i] = deserializeTemplateElement(pos);
-      pos += 48;
+      arr[i] = deserializeTemplateElement(rowPos(int32[pos >> 2]));
+      pos += 4;
     }
     return arr;
   },
@@ -5273,15 +5273,15 @@ const deserializeJSStr = (pos) => {
     int32[pos >> 2] === 0 ? null : deserializeVecImportDeclarationSpecifier(pos),
   deserializeOptionBoxWithClause = (pos) =>
     int32[pos >> 2] === 0 ? null : deserializeWithClause(rowPos(int32[pos >> 2])),
-  deserializeVecImportAttribute = (pos) => {
+  deserializeVecBoxImportAttribute = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
     if (len === 0) return [];
     pos = int32[pos32];
     let arr = Array(len);
     for (let i = 0; i < len; i++) {
-      arr[i] = deserializeImportAttribute(pos);
-      pos += 120;
+      arr[i] = deserializeImportAttribute(rowPos(int32[pos >> 2]));
+      pos += 4;
     }
     return arr;
   },
@@ -5365,15 +5365,15 @@ const deserializeJSStr = (pos) => {
     return arr;
   },
   deserializeOptionTSType = (pos) => (uint8[pos] === 255 ? null : deserializeTSType(pos)),
-  deserializeVecTSTypeParameter = (pos) => {
+  deserializeVecBoxTSTypeParameter = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
     if (len === 0) return [];
     pos = int32[pos32];
     let arr = Array(len);
     for (let i = 0; i < len; i++) {
-      arr[i] = deserializeTSTypeParameter(pos);
-      pos += 64;
+      arr[i] = deserializeTSTypeParameter(rowPos(int32[pos >> 2]));
+      pos += 4;
     }
     return arr;
   },

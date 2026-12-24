@@ -774,7 +774,7 @@ function walkTemplateLiteral(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTemplateElement(pos + 16, ast, visitors);
+  walkVecBoxTemplateElement(pos + 16, ast, visitors);
   walkVecExpression(pos + 40, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -2858,7 +2858,7 @@ function walkImportNamespaceSpecifier(pos, ast, visitors) {
 }
 
 function walkWithClause(pos, ast, visitors) {
-  walkVecImportAttribute(pos + 16, ast, visitors);
+  walkVecBoxImportAttribute(pos + 16, ast, visitors);
 }
 
 function walkImportAttribute(pos, ast, visitors) {
@@ -4376,7 +4376,7 @@ function walkTSTypeParameterDeclaration(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTSTypeParameter(pos + 16, ast, visitors);
+  walkVecBoxTSTypeParameter(pos + 16, ast, visitors);
 
   if (exit !== null) exit(node);
 }
@@ -4892,7 +4892,7 @@ function walkTSTemplateLiteralType(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecTemplateElement(pos + 16, ast, visitors);
+  walkVecBoxTemplateElement(pos + 16, ast, visitors);
   walkVecTSType(pos + 40, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -5352,14 +5352,18 @@ function walkBoxPrivateIdentifier(pos, ast, visitors) {
   return walkPrivateIdentifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
-function walkVecTemplateElement(pos, ast, visitors) {
+function walkBoxTemplateElement(pos, ast, visitors) {
+  return walkTemplateElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
+}
+
+function walkVecBoxTemplateElement(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 48;
+  const endPos = pos + int32[pos32 + 2] * 4;
   while (pos < endPos) {
-    walkTemplateElement(pos, ast, visitors);
-    pos += 48;
+    walkBoxTemplateElement(pos, ast, visitors);
+    pos += 4;
   }
 }
 
@@ -5870,14 +5874,18 @@ function walkBoxImportNamespaceSpecifier(pos, ast, visitors) {
   return walkImportNamespaceSpecifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
-function walkVecImportAttribute(pos, ast, visitors) {
+function walkBoxImportAttribute(pos, ast, visitors) {
+  return walkImportAttribute(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
+}
+
+function walkVecBoxImportAttribute(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 120;
+  const endPos = pos + int32[pos32 + 2] * 4;
   while (pos < endPos) {
-    walkImportAttribute(pos, ast, visitors);
-    pos += 120;
+    walkBoxImportAttribute(pos, ast, visitors);
+    pos += 4;
   }
 }
 
@@ -6171,14 +6179,18 @@ function walkOptionTSType(pos, ast, visitors) {
   if (!(ast.buffer[pos] === 255)) walkTSType(pos, ast, visitors);
 }
 
-function walkVecTSTypeParameter(pos, ast, visitors) {
+function walkBoxTSTypeParameter(pos, ast, visitors) {
+  return walkTSTypeParameter(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
+}
+
+function walkVecBoxTSTypeParameter(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
-  const endPos = pos + int32[pos32 + 2] * 64;
+  const endPos = pos + int32[pos32 + 2] * 4;
   while (pos < endPos) {
-    walkTSTypeParameter(pos, ast, visitors);
-    pos += 64;
+    walkBoxTSTypeParameter(pos, ast, visitors);
+    pos += 4;
   }
 }
 
@@ -6234,10 +6246,6 @@ function walkBoxTSModuleBlock(pos, ast, visitors) {
 
 function walkOptionBoxTSModuleBlock(pos, ast, visitors) {
   if (!(ast.buffer.int32[pos >> 2] === 0)) walkBoxTSModuleBlock(pos, ast, visitors);
-}
-
-function walkBoxTSTypeParameter(pos, ast, visitors) {
-  return walkTSTypeParameter(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
 }
 
 function walkOptionBoxObjectExpression(pos, ast, visitors) {

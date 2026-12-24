@@ -936,7 +936,7 @@ pub struct TSTypeParameter<'a> {
 pub struct TSTypeParameterDeclaration<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub params: Vec<'a, TSTypeParameter<'a>>,
+    pub params: Vec<'a, ArenaRow<'a, TSTypeParameter<'a>>>,
 }
 
 /// TypeScript Type Alias Declaration Statement
@@ -1738,7 +1738,7 @@ pub struct TSTemplateLiteralType<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     /// The string parts of the template literal.
-    pub quasis: Vec<'a, TemplateElement<'a>>,
+    pub quasis: Vec<'a, ArenaRow<'a, TemplateElement<'a>>>,
     /// The interpolated expressions in the template literal.
     pub types: Vec<'a, TSType<'a>>,
 }

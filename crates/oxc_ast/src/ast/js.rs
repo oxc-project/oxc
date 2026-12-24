@@ -479,7 +479,7 @@ pub enum PropertyKey<'a> {
 pub struct TemplateLiteral<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub quasis: Vec<'a, TemplateElement<'a>>,
+    pub quasis: Vec<'a, ArenaRow<'a, TemplateElement<'a>>>,
     pub expressions: Vec<'a, Expression<'a>>,
 }
 
@@ -2748,7 +2748,7 @@ pub struct WithClause<'a> {
     #[estree(skip)]
     pub keyword: WithClauseKeyword,
     #[estree(rename = "attributes")]
-    pub with_entries: Vec<'a, ImportAttribute<'a>>,
+    pub with_entries: Vec<'a, ArenaRow<'a, ImportAttribute<'a>>>,
 }
 
 #[ast]

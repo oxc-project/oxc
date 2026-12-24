@@ -3903,8 +3903,11 @@ fn lower_expression<'a>(
                 .map(|e| lower_expression_to_temporary(builder, e))
                 .collect::<Result<Vec<_>, _>>()?;
             let subexprs = ArenaVec::from_iter_in(subexprs, &alloc);
-            let quasis =
-                ArenaVec::from_iter_in(tmpl.quasis.iter().map(template_quasi_from_oxc), &alloc);
+            let rows = alloc.row_context();
+            let quasis = ArenaVec::from_iter_in(
+                tmpl.quasis.iter().map(|row| template_quasi_from_oxc(rows.read(row))),
+                &alloc,
+            );
             Ok(InstructionValue::TemplateLiteral { subexprs, quasis, span })
         }
         oxc::Expression::TaggedTemplateExpression(tagged) => {
@@ -3942,8 +3945,9 @@ fn lower_expression<'a>(
                 .map(|e| lower_expression_to_temporary(builder, e))
                 .collect::<Result<Vec<_>, _>>()?;
             let subexprs = ArenaVec::from_iter_in(subexprs, &alloc);
+            let rows = alloc.row_context();
             let quasis = ArenaVec::from_iter_in(
-                tagged.quasi.quasis.iter().map(template_quasi_from_oxc),
+                tagged.quasi.quasis.iter().map(|row| template_quasi_from_oxc(rows.read(row))),
                 &alloc,
             );
             Ok(InstructionValue::TaggedTemplateExpression {

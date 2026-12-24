@@ -940,7 +940,7 @@ export class TemplateLiteral {
     const internal = this.#internal,
       cached = internal.$quasis;
     if (cached !== void 0) return cached;
-    return (internal.$quasis = constructVecTemplateElement(internal.pos + 16, internal.ast));
+    return (internal.$quasis = constructVecBoxTemplateElement(internal.pos + 16, internal.ast));
   }
 
   get expressions() {
@@ -6070,7 +6070,7 @@ export class WithClause {
     const internal = this.#internal,
       cached = internal.$attributes;
     if (cached !== void 0) return cached;
-    return (internal.$attributes = constructVecImportAttribute(internal.pos + 16, internal.ast));
+    return (internal.$attributes = constructVecBoxImportAttribute(internal.pos + 16, internal.ast));
   }
 
   toJSON() {
@@ -9887,7 +9887,7 @@ export class TSTypeParameterDeclaration {
     const internal = this.#internal,
       cached = internal.$params;
     if (cached !== void 0) return cached;
-    return (internal.$params = constructVecTSTypeParameter(internal.pos + 16, internal.ast));
+    return (internal.$params = constructVecBoxTSTypeParameter(internal.pos + 16, internal.ast));
   }
 
   toJSON() {
@@ -11475,7 +11475,7 @@ export class TSTemplateLiteralType {
     const internal = this.#internal,
       cached = internal.$quasis;
     if (cached !== void 0) return cached;
-    return (internal.$quasis = constructVecTemplateElement(internal.pos + 16, internal.ast));
+    return (internal.$quasis = constructVecBoxTemplateElement(internal.pos + 16, internal.ast));
   }
 
   get types() {
@@ -13380,14 +13380,14 @@ function constructBoxPrivateIdentifier(pos, ast) {
   return new PrivateIdentifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructVecTemplateElement(pos, ast) {
-  const { int32 } = ast.buffer,
-    pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 48, constructTemplateElement, ast);
+function constructBoxTemplateElement(pos, ast) {
+  return new TemplateElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructTemplateElement(pos, ast) {
-  return new TemplateElement(pos, ast);
+function constructVecBoxTemplateElement(pos, ast) {
+  const { int32 } = ast.buffer,
+    pos32 = pos >> 2;
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxTemplateElement, ast);
 }
 
 function constructVecExpression(pos, ast) {
@@ -13899,14 +13899,14 @@ function constructBoxImportNamespaceSpecifier(pos, ast) {
   return new ImportNamespaceSpecifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructVecImportAttribute(pos, ast) {
-  const { int32 } = ast.buffer,
-    pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 120, constructImportAttribute, ast);
+function constructBoxImportAttribute(pos, ast) {
+  return new ImportAttribute(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructImportAttribute(pos, ast) {
-  return new ImportAttribute(pos, ast);
+function constructVecBoxImportAttribute(pos, ast) {
+  const { int32 } = ast.buffer,
+    pos32 = pos >> 2;
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxImportAttribute, ast);
 }
 
 function constructVecExportSpecifier(pos, ast) {
@@ -14190,14 +14190,14 @@ function constructOptionTSType(pos, ast) {
   return constructTSType(pos, ast);
 }
 
-function constructVecTSTypeParameter(pos, ast) {
-  const { int32 } = ast.buffer,
-    pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 64, constructTSTypeParameter, ast);
+function constructBoxTSTypeParameter(pos, ast) {
+  return new TSTypeParameter(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructTSTypeParameter(pos, ast) {
-  return new TSTypeParameter(pos, ast);
+function constructVecBoxTSTypeParameter(pos, ast) {
+  const { int32 } = ast.buffer,
+    pos32 = pos >> 2;
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxTSTypeParameter, ast);
 }
 
 function constructBoxTSInterfaceHeritage(pos, ast) {
@@ -14243,10 +14243,6 @@ function constructBoxTSModuleBlock(pos, ast) {
 function constructOptionBoxTSModuleBlock(pos, ast) {
   if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxTSModuleBlock(pos, ast);
-}
-
-function constructBoxTSTypeParameter(pos, ast) {
-  return new TSTypeParameter(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxObjectExpression(pos, ast) {

@@ -236,7 +236,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         })
     }
 
-    fn parse_ts_type_parameter(&mut self, allow_variance: bool) -> TSTypeParameter<'a> {
+    fn parse_ts_type_parameter(
+        &mut self,
+        allow_variance: bool,
+    ) -> ArenaRow<'a, TSTypeParameter<'a>> {
         let start = self.cur_start();
 
         let modifiers = self.parse_modifiers(true, false);
@@ -264,7 +267,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let constraint = self.parse_ts_type_constraint();
         let default = self.parse_ts_default_type();
 
-        TSTypeParameter::new(
+        TSTypeParameter::boxed(
             self.end_span(start),
             name,
             constraint,

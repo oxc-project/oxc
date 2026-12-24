@@ -3144,15 +3144,17 @@ fn ox_template_literal<'a>(
     expressions: oxc_allocator::Vec<'a, oxc::Expression<'a>>,
     span: Span,
 ) -> oxc::TemplateLiteral<'a> {
-    let mut quasi_vec: oxc_allocator::Vec<'a, oxc::TemplateElement<'a>> =
-        oxc_allocator::ArenaVec::new_in(&cx.ast);
+    let mut quasi_vec: oxc_allocator::Vec<
+        'a,
+        oxc_allocator::ArenaRow<'a, oxc::TemplateElement<'a>>,
+    > = oxc_allocator::ArenaVec::new_in(&cx.ast);
     let len = quasis.len();
     for (i, q) in quasis.iter().enumerate() {
         let value = oxc::TemplateElementValue {
             raw: ox_str(&cx.ast, &q.raw).into(),
             cooked: q.cooked.map(|c| c.clone_in(cx.ast.allocator())),
         };
-        quasi_vec.push(oxc_ast::ast::TemplateElement::new(q.span, value, i == len - 1, &cx.ast));
+        quasi_vec.push(oxc_ast::ast::TemplateElement::boxed(q.span, value, i == len - 1, &cx.ast));
     }
     oxc_ast::ast::TemplateLiteral::new(span, quasi_vec, expressions, &cx.ast)
 }

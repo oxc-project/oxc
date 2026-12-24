@@ -2,9 +2,7 @@
 
 use std::slice::Iter;
 
-use oxc_ast::ast::{
-    JSXText, PrivateIdentifier, Program, RegExpLiteral, StringLiteral, TemplateElement,
-};
+use oxc_ast::ast::{JSXText, PrivateIdentifier, Program, RegExpLiteral, StringLiteral};
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
 use oxc_ast_visit::{Visit, utf8_to_utf16::Utf8ToUtf16Converter};
 use oxc_estree::{
@@ -453,7 +451,7 @@ impl<O: ESTreeTokenConfig, S: SequenceSerializer> Context for JsonContext<'_, O,
     /// so subtract 1 to get the token start position.
     fn walk_template_quasis_interleaved<I>(
         visitor: &mut Visitor<Self>,
-        quasis: &[TemplateElement<'_>],
+        quasis: impl Iterator<Item = oxc_span::Span>,
         mut visit_interpolation: impl FnMut(&mut Visitor<Self>, &I),
         interpolations: &[I],
     ) {
@@ -461,23 +459,19 @@ impl<O: ESTreeTokenConfig, S: SequenceSerializer> Context for JsonContext<'_, O,
         // because `advance_to` consumes tokens sequentially.
         // The default `walk_template_literal` visits all quasis first, then all expressions,
         // which would break source-order token consumption.
-        let mut quasis = quasis.iter();
+        let mut quasis = quasis;
 
         // First quasi (TemplateHead or NoSubstitutionTemplate).
         // `TemplateElement.span` excludes delimiters (parser adjusts `start + 1`),
         // so subtract 1 to get the token start position.
         if let Some(quasi) = quasis.next() {
-            visitor
-                .ctx_mut()
-                .emit_unsafe_token_at(quasi.span.start - 1, TokenType::new("Template"));
+            visitor.ctx_mut().emit_unsafe_token_at(quasi.start - 1, TokenType::new("Template"));
         }
 
         // Remaining quasis interleaved with interpolations
         for (interpolation, quasi) in interpolations.iter().zip(quasis) {
             visit_interpolation(visitor, interpolation);
-            visitor
-                .ctx_mut()
-                .emit_unsafe_token_at(quasi.span.start - 1, TokenType::new("Template"));
+            visitor.ctx_mut().emit_unsafe_token_at(quasi.start - 1, TokenType::new("Template"));
         }
     }
 }

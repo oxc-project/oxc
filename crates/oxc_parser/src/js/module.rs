@@ -389,7 +389,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Some(WithClause::boxed(self.end_span(start), keyword, with_entries, self))
     }
 
-    fn parse_import_attribute(&mut self) -> ImportAttribute<'a> {
+    fn parse_import_attribute(&mut self) -> ArenaRow<'a, ImportAttribute<'a>> {
         let start = self.cur_start();
         let key = match self.cur_kind() {
             Kind::Str => ImportAttributeKey::StringLiteral(self.parse_known_literal_string()),
@@ -402,7 +402,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             ));
         }
         let value = self.parse_known_literal_string();
-        ImportAttribute::new(self.end_span(start), key, value, self)
+        ImportAttribute::boxed(self.end_span(start), key, value, self)
     }
 
     pub(crate) fn parse_ts_export_assignment_declaration(
