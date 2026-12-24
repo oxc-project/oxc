@@ -305,6 +305,13 @@ fn minify_keeps_comments_in_place() {
 }
 
 #[test]
+fn comments_after_hashbang() {
+    test_same("#!/usr/bin/env node\n// keep\n");
+    test_same("#!/usr/bin/env node\n/* keep */\n");
+    test_same("#!/usr/bin/env node\n// keep\n/* keep */\nfoo();\n");
+}
+
+#[test]
 fn member_and_call_comments() {
     test_same("a /* receiver */./* name */ b /* call */(x);\n");
     test_same("a // receiver\n?.b // call\n?.(x);\n");
