@@ -1072,27 +1072,7 @@ impl<'a> Printer<'a> {
             }
             Text::Text { text, width } => {
                 if width.is_multiline() {
-                    let line_break_position = text.find('\n').unwrap_or(text.len());
-                    let (first_line, remaining) = text.split_at(line_break_position);
-                    self.state.buffer.print_str_short(first_line);
-                    self.state.line_width += width.value() as usize;
-                    // Inside an `embedded_root`, each newline is a literal line to the embedding's indention,
-                    // elsewhere it prints as is (column 0)
-                    if let Some(root) = self.state.text_root() {
-                        for line in remaining.split('\n').skip(1) {
-                            self.print_literal_line(root);
-                            if !line.is_empty() {
-                                self.flush_pending_indention_and_space();
-                                for char in line.chars() {
-                                    self.print_char(char);
-                                }
-                            }
-                        }
-                    } else {
-                        for char in remaining.chars() {
-                            self.print_char(char);
-                        }
-                    }
+                    self.print_multiline_text(text, width);
                 } else {
                     self.state.buffer.print_str_short(text);
                     self.state.line_width += width.value() as usize;
@@ -1101,6 +1081,32 @@ impl<'a> Printer<'a> {
         }
 
         self.state.has_empty_line = false;
+    }
+
+    // Out of line: rare, and `print_text` runs for every text
+    #[inline(never)]
+    fn print_multiline_text(&mut self, text: &str, width: TextWidth) {
+        let line_break_position = text.find('\n').unwrap_or(text.len());
+        let (first_line, remaining) = text.split_at(line_break_position);
+        self.state.buffer.print_str_short(first_line);
+        self.state.line_width += width.value() as usize;
+        // Inside an `embedded_root`, each newline is a literal line to the embedding's indention,
+        // elsewhere it prints as is (column 0)
+        if let Some(root) = self.state.text_root() {
+            for line in remaining.split('\n').skip(1) {
+                self.print_literal_line(root);
+                if !line.is_empty() {
+                    self.flush_pending_indention_and_space();
+                    for char in line.chars() {
+                        self.print_char(char);
+                    }
+                }
+            }
+        } else {
+            for char in remaining.chars() {
+                self.print_char(char);
+            }
+        }
     }
 
     fn print_char(&mut self, char: char) {
