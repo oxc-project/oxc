@@ -110,6 +110,10 @@ impl Rule for RequireReturns {
     }
 
     fn run_once(&self, ctx: &LintContext) {
+        if ctx.jsdoc().iter_all().next().is_none() {
+            return;
+        }
+
         // Step 1. Collect functions to check
         // In this rule, existence of `return` statement differs the behavior.
         // Search `ReturnStatement` when visiting `Function` requires a lot of work.
@@ -1311,6 +1315,8 @@ fn test() {
         ("/** Registers a handler. */\nexport default app.handler(req => req.body);", None, None),
         ("/** Registers a handler. */\nexport default new Handler(req => req.body);", None, None),
         ("/** Registers a handler. */\nexport default defineHandler?.(req => req.body);", None, None),
+        ("function f() { return 1; }", None, None),
+        ("function f() { return 1; } /** Not attached */", None, None),
     ];
 
     let fail = vec![
@@ -2504,6 +2510,7 @@ fn test() {
             None,
             None,
         ),
+        ("function f() { return 1; } /** Foo */ function g() { return 2; }", None, None),
     ];
 
     Tester::new(RequireReturns::NAME, RequireReturns::PLUGIN, pass, fail).test_and_snapshot();
