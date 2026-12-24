@@ -62,7 +62,10 @@ impl Brackets {
     #[cpu_multiversion]
     pub fn begin(&mut self, n: usize, _cpu: impl Cpu) {
         let nwords = n.div_ceil(64) + 1;
-        self.bits.resize(nwords, Cell::new(0));
+        // Never shrinks, so that a longer source after a shorter one doesn't fill it again.
+        if self.bits.len() < nwords {
+            self.bits.resize(nwords, Cell::new(0));
+        }
         self.built.clear();
         self.built.resize(nwords.div_ceil(64), Cell::new(0));
         let pairs = self.pairs.get_mut();

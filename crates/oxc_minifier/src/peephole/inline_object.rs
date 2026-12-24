@@ -10,7 +10,9 @@ use oxc_span::GetSpan;
 use oxc_syntax::number::ToJsString;
 
 use super::PeepholeOptimizations;
-use crate::{TraverseCtx, generated::ancestor::Ancestor, symbol_value::FreshValueKind};
+use crate::{
+    TraverseCtx, generated::ancestor::Ancestor, literal_size, symbol_value::FreshValueKind,
+};
 
 #[derive(Default)]
 pub struct ObjectReads<'a> {
@@ -217,19 +219,14 @@ impl Property<'_> {
         }
         let access_size = key_len + 2;
         let budget = access_size + 2 * access_size / (self.reads - 1);
-        match value {
-            ConstantValue::String(value) => {
-                PeepholeOptimizations::is_escaped_template_literal_shorter(*value, budget - 1)
-            }
-            ConstantValue::Number(value) => {
-                PeepholeOptimizations::number_literal_source_len(*value)
-                    .is_some_and(|len| len <= budget)
-            }
-            ConstantValue::BigInt(_) => false,
-            ConstantValue::Null => budget >= 4,
-            ConstantValue::Undefined => budget >= 6,
-            ConstantValue::Boolean(_) => true,
+        if let ConstantValue::String(value) = value {
+            return PeepholeOptimizations::is_escaped_template_literal_shorter(*value, budget - 1);
         }
+        let size = match value {
+            ConstantValue::Number(value) => literal_size::finite_number(*value),
+            _ => literal_size::constant_upper_bound(value),
+        };
+        size.is_some_and(|len| len <= budget)
     }
 }
 

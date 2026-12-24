@@ -1,13 +1,17 @@
 use std::{mem::MaybeUninit, slice};
 
-use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
+use oxc_simd::{BASELINE, Cpu, DynCpu, cpu_multiversion, cpu_version};
 use oxc_span::Span;
 
 #[cfg_attr(target_arch = "wasm32", expect(unused_imports, reason = "not used on wasm32"))]
 use crate::PAD;
-use crate::token::{SPAN_SENTINELS, TokenKind, debug_assert_kind_bytes, tk};
+use crate::token::{SPAN_SENTINELS, TokenKind, tk};
 
-use crate::pipeline::{bitmap::Bitmap, find::ByteSet, kinds::Kinds, lex::Lex};
+use crate::pipeline::{
+    bitmap::Bitmap,
+    kinds::{Kinds, NOT_OUTPUT},
+    lex::Lex,
+};
 
 mod generic;
 mod pair_luts;
@@ -22,10 +26,6 @@ use simd::write_tokens_simd;
 
 pub use simd::Stage;
 pub use values::lanes_post;
-
-/// The kinds of the tokens that aren't in the output. A hashbang comment is.
-const TRIVIA: ByteSet<4> =
-    ByteSet::new([tk!(LineComment), tk!(BlockComment), tk!(Whitespace), tk!(LineTerminator)]);
 
 /// Fill kinds and spans with the significant tokens, then the sentinels; returns the token count.
 #[cpu_multiversion]
@@ -55,6 +55,8 @@ pub fn compress(
         _ => src.len() + PAD + SPAN_SENTINELS,
     };
 
+    debug_assert_kinds_are_set(lex);
+
     // `grow_outputs` always gives both the same capacity
     debug_assert_eq!(out_kinds.capacity(), out_spans.capacity());
     if out_kinds.capacity() < capacity {
@@ -71,13 +73,31 @@ pub fn compress(
     let end = Span::new(src.len() as u32, src.len() as u32);
     spans[w..len].copy_from_slice(&[MaybeUninit::new(end); SPAN_SENTINELS]);
     sig_kinds[w..len].copy_from_slice(&[MaybeUninit::new(tk!(Eof)); SPAN_SENTINELS]);
-    // SAFETY: write_tokens filled each slot below w with a Kinds byte, and the sentinels follow.
+    // SAFETY: write_tokens filled each slot below w with a Kinds byte that isn't in NOT_OUTPUT, and the
+    // sentinels follow.
     unsafe {
-        debug_assert_kind_bytes(slice::from_raw_parts(out_kinds.as_ptr().cast::<u8>(), len));
         out_kinds.set_len(len);
         out_spans.set_len(len);
     }
     w
+}
+
+/// Check that a token with a kind in [`NOT_OUTPUT`] really is trivia, as it would be lost otherwise.
+#[cpu_version(Generic)]
+fn debug_assert_kinds_are_set(lex: Lex) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let cpu = BASELINE;
+    for block in 0..lex.src.block_count() {
+        let mut starts = lex.bitmaps.token_start.block(block, cpu);
+        while starts != 0 {
+            let p = block * 64 + starts.trailing_zeros() as usize;
+            starts &= starts - 1;
+            let kind = TokenKind::from_u8(lex.kinds.get(p), cpu);
+            debug_assert!(kind.is_some(), "no stage gave the token at {p} a kind");
+        }
+    }
 }
 
 /// Replace `out_kinds` and `out_spans` with empty `Vec`s with room for at least `capacity` items.
@@ -145,5 +165,5 @@ fn write_token(
 ) -> usize {
     spans[slot].write(span);
     sig_kinds[slot].write(kind);
-    usize::from(!TRIVIA.contains(kind))
+    usize::from(!NOT_OUTPUT.contains(kind))
 }

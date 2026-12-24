@@ -11,7 +11,7 @@ use crate::pipeline::{
 ///
 /// For each 64-byte block of source, the allocation holds 128 bytes:
 /// - 64 bytes of `kinds`
-/// - 8 bytes for each of the 8 bitmaps = 64 bytes total
+/// - 8 bytes for each of the 7 bitmaps, and 8 unused = 64 bytes total
 ///
 /// All of `kinds` comes first, then `misc`, then the other bitmaps.
 ///
@@ -20,7 +20,8 @@ use crate::pipeline::{
 ///
 /// - [`classify`] writes `kinds` and [`compress`] reads it with vector loads and stores
 ///   of up to 64 bytes, which then never cross a cache line.
-/// - [`misc_pre`] scans `misc` with vector loads ([`Bitmap::any`]).
+/// - [`misc_pre`] looks for the nonzero blocks of `misc` with vector loads
+///   ([`Bitmap::nonzero_blocks`]).
 ///
 /// The other bitmaps are only read and written a `u64` at a time, so they only need to be
 /// aligned on 8.
@@ -57,7 +58,7 @@ impl OwnedPlanes {
         // doesn't reallocate every time it gets a source a bit longer than any before.
         let capacity = cfg_select! {
             target_arch = "wasm32" => blocks,
-            _ => blocks.max(self.block_capacity(BASELINE) * 2),
+            _ => spread_bitmaps(blocks.max(self.block_capacity(BASELINE) * 2)),
         };
 
         // Free the old allocation before making the new one, rather than reallocating.
@@ -108,17 +109,17 @@ impl OwnedPlanes {
         let (word, words) = words.split_at_mut(capacity);
         let (keyword_initial, words) = words.split_at_mut(capacity);
         let (op_char, words) = words.split_at_mut(capacity);
-        let (digit, words) = words.split_at_mut(capacity);
-        let (dot, opener) = words.split_at_mut(capacity);
+        let (digit_dot, words) = words.split_at_mut(capacity);
+        let (opener, _) = words.split_at_mut(capacity);
 
-        Planes { token_start, word, keyword_initial, op_char, digit, dot, misc, opener, kinds }
+        Planes { token_start, word, keyword_initial, op_char, digit_dot, misc, opener, kinds }
     }
 
     /// Get the bitmaps, and `kinds` as bytes, for the stages after `classify`.
     #[cpu_multiversion]
     #[inline]
     pub fn as_bitmaps_and_kinds(&mut self, cpu: impl Cpu) -> (Bitmaps<'_>, &mut [u8]) {
-        let Planes { token_start, word, keyword_initial, op_char, digit, dot, misc, opener, kinds } =
+        let Planes { token_start, word, keyword_initial, op_char, digit_dot, misc, opener, kinds } =
             self.as_planes(cpu);
 
         let bitmaps = Bitmaps {
@@ -126,12 +127,22 @@ impl OwnedPlanes {
             word: Bitmap::new(word),
             keyword_initial: Bitmap::new(keyword_initial),
             op_char: Bitmap::new(op_char),
-            digit: Bitmap::new(digit),
-            dot: Bitmap::new(dot),
+            digit_dot: Bitmap::new(digit_dot),
             misc: Bitmap::new(misc),
             opener: Bitmap::new(opener),
         };
 
         (bitmaps, kinds.as_flattened_mut())
     }
+}
+
+/// Round up `capacity` so that the bitmaps are an odd multiple of 512 bytes apart.
+///
+/// The same block of all the bitmaps is then in different sets of an L1 cache with 4096-byte ways.
+/// If they were about a multiple of 4096 bytes apart, they'd evict each other.
+/// Small bitmaps don't, so they stay as they are.
+#[cfg(not(target_arch = "wasm32"))]
+#[cpu_version(Generic)]
+fn spread_bitmaps(capacity: usize) -> usize {
+    if capacity <= 256 { capacity } else { (capacity.div_ceil(64) | 1) * 64 }
 }

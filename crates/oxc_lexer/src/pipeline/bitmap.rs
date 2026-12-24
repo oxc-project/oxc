@@ -136,14 +136,6 @@ impl<'a> Bitmap<'a> {
         block.set(block.get() & !(1u64 << (i & 63)));
     }
 
-    /// Clear bit i if cond, without a branch.
-    #[cpu_multiversion]
-    #[inline(always)]
-    pub(super) fn clear_if(self, i: usize, cond: bool, _cpu: impl Cpu) {
-        let block = &self.0[i >> 6];
-        block.set(block.get() & !(u64::from(cond) << (i & 63)));
-    }
-
     /// Clears bits a..=b, or nothing if a > b.
     #[cpu_multiversion]
     #[inline(always)]
@@ -190,15 +182,6 @@ impl<'a> Bitmap<'a> {
         }
         out
     }
-
-    #[cpu_multiversion]
-    #[inline(always)]
-    pub(super) fn any(self, block_count: usize, _cpu: impl Cpu) -> bool {
-        // One test per 16 blocks keeps the scan cheap when no block has a misc byte.
-        let (runs, rest) = self.0[..block_count].as_chunks::<16>();
-        runs.iter().any(|run| run.iter().fold(0, |acc, block| acc | block.get()) != 0)
-            || rest.iter().any(|block| block.get() != 0)
-    }
 }
 
 /// The 64 bits from i on, given the block of bit i and the one after it.
@@ -226,8 +209,8 @@ pub(super) struct Bitmaps<'a> {
     pub keyword_initial: Bitmap<'a>,
     /// Chars a multi-byte operator is made of.
     pub op_char: Bitmap<'a>,
-    pub digit: Bitmap<'a>,
-    pub dot: Bitmap<'a>,
+    /// Digits and dots. Only the digits are in `word` too.
+    pub digit_dot: Bitmap<'a>,
     /// Bytes the misc passes look at: hash, backslash, non-ASCII, vertical tab and form feed.
     pub misc: Bitmap<'a>,
     /// Bytes which may open a literal or a comment, whether or not they're inside one.
@@ -243,8 +226,7 @@ impl Bitmaps<'_> {
             word: self.word.first(count),
             keyword_initial: self.keyword_initial.first(count),
             op_char: self.op_char.first(count),
-            digit: self.digit.first(count),
-            dot: self.dot.first(count),
+            digit_dot: self.digit_dot.first(count),
             misc: self.misc.first(count),
             opener: self.opener.first(count),
         }

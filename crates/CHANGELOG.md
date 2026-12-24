@@ -38,7 +38,6 @@ Each package has its own changelog with only the changes relevant to it:
 - [oxc_minify_napi](/napi/minify/CHANGELOG.md)
 - [oxc_parser_napi](/napi/parser/CHANGELOG.md)
 - [oxc_transform_napi](/napi/transform/CHANGELOG.md)
-- [oxc_transform_react_napi](/napi/transform-react/CHANGELOG.md)
 - [oxc-transform-relay](/napi/transform-relay/CHANGELOG.md)
 - [@oxc-project/types](/npm/oxc-types/CHANGELOG.md)
 - [@oxc-project/runtime](/npm/runtime/CHANGELOG.md)

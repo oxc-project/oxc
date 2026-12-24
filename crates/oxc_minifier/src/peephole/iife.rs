@@ -232,14 +232,14 @@ impl<'a> PeepholeOptimizations {
         } else {
             let name = ctx.promote_iife_binding(id);
             let value = argument.to_expression_mut().take_in(ctx);
-            (name, None, Some(ctx.new_iife_assignment(id, name, value)))
+            (name, None, Some(ctx.new_local_assignment(id.span, name, id.symbol_id(), value)))
         };
         let mut effects = ArenaVec::new_in(ctx);
         for local in &mut *body.locals {
             let BindingPattern::BindingIdentifier(id) = &mut local.id else { unreachable!() };
             id.name = ctx.promote_iife_binding(id);
             if let Some(init) = local.init.take() {
-                effects.push(ctx.new_iife_assignment(id, id.name, init));
+                effects.push(ctx.new_local_assignment(id.span, id.name, id.symbol_id(), init));
             }
         }
         if let Some(effect) = body.effect {
@@ -431,12 +431,19 @@ impl<'a> PeepholeOptimizations {
         argument: &Argument<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<(Ident<'a>, SymbolId)> {
+        let (name, symbol) = Self::stable_argument_binding(argument, ctx)?;
+        (ctx.scoping().symbol_scope_id(symbol) == ctx.current_scope_id()).then_some((name, symbol))
+    }
+
+    pub(super) fn stable_argument_binding(
+        argument: &Argument<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<(Ident<'a>, SymbolId)> {
         let Argument::Identifier(ident) = argument else { return None };
         let scoping = ctx.scoping();
         let symbol_id = scoping.get_reference(ident.reference_id()).symbol_id()?;
         let flags = scoping.symbol_flags(symbol_id);
-        if scoping.symbol_scope_id(symbol_id) != ctx.current_scope_id()
-            || !flags.is_variable()
+        if !flags.is_variable()
             || (flags.is_block_scoped() && ctx.state.symbols.value(symbol_id).is_none())
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
             || ctx.state.symbols.is_implicitly_observable(symbol_id)
@@ -960,17 +967,17 @@ impl<'a> PeepholeOptimizations {
             }
             ctx.make_iife_parameter_lexical(symbol_id, parameter_scope);
         }
-        Self::rename_local_references(&conflicts, body, ctx);
+        Self::rename_local_references(&conflicts, &mut body.statements, ctx);
         Some(parameter_scope)
     }
 
     pub(super) fn rename_local_references(
         names: &ArenaHashMap<'a, SymbolId, Ident<'a>>,
-        body: &mut FunctionBody<'a>,
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         if !names.is_empty() {
-            LocalReferenceRenamer { names, ctx }.visit_function_body(body);
+            LocalReferenceRenamer { names, ctx }.visit_statements(stmts);
         }
     }
 

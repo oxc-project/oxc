@@ -437,6 +437,17 @@ impl<'a> PeepholeOptimizations {
     ) {
         match stmt {
             Statement::EmptyStatement(_) => (),
+            // A later statement may have dropped the last reference since we visited the declaration.
+            Statement::FunctionDeclaration(ref f) => {
+                if let Some(id) = &f.id
+                    && ctx.state.symbols.usage(id.symbol_id()).is_unused()
+                    && Self::can_remove_unused_function(id.symbol_id(), ctx)
+                {
+                    ctx.drop_statement(&stmt);
+                } else {
+                    result.push(stmt);
+                }
+            }
             Statement::VariableDeclaration(var_decl) => {
                 Self::handle_variable_declaration(var_decl, result, ctx);
             }

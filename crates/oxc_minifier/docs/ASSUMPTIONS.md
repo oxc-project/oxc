@@ -132,6 +132,8 @@ Reading known static data properties on standard built-ins (e.g. `Math.PI`, `Obj
 - Built-ins and their prototypes are not monkey-patched or polyfilled with side-effectful accessors.
 - Reading a newer standard data property that is absent on an older engine evaluates to `undefined` without side effects.
 
+The same reads through the global `globalThis` (e.g. `globalThis.Array`, `globalThis.Math.PI`) are treated the same way. Unknown properties of `globalThis` may be getters, so reading them remains potentially side-effectful.
+
 Brand-checked, throwing, and legacy accessors — such as `Function.prototype.caller`, `Function.prototype.arguments`, `Object.prototype.__proto__`, `Map.prototype.size`, `Set.prototype.size`, `Symbol.prototype.description`, `ArrayBuffer` / `DataView` / TypedArray prototype getters, `RegExp` static and prototype getters, `Error.prototype.stack`, `URL` prototype getters, and `URLSearchParams.prototype.size` — are excluded and remain treated as potentially side-effectful.
 
 ```javascript
@@ -139,6 +141,8 @@ Brand-checked, throwing, and legacy accessors — such as `Function.prototype.ca
 Math.PI; // side-effect-free
 Array.isArray; // side-effect-free
 Array.prototype.indexOf; // side-effect-free
+globalThis.Math.PI; // side-effect-free
+globalThis.customThing; // kept (may be a getter)
 console; // side-effect-free to access (calling methods may still have side effects)
 Map.prototype.size; // kept (brand-checked getter throws TypeError)
 ```
