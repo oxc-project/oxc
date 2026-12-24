@@ -663,6 +663,14 @@ impl<'a> PeepholeOptimizations {
 
     /// Return the raw-text length when `value` is printed as a template literal.
     pub fn escaped_template_literal_len(value: JSStr<'a>) -> usize {
+        // Most string addition operands are plain ASCII. Avoid decoding them into JSChars.
+        if value
+            .as_bytes()
+            .iter()
+            .all(|&b| (b' '..=b'~').contains(&b) && !matches!(b, b'\\' | b'`' | b'$'))
+        {
+            return value.len();
+        }
         Self::template_literal_raw_pieces(value).map(Self::template_literal_raw_len).sum()
     }
 

@@ -577,18 +577,33 @@ impl<'a> Codegen<'a> {
 
     /// Preserve existing escapes and line continuations in directives and untagged templates.
     fn print_raw_string(&mut self, raw: &str, mode: NonAsciiEscape) {
+        // Keep the scan to one lookup per ordinary byte, including line breaks.
+        static SPECIAL: [bool; 256] = {
+            let mut table = [false; 256];
+            let mut i = 0;
+            while i < 32 {
+                table[i] = true;
+                i += 1;
+            }
+            table[b'\n' as usize] = false;
+            table[b'\r' as usize] = false;
+            table[0x7F] = true;
+            table[b'$' as usize] = true;
+            table
+        };
         let bytes = raw.as_bytes();
         let template = mode == NonAsciiEscape::TemplateRaw;
         let minify_template = template && self.options.minify;
         let mut start = 0;
         for (i, byte) in raw.bytes().enumerate() {
-            match byte {
-                // Remove redundant `\$` escapes, but keep those preventing interpolation.
-                b'$' if minify_template && bytes.get(i + 1) != Some(&b'{') => {}
-                b'\n' | b'\r' => continue,
-                b'\t' if template => continue,
-                _ if !byte.is_ascii_control() => continue,
-                _ => {}
+            if !SPECIAL[byte as usize] {
+                continue;
+            }
+            // Remove redundant `\$` escapes, but keep those preventing interpolation.
+            if (byte == b'$' && (!minify_template || bytes.get(i + 1) == Some(&b'{')))
+                || (byte == b'\t' && template)
+            {
+                continue;
             }
 
             // Consume an unpaired backslash so it won't escape the new escape sequence.
